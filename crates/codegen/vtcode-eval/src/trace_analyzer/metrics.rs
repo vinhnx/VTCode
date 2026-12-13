@@ -12,13 +12,26 @@ pub(super) struct UsageAccounting {
     other: TokenUsage,
     thread_aggregate: Option<TokenUsage>,
     saw_per_turn_usage: bool,
+    saw_any_usage: bool,
 }
 
 impl UsageAccounting {
+    pub(super) fn saw_any_usage(&self) -> bool {
+        self.saw_any_usage
+    }
+
     pub(super) fn record(&mut self, event_type: Option<&str>, object: &serde_json::Map<String, Value>) {
         let Some(sample) = super::usage_sample(object) else {
             return;
         };
+        // Key presence alone is not evidence: values that failed to parse
+        // (e.g. string-typed numbers) read as zero, which must stay
+        // "unreported" for fail-closed grading rather than "free".
+        // Only gross-defining fields count: cached/reasoning subsets are
+        // already included in input/output on the shipped path, and a
+        // reasoning-only irregular record must not certify a token budget
+        // whose graded gross is zero.
+        self.saw_any_usage |= sample.input_tokens > 0 || sample.output_tokens > 0;
 
         match event_type {
             Some("thread.completed") => self.thread_aggregate = Some(sample),

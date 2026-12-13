@@ -14,7 +14,10 @@ class ContainsMatch(Metric):
         return target.lower() in output.lower()
 
 class LLMGrader(Metric):
-    def __init__(self, provider="openai", model="gpt-5"):
+    # Defaults are the route that was previously hardcoded in evaluate();
+    # they were already the effective behavior, so bare LLMGrader() keeps
+    # the same judge instead of silently switching routes.
+    def __init__(self, provider="gemini", model="gemini-3-flash-preview"):
         self.provider = provider
         self.model = model
 
@@ -38,11 +41,12 @@ class LLMGrader(Metric):
         For binary, use 'correct' or 'incorrect'.
         For scales like 1-5, use the number. Only output the XML tags."""
 
-        # Use vtcode to grade
+        # Use vtcode to grade with the configured judge route, so callers
+        # choose the grader model explicitly instead of a hidden hardcode.
         args = [
             "./target/release/vtcode",
-            "--provider", "gemini", # Use a cheap provider for grading
-            "--model", "gemini-3-flash-preview",
+            "--provider", self.provider,
+            "--model", self.model,
             "ask", prompt
         ]
 

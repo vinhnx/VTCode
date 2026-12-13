@@ -11,6 +11,9 @@ struct AnalyzerState {
     latencies: LatencyAccumulator,
     timing: LifecycleTiming,
     usage: UsageAccounting,
+    /// Successful invocations awaiting their paired output item, keyed by
+    /// item id and tool_call_id. Bounded by MAX_PENDING_SUCCESSES.
+    pending_successes: std::collections::BTreeMap<String, &'static str>,
 }
 
 impl AnalyzerState {
@@ -27,7 +30,14 @@ impl AnalyzerState {
             }
         };
 
-        if !record_value(&value, &mut self.summary, &mut self.latencies, &mut self.timing, &mut self.usage) {
+        if !record_value(
+            &value,
+            &mut self.summary,
+            &mut self.latencies,
+            &mut self.timing,
+            &mut self.usage,
+            &mut self.pending_successes,
+        ) {
             self.summary.unrecognized_lines = self.summary.unrecognized_lines.saturating_add(1);
         }
     }
@@ -37,9 +47,11 @@ impl AnalyzerState {
     }
 
     fn finish(self) -> HarnessTraceSummary {
+        let saw_usage = self.usage.saw_any_usage();
         HarnessTraceSummary {
             latency: self.latencies.finish(),
             token_usage: self.usage.finish(),
+            saw_usage,
             ..self.summary
         }
     }

@@ -44,6 +44,10 @@ pub(crate) async fn handle_eval_command(
         .with_context(|| format!("parse eval suite JSON from {}", suite_path.display()))?;
 
     suite.validate()?;
+    // The production executor credits passes from the agent's claimed
+    // outcome plus probes, so every task needs positive evidence (a verify
+    // command or an expected tool) before any attempt runs.
+    suite.validate_verification_signals()?;
 
     eprintln!("Running eval suite: {} ({} tasks, {} attempts each)", suite.name, suite.tasks.len(), suite.attempts);
 
@@ -183,11 +187,11 @@ impl vtcode_eval::EvalExecutor for AgentRunnerExecutor {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 result.outcome = RunOutcome::Error;
-                result.error_message = Some(format!("eval worktree cleanup failed: {error:#}"));
+                append_failure_reason(&mut result.error_message, format!("eval worktree cleanup failed: {error:#}"));
             }
             Err(error) => {
                 result.outcome = RunOutcome::Error;
-                result.error_message = Some(format!("eval worktree cleanup task failed: {error}"));
+                append_failure_reason(&mut result.error_message, format!("eval worktree cleanup task failed: {error}"));
             }
         }
         Ok(result)
@@ -282,24 +286,34 @@ async fn run_eval_task(
         .ok()
         .map(|result| result.thread_events.as_slice())
         .unwrap_or(&[]);
-    let (transcript_path, trace_summary) =
+    // No events (errored run): record no trace summary at all. Persisting
+    // an empty slice would fabricate an all-zero summary that grading
+    // must never mistake for evidence.
+    let (transcript_path, trace_summary) = if trace_events.is_empty() {
+        (None, None)
+    } else {
         match persist_eval_trace(trace_root, &eval_task.id, attempt, trace_events).await {
             Ok((path, summary)) => (Some(path), Some(summary)),
             Err(error) => {
                 tracing::warn!(task_id = %eval_task.id, attempt, error = %error, "failed to persist eval trace");
                 (None, None)
             }
-        };
+        }
+    };
     let cost_usd = exec_result
         .as_ref()
         .ok()
         .and_then(|result| result.total_cost_usd)
         .filter(|cost| cost.is_finite() && *cost >= 0.0);
 
-    let exec_outcome = match &exec_result {
-        Ok(result) if matches!(result.outcome, TaskOutcome::Success | TaskOutcome::StoppedNoAction) => RunOutcome::Pass,
-        Ok(_) => RunOutcome::Fail,
-        Err(_) => RunOutcome::Error,
+    // Execution failures carry their message into the report; discarding
+    // it left the common production failure paths with no failure reason.
+    let (exec_outcome, exec_error_message) = match &exec_result {
+        Ok(result) if matches!(result.outcome, TaskOutcome::Success | TaskOutcome::StoppedNoAction) => {
+            (RunOutcome::Pass, None)
+        }
+        Ok(result) => (RunOutcome::Fail, Some(format!("agent finished without success: {:?}", result.outcome))),
+        Err(error) => (RunOutcome::Error, Some(error.to_string())),
     };
 
     if exec_outcome == RunOutcome::Pass {
@@ -325,9 +339,17 @@ async fn run_eval_task(
         cost_usd,
         duration_secs,
         attempt,
-        error_message: None,
+        error_message: exec_error_message,
         trace_summary,
     }
+}
+
+/// Append a failure reason without discarding the diagnostic already there.
+fn append_failure_reason(slot: &mut Option<String>, reason: String) {
+    *slot = Some(match slot.take() {
+        Some(existing) => format!("{existing}; {reason}"),
+        None => reason,
+    });
 }
 
 /// M1: DRY helper for error EvalRunResult construction.
@@ -368,6 +390,10 @@ async fn persist_eval_trace(
     } else {
         &task_component
     };
+    // An empty event slice would persist as an all-zero summary that looks
+    // like trace evidence to process grading. Refuse it: no events means
+    // no trace, and the caller records trace_summary=None (fail-closed).
+    anyhow::ensure!(!events.is_empty(), "no trace events to persist for task '{task_id}'");
     let file_name = format!("{task_component}-attempt-{attempt}-{}.jsonl", uuid::Uuid::new_v4().simple());
     let mut jsonl = String::new();
     for event in events {
@@ -442,6 +468,12 @@ mod tests {
             prompt: "p".into(),
             verify_commands: vec!["cargo test --all".into(), "".into(), "git status".into()],
             timeout_secs: None,
+            expected_tools: vec![],
+            forbidden_tools: vec![],
+            max_turns: None,
+            max_tool_calls: None,
+            max_tokens: None,
+            max_cost_usd: None,
         };
         let probes = build_probes(&task);
         // Empty command is filtered out; the remaining argv must be split
@@ -464,6 +496,12 @@ mod tests {
             prompt: "p".into(),
             verify_commands: vec![],
             timeout_secs: None,
+            expected_tools: vec![],
+            forbidden_tools: vec![],
+            max_turns: None,
+            max_tool_calls: None,
+            max_tokens: None,
+            max_cost_usd: None,
         };
         assert!(build_probes(&task).is_empty());
     }
@@ -478,7 +516,12 @@ mod tests {
         std::fs::create_dir_all(workspace.path().join(".vtcode")).expect("create metadata directory");
         symlink(outside.path(), workspace.path().join(".vtcode").join("eval")).expect("create eval symlink");
 
-        let result = persist_eval_trace(workspace.path(), "task", 1, &[]).await;
+        // Non-empty events, so the rejection comes from the symlink guard
+        // and not the empty-trace refusal.
+        let events = [ThreadEvent::ThreadStarted(
+            vtcode_core::exec::events::ThreadStartedEvent { thread_id: "eval-test".to_string() },
+        )];
+        let result = persist_eval_trace(workspace.path(), "task", 1, &events).await;
         assert!(result.is_err(), "trace persistence must reject symlinked eval directories");
         assert!(
             std::fs::read_dir(outside.path())
@@ -490,7 +533,7 @@ mod tests {
         std::fs::remove_file(workspace.path().join(".vtcode").join("eval")).expect("remove eval symlink");
         std::fs::remove_dir(workspace.path().join(".vtcode")).expect("remove metadata directory");
         symlink(outside.path(), workspace.path().join(".vtcode")).expect("create metadata symlink");
-        let result = persist_eval_trace(workspace.path(), "task", 1, &[]).await;
+        let result = persist_eval_trace(workspace.path(), "task", 1, &events).await;
         assert!(result.is_err(), "trace persistence must reject symlinked metadata directories");
         assert!(
             std::fs::read_dir(outside.path())
@@ -498,5 +541,13 @@ mod tests {
                 .next()
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn persist_eval_trace_refuses_empty_events() {
+        let workspace = tempfile::tempdir().expect("workspace tempdir");
+        let result = persist_eval_trace(workspace.path(), "task", 1, &[]).await;
+        let error = result.expect_err("empty events must not persist as an all-zero trace summary");
+        assert!(error.to_string().contains("no trace events"), "{error:#}");
     }
 }

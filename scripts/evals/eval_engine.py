@@ -34,7 +34,8 @@ class EvaluationEngine:
         self.metrics = {
             "exact_match": ExactMatch(),
             "contains_match": ContainsMatch(),
-            "llm_grader": LLMGrader(),
+            # Explicit cheap judge route (previously hardcoded inside the grader).
+            "llm_grader": LLMGrader(provider="gemini", model="gemini-3-flash-preview"),
             "code_validity": CodeValidity()
         }
 

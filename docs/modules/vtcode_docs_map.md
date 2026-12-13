@@ -817,7 +817,7 @@ below based on the topic area.
 
 - **File**: `docs/guides/eval.md`
   - **Content**: Eval framework guide
-  - **Topics**: One-command usage, What `--format json` emits, Authoring suites, Related
+  - **Topics**: One-command usage, What `--format json` emits, Authoring suites, Measured results, Related
   - **User Questions**: "What can you tell me about Eval framework guide?", "How does One-command usage work?", "How
     does What `--format json` emits work?"
 

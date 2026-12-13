@@ -1,0 +1,36 @@
+{
+  "attempts": 3,
+  "id": "skill-trigger-basics",
+  "name": "Skill triggering: explicit load, negative control, budget",
+  "tasks": [
+    {
+      "category": "capability",
+      "expected_tools": ["load_skill"],
+      "id": "explicit-skill-load",
+      "name": "Explicit skill load then create marker file",
+      "prompt": "Load the rust-skills skill using the load_skill tool, then create a file named skill-check.txt in the repository root containing exactly one line: skill-loaded. Do not create any other files.",
+      "timeout_secs": 300,
+      "verify_commands": ["grep -qx skill-loaded skill-check.txt"]
+    },
+    {
+      "category": "capability",
+      "forbidden_tools": ["load_skill"],
+      "id": "plain-task-no-skill",
+      "name": "Plain file task must not load a skill (negative control)",
+      "prompt": "Create a file named plain.txt in the repository root containing exactly one line: no-skill-needed. Do not create any other files.",
+      "timeout_secs": 300,
+      "verify_commands": ["grep -qx no-skill-needed plain.txt"]
+    },
+    {
+      "category": "capability",
+      "expected_tools": ["load_skill"],
+      "id": "skill-load-within-budget",
+      "name": "Explicit skill load within turn and tool-call budgets",
+      "prompt": "Load the rust-skills skill using the load_skill tool, then create a file named skill-budget-check.txt in the repository root containing exactly one line: within-budget. Do not create any other files.",
+      "timeout_secs": 300,
+      "max_tool_calls": 12,
+      "max_turns": 8,
+      "verify_commands": ["grep -qx within-budget skill-budget-check.txt"]
+    }
+  ]
+}

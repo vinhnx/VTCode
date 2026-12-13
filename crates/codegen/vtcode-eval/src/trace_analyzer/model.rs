@@ -45,6 +45,11 @@ pub struct HarnessTraceSummary {
     pub tool_calls: u64,
     /// Tool name to invocation count.
     pub tool_counts: BTreeMap<String, u64>,
+    /// Tool name to successful invocation count (completed/success, or no
+    /// failure status recorded). Failed attempts count in `tool_counts`
+    /// only, so graders can require evidence an expected tool actually ran.
+    #[serde(default)]
+    pub successful_tool_counts: BTreeMap<String, u64>,
     /// Canonical error category to count.
     pub error_categories: BTreeMap<String, u64>,
     /// Latency aggregate for all recognized samples.
@@ -61,6 +66,10 @@ pub struct HarnessTraceSummary {
     pub malformed_lines: u64,
     /// Valid JSON objects with no recognized trace shape.
     pub unrecognized_lines: u64,
+    /// Whether any usage record was observed. All-zero token usage without
+    /// this flag means "unreported", not "free" — graders fail closed on it.
+    #[serde(default)]
+    pub saw_usage: bool,
 }
 
 impl HarnessTraceSummary {
@@ -80,6 +89,11 @@ impl HarnessTraceSummary {
             let entry = self.tool_counts.entry(tool.clone()).or_default();
             *entry = entry.saturating_add(*count);
         }
+        for (tool, count) in &other.successful_tool_counts {
+            let entry = self.successful_tool_counts.entry(tool.clone()).or_default();
+            *entry = entry.saturating_add(*count);
+        }
+        self.saw_usage |= other.saw_usage;
         for (tool, count) in &other.repeated_tool_counts {
             let entry = self.repeated_tool_counts.entry(tool.clone()).or_default();
             *entry = entry.saturating_add(*count);

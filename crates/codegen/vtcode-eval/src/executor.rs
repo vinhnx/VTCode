@@ -10,7 +10,8 @@ use anyhow::Result;
 use async_trait::async_trait;
 use futures::{StreamExt, stream};
 
-use crate::task::EvalTask;
+use crate::grade::grade_attempt;
+use crate::task::{EvalTask, RunOutcome};
 use crate::{
     EvalReport, EvalRunResult, EvalSuite, SuiteReport, aggregate_metrics, build_task_report, compute_metric_with_k,
 };
@@ -56,6 +57,12 @@ pub trait EvalExecutor: Send + Sync {
 /// This function performs no file I/O, no config reads, and no trust checks —
 /// those belong to the caller. It depends only on [`EvalExecutor`], which makes
 /// it fully unit-testable with an in-memory fake (see `executor::tests`).
+///
+/// Outcome verification beyond process grading belongs to the executor
+/// (trait contract). Callers whose executor credits agent claims should
+/// additionally call `EvalSuite::validate_verification_signals`, as the
+/// `vtcode eval` CLI does; `run_suite` alone will happily pass a do-nothing
+/// attempt against a budget-only task from a claim-based executor.
 pub async fn run_suite(executor: &dyn EvalExecutor, suite: &EvalSuite) -> Result<EvalReport> {
     run_suite_with_options(executor, suite, EvalRunOptions::default()).await
 }
@@ -79,7 +86,7 @@ pub async fn run_suite_with_options(
     // executor may own an isolated worktree or another external resource that
     // is cleaned up after its future completes; `try_collect` would drop the
     // remaining futures on the first error and strand those resources.
-    let mut results = stream::iter(jobs)
+    let mut results: Vec<(usize, u32, EvalRunResult)> = stream::iter(jobs)
         .map(|(task_index, task, attempt)| async move {
             let result = executor.execute_task_attempt(&task, attempt).await?;
             Ok::<_, anyhow::Error>((task_index, attempt, result))
@@ -109,6 +116,33 @@ pub async fn run_suite_with_options(
             expected_attempt
         );
     }
+    // Grade process/efficiency expectations against the recorded trace and
+    // cost evidence. Only a claimed Pass can be downgraded: Fail/Error
+    // attempts already count against the task, and re-grading them would
+    // bury the executor's own error message.
+    for (task_index, _, result) in &mut results {
+        if result.outcome != RunOutcome::Pass {
+            continue;
+        }
+        let Some(task) = suite.tasks.get(*task_index) else {
+            continue;
+        };
+        if !task.has_process_expectations() {
+            continue;
+        }
+        let violations = grade_attempt(task, result);
+        if !violations.is_empty() {
+            result.outcome = RunOutcome::Fail;
+            let reason = format!("process/efficiency expectations failed: {}", violations.join("; "));
+            // Preserve any diagnostic the executor already attached, but
+            // bound it tighter so the appended violations stay visible
+            // when the collected reason is capped for the report.
+            result.error_message = Some(match result.error_message.take() {
+                Some(existing) => format!("{}; {reason}", bounded_failure_reason_with_cap(&existing, 256)),
+                None => reason,
+            });
+        }
+    }
     results.sort_by_key(|(task_index, attempt, _)| (*task_index, *attempt));
 
     let mut all_task_reports = Vec::new();
@@ -137,7 +171,16 @@ pub async fn run_suite_with_options(
             }
         }
         let metric = compute_metric_with_k(&task.id, &run_results, metric_k)?;
-        all_task_reports.push(build_task_report(&task.id, &task.name, task.category, metric));
+        let mut task_report = build_task_report(&task.id, &task.name, task.category, metric);
+        for result in &run_results {
+            if result.outcome != RunOutcome::Pass
+                && let Some(reason) = result.error_message.as_deref().map(bounded_failure_reason)
+                && !task_report.failure_reasons.contains(&reason)
+            {
+                task_report.failure_reasons.push(reason);
+            }
+        }
+        all_task_reports.push(task_report);
     }
 
     let all_metrics: Vec<_> = all_task_reports.iter().map(|r| r.metric.clone()).collect();
@@ -175,10 +218,33 @@ pub async fn run_suite_with_options(
     })
 }
 
+/// Cap on failure reasons copied into reports. Reports are the publishable
+/// surface (the JSON envelope is meant to be shared), so executor-supplied
+/// text is flattened to one bounded line (control characters become
+/// spaces) instead of passed through verbatim.
+const MAX_FAILURE_REASON_CHARS: usize = 512;
+
+fn bounded_failure_reason(reason: &str) -> String {
+    bounded_failure_reason_with_cap(reason, MAX_FAILURE_REASON_CHARS)
+}
+
+fn bounded_failure_reason_with_cap(reason: &str, cap: usize) -> String {
+    let mut bounded = String::new();
+    for (index, character) in reason.chars().enumerate() {
+        if index == cap {
+            bounded.push('…');
+            break;
+        }
+        bounded.push(if character.is_control() { ' ' } else { character });
+    }
+    bounded
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::task::{EvalCategory, EvalRunResult, EvalTask, RunOutcome};
+    use crate::trace_analyzer::HarnessTraceSummary;
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -219,16 +285,28 @@ mod tests {
                     name: "t1".into(),
                     category: EvalCategory::Capability,
                     prompt: "p".into(),
-                    verify_commands: vec![],
+                    verify_commands: vec!["true".into()],
                     timeout_secs: None,
+                    expected_tools: vec![],
+                    forbidden_tools: vec![],
+                    max_turns: None,
+                    max_tool_calls: None,
+                    max_tokens: None,
+                    max_cost_usd: None,
                 },
                 EvalTask {
                     id: "t2".into(),
                     name: "t2".into(),
                     category: EvalCategory::Regression,
                     prompt: "p".into(),
-                    verify_commands: vec![],
+                    verify_commands: vec!["true".into()],
                     timeout_secs: None,
+                    expected_tools: vec![],
+                    forbidden_tools: vec![],
+                    max_turns: None,
+                    max_tool_calls: None,
+                    max_tokens: None,
+                    max_cost_usd: None,
                 },
             ],
             attempts,
@@ -337,5 +415,127 @@ mod tests {
             .await
             .expect_err("executor identity mismatch must fail the suite");
         assert!(error.to_string().contains("executor returned task id"));
+    }
+
+    struct TracingExecutor {
+        trace: Option<crate::trace_analyzer::HarnessTraceSummary>,
+        /// Per-task traces for the downgrade test: t1 misses its expected
+        /// tool, t2 uses its forbidden tool.
+        per_task: bool,
+    }
+
+    #[async_trait]
+    impl EvalExecutor for TracingExecutor {
+        async fn execute_task(&self, task: &EvalTask) -> Result<EvalRunResult> {
+            self.execute_task_attempt(task, 1).await
+        }
+
+        async fn execute_task_attempt(&self, task: &EvalTask, attempt: u32) -> Result<EvalRunResult> {
+            let trace = if self.per_task {
+                match task.id.as_str() {
+                    "t1" => Some(trace_with_tools(&["read_file"])),
+                    _ => Some(trace_with_tools(&["read_file", "load_skill"])),
+                }
+            } else {
+                self.trace.clone()
+            };
+            Ok(EvalRunResult {
+                task_id: task.id.clone(),
+                outcome: RunOutcome::Pass,
+                error_message: None,
+                duration_secs: 0.0,
+                attempt,
+                cost_usd: Some(0.01),
+                transcript_path: None,
+                trace_summary: trace,
+            })
+        }
+    }
+
+    fn trace_with_tools(tools: &[&str]) -> HarnessTraceSummary {
+        use std::collections::BTreeMap;
+        let counts: BTreeMap<String, u64> = tools.iter().map(|tool| (tool.to_string(), 1)).collect();
+        HarnessTraceSummary {
+            turns: 2,
+            tool_calls: tools.len() as u64,
+            tool_counts: counts.clone(),
+            successful_tool_counts: counts,
+            saw_usage: true,
+            ..HarnessTraceSummary::default()
+        }
+    }
+
+    #[test]
+    fn failure_reasons_are_bounded_single_lines() {
+        let long = format!("first line\nsecond {}\n", "x".repeat(600));
+        let bounded = bounded_failure_reason(&long);
+        assert!(!bounded.contains('\n'));
+        assert!(bounded.chars().count() <= MAX_FAILURE_REASON_CHARS + 1, "{}", bounded.chars().count());
+        assert!(bounded.ends_with('…'));
+        assert_eq!(bounded_failure_reason("short reason"), "short reason");
+    }
+
+    #[tokio::test]
+    async fn run_suite_downgrades_pass_that_misses_process_expectations() {
+        let mut suite = suite(1);
+        suite.tasks[0].expected_tools = vec!["load_skill".into()];
+        suite.tasks[0].max_turns = Some(10);
+        suite.tasks[1].forbidden_tools = vec!["load_skill".into()];
+
+        // t1 never loads the skill; t2 loads it against the negative
+        // control. Both executor-claimed passes must become fails.
+        let executor = TracingExecutor { trace: None, per_task: true };
+        let report = run_suite(&executor, &suite).await.expect("suite runs");
+        let s = &report.suites[0];
+        assert_eq!(s.aggregate.passed_runs, 0, "both claimed passes must be downgraded");
+        assert_eq!(s.aggregate.total_runs, 2);
+        // Downgrade reasons must reach the report, or a graded fail looks
+        // like a nondeterministic flake.
+        assert!(
+            s.task_reports[0]
+                .failure_reasons
+                .iter()
+                .any(|r| r.contains("expected tool 'load_skill'")),
+            "{:?}",
+            s.task_reports[0].failure_reasons
+        );
+        assert!(
+            s.task_reports[1]
+                .failure_reasons
+                .iter()
+                .any(|r| r.contains("forbidden tool 'load_skill' was used")),
+            "{:?}",
+            s.task_reports[1].failure_reasons
+        );
+        assert!(
+            report
+                .to_markdown()
+                .contains("- Failure t1: process/efficiency expectations failed:")
+        );
+    }
+
+    #[tokio::test]
+    async fn run_suite_keeps_pass_that_meets_process_expectations() {
+        let mut suite = suite(1);
+        suite.tasks[0].expected_tools = vec!["load_skill".into()];
+        suite.tasks[0].max_turns = Some(10);
+        suite.tasks[1].forbidden_tools = vec!["web_fetch".into()];
+
+        let executor = TracingExecutor {
+            trace: Some(trace_with_tools(&["load_skill"])),
+            per_task: false,
+        };
+        let report = run_suite(&executor, &suite).await.expect("suite runs");
+        assert_eq!(report.suites[0].aggregate.passed_runs, 2);
+    }
+
+    #[tokio::test]
+    async fn run_suite_fails_closed_when_expectations_lack_trace_evidence() {
+        let mut suite = suite(1);
+        suite.tasks[0].expected_tools = vec!["load_skill".into()];
+        let executor = TracingExecutor { trace: None, per_task: false };
+        let report = run_suite(&executor, &suite).await.expect("suite runs");
+        let s = &report.suites[0];
+        assert_eq!(s.aggregate.passed_runs, 1, "only the expectation-free task passes");
     }
 }

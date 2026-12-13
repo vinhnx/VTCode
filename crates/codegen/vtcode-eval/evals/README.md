@@ -7,6 +7,9 @@ environment probes, and scored with pass@k / pass^k metrics. VT Code ships two k
   vtcode repository.
 - **Baseline capability suites** are repository-agnostic (e.g. `smoke-workspace-basics.json`) and run against any
   workspace, which makes results comparable across projects and models.
+- **Skill-trigger suites** (`skill-trigger-basics.json`) pin when a skill must load (`expected_tools`), must not
+  load on plain tasks (`forbidden_tools` negative control), and must stay within turn/tool budgets. Grow them
+  from real mis-triggers found in sessions: add one task per observed miss.
 
 ## Running
 
@@ -34,7 +37,9 @@ vtcode eval --suite my-suite.json --format json --output report.json
       "category": "capability",
       "prompt": "Instruction given to the agent.",
       "timeout_secs": 300,
-      "verify_commands": ["grep -q expected output.txt"]
+      "verify_commands": ["grep -q expected output.txt"],
+      "expected_tools": ["load_skill"],
+      "max_turns": 8
     }
   ]
 }
@@ -42,7 +47,22 @@ vtcode eval --suite my-suite.json --format json --output report.json
 
 - `category` is `capability` or `regression`; metrics are aggregated per category as well as overall.
 - `verify_commands` run in the worktree after the agent claims success. All commands must succeed for the attempt to
-  pass — a pass is never credited from the agent's own claims alone.
+  pass — a pass is never credited from the agent's own claims alone. The CLI rejects tasks with neither a verify
+  command nor an expected tool (budgets and forbidden tools are constraints, not evidence), plus empty suites
+  and duplicate task ids.
+- Optional process/efficiency expectations are graded from the attempt trace and cost (fail-closed without
+  evidence): `expected_tools` (must have a successful invocation, e.g. `load_skill` for skill-trigger tasks),
+  `forbidden_tools` (must not appear — negative controls), `max_turns`, `max_tool_calls`, `max_tokens`,
+  `max_cost_usd`. Tool names must be canonical trace vocabulary (`read_file`, `exec_command`, `load_skill`, …);
+  validation rejects padded, wrong-case, or unknown names. Skill-trigger suites need `load_skill` in
+  `[automation.full_auto].allowed_tools` and the named skill (`rust-skills`) available in the workspace.
+
+## Baseline results
+
+Measured on `meta` / `muse-ember-1.1` (2026-12-13): `smoke-workspace-basics` 11/12 (pass@3 1.000, pass^3 0.824)
+and `skill-trigger-basics` 3/9 (negative control 3/3; explicit-load tasks failed process grading only, with
+correct outcome files). See [Measured results](../../../../docs/guides/eval.md#measured-results) in the eval guide
+for per-task numbers, costs, and caveats.
 
 ## Publishing reproducible results
 

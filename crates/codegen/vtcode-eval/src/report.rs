@@ -7,6 +7,11 @@ pub struct TaskReport {
     task_id: String,
     pub(crate) category: String,
     pub(crate) metric: EvalMetric,
+    /// Distinct failure reasons from non-pass attempts (probe failures,
+    /// executor errors, process-grading downgrades), in first-seen order.
+    /// Without this a downgraded pass is indistinguishable from a flake.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) failure_reasons: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -105,6 +110,11 @@ impl EvalReport {
                     t.metric.total_runs
                 ));
             }
+            for t in &s.task_reports {
+                if !t.failure_reasons.is_empty() {
+                    out.push_str(&format!("- Failure {}: {}\n", t.task_id, t.failure_reasons.join("; ")));
+                }
+            }
             out.push('\n');
         }
         out
@@ -116,6 +126,7 @@ pub fn build_task_report(task_id: &str, _name: &str, category: EvalCategory, met
         task_id: task_id.into(),
         category: category.label().into(),
         metric,
+        failure_reasons: Vec::new(),
     }
 }
 
@@ -216,6 +227,7 @@ mod tests {
                         passed_runs: 1,
                         task_id: "t1".into(),
                     },
+                    failure_reasons: vec!["process/efficiency expectations failed: expected tool 'load_skill' has no successful invocation".into()],
                 }],
                 aggregate: EvalMetric {
                     pass_at_k: 0.5,
@@ -260,6 +272,10 @@ mod tests {
         assert!(md.contains("t1"));
         assert!(md.contains("Capability"));
         assert!(md.contains("pass^k"));
+        assert!(
+            md.contains("- Failure t1: process/efficiency expectations failed: expected tool 'load_skill' has no successful invocation"),
+            "failure reasons must render: {md}"
+        );
     }
 
     #[test]

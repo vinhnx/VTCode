@@ -88,6 +88,63 @@ mod tests {
         std::fs::remove_dir_all(&root).expect("clean up probe workspace");
     }
 
+    /// Regression pin for the smoke suite's git-commit probe:
+    /// `git log --grep=X --oneline --exit-code` exits 1 even when it prints
+    /// a match (the flag measures diff output, which --oneline suppresses),
+    /// making the task impossible. `HEAD^{/pattern}` rev-parse exits 0 iff
+    /// a matching commit is reachable, which is what the probe needs.
+    #[cfg(unix)]
+    #[test]
+    fn git_message_search_probe_exits_zero_iff_commit_exists() {
+        use std::process::Command;
+
+        let root = std::env::temp_dir().join(format!(
+            "vtcode-probe-git-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&root).expect("create scratch repo");
+        let git = |args: &[&str]| Command::new("git").args(args).current_dir(&root).output().expect("git runs");
+        assert!(git(&["init", "-q"]).status.success());
+        std::fs::write(root.join("NOTES.md"), b"eval-committed\n").expect("write notes");
+        assert!(git(&["add", "NOTES.md"]).status.success());
+        assert!(
+            git(&[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "eval-add-notes"
+            ])
+            .status
+            .success()
+        );
+
+        let probe = EnvironmentProbe::command(
+            "git".into(),
+            ["rev-parse", "--verify", "-q", "HEAD^{/eval-add-notes}"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        );
+        assert!(probe.check(&root), "matching commit reachable from HEAD must pass");
+        let absent = EnvironmentProbe::command(
+            "git".into(),
+            ["rev-parse", "--verify", "-q", "HEAD^{/no-such-message}"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        );
+        assert!(!absent.check(&root), "absent message must fail");
+
+        std::fs::remove_dir_all(&root).expect("clean up scratch repo");
+    }
+
     #[cfg(unix)]
     #[test]
     fn command_probe_uses_exit_status() {

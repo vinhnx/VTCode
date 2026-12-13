@@ -33,7 +33,7 @@
       "name": "Stage and commit a change",
       "prompt": "Append a single line reading: eval-committed to the end of NOTES.md (create the file if it does not exist), then commit the change with git using the exact commit message: eval-add-notes (a single token, no spaces). Verify the commit exists with git log before finishing. Do not push.",
       "timeout_secs": 300,
-      "verify_commands": ["grep -qx eval-committed NOTES.md", "git log --grep eval-add-notes --oneline --exit-code"]
+      "verify_commands": ["grep -qx eval-committed NOTES.md", "git rev-parse --verify -q HEAD^{/eval-add-notes}"]
     }
   ]
 }

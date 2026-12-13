@@ -19,7 +19,11 @@ pub use model::{HarnessTraceSummary, LatencyStatistics, TokenUsage};
 const GENERIC_ERROR_CATEGORY: &str = "error";
 const MAX_DISTINCT_TOOL_LABELS: usize = 256;
 const MAX_TRACE_LINE_BYTES: usize = 1_048_576;
-const OTHER_TOOL_LABEL: &str = "other_tool";
+/// Bound on invocation successes awaiting their paired output item for
+/// possible retraction. Beyond the bound, successes are counted without
+/// retraction tracking (documented residual for very large traces).
+const MAX_PENDING_SUCCESSES: usize = 4096;
+pub(crate) const OTHER_TOOL_LABEL: &str = "other_tool";
 
 /// Analyze JSONL text while retaining only aggregate, non-sensitive facts.
 pub fn analyze_jsonl(input: &str) -> Result<HarnessTraceSummary> {
@@ -44,6 +48,7 @@ fn record_value(
     latencies: &mut LatencyAccumulator,
     timing: &mut LifecycleTiming,
     usage: &mut UsageAccounting,
+    pending_successes: &mut std::collections::BTreeMap<String, &'static str>,
 ) -> bool {
     let Some(object) = value.as_object() else {
         return false;
@@ -95,7 +100,7 @@ fn record_value(
 
     if let Some(item) = payload.get("item").and_then(Value::as_object) {
         if matches!(event_type, Some("item.completed")) {
-            recognized |= record_item(item, summary);
+            recognized |= record_item(item, summary, pending_successes);
             if let Some(bytes) = output_bytes(item) {
                 summary.output_bytes = summary.output_bytes.saturating_add(bytes);
             }
@@ -132,7 +137,14 @@ fn record_value(
     }
     if is_tool_call && let Some(tool) = deepseek_tool {
         recognized = true;
-        record_tool(summary, tool);
+        // Synthetic records may carry status/outcome or an error field;
+        // either one reporting failure marks this invocation unsuccessful.
+        let failed = error_category(payload, object).is_some_and(|category| !category.trim().is_empty())
+            || ["status", "outcome"]
+                .iter()
+                .filter_map(|field| string_field_from(payload, object, &[field]))
+                .any(|value| value != "completed" && value != "success");
+        record_tool(summary, tool, !failed);
     }
 
     if let Some(latency) = number_field_from(object, payload, &["latency_ms", "duration_ms", "latency"]) {
@@ -153,36 +165,70 @@ fn record_value(
     recognized || has_usage(payload)
 }
 
-fn record_item(item: &serde_json::Map<String, Value>, summary: &mut HarnessTraceSummary) -> bool {
+fn record_item(
+    item: &serde_json::Map<String, Value>,
+    summary: &mut HarnessTraceSummary,
+    pending_successes: &mut std::collections::BTreeMap<String, &'static str>,
+) -> bool {
     let Some(details_type) = item.get("type").and_then(Value::as_str) else {
         return false;
     };
     match details_type {
         "tool_invocation" | "mcp_tool_call" => {
             summary.steps = summary.steps.saturating_add(1);
+            // Either field can carry the failure (status:"completed" with
+            // outcome:"error" still failed); check both independently.
+            let failed = ["status", "outcome"]
+                .iter()
+                .filter_map(|field| string_field(item, &[field]))
+                .any(|value| value != "completed" && value != "success");
             if let Some(tool) = string_field(item, &["tool_name", "name"]) {
-                record_tool(summary, tool);
+                let bucket = record_tool(summary, tool, !failed);
+                if !failed && pending_successes.len() < MAX_PENDING_SUCCESSES {
+                    // Await the paired output item (call_id == this item's
+                    // id, or same tool_call_id): a failed output retracts
+                    // this success, so grading cannot credit failures the
+                    // invocation record alone calls completed.
+                    for key_field in ["id", "tool_call_id"] {
+                        if let Some(key) = string_field(item, &[key_field]) {
+                            pending_successes.insert(key.to_owned(), bucket);
+                        }
+                    }
+                }
             }
-            if string_field(item, &["status", "outcome"])
-                .is_some_and(|status| status != "completed" && status != "success")
-            {
+            if failed {
                 add_error(summary, string_field(item, &["outcome", "status"]).unwrap_or("tool_error"));
             }
             true
         }
         "command_execution" => {
             summary.steps = summary.steps.saturating_add(1);
-            record_tool(summary, "command_execution");
-            if item
+            // Non-terminal statuses (in_progress, timeout, ...) and a
+            // nonzero exit code are failures, not successes.
+            let failed = item
                 .get("status")
                 .and_then(Value::as_str)
-                .is_some_and(|status| status == "failed")
-            {
+                .is_some_and(|status| status != "completed" && status != "success")
+                || nonzero_exit_code(item);
+            record_tool(summary, "command_execution", !failed);
+            if failed {
                 add_error(summary, "command_failed");
             }
             true
         }
-        "tool_output" => true,
+        "tool_output" => {
+            // Settle the paired invocation: drop its pending keys (under
+            // either identifier), and retract the recorded success when
+            // this output failed.
+            let by_call_id = string_field(item, &["call_id"]).and_then(|key| pending_successes.remove(key));
+            let by_tool_call_id = string_field(item, &["tool_call_id"]).and_then(|key| pending_successes.remove(key));
+            if output_failed(item)
+                && let Some(bucket) = by_call_id.or(by_tool_call_id)
+            {
+                retract_success(summary, bucket);
+            }
+            true
+        }
         "harness" => {
             if let Some(event) = item.get("event").and_then(Value::as_str)
                 && event.ends_with("failed")
@@ -318,7 +364,7 @@ fn tool_result_error_category(object: &serde_json::Map<String, Value>) -> Option
     None
 }
 
-fn record_tool(summary: &mut HarnessTraceSummary, tool: &str) {
+fn record_tool(summary: &mut HarnessTraceSummary, tool: &str, successful: bool) -> &'static str {
     let normalized_tool = safe_tool_name(tool);
     let tool = if summary.tool_counts.contains_key(normalized_tool)
         || summary.tool_counts.len() < MAX_DISTINCT_TOOL_LABELS.saturating_sub(1)
@@ -335,6 +381,48 @@ fn record_tool(summary: &mut HarnessTraceSummary, tool: &str) {
         *repeated_count = repeated_count.saturating_add(1);
     }
     *count = count.saturating_add(1);
+    if successful {
+        let success_count = summary.successful_tool_counts.entry(tool.to_owned()).or_default();
+        *success_count = success_count.saturating_add(1);
+    }
+    tool
+}
+
+/// Undo one recorded success for `bucket` (paired output reported failure).
+/// Zero entries are removed so `contains_key`-style checks stay honest.
+fn retract_success(summary: &mut HarnessTraceSummary, bucket: &'static str) {
+    if let Some(count) = summary.successful_tool_counts.get_mut(bucket) {
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            summary.successful_tool_counts.remove(bucket);
+        }
+    }
+}
+
+/// Whether an item carries a nonzero `exit_code`, numeric (including
+/// float-typed) or string-typed.
+fn nonzero_exit_code(item: &serde_json::Map<String, Value>) -> bool {
+    match item.get("exit_code") {
+        Some(Value::Number(number)) => {
+            number.as_i64().is_some_and(|code| code != 0) || number.as_f64().is_some_and(|code| code != 0.0)
+        }
+        Some(Value::String(text)) => {
+            let text = text.trim();
+            text.parse::<i64>().is_ok_and(|code| code != 0) || text.parse::<f64>().is_ok_and(|code| code != 0.0)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a completed tool-output item reports failure. Status and
+/// outcome are checked independently; non-terminal chunk statuses
+/// (in_progress/running) are not failures.
+fn output_failed(item: &serde_json::Map<String, Value>) -> bool {
+    nonzero_exit_code(item)
+        || ["status", "outcome"]
+            .iter()
+            .filter_map(|field| string_field(item, &[field]))
+            .any(|value| matches!(value, "failed" | "error" | "timeout"))
 }
 
 fn add_error(summary: &mut HarnessTraceSummary, category: &str) {
@@ -343,8 +431,21 @@ fn add_error(summary: &mut HarnessTraceSummary, category: &str) {
     *count = count.saturating_add(1);
 }
 
-fn safe_tool_name(tool: &str) -> &'static str {
-    match tool.trim() {
+/// Canonical trace vocabulary for tool names: exact allowlisted names keep
+/// their spelling (after trimming); anything else collapses to
+/// `other_tool`. Suite validation and grading share this mapping so a tool
+/// name is compared in the same vocabulary the trace records. The allowlist
+/// is finite, so the distinct-label cap in `record_tool` never binds.
+pub(crate) fn safe_tool_name(tool: &str) -> &'static str {
+    let tool = tool.trim();
+    // Namespaced MCP tools (mcp::<provider>::<tool>, legacy
+    // mcp__<p>__<t> / mcp_<p>_<t> spellings the runtime still dispatches)
+    // share one bucket so forbidden/expected checks on mcp_tool_call are
+    // expressible and recordable. No builtin tool starts with "mcp_".
+    if tool.starts_with("mcp::") || tool.starts_with("mcp_") {
+        return "mcp_tool_call";
+    }
+    match tool {
         "apply_patch" => "apply_patch",
         "bash" => "bash",
         "code_search" => "code_search",
@@ -365,6 +466,9 @@ fn safe_tool_name(tool: &str) -> &'static str {
         "list_agents" => "list_agents",
         "list_dir" => "list_dir",
         "list_files" => "list_files",
+        "list_skills" => "list_skills",
+        "load_skill" => "load_skill",
+        "load_skill_resource" => "load_skill_resource",
         "mcp" => "mcp",
         "mcp_tool_call" => "mcp_tool_call",
         "read" => "read",
@@ -561,296 +665,4 @@ mod latency_tests {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::io::{BufReader, Cursor};
-
-    use super::*;
-
-    const THREAD_EVENT_TRACE: &str = r#"{"type":"turn.started"}
-{"type":"item.completed","item":{"id":"1","type":"tool_invocation","tool_name":"exec_command","status":"completed"}}
-{"type":"item.completed","item":{"id":"2","type":"tool_invocation","tool_name":"exec_command","status":"failed","outcome":"timeout"}}
-{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":3,"cache_creation_tokens":1,"output_tokens":5}}
-{"type":"item.completed","item":{"id":"3","type":"tool_output","output":"private output"}}
-"#;
-
-    #[test]
-    fn summarizes_deepseek_baseline_without_retaining_raw_text() {
-        let trace = r#"
-{"step":1,"tool":"exec_command","latency_ms":12,"output":"secret command output","tokens":{"input":100,"output":20,"cached":40}}
-{"step":2,"tool":"read_file","latency_ms":20,"error":"timeout"}
-"#;
-
-        let summary = analyze_jsonl(trace).expect("trace should parse");
-
-        assert_eq!(summary.steps, 2);
-        assert_eq!(summary.tool_calls, 2);
-        assert_eq!(summary.tool_counts["exec_command"], 1);
-        assert_eq!(summary.tool_counts["read_file"], 1);
-        assert_eq!(summary.error_categories["timeout"], 1);
-        assert_eq!(summary.output_bytes, 21);
-        assert_eq!(summary.token_usage.input_tokens, 100);
-        assert_eq!(summary.token_usage.output_tokens, 20);
-        assert_eq!(summary.token_usage.cached_input_tokens, 40);
-        assert!(
-            !serde_json::to_string(&summary)
-                .expect("summary should serialize")
-                .contains("secret command output")
-        );
-    }
-
-    #[test]
-    fn matches_known_deepseek_baseline_counts_with_compact_fixture() {
-        let mut trace = String::new();
-        for step in 1..=453 {
-            trace.push_str(&format!(
-                r#"{{"step":{step},"tool":"exec_command"}}
-"#
-            ));
-        }
-        trace.push_str(
-            r#"{"tool":"exec_command"}
-{"tool":"read_file"}
-{"tool":"read_file"}
-{"tool":"write_file"}
-{"tool":"write_file"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"tool":"search"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-{"error":"timeout"}
-"#,
-        );
-
-        let summary = analyze_jsonl(&trace).expect("baseline fixture should parse");
-
-        assert_eq!(summary.steps, 453);
-        assert_eq!(summary.tool_calls, 468);
-        assert_eq!(summary.error_categories.values().sum::<u64>(), 20);
-    }
-
-    #[test]
-    fn parses_thread_events_and_skips_bad_or_unknown_lines() {
-        let input = format!("{}\nnot json\n{{\"future\":true}}\n", THREAD_EVENT_TRACE);
-        let summary = analyze_jsonl(&input).expect("trace should parse");
-
-        assert_eq!(summary.turns, 1);
-        assert_eq!(summary.steps, 2);
-        assert_eq!(summary.tool_calls, 2);
-        assert_eq!(summary.repeated_calls, 1);
-        assert_eq!(summary.error_categories["timeout"], 1);
-        assert_eq!(summary.output_bytes, 14);
-        assert_eq!(summary.token_usage.input_tokens, 8);
-        assert_eq!(summary.token_usage.cached_input_tokens, 3);
-        assert_eq!(summary.malformed_lines, 1);
-        assert_eq!(summary.unrecognized_lines, 1);
-    }
-
-    #[test]
-    fn reports_latency_statistics_and_file_errors_with_context() {
-        let summary = analyze_jsonl(
-            "{\"step\":1,\"latency_ms\":30}\n{\"step\":2,\"latency_ms\":10}\n{\"step\":3,\"latency_ms\":20}\n",
-        )
-        .expect("latency trace should parse");
-        assert_eq!(summary.latency.count, 3);
-        assert_eq!(summary.latency.total_ms, 60);
-        assert_eq!(summary.latency.p50_ms, Some(20));
-        assert_eq!(summary.latency.p95_ms, Some(30));
-
-        let missing = analyze_jsonl_file("/path/that/does/not/exist.jsonl").expect_err("missing file should fail");
-        assert!(missing.to_string().contains("read trace file"));
-    }
-
-    #[test]
-    fn redacts_untrusted_labels_and_counts_event_errors_once() {
-        let input = r#"{"type":"error","error":"secret command output timeout"}
-{"type":"turn.failed","error_category":"FS_STALE_VERSION","error":"private details"}
-{"step":1,"tool":"rm /sensitive/project","error":{"type":"secret_error"}}
-"#;
-
-        let summary = analyze_jsonl(input).expect("trace should parse");
-        let serialized = serde_json::to_string(&summary).expect("summary should serialize");
-
-        assert_eq!(summary.error_categories.values().sum::<u64>(), 3);
-        assert_eq!(summary.error_categories["timeout"], 1);
-        assert_eq!(summary.error_categories["fs_stale_version"], 1);
-        assert_eq!(summary.error_categories["error"], 1);
-        assert_eq!(summary.tool_counts["other_tool"], 1);
-        assert!(!serialized.contains("secret command output"));
-        assert!(!serialized.contains("/sensitive/project"));
-        assert!(!serialized.contains("secret_error"));
-    }
-
-    #[test]
-    fn classifies_unrelated_goal_text_by_its_actual_error() {
-        let summary = analyze_jsonl(
-            r#"{"error":"goal timeout"}
-{"error":"invalid goal update"}
-"#,
-        )
-        .expect("trace should parse");
-
-        assert_eq!(summary.error_categories["timeout"], 1);
-        assert_eq!(summary.error_categories["invalid_goal_update"], 1);
-    }
-
-    #[test]
-    fn saturates_latency_total_on_overflow() {
-        let input = format!("{{\"latency_ms\":{0}}}\n{{\"latency_ms\":{0}}}\n", u64::MAX);
-
-        let summary = analyze_jsonl(&input).expect("trace should parse");
-
-        assert_eq!(summary.latency.total_ms, u64::MAX);
-        assert_eq!(summary.latency.max_ms, Some(u64::MAX));
-    }
-
-    #[test]
-    fn prefers_per_turn_usage_over_thread_aggregate_and_reads_thread_turn_count() {
-        let input = r#"{"type":"turn.completed","usage":{"input_tokens":3,"cached_input_tokens":1,"output_tokens":2}}
-{"type":"thread.completed","num_turns":7,"usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":8},"result":"private assistant result"}
-"#;
-
-        let summary = analyze_jsonl(input).expect("trace should parse");
-
-        assert_eq!(summary.turns, 7);
-        assert_eq!(summary.token_usage.input_tokens, 3);
-        assert_eq!(summary.token_usage.cached_input_tokens, 1);
-        assert_eq!(summary.token_usage.output_tokens, 2);
-        assert_eq!(summary.output_bytes, 0);
-    }
-
-    #[test]
-    fn falls_back_to_thread_aggregate_usage_when_turn_usage_is_missing() {
-        let input = r#"{"type":"thread.completed","num_turns":4,"usage":{"input_tokens":10,"cached_input_tokens":4,"cache_creation_tokens":2,"output_tokens":8}}
-"#;
-
-        let summary = analyze_jsonl(input).expect("trace should parse");
-
-        assert_eq!(summary.turns, 4);
-        assert_eq!(summary.token_usage.input_tokens, 10);
-        assert_eq!(summary.token_usage.cached_input_tokens, 4);
-        assert_eq!(summary.token_usage.cache_creation_tokens, 2);
-        assert_eq!(summary.token_usage.output_tokens, 8);
-    }
-
-    #[test]
-    fn buffered_reader_api_matches_text_analysis() {
-        let input = "{\"step\":1,\"tool\":\"read_file\",\"latency_ms\":12}\n";
-
-        let from_text = analyze_jsonl(input).expect("text trace should parse");
-        let from_reader =
-            analyze_jsonl_reader(BufReader::new(Cursor::new(input.as_bytes()))).expect("buffered trace should parse");
-
-        assert_eq!(from_reader, from_text);
-    }
-
-    #[test]
-    fn parses_nested_deepseek_envelopes_and_camel_case_usage() {
-        let input = r#"{"type":"turn/start","time":100,"data":{"turn":1}}
-{"type":"step/start","time":110,"data":{"step":1,"turn":1}}
-{"type":"assistant/message","data":{"step":1,"usage":{"inputTokens":100,"outputTokens":20,"cacheReadTokens":40,"reasoningTokens":7}}}
-{"type":"tool/call","time":120,"data":{"name":"read_file","arguments":"private arguments","step":1,"turn":1}}
-{"type":"tool/result","time":150,"data":{"step":1,"turn":1,"message":{"content":[{"type":"text","content":["private output"],"isError":true}]}}}
-{"type":"step/end","time":180,"data":{"step":1,"turn":1}}
-{"type":"turn/end","time":200,"data":{"turn":1,"reason":{}}}
-"#;
-
-        let summary = analyze_jsonl(input).expect("nested trace should parse");
-        let serialized = serde_json::to_string(&summary).expect("summary should serialize");
-
-        assert_eq!(summary.turns, 1);
-        assert_eq!(summary.steps, 1);
-        assert_eq!(summary.tool_calls, 1);
-        assert_eq!(summary.tool_counts["read_file"], 1);
-        assert_eq!(summary.error_categories["tool_error"], 1);
-        assert_eq!(summary.output_bytes, 14);
-        assert_eq!(summary.latency.total_ms, 70);
-        assert_eq!(summary.token_usage.input_tokens, 100);
-        assert_eq!(summary.token_usage.output_tokens, 20);
-        assert_eq!(summary.token_usage.cached_input_tokens, 40);
-        assert_eq!(summary.token_usage.reasoning_tokens, 7);
-        assert!(!serialized.contains("private arguments"));
-        assert!(!serialized.contains("private output"));
-    }
-
-    #[test]
-    fn parses_versioned_vtcode_event_envelopes() {
-        let input = r#"{"schema_version":"0.11.0","event":{"type":"turn.started"}}
-{"schema_version":"0.11.0","event":{"type":"item.completed","item":{"id":"1","type":"tool_invocation","tool_name":"read_file","status":"completed"}}}
-{"schema_version":"0.11.0","event":{"type":"turn.completed","usage":{"input_tokens":8,"output_tokens":2}}}
-"#;
-
-        let summary = analyze_jsonl(input).expect("versioned trace should parse");
-
-        assert_eq!(summary.turns, 1);
-        assert_eq!(summary.steps, 1);
-        assert_eq!(summary.tool_counts["read_file"], 1);
-        assert_eq!(summary.token_usage.input_tokens, 8);
-        assert_eq!(summary.token_usage.output_tokens, 2);
-        assert_eq!(summary.unrecognized_lines, 0);
-    }
-
-    #[test]
-    fn terminal_usage_takes_precedence_over_intermediate_and_thread_usage() {
-        let input = r#"{"type":"assistant/message","data":{"usage":{"inputTokens":100,"outputTokens":20}}}
-{"type":"turn/end","data":{"usage":{"inputTokens":3,"outputTokens":2}}}
-{"type":"thread.completed","num_turns":1,"usage":{"input_tokens":10,"output_tokens":8}}
-"#;
-
-        let summary = analyze_jsonl(input).expect("usage trace should parse");
-
-        assert_eq!(summary.token_usage.input_tokens, 3);
-        assert_eq!(summary.token_usage.output_tokens, 2);
-    }
-
-    #[test]
-    fn parses_nested_provider_token_details() {
-        let input = r#"{"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_cache_hit_tokens":40,"input_tokens_details":{"cached_tokens":5},"output_tokens_details":{"reasoning_tokens":7}}}
-"#;
-
-        let summary = analyze_jsonl(input).expect("provider usage should parse");
-
-        assert_eq!(summary.token_usage.input_tokens, 100);
-        assert_eq!(summary.token_usage.output_tokens, 20);
-        assert_eq!(summary.token_usage.cached_input_tokens, 40);
-        assert_eq!(summary.token_usage.reasoning_tokens, 7);
-    }
-
-    #[test]
-    fn rejects_oversized_records_without_blocking_following_lines() {
-        let input = format!(
-            "{{\"payload\":\"{}\"}}\n{{\"step\":1,\"tool\":\"read_file\"}}\n",
-            "x".repeat(MAX_TRACE_LINE_BYTES)
-        );
-
-        let summary = analyze_jsonl(&input).expect("oversized trace should parse");
-
-        assert_eq!(summary.malformed_lines, 1);
-        assert_eq!(summary.steps, 1);
-        assert_eq!(summary.tool_calls, 1);
-    }
-}
+mod tests;
