@@ -67,6 +67,12 @@ Ctrl+Enter retains submission/queueing behavior. Palettes and other overlays ret
   `@file` references are recognized as images only for `.png`, `.jpg`, `.jpeg`, `.gif`, and `.webp`.
 - If the selected model does not support image input, VT Code rejects both image paste and image submission, then shows
   a warning.
+- Video files (`.mp4`, `.mov`, `.webm`, `.mkv`, `.m4v`) are not attached directly. When the model reads one with
+  `read_file`, VT Code first returns metadata (duration, dimensions, frame rate, whether audio exists); a follow-up
+  read with `start_seconds`/`end_seconds`/`fps`/`max_frames`/`width` samples frames from that segment as images. This
+  needs `ffmpeg` and `ffprobe` on `PATH`; frames are extracted locally and the video is never uploaded. Audio is not
+  extracted yet, and the native OpenAI video tool (GPT-6.3 Astra only) is not used. Any vision-capable model can
+  inspect the sampled frames.
 - On WSL, VT Code first tries direct Linux clipboard access. If that cannot read an image, it tries a Windows clipboard
   image fallback through PowerShell.
 - Over SSH and other sessions where the OS clipboard is unreachable, image paste falls back to a terminal-mediated read

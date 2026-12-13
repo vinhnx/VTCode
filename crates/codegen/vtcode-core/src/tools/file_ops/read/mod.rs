@@ -5,6 +5,8 @@ use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
 mod legacy;
 mod logging;
 mod segments;
+mod video;
+
 use crate::config::constants::tools;
 use crate::telemetry::perf::PerfSpan;
 use crate::tools::builder::ToolResponseBuilder;
@@ -18,6 +20,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+use video::is_video_path;
 
 pub(crate) const PATCH_READ_CACHE_NONCE: &str = "__vtcode_patch_read_nonce";
 
@@ -181,6 +184,12 @@ fn build_read_handler_args(args: &Value, canonical_path: &Path) -> Value {
 
 /// Locate a verbatim line slice using the selected reader's coordinate system.
 pub(crate) fn source_line_offset(args: &Value) -> Option<usize> {
+    // Video reads sample frames by timestamp; they have no line coordinate.
+    if let Ok(path_args) = serde_json::from_value::<PathArgs>(args.clone())
+        && is_video_path(Path::new(&path_args.path))
+    {
+        return None;
+    }
     if !is_new_read_request(args) && is_legacy_read_request(args, false) {
         // Legacy line paging is zero-based; modern slice offsets are one-based.
         let input: Input = serde_json::from_value(args.clone()).ok()?;
@@ -201,7 +210,7 @@ pub(crate) fn source_line_offset(args: &Value) -> Option<usize> {
 pub(crate) fn bounded_line_read_path(args: &Value, max_lines: usize) -> Option<String> {
     let path_args: PathArgs = serde_json::from_value(args.clone()).ok()?;
     let path = Path::new(&path_args.path);
-    if is_image_path(path) {
+    if is_image_path(path) || is_video_path(path) {
         return None;
     }
     if is_new_read_request(args) || !is_legacy_read_request(args, false) {
@@ -468,6 +477,7 @@ impl FileOpsTool {
             let history_jsonl = is_history_jsonl(&canonical);
             perf.tag("path_class", if history_jsonl { "history_jsonl" } else { "other" });
             let is_image = is_image_path(&canonical);
+            let is_video = is_video_path(&canonical);
             let is_spool_output = is_tool_output_spool_path(&canonical);
             let is_legacy_request = is_legacy_read_request(&args, is_image);
             let is_new_request = is_new_read_request(&args);
@@ -493,7 +503,7 @@ impl FileOpsTool {
             }
             perf.tag("cache", if cache_key.is_some() { "miss" } else { "skip" });
 
-            if !is_image && (is_new_request || !is_legacy_request) {
+            if !is_image && !is_video && (is_new_request || !is_legacy_request) {
                 let mut handler_args_json = build_read_handler_args(&args, &canonical);
                 let spool_plan = if is_spool_output {
                     Some(apply_spool_chunk_defaults(&mut handler_args_json, &args))
@@ -623,11 +633,13 @@ impl FileOpsTool {
             let input: Input = serde_json::from_value(args.clone())
                 .context("Error: Invalid 'read_file' arguments for legacy handler.")?;
 
-            // Check if paging/offset is requested
-            let use_paging = input.offset_bytes.is_some()
-                || input.page_size_bytes.is_some()
-                || input.offset_lines.is_some()
-                || input.page_size_lines.is_some();
+            // Check if paging/offset is requested (video reads ignore line
+            // paging; `read_file_legacy` routes them by timestamp instead).
+            let use_paging = !is_video
+                && (input.offset_bytes.is_some()
+                    || input.page_size_bytes.is_some()
+                    || input.offset_lines.is_some()
+                    || input.page_size_lines.is_some());
 
             let (content, metadata, truncated, line_truncated) = if use_paging {
                 self.read_file_paged(&canonical, &input).await?
@@ -667,7 +679,7 @@ impl FileOpsTool {
             }
             if let Some(content_kind) = metadata.get("content_kind").and_then(Value::as_str) {
                 builder = builder.field("content_kind", json!(content_kind));
-                if matches!(content_kind, "binary" | "image") {
+                if matches!(content_kind, "binary" | "image" | "video") {
                     builder = builder.field("binary", json!(true));
                 }
             }

@@ -292,6 +292,12 @@ fn tool_output_summary_feature(
     output: &serde_json::Value,
     serialized_len: usize,
 ) -> Option<LightweightFeature> {
+    // Video reads return sampled frames as image items; summarizing them
+    // into text would discard the frames the model asked for. Extraction
+    // bounds frame count and inline size, so pass the payload through.
+    if output.get("content_kind").and_then(|value| value.as_str()) == Some("video") {
+        return None;
+    }
     let action = args_val.get("action").and_then(serde_json::Value::as_str);
     let command = args_val
         .get("command")

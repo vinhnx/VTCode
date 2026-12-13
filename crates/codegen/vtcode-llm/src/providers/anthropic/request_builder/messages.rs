@@ -8,6 +8,7 @@ use crate::providers::anthropic_types::{
     AnthropicContentBlock, AnthropicMessage, AnthropicToolResultBlock, AnthropicToolUseBlock, CacheControl, ImageSource,
 };
 use crate::providers::common::normalize_reasoning_detail_object;
+use crate::providers::shared::tool_result_content_from_message_content;
 use serde_json::{Value, json};
 use vtcode_config::core::AnthropicPromptCacheSettings;
 
@@ -461,9 +462,65 @@ fn build_tool_use_blocks(msg: &Message) -> Vec<AnthropicContentBlock> {
     blocks
 }
 
+/// Convert one `image_url` value (data URL or external URL) to an Anthropic
+/// image block. Unrecognized shapes return `None` and are dropped rather
+/// than sent as a corrupt block.
+fn anthropic_image_block(image_url: &str) -> Option<Value> {
+    if let Some(data_url) = image_url.strip_prefix("data:") {
+        let (mime_type, data) = data_url.split_once(";base64,")?;
+        if mime_type.is_empty() || data.is_empty() {
+            return None;
+        }
+        Some(json!({
+            "type": "image",
+            "source": {"type": "base64", "media_type": mime_type, "data": data}
+        }))
+    } else if image_url.starts_with("https://") || image_url.starts_with("http://") {
+        Some(json!({
+            "type": "image",
+            "source": {"type": "url", "url": image_url}
+        }))
+    } else {
+        None
+    }
+}
+
 pub fn tool_result_blocks(content: &str) -> Vec<Value> {
     if content.trim().is_empty() {
         return vec![json!({"type": "text", "text": ""})];
+    }
+
+    // Multimodal tool outputs (sampled video frames, screenshots) arrive as
+    // text holding a JSON item array with `input_image` entries. The shared
+    // parser splits them into text/image items; without an image item the
+    // legacy single-text-block behavior below is preserved byte-for-byte.
+    let items = tool_result_content_from_message_content(&MessageContent::Text(content.to_owned()));
+    if items
+        .iter()
+        .any(|item| item.get("type").and_then(Value::as_str) == Some("input_image"))
+    {
+        let mut blocks = Vec::new();
+        for item in &items {
+            match item.get("type").and_then(Value::as_str) {
+                Some("output_text") => {
+                    blocks.push(json!({
+                        "type": "text",
+                        "text": item.get("text").and_then(Value::as_str).unwrap_or("")
+                    }));
+                }
+                Some("input_image") => {
+                    if let Some(block) =
+                        anthropic_image_block(item.get("image_url").and_then(Value::as_str).unwrap_or(""))
+                    {
+                        blocks.push(block);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !blocks.is_empty() {
+            return blocks;
+        }
     }
 
     if let Ok(parsed) = serde_json::from_str::<Value>(content) {

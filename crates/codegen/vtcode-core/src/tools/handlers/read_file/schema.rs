@@ -120,6 +120,37 @@ pub(super) fn read_file_schema() -> Option<Value> {
                 "type": "integer",
                 "description": "Batch mode: max concurrent file reads (default: 8)",
                 "default": 8
+            },
+            "start_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Video files only (mp4/mov/webm/mkv/m4v): segment start in seconds. Supplying any segment parameter samples frames; omitting all of them returns video metadata only."
+            },
+            "end_seconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Video files only: segment end in seconds (exclusive). Defaults to the video duration."
+            },
+            "fps": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 10,
+                "default": 1,
+                "description": "Video files only: frames sampled per second within the segment (clamped to 0.1-10)."
+            },
+            "max_frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16,
+                "default": 8,
+                "description": "Video files only: maximum frames returned for one read (clamped to 1-16)."
+            },
+            "width": {
+                "type": "integer",
+                "minimum": 160,
+                "maximum": 1920,
+                "default": 768,
+                "description": "Video files only: frame width in pixels; never upscaled beyond the source width."
             }
         }
     }))

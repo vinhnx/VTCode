@@ -383,7 +383,7 @@ impl Tool for ReadFileHandler {
     }
 
     fn description(&self) -> &str {
-        "Read file contents with optional line range, indentation-aware block selection, or batch multiple files"
+        "Read file contents with optional line range, indentation-aware block selection, batch multiple files, or sample frames from a video file (metadata first, then a start/end segment)"
     }
 
     fn parameter_schema(&self) -> Option<Value> {

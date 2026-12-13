@@ -1,4 +1,5 @@
 use super::*;
+use crate::providers::gemini::wire::InlineData;
 
 #[test]
 fn convert_to_gemini_request_maps_history_and_system_prompt() {
@@ -171,7 +172,7 @@ fn convert_from_gemini_response_rejects_image_output_without_exposing_payload() 
             content: Content {
                 role: "model".to_string(),
                 parts: vec![Part::InlineData {
-                    inline_data: wire::InlineData {
+                    inline_data: InlineData {
                         mime_type: "image/png".to_string(),
                         data: "image-payload-sentinel".to_string(),
                     },
@@ -820,4 +821,106 @@ fn chained_interaction_requests_resend_identical_prefix_config() {
         assert_eq!(chained_value[field], first_value[field], "chained request must resend identical {field}");
     }
     assert_eq!(chained_value["previous_interaction_id"], "interaction_123");
+}
+
+fn video_tool_result_text() -> String {
+    json!({
+        "success": true,
+        "content_kind": "video",
+        "content": json!([
+            {"type": "input_text", "text": "Video clip.mp4: 2 frame(s) at t=0s, 0.5s."},
+            {"type": "input_image", "image_url": "data:image/jpeg;base64,/9gA/9k="},
+        ]).to_string(),
+    })
+    .to_string()
+}
+
+#[test]
+fn classic_conversion_splits_video_frames_into_inline_data_parts() {
+    let provider = GeminiProvider::new("test-key".to_string());
+    let mut assistant_message = Message::assistant(String::new());
+    assistant_message.tool_calls = Some(vec![ToolCall::function(
+        "call_video_1".to_string(),
+        tools::READ_FILE.to_string(),
+        json!({ "path": "clip.mp4", "start_seconds": 0.0 }).to_string(),
+    )]);
+    let request = LLMRequest {
+        messages: vec![
+            Message::user("Describe the video".to_string()),
+            assistant_message,
+            Message::tool_response("call_video_1".to_string(), video_tool_result_text()),
+        ]
+        .into(),
+        model: "gemini-2.5-flash".to_string(),
+        ..Default::default()
+    };
+
+    let gemini_request = provider.convert_to_gemini_request(&request).expect("conversion should succeed");
+    let tool_parts = &gemini_request.contents[2].parts;
+    let inline: Vec<&InlineData> = tool_parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::InlineData { inline_data } => Some(inline_data),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(inline.len(), 1, "one sampled frame expected: {tool_parts:?}");
+    assert_eq!(inline[0].mime_type, "image/jpeg");
+    assert_eq!(inline[0].data, "/9gA/9k=");
+
+    let response = tool_parts
+        .iter()
+        .find_map(|part| match part {
+            Part::FunctionResponse { function_response, .. } => Some(function_response),
+            _ => None,
+        })
+        .expect("function response part");
+    let response_text = response.response["content"][0]["text"].as_str().expect("response text");
+    assert!(response_text.contains("2 frame(s)"), "header text expected: {response_text}");
+    assert!(!response_text.contains("/9gA/9k="), "frame bytes must not ship as text: {response_text}");
+}
+
+#[test]
+fn interaction_conversion_splits_video_frames_into_image_content() {
+    let provider = GeminiProvider::new("test-key".to_string());
+    let mut assistant_message = Message::assistant(String::new());
+    assistant_message.tool_calls = Some(vec![ToolCall::function(
+        "call_video_1".to_string(),
+        tools::READ_FILE.to_string(),
+        json!({ "path": "clip.mp4", "start_seconds": 0.0 }).to_string(),
+    )]);
+    let request = LLMRequest {
+        messages: vec![
+            Message::user("Describe the video".to_string()),
+            assistant_message,
+            Message::tool_response("call_video_1".to_string(), video_tool_result_text()),
+        ]
+        .into(),
+        model: models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
+        previous_response_id: Some("interaction_123".to_string()),
+        ..Default::default()
+    };
+
+    let interaction_request = provider
+        .convert_to_interaction_request(&request)
+        .expect("interaction request should build");
+    let InteractionInput::Content(content) = interaction_request.input else {
+        panic!("expected content input");
+    };
+    let result = content
+        .iter()
+        .find_map(|item| match item {
+            InteractionContent::FunctionResult { result, .. } => Some(result),
+            _ => None,
+        })
+        .expect("function result");
+    let InteractionResult::Content(items) = result else {
+        panic!("expected content result, got {result:?}");
+    };
+    assert_eq!(items.len(), 2, "header text + one frame expected: {items:?}");
+    assert!(matches!(&items[0], InteractionContent::Text { text } if text.contains("2 frame(s)")));
+    assert!(matches!(
+        &items[1],
+        InteractionContent::Image { data, mime_type } if data == "/9gA/9k=" && mime_type == "image/jpeg"
+    ));
 }

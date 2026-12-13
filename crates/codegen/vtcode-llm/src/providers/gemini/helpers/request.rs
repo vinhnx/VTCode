@@ -8,6 +8,8 @@ use super::super::wire::{
 use super::*;
 use crate::provider::{ContentPart, MessageContent, ToolDefinition};
 use crate::providers::common::{collect_history_system_directives, merge_system_prompt_with_history_directives};
+use crate::providers::gemini::wire::models::InlineData;
+use crate::providers::shared::tool_result_content_from_message_content;
 use crate::system_prompt::default_system_prompt;
 use std::collections::BTreeMap;
 
@@ -54,12 +56,20 @@ impl GeminiProvider {
             if message.role == MessageRole::Tool {
                 if let Some(tool_call_id) = &message.tool_call_id {
                     let func_name = call_map.get(tool_call_id).cloned().unwrap_or_else(|| tool_call_id.clone());
-                    let response_text = serde_json::from_str::<Value>(&message.content.as_text())
-                        .map(|value| {
-                            serde_json::to_string_pretty(&value)
-                                .unwrap_or_else(|_| message.content.as_text().into_owned())
-                        })
-                        .unwrap_or_else(|_| message.content.as_text().into_owned());
+                    // Multimodal tool results (sampled video frames) carry
+                    // `input_image` items: those become inline-data parts and
+                    // the function response carries only the header text, so
+                    // base64 frames never ship as a giant text blob.
+                    let (response_text, image_parts) = multimodal_tool_result_parts(&message.content.as_text())
+                        .unwrap_or_else(|| {
+                            let pretty = serde_json::from_str::<Value>(&message.content.as_text())
+                                .map(|value| {
+                                    serde_json::to_string_pretty(&value)
+                                        .unwrap_or_else(|_| message.content.as_text().into_owned())
+                                })
+                                .unwrap_or_else(|_| message.content.as_text().into_owned());
+                            (pretty, Vec::new())
+                        });
 
                     let response_payload = json!({
                         "name": func_name.clone(),
@@ -76,6 +86,7 @@ impl GeminiProvider {
                         },
                         thought_signature: None, // Function responses don't carry thought signatures
                     });
+                    parts.extend(image_parts);
                 } else if !message.content.is_empty() {
                     parts.push(Part::Text {
                         text: message.content.as_text().into_owned(),
@@ -212,6 +223,49 @@ pub(crate) struct GeminiToolSpec {
     pub(crate) interaction_tools: Option<Vec<InteractionTool>>,
     pub(crate) uses_server_side_tools: bool,
     pub(crate) has_function_tools: bool,
+}
+
+/// Split a multimodal tool result text into header text plus inline-data
+/// image parts via the shared tool-output parser. Returns `None` when the
+/// result carries no `input_image` items (ordinary text results keep the
+/// legacy pretty-JSON function response). External image URLs are dropped:
+/// the classic API path here only carries inline bytes.
+fn multimodal_tool_result_parts(text: &str) -> Option<(String, Vec<Part>)> {
+    let items = tool_result_content_from_message_content(&MessageContent::Text(text.to_owned()));
+    if !items
+        .iter()
+        .any(|item| item.get("type").and_then(Value::as_str) == Some("input_image"))
+    {
+        return None;
+    }
+    let mut text_parts: Vec<String> = Vec::new();
+    let mut image_parts: Vec<Part> = Vec::new();
+    for item in &items {
+        match item.get("type").and_then(Value::as_str) {
+            Some("output_text") => {
+                if let Some(segment) = item.get("text").and_then(Value::as_str) {
+                    text_parts.push(segment.to_string());
+                }
+            }
+            Some("input_image") => {
+                let url = item.get("image_url").and_then(Value::as_str).unwrap_or("");
+                if let Some(data_url) = url.strip_prefix("data:")
+                    && let Some((mime_type, data)) = data_url.split_once(";base64,")
+                    && !mime_type.is_empty()
+                    && !data.is_empty()
+                {
+                    image_parts.push(Part::InlineData {
+                        inline_data: InlineData {
+                            mime_type: mime_type.to_string(),
+                            data: data.to_string(),
+                        },
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    Some((text_parts.join("\n"), image_parts))
 }
 
 fn build_message_parts(message: &Message, model: &str) -> Vec<Part> {

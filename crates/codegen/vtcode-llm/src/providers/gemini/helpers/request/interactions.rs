@@ -3,6 +3,8 @@
 
 use super::*;
 
+use crate::providers::shared::tool_result_content_from_message_content;
+
 impl GeminiProvider {
     pub(crate) fn should_use_interactions(&self, request: &LLMRequest) -> bool {
         if request.previous_response_id.is_some() {
@@ -337,6 +339,43 @@ fn interaction_result_from_text(text: &str) -> InteractionResult {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return InteractionResult::String(String::new());
+    }
+
+    // Multimodal tool results (sampled video frames) use the shared
+    // `input_text`/`input_image` item shape; split them into text/image
+    // content so frames ship as images, not base64 inside a JSON string.
+    let items = tool_result_content_from_message_content(&MessageContent::Text(text.to_owned()));
+    if items
+        .iter()
+        .any(|item| item.get("type").and_then(Value::as_str) == Some("input_image"))
+    {
+        let mut content: Vec<InteractionContent> = Vec::new();
+        for item in &items {
+            match item.get("type").and_then(Value::as_str) {
+                Some("output_text") => {
+                    if let Some(segment) = item.get("text").and_then(Value::as_str) {
+                        content.push(InteractionContent::Text { text: segment.to_string() });
+                    }
+                }
+                Some("input_image") => {
+                    let url = item.get("image_url").and_then(Value::as_str).unwrap_or("");
+                    if let Some(data_url) = url.strip_prefix("data:")
+                        && let Some((mime_type, data)) = data_url.split_once(";base64,")
+                        && !mime_type.is_empty()
+                        && !data.is_empty()
+                    {
+                        content.push(InteractionContent::Image {
+                            data: data.to_string(),
+                            mime_type: mime_type.to_string(),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !content.is_empty() {
+            return InteractionResult::Content(content);
+        }
     }
 
     if let Ok(value) = serde_json::from_str::<Value>(trimmed) {

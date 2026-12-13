@@ -139,6 +139,12 @@ fn reduce_read_file_result(result: Value) -> Value {
     let Some(obj) = result.as_object() else {
         return result;
     };
+    // Video reads carry sampled frames as opaque base64 data URLs in
+    // `content`; the line/byte caps would silently corrupt them mid-frame.
+    // Frame count and inline size are already bounded at extraction time.
+    if obj.get("content_kind").and_then(Value::as_str) == Some("video") {
+        return result;
+    }
     let Some(content) = obj.get("content").and_then(Value::as_str) else {
         return result;
     };
@@ -414,6 +420,21 @@ mod tests {
         assert!(stripped.get("uiSuppressed").is_none(), "suppression marker must not reach the model");
         assert_eq!(stripped["content"][0]["text"], "ok");
         assert!(result.get("uiSuppressed").is_some(), "event path keeps the marker");
+    }
+
+    #[test]
+    fn video_read_result_bypasses_text_truncation_caps() {
+        // Frame payloads are opaque base64; the 2000-line/32KiB text caps
+        // would corrupt them mid-frame. Extraction bounds size up front.
+        let frames = "data:image/jpeg;base64,QUJD".repeat(4_000);
+        let result = json!({
+            "content_kind": "video",
+            "content": frames.clone(),
+            "path": "clip.mp4",
+        });
+        let reduced = reduce_tool_result("read_file", result);
+        assert_eq!(reduced["content"].as_str(), Some(frames.as_str()));
+        assert!(reduced.get("is_truncated").is_none(), "video frames must not be marked truncated");
     }
 
     #[test]

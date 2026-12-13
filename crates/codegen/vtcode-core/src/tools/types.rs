@@ -88,6 +88,22 @@ pub struct Input {
     pub page_size_bytes: Option<usize>,
     #[serde(default, alias = "line_page_size", deserialize_with = "deserialize_opt_maybe_quoted")]
     pub page_size_lines: Option<usize>,
+    /// Video files only: segment start in seconds. Any supplied segment
+    /// parameter switches a video read from metadata-only to frame sampling.
+    #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
+    pub start_seconds: Option<f64>,
+    /// Video files only: segment end in seconds (exclusive).
+    #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
+    pub end_seconds: Option<f64>,
+    /// Video files only: frames sampled per second within the segment.
+    #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
+    pub fps: Option<f64>,
+    /// Video files only: maximum frames returned for one segment.
+    #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
+    pub max_frames: Option<usize>,
+    /// Video files only: frame width in pixels (never upscaled past source).
+    #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
+    pub width: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]

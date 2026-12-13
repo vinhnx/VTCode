@@ -90,6 +90,150 @@ async fn read_file_reads_svg_as_text_instead_of_an_image_part() {
     assert!(content.contains("<svg"), "svg source should be readable as text, got: {content}");
 }
 
+/// Generate a tiny real video with ffmpeg's lavfi source. Returns `None`
+/// when ffmpeg cannot encode here (missing binary or codec), so the test
+/// skips instead of failing on hosts without a decoder toolchain.
+fn generate_test_video(path: &std::path::Path) -> bool {
+    std::process::Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=2:size=320x240:rate=10",
+            "-c:v",
+            "mpeg4",
+            "-pix_fmt",
+            "yuv420p",
+            "-q:v",
+            "5",
+        ])
+        .arg(path)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success() && path.is_file())
+}
+
+#[allow(
+    clippy::expect_used,
+    reason = "test helper outside a test fn: malformed fixture output should panic with context"
+)]
+fn content_items(value: &serde_json::Value) -> Vec<serde_json::Value> {
+    let content = value["content"].as_str().expect("video content is JSON array text");
+    serde_json::from_str(content).expect("video content must parse as an item array")
+}
+
+#[tokio::test]
+async fn read_file_video_returns_metadata_then_sampled_frames() {
+    let workspace = TempDir::new().expect("temp workspace");
+    let video_path = workspace.path().join("clip.mp4");
+    if !generate_test_video(&video_path) {
+        eprintln!("skipping video read test: ffmpeg cannot generate a fixture video here");
+        return;
+    }
+
+    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
+    let path_arg = video_path.to_string_lossy();
+
+    // Metadata-only read: no segment parameters, no frames.
+    let metadata = file_tool
+        .read_file(json!({ "path": path_arg }))
+        .await
+        .expect("metadata read must succeed");
+    assert_eq!(metadata["success"].as_bool(), Some(true));
+    assert_eq!(metadata["content_kind"].as_str(), Some("video"));
+    assert_eq!(metadata["binary"].as_bool(), Some(true));
+    assert_eq!(metadata["mime_type"].as_str(), Some("video/mp4"));
+    let metadata_items = content_items(&metadata);
+    assert_eq!(metadata_items.len(), 1, "metadata read returns one text item");
+    let metadata_text = metadata_items[0]["text"].as_str().expect("text item");
+    assert!(metadata_text.contains("duration 2s"), "probe header expected: {metadata_text}");
+    assert!(metadata_text.contains("320x240"), "source size expected: {metadata_text}");
+
+    // Segment read: 0..1s at 2 fps yields frames at t=0s and t=0.5s.
+    let frames = file_tool
+        .read_file(json!({
+            "path": video_path.to_string_lossy(),
+            "start_seconds": 0.0,
+            "end_seconds": 1.0,
+            "fps": 2.0,
+        }))
+        .await
+        .expect("segment read must succeed");
+    assert_eq!(frames["success"].as_bool(), Some(true));
+    let items = content_items(&frames);
+    assert_eq!(items[0]["type"], "input_text");
+    let header = items[0]["text"].as_str().expect("header text");
+    assert!(header.contains("2 frame(s) at t=0s, 0.5s"), "frame timestamps expected: {header}");
+    let images: Vec<&serde_json::Value> = items.iter().filter(|item| item["type"] == "input_image").collect();
+    assert_eq!(images.len(), 2, "two sampled frames expected");
+    for image in images {
+        let url = image["image_url"].as_str().expect("image url");
+        let encoded = url.strip_prefix("data:image/jpeg;base64,").expect("jpeg data url");
+        let decoded = BASE64.decode(encoded).expect("frame base64");
+        assert_eq!(&decoded[..2], &[0xFF, 0xD8], "frame must start with JPEG SOI");
+        assert_eq!(&decoded[decoded.len() - 2..], &[0xFF, 0xD9], "frame must end with JPEG EOI");
+    }
+}
+
+#[tokio::test]
+async fn read_file_video_segment_beyond_duration_explains_instead_of_failing() {
+    let workspace = TempDir::new().expect("temp workspace");
+    let video_path = workspace.path().join("clip.mp4");
+    if !generate_test_video(&video_path) {
+        eprintln!("skipping video read test: ffmpeg cannot generate a fixture video here");
+        return;
+    }
+
+    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
+
+    let value = file_tool
+        .read_file(json!({
+            "path": video_path.to_string_lossy(),
+            "start_seconds": 99.0,
+        }))
+        .await
+        .expect("out-of-range segment must explain, not error");
+    assert_eq!(value["success"].as_bool(), Some(true));
+    let items = content_items(&value);
+    assert_eq!(items.len(), 1, "no frames beyond the duration");
+    assert!(
+        items[0]["text"].as_str().expect("text").contains("No frames"),
+        "explanation expected: {}",
+        items[0]["text"]
+    );
+}
+
+#[tokio::test]
+async fn read_file_video_rejects_end_not_after_start() {
+    let workspace = TempDir::new().expect("temp workspace");
+    let video_path = workspace.path().join("clip.mp4");
+    if !generate_test_video(&video_path) {
+        eprintln!("skipping video read test: ffmpeg cannot generate a fixture video here");
+        return;
+    }
+
+    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
+
+    let outcome = file_tool
+        .read_file(json!({
+            "path": video_path.to_string_lossy(),
+            "start_seconds": 1.0,
+            "end_seconds": 1.0,
+        }))
+        .await;
+    let message = match outcome {
+        Ok(value) => value.to_string(),
+        Err(error) => error.to_string(),
+    };
+    assert!(message.contains("end_seconds"), "unexpected outcome: {message}");
+}
+
 #[tokio::test]
 async fn read_file_rejects_bmp_with_an_actionable_error() {
     // BMP is binary but no vision API accepts it: fail loudly instead of

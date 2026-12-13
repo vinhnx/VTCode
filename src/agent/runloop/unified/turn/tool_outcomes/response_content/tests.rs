@@ -16,6 +16,19 @@ fn whole_file_read_over_threshold_is_summarized() {
 }
 
 #[test]
+fn video_read_is_never_summarized_into_text() {
+    // Sampled frames are image items; a text summary would discard them.
+    let output = json!({ "content_kind": "video", "content": "frames", "path": "clip.mp4" });
+    let feature = tool_output_summary_feature(
+        tool_names::READ_FILE,
+        &json!({ "path": "clip.mp4", "start_seconds": 10.0 }),
+        &output,
+        1_000_000,
+    );
+    assert!(feature.is_none(), "video frame payloads must pass through verbatim");
+}
+
+#[test]
 fn bounded_read_is_not_summarized_even_when_large() {
     // Reproduces the turn_640 waste: a ranged read got summarized, forcing
     // a wasteful raw re-read of the identical `offset`/`limit` slice.

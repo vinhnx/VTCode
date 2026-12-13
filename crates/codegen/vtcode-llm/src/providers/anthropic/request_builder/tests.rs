@@ -632,3 +632,40 @@ fn interrupted_computer_turn_synthesizes_aborted_tool_result() {
     assert_eq!(tool_results[0]["content"], json!("aborted"));
     assert_eq!(tool_results[0]["is_error"], json!(true));
 }
+
+#[test]
+fn tool_result_blocks_split_multimodal_frames_into_image_blocks() {
+    // Shape produced by a video read: serialized tool output whose `content`
+    // is a JSON item array (header text + sampled frames as data URLs).
+    let content = json!({
+        "success": true,
+        "content_kind": "video",
+        "content": json!([
+            {"type": "input_text", "text": "Video clip.mp4: 2 frame(s) at t=0s, 0.5s."},
+            {"type": "input_image", "image_url": "data:image/jpeg;base64,/9gA/9k="},
+            {"type": "input_image", "image_url": "not-a-url-or-data-url"},
+            {"type": "input_image", "image_url": "https://example.com/frame.png"},
+        ]).to_string(),
+    })
+    .to_string();
+    let blocks = tool_result_blocks(&content);
+    assert_eq!(blocks.len(), 3, "text + valid data-url frame + url frame; malformed dropped: {blocks:?}");
+    assert_eq!(blocks[0]["type"], "text");
+    assert!(blocks[0]["text"].as_str().expect("text").contains("2 frame(s)"));
+    assert_eq!(blocks[1]["type"], "image");
+    assert_eq!(blocks[1]["source"]["type"], "base64");
+    assert_eq!(blocks[1]["source"]["media_type"], "image/jpeg");
+    assert_eq!(blocks[1]["source"]["data"], "/9gA/9k=");
+    assert_eq!(blocks[2]["source"]["type"], "url");
+    assert_eq!(blocks[2]["source"]["url"], "https://example.com/frame.png");
+}
+
+#[test]
+fn tool_result_blocks_keep_plain_tool_output_as_single_text_block() {
+    let content = json!({ "success": true, "content": "hello world", "path": "a.txt" }).to_string();
+    let blocks = tool_result_blocks(&content);
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0]["type"], "text");
+    let parsed: Value = serde_json::from_str(blocks[0]["text"].as_str().expect("text")).expect("text stays JSON");
+    assert_eq!(parsed["content"], "hello world");
+}

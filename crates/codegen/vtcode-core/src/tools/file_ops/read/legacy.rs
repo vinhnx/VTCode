@@ -19,6 +19,12 @@ impl FileOpsTool {
             return Err(anyhow!("Path is not a file: {}", file_path.display()));
         }
 
+        // Video files are never text: probe metadata, or sample frames from
+        // a requested segment as image items (see `video` module).
+        if super::video::is_video_path(file_path) {
+            return super::video::read_video_file(file_path, &self.canonical_workspace_root, input).await;
+        }
+
         // Only provider-supported raster formats become base64 image parts.
         // SVG is XML text and flows through the text path below so the model
         // can read it; binary formats no vision API accepts are rejected
