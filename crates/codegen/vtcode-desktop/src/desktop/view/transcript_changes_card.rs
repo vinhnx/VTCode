@@ -202,6 +202,7 @@ pub(super) fn render_turn_files_card(
         card = card.child(
             desktop_ghost_button(format!("turn-files-toggle-{id}"))
                 .accessibility_label(label.clone())
+                .aria_expanded(expanded)
                 .child(
                     div()
                         .w_full()

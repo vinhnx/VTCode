@@ -13,6 +13,9 @@ pub(super) enum ResizeEdge {
     TerminalRight,
 }
 
+/// One keyboard or assistive-technology resize step, in pixels.
+const RESIZE_STEP: f32 = 10.;
+
 #[derive(Clone, Copy)]
 pub(super) struct PaneResize {
     pub(super) edge: ResizeEdge,
@@ -128,6 +131,52 @@ impl DesktopView {
             .aria_numeric_value(size as f64)
             .aria_min_numeric_value(min as f64)
             .aria_max_numeric_value(max as f64)
+            .aria_numeric_value_step(RESIZE_STEP as f64)
+            // Screen readers adjust the exposed value through these actions,
+            // never through key events. Each action is one deliberate step,
+            // so it persists immediately instead of waiting for a key-up.
+            .on_a11y_action(gpui_kit::AccessibleAction::Increment, {
+                let this = cx.entity().downgrade();
+                move |_, _, cx| {
+                    let _ = this
+                        .update(cx, |view, cx| {
+                            if view.step_pane_size(edge, RESIZE_STEP, true) {
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                }
+            })
+            .on_a11y_action(gpui_kit::AccessibleAction::Decrement, {
+                let this = cx.entity().downgrade();
+                move |_, _, cx| {
+                    let _ = this
+                        .update(cx, |view, cx| {
+                            if view.step_pane_size(edge, -RESIZE_STEP, true) {
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                }
+            })
+            .on_a11y_action(gpui_kit::AccessibleAction::SetValue, {
+                let this = cx.entity().downgrade();
+                move |data, _, cx| {
+                    let Some(gpui_kit::accesskit::ActionData::NumericValue(value)) = data else {
+                        return;
+                    };
+                    if !value.is_finite() {
+                        return;
+                    }
+                    let _ = this
+                        .update(cx, |view, cx| {
+                            if view.set_pane_size(edge, *value as f32, true) {
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                }
+            })
             .focus_visible(|style| style.bg(cx.theme().colors.ring.opacity(0.2)))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
                 let modifiers = event.keystroke.modifiers;
@@ -142,19 +191,13 @@ impl DesktopView {
                     (true, Some(key::Named::Down)) => -1.,
                     _ => return,
                 };
-                let step = if modifiers.shift { 50. } else { 10. };
-                let current_size = match edge {
-                    ResizeEdge::Sidebar => this.pane_layout.sidebar_width,
-                    ResizeEdge::Inspector => this.pane_layout.inspector_width,
-                    ResizeEdge::Terminal => this.terminal_panel.terminal_panel_height,
-                    ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => this.terminal_panel.terminal_panel_width,
-                };
+                let step = if modifiers.shift { 50. } else { RESIZE_STEP };
                 let delta = match edge {
                     ResizeEdge::Sidebar if this.preferences.navigation_on_right() => -direction * step,
                     ResizeEdge::Sidebar | ResizeEdge::Terminal | ResizeEdge::TerminalLeft => direction * step,
                     ResizeEdge::Inspector | ResizeEdge::TerminalRight => -direction * step,
                 };
-                if this.resize_pane_to(edge, current_size + delta) {
+                if this.step_pane_size(edge, delta, false) {
                     // Key repeat delivers many key-downs per physical press.
                     // Defer the fsync-backed write to the matching key-up;
                     // any other save_preferences call also retires it.
@@ -219,6 +262,31 @@ impl DesktopView {
             return false;
         }
         *current = size;
+        true
+    }
+
+    /// Step a pane size by a signed delta, clamped inside
+    /// [`Self::resize_pane_to`]. Keyboard steps pass `persist: false` and
+    /// defer the fsync to key-up; assistive steps persist immediately.
+    pub(super) fn step_pane_size(&mut self, edge: ResizeEdge, delta: f32, persist: bool) -> bool {
+        let current = match edge {
+            ResizeEdge::Sidebar => self.pane_layout.sidebar_width,
+            ResizeEdge::Inspector => self.pane_layout.inspector_width,
+            ResizeEdge::Terminal => self.terminal_panel.terminal_panel_height,
+            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => self.terminal_panel.terminal_panel_width,
+        };
+        self.set_pane_size(edge, current + delta, persist)
+    }
+
+    /// Set a pane size, clamped inside [`Self::resize_pane_to`]; assistive
+    /// sets persist immediately for the same reason as assistive steps.
+    pub(super) fn set_pane_size(&mut self, edge: ResizeEdge, size: f32, persist: bool) -> bool {
+        if !self.resize_pane_to(edge, size) {
+            return false;
+        }
+        if persist {
+            self.save_preferences();
+        }
         true
     }
 

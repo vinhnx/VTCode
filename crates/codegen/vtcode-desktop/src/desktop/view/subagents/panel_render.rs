@@ -204,6 +204,7 @@ impl DesktopView {
                     .small()
                     .tooltip(toggle_label.clone())
                     .accessibility_label(toggle_label)
+                    .aria_expanded(!collapsed)
                     .on_click(cx.listener(|view, _, _, cx| view.toggle_subagent_details(cx))),
             );
         let details = div()

@@ -580,12 +580,14 @@ fn transcript_accessibility_exposes_content_and_distinguishes_tool_actions(cx: &
             window.find("tool-check").label(),
             Some("Show details for cargo check, status: Finished successfully")
         );
+        assert_eq!(window.find("tool-check").expanded(), Some(false));
         window.click("tool-check", cx);
         window.render_frame(cx);
         assert_eq!(
             window.find("tool-check").label(),
             Some("Hide details for cargo check, status: Finished successfully")
         );
+        assert_eq!(window.find("tool-check").expanded(), Some(true));
         assert_eq!(window.find("tool-output-check").label(), Some("Finished successfully"));
         window.click("tool-check", cx);
         assert!(!view.read(cx).transcript.get(1).unwrap().expanded);
@@ -595,6 +597,30 @@ fn transcript_accessibility_exposes_content_and_distinguishes_tool_actions(cx: &
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("Tests passed: **7**. Run `cargo test`."));
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn pane_splitter_assistive_step_resizes_persists_and_clamps(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        // GPUI cannot dispatch AccessibleAction in tests, so drive the exact
+        // method the splitter's Increment/Decrement handlers call. Unlike
+        // keyboard steps it must persist immediately: an accessible action
+        // has no key-up to defer the write to.
+        let edge = super::super::ResizeEdge::Sidebar;
+        let before = view.read(cx).pane_layout.sidebar_width;
+        view.update(cx, |view, _| assert!(view.step_pane_size(edge, 10., true)));
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, before + 10.);
+        assert_eq!(crate::desktop::preferences::Preferences::load().sidebar_width, Some(before + 10.));
+        view.update(cx, |view, _| {
+            assert!(view.step_pane_size(edge, -10_000., true), "oversized step still moves");
+            assert!(!view.step_pane_size(edge, -10., true), "at-minimum step is a no-op");
+        });
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, super::super::MIN_PANE_WIDTH);
+        assert_eq!(crate::desktop::preferences::Preferences::load().sidebar_width, Some(super::super::MIN_PANE_WIDTH));
+    })
+    .unwrap();
+    cx.run_until_parked();
 }
 
 #[gpui_kit::test]

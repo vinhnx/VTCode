@@ -159,6 +159,7 @@ impl DesktopView {
                         )
                         .to_string(),
                     )
+                    .aria_expanded(item.notice_stack_expanded)
                     .small()
                     .flex_shrink_0()
                     .text_color(chrome.accent)
@@ -189,6 +190,7 @@ impl DesktopView {
                         )
                         .to_string(),
                     )
+                    .aria_expanded(item.expanded)
                     .small()
                     .flex_shrink_0()
                     .text_color(chrome.accent)

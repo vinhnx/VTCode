@@ -56,6 +56,7 @@ impl DesktopView {
                 .child(
                     desktop_ghost_button(format!("tool-{}", item.id))
                         .accessibility_label(details_label())
+                        .aria_expanded(item.expanded)
                         .small()
                         .text_color(themes::muted_text(&colors))
                         .child(
@@ -115,6 +116,7 @@ impl DesktopView {
                 .child(
                     desktop_ghost_button(format!("tool-chevron-{item_id}"))
                         .accessibility_label(details_label())
+                        .aria_expanded(item.expanded)
                         .small()
                         .text_color(themes::muted_text(&colors))
                         .child(
@@ -149,6 +151,7 @@ impl DesktopView {
                     .to_string(),
                 )
                 .tooltip(format!("{} · {status}", item.title))
+                .aria_expanded(item.expanded)
                 // Small keeps the shared title spine: every transcript
                 // disclosure row (tool, activity, notice, turn header) starts
                 // its title at the same inset + icon slot + gap.
@@ -257,6 +260,7 @@ impl DesktopView {
                         desktop_ghost_button(format!("tool-output-expand-{}", item.id))
                             .accessibility_label(label.clone())
                             .tooltip(label.clone())
+                            .aria_expanded(item.output_expanded)
                             .xsmall()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.transcript.toggle_tool_output(&tail_id);

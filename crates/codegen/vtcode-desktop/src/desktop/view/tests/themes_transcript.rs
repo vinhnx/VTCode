@@ -353,6 +353,27 @@ fn pane_splitters_expose_accessibility_and_keyboard_resize(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn pane_splitter_assistive_set_value_resizes_persists_and_clamps(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        // Same no-dispatch constraint as the assistive step test: drive the
+        // exact method the SetValue handler calls, with its persist flag.
+        let edge = super::super::ResizeEdge::Sidebar;
+        view.update(cx, |view, _| assert!(view.set_pane_size(edge, 300., true)));
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, 300.);
+        assert_eq!(crate::desktop::preferences::Preferences::load().sidebar_width, Some(300.));
+        view.update(cx, |view, _| {
+            assert!(view.set_pane_size(edge, 10_000., true), "oversized set still moves");
+            assert!(!view.set_pane_size(edge, 10_000., true), "at-maximum set is a no-op");
+        });
+        assert_eq!(view.read(cx).pane_layout.sidebar_width, super::super::MAX_PANE_WIDTH);
+        assert_eq!(crate::desktop::preferences::Preferences::load().sidebar_width, Some(super::super::MAX_PANE_WIDTH));
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
 fn held_splitter_arrow_defers_the_preferences_write_until_release(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
