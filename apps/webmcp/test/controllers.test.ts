@@ -55,7 +55,7 @@ function feedback() {
 }
 
 const environment: WebMcpEnvironmentState = {
-  browsing_context_required: true, origin_agent_cluster: true, tools_permission_allowed: true,
+  browsing_context_required: true, secure_context: true, origin_agent_cluster: true, tools_permission_allowed: true,
 };
 function editorState(): EditorStateForWebMcp {
   return {

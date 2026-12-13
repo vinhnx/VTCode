@@ -103,6 +103,7 @@ export function createEvidenceController(options: EvidenceControllerOptions) {
       user_agent: navigator.userAgent,
       webmcp_context: {
         browsing_context_required: environment.browsing_context_required,
+        secure_context: environment.secure_context,
         origin_agent_cluster: environment.origin_agent_cluster,
         tools_permission_allowed: environment.tools_permission_allowed,
       },

@@ -83,6 +83,14 @@ done
 [[ -d "$workspace" ]] || fail "workspace directory does not exist: $workspace"
 workspace="$(cd -- "$workspace" && pwd)"
 origin="http://${host}:${port}"
+
+case "$host" in
+    localhost|*.localhost|127.0.0.1|::1) ;;
+    *)
+        echo "Warning: --host $host is not loopback. Browsers treat plain-HTTP LAN origins as insecure" >&2
+        echo "contexts, so the WebMCP browser API will be unavailable there. Use localhost or HTTPS." >&2
+        ;;
+esac
 vite_bin="$script_dir/node_modules/.bin/vite"
 
 command -v bun >/dev/null 2>&1 || fail "bun is required to run the VT Code WebMCP app"

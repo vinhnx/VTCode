@@ -199,6 +199,7 @@ export interface SearchResult {
 
 export interface WebMcpEnvironmentState {
   readonly browsing_context_required: true;
+  readonly secure_context: boolean | null;
   readonly origin_agent_cluster: boolean | null;
   readonly tools_permission_allowed: boolean | null;
 }

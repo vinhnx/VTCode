@@ -17,6 +17,7 @@ export function webMcpEnvironmentState(): WebMcpEnvironmentState {
   }).permissionsPolicy;
   return {
     browsing_context_required: true,
+    secure_context: typeof window.isSecureContext === "boolean" ? window.isSecureContext : null,
     origin_agent_cluster: typeof originAgentCluster === "boolean" ? originAgentCluster : null,
     tools_permission_allowed: typeof permissionsPolicy?.allowsFeature === "function"
       ? permissionsPolicy.allowsFeature("tools")
@@ -202,6 +203,10 @@ export function createWebMcpBridge(options: WebMcpBridgeOptions) {
     setRegisteredWebMcpTools([]);
     const modelContext = document.modelContext as ModelContext | undefined;
     const environment = webMcpEnvironmentState();
+    if (environment.secure_context === false) {
+      $("webmcpCapability").textContent = "WebMCP unavailable: this page is not in a secure context; open it via localhost or HTTPS. Editor fallback remains active.";
+      return;
+    }
     if (environment.origin_agent_cluster === false) {
       $("webmcpCapability").textContent = "WebMCP unavailable: this document is not origin-isolated; open the top-level page in a supported browser. Editor fallback remains active.";
       return;
