@@ -18,7 +18,7 @@ Root plus the largest module `AGENTS.md` must fit the 16 KiB shared instruction 
 - Files dirty from another session are user-owned: do not edit or stage them unless named. Keep every change surgical and know which files it owns.
 - Self-bugs: fix VT Code's shipped surfaces (runloop/tool logic, compiled prompts in `crates/codegen/vtcode-core/src/prompts/`), never a workaround script or config shim. Repo-local text fixes do not count; prompt changes must update their budget/presence test.
 - The sandbox/exec boundary is adversarial surface: sandbox-aware launch paths plus regression coverage for command injection, path/symlink escape, environment leakage, and fail-closed behavior.
-- Judgment pointers, one line each: typed enum/const tables for closed identity sets ([string conventions](docs/development/string-conventions.md)); harness config stays split across `agent.harness`, `automation.full_auto`, `context.dynamic`; `CompactString`/`Cow<'static, str>` for small or mostly-static strings; shape-suffix naming with named structs over tuples.
+- Judgment pointers, one line each: typed enum/const tables for closed identity sets ([string conventions](docs/development/string-conventions.md)); Rust style adoption ([rust style guide](docs/development/rust-style-guide.md)); harness config stays split across `agent.harness`, `automation.full_auto`, `context.dynamic`; `CompactString`/`Cow<'static, str>` for small or mostly-static strings; shape-suffix naming with named structs over tuples; plan/loop substrate design ([loop engineering](docs/project/plan-loop-engineering.md)).
 
 ## Enforced by gates — gate output is the text, do not restate
 

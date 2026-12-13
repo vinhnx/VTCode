@@ -104,7 +104,8 @@ below based on the topic area.
 
 - **File**: `docs/development/agent-text-audit.md`
   - **Content**: Agent Text Audit: Inventory, Conversion, and Ablation Eval
-  - **Topics**: Inventory (bytes), Classification, Pre-registered ablation (fixed before any run), Scorecard
+  - **Topics**: Inventory (bytes), Classification, Expanded inventory (all markdown, rules, and editor files),
+    Pre-registered ablation (fixed before any run), Scorecard
   - **User Questions**: "What can you tell me about Agent Text Audit: Inventory, Conversion, and Ablation Eval?", "How
     does Inventory (bytes) work?", "How does Classification work?"
 
@@ -1289,12 +1290,6 @@ below based on the topic area.
   - **Content**: Background Subagent Demo
   - **User Questions**: "What can you tell me about Background Subagent Demo?"
 
-- **File**: `docs/project/code-review-action-plan.md`
-  - **Content**: Code Review Action Plan
-  - **Topics**: MEDIUM SEVERITY, LOW SEVERITY, STYLE / QUALITY (bulk fixes), PRIORITY ORDER
-  - **User Questions**: "What can you tell me about Code Review Action Plan?", "How does MEDIUM SEVERITY work?", "How
-    does LOW SEVERITY work?"
-
 - **File**: `docs/context/context_engineering.md`
   - **Content**: Context Engineering in VT Code
   - **Topics**: Overview, Context Engineering vs Prompt Engineering, VT Code's Three Context Primitives, Accuracy
@@ -1320,13 +1315,6 @@ below based on the topic area.
   - **Topics**: Presets, Setup, Configuration, Sessions, Limitations
   - **User Questions**: "What can you tell me about External ACP Agents?", "How does Presets work?", "How does Setup
     work?"
-
-- **File**: `docs/project/external-acp-agents-plan.md`
-  - **Content**: External ACP Agents: Gemini CLI and Antigravity
-  - **Topics**: 1. Decision, 2. Legal constraints (hard requirements), 3. Architecture, 4. Configuration, 5.
-    Authentication
-  - **User Questions**: "What can you tell me about External ACP Agents: Gemini CLI and Antigravity?", "How does 1.
-    Decision work?", "How does 2. Legal constraints (hard requirements) work?"
 
 - **File**: `docs/features/gpu_pod_manager.md`
   - **Content**: GPU Pod Manager

@@ -118,4 +118,4 @@ permission_timeout_secs = 300
 ## Implementation
 
 `src/external_acp/` (client core and runtime) and `src/harness_session.rs` (REPL and archive helpers shared with the
-Codex sidecar). Design and spike results: [external ACP agents plan](../project/external-acp-agents-plan.md).
+Codex sidecar).

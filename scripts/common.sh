@@ -156,6 +156,10 @@ run_repo_governance_gates() {
 	print_status "Checking top-level docs placement..."
 	run_python_gate "Top-level docs placement is valid!" "Unexpected top-level docs files found." \
 		scripts/check_markdown_location.py || failed=1
+	print_status "Checking for tracked plan/archive files..."
+	run_python_gate "No tracked plan/archive files." \
+		"Tracked plan/archive files found (see scripts/check_no_plan_dirs.py)." \
+		scripts/check_no_plan_dirs.py || failed=1
 	print_status "Checking tracked file sizes..."
 	run_python_gate "Tracked file sizes within budget!" "Oversized tracked files found." \
 		scripts/check_large_files.py || failed=1

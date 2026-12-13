@@ -184,6 +184,8 @@ Contributing to VT Code? Understand the architecture and development processes:
   Codex-style default tools
 - **[Web Search Tool](./tools/web_search.md)** - Web search configuration and guard rails
 - **[Code Standards](../AGENTS.md)** - Coding guidelines and best practices
+- **[Rust Style Adoption Matrix](./development/rust-style-guide.md)** - Which style rules are enforced, adopted, or judgment-only
+- **[Loop Engineering](./project/plan-loop-engineering.md)** - Design of the plan-driven execution loop substrate
 - **[Memory Management](./guides/memory-management.md)** - Configure authored guidance, `.vtcode/rules/`, and
   per-repository persistent memory
 

@@ -80,6 +80,47 @@ Gotchas sections are mostly this class and stay; their Modules sections
 restate the directory listing (delete candidate, deferred: high churn,
 on-demand cost only).
 
+## Expanded inventory (all markdown, rules, and editor files)
+
+Tracked markdown totals 605 files, 6,312,439 bytes, 125,881 LOC (docs/ 278,
+skills-tracked 206, AGENTS.md 31). Dates are last-commit dates; incoming
+references count markdown links from tracked files. `AGENTS.md` has 53
+incoming references. The high counts on individual rust-skills rule files
+are links from that skill's own index, not usage evidence. 123 tracked
+markdown files have zero incoming references, mostly `.github/` templates
+(human-only) and `patches/` vendored trees (excluded from this audit).
+
+- `CLAUDE.md`: none in the repo root. Cursor rules: none (no `.cursor/`).
+  `.vscode/` holds zero markdown.
+- Disk-only foreign-harness directories (untracked, ship with no clone):
+  `.opencode/` 34 files/197,521 B, `.zcode/` 28/171,525 B, `.codex/` 1,
+  `.claude/coding-standards/` 8/71,434 B. Local machine state only.
+- `plans/`: 13 files, gitignored, zero tracked. Pasted-content session
+  artifacts; nothing to delete from git. PR screenshots: zero tracked
+  images under `docs/` or `plans/`.
+- `.vtcode/` tracked markdown: `output-styles/*`, `prompts/*`, and
+  `statusline/README.md` are shipped product prompt assets (keep).
+  `context/project-overview.md` (963 B, stale, zero references) deleted.
+- Living-plan instructions: grep over root/module AGENTS.md and skills
+  found none directing models to write plan files in git or append
+  per-PR summaries (the 6,008-byte root shrink already removed the
+  relevant routing).
+
+Dead-plan verdicts (`docs/project/`, verified against code/history):
+
+| File | Bytes | Verdict |
+| --- | --- | --- |
+| `external-acp-agents-plan.md` | 41,403 | Delete: header states implemented 2026-12-09, follow-ups closed 2026-12-10 |
+| `code-review-action-plan.md` | 10,665 | Delete: 14 items done, zero pending (only the legend line matches `[ ]`) |
+| `plan-loop-engineering.md` | 3,754 | Keep: living design doc (ADR class); must stay linked |
+| `agent-platform-2027-gap-analysis.md` | 16,279 | Keep for now: recent forward roadmap; tracker coverage unverified |
+| `roadmap.md`, `TODO.md` | 10,472 / 20,235 | Keep: roadmap is linked; TODO.md is private by rule |
+
+Future bloat is blocked by `scripts/check_no_plan_dirs.py` (wired into
+governance gates): tracked files under `plans/`, `archive(s)/`,
+`docs/archive(s)/`, `docs/plans/`, or matching `docs/project/*-plan.md`
+fail the gate. Tests: `scripts/tests/test_check_no_plan_dirs.py`.
+
 ## Pre-registered ablation (fixed before any run)
 
 Tasks (real repo work, objective probes):
@@ -121,6 +162,70 @@ per-patch isolated children rather than one judge model per task.
 
 ## Scorecard
 
-PENDING: ablation runs not yet executed when this section was written.
-Fill with per-task medians, leak counts, never-opened list, and the
-deletions the prune rule mandates.
+Round 1 (18 solvers + 18 blinded graders). Transcript audit found all six
+condition-C runs invalid: branch switching failed under worktree
+contention and solvers fell back to B-branch tips, so C has zero valid
+replicates in round 1. Conditions A and B are valid (detached checkouts
+landed on the correct tips; one B patch was empty in transit and was
+rescued from its retained worktree, scored unblinded at ~95).
+
+| Task | A median (full) | B median (domain) | C median (minimal) |
+| --- | --- | --- | --- |
+| T1 crate scaffold | 99 (98, 99, 100) | 100 (95*, 100, 100) | 100 (100, 100, 100) |
+| T2 parse helper | 100 (100, 100, 100) | 100 (100, 100, 100) | 100 (100, 100, 100) |
+
+Condition C was re-run driver-verified (detached tip `dbf604a03` checked
+in-prompt; all six transcripts show only code, manifests, and scripts
+opened — no docs, skills, or module guides). All six scored 100.
+
+\* S03 rescue: checker 0 errors, cargo check passes, marker and tests
+present; judge portion scored by the parent from the diff (unblinded).
+
+Prune rule applied to A vs B: A beats B by at least 2.0 on neither task
+(T1: -1, T2: 0), so A-only text fails and is deleted: the rust-skills
+prose corpus (203 tracked files, 758,412 B) is replaced by a 1,504-byte
+pointer skill naming the enforcing gates. Disk-only skills for untested
+domains were not deleted (untracked local files; see Unresolved).
+
+Never-opened in round 1 (from FILES_OPENED transcripts): no solver opened
+any rust-skills rule/reference file, gpui-kit, mcp-apps, codemod, charon,
+profiling, read-and-apply, verification-discipline, or binary-dependency
+skill; T1 solvers converged on `check_new_crate.py` plus sibling-crate
+manifests regardless of condition. T2 solvers opened only the target
+crate. Ceiling note: both tasks saturate near 100 in every condition, so
+small text effects are masked; the valid conclusion is that the extra
+A-text bought nothing measurable on these tasks, not that it is harmful.
+
+B-vs-C disposition: B beats C by 0 on both tasks, so the strict
+pre-registered rule would drop B to C (delete all module guides and the
+shrunk root's extras). That step was NOT taken: both tasks saturate at
+100 in every condition, so the instrument cannot distinguish B from C —
+deleting 79,555 B of crate gotchas on a ceiling effect would be
+overfitting to two small tasks (one in a crate whose guide is 475 B).
+Instead the final root is the thin router (6,176 B: irreducible rules
+plus concrete gate/doc pointers, including the two previously unlinked
+vocabulary docs), module guides stay, and the strict-rule deletion is
+recorded here for the maintainer to execute if desired.
+
+Before/after (tracked markdown): 605 files / 6,312,439 B / 125,881 LOC
+became 401 files / 5,508,194 B / 96,328 LOC (-204 files, -804,245 B,
+-29,553 LOC). Always-loaded root: 12,053 B -> 6,176 B. Recurring solver
+failure modes were patch-transit corruption (fixed by rerun protocol)
+and docs-map warnings (already warn-only in `check_new_crate.py`); no
+new prose was added for either.
+
+## Unresolved
+
+- Skill tracking policy: 15 of 20 skills are gitignored local files, so
+  the proven-pruned skill set does not ship with a clone. Maintainer call:
+  track the survivors or accept local-only skills. Until then, disk-only
+  domain skills (gpui-kit, mcp-apps, codemod, and others) remain on disk
+  undeleted despite failing the set-level prune rule on untested domains.
+- `agent-platform-2027-gap-analysis.md` kept: recent forward roadmap whose
+  items have no verified tracker coverage yet.
+- Judge family: graders were isolated same-family children per patch, not
+  a separate model family; blinding held (patch-only input, shuffled
+  labels), family independence did not.
+- Token impact of the always-loaded tier: root 12,053 B -> 6,008 B frees
+  roughly 6,000 B (~1,500 tokens) of every system prompt and lifts the
+  shared-budget headroom from 2 B to about 6,000 B under the 16 KiB cap.
