@@ -407,8 +407,9 @@ pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
     }
     if synthetic_output_fields {
         body.push_str(&format!(
-            "    if output_fields is not None:\n        {PYTHON_ARGS_VAR}[{}] = output_fields\n",
-            python_string_literal(vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD),
+            "    if {field} is not None:\n        {PYTHON_ARGS_VAR}[{key}] = {field}\n",
+            field = vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD,
+            key = python_string_literal(vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD),
         ));
     }
     format!(
