@@ -619,3 +619,17 @@ fn handoff_after_the_first_window_closed_reaches_the_survivor(cx: &mut TestAppCo
         assert!(view.error.is_some(), "a closed first window must not strand the handoff");
     });
 }
+
+#[gpui_kit::test]
+fn desktop_view_entity_releases_when_its_window_closes(cx: &mut TestAppContext) {
+    let snapshot = cx.update(|cx| cx.leak_detector_snapshot());
+    let (window, view) = open_desktop(cx);
+    let weak_view = view.downgrade();
+    drop(view);
+    cx.update_window(window, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+    // Live even without GPUI_LEAK_DETECTION=1; the env flag only adds the
+    // live-handle listing to the panic.
+    weak_view.assert_released();
+    cx.update(|cx| cx.assert_no_new_leaks(&snapshot));
+}
