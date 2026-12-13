@@ -57,10 +57,17 @@ impl PipeOutputBuffer {
         // mutation is equivalent and avoids the per-chunk allocation.
         pending.tail.push_str(chunk);
         if pending.tail.len() > PIPE_OUTPUT_TAIL_BYTES {
-            let start = pending.tail.ceil_char_boundary(pending.tail.len() - PIPE_OUTPUT_TAIL_BYTES);
-            pending.tail.drain(..start);
             pending.truncated = true;
             self.truncated.store(true, Ordering::Relaxed);
+            // Drain in batches: memmove the tail only once it tops twice
+            // the window, then drain back to the window. Draining to the
+            // window on every chunk shifts up to a full window per chunk;
+            // `preview` slices the last window at read time, so the
+            // retained bytes between drains never widen the preview.
+            if pending.tail.len() > PIPE_OUTPUT_TAIL_BYTES * 2 {
+                let start = pending.tail.ceil_char_boundary(pending.tail.len() - PIPE_OUTPUT_TAIL_BYTES);
+                pending.tail.drain(..start);
+            }
         }
     }
 
@@ -87,15 +94,29 @@ impl PipeOutputBuffer {
     }
 }
 
+/// The last `limit` bytes of a retained tail window, aligned to a char
+/// boundary. Tails drain in batches (see `PipeOutputBuffer::append`), so
+/// the stored tail can exceed the window between drains; previews slice
+/// the window at read time to keep their output identical to draining
+/// on every append.
+fn tail_window(tail: &str, limit: usize) -> &str {
+    if tail.len() > limit {
+        &tail[tail.ceil_char_boundary(tail.len() - limit)..]
+    } else {
+        tail
+    }
+}
+
 impl PipeOutputWindow {
     pub(crate) fn preview(&self) -> String {
         if !self.truncated {
             return self.head.clone();
         }
-        if self.head == self.tail {
+        let tail = tail_window(&self.tail, PIPE_OUTPUT_TAIL_BYTES);
+        if self.head == tail {
             return format!("{}\n[output preview truncated]", self.head);
         }
-        format!("{}\n[output preview truncated]\n{}", self.head, self.tail)
+        format!("{}\n[output preview truncated]\n{}", self.head, tail)
     }
 }
 
@@ -125,9 +146,14 @@ impl RetainedSessionPreview {
 
         self.tail.push_str(chunk);
         if self.tail.len() > EXEC_SESSION_PREVIEW_TAIL_BYTES {
-            let start = self.tail.ceil_char_boundary(self.tail.len() - EXEC_SESSION_PREVIEW_TAIL_BYTES);
-            self.tail.drain(..start);
             self.truncated = true;
+            // Batch drains like `PipeOutputBuffer::append`: memmove only
+            // past twice the window, then drain back to the window.
+            // `render` slices the last window at read time.
+            if self.tail.len() > EXEC_SESSION_PREVIEW_TAIL_BYTES * 2 {
+                let start = self.tail.ceil_char_boundary(self.tail.len() - EXEC_SESSION_PREVIEW_TAIL_BYTES);
+                self.tail.drain(..start);
+            }
         }
     }
 
@@ -138,9 +164,10 @@ impl RetainedSessionPreview {
         if !self.truncated {
             return self.head.clone();
         }
-        if self.head == self.tail {
+        let tail = tail_window(&self.tail, EXEC_SESSION_PREVIEW_TAIL_BYTES);
+        if self.head == tail {
             return format!("{}\n[output preview truncated]", self.head);
         }
-        format!("{}\n[output preview truncated]\n{}", self.head, self.tail)
+        format!("{}\n[output preview truncated]\n{}", self.head, tail)
     }
 }

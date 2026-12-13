@@ -106,10 +106,15 @@ impl OllamaClient {
                     Ok(bytes) => {
                         if let Ok(text) = std::str::from_utf8(&bytes) {
                             buf.push_str(text);
-                            while let Some(pos) = buf.find('\n') {
-                                let line = buf[..pos].to_string();
-                                buf.drain(..=pos + 1);
-                                let text = line.trim();
+                            // Offset cursor over complete lines, drained once
+                            // per chunk after the loop (shared SSE pump pattern).
+                            // The parsed `Value` is owned, so no borrow of `buf`
+                            // is live across a `yield`.
+                            let mut offset = 0;
+                            while let Some(rel_pos) = buf[offset..].find('\n') {
+                                let pos = offset + rel_pos;
+                                let text = buf[offset..pos].trim();
+                                offset = pos + 1;
                                 if text.is_empty() { continue; }
                                 if let Ok(value) = serde_json::from_str::<JsonValue>(text) {
                                     for ev in super::parser::pull_events_from_value(&value) {
@@ -120,6 +125,9 @@ impl OllamaClient {
                                         return;
                                     }
                                 }
+                            }
+                            if offset > 0 {
+                                buf.drain(..offset);
                             }
                             // Fail closed when the retained tail tops the shared
                             // SSE bound, so a peer that never emits a newline

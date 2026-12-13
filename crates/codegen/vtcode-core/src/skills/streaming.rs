@@ -416,10 +416,15 @@ impl StreamingSkillExecutor {
                         if config.line_based_streaming {
                             line_buffer.push_str(&data);
 
-                            // Process complete lines
-                            while let Some(line_end) = line_buffer.find('\n') {
-                                let line = line_buffer[..line_end + 1].to_string();
-                                line_buffer.drain(..line_end + 1);
+                            // Process complete lines. Advance an offset
+                            // cursor and drain the consumed prefix once
+                            // after the loop instead of memmoving the
+                            // remaining tail on every line.
+                            let mut offset = 0;
+                            while let Some(rel_pos) = line_buffer[offset..].find('\n') {
+                                let line_end = offset + rel_pos;
+                                let line = line_buffer[offset..=line_end].to_string();
+                                offset = line_end + 1;
 
                                 progress_tracker.update_with_output(&line);
                                 yield Ok(StreamEvent::Output {
@@ -427,6 +432,9 @@ impl StreamingSkillExecutor {
                                     output_type: output_type.clone(),
                                     is_partial: false,
                                 });
+                            }
+                            if offset > 0 {
+                                line_buffer.drain(..offset);
                             }
                         } else {
                             // Stream raw data
@@ -454,8 +462,12 @@ impl StreamingSkillExecutor {
         let mut events = vec![];
 
         // Parse each `{` with serde_json's streaming reader so braces inside
-        // string literals cannot end an object early.
-        while let Some(brace_start) = json_buffer.find('{') {
+        // string literals cannot end an object early. An offset cursor
+        // tracks the consumed prefix; it is drained once at the end
+        // instead of memmoving the buffered remainder per object.
+        let mut offset = 0;
+        while let Some(rel_brace) = json_buffer[offset..].find('{') {
+            let brace_start = offset + rel_brace;
             let mut stream = serde_json::Deserializer::from_str(&json_buffer[brace_start..]).into_iter::<Value>();
             match stream.next() {
                 Some(Ok(value)) => {
@@ -464,15 +476,18 @@ impl StreamingSkillExecutor {
                         value,
                         raw: json_buffer[brace_start..end].to_string(),
                     });
-                    json_buffer.drain(..end);
+                    offset = end;
                 }
                 // Incomplete JSON, keep it buffered for the next chunk.
                 Some(Err(error)) if error.is_eof() => break,
                 // Not JSON at this `{`: skip past it and keep scanning.
                 Some(Err(_)) | None => {
-                    json_buffer.drain(..brace_start + 1);
+                    offset = brace_start + 1;
                 }
             }
+        }
+        if offset > 0 {
+            json_buffer.drain(..offset);
         }
 
         if events.is_empty() { None } else { Some(events) }

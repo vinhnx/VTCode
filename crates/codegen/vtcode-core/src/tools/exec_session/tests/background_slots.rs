@@ -107,3 +107,23 @@ fn truncated_repeated_output_keeps_preview_marker() {
     assert!(preview.truncated);
     assert!(preview.render().contains("[output preview truncated]"));
 }
+#[test]
+#[cfg(unix)]
+fn retained_preview_batched_tail_keeps_window_content() {
+    let mut preview = RetainedSessionPreview::default();
+    preview.append(&"h".repeat(EXEC_SESSION_PREVIEW_HEAD_BYTES));
+    // Grow the tail past the window but stay below the 2x batch-drain
+    // threshold: render must still show only the last window.
+    for _ in 0..3 {
+        preview.append(&"t".repeat(4096));
+    }
+
+    let rendered = preview.render();
+    assert!(preview.truncated);
+    let tail = rendered
+        .rsplit("[output preview truncated]\n")
+        .next()
+        .expect("truncation marker");
+    assert_eq!(tail.len(), EXEC_SESSION_PREVIEW_TAIL_BYTES, "rendered tail must be exactly the last window");
+    assert!(tail.bytes().all(|b| b == b't'), "rendered tail must end at the newest bytes");
+}

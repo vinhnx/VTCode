@@ -44,7 +44,7 @@ impl OllamaProvider {
         }
 
         let byte_stream = response.bytes_stream();
-        let mut buffer: Vec<u8> = Vec::new();
+        let mut buffer: Vec<u8> = Vec::with_capacity(4096);
         let mut aggregator = crate::providers::shared::StreamAggregator::new(model.clone());
         let fallback_http_client = self.http_client.clone();
         let fallback_api_key = self.api_key.clone();
@@ -90,12 +90,16 @@ impl OllamaProvider {
                 };
                 buffer.extend_from_slice(&chunk);
 
-                while let Some(pos) = buffer.iter().position(|b| *b == b'\n') {
-                    // Borrow the line directly from `buffer` instead of
-                    // draining into a temporary `Vec<u8>` per SSE line.
-                    // `parse_stream_chunk` returns an owned deserialized
-                    // value, so the borrow ends before we drain.
-                    let line = std::str::from_utf8(&buffer[..pos])
+                // Advance an offset cursor over complete lines and drain
+                // the consumed prefix once per chunk, mirroring the shared
+                // SSE pump. Draining per line would memmove the remaining
+                // tail on every line and rescan from position 0.
+                // `parse_stream_chunk` returns an owned deserialized value,
+                // so no borrow of `buffer` is live across a `yield`.
+                let mut offset = 0;
+                while let Some(rel_pos) = buffer[offset..].iter().position(|b| *b == b'\n') {
+                    let pos = offset + rel_pos;
+                    let line = std::str::from_utf8(&buffer[offset..pos])
                         .map_err(|err| LLMError::Provider {
                             message: format!("Invalid UTF-8 in Ollama stream: {err}"),
                             metadata: None,
@@ -103,13 +107,12 @@ impl OllamaProvider {
                     let line = line.trim();
 
                     if line.is_empty() {
-                        buffer.drain(..=pos);
+                        offset = pos + 1;
                         continue;
                     }
 
                     let parsed = parse_stream_chunk(line)?;
-                    // `parsed` is owned — safe to discard the borrowed line.
-                    buffer.drain(..=pos);
+                    offset = pos + 1;
 
                     if let Some(error) = parsed.error {
                         Err(LLMError::Provider {
@@ -165,9 +168,13 @@ impl OllamaProvider {
                     }
                 }
 
+                if offset > 0 {
+                    buffer.drain(..offset);
+                }
+
                 // Fail closed when the retained tail tops the shared SSE bound,
                 // so a peer that never emits a newline cannot grow memory for
-                // the stream lifetime. Measured after the line drains above.
+                // the stream lifetime. Measured after the consumed prefix drain.
                 crate::providers::shared::check_sse_tail_bound(buffer.len()).map_err(|overflow| {
                     LLMError::Provider { message: format!("Ollama stream error: {overflow}"), metadata: None }
                 })?;

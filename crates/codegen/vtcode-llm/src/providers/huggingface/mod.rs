@@ -575,42 +575,44 @@ impl HuggingFaceProvider {
                 let chunk = chunk_result.map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
                 buffer.push_str(&decoder.push(&chunk));
 
-                while let Some(newline_pos) = buffer.find('\n') {
-                    // Borrow the line from `buffer` instead of copying it into a
-                    // `String` per SSE event. The `drain` is deferred until
-                    // `serde_json::from_str` produces an owned `Value`, so the
-                    // borrow (`line`/`data`) is dead before `buffer` mutates.
-                    let line = buffer[..newline_pos].trim();
+                // Advance an offset cursor over complete lines and drain
+                // the consumed prefix once per chunk, mirroring the shared
+                // SSE pump. Draining per line would memmove the remaining
+                // tail on every event and rescan from position 0. Borrows
+                // (`line`/`data`) are dead once `serde_json::from_str`
+                // produces an owned `Value`, so nothing borrows `buffer`
+                // across a `yield`.
+                let mut offset = 0;
+                while let Some(rel_pos) = buffer[offset..].find('\n') {
+                    let newline_pos = offset + rel_pos;
+                    let line = buffer[offset..newline_pos].trim();
 
                     if line.is_empty() || line.starts_with(':') {
-                        buffer.drain(..=newline_pos);
+                        offset = newline_pos + 1;
                         continue;
                     }
 
                     let data = match line.strip_prefix("data: ") {
                         Some(stripped) => stripped,
                         None => {
-                            buffer.drain(..=newline_pos);
+                            offset = newline_pos + 1;
                             continue;
                         }
                     };
 
                     if data == "[DONE]" {
-                        buffer.drain(..=newline_pos);
                         break 'outer;
                     }
 
                     let event: Value = match serde_json::from_str(data) {
                         Ok(v) => v,
                         Err(_) => {
-                            buffer.drain(..=newline_pos);
+                            offset = newline_pos + 1;
                             continue;
                         }
                     };
 
-                    // `event` is now owned; all borrows of `buffer` (via
-                    // `line`/`data`) are dead. Safe to drain the consumed line.
-                    buffer.drain(..=newline_pos);
+                    offset = newline_pos + 1;
 
                     if use_responses_api {
                         let event_type = event.get("type").and_then(|t| t.as_str()).unwrap_or("");
@@ -718,7 +720,11 @@ impl HuggingFaceProvider {
                     }
                 }
 
-                // Measured after the complete lines drain: a peer that never
+                if offset > 0 {
+                    buffer.drain(..offset);
+                }
+
+                // Measured after the consumed-prefix drain: a peer that never
                 // sends a newline fails closed at the shared bound.
                 crate::providers::shared::check_sse_tail_bound(buffer.len()).map_err(|overflow| LLMError::Provider {
                     message: format_llm_error(PROVIDER_NAME, &overflow.to_string()),

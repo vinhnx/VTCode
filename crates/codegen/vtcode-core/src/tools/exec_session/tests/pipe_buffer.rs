@@ -114,6 +114,41 @@ async fn pipe_output_buffer_append_after_drain_returns_only_fresh_output() {
     assert_eq!(output, Some("second".to_string()));
 }
 #[tokio::test]
+async fn pipe_output_buffer_batched_tail_drain_keeps_preview_window() {
+    let buffer = super::super::PipeOutputBuffer::default();
+    let head = "h".repeat(super::super::PIPE_OUTPUT_HEAD_BYTES);
+    buffer.append(&head, head.len()).await;
+    // Grow the tail past the window in small chunks that stay below the
+    // 2x batch threshold, so no drain runs yet; the preview must still
+    // slice exactly the last window.
+    for _ in 0..3 {
+        let chunk = "t".repeat(4096);
+        buffer.append(&chunk, chunk.len()).await;
+    }
+    // The preview tail segment (after the truncation marker) must be
+    // exactly the last window, even though the stored tail is longer.
+    let preview = buffer.peek_pending().await.expect("bounded preview");
+    let tail = preview
+        .rsplit("[output preview truncated]\n")
+        .next()
+        .expect("truncation marker");
+    assert_eq!(tail.len(), super::super::PIPE_OUTPUT_TAIL_BYTES, "preview tail must be exactly the last window");
+    assert!(tail.bytes().all(|b| b == b't'), "preview tail must end at the newest bytes");
+
+    // Crossing twice the window triggers the batched drain; the visible
+    // window content must not change.
+    let more = "t".repeat(8192);
+    buffer.append(&more, more.len()).await;
+    let preview = buffer.peek_pending().await.expect("preview after batch drain");
+    let tail = preview
+        .rsplit("[output preview truncated]\n")
+        .next()
+        .expect("truncation marker");
+    assert_eq!(tail.len(), super::super::PIPE_OUTPUT_TAIL_BYTES);
+    assert!(tail.bytes().all(|b| b == b't'));
+}
+
+#[tokio::test]
 async fn pipe_output_buffer_bounds_preview_and_tracks_total_bytes() {
     let buffer = super::super::PipeOutputBuffer::default();
     let chunk = "x".repeat(super::super::PIPE_OUTPUT_HEAD_BYTES * 4);
