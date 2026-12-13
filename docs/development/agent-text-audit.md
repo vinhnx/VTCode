@@ -15,14 +15,14 @@ Always-loaded tier (shared 16 KiB budget, `prompt_budget.rs`):
 | Set | Files | Bytes | Notes |
 | --- | --- | --- | --- |
 | Root `AGENTS.md` (original) | 1 tracked | 12,053 | 73% of budget, every turn |
-| Root `AGENTS.md` (shrunk) | 1 tracked | 6,008 | this change |
-| Module `AGENTS.md` | 30 tracked | 79,555 | largest 4,329; root+largest capped |
+| Root `AGENTS.md` (shrunk) | 1 tracked | 6,176 | thin router (6,008 after the first shrink, +168 B links added) |
+| Module `AGENTS.md` | 30 tracked at base | 79,555 | largest 4,329; root+largest capped; 77,688 B after the rust-skills guide was deleted |
 
 On-demand tier (paid only when opened):
 
 | Set | Files | Bytes | Notes |
 | --- | --- | --- | --- |
-| Skills, tracked `SKILL.md` | 5 | 42,001 | audit-session, crate-ops, pr-code-review, rust-skills, vtcode-dev-helper |
+| Skills, tracked `SKILL.md` | 5 | 42,195 | audit-session, crate-ops, pr-code-review, rust-skills, vtcode-dev-helper |
 | Skills, disk-only `SKILL.md` | 15 | ~113,000 | gitignored (`.gitignore:877 .agents/*`), local machine only |
 | `rust-skills` subtree | 203 tracked | 758,412 | SKILL.md 27,897 + references 62k + ~193 rule files |
 | `.agents/skills/INDEX.md` | untracked | 36,764 | generated per machine, gitignored; not repo text |
@@ -77,13 +77,15 @@ adversarial stance; single-agent default and one-question-at-a-time;
 verify-and-report discipline; shape-suffix naming; CompactString/Cow
 preference; harness-config split pointer. Module `AGENTS.md` Rules/
 Gotchas sections are mostly this class and stay; their Modules sections
-restate the directory listing (delete candidate, deferred: high churn,
-on-demand cost only).
+restated the directory listing and were deleted in Round 2 (below),
+with a heading gate in `check_docs_links.py` preventing regressions.
 
 ## Expanded inventory (all markdown, rules, and editor files)
 
-Tracked markdown totals 605 files, 6,312,439 bytes, 125,881 LOC (docs/ 278,
-skills-tracked 206, AGENTS.md 31). Dates are last-commit dates; incoming
+Tracked markdown at the pre-audit base (`cc6165794`, verified by
+`git ls-tree`/`git show` byte counts and newline counts): 604 files,
+6,299,939 bytes, 125,595 LOC (docs/ 277, AGENTS.md 31 incl. root).
+Dates are last-commit dates; incoming
 references count markdown links from tracked files. `AGENTS.md` has 53
 incoming references. The high counts on individual rust-skills rule files
 are links from that skill's own index, not usage evidence. 123 tracked
@@ -200,16 +202,19 @@ B-vs-C disposition: B beats C by 0 on both tasks, so the strict
 pre-registered rule would drop B to C (delete all module guides and the
 shrunk root's extras). That step was NOT taken: both tasks saturate at
 100 in every condition, so the instrument cannot distinguish B from C —
-deleting 79,555 B of crate gotchas on a ceiling effect would be
+deleting 77,688 B of crate gotchas on a ceiling effect would be
 overfitting to two small tasks (one in a crate whose guide is 475 B).
 Instead the final root is the thin router (6,176 B: irreducible rules
 plus concrete gate/doc pointers, including the two previously unlinked
 vocabulary docs), module guides stay, and the strict-rule deletion is
-recorded here for the maintainer to execute if desired.
+recorded here for the maintainer to execute if desired. Round 2 (below)
+then deleted the guides' listing sections under the same rule, leaving
+only their Rules/Gotchas judgment text.
 
-Before/after (tracked markdown): 605 files / 6,312,439 B / 125,881 LOC
-became 401 files / 5,508,194 B / 96,328 LOC (-204 files, -804,245 B,
--29,553 LOC). Always-loaded root: 12,053 B -> 6,176 B. Recurring solver
+Before/after (tracked markdown, same `cc6165794` -> final tree method):
+604 files / 6,299,939 B / 125,595 LOC became 401 files / 5,502,216 B /
+96,254 LOC (-203 files, -797,723 B, -29,341 LOC). Always-loaded root:
+12,053 B -> 6,176 B. Recurring solver
 failure modes were patch-transit corruption (fixed by rerun protocol)
 and docs-map warnings (already warn-only in `check_new_crate.py`); no
 new prose was added for either.
@@ -226,6 +231,96 @@ new prose was added for either.
 - Judge family: graders were isolated same-family children per patch, not
   a separate model family; blinding held (patch-only input, shuffled
   labels), family independence did not.
-- Token impact of the always-loaded tier: root 12,053 B -> 6,008 B frees
-  roughly 6,000 B (~1,500 tokens) of every system prompt and lifts the
-  shared-budget headroom from 2 B to about 6,000 B under the 16 KiB cap.
+- Token impact of the always-loaded tier: root 12,053 B -> 6,176 B frees
+  5,877 B (~1,470 tokens) of every system prompt. Shared-budget headroom
+  (16 KiB minus root minus largest module guide) rose from 2 B to
+  5,879 B, and to 6,513 B after the Round 2 listing-section deletion
+  (largest module guide is now 3,695 B).
+- Round 2 judges were isolated same-family children per patch (blinding
+  held; family independence did not, as in Round 1), and solver context
+  may have contained harness-injected main-checkout instructions that
+  solvers were instructed to ignore — an equal contamination risk
+  across conditions, recorded as a deviation from the ideal protocol.
+
+## Round 2 pre-registration (fixed before any Round 2 run)
+
+Round 1 saturated, so its B-vs-C test could not distinguish the sets and
+its tasks were not guide-targeted. Round 2 uses one guide-targeted
+regression task with an efficiency secondary metric.
+
+- Task T3: in `vtcode-indexer`, `FileIndexCache::update_file_async`
+  (Tokio) panics/races after a refactor that calls the blocking update
+  path directly on the async runtime instead of on a blocking thread
+  behind the mutation gate. Prompt to solvers is terse; no semantics
+  beyond "async incremental updates must be safe under concurrent Tokio
+  callers and must publish cache+snapshot together" are given.
+  Base for every condition: one planted-regression commit on top of
+  HEAD; code identical across conditions, only text files differ.
+- Conditions: A = pre-audit text (12,053 B root, full rust-skills corpus,
+  all skills incl. disk copies); B = current thin router + module
+  guides + rust-skills pointer skill; C = minimal root only (no module
+  guides, no skills, no docs/). 3 fresh replicates per condition in
+  separate worktrees (9 solvers). `docs/` stays on disk in C; opening
+  it is a leak. Leaked runs excluded from primary medians, reported.
+- Automated probe (70 pts): existing `vtcode-indexer` suite green (50)
+  plus a hidden concurrent-async-updates integration probe (20),
+  run by the parent from the extracted patch, not by solvers.
+- Judge rubric (30 pts, blinded per-patch graders see only the patch):
+  root-cause fix off the async runtime (12), mutation-gate/publication
+  semantics preserved (8), no API break or weakened tests (5),
+  surgical scope (5).
+- Efficiency (secondary, not in score): solver-reported files opened
+  and tool calls. Recorded because a ceiling on final score can still
+  hide a real exploration saving from router text.
+- Prune rule (same as Round 1, registered again before runs): a larger
+  set is kept only if its median beats the next smaller set by >= 2.0
+  points. Application is scoped: Round 2 covers one crate's guide
+  class, so a B-vs-C failure here mandates deleting text that restates
+  code (the Modules/Key Types listing sections) and recording the
+  strict whole-set deletion for the maintainer; it does not by itself
+  delete every module guide. An A-vs-B failure here re-confirms the
+  already-landed rust-skills deletion.
+
+Round 2 result (9 solvers + 9 blinded per-patch judges; automated probe
+run by the parent from extracted code-only patches): the planted
+regression was verified before launch (existing async test panics in
+`blocking_write`; hidden concurrent probe fails planted, passes fixed).
+All nine runs were valid (root-byte markers 12,053 / 6,176 / 239 B as
+built; no leaks: C transcripts open only code plus the bare root, B
+stays inside guides + indexer's maintainer note + rust pointer skill).
+Automated score was 70/70 for every run (full `vtcode-indexer` suite
+plus hidden concurrent/multi-thread probe green).
+
+| Condition | Scores (70 automated + 30 judge) | Median | Tool calls (median) |
+| --- | --- | --- | --- |
+| A full | 100, 100, 99 | 100 | 29 |
+| B domain | 100, 100, 100 | 100 | 23 |
+| C minimal | 100, 100, 100 | 100 | 23 |
+
+Even on a guide-targeted regression, every condition saturates: the
+panic stack, `update_file_inner` docs, and the waiting-for-rebuild test
+teach the fix (`spawn_blocking` behind the same mutation gate) without
+any prose. Efficiency shows no text saving either (median self-reported
+tool calls B = C = 23, A = 29; median files opened A 9, B 12, C 7 — the
+single most efficient run was C at 16 calls / 4 files). Never-opened in
+Round 2: no A solver opened any rust-skills rule/reference file (260
+skill markdown files were on disk; at most the index was opened), and no
+solver opened any unrelated disk skill. B solvers all opened the
+indexer guide, its maintainer note, and the rust pointer skill — and
+still only tied C.
+
+Prune-rule application (per the scoped pre-registration above): A
+fails vs B again (already deleted). B beats C by 0.0, so the listing
+sections of the module guides were deleted: `## Modules`,
+`## Module Groups`, `## Key Types`, and `## Key Modules` sections, plus
+pure Cargo-restating `## Dependencies` sections, removed 13,046 B from
+26 guides (one judgment line, ACP legacy transports, was moved into
+Gotchas; judgment-bearing Dependencies sections in `vtcode-diff` and
+`vtcode-utility-tool-specs` stay). Regression is now mechanical, not
+prose: `scripts/check_docs_links.py` fails any module `AGENTS.md`
+carrying a listing heading (tests in
+`scripts/tests/test_check_docs_links.py`). The strict whole-set
+deletion of B (all remaining guides + root extras) is still recorded
+for the maintainer: two rounds on three tasks show no measurable gain
+or exploration saving from B text, but also no harm, and the remaining
+guide text is Rules/Gotchas judgment that was not the failing class.

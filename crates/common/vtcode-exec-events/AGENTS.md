@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Authoritative `ThreadEvent` contract through which all runtime events flow.
 
-## Modules
-
-- `lib.rs` `ThreadEvent` (serde-tagged), `VersionedThreadEvent`, `EventEmitter`, `Usage`, `EVENT_SCHEMA_VERSION` | `items.rs` `ThreadItem`/`ThreadItemDetails`.
-- `planning.rs` plan deltas, approval, recovery snapshots | `matrix.rs` matrix checkpoints | `tracker.rs` task-tracker snapshots | `goal.rs` goal snapshots + shared labels | `diagnostic.rs` | `schema.rs`.
-- `atif/` ATIF trajectory export | `trace.rs` Agent Trace attribution | feature-gated emitters in `log_support.rs`, `tracing_support.rs`, `json.rs`.
-
 ## Rules
 
 - Do not invent parallel event types; extend `ThreadEvent` and `ThreadItemDetails` instead.

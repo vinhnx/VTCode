@@ -4,7 +4,9 @@ Each test builds a throwaway git repository so tracked-file discovery runs for r
 - a broken link in a tracked crate `AGENTS.md` fails, and the same file untracked is ignored;
 - a broken link in a maintainer note fails;
 - a module `AGENTS.md` line of exactly the budget passes while budget + 1 fails;
-- the root `AGENTS.md` is exempt from the per-line budget.
+- the root `AGENTS.md` is exempt from the per-line budget;
+- a module-listing heading (`## Modules` and kin) in a module `AGENTS.md` fails,
+  while `## Rules` passes and the root `AGENTS.md` is exempt.
 """
 
 import contextlib
@@ -17,7 +19,9 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("check_docs_links", SCRIPTS / "check_docs_links.py")
+spec = importlib.util.spec_from_file_location(
+    "check_docs_links", SCRIPTS / "check_docs_links.py"
+)
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
@@ -74,7 +78,10 @@ class CheckDocsLinksTests(unittest.TestCase):
         self.assertIn("maintainer-notes/a.md -> missing.md", stderr)
 
     def test_external_and_anchor_links_are_skipped(self):
-        self.write("crates/a/AGENTS.md", "[x](https://example.com) [y](#rules) [z](mailto:a@b.c)\n")
+        self.write(
+            "crates/a/AGENTS.md",
+            "[x](https://example.com) [y](#rules) [z](mailto:a@b.c)\n",
+        )
         self.track("crates/a/AGENTS.md")
         self.assertEqual(self.run_main(), (0, ""))
 
@@ -87,6 +94,25 @@ class CheckDocsLinksTests(unittest.TestCase):
         status, stderr = self.run_main()
         self.assertEqual(status, 1)
         self.assertIn(f"crates/a/AGENTS.md:2 ({BUDGET + 1} chars)", stderr)
+
+    def test_module_listing_headings_fail_in_module_agents(self):
+        for heading in module.BANNED_MODULE_HEADINGS:
+            self.write(
+                "crates/a/AGENTS.md", f"# a\n\n## {heading}\n\n- `x.rs` does things\n"
+            )
+            self.track("crates/a/AGENTS.md")
+            status, stderr = self.run_main()
+            self.assertEqual(status, 1, heading)
+            self.assertIn(f"crates/a/AGENTS.md: ## {heading}", stderr)
+
+    def test_rules_heading_and_root_listing_heading_pass(self):
+        self.write("crates/a/AGENTS.md", "# a\n\n## Rules\n\n- Be careful.\n")
+        self.track("crates/a/AGENTS.md")
+        self.assertEqual(self.run_main(), (0, ""))
+
+        self.write("AGENTS.md", "# root\n\n## Modules\n\n- Guidance, not a listing.\n")
+        self.track("AGENTS.md")
+        self.assertEqual(self.run_main(), (0, ""))
 
     def test_root_agents_is_exempt_from_line_budget(self):
         self.write("AGENTS.md", "x" * (BUDGET + 50) + "\n")
@@ -122,7 +148,10 @@ class CheckDocsLinksTests(unittest.TestCase):
         self.assertNotIn("skipped.md", stderr)
 
     def write_budget(self, expression: str) -> None:
-        self.write(module.PROMPT_BUDGET_SOURCE, f"pub const DEFAULT_MAX_BYTES: usize = {expression};\n")
+        self.write(
+            module.PROMPT_BUDGET_SOURCE,
+            f"pub const DEFAULT_MAX_BYTES: usize = {expression};\n",
+        )
 
     def test_instruction_budget_parses_the_rust_constant(self):
         self.write_budget("16 * 1_024")

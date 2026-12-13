@@ -2,12 +2,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | OAuth PKCE flows and credential storage for LLM providers.
 
-## Modules
-
-- OAuth flows: `openrouter_oauth/`, `mcp_oauth/`, `oauth_server/` (callback), `pkce/`.
-- Storage: `credentials/` (keyring + file), `openrouter_token_storage/`, `storage_paths/`.
-- Other: `config/`, `openai_legacy_session.rs` (retired ChatGPT session detect/delete only).
-
 ## Rules
 
 - All OAuth flows use PKCE via `generate_pkce_challenge()`.

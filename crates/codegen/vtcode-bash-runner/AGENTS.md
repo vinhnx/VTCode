@@ -2,13 +2,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Cross-platform command runner with workspace-safe operations.
 
-## Modules
-
-`executor` CommandExecutor + backends | `runner` BashRunner | `policy` CommandPolicy, WorkspaceGuardPolicy |
-`pipe` spawning (native `posix_spawn`) | `pty_spawn` portable-pty adapter | `process` handles, termination |
-`process_group` kill/cleanup | `process_owner` Unix lifetime helper |
-`background` long-running tasks
-
 ## Rules
 
 - New backends implement `CommandExecutor`; `CommandPolicy` is the execution gate.

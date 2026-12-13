@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Canonical home for the LLM provider trait, shared types, and every provider implementation; core's `llm/` is only a re-export and factory layer.
 
-## Modules
-
-- `provider/` trait and shared types (`decisions.rs`, `responses_continuation.rs`); `provider.rs` re-exports.
-- `providers/<name>/` per-provider impls; `providers/common.rs` and `providers/shared/mod.rs` facades over shared request, streaming, SSE, usage, and tool-history helpers; `providers/openai_compat.rs` OpenAI-compatible shell; `providers/custom_provider.rs` custom profile router.
-- `open_responses/` bridge; `copilot/` (feature-gated); `client.rs` and `capabilities.rs` capability detection; `model_resolver.rs`; `usage_cost.rs`; `system_prompt.rs`; `process_env.rs` child-process environment policy.
-
 ## Rules
 
 - New OpenAI-compatible providers implement an `OpenAiCompatSpec` rather than a full `LLMProvider`, and keep the type name and 7-arg `from_config` consumed by `impl_standard_provider_constructor!` in vtcode-core.

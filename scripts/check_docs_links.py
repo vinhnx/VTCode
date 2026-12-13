@@ -10,6 +10,10 @@ Checks two things:
 3. Root `AGENTS.md` plus the largest module `AGENTS.md` fit VT Code's shared instruction
    budget (`prompt_budget::DEFAULT_MAX_BYTES`). Files load root-first and the budget is
    shared, so an oversized root silently drops every crate-level file.
+4. Module `AGENTS.md` files carry no module-listing sections (`## Modules`,
+   `## Module Groups`, `## Key Types`, `## Key Modules`): a file-to-role map restates
+   the directory listing and `lib.rs` re-exports, so it rots and costs context on
+   every load. Judgment belongs in Rules/Gotchas/Conventions sections instead.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ ENTRYPOINT_DOCS = (
 )
 MAINTAINER_NOTES_DIR = "docs/development/maintainer-notes"
 MAX_MODULE_AGENTS_LINE_CHARS = 600
+BANNED_MODULE_HEADINGS = ("Modules", "Module Groups", "Key Types", "Key Modules")
 PROMPT_BUDGET_SOURCE = "crates/codegen/vtcode-config/src/constants/prompt_budget.rs"
 PROMPT_BUDGET_RE = re.compile(r"pub const DEFAULT_MAX_BYTES: usize = ([0-9_ *]+);")
 
@@ -103,16 +108,19 @@ def tracked_maintained_markdown(root: Path) -> list[str]:
     except (OSError, subprocess.CalledProcessError):
         return []
     return [
-        line for line in result.stdout.splitlines()
+        line
+        for line in result.stdout.splitlines()
         if line and is_maintained_markdown(line) and (root / line).is_file()
     ]
 
 
 def instruction_docs(root: Path) -> list[str]:
     notes_dir = root / MAINTAINER_NOTES_DIR
-    notes = sorted(
-        str(path.relative_to(root)) for path in notes_dir.glob("*.md")
-    ) if notes_dir.is_dir() else []
+    notes = (
+        sorted(str(path.relative_to(root)) for path in notes_dir.glob("*.md"))
+        if notes_dir.is_dir()
+        else []
+    )
     return sorted(set(tracked_maintained_markdown(root)) | set(notes))
 
 
@@ -131,7 +139,9 @@ def broken_links(root: Path, relative_docs: list[str]) -> list[tuple[str, str]]:
     return broken
 
 
-def overlong_module_agents_lines(root: Path, relative_docs: list[str]) -> list[tuple[str, int, int]]:
+def overlong_module_agents_lines(
+    root: Path, relative_docs: list[str]
+) -> list[tuple[str, int, int]]:
     """Return (path, line number, length) for module `AGENTS.md` lines over the budget."""
     overlong: list[tuple[str, int, int]] = []
     for relative_doc in relative_docs:
@@ -142,6 +152,25 @@ def overlong_module_agents_lines(root: Path, relative_docs: list[str]) -> list[t
             if len(line) > MAX_MODULE_AGENTS_LINE_CHARS:
                 overlong.append((relative_doc, number, len(line)))
     return overlong
+
+
+def banned_module_headings(
+    root: Path, relative_docs: list[str]
+) -> list[tuple[str, str]]:
+    """Return (path, heading) for module-listing sections in module `AGENTS.md` files.
+
+    These sections restate the directory listing; the root `AGENTS.md` is exempt
+    because it has no module map to restate (its sections are workflow guidance).
+    """
+    banned: list[tuple[str, str]] = []
+    for relative_doc in relative_docs:
+        if relative_doc == "AGENTS.md" or not relative_doc.endswith("/AGENTS.md"):
+            continue
+        for line in (root / relative_doc).read_text(encoding="utf-8").splitlines():
+            match = re.match(r"^## (.+?)\s*$", line)
+            if match and match.group(1) in BANNED_MODULE_HEADINGS:
+                banned.append((relative_doc, match.group(1)))
+    return banned
 
 
 def instruction_budget(root: Path) -> int | None:
@@ -158,7 +187,9 @@ def instruction_budget(root: Path) -> int | None:
     return budget
 
 
-def instruction_budget_overrun(root: Path, relative_docs: list[str]) -> tuple[int, int, str] | None:
+def instruction_budget_overrun(
+    root: Path, relative_docs: list[str]
+) -> tuple[int, int, str] | None:
     """Return (needed, budget, largest module) when root + largest module AGENTS.md overflow."""
     budget = instruction_budget(root)
     root_agents = root / "AGENTS.md"
@@ -166,7 +197,9 @@ def instruction_budget_overrun(root: Path, relative_docs: list[str]) -> tuple[in
         return None
     modules = [doc for doc in relative_docs if doc.endswith("/AGENTS.md")]
     largest = max(modules, key=lambda doc: (root / doc).stat().st_size, default=None)
-    needed = root_agents.stat().st_size + ((root / largest).stat().st_size if largest else 0)
+    needed = root_agents.stat().st_size + (
+        (root / largest).stat().st_size if largest else 0
+    )
     return (needed, budget, largest or "-") if needed > budget else None
 
 
@@ -202,13 +235,31 @@ def main(root: Path = REPO_ROOT) -> int:
 
     overlong = overlong_module_agents_lines(root, instruction)
     if overlong:
-        overlong_text = "\n".join(f"- {doc}:{number} ({length} chars)" for doc, number, length in overlong)
+        overlong_text = "\n".join(
+            f"- {doc}:{number} ({length} chars)" for doc, number, length in overlong
+        )
         print(
             f"Found module AGENTS.md lines over {MAX_MODULE_AGENTS_LINE_CHARS} characters:\n"
             f"{overlong_text}\n\n"
             "Remediation:\n"
             "1. Keep the module map, rules, and gotchas as short lines.\n"
             f"2. Move long contracts and incident detail to {MAINTAINER_NOTES_DIR}/<crate>.md and link it.\n"
+            "3. Re-run: python3 scripts/check_docs_links.py",
+            file=sys.stderr,
+        )
+        return 1
+
+    banned_headings = banned_module_headings(root, instruction)
+    if banned_headings:
+        banned_text = "\n".join(
+            f"- {doc}: ## {heading}" for doc, heading in banned_headings
+        )
+        print(
+            "Found module-listing sections in module AGENTS.md files:\n"
+            f"{banned_text}\n\n"
+            "Remediation:\n"
+            "1. Delete the listing section; the directory tree and `lib.rs` re-exports are the map.\n"
+            "2. Move any judgment the listing carried (boundaries, do-not-extend, ownership) into Rules/Gotchas/Conventions.\n"
             "3. Re-run: python3 scripts/check_docs_links.py",
             file=sys.stderr,
         )

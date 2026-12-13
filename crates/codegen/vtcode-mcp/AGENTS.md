@@ -5,17 +5,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Model Context Protocol client, connection pooling, and tool discovery. Layer 1 crate -- depends on vtcode-config, vtcode-commons, vtcode-utility-tool-specs.
 
-## Module Groups
-
-| Area      | Modules                                                     |
-| --------- | ----------------------------------------------------------- |
-| Client    | `client/`, `provider.rs`, `rmcp_client/`                    |
-| Transport | `rmcp_transport.rs`, `connection_pool.rs`                   |
-| Discovery | `tool_discovery.rs`                                         |
-| Types     | `types.rs`, `traits.rs`, `errors.rs`                        |
-| Infra     | `sandbox_context.rs`, `trust.rs`                            |
-| Utils     | `utils.rs`                                                  |
-
 ## Rules
 
 - `cli.rs` stays in vtcode-core (depends on `crate::cli::input_hardening`). Re-export facade in vtcode-core (`mcp/mod.rs`) must stay in sync. `rmcp_client` is `pub(crate)` -- not part of the public API. `convert_to_rmcp()` is `pub(crate)` -- internal JSON bridge. Treat discovered server text as bounded untrusted resource content; retain host policy around it and keep enforcement in registration/tool policy.

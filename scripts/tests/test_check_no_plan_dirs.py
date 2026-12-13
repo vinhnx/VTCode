@@ -14,7 +14,9 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("check_no_plan_dirs", SCRIPTS / "check_no_plan_dirs.py")
+spec = importlib.util.spec_from_file_location(
+    "check_no_plan_dirs", SCRIPTS / "check_no_plan_dirs.py"
+)
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
@@ -24,10 +26,17 @@ class NoPlanDirsTests(unittest.TestCase):
     def test_banned_paths_classifier(self):
         tracked = [
             "plans/today.md",
+            "archive/old.md",
+            "archives/old.md",
             "docs/archive/old.md",
+            "docs/archives/old.md",
+            "docs/plans/today.md",
             "docs/project/external-acp-agents-plan.md",
+            "docs/project/my_plan.md",
+            "docs/project/weekly-plans.md",
             "docs/project/plan-loop-engineering.md",
             "docs/project/roadmap.md",
+            "docs/project/sub/nested-plan.md",
             "docs/guides/planning-workflow.md",
             "AGENTS.md",
         ]
@@ -35,10 +44,20 @@ class NoPlanDirsTests(unittest.TestCase):
             module.banned_paths(tracked),
             [
                 "plans/today.md",
+                "archive/old.md",
+                "archives/old.md",
                 "docs/archive/old.md",
+                "docs/archives/old.md",
+                "docs/plans/today.md",
                 "docs/project/external-acp-agents-plan.md",
+                "docs/project/my_plan.md",
+                "docs/project/weekly-plans.md",
             ],
         )
+
+    def test_non_git_root_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="vtcode-no-plans-nogit-") as tmp:
+            self.assertEqual(self._run(Path(tmp)), 1)
 
     def test_clean_tree_passes_and_plan_dir_fails(self):
         with tempfile.TemporaryDirectory(prefix="vtcode-no-plans-") as tmp:

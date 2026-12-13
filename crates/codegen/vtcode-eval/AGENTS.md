@@ -3,19 +3,6 @@
 [Root AGENTS.md](../../../AGENTS.md) | Agent evaluation framework: pass@k / pass^k metrics, capability/regression
 evals, environment-based outcome verification.
 
-## Module Groups
-
-| Area | Modules |
-| --- | --- |
-| Data model | `task` — `EvalTask`, `EvalCategory`, `RunOutcome`, `EvalRunResult` |
-| Suite config | `suite` — `EvalSuite` (tasks + attempts + id) |
-| Metrics | `metric` — `pass@k`/`pass^k`; `test_quality` — asymmetric triage |
-| Orchestration | `executor` — `EvalExecutor` + bounded `run_suite_with_options` (I/O-free) |
-| Environment | `environment` — `EnvironmentProbe` enum (command, file-exists, git-clean variants) |
-| Grading | `grade` — `grade_attempt` process/efficiency expectations from trace+cost |
-| Reporting | `report` — `EvalReport`, `SuiteReport`, `TaskReport`, `to_markdown` |
-| Trace | `trace_analyzer` — privacy-preserving JSONL aggregate summaries |
-
 ## Rules
 
 - The manifest lists Clippy checks explicitly (API-style and panic-safety); it does not inherit workspace lints.

@@ -3,13 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Command safety detection, execution policies, and sandboxing (Layer 1, depends on vtcode-commons).
 
-## Modules
-
-- `command_safety/`: dangerous-command detection, `shell_parser/` (bash AST, dynamic-syntax detection), `rm_approval.rs` (mounted-target `rm` approval), Windows cmdlet/COM/registry DBs.
-- `exec_policy/`: policy manager, approval workflows, `parser.rs`, `command_validation/` (workspace containment via commons).
-- `sandboxing/`: `SandboxPolicy`, `permissions.rs`, exec environments, Linux `linux.rs` + `linux_seccomp.rs`.
-- `mcp_sandbox.rs` per-MCP-server derived sandbox.
-
 ## Rules
 
 - `SandboxPermissions::resolve_request` is the canonical mode/additional/justification validation boundary; `derive_mcp_sandbox_policy` rejects overrides it cannot safely represent. MCP's command-only wrapper rejects workspace-write policies because it cannot enforce their timeout.

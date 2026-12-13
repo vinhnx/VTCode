@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Config loading, schema, and constants, with `vtcode.toml` as the source of truth.
 
-## Modules
-
-- `loader/` ConfigManager, ConfigBuilder, layers (`manager/` loading/security/repair, `manager/persistence.rs` saves, `config.rs`, `bootstrap.rs`, `toml_patch.rs` generic comment-preserving TOML updates) | `core/` AgentConfig and nested configs (`agent/`, `provider_override.rs`, `anthropic_speed.rs`).
-- `constants/` models, env vars, URLs, tools, limits, `ui.rs` | `models/` ModelId + Provider | `types/` | `defaults/` | `schema.rs` (feature-gated JSON Schema).
-- `api_keys.rs` + `api_keys/credential_resolution.rs` | `mcp/`, `webmcp.rs`, `acp.rs`, `hooks.rs`, `subagents/`, `network_allowlist.rs`, `accessibility.rs` | `consent.rs` ask-first model (answer enum, gate predicate, shared wizard copy).
-
 ## Rules
 
 - `SubagentSpec::display_name()` owns built-in agent labels; preserve canonical IDs and custom names.

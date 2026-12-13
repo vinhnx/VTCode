@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../AGENTS.md) | CLI entrypoint, session bootstrap, agent runloop wiring, and the headless desktop-server JSON-RPC service, whose stdout is protocol-only with internal tags stripped.
 
-## Modules
-
-`main.rs` entry | `cli/` commands, WebMCP, companion exec | `startup/` onboarding, `StartupPolicy` | `updater/` self-replacement, release notes | `main_helpers/` tracing/init | `codex_app_server/` bridge | `allocator.rs`, `process_hardening.rs`
-`agent/runloop/` single-agent loop: `session_loop_runner/` facade, `orchestration/` loop body/setup/teardown, `turn_loop/` request-boundary compaction + ordered finalization, `session_setup/hook_approval.rs` hook overlay
-`agent/runloop/tool_output/` tracker/diff | `unified/turn/compaction/` delegates to core | `unified/webmcp.rs` bridge | `unified/instruction_audit.rs` `/doctor prompt-audit`
-
 ## Rules
 
 - Keep the binary thin; runtime logic, spool previews, and shell classification belong in `vtcode-core`; binary serializes typed references. Rendering: `vtcode-tui-runtime`.

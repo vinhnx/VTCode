@@ -2,11 +2,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Lightweight workspace file indexer with Markdown-backed persistence.
 
-## Key Types
-
-`SimpleIndexer` main API | `SimpleIndexerConfig` | `FileIndex` | `SearchResult` | `IndexStorage` and
-`TraversalFilter` traits | `MarkdownIndexStorage`, `ConfigTraversalFilter` defaults
-
 ## Rules
 
 - `IndexStorage` is the persistence extension point; `TraversalFilter` decides what is indexed.

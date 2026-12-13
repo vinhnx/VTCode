@@ -3,15 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | macOS-only (Apple silicon) GPUI Kit desktop app.
 
-## Modules
-
-- `src/desktop/view/`: screens, overlays, routing, paged `output_viewer.rs`; `components/` shared builders; `transcript_command.rs`; appearance; `settings_kit.rs`, `settings_local_models.rs` (shared local-backend setup page); `palette_render/`, `composer_render/`, `root_render/`, `backend_events/responses/` hold the split renderers/response families.
-- `src/desktop/files/`: workspace snapshot, search, fixed-argv launch/mutation; `themes/` tokens; `preferences/`; `transport.rs`.
-- `src/desktop/transcript/`: row/turn/attachment projections; `view/` only renders.
-- `src/desktop/output_tail.rs`: bounded raw, inspector, and compact output projections.
-- `terminal_{process,program_status,screen,tab}.rs`, `view/terminal_panel.rs`, `preferences/terminal.rs`, `themes/terminal.rs`: embedded PTY.
-- `src/desktop/localization/` + `locales/app.<ns>.yml`; `app_icon.rs`; `assets.rs`; `build_info.rs`; `startup.rs`.
-
 ## Rules
 
 - Every theme meets WCAG AA 4.5:1 for foreground and every accent against background (filled labels: softened `#171C26`/`#CCCCCC`; ring token transparent; `every_theme_*` tests + `cargo nextest run -p vtcode-ui -E 'test(theme)'`).

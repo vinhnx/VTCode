@@ -4,17 +4,9 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Skill types, discovery, loading, validation. Partial extraction from vtcode-core.
 
-## Key Modules
-
-`types.rs` + `manifest.rs` core types | `limits.rs` spec limits shared by both validators | `authoring.rs` | `bundle.rs` | `container_validation.rs` | `validation_report.rs` + `enhanced_validator.rs` | `trust.rs` prompt-boundary helpers | `native_plugin/` | `system.rs` | `file_references.rs` | `locations.rs` discovery bounds | `model.rs` | `command_skills.rs` (including `/webmcp`) | `command_slash.rs` slash-command catalog | `prompt_integration.rs` + `render.rs` | `versioning.rs`
-
 ## Architecture Notes
 
 - **Partial extraction** — vtcode-core's `skills/mod.rs` re-exports this crate plus keeps local sub-modules. `src/skills/assets/samples/` has embedded samples.
-
-## Dependencies
-
-`vtcode-commons` (fs, SHA256) | `vtcode-config` (skills, `PromptFormat`)
 
 ## Coding Conventions
 

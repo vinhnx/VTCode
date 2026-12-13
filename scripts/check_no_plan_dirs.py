@@ -50,16 +50,27 @@ def tracked_files(root: Path) -> list[str]:
         check=False,
     )
     if result.returncode != 0:
-        return []
+        # Fail closed: an unreadable index must not silently pass the gate.
+        raise RuntimeError(
+            f"`git ls-files` failed in {root} (exit {result.returncode}): "
+            f"{result.stderr.strip()}"
+        )
     return [line for line in result.stdout.splitlines() if line]
 
 
 def main(argv: list[str] | None = None, root: Path = REPO_ROOT) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=root, help="repo root (default: repo root)")
+    parser.add_argument(
+        "--root", type=Path, default=root, help="repo root (default: repo root)"
+    )
     args = parser.parse_args(argv)
 
-    banned = banned_paths(tracked_files(args.root))
+    try:
+        tracked = tracked_files(args.root)
+    except RuntimeError as exc:
+        print(f"check_no_plan_dirs: {exc}", file=sys.stderr)
+        return 1
+    banned = banned_paths(tracked)
     if banned:
         listing = "\n".join(f"- {path}" for path in banned)
         print(

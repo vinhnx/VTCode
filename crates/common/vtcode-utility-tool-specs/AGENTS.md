@@ -12,13 +12,6 @@
 - `record_decision_parameters` bounds public rationale and canonical item IDs; current-task identity and ordered evidence validation belong in the core registry, not this passive schema crate.
 - `matrix_parameters` defines control/spec/report arguments; worker task/attempt identity is runtime-owned. Canonical lifecycle types live in `vtcode-exec-events`, never this leaf schema crate.
 
-## Module Groups
-
-| Area | Modules |
-| --- | --- |
-| Schemas | `collaboration/`, `matrix.rs`, `json_schema/`, `responses_api/`, `mcp_tool/`, `goal.rs` |
-| Taxonomy | `tool_kind/` (`ToolKind`, `ToolNamespace`, `CanonicalToolMeta`, `TokenBucket`) |
-
 ## Dependencies
 
 - `rmcp` (MCP schema types)

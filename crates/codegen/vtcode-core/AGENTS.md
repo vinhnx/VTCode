@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Agent loop, tools, LLM orchestration, safety, prompts, and UI runtime shared by the binary and headless runners.
 
-## Modules
-
-Paths are under `src/`. `core/agent/` runtime, event recording, runner, request envelopes, completion assessment | `tools/` handlers, registry, policy, execution
-`tools/registry/` admission, dispatch, results, history | `tools/exec_session/` PTY/pipe registry, background slots | `tools/output_spooler/` bounded previews | `tools/source_inspection/` source ledger
-`llm/` facade over `vtcode-llm` | `exec/events.rs` re-exports `ThreadEvent` | `prompts/` static + compiled guidance | `compaction/` history/memory | `subagents/matrix/` scheduler workers | `mcp/`, `skills/` plugin policy/loading | `exec_policy/`, `command_safety/` policy layers | `notifications/` OS alerts
-
 ## Rules
 
 - Route every tool through `tools/registry`; `shell` and command aliases resolve to `unified_exec`, so never add a parallel dispatch path that bypasses the registry.

@@ -4,14 +4,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Reusable bounded diff computation and semantic preview layout.
 
-## Key Types
-
-`DiffDocument` + `DiffHunk`/`DiffLine` semantic model | `DiffOptions` bounds | `compute_diff`/`format_unified_diff` entry points
-
-## Modules
-
-`types.rs` public vocabulary + inherent constructors | `compute.rs` `DiffDocument` construction | `parse.rs` unified header/metadata parsing | `format.rs` unified text + numbering | `display.rs` semantic display lines + side-by-side pairing | `intraline.rs` bounded char/word refinement | `layout.rs` semantic row layout | `reverse.rs` strict per-file splitting + exact reverse application (refuses lossy input) | `adapters.rs` feature-gated ANSI/Ratatui renderers | `lib.rs` facade re-exports
-
 ## Conventions
 
 - Keep the core independent of VT Code crates and renderer themes.

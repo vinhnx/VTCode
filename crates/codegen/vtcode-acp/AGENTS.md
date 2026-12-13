@@ -3,13 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Agent Client Protocol (Zed integration). Canonical ACP entrypoint.
 
-## Modules
-
-- `zed/` canonical SACP agent (`agent/handlers.rs` wiring, `connection.rs` wraps `ConnectionTo<Client>`).
-- `tooling/`, `tooling_provider.rs` tool adapters and registry bridge; `permissions/`, `workspace/`, `reports/`,
-  `error/`, `transport/`.
-- Legacy wire types, not an ACP transport: `capabilities/`, `session/`, `jsonrpc/`. Do not extend them.
-
 ## Rules
 
 - `zed/` (`ZedAgent`, `StandardAcpAdapter`) is the spec surface; `vtcode-core::acp` is only a compatibility facade.
@@ -27,6 +20,7 @@
 
 ## Gotchas
 
+- Legacy wire types (`capabilities/`, `session/`, `jsonrpc/`) are not an ACP transport; do not extend them.
 - Legacy `PROTOCOL_VERSION` date strings are not upstream `ProtocolVersion::V1`.
 - `SessionUpdateNotification` has a direct wire shape: new variants update it and its regression tests.
 - Stdio EOF, timeout, and cancel must clear pending calls; keep frames and stderr bounded (`line_framing`

@@ -3,10 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Thread identifiers extracted from `vtcode-core`.
 
-## Modules
-
-- `lib.rs` — `ThreadId`, `SubmissionId` (StringNewtype).
-
 ## Rules
 
 - Preserve `StringNewtype` derive and `v4` UUID generation for `SubmissionId`.

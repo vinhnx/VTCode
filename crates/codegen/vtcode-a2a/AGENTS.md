@@ -4,20 +4,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Agent2Agent (A2A) Protocol support. Layer 0 crate — depends only on published vtcode-commons leaf utilities, never on config or process state.
 
-## Module Groups
-
-| Area | Modules |
-| --- | --- |
-| Agent Card | `agent_card` — agent discovery and capability advertisement |
-| Client | `client` — A2A protocol client |
-| CLI | `cli` — CLI interface for A2A commands |
-| Errors | `errors` — A2A-specific error types |
-| RPC | `rpc` — JSON-RPC message types and protocol constants |
-| Server | `server` — HTTP server (feature-gated: `a2a-server`) |
-| Task Manager | `task_manager` — task lifecycle management |
-| Types | `types` — core A2A protocol types (Message, Task, Part, etc.) |
-| Webhook | `webhook` — push notification support |
-
 ## Rules
 
 - The `server` module is feature-gated behind `a2a-server` — never import unconditionally. `shutdown_signal_logged()` is defined in lib.rs (not a separate module) — used by server.rs. Re-export facade in vtcode-core (`a2a/mod.rs`) must stay in sync with feature gates.

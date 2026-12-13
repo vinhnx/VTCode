@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Per-session append-only event log and derived state.
 
-## Modules
-
-- `event_log/` canonical log, lifecycle state machine, cap eviction | `query.rs` derived views, BM25 search, live sessions | `snapshot.rs` read-only tail queries.
-- `retention.rs` GC and liveness | `session_guard.rs` open/retention coordination | `mailbox.rs` cross-process peer mail | `pack.rs` audit packs | `manifest.rs` cap-rewrite intents | `migration.rs` legacy backfill.
-- `progress/` GoalTracker + ProgressLedger | `explanation/` projections over canonical events | `matrix.rs` matrix snapshot projection.
-
 ## Rules
 
 - `events.jsonl` is canonical and `derived/`/`index/` are regenerated views, so never persist session history elsewhere.

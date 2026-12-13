@@ -3,12 +3,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Unified UI crate (design system, theme registry, TUI framework), consolidated from `vtcode-design` and `vtcode-theme` and not published.
 
-## Modules
-
-- `design/` color conversion, style bridging, layout, diff, and panel primitives; `theme/` ThemeStyles, runtime state, and syntax theme resolution; `vim/` crate-internal modal prompt editing.
-- `tui/core_tui/` owns the terminal session lifecycle: `session/` (actions, layout/render state, modals, diagnostics, `text_utils.rs`), `app/session/` (key events, transcript review, file palette, task panel), `runner/`, `program_status/`, and committed `insta` snapshot tests.
-- `tui/ui/` reusable widgets (Markdown, interactive list, `search.rs` UI-only filters); `tui/config/constants/` TUI-only defaults; `tui/session_options.rs` headless host bridge with a bounded, backpressured command queue.
-
 ## Rules
 
 - Built-in themes must meet WCAG AA 4.5:1 for foreground and every accent against background; validate with `cargo nextest run -p vtcode-ui -E 'test(theme)'`.

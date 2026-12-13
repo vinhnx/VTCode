@@ -4,12 +4,6 @@
 
 [Root AGENTS.md](../../../AGENTS.md) | Authenticated browser bridge and safe workspace adapter.
 
-## Modules
-
-- `protocol` — versioned browser/server messages. `pairing` — expiring one-time codes, sessions, origin binding, revocation, and atomic replacement. `event_hub` — bounded replay and slow-client handling for runtime events. `runtime` — adapter traits and result types used by active and headless sessions. `filesystem` — canonicalized, digest-checked headless workspace adapter using `vtcode-diff` for authoritative diffs. `remote_mcp` — authenticated Streamable HTTP and legacy SSE transports (read-only by default). `companion` — opt-in task DTOs and binary-owned backend contract.
-- `server` — Axum WebSocket transport and request dispatch.
-- `error.rs` — crate error types.
-
 ## Rules
 
 - Never put pairing tokens in URLs, logs, or persistent storage.
