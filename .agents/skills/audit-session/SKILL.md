@@ -29,30 +29,25 @@ object per line), `goal/goal.json`, `index/turns.json` (per-turn offsets and eve
 - `file_change` items list `changes[].path`. User prompts arrive as `interjected` text and `turn.started` goals. The
   final verdict is `thread.completed` (`subtype`, `result`).
 
-## Procedure
+## Acceptance criteria
 
-0. Run the census script first — do not hand-roll event parsing:
-   `python3 scripts/audit_session.py <session_dir>`.
-   It prints scope, census, turn flow, the failure ledger joined to
-   invocations (with `exec_command`+`write_stdin` double-reports merged),
-   duplication, context cost, and per-tool latency. It encodes the join
-   rules below; if its output looks wrong against a spot check, distrust
-   the script, not the trace, and fix the script.
-1. Read `manifest.json`, `goal/goal.json`, and `index/turns.json` for scope: turns, status, goal objective, per-turn
-   sizes.
-2. Census: count outer event types, inner item types, invocations per `tool_name`, harness event names, and diagnostic
-   codes/severities.
-3. Outcome: extract user prompts, `turn.failed`/`turn.blocked` messages, and the `thread.completed` result. Confirm or
-   challenge the claimed outcome against the evidence.
-4. Duplication: normalize `exec_command` commands (collapse whitespace) and count exact repeats; count per-file
-   `sed`/`cat` re-reads and overlapping windows; check for back-to-back repeats (loops) versus spread-out reruns
-   (re-verification).
-5. Failures: enumerate `item.completed` outputs with `status: failed` with their commands — this is the authoritative
-   failure signal.
-6. Context: sum `usage.input_tokens`/`output_tokens` from `turn.completed`/`turn.failed`; note per-turn growth and the
-   dominant driver (usually re-inlined file reads plus full-history continuations).
-7. Corroborate decisive claims by an independent route: claimed commits against `git log`, claimed test results by
-   re-running the exact command, claimed file states against the worktree.
+Base the audit on the census script — `python3 scripts/audit_session.py <session_dir>` — rather than
+hand-rolled parsing: it encodes the join rules above (dedupe by `call_id`, merged `exec_command`+`write_stdin`
+double-reports) and prints scope, census, turn flow, failure ledger, duplication, context cost, and per-tool
+latency. If its output disagrees with a spot check against the trace, fix the script, not the reading.
+
+The report covers, with counts:
+
+- Scope and census: turns, status, goal objective, per-turn sizes (`manifest.json`, `goal/goal.json`,
+  `index/turns.json`); event/item types, invocations per `tool_name`, harness events, diagnostic codes.
+- Outcome: user prompts, `turn.failed`/`turn.blocked` messages, and the `thread.completed` result, with the
+  claimed outcome confirmed or challenged against evidence.
+- Failure ledger: `item.completed` outputs with `status: failed` and their commands (the authoritative signal).
+- Duplication: exact `exec_command` repeats (whitespace-normalized), per-file re-reads and overlapping windows,
+  distinguishing back-to-back loops from spread-out re-verification.
+- Context cost: summed `usage` tokens, per-turn growth, and the dominant driver.
+- Corroboration: decisive claims (commits, test results, file states) checked by an independent route such as
+  `git log`, re-running the exact command, or the worktree.
 
 ## Pitfalls (all observed in real audits)
 

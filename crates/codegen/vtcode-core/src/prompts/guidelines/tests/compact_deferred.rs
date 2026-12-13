@@ -28,16 +28,11 @@ fn test_guidelines_stay_compact() {
     let guidelines = generate_tool_guidelines_for_profile(&tools, None, ResolvedShellPromptProfile::UnixLike, true);
     assert!(guidelines.contains("Batch independent read-only calls"));
     assert!(guidelines.contains("code_search"));
-    // Exec-capable profiles describe the fail-closed verifier pipeline
-    // contract, including the terminal outcome and rejected shell forms.
-    assert!(guidelines.contains("static read-only filtering pipelines use fail-closed `pipefail`"));
-    assert!(guidelines.contains("Only terminal exit 0 clears verification"));
+    // The prompt bullet states only the verifier outcome; pipeline
+    // mechanics live in the anti-blind-editing gate and its directive.
+    assert!(guidelines.contains("only an unpiped exit 0 counts"));
     assert!(guidelines.contains("Recheck after `--fix`"));
-    assert!(guidelines.contains("dynamic syntax, mutating tails, `;`, and `||` do not qualify"));
-    // The merged verifier bullet keeps the exercising-check requirement and
-    // its failure handling, not just the pipeline contract above.
-    assert!(guidelines.contains("Run a real check that exercises the change"));
-    assert!(guidelines.contains("a syntax-only, failed-to-start, or unrelated check does not count"));
+    assert!(guidelines.contains("A syntax-only, failed-to-start, or unrelated check does not exercise the change"));
     assert!(guidelines.contains("never sudo"));
     assert!(guidelines.contains("if no check can run, say which and why"));
     assert!(!guidelines.contains("elided"));

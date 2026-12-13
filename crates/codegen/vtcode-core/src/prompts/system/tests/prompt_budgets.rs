@@ -73,7 +73,8 @@ pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 1_030;
 // Default 1002.
 // Raised for the UI-building guidance rules (measured 1135).
 // Raised for the badge and container UI rules (measured 1219).
-pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_270;
+// Raised for the harness-limits blocker phrase (measured 1274).
+pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_320;
 
 // Planning fixture with fixed tool catalog and runtime sections.
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.

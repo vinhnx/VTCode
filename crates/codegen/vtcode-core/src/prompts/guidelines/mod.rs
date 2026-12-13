@@ -262,21 +262,15 @@ pub(crate) fn generate_tool_guidelines_for_profile(
     if has_exec {
         lines.push(shell_task_guidance(shell_profile).to_string());
         lines.push(background_exec_guidance().to_string());
-        // Verifier discipline: the anti-blind-editing gate only clears on a
-        // truthful exit 0. Runtime owns truncator elision and unverified
-        // classification (`tool_intent/activity.rs`, spool processing); the
-        // prompt keeps only the outcome rule so wording cannot drift from
-        // enforcement.
-        // The schema documents `max_output_tokens` but its 10k default is far
-        // too large for a verifier, and the schema says nothing about
-        // verifiers. Naming the parameter here is the actionable fact.
-        // Low-effort models sometimes report a change as done without
-        // exercising it (observed on Sonnet 5.5 at `low` effort and any route
-        // where verification is skipped), so the same bullet also states what
-        // does not count as exercising the change. One bullet owns both facts;
-        // the universal "never claim a check passed unless you ran it" outcome
-        // rule stays in Runtime Guidance, which every profile includes.
-        lines.push("- Run verifiers standalone with a small `max_output_tokens`. Pure `head`/`tail` tails run standalone; static read-only filtering pipelines use fail-closed `pipefail`. Only terminal exit 0 clears verification; dynamic syntax, mutating tails, `;`, and `||` do not qualify. Recheck after `--fix`. Run a real check that exercises the change: a syntax-only, failed-to-start, or unrelated check does not count. Install missing deps via the project's package manager, never sudo; if no check can run, say which and why.".to_string());
+        // Outcome only: the anti-blind-editing gate owns pipeline mechanics
+        // (`pipefail`, rejected shell forms) and classification, and its
+        // failure directive restates them when a check is missing, so the
+        // prompt keeps only the facts the schema cannot state: name a
+        // small `max_output_tokens` (the 10k default is far too large for
+        // a verifier) and what does not count as exercising the change.
+        // The universal "never claim a check passed unless you ran it" rule
+        // stays in Runtime Guidance, which every profile includes.
+        lines.push("- Run verifiers standalone with a small `max_output_tokens`; only an unpiped exit 0 counts. A syntax-only, failed-to-start, or unrelated check does not exercise the change. Recheck after `--fix`. Install missing deps with the project package manager, never sudo; if no check can run, say which and why.".to_string());
         // Layout regressions are invisible to targeted contains assertions:
         // a committed buffer-text snapshot makes the frame diff reviewable.
         // Debug dumps and blank frames are not oracles.

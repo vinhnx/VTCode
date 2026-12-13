@@ -312,7 +312,9 @@ fn test_all_prompt_modes_treat_completion_as_checkpoint_not_proof() {
             "{mode_name} prompt should report completion only after verification"
         );
         assert!(
-            prompt.contains("- Finish the whole task; state plainly what is missing when blocked."),
+            prompt.contains(
+                "- Finish the whole task; state plainly what is missing when blocked, including harness limits."
+            ),
             "{mode_name} prompt should require finishing the whole task"
         );
     }
@@ -322,28 +324,16 @@ fn test_prompts_encode_explicit_delegation_contract() {
     let prompt = default_system_prompt();
 
     assert!(
-        prompt.contains("Prefer skills and tool search"),
-        "Default prompt should prefer folded skills and tool search over subagents"
+        prompt.contains("Use subagents when parallel or fresh-context work improves the outcome"),
+        "Default prompt should state the delegation outcome criterion"
     );
     assert!(
-        prompt.contains(
-            "delegate only sizeable parallel work, discardable fresh-context tasks, or tool-choice conflicts to subagents"
-        ),
-        "Default prompt should restrict delegation to parallel, discardable-context, or tool-choice-conflict work"
+        prompt.contains("Brief subagents with goal, scope, and acceptance criteria"),
+        "Default prompt should tell the parent to brief subagents with acceptance criteria"
     );
+    assert!(prompt.contains("verify from their evidence"), "Default prompt should verify from subagent evidence");
     assert!(
-        prompt.contains("keep verification here.\n"),
-        "Default prompt should keep verification on the main thread"
-    );
-    assert!(
-        prompt.contains("Brief a subagent fully and reuse its findings"),
-        "Default prompt should tell the parent to reuse subagent findings"
-    );
-    // When to delegate has one home in Runtime Guidance; the Default line
-    // covers only how to brief and reuse.
-    assert!(!prompt.contains("reserve them for work like"), "Default prompt should not restate when to delegate");
-    assert!(
-        minimal_system_prompt().contains("Prefer skills and tool search"),
+        minimal_system_prompt().contains("Use subagents when parallel"),
         "Minimal prompt should preserve the delegation contract"
     );
 }

@@ -1,6 +1,6 @@
 ---
 name: pr-code-review
-description: "Spin up a PR code review sub-agent. Ranks bugs critical/high/medium/low, eliminates false positives, writes consolidated report, applies KISS/DRY fixes (main logic only, skip tests), re-reviews after every change, loops until done. Use when the user asks to review a PR, triage bugs, or run a code review fix loop."
+description: "Review a diff for consequential bugs with evidence, then fix confirmed issues. Use when the user asks to review a PR, triage bugs, or review and fix a branch."
 metadata:
   slash_alias: "/pr-code-review"
   usage: "/pr-code-review [--branch <ref>|--last-diff|--file <path>|files...]"
@@ -10,42 +10,40 @@ metadata:
 
 # PR Code Review
 
-Spin up the `pr-code-review` sub-agent to perform a full PR bug review and fix loop.
+Goal: a report of confirmed defects in the target diff, each with a concrete
+failure mode and reachability evidence, plus surgical root-cause fixes for the
+confirmed ones. A review that finds no confirmed defects says so explicitly.
 
-## Instructions
+## Diff target
 
-1. Parse the user input as the argument string that follows `/pr-code-review`.
-2. Resolve the diff target:
-   - No args or `--last-diff`: use `git diff HEAD~1...HEAD` (last commit) or `git diff` (uncommitted).
-   - `--branch <ref>`: use `git diff <ref>...HEAD`.
-   - `--file <path>` or positional files: review only those files.
-3. Launch the `pr-code-review` agent via the Task tool with the resolved diff target.
-4. The agent will: scan -> triage -> eliminate false positives -> report -> fix loop -> re-review -> repeat.
+Parse the argument string that follows `/pr-code-review`:
 
-## Adversarial Review Methodology
+- No args or `--last-diff`: `git diff HEAD~1...HEAD` (last commit) or
+  `git diff` (uncommitted).
+- `--branch <ref>`: `git diff <ref>...HEAD`.
+- `--file <path>` or positional files: only those files.
 
-The reviewer is a separate context from the author and gets **only the diff** —
-never the author's reasoning. Instruct the agent to:
+## Acceptance criteria
 
-- Assume the change is wrong until proven otherwise; enumerate concrete failure
-  modes (panic/overflow, memory leak, use-after-free, double-free, logic error,
-  silent regression, missing error path, broken invariant, unsound `unsafe`).
-- Eliminate false positives by tracing reachability and existing guards.
-- **Reject fixes that require a paragraph-long comment to justify a workaround** —
-  that is a signal the code is wrong; fix the root cause instead.
+- Every reported bug names `file:line`, the failure mode (panic/overflow,
+  leak, logic error, silent regression, missing error path, broken invariant,
+  unsound `unsafe`), and why it is reachable despite existing guards.
+  Candidates that tracing shows unreachable are dropped, not reported.
+- Bugs rank critical/high/medium/low by impact and likelihood.
+- Each applied fix addresses the root cause in the smallest change that does,
+  and is verified by a named check (test, clippy, or build) whose result is
+  reported. Fixes that need a paragraph-long comment to justify a workaround
+  are a signal the approach is wrong; choose a different fix or defer with a
+  stated reason.
+- Work is bounded: one review pass, one fix pass, one verification pass.
+  Anything still open after that is listed as deferred with its blocker
+  instead of looping.
 
-This split-context adversarial loop is how large LLM-authored changes are merged
-with confidence: 1 author, 2+ reviewers, reviewer sees only the diff.
+## Delegation (optional)
 
-## Agent Delegation
-
-Use the Task tool to delegate to the `pr-code-review` agent:
-
-```text
-Task tool:
-  subagent_type: pr-code-review
-      prompt: "Adopt the adversarial reviewer mindset: you did NOT write this code, you see only the diff, and you assume the change is wrong. Enumerate concrete failure modes (panic, leak, UB, logic/regression, missing error path, unsound unsafe). Eliminate false positives by tracing reachability and guards. Reject fixes that need a paragraph-long comment to justify a workaround — fix the root cause. Rank bugs critical/high/medium/low. Write consolidated report with file:line refs. Apply KISS/DRY fixes to main logic only (skip tests). Re-review after every change. Loop until done."
-```
+Review inline by default. Delegate to a sub-agent with diff-only context
+when the diff is large or author/reviewer separation helps; give it the diff
+target, the acceptance criteria above, and the bounded-pass limit.
 
 ## Trigger Phrases
 

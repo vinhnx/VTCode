@@ -141,6 +141,7 @@ async fn completion_verification_reports_the_exact_remaining_check() {
     assert!(reason.contains("Next required tracker check: `grep -n '^## ' README.md`"), "{reason}");
     assert!(reason.contains("a different passing check does not satisfy it"), "{reason}");
     assert!(reason.contains("correct the tracker `verify` metadata"), "{reason}");
+    assert!(reason.contains(tool_intent::VERIFIER_SHELL_FORM_NOTE), "{reason}");
     assert!(registry.completion_verification_pending());
 }
 #[tokio::test]

@@ -25,7 +25,7 @@ fn test_read_only_batching_guidance_is_explicit() {
     assert!(guidelines.contains("serialize mutations"));
     // No exec tools in this profile: the verifier truthful-status rule is
     // exec-conditional and must not spend budget here.
-    assert!(!guidelines.contains("Only terminal exit 0 clears verification"));
+    assert!(!guidelines.contains("only an unpiped exit 0 counts"));
 }
 #[test]
 fn execution_agents_can_suggest_planning_for_demanding_tasks() {

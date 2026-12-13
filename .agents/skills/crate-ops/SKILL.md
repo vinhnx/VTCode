@@ -47,10 +47,11 @@ Match the failure against the reported one (same crate, same error class/count) 
 - Follow repo rules: `anyhow::Result` with context, no `unwrap`/`expect`/`panic` in
   production code, workspace lints apply. Do not commit unless asked.
 
-### 4. Verify (mandatory, in this order)
+### 4. Verify: acceptance criteria
 
-Run each verifier standalone. Piping through `head`/`tail` or joining with `;`/`||` hides
-the exit status; a gated pass requires an unpiped exit 0.
+Each gate below passes only on an unpiped exit 0 (piping through `head`/`tail`
+or joining with `;`/`||` hides the exit status). Run the isolated check first:
+a workspace-wide pass cannot distinguish a masking build from a real fix.
 
 | Gate | Command | Pass when |
 | --- | --- | --- |

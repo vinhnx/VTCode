@@ -492,7 +492,8 @@ impl ToolRegistry {
             )
         });
         format!(
-            "Verification is still pending: Unverified: changed code requires fresh verification before successful completion.{evidence}{required}"
+            "Verification is still pending: Unverified: changed code requires fresh verification before successful completion.{evidence}{required} {}",
+            tool_intent::VERIFIER_SHELL_FORM_NOTE
         )
     }
 

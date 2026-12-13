@@ -375,7 +375,7 @@ async fn test_coordinator_role_presence_and_budget_in_default_and_minimal() {
         assert!(result.starts_with("# VT Code (Coordinator mode)"));
         assert!(result.contains("Delegate all shell execution, file changes, and verification"));
         assert!(result.contains("while the matrix is idle"));
-        assert!(!result.contains("Prefer skills and tool search"));
+        assert!(!result.contains("Use subagents when parallel"));
         assert_eq!(result.matches("## Coordinator Role").count(), 1);
         // Budgets and their raise histories live on the constants; see `prompt_budgets.rs`.
         let max_tokens = match mode {
@@ -395,10 +395,10 @@ fn test_coordinator_guidance_follows_active_selection_and_preserves_sections() {
     assert_eq!(prompt, before_reapplying);
     assert_eq!(prompt.matches("## Coordinator Role").count(), 1);
     assert!(prompt.contains("- asymmetric sentinel"));
-    assert!(!prompt.contains("Prefer skills and tool search"));
+    assert!(!prompt.contains("Use subagents when parallel"));
     apply_coordinator_role_guidance(&mut prompt, false);
     assert!(!prompt.contains("## Coordinator Role"));
-    assert!(prompt.contains("Prefer skills and tool search"));
+    assert!(prompt.contains("Use subagents when parallel"));
     assert!(prompt.contains("- asymmetric sentinel"));
 }
 #[test]

@@ -66,7 +66,7 @@ fn universal_rules_have_one_home_across_composed_prompt_sections() {
         "check an optional tool once",
         "additional_permissions",
         "never bypass safeguards",
-        "Prefer skills and tool search",
+        "Use subagents when parallel",
         "Across compaction",
     ];
 
