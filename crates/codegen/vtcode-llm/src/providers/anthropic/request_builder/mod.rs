@@ -15,6 +15,7 @@ use crate::providers::anthropic_types::{
     AnthropicTool, CacheControl, ThinkingConfig, ThinkingDisplay,
 };
 use serde_json::{Value, json};
+use vtcode_config::constants::prompt_cache::ANTHROPIC_MAX_BREAKPOINTS;
 use vtcode_config::constants::reasoning;
 use vtcode_config::core::{
     AdvisorConfig, AnthropicConfig, AnthropicFallbackMode, AnthropicFallbacks, AnthropicPromptCacheSettings,
@@ -88,7 +89,9 @@ pub(crate) fn convert_to_anthropic_format(
     };
 
     let max_breakpoints = if ctx.prompt_cache_enabled {
-        ctx.prompt_cache_settings.max_breakpoints as usize
+        // Anthropic accepts at most 4 breakpoints per request; clamp a
+        // larger configured value instead of letting the API reject it.
+        usize::from(ctx.prompt_cache_settings.max_breakpoints).min(usize::from(ANTHROPIC_MAX_BREAKPOINTS))
     } else {
         0
     };
@@ -173,11 +176,21 @@ pub(crate) fn convert_to_anthropic_format(
     // earlier turns. On preserved-thinking models that invalidates every
     // replayed thinking block (their signatures bind the exact prior prefix),
     // so the optimization is skipped there and history stays append-only.
+    // The same reorder breaks the message-anchor prefix cache (the first
+    // changed byte invalidates every later anchor; tools/system precede
+    // the messages and are unaffected), so hoisting is also skipped while
+    // message anchoring is active: history must stay append-only for the
+    // rolling anchors to keep writing reusable prefixes. When tools/system
+    // already consumed the whole breakpoint budget no anchor will be
+    // placed, so hoisting costs no cache and stays enabled.
+    let message_anchoring_active =
+        ctx.prompt_cache_enabled && ctx.prompt_cache_settings.cache_user_messages && breakpoints_remaining > 0;
     let needs_hoisting = request
         .coding_agent_settings
         .as_ref()
         .is_some_and(|s| s.long_context_optimization)
         && conversation_messages.len() > 1
+        && !message_anchoring_active
         && !preserves_thinking_across_turns(resolved_model, ctx.model);
 
     // Only clone the message vector when hoisting will actually mutate it.

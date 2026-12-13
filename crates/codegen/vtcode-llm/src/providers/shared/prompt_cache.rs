@@ -1,26 +1,11 @@
 //! Stable prompt-prefix splitting and session cache lineage.
 
 /// Whole-line section headers that start provider-uncached dynamic suffix
-/// content. Single source of truth for the vtcode-llm wire split; keep in
-/// sync with `DYNAMIC_HEADERS` in vtcode-core
-/// (`core/agent/hash_utils.rs::stable_system_prefix_hash`): the core stable
-/// hash and the wire split must agree or cache identity diverges from the
-/// wire. Prompt-caching discipline: static content first, dynamic last.
-pub(crate) const DYNAMIC_PROMPT_SECTION_HEADERS: &[&str] = &[
-    "## Active Tools",
-    "## Environment",
-    "## Active Primary Agent Runtime State",
-    "# PLANNING WORKFLOW (READ-ONLY)",
-    "# FULL-AUTO: Complete task autonomously until done or blocked.",
-    "# FULL-AUTO (PLANNING WORKFLOW): Work autonomously within planning workflow constraints.",
-    "[Harness Limits]",
-    "[Runtime Tool Catalog]",
-    "[Deferred Tools]",
-    "[Runtime Context]",
-    "[History Directives]",
-    "[Context]",
-    "[Recovery Mode]",
-];
+/// content. Single source of truth lives in `vtcode-config`
+/// (`constants::prompt_cache`); the wire split and the vtcode-core stable
+/// hash both read it so cache identity cannot diverge from the wire.
+/// Prompt-caching discipline: static content first, dynamic last.
+pub(crate) use vtcode_config::constants::prompt_cache::DYNAMIC_PROMPT_SECTION_HEADERS;
 
 /// Split prompt text at the earliest dynamic section header.
 ///
@@ -104,6 +89,25 @@ mod tests {
         let (stable, dynamic) = split_dynamic_prompt_suffix("stable instructions\nno headers here");
         assert_eq!(stable, "stable instructions\nno headers here");
         assert_eq!(dynamic, None);
+    }
+
+    #[test]
+    fn dynamic_prompt_split_keeps_environment_in_stable_prefix() {
+        // Environment is segment-frozen by the system-prompt cache and rides
+        // inside the stable prefix; only dynamic headers cut. This also
+        // keeps caller-appended project instructions (after Environment)
+        // inside the cached block.
+        let text = "stable instructions\n## Environment\n- Date: 2026-01-01";
+        let (stable, dynamic) = split_dynamic_prompt_suffix(text);
+        assert_eq!(stable, text);
+        assert_eq!(dynamic, None);
+
+        // Combined contract: with a dynamic header after Environment, the
+        // stable part ends after the environment lines, not before them.
+        let text = "stable instructions\n## Environment\n- Date: 2026-01-01\n## Active Tools\n- guidance";
+        let (stable, dynamic) = split_dynamic_prompt_suffix(text);
+        assert_eq!(stable, "stable instructions\n## Environment\n- Date: 2026-01-01");
+        assert_eq!(dynamic.as_deref(), Some("## Active Tools\n- guidance"));
     }
 
     #[test]

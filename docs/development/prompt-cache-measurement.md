@@ -132,6 +132,33 @@ acting on any of these numbers; they describe one operator's interactive history
 5. Use comparison diagnostics to investigate differences, then repeat. Label reported usage as measured and all
    price-derived costs as estimates. Record sample size, missing telemetry, idle gaps, and quality results.
 
+## Prefix ordering contract
+
+Provider prefix caches match from the first byte, so the harness keeps the prompt ordered from most stable
+to most volatile and never rewrites an earlier byte mid-segment:
+
+1. Stable prefix (cached): base contract, structured reasoning, shell profile, skills, the segment-frozen
+   `## Environment` section, then caller-appended project instructions and primary-agent skills. The
+   environment section is frozen at segment build by the local system-prompt cache (date-only, never clock
+   time), so it is stable by construction and sits ahead of everything catalog-derived. Simple-task headless
+   bundles recompose on catalog refresh, so a date rollover there is a genuine-change miss, not a stable hit.
+2. Dynamic suffix (uncached): `## Active Tools` guidelines, planning/full-auto notices, agent runtime state
+   and instructions, `[Harness Limits]`, `[Runtime Tool Catalog]`, `[Deferred Tools]`, and per-turn runtime
+   context. The single dynamic-header list is `DYNAMIC_PROMPT_SECTION_HEADERS` in
+   `vtcode-config` (`constants::prompt_cache`); the core stable-prefix hash and every provider wire split
+   read it, so the classified header set cannot drift. Split semantics differ by design (wire cuts at the
+   first dynamic header; the hash toggles per section): divergence can only over-rotate cache identity (a
+   missed cache), never a false hit, because providers key caches on the actual prompt bytes.
+3. Anthropic breakpoints (max 4): last function tool, stable system block, then rolling anchors on the last
+   two qualifying user messages — long-enough text or any tool-result block, so long tool loops keep writing
+   fresh prefixes. Long-context message hoisting is skipped while message anchoring is active because
+   reordering history invalidates every later anchor.
+4. Session keys stay stable per session (`vtcode:{provider}:{session}` lineage); catalog or prefix changes
+   never rotate the key. Distinct prefixes still route distinctly via their prefix hash.
+
+OpenRouter currently inherits automatic prefix caching only (no explicit `cache_control` annotations);
+adding Anthropic-model-gated annotations there needs OpenRouter contract verification first.
+
 ## Retention and deferred optimizations
 
 Native GPT-5.6/GPT-6 requests use `prompt_cache_options.ttl: "30m"`. `prompt_cache.providers.openai.stable_prefix_ttl`

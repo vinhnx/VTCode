@@ -65,7 +65,8 @@ pub(crate) fn build_messages(
         .is_some_and(|tools| tools.iter().any(|tool| tool.is_anthropic_code_execution()));
 
     // Rolling-anchor strategy: build all messages first without breakpoints,
-    // then place cache_control on only the last two qualifying user messages.
+    // then place cache_control on only the last two qualifying user messages
+    // (long text or tool results).
     // This matches the article's recommendation: "a pair of rolling anchors on
     // the two most recent cacheable messages" where the second anchor is a safety
     // net that preserves cache coverage when the primary anchor misses.
@@ -188,7 +189,9 @@ pub(crate) fn build_messages(
     // tool_result. An interrupted turn can persist the call without its
     // response; synthesize the aborted result so resumed history replays as
     // a valid request, mirroring the OpenAI builder's convention.
+    let mut synthesized_aborted_indices: Vec<usize> = Vec::new();
     for call_id in pending_tool_use_ids {
+        synthesized_aborted_indices.push(messages.len());
         messages.push(AnthropicMessage {
             role: "user".to_string(),
             content: vec![AnthropicContentBlock::ToolResult(Box::new(AnthropicToolResultBlock {
@@ -202,21 +205,31 @@ pub(crate) fn build_messages(
     }
 
     // Rolling-anchor placement: identify qualifying user messages and place
-    // breakpoints on the last two (primary + safety net anchor).
+    // breakpoints on the last two (primary + safety net anchor). Qualifying
+    // content is a long-enough text block OR any tool-result block: agentic
+    // loops spend most turns exchanging tool results, and without anchoring
+    // those, a long tool loop never writes a fresh prefix, so every tool
+    // result after the last text anchor re-bills at full input price on
+    // each subsequent turn. (Pi marks the last tool; OpenCode marks the
+    // last two non-system messages.) Synthesized aborted results never
+    // qualify: they are request-local repairs, not persisted history, so a
+    // breakpoint written on one would miss as soon as the real result (or
+    // none) replaces it.
     if prompt_cache_settings.cache_user_messages
         && let Some(cc) = messages_cache_control
     {
         let qualifying: Vec<usize> = messages
             .iter()
             .enumerate()
-            .filter(|(_, msg)| {
-                msg.role == "user"
+            .filter(|(idx, msg)| {
+                !synthesized_aborted_indices.contains(idx)
+                    && msg.role == "user"
                     && msg.content.iter().any(|block| {
                         matches!(
                             block,
                             AnthropicContentBlock::Text { text, .. }
                                 if text.len() >= prompt_cache_settings.min_message_length_for_cache
-                        )
+                        ) || matches!(block, AnthropicContentBlock::ToolResult(_))
                     })
             })
             .map(|(idx, _)| idx)
@@ -227,13 +240,20 @@ pub(crate) fn build_messages(
             if *breakpoints_remaining == 0 {
                 break;
             }
-            if let Some(AnthropicContentBlock::Text { cache_control, .. }) =
-                messages[idx].content.iter_mut().find(|block| {
-                    matches!(block, AnthropicContentBlock::Text { text, .. }
-                    if text.len() >= prompt_cache_settings.min_message_length_for_cache)
-                })
-            {
-                *cache_control = Some(cc.clone());
+            let placed = messages[idx].content.iter_mut().any(|block| match block {
+                AnthropicContentBlock::Text { text, cache_control, .. }
+                    if text.len() >= prompt_cache_settings.min_message_length_for_cache =>
+                {
+                    *cache_control = Some(cc.clone());
+                    true
+                }
+                AnthropicContentBlock::ToolResult(result) => {
+                    result.cache_control = Some(cc.clone());
+                    true
+                }
+                _ => false,
+            });
+            if placed {
                 *breakpoints_remaining -= 1;
             }
         }

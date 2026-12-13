@@ -27,8 +27,16 @@ fn mid_conversation_payload(messages: Vec<Message>) -> Value {
 }
 
 fn long_context_payload(model: &str) -> Value {
+    long_context_payload_with_cache(model, false, 4)
+}
+
+/// Long-context fixture with prompt caching on and a stable system prompt
+/// that consumes one breakpoint, so `max_breakpoints` directly decides
+/// whether any message-anchor slot remains for the gate under test.
+fn long_context_payload_with_cache(model: &str, prompt_cache_enabled: bool, max_breakpoints: u8) -> Value {
     let request = LLMRequest {
         model: model.to_string(),
+        system_prompt: Some(Arc::from("stable system instructions")),
         messages: vec![
             Message::user("short opener".to_string()),
             Message::assistant("Acknowledged.".to_string()),
@@ -38,10 +46,13 @@ fn long_context_payload(model: &str) -> Value {
         coding_agent_settings: Some(Box::new(crate::provider::CodingAgentSettings { long_context_optimization: true })),
         ..Default::default()
     };
-    let cache_settings = AnthropicPromptCacheSettings::default();
+    let cache_settings = AnthropicPromptCacheSettings {
+        max_breakpoints,
+        ..AnthropicPromptCacheSettings::default()
+    };
     let anthropic_config = AnthropicConfig::default();
     let ctx = RequestBuilderContext {
-        prompt_cache_enabled: false,
+        prompt_cache_enabled,
         prompt_cache_settings: &cache_settings,
         anthropic_config: &anthropic_config,
         model: models::anthropic::DEFAULT_MODEL,

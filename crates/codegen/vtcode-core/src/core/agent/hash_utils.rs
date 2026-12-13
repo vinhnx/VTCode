@@ -121,6 +121,7 @@ mod capability_tests {
             "\n\n## Active Tools\n- Capabilities: read-only.",
             "\n\n[Runtime Tool Catalog]\n- version: 1",
             "\n\n[Deferred Tools]\n- code_search (2 tools): search",
+            "\n\n[GitHub Copilot Client Tools]\n- the VT Code tools named in this prompt are exposed as Copilot client tools",
             "\n\n[Runtime Context]\n- turns: 1",
             "\n\n[History Directives]\n- reuse prior tool outputs",
             "\n\n[Context]\n- workspace: /tmp",
@@ -151,6 +152,36 @@ mod capability_tests {
             stable_system_prefix_hash(base),
             stable_system_prefix_hash(&with_planning),
             "planning/full-auto notices must not perturb the stable prefix"
+        );
+    }
+
+    #[test]
+    fn stable_prefix_hash_counts_environment_as_stable() {
+        // The environment section is segment-frozen by the system-prompt
+        // cache, so it rides inside the stable prefix: changing it changes
+        // the digest (a genuine prefix change), unlike dynamic sections.
+        // Keeping it stable also keeps caller-appended project instructions
+        // (which follow it) inside the cached prefix.
+        let base = "Base prompt";
+        let with_env = format!("{base}\n\n## Environment\n- Date: 2026-01-01");
+        assert_ne!(stable_system_prefix_hash(base), stable_system_prefix_hash(&with_env));
+        // The whole section counts, not just its header: a dynamic tail
+        // after it still strips, leaving the env-inclusive digest.
+        let with_env_and_tail = format!("{with_env}\n\n## Active Tools\n- tool guidance");
+        assert_eq!(stable_system_prefix_hash(&with_env), stable_system_prefix_hash(&with_env_and_tail));
+    }
+
+    #[test]
+    fn stable_prefix_hash_strips_agent_instructions_after_runtime_state() {
+        // Agent instructions follow the dynamic runtime-state section; the
+        // header must stay dynamic or the toggle would leak the instructions
+        // into the stable hash while the wire split treats them as dynamic.
+        let base = "Base prompt\n\n## Active Primary Agent Runtime State\n- Active agent: Build";
+        let with_instructions = format!("{base}\n\n## Active Primary Agent Instructions\nDo the thing.");
+        assert_eq!(
+            stable_system_prefix_hash(base),
+            stable_system_prefix_hash(&with_instructions),
+            "agent instructions must not perturb the stable prefix hash"
         );
     }
 
@@ -293,29 +324,20 @@ pub fn hash_tool_definitions(tools: Option<&[ToolDefinition]>) -> Option<u64> {
 ///
 /// Unlike earliest-header truncation, this retains stable sections that occur
 /// after a dynamic appendix and excludes each runtime section independently.
-/// Keep the dynamic list aligned with prompt assembly and provider cache
-/// breakpoints.
+/// The dynamic list is the shared `DYNAMIC_PROMPT_SECTION_HEADERS` in
+/// `vtcode-config`, also used by the provider wire split, so the classified
+/// header set cannot drift apart. Split semantics still differ by design
+/// (this hash toggles per section; the wire cuts at the first dynamic
+/// header): a heading inside a dynamic section's body can flip the toggle,
+/// which only over-rotates identity (a missed cache), never a false hit,
+/// because providers key caches on the actual prompt bytes.
 ///
 /// Prompt-caching discipline (prefix match): static content first, dynamic
 /// last. Planning/full-auto notices are runtime mode transitions and must
 /// never perturb the stable prefix hash; they belong in the uncached suffix
 /// (or, better, in a `<system-reminder>` message appended to the history).
 pub fn stable_system_prefix_hash(system_prompt: &str) -> u64 {
-    const DYNAMIC_HEADERS: &[&str] = &[
-        "## Active Tools",
-        "## Environment",
-        "## Active Primary Agent Runtime State",
-        "# PLANNING WORKFLOW (READ-ONLY)",
-        "# FULL-AUTO: Complete task autonomously until done or blocked.",
-        "# FULL-AUTO (PLANNING WORKFLOW): Work autonomously within planning workflow constraints.",
-        "[Harness Limits]",
-        "[Runtime Tool Catalog]",
-        "[Deferred Tools]",
-        "[Runtime Context]",
-        "[History Directives]",
-        "[Context]",
-        "[Recovery Mode]",
-    ];
+    use vtcode_config::constants::prompt_cache::DYNAMIC_PROMPT_SECTION_HEADERS as DYNAMIC_HEADERS;
     let mut stable = String::with_capacity(system_prompt.len());
     let mut dynamic = false;
     for line in system_prompt.lines() {

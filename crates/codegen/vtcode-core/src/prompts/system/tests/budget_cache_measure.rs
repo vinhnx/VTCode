@@ -112,6 +112,9 @@ When visible structure helps, tag conclusions and supporting evidence with `<ana
 Use a skill only when the user names it or the task clearly matches. Load details on demand.
 - skill-creator: Create skills
 
+## Environment
+- Working directory: /workspace
+
 ## Active Tools
 - `verify: [skip Markdown lint if unavailable]`: report skipped; review diff/links without installing tools. Lint errors remain failures.
 - Browse the repository with `exec_command.cmd`. Prefer `code_search` over `rg`/`grep` for code. Start reads with a wide range covering the whole region of interest; reuse visible evidence instead of re-slicing overlapping ranges.
@@ -123,10 +126,7 @@ Use a skill only when the user names it or the task clearly matches. Load detail
 - Run fast checks before full builds.
 - `code_search` queries are literal and smart-case; `|` separates alternatives. On a truncated or unavailable result, change the query instead of retrying it. Do not JSON-encode arrays or integers as strings. Use `exec_command` or a skill for syntax patterns.
 - Build and Auto share tools and safety gates; Auto changes confirmation behavior only after explicit approval or full-auto policy.
-- Run independent tools in parallel when inputs do not depend on each other.
-
-## Environment
-- Working directory: /workspace"#,
+- Run independent tools in parallel when inputs do not depend on each other."#,
     ]
     .concat();
     assert_eq!(result, expected, "multi-section joined output must stay byte-identical");

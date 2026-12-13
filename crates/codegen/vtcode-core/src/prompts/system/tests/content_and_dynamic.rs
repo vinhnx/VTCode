@@ -546,5 +546,8 @@ async fn test_workspace_prompt_resources_override_base_and_keep_dynamic_sections
 
     assert!(appendix_pos < skills_pos);
     assert!(skills_pos < tools_pos);
-    assert!(tools_pos < env_pos);
+    // Cache-ordering contract: the session-frozen environment section is
+    // stable and precedes the catalog-derived tool guidelines, so tool
+    // catalog churn cannot invalidate the environment (or skills) prefix.
+    assert!(env_pos < tools_pos);
 }

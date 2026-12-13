@@ -156,9 +156,12 @@ The harness lays out every prompt so stable pieces stay cached and only the conv
 
 1. Static system prompt and tool definitions (globally cached).
 2. Project instruction layers (`AGENTS.md` / `CLAUDE.md`, cached within a project).
-3. Session-stable routing (`## Skills` before the more volatile `## Active Tools`).
-4. Dynamic suffix: `## Environment` (date-only, never clock time), planning/full-auto notices, `[Harness Limits]`,
-   `[Runtime Tool Catalog]`, conversation messages.
+3. Session-stable routing and environment (`## Skills`, then the session-frozen `## Environment` addenda —
+   languages, interaction mode, date-only temporal context, working directory — before the more volatile
+   `## Active Tools`). Project instructions appended after composition stay inside the cached prefix because
+   they follow only stable sections.
+4. Dynamic suffix: planning/full-auto notices, `[Harness Limits]`, `[Runtime Tool Catalog]`, agent runtime
+   state, conversation messages.
 
 Planning and full-auto transitions are runtime mode changes: they are conveyed in the uncached dynamic suffix (and gated
 at execution), never by rewriting the stable prefix or swapping the tool set mid-segment. A planning toggle ends the
@@ -376,7 +379,10 @@ min_message_length_for_cache = 256
 - `min_message_length_for_cache` — avoids setting cache hints on very short user messages.
 - The tools-prefix breakpoint attaches to the last function tool: native server tools (web search, code execution,
   memory) carry no `cache_control` slot, so a trailing native tool no longer drops the whole tools-prefix breakpoint.
-  Message breakpoints roll on the last two qualifying user messages; hardening passes (orphan-strip, adjacency,
+  Message breakpoints roll on the last two qualifying user messages — long-enough text or any tool-result
+  block, so long tool loops keep writing fresh prefixes instead of re-billing every tool result after the
+  last text anchor. Long-context message hoisting is skipped while message anchoring is active, because
+  reordering history would invalidate every later anchor. Hardening passes (orphan-strip, adjacency,
   hoist-to-front, trailing-assistant guard) are deterministic repairs that keep grown histories byte-stable.
 
 ### Gemini

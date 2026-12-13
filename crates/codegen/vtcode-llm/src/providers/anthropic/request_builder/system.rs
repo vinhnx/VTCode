@@ -116,8 +116,8 @@ fn append_history_system_directives(
 
 fn split_runtime_context_section(prompt: &str) -> Option<(String, String)> {
     // Cut at the earliest dynamic header so earlier runtime sections
-    // (planning, harness limits, tool catalog, environment) stay out of the
-    // cached prefix.
+    // (planning, harness limits, tool catalog) stay out of the cached
+    // prefix. The environment section is stable and stays inside it.
     let (stable_prefix, dynamic) = split_dynamic_prompt_suffix(prompt);
     let runtime_section = dynamic.filter(|section| !section.is_empty())?;
     if stable_prefix.is_empty() && runtime_section.is_empty() {

@@ -128,7 +128,11 @@ impl IncrementalSystemPrompt {
     /// Assembly order:
     /// 1. Base system prompt (from `vtcode_core::prompts::system`)
     /// 2. Instruction appendix (from AGENTS.md, CLAUDE.md, and project docs)
-    /// 3. Runtime prompt contract sections
+    ///
+    /// Runtime mode sections (planning/full-auto notices) are deliberately
+    /// NOT appended here: they are dynamic, and the caller appends them
+    /// after the remaining session-stable sections (primary-agent skills)
+    /// so those sections stay inside the provider-cached prefix.
     async fn build_prompt_content(
         &self,
         base_system_prompt: &str,
@@ -152,15 +156,6 @@ impl IncrementalSystemPrompt {
             let _ = writeln!(prompt, "\n# SKILLS\nUse `list_skills` to see available capabilities.");
         }
 
-        vtcode_core::prompts::append_runtime_mode_sections(
-            &mut prompt,
-            vtcode_core::prompts::RuntimePromptContract {
-                full_auto: context.full_auto,
-                planning_active: context.planning_active,
-                request_user_input_enabled: context.request_user_input_enabled,
-            },
-        );
-
         prompt
     }
 
@@ -178,14 +173,14 @@ impl Default for IncrementalSystemPrompt {
     }
 }
 
-/// Context that affects system prompt building
+/// Context that affects system prompt building.
+///
+/// Runtime mode flags (planning/full-auto/request-user-input) are
+/// deliberately absent: the builder output does not depend on them (the
+/// caller appends mode notices after the stable sections), so toggling a
+/// mode must not invalidate the cached prompt or re-read instruction files.
 #[derive(Debug, Clone)]
 pub(crate) struct SystemPromptContext {
-    pub(crate) full_auto: bool,
-    /// Planning workflow with read-only permissions for exploration and planning.
-    pub(crate) planning_active: bool,
-    /// Whether `request_user_input` can be called in the current runtime.
-    pub(crate) request_user_input_enabled: bool,
     /// Discovered skills for immediate awareness
     pub(crate) discovered_skills: Vec<vtcode_core::skills::types::Skill>,
     /// Explicit scope root for AGENTS.md and instruction discovery.
@@ -200,9 +195,6 @@ impl SystemPromptContext {
         use std::hash::{Hash, Hasher};
 
         let mut hasher = DefaultHasher::new();
-        self.full_auto.hash(&mut hasher);
-        self.planning_active.hash(&mut hasher);
-        self.request_user_input_enabled.hash(&mut hasher);
         self.active_instruction_directory.hash(&mut hasher);
         for path in &self.instruction_context_paths {
             path.hash(&mut hasher);

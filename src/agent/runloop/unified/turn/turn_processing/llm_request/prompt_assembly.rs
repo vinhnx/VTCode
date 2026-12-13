@@ -134,13 +134,7 @@ async fn build_prompt_output(
     ctx: &mut TurnProcessingContext<'_>,
     input: PromptAssemblyInput<'_>,
 ) -> Result<PromptAssemblyOutput> {
-    let system_prompt_future =
-        ctx.context_manager
-            .build_system_prompt(crate::agent::runloop::unified::context_manager::SystemPromptParams {
-                full_auto: input.turn.full_auto,
-                planning_active: input.turn.planning_active,
-                request_user_input_enabled: input.turn.request_user_input_enabled,
-            });
+    let system_prompt_future = ctx.context_manager.build_system_prompt();
     let mut system_prompt = profiled_await!(system_prompt_future, "prompt_assembly.base_prompt")?;
 
     let agent = &input.turn.active_primary_agent;
@@ -158,6 +152,20 @@ async fn build_prompt_output(
         let _phase_span = tracing::debug_span!(target: "vtcode.prompt", "prompt_assembly.agent_context").entered();
 
         prompt_sections::append_active_primary_agent_skills(&mut system_prompt, agent, agent_prompt_context.as_ref());
+
+        // Mode notices toggle with planning/full-auto, so they are dynamic:
+        // append them only after every session-stable section above (base,
+        // project instructions, agent skills). Earlier placement would push
+        // those stable sections behind the first dynamic header, outside
+        // the provider-cached prefix.
+        vtcode_core::prompts::append_runtime_mode_sections(
+            &mut system_prompt,
+            vtcode_core::prompts::RuntimePromptContract {
+                full_auto: input.turn.full_auto,
+                planning_active: input.turn.planning_active,
+                request_user_input_enabled: input.turn.request_user_input_enabled,
+            },
+        );
 
         append_fresh_harness_limits_section(
             &mut system_prompt,
@@ -502,5 +510,53 @@ mod tests {
         assert!(directive.contains("summarize only from evidence"));
         assert!(directive.contains("keep_response_brief: true"));
         assert!(!directive.contains("exactly one `<proposed_plan>` block"));
+    }
+
+    #[tokio::test]
+    async fn mode_notices_append_after_stable_sections_before_harness_limits() {
+        // Cache-ordering contract: planning/full-auto notices are dynamic,
+        // so they must trail every session-stable section (base prompt,
+        // project instructions, agent skills) and precede the harness
+        // limits block. Placing them earlier would push stable sections
+        // behind the first dynamic header, outside the cached prefix.
+        let mut backing = TestTurnProcessingBacking::new().await;
+        let mut ctx = backing.turn_processing_context();
+        ctx.context_manager.set_base_system_prompt("Base prompt".to_string());
+        let mut turn = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
+        turn.planning_active = true;
+        turn.active_primary_agent.skills = vec!["rust-skills".to_string()];
+
+        let output = assemble_prompt(&mut ctx, PromptAssemblyInput { turn: &turn })
+            .await
+            .expect("assemble");
+
+        let base_at = output.system_prompt.find("Base prompt").expect("base prompt present");
+        let skills_at = output
+            .system_prompt
+            .find("## Active Primary Agent Skills")
+            .expect("agent skills section present");
+        let planning_at = output
+            .system_prompt
+            .find("# PLANNING WORKFLOW (READ-ONLY)")
+            .expect("planning notice present");
+        let limits_at = output.system_prompt.find("[Harness Limits]").expect("harness limits present");
+        assert!(base_at < skills_at, "agent skills must follow the base prompt");
+        assert!(skills_at < planning_at, "planning notice must follow agent skills");
+        assert!(planning_at < limits_at, "planning notice must precede harness limits");
+
+        // Full-auto variant: same ordering contract through assembly.
+        let mut turn = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
+        turn.full_auto = true;
+        let output = assemble_prompt(&mut ctx, PromptAssemblyInput { turn: &turn })
+            .await
+            .expect("assemble full-auto");
+        let base_at = output.system_prompt.find("Base prompt").expect("base prompt present");
+        let full_auto_at = output
+            .system_prompt
+            .find("# FULL-AUTO: Complete task autonomously until done or blocked.")
+            .expect("full-auto notice present");
+        let limits_at = output.system_prompt.find("[Harness Limits]").expect("harness limits present");
+        assert!(base_at < full_auto_at, "full-auto notice must follow the base prompt");
+        assert!(full_auto_at < limits_at, "full-auto notice must precede harness limits");
     }
 }

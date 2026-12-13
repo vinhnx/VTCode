@@ -2,9 +2,6 @@ use super::*;
 
 fn test_context() -> SystemPromptContext {
     SystemPromptContext {
-        full_auto: false,
-        planning_active: false,
-        request_user_input_enabled: true,
         discovered_skills: Vec::new(),
         active_instruction_directory: None,
         instruction_context_paths: Vec::new(),
@@ -68,11 +65,9 @@ async fn interactive_planning_contract_survives_tool_density_replacements() {
                 };
                 context.set_current_directory(PathBuf::from("/workspace"));
                 let base = compose_system_instruction_text(workspace.path(), Some(&config), Some(&context)).await;
-                let mut runtime_context = test_context();
-                runtime_context.planning_active = true;
-                runtime_context.request_user_input_enabled = request_user_input_enabled;
+                let runtime_context = test_context();
                 let builder = IncrementalSystemPrompt::new();
-                let initial = builder
+                let mut initial = builder
                     .get_system_prompt(
                         &base,
                         hash_base_system_prompt(&base),
@@ -81,6 +76,16 @@ async fn interactive_planning_contract_survives_tool_density_replacements() {
                         None,
                     )
                     .await;
+                // Production appends mode notices in prompt assembly, after
+                // the builder's session-stable sections; mirror that here.
+                vtcode_core::prompts::append_runtime_mode_sections(
+                    &mut initial,
+                    vtcode_core::prompts::RuntimePromptContract {
+                        full_auto: false,
+                        planning_active: true,
+                        request_user_input_enabled,
+                    },
+                );
                 for budget in [100_000, 1] {
                     config.agent.max_system_prompt_tokens = budget;
                     let mut prompt = initial.clone();
@@ -228,14 +233,54 @@ async fn test_prompt_omits_runtime_context_sections() {
     assert!(!prompt.contains("token_usage:"));
 }
 
+/// Append mode notices the way production prompt assembly does (after the
+/// builder's session-stable sections), returning the assembled prompt.
+fn append_mode_notices(
+    prompt: &str,
+    full_auto: bool,
+    planning_active: bool,
+    request_user_input_enabled: bool,
+) -> String {
+    let mut prompt = prompt.to_string();
+    vtcode_core::prompts::append_runtime_mode_sections(
+        &mut prompt,
+        vtcode_core::prompts::RuntimePromptContract {
+            full_auto,
+            planning_active,
+            request_user_input_enabled,
+        },
+    );
+    prompt
+}
+
 #[tokio::test]
-async fn test_planning_workflow_notice_appended() {
+async fn test_builder_omits_mode_notices_for_caller() {
+    // Cache-ordering contract: mode notices are dynamic and append in
+    // prompt assembly after every session-stable section. The incremental
+    // builder must never embed them (its context carries no mode flags at
+    // all), or stable sections appended later by the caller would fall
+    // behind the first dynamic header.
     let prompt_builder = IncrementalSystemPrompt::new();
-    let context = SystemPromptContext { planning_active: true, ..test_context() };
+    let context = test_context();
 
     let prompt = prompt_builder
         .get_system_prompt("You are a helpful assistant.", 1, context.hash(), &context, None)
         .await;
+
+    assert_eq!(prompt, "You are a helpful assistant.");
+    assert!(!prompt.contains(vtcode_core::prompts::system::PLANNING_WORKFLOW_READ_ONLY_HEADER));
+    assert!(!prompt.contains("# FULL-AUTO:"));
+}
+
+#[tokio::test]
+async fn test_planning_workflow_notice_appended() {
+    let prompt_builder = IncrementalSystemPrompt::new();
+    let context = test_context();
+
+    let built = prompt_builder
+        .get_system_prompt("You are a helpful assistant.", 1, context.hash(), &context, None)
+        .await;
+    let prompt = append_mode_notices(&built, false, true, true);
 
     assert!(prompt.contains(vtcode_core::prompts::system::PLANNING_WORKFLOW_READ_ONLY_HEADER));
     assert!(prompt.contains(vtcode_core::prompts::system::PLANNING_WORKFLOW_EXIT_INSTRUCTION_LINE));
@@ -252,15 +297,12 @@ async fn test_planning_workflow_notice_appended() {
 async fn test_planning_workflow_uses_plan_notice_unconditionally() {
     for request_user_input_enabled in [true, false] {
         let prompt_builder = IncrementalSystemPrompt::new();
-        let context = SystemPromptContext {
-            planning_active: true,
-            request_user_input_enabled,
-            ..test_context()
-        };
+        let context = test_context();
 
-        let prompt = prompt_builder
+        let built = prompt_builder
             .get_system_prompt("You are a helpful assistant.", 1, context.hash(), &context, None)
             .await;
+        let prompt = append_mode_notices(&built, false, true, request_user_input_enabled);
 
         assert!(prompt.contains(vtcode_core::prompts::system::PLANNING_WORKFLOW_PLAN_POLICY_LINE));
     }
@@ -269,15 +311,12 @@ async fn test_planning_workflow_uses_plan_notice_unconditionally() {
 #[tokio::test]
 async fn test_full_auto_is_constrained_in_planning_workflow() {
     let prompt_builder = IncrementalSystemPrompt::new();
-    let context = SystemPromptContext {
-        full_auto: true,
-        planning_active: true,
-        ..test_context()
-    };
+    let context = test_context();
 
-    let prompt = prompt_builder
+    let built = prompt_builder
         .get_system_prompt("You are a helpful assistant.", 1, context.hash(), &context, None)
         .await;
+    let prompt = append_mode_notices(&built, true, true, true);
 
     assert!(
         prompt.contains("# FULL-AUTO (PLANNING WORKFLOW): Work autonomously within planning workflow constraints.")
@@ -287,17 +326,23 @@ async fn test_full_auto_is_constrained_in_planning_workflow() {
 
 #[tokio::test]
 async fn test_mode_changes_invalidate_cached_prompt() {
+    // The builder context carries no mode flags, so a mode toggle reuses
+    // the cached builder output byte-for-byte; assembled prompts differ
+    // only by the caller's mode append.
     let prompt_builder = IncrementalSystemPrompt::new();
     let base_prompt = "Base prompt";
-    let base_context = test_context();
-    let full_auto_context = SystemPromptContext { full_auto: true, ..test_context() };
+    let context = test_context();
 
-    let base = prompt_builder
-        .get_system_prompt(base_prompt, 1, base_context.hash(), &base_context, None)
+    let first_built = prompt_builder
+        .get_system_prompt(base_prompt, 1, context.hash(), &context, None)
         .await;
-    let full_auto = prompt_builder
-        .get_system_prompt(base_prompt, 1, full_auto_context.hash(), &full_auto_context, None)
+    let second_built = prompt_builder
+        .get_system_prompt(base_prompt, 1, context.hash(), &context, None)
         .await;
+    assert_eq!(first_built, second_built);
+
+    let base = append_mode_notices(&first_built, false, false, true);
+    let full_auto = append_mode_notices(&second_built, true, false, true);
 
     assert_ne!(base, full_auto);
     assert!(!base.contains("# FULL-AUTO:"));

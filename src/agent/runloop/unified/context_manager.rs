@@ -13,14 +13,6 @@ use crate::agent::runloop::unified::incremental_system_prompt::{
 };
 use crate::agent::runloop::unified::prompts::SubagentPromptSection;
 
-/// Parameters for building system prompts
-#[derive(Clone)]
-pub(crate) struct SystemPromptParams {
-    pub full_auto: bool,
-    pub planning_active: bool,
-    pub request_user_input_enabled: bool,
-}
-
 /// Context state tracked outside the prompt builder.
 #[derive(Default, Clone)]
 struct ContextStats {
@@ -265,15 +257,12 @@ impl ContextManager {
         self.cached_stats.total_token_usage = 0;
     }
 
-    pub(crate) async fn build_system_prompt(&mut self, params: SystemPromptParams) -> Result<String> {
+    pub(crate) async fn build_system_prompt(&mut self) -> Result<String> {
         if self.base_system_prompt.trim().is_empty() {
             bail!("Base system prompt is empty; cannot build prompt");
         }
 
         let context = SystemPromptContext {
-            full_auto: params.full_auto,
-            planning_active: params.planning_active,
-            request_user_input_enabled: params.request_user_input_enabled,
             discovered_skills: self.loaded_skills.read().await.values().cloned().collect(),
             active_instruction_directory: self.active_instruction_directory(),
             instruction_context_paths: self.instruction_context_paths(),

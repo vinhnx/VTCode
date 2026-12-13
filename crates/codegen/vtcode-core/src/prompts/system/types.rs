@@ -38,7 +38,9 @@ pub enum SectionKind {
     /// metadata. Advisory; trimmed alongside structured reasoning.
     Skills,
     /// "## Environment" addenda (languages, interaction mode, MCP sources,
-    /// temporal context, working directory).
+    /// temporal context frozen at segment build, working directory).
+    /// Session-stable: the system-prompt cache freezes these bytes per
+    /// segment, so the section rides inside the provider-cached prefix.
     EnvironmentAddenda,
     /// "## Active Tools" dynamic tool guidance derived from the active tool
     /// catalog.
@@ -82,7 +84,14 @@ impl SectionKind {
     /// avoids relying on an earliest-header heuristic, which can accidentally
     /// make a later safety section part of (or outside) a cache boundary.
     pub(super) const fn is_cache_stable(self) -> bool {
-        matches!(self, Self::BaseContract | Self::StructuredReasoning | Self::Skills | Self::ShellProfile)
+        matches!(
+            self,
+            Self::BaseContract
+                | Self::StructuredReasoning
+                | Self::Skills
+                | Self::ShellProfile
+                | Self::EnvironmentAddenda
+        )
     }
 }
 

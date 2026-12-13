@@ -196,13 +196,7 @@ fn normalize_history_for_request_is_idempotent_after_request_repair() {
 async fn build_system_prompt_with_empty_base_prompt_fails() {
     let mut manager = ContextManager::new("".to_string(), (), Arc::new(RwLock::new(HashMap::new())), None);
 
-    let params = SystemPromptParams {
-        full_auto: false,
-        planning_active: false,
-        request_user_input_enabled: true,
-    };
-
-    let result = manager.build_system_prompt(params).await;
+    let result = manager.build_system_prompt().await;
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("empty"));
 }
@@ -218,21 +212,16 @@ async fn file_edits_invalidate_the_cached_instruction_appendix() {
     let mut manager =
         ContextManager::new("Base prompt".to_string(), (), Arc::new(RwLock::new(HashMap::new())), Some(config));
     manager.set_workspace_root(workspace.path());
-    let params = SystemPromptParams {
-        full_auto: false,
-        planning_active: false,
-        request_user_input_enabled: true,
-    };
 
-    let first = manager.build_system_prompt(params.clone()).await.expect("first prompt");
+    let first = manager.build_system_prompt().await.expect("first prompt");
     assert!(first.contains("rule version one"), "first prompt: {first}");
 
-    // The context hash only sees paths and flags, so an on-disk rewrite of the
-    // same file is invisible to the cache key: without invalidation this would
-    // still contain "rule version one".
+    // The context hash only sees paths and skill metadata, so an on-disk
+    // rewrite of the same file is invisible to the cache key: without
+    // invalidation this would still contain "rule version one".
     std::fs::write(&agents, "rule version two").expect("rewrite rules");
     manager.invalidate_system_prompt_cache();
-    let fresh = manager.build_system_prompt(params).await.expect("fresh prompt");
+    let fresh = manager.build_system_prompt().await.expect("fresh prompt");
     assert!(fresh.contains("rule version two"), "fresh prompt: {fresh}");
     assert!(!fresh.contains("rule version one"), "stale rules must be gone");
 }
@@ -340,16 +329,7 @@ fn test_compaction_resets_prompt_pressure_for_the_next_request() {
 async fn build_system_prompt_ignores_token_usage_updates() {
     let mut manager = ContextManager::new("System prompt".to_string(), (), Arc::new(RwLock::new(HashMap::new())), None);
 
-    let params = SystemPromptParams {
-        full_auto: false,
-        planning_active: false,
-        request_user_input_enabled: true,
-    };
-
-    let prompt_before = manager
-        .build_system_prompt(params.clone())
-        .await
-        .expect("prompt before token update");
+    let prompt_before = manager.build_system_prompt().await.expect("prompt before token update");
 
     manager.update_token_usage(Some(&uni::Usage {
         prompt_tokens: 180_000,
@@ -361,7 +341,7 @@ async fn build_system_prompt_ignores_token_usage_updates() {
         iterations: None,
     }));
 
-    let prompt_after = manager.build_system_prompt(params).await.expect("prompt after token update");
+    let prompt_after = manager.build_system_prompt().await.expect("prompt after token update");
 
     assert_eq!(prompt_before, prompt_after);
     assert!(!prompt_after.contains("<budget:token_budget>"));

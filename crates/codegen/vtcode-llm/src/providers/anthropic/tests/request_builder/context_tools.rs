@@ -29,6 +29,32 @@ fn test_long_context_hoisting_still_applies_without_preserved_thinking() {
 }
 
 #[test]
+fn test_long_context_hoisting_skipped_while_message_anchoring_active() {
+    // Caching on with breakpoint slots free: rolling anchors will be
+    // placed, so history must stay append-only — reordering to hoist the
+    // largest message would invalidate every later anchor.
+    let payload = long_context_payload_with_cache(models::anthropic::CLAUDE_OPUS_5, true, 4);
+    let messages = payload["messages"].as_array().expect("messages");
+    assert_eq!(messages[0]["content"][0]["text"], "short opener", "history must stay in order: {payload}");
+    assert!(
+        messages[2]["content"][0]["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("large pasted document")),
+        "{payload}"
+    );
+}
+
+#[test]
+fn test_long_context_hoisting_applies_when_breakpoint_budget_exhausted() {
+    // The stable system prompt consumes the only breakpoint slot, so no
+    // message anchor will ever be placed: hoisting costs no cache and the
+    // optimization the user opted into still applies.
+    let payload = long_context_payload_with_cache(models::anthropic::CLAUDE_OPUS_5, true, 1);
+    let first_text = payload["messages"][0]["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(first_text.starts_with("large pasted document"), "largest user message hoisted: {payload}");
+}
+
+#[test]
 fn test_convert_to_anthropic_format_includes_native_web_search_tool() {
     let request = LLMRequest {
         model: models::CLAUDE_SONNET_5.to_string(),

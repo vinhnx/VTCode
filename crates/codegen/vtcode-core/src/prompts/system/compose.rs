@@ -197,6 +197,24 @@ pub(super) fn build_prompt_sections_with_layers_option(
         if let Some(skills_section) = render_prompt_skills_section(&ctx.available_skill_metadata) {
             sections.push(PromptSection { kind: SectionKind::Skills, text: skills_section });
         }
+    }
+
+    // The environment section (languages, interaction mode, MCP sources,
+    // session-frozen date and working directory) is session-stable: the
+    // system-prompt cache freezes its bytes at segment build, so it belongs
+    // inside the cacheable prefix, ahead of the catalog-derived tool
+    // guidelines. Callers append project instructions after composition;
+    // keeping Environment stable lets those appendices (AGENTS.md etc.),
+    // appended after this section, stay inside the cached prefix instead of
+    // trailing the first dynamic header.
+    if let Some(environment_section) = render_environment_addenda(vtcode_config, prompt_context) {
+        sections.push(PromptSection {
+            kind: SectionKind::EnvironmentAddenda,
+            text: environment_section,
+        });
+    }
+
+    if let Some(ctx) = prompt_context {
         // Static prompts ship the parallel-call hint unconditionally; only the
         // runtime per-turn path re-resolves it against the provider.
         if include_tool_guidance {
@@ -209,13 +227,6 @@ pub(super) fn build_prompt_sections_with_layers_option(
                 });
             }
         }
-    }
-
-    if let Some(environment_section) = render_environment_addenda(vtcode_config, prompt_context) {
-        sections.push(PromptSection {
-            kind: SectionKind::EnvironmentAddenda,
-            text: environment_section,
-        });
     }
 
     sections

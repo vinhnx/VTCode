@@ -11,9 +11,11 @@ fn message_anchor_flags(messages: &[super::AnthropicMessage]) -> Vec<bool> {
     messages
         .iter()
         .map(|msg| {
-            msg.content
-                .iter()
-                .any(|block| matches!(block, AnthropicContentBlock::Text { cache_control: Some(_), .. }))
+            msg.content.iter().any(|block| match block {
+                AnthropicContentBlock::Text { cache_control: Some(_), .. } => true,
+                AnthropicContentBlock::ToolResult(result) => result.cache_control.is_some(),
+                _ => false,
+            })
         })
         .collect()
 }
@@ -106,6 +108,98 @@ fn build_messages_ignores_short_messages_when_selecting_anchors() {
     // middle message never receives an anchor.
     assert_eq!(message_anchor_flags(&messages), vec![true, false, true]);
     assert_eq!(breakpoints_remaining, 2);
+}
+
+#[test]
+fn build_messages_anchors_last_tool_results_in_tool_loops() {
+    use crate::provider::ToolCall;
+
+    // Long tool loop: one long user text, then two tool rounds. The rolling
+    // anchors must land on the last two tool-result messages so each turn
+    // writes a fresh prefix covering the newest tool output; anchoring only
+    // text would leave every tool result after the opening user message
+    // re-billed at full input price on every turn.
+    let request = LLMRequest::default();
+    let source_messages = vec![
+        Message::user("a".repeat(300)),
+        Message::assistant_with_tools(
+            String::new(),
+            vec![ToolCall::function(
+                "call_1".to_string(),
+                "exec_command".to_string(),
+                "{\"command\":\"ls\"}".to_string(),
+            )],
+        ),
+        Message::tool_response("call_1".to_string(), "first output".to_string()),
+        Message::assistant_with_tools(
+            String::new(),
+            vec![ToolCall::function(
+                "call_2".to_string(),
+                "exec_command".to_string(),
+                "{\"command\":\"pwd\"}".to_string(),
+            )],
+        ),
+        Message::tool_response("call_2".to_string(), "second output".to_string()),
+    ];
+    let cache_control = Some(CacheControl {
+        control_type: "ephemeral".into(),
+        ttl: Some("5m".into()),
+    });
+    let settings = AnthropicPromptCacheSettings {
+        min_message_length_for_cache: 1,
+        ..AnthropicPromptCacheSettings::default()
+    };
+    let mut breakpoints_remaining = 4usize;
+
+    let messages =
+        build_messages(&request, &source_messages, cache_control.as_ref(), &settings, &mut breakpoints_remaining, "")
+            .expect("build_messages");
+
+    // Built shape: user, assistant(tool_use), user(tool_result),
+    // assistant(tool_use), user(tool_result). Anchors on the two tool
+    // results (indexes 2 and 4); the opening user text is no longer in
+    // the last two qualifying messages.
+    assert_eq!(message_anchor_flags(&messages), vec![false, false, true, false, true]);
+    assert_eq!(breakpoints_remaining, 2);
+}
+
+#[test]
+fn build_messages_never_anchors_synthesized_aborted_results() {
+    use crate::provider::ToolCall;
+
+    // Interrupted turn: the assistant tool call has no persisted result, so
+    // the builder synthesizes an "aborted" tool_result. That request-local
+    // repair must not consume a rolling-anchor slot ahead of the real long
+    // user text: the anchor belongs on persisted history only.
+    let request = LLMRequest::default();
+    let source_messages = vec![
+        Message::user("a".repeat(300)),
+        Message::assistant_with_tools(
+            String::new(),
+            vec![ToolCall::function(
+                "call_1".to_string(),
+                "exec_command".to_string(),
+                "{\"command\":\"ls\"}".to_string(),
+            )],
+        ),
+    ];
+    let cache_control = Some(CacheControl {
+        control_type: "ephemeral".into(),
+        ttl: Some("5m".into()),
+    });
+    let settings = AnthropicPromptCacheSettings {
+        min_message_length_for_cache: 1,
+        ..AnthropicPromptCacheSettings::default()
+    };
+    let mut breakpoints_remaining = 4usize;
+
+    let messages =
+        build_messages(&request, &source_messages, cache_control.as_ref(), &settings, &mut breakpoints_remaining, "")
+            .expect("build_messages");
+
+    // Built shape: user, assistant(tool_use), user(synthesized aborted).
+    assert_eq!(message_anchor_flags(&messages), vec![true, false, false]);
+    assert_eq!(breakpoints_remaining, 3);
 }
 
 #[test]
@@ -306,8 +400,10 @@ fn build_advisor_blocks_skips_non_advisor_details() {
 fn strip_message_anchors(messages: &mut [super::AnthropicMessage]) {
     for message in messages.iter_mut() {
         for block in message.content.iter_mut() {
-            if let AnthropicContentBlock::Text { cache_control, .. } = block {
-                *cache_control = None;
+            match block {
+                AnthropicContentBlock::Text { cache_control, .. } => *cache_control = None,
+                AnthropicContentBlock::ToolResult(result) => result.cache_control = None,
+                _ => {}
             }
         }
     }
