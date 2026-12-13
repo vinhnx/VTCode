@@ -513,3 +513,71 @@ registration. Non-vacuousness was re-checked after the move by injection:
 | --------- | ------- |
 | Remove `close_agent` alias from the shipped path | `expected close_agent to resolve, got error: Tool error: Unknown tool: close_agent Did you mean: close_subagent?` |
 | Hash a per-call timestamp in the determinism test | `system prompt + tool schema prefix is not byte-stable across rebuilds` |
+
+## Addendum 2026-12-13: outcome-form follow-up
+
+Scope: shipped prompts in `crates/codegen/vtcode-core/src/prompts/`, the
+planning repair directive in the `vtcode` binary, root `AGENTS.md`, and the
+tracked skills under `.agents/skills/`. The shipped `/doctor prompt-audit`
+(`instruction_audit.rs`) already covers workspace instruction files; this
+round audits the compiled prompt itself. `/claude-api prompt-audit` and
+`/claude-api harness-audit` are Claude Code commands, not VT Code surfaces;
+the equivalent evidence here is the measured token budgets below plus the
+prompt presence tests.
+
+| Surface | Before | After | Delta |
+| ------- | ------ | ----- | ----- |
+| `RUNTIME_GUIDANCE_SECTION` (BPE estimate) | 641 tokens (cap 680) | 573 tokens (cap 600) | −11% on every request |
+| Default static prompt (`estimate_token_count`) | 1002 (cap 1050) | 934 (cap 980) | −7% |
+| Built-in composed prompt (largest profile) | 1149 (cap 1190) | 1081 (cap 1140) | −6% |
+| Registry runtime prompt (largest case) | 2571 (cap 2650) | 2426 (cap 2550) | −6% |
+| Planning fixture, Default | 10515 bytes / 2198 tokens | 9458 bytes / 1974 tokens | −10% |
+| `PLANNING_WORKFLOW_PLAN_QUALITY_LINE` | 2369 chars | 1641 chars | −31% |
+| `MATRIX_GUIDANCE` | 876 chars | 507 chars | −42% |
+| `HARNESS_SCOPE_GUIDANCE` | 1748 chars | 1449 chars | −17% |
+
+Changes, each keeping the outcome contract and dropping process the runtime
+already owns:
+
+- UI-building enumeration (gradient orbs, eyebrows, nested cards, promotional
+  copy) became two outcome bullets. The fine-grained anti-patterns are left
+  to the model applying the stated outcomes on UI tasks.
+- The plan quality line dropped verify micro-syntax (inspection-command
+  shapes, git revision arguments, comma/quoted-comma rules, markdown-lint
+  availability). The validator-owned repair directive now carries the
+  valid/invalid verify examples it previously only referenced, so the
+  teaching happens once, on a concrete rejection, inside the bounded repair
+  loop instead of on every planning prompt.
+- Matrix guidance dropped runtime-owned lifecycle mechanics (replay order,
+  status projections, lease rules); the tool schema and runtime errors state
+  those. Security-relevant facts stayed: worker sandbox gates, terminal
+  cancel, durable declared checks, bounded retry.
+- Harness-scope guidance for planner/evaluator roles dropped clauses no
+  decision depends on; every pinned outcome phrase in its tests survived.
+- The finish bullet now asks autonomous runs to name tooling problems that
+  impeded the work, which is the harness-feedback channel: it lands in the
+  persisted final outcome where session audits can find it.
+- Root `AGENTS.md` verify/delegation lines and the `crate-ops` skill now
+  state outcomes and acceptance gates instead of step sequences. The
+  `vtcode-dev-helper` skill cited two `AGENTS.md` section names that no
+  longer exist; fixed to the actual heading.
+
+Deliberate non-changes, with reasons:
+
+- Reasoning-effort default stays `None` (each model route uses its catalog
+  default). Raising it globally multiplies cost on every call; the paid
+  comparison procedure in [prompt model evaluation](prompt-model-evaluation.md)
+  is the gate for that change, and no paid run was approved here.
+- Per-turn remaining time/token injection was not added. Static caps are
+  already exposed in `[Harness Limits]`, and the loop detector warns with
+  the actual remaining read-only count near the limit. A per-turn remaining
+  figure in the system prompt would bust the cached prefix every turn.
+- Structured-reasoning tags (`<analysis>` etc.) stay opt-in; the config
+  default is off in every prompt mode (pinned by test).
+- Tracked skills `audit-session`, `pr-code-review`, and `rust-skills` were
+  already outcome-form with bounded passes; no change. The unbounded
+  "loop until done" review text lives only in a gitignored local
+  `.opencode/skills/` copy, not in any tracked or shipped skill.
+- `.agents/skills/INDEX.md` is generated and gitignored with stale
+  descriptions; regenerate it through the shipped skills manager rather
+  than hand-editing.

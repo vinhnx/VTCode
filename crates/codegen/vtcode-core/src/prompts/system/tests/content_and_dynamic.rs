@@ -313,7 +313,7 @@ fn test_all_prompt_modes_treat_completion_as_checkpoint_not_proof() {
         );
         assert!(
             prompt.contains(
-                "- Finish the whole task; state plainly what is missing when blocked, including harness limits."
+                "- Finish the whole task; state plainly what is missing when blocked, including harness limits and any tooling problem that impeded the work."
             ),
             "{mode_name} prompt should require finishing the whole task"
         );

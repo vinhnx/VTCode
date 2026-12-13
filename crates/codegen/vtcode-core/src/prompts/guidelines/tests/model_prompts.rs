@@ -183,7 +183,6 @@ fn matrix_guidance_has_presence_and_budget_in_both_densities() {
         assert_eq!(enabled.matches(MATRIX_GUIDANCE).count(), 1);
         assert!(enabled.contains("declared input changes"));
         assert!(enabled.contains("effective permissions and sandbox gates"));
-        assert!(enabled.contains("Replay restores admission before discovery"));
         assert!(enabled.contains("user cancel is terminal"));
         assert!(!disabled.contains("scheduler-owned"));
         assert!(vtcode_commons::estimate_tokens(&enabled) <= 220, "{profile:?}: {enabled}");

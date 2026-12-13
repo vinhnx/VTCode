@@ -289,8 +289,8 @@ async fn evaluator_request_includes_verification_results() {
         let system = request.system_prompt.as_deref().unwrap();
         assert!(system.contains("Preserve pre-existing workspace changes"));
         assert!(system.contains("do not require an empty git status unless the user explicitly requests a clean tree"));
-        assert!(system.contains("A dirty status alone neither proves a regression nor proves preservation"));
-        assert!(system.contains("Configured checks can produce build artifacts"));
+        assert!(system.contains("a dirty status alone proves neither regression nor preservation"));
+        assert!(system.contains("build artifacts); report side effects accurately"));
         assert!(system.contains("report the conflict before implementation"));
         assert!(system.contains("Generalization notes are observations, not new acceptance criteria"));
     }
@@ -395,7 +395,7 @@ async fn smoke_lifecycle_preserves_dirty_user_file_and_verifies_after_cleanup() 
             .system_prompt
             .as_deref()
             .unwrap()
-            .contains("comparing against the pre-task baseline")
+            .contains("against the pre-task baseline")
     );
 }
 

@@ -481,8 +481,11 @@ fn plan_quality_line_shows_canonical_step_format() {
 }
 #[test]
 fn plan_quality_line_requires_concrete_verify_checks() {
-    assert!(PLANNING_WORKFLOW_PLAN_QUALITY_LINE.contains("never as a semicolon chain"));
-    assert!(PLANNING_WORKFLOW_PLAN_QUALITY_LINE.contains("bun x markdownlint-cli2 README.md"));
+    // Outcome contract only. Verify micro-syntax (inspection-command
+    // shapes, git revision arguments, comma/quoted-comma separation) moved
+    // to the validator-owned repair directive, which restates it with
+    // valid/invalid examples on a concrete rejection inside the bounded
+    // repair loop; pinning it here too taxed every planning prompt.
     let line = PLANNING_WORKFLOW_PLAN_QUALITY_LINE;
     assert!(line.contains("must exit 0 on success"));
     assert!(line.contains("grep/rg exit 1 cannot satisfy completion"));
@@ -493,21 +496,8 @@ fn plan_quality_line_requires_concrete_verify_checks() {
         "quality line must scope verify commands to the step's files so full-repo checks cannot fail on pre-existing out-of-scope findings"
     );
     assert!(line.contains("vague prose"));
-    assert!(line.contains("comma-separated verify entries that are not commands or observable checks"));
-    assert!(
-        line.contains("Commas inside single or double quotes stay inside one verify item"),
-        "quality line must state the quoted-comma bracket rule so first-attempt plans do not fragment shell patterns"
-    );
-    assert!(
-        line.contains("sed -n") && line.contains("grep -n"),
-        "quality line must name inspection commands that recovery synthesis naturally emits"
-    );
-    assert!(
-        line.contains("`git log`")
-            && line.contains("`git show`")
-            && line.contains("`git diff`")
-            && line.contains("`git blame`")
-    );
+    assert!(line.contains("non-command verify entries"));
+    assert!(line.contains("bare `git diff --check`"));
     assert!(line.contains("Reuse evidence; focus output"));
 }
 #[test]

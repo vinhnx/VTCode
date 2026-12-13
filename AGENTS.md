@@ -9,8 +9,8 @@ Root plus the largest module `AGENTS.md` must fit the 16 KiB shared instruction 
 - Orient from repository instructions and relevant source/tests; search `.vtcode/memory/` for task-relevant entries, never concatenate it. For self-bugs, read `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, and `.vtcode/sessions` before proposing anything.
 - Hard problems only: DeepWiki for `vinhnx/vtcode` (baseline) and `openai/codex` (upstream), verified against the checkout and attributed per the [reference workflow](docs/development/codex-reference-workflow.md). Stay within the original authorization.
 - Smallest complete DRY/KISS improvement; preserve `ThreadEvent`, the harness split, sandbox/approval boundaries, rollback, durable history, and unrelated work. Adapted upstream code keeps Apache-2.0 attribution ([root notes](docs/development/maintainer-notes/root.md)).
-- Verify before calling anything done: reproduce (bug: failing test), focused locked nextest with nonzero matches, `./scripts/check-dev.sh`, then integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`) and the built binary's real run. Review the final diff by severity, fix root causes, add tests, revalidate once to green. Report passed/failed/excluded/unrun and unresolved risks; docs-only changes need Markdown and diff checks.
-- Single-agent by default; delegate only independent/parallel work or context isolation. Ask open plan questions one at a time, recommended answer first; never assume defaults.
+- Verify the outcome, not the effort: reproduce first (bug: failing test), then run the narrowest check that proves it (focused locked nextest with nonzero matches; `./scripts/check-dev.sh` when the change is broad; integration binaries and the built binary's real run for user-facing changes). Fix root causes, add tests, re-run once to green. Report passed/failed/excluded/unrun and unresolved risks; docs-only changes need Markdown and diff checks.
+- Delegate when parallel or fresh-context work improves the outcome; otherwise stay in-thread. Ask open plan questions one at a time, recommended answer first; never assume defaults.
 
 ## Rules checks cannot catch
 

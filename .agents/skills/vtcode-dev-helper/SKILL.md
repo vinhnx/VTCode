@@ -5,7 +5,7 @@ description: Pick and run the right VT Code verification command (fast gate, cli
 
 # VT Code verification
 
-The command table in the root [`AGENTS.md`](../../../AGENTS.md) ("Build & Verification" and "Testing") is the single
+The command table in the root [`AGENTS.md`](../../../AGENTS.md) ("Build and test") is the single
 source of truth. Read it rather than relying on memory: scripts and profiles change, and a copied command list here
 would drift (the four skills this one replaced all did).
 

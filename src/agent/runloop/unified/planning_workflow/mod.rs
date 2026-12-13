@@ -215,13 +215,9 @@ use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSes
 // modules should depend on these re-exports instead of reaching through the
 // core tool-handler path directly.
 pub(crate) use vtcode_core::tools::handlers::planning_workflow::{
-    CANONICAL_STEP_FORMAT, PlanValidationReport, PlanningWorkflowState, allocate_plan_file_if_missing,
-    merge_plan_content, persist_plan_draft, tracker_file_for_plan_file, validate_plan_content,
-};
-
-#[cfg(test)]
-use vtcode_core::tools::handlers::planning_workflow::{
-    PLANNING_VERIFY_INVALID_EXAMPLES, PLANNING_VERIFY_VALID_EXAMPLES,
+    CANONICAL_STEP_FORMAT, PLANNING_VERIFY_INVALID_EXAMPLES, PLANNING_VERIFY_VALID_EXAMPLES, PlanValidationReport,
+    PlanningWorkflowState, allocate_plan_file_if_missing, merge_plan_content, persist_plan_draft,
+    tracker_file_for_plan_file, validate_plan_content,
 };
 
 pub(crate) async fn persisted_plan_is_ready(state: &PlanningWorkflowState) -> bool {
@@ -321,8 +317,10 @@ fn is_stale_recovery_directive(message: &uni::Message) -> bool {
 /// Build a bounded repair directive from validator-owned feedback. The
 /// feedback (produced by `PlanValidationReport::repair_feedback()`) is bounded
 /// — no raw plan lines — and always includes the canonical step format so the
-/// model knows the exact contract. The policy prose (bounded repair, no tool
-/// calls, re-emit `<proposed_plan>`) is owned by this facade.
+/// model knows the exact contract, and the valid/invalid verify examples
+/// teach verify micro-syntax here instead of spending it on every initial
+/// planning prompt. The policy prose (bounded repair, no tool calls,
+/// re-emit `<proposed_plan>`) is owned by this facade.
 ///
 /// Both the initial-plan rejection path (`response_handling.rs`) and the
 /// later-turn approval rejection path (`exit_trigger.rs`) use this helper so
@@ -334,8 +332,11 @@ pub(crate) fn build_plan_repair_directive(feedback: &str) -> String {
          Re-emit one compact `<proposed_plan>` with Summary, Implementation Steps, Test Cases and Validation, \
          and Assumptions and Defaults. Step format: {canonical}. \
          Every verify command must exit 0 on success; grep/rg no-match exit 1 cannot satisfy completion. \
+         Valid verify examples: {valid}. Avoid: {invalid}. \
          Do not emit tool calls or approval prose. Resolve open decisions before approval.",
         canonical = CANONICAL_STEP_FORMAT,
+        valid = PLANNING_VERIFY_VALID_EXAMPLES,
+        invalid = PLANNING_VERIFY_INVALID_EXAMPLES,
     )
 }
 
@@ -731,7 +732,7 @@ Improve launch time.
     }
 
     #[test]
-    fn repair_directive_reuses_canonical_contract_without_repeated_example_walls() {
+    fn repair_directive_reuses_canonical_contract_within_length_budget() {
         let directive = build_plan_repair_directive("step 7: missing observable expectation");
         assert!(directive.contains(CANONICAL_STEP_FORMAT));
         assert!(directive.contains("step 7: missing observable expectation"));
@@ -741,13 +742,16 @@ Improve launch time.
 
     #[test]
     fn quality_line_and_repair_feedback_keep_inspection_verify_examples() {
+        // Inspection-command shapes live on the repair surface, not the
+        // initial prompt: the quality line carries the outcome contract and
+        // the canonical step example, and the bounded repair directive
+        // teaches verify micro-syntax with valid/invalid examples when a
+        // concrete rejection names the defect.
         let repair_feedback = PlanValidationReport::default().repair_feedback();
-        assert!(
-            vtcode_core::prompts::system::PLANNING_WORKFLOW_PLAN_QUALITY_LINE.contains("sed -n")
-                && vtcode_core::prompts::system::PLANNING_WORKFLOW_PLAN_QUALITY_LINE.contains("grep -n"),
-            "quality line missing inspection examples"
-        );
+        let directive = build_plan_repair_directive("step 7: missing observable expectation");
         assert!(repair_feedback.contains(CANONICAL_STEP_FORMAT));
+        assert!(directive.contains(PLANNING_VERIFY_VALID_EXAMPLES), "repair directive carries valid examples");
+        assert!(directive.contains(PLANNING_VERIFY_INVALID_EXAMPLES), "repair directive carries invalid examples");
         assert!(
             PLANNING_VERIFY_VALID_EXAMPLES.contains("sed -n") && PLANNING_VERIFY_VALID_EXAMPLES.contains("grep -n")
         );
