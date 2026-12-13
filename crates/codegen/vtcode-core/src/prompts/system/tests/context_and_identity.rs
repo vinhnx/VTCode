@@ -201,8 +201,8 @@ async fn test_prompt_layers_render_in_stable_order() {
     let env_pos = result.find("## Environment").expect("environment section");
 
     assert!(mode_pos < skills_pos, "operating profile should precede skills");
-    assert!(skills_pos < tools_pos, "stable skills should precede dynamic tools");
-    assert!(tools_pos < env_pos, "tools should precede environment");
+    assert!(skills_pos < env_pos, "stable skills should precede stable environment");
+    assert!(env_pos < tools_pos, "stable environment should precede dynamic tools");
 }
 #[tokio::test]
 async fn test_skills_section_stays_lean_and_routing_focused() {
