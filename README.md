@@ -46,6 +46,27 @@ and web research load on demand via `search_tools`. See
 
 <!-- markdownlint-enable MD060 -->
 
+## Evaluation results
+
+Live baselines on `meta` / `muse-ember-1.1` (2026-12-13, VT Code 0.190.0). Suites run autonomously in isolated
+worktrees and pass only on environment probes plus process grading — never on the agent's own claim. See
+[Measured results](./docs/guides/eval.md#measured-results) for per-task numbers and caveats.
+
+<!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
+
+| Suite | pass@3 | pass^3 | Passed | Known cost |
+| ----- | ------ | ------ | ------ | ---------- |
+| `smoke-workspace-basics` | 1.000 | 0.824 | 11/12 | $0.0579 (+1 unpriced) |
+| `skill-trigger-basics` | 0.333 | 0.333 | 3/9 | $0.0570 |
+
+<!-- markdownlint-enable MD060 -->
+
+Smoke: one `nested-structure` attempt timed out at 300s in both runs; all other tasks passed every attempt.
+Skill-trigger: the no-skill negative control passed 3/3, while explicit-load tasks scored 0/3 on process
+grading with correct outcome files — the model read `SKILL.md` via shell instead of calling `load_skill`, and
+wire exposure under the attempted config override is unverified. Treat those zeros as "not observed under this
+configuration", not as a capability verdict.
+
 ## Quick start
 
 Three steps on macOS, Linux, or Windows/WSL. Full options: [installation guide](./docs/installation/README.md).
