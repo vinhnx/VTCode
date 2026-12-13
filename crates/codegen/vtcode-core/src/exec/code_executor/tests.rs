@@ -66,7 +66,7 @@ async fn generate_sdk_includes_builtin_wrappers() {
     let sdk = executor.generate_python_sdk().await.unwrap();
     // Builtin wrappers are typed from the real input schema, like MCP
     // wrappers, instead of falling back to **kwargs.
-    assert!(sdk.contains("def unified_file(path)"), "{sdk}");
+    assert!(sdk.contains("def unified_file(path, output_fields=None)"), "{sdk}");
     assert!(sdk.contains("mcp._call_tool('unified_file'"));
     // MCP tools remain present alongside built-ins.
     assert!(sdk.contains("def read_file("));

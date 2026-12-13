@@ -54,7 +54,11 @@ Every function tool accepts `output_fields`: an array of up to 32 dotted result 
 Paths name fields, not array indices, and array elements matching no named field are dropped. Spool provenance keys
 (`spool_path` and friends), outcome facts (`success`, `error`, `exit_code`), and PTY continuation handles
 (`session_id`, `next_wait_args`, …) always survive so trimming can never mask a failure or orphan a running session,
-and the result gains an `output_fields_applied` marker. The field is advertised in MCP/dynamic tool schemas and
+and the result gains an `output_fields_applied` marker. Paths that resolve nowhere are echoed as
+`output_fields_missing`, and when nothing resolved the top-level keys ride along as `available_fields` so the next
+call can name real fields instead of guessing blind. (Hints ride on object results; normalized direct-call results
+are always objects, while raw in-snippet array results project per element without hints.) The field is advertised
+in MCP/dynamic tool schemas and
 named in runtime guidance; always-eager builtin schemas omit the advertisement to keep the first-request envelope
 lean, but the host parses it on every tool.
 Projection runs after spooling, so the full oversized output is still on disk — trimming is recoverable. Invalid

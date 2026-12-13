@@ -394,7 +394,7 @@ fn should_cache_success_output(name: &str, output: &Value, command_success: bool
     // identity normalization), so a trimmed payload could be replayed as
     // the full result. History replay still serves these calls from the
     // canonical pre-projection record with per-caller projection.
-    if output.get("output_fields_applied").is_some() {
+    if output.get(vtcode_core::tools::OUTPUT_FIELDS_APPLIED_KEY).is_some() {
         return false;
     }
 

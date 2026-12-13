@@ -92,11 +92,14 @@ if the outer approval cannot be obtained, the snippet never runs.
   avoid the multi-crate exhaustive-match blast radius).
 - MCP inner calls share the `execute_mcp_tool` path with direct calls;
   per-inner-call approval granularity is a non-goal for the pilot.
-- In-snippet MCP calls strip and apply host `output_fields` in the IPC
-  dispatch (against the raw server result; a tool declaring its own
-  `output_fields` keeps server semantics). Python typed wrappers derive
-  signatures from raw server schemas, so pass the field via
-  `mcp._call_tool(...)` or filter in code.
+- In-snippet calls strip and apply host `output_fields` in dispatch
+  (against the raw inner result; a tool declaring its own `output_fields`
+  keeps server semantics). Python typed wrappers carry a synthetic
+  optional `output_fields` parameter omitted when unset; JS wrappers pass
+  it inside the args object. Edge: a server parameter whose sanitized
+  Python name collides (`output-fields` -> `output_fields`) suppresses the
+  synthetic — use `mcp._call_tool(...)` with an explicit
+  `"output_fields"` key for host projection there.
 
 ## Eval plan (direct vs Code Mode)
 

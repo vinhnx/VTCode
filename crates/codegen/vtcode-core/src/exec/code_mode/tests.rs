@@ -23,9 +23,54 @@ fn sample_descriptor() -> ToolDescriptor {
 #[test]
 fn python_wrapper_uses_typed_signature() {
     let wrapper = render_python_wrapper(&sample_descriptor());
-    assert!(wrapper.contains("def fs__read(path, offset=None):"), "{wrapper}");
+    assert!(wrapper.contains("def fs__read(path, offset=None, output_fields=None):"), "{wrapper}");
     assert!(wrapper.contains("Read a file (provider: fs)"));
     assert!(wrapper.contains("mcp._call_tool('fs::read'"));
+}
+
+#[test]
+fn python_wrapper_synthetic_output_fields_skips_declared_and_colliding_params() {
+    // Schema already declaring `output_fields` (handler-owned): no
+    // synthetic duplicate; the declared param flows through normally.
+    let mut owned = sample_descriptor();
+    owned.input_schema = json!({
+        "type": "object",
+        "properties": {"output_fields": {"type": "array", "items": {"type": "string"}}}
+    });
+    let wrapper = render_python_wrapper(&owned);
+    assert!(wrapper.contains("def fs__read(output_fields=None):"), "{wrapper}");
+    assert_eq!(wrapper.matches("output_fields=None").count(), 1, "{wrapper}");
+    assert!(wrapper.contains("__vtcode_args['output_fields'] = output_fields"), "{wrapper}");
+
+    // A parameter whose sanitized identifier collides with the synthetic
+    // name (`output-fields` -> `output_fields`) suppresses the synthetic;
+    // that parameter already carries the value under its original key.
+    let mut colliding = sample_descriptor();
+    colliding.input_schema = json!({
+        "type": "object",
+        "properties": {"output-fields": {"type": "string"}}
+    });
+    let wrapper = render_python_wrapper(&colliding);
+    assert!(wrapper.contains("def fs__read(output_fields=None):"), "{wrapper}");
+    assert!(wrapper.contains("__vtcode_args['output-fields'] = output_fields"), "{wrapper}");
+
+    // Required handler-owned `output_fields`: declared as a required
+    // positional, no synthetic default appended.
+    let mut required_owned = sample_descriptor();
+    required_owned.input_schema = json!({
+        "type": "object",
+        "properties": {"output_fields": {"type": "array", "items": {"type": "string"}}},
+        "required": ["output_fields"]
+    });
+    let wrapper = render_python_wrapper(&required_owned);
+    assert!(wrapper.contains("def fs__read(output_fields):"), "{wrapper}");
+    assert!(!wrapper.contains("output_fields=None"), "{wrapper}");
+
+    // kwargs fallback wrappers pass unknown keys through unchanged.
+    let mut empty = sample_descriptor();
+    empty.input_schema = json!({"type": "object"});
+    let wrapper = render_python_wrapper(&empty);
+    assert!(wrapper.contains("def fs__read(**kwargs):"), "{wrapper}");
 }
 
 #[test]
@@ -58,7 +103,10 @@ fn python_wrapper_escapes_keywords_collisions_and_backslashes() {
         builtin: false,
     };
     let wrapper = render_python_wrapper(&descriptor);
-    assert!(wrapper.contains("def it_s__9tool(from_, a_b=None, a_b_2=None, mcp_2=None):"), "{wrapper}");
+    assert!(
+        wrapper.contains("def it_s__9tool(from_, a_b=None, a_b_2=None, mcp_2=None, output_fields=None):"),
+        "{wrapper}"
+    );
     assert!(wrapper.contains("__vtcode_args = {'from': from_}"), "{wrapper}");
     assert!(wrapper.contains("__vtcode_args['mcp'] = mcp_2"), "{wrapper}");
     assert!(wrapper.contains(r#""""Read C:\\Users 'quoted' (provider: p)""""#), "{wrapper}");
@@ -180,7 +228,7 @@ fn builtin_descriptor_carries_real_input_schema() {
     assert_eq!(descriptor.provider, "builtin");
     assert_eq!(descriptor.input_schema["required"], json!(["path"]));
     let wrapper = render_python_wrapper(&descriptor);
-    assert!(wrapper.contains("def unified_file(path):"), "{wrapper}");
+    assert!(wrapper.contains("def unified_file(path, output_fields=None):"), "{wrapper}");
 }
 
 #[test]

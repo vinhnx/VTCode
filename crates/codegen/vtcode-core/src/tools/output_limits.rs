@@ -195,6 +195,20 @@ pub(crate) fn output_fields(args: &Value) -> Result<Vec<String>> {
     Ok(fields)
 }
 
+/// Caps for the `available_fields` miss hint: at most this many top-level
+/// key names, each truncated to this many characters (keys are
+/// server-controlled and can be arbitrarily long).
+const MAX_AVAILABLE_FIELDS: usize = 32;
+const MAX_AVAILABLE_FIELD_CHARS: usize = 64;
+
+/// Marker/hint keys inserted into projected object results. Exported for
+/// serve-path consumers outside this module (result-cache exclusion,
+/// duplicate-history marker comparison) so the names cannot drift.
+pub const OUTPUT_FIELDS_APPLIED_KEY: &str = "output_fields_applied";
+pub const OUTPUT_FIELDS_MISSING_KEY: &str = "output_fields_missing";
+pub const AVAILABLE_FIELDS_KEY: &str = "available_fields";
+pub const AVAILABLE_FIELDS_TRUNCATED_KEY: &str = "available_fields_truncated";
+
 /// Project a previously produced tool result for a new call's args.
 ///
 /// Used by serve paths outside the registry (working-history duplicate
@@ -255,14 +269,21 @@ const PROJECTION_PRESERVED_KEYS: &[&str] = &[
 ///
 /// Object roots keep only the requested paths (grouped by first segment,
 /// recursing through nested objects and arrays); array roots project each
-/// element. Missing paths are simply absent — never an error — and spool
-/// provenance plus outcome-fact keys survive (see
+/// element. Spool provenance plus outcome-fact keys survive (see
 /// [`PROJECTION_PRESERVED_KEYS`]); the full oversized result was already
 /// spooled before projection runs.
 /// Scalar roots cannot be projected and pass through unchanged (preview
 /// caps already bounded them). An object root gains an
 /// `output_fields_applied` marker listing what was asked for, so an empty
 /// projection is distinguishable from an empty result.
+///
+/// The model usually names fields before seeing a result shape, so a miss
+/// must be self-correcting instead of a blind retry: paths that resolve
+/// nowhere are echoed as `output_fields_missing`, and when nothing
+/// resolved the root's top-level keys ride along as `available_fields`
+/// (capped) so the next call can name real fields. Both hints cost tokens
+/// only on a miss, and carry no values the unprojected result would not
+/// already have shown.
 pub(crate) fn project_output_fields(value: Value, fields: &[String]) -> Value {
     if fields.is_empty() {
         return value;
@@ -273,6 +294,29 @@ pub(crate) fn project_output_fields(value: Value, fields: &[String]) -> Value {
                 .iter()
                 .filter_map(|key| map.get(*key).map(|existing| ((*key).to_string(), existing.clone())))
                 .collect();
+            // Per-path resolution check for the miss hints (≤32 paths).
+            // Clone-free walk: projecting per field would clone whole
+            // subtrees (and the inner-Code-Mode path projects raw,
+            // unbounded server results).
+            let missing: Vec<String> = fields.iter().filter(|field| !field_resolves(&map, field)).cloned().collect();
+            let none_resolved = missing.len() == fields.len();
+            // The hint is usable only if every shown name round-trips as a
+            // path: capped/truncated/dotted keys break that, so flag the
+            // list instead of silently looping the model's retries.
+            let available_truncated = none_resolved
+                && (map.len() > MAX_AVAILABLE_FIELDS
+                    || map
+                        .keys()
+                        .take(MAX_AVAILABLE_FIELDS)
+                        .any(|key| key.chars().count() > MAX_AVAILABLE_FIELD_CHARS || key.contains('.')));
+            let available_fields: Vec<Value> = if none_resolved {
+                map.keys()
+                    .take(MAX_AVAILABLE_FIELDS)
+                    .map(|key| Value::String(key.chars().take(MAX_AVAILABLE_FIELD_CHARS).collect()))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let mut projected = project_object(&map, fields).unwrap_or_else(|| Value::Object(serde_json::Map::new()));
             if let Some(object) = projected.as_object_mut() {
                 for (key, existing) in preserved {
@@ -281,8 +325,25 @@ pub(crate) fn project_output_fields(value: Value, fields: &[String]) -> Value {
                     // nested `session_id` alongside it).
                     object.insert(key, existing);
                 }
+                // Hints never overwrite a legitimately projected payload
+                // value that happens to use a hint key name.
+                if !missing.is_empty() {
+                    object
+                        .entry(OUTPUT_FIELDS_MISSING_KEY.to_string())
+                        .or_insert_with(|| Value::Array(missing.into_iter().map(Value::String).collect()));
+                }
+                if none_resolved {
+                    object
+                        .entry(AVAILABLE_FIELDS_KEY.to_string())
+                        .or_insert_with(|| Value::Array(available_fields));
+                    if available_truncated {
+                        object
+                            .entry(AVAILABLE_FIELDS_TRUNCATED_KEY.to_string())
+                            .or_insert(Value::Bool(true));
+                    }
+                }
                 object.insert(
-                    "output_fields_applied".to_string(),
+                    OUTPUT_FIELDS_APPLIED_KEY.to_string(),
                     Value::Array(fields.iter().map(|field| Value::String(field.clone())).collect()),
                 );
             }
@@ -348,6 +409,33 @@ fn project_object(map: &serde_json::Map<String, Value>, fields: &[String]) -> Op
         None
     } else {
         Some(Value::Object(projected))
+    }
+}
+
+/// Whether one dotted path resolves anywhere under `map`, mirroring
+/// [`project_object`] semantics (terminal key present, or any array
+/// element resolving the rest; an empty array projects to a kept empty
+/// array, so it resolves) without cloning subtrees.
+fn field_resolves(map: &serde_json::Map<String, Value>, field: &str) -> bool {
+    let mut segments = field.split('.');
+    let Some(head) = segments.next() else {
+        return false;
+    };
+    let Some(child) = map.get(head) else {
+        return false;
+    };
+    let rest: Vec<&str> = segments.collect();
+    segment_resolves(child, &rest)
+}
+
+fn segment_resolves(value: &Value, segments: &[&str]) -> bool {
+    let Some((head, rest)) = segments.split_first() else {
+        return true;
+    };
+    match value {
+        Value::Object(map) => map.get(*head).is_some_and(|child| segment_resolves(child, rest)),
+        Value::Array(items) => items.is_empty() || items.iter().any(|item| segment_resolves(item, segments)),
+        _ => false,
     }
 }
 
@@ -506,10 +594,53 @@ mod tests {
             project_output_fields(value.clone(), &["items".to_string()]),
             json!({"items": [{"id": 1}], "output_fields_applied": ["items"]})
         );
+        // Total miss: the marker alone would force a blind retry, so the
+        // result also echoes the missing path and the actual top-level
+        // keys, letting the next call name real fields.
         assert_eq!(
-            project_output_fields(value, &["absent.path".to_string()]),
-            json!({"output_fields_applied": ["absent.path"]})
+            project_output_fields(value.clone(), &["absent.path".to_string()]),
+            json!({
+                "output_fields_missing": ["absent.path"],
+                "available_fields": ["items", "noise"],
+                "output_fields_applied": ["absent.path"]
+            })
         );
+        // Partial miss: resolved fields project normally, the missing one
+        // is echoed, and no available-fields dump rides along.
+        assert_eq!(
+            project_output_fields(value, &["items.id".to_string(), "bogus".to_string()]),
+            json!({
+                "items": [{"id": 1}],
+                "output_fields_missing": ["bogus"],
+                "output_fields_applied": ["items.id", "bogus"]
+            })
+        );
+
+        // Hint caps are flagged, never silently partial: >32 keys, a
+        // >64-char key, or a dotted key all mark the list truncated so the
+        // model does not retry with a name that cannot round-trip.
+        let many: serde_json::Map<String, Value> = (0..40).map(|i| (format!("k{i}"), json!(i))).collect();
+        let projected = project_output_fields(Value::Object(many), &["nope".to_string()]);
+        assert_eq!(projected["available_fields"].as_array().expect("hint").len(), MAX_AVAILABLE_FIELDS);
+        assert_eq!(projected["available_fields_truncated"], json!(true));
+
+        let dotted = project_output_fields(json!({"a.b": 1, "plain": 2}), &["nope".to_string()]);
+        assert_eq!(dotted["available_fields"], json!(["a.b", "plain"]));
+        assert_eq!(dotted["available_fields_truncated"], json!(true));
+
+        let long_key = "x".repeat(100);
+        let mut long_map = serde_json::Map::new();
+        long_map.insert(long_key.clone(), json!(1));
+        let projected = project_output_fields(Value::Object(long_map), &["nope".to_string()]);
+        assert_eq!(projected["available_fields"][0].as_str().expect("hint").chars().count(), MAX_AVAILABLE_FIELD_CHARS);
+        assert_eq!(projected["available_fields_truncated"], json!(true));
+
+        // A legitimately requested payload value under a hint key name is
+        // never overwritten by the hint.
+        let colliding = json!({"output_fields_missing": "real-value", "other": 1});
+        let projected = project_output_fields(colliding, &["output_fields_missing".to_string(), "bogus".to_string()]);
+        assert_eq!(projected["output_fields_missing"], json!("real-value"));
+        assert_eq!(projected["output_fields_applied"], json!(["output_fields_missing", "bogus"]));
 
         // Array root projects per element; scalar root passes through.
         assert_eq!(

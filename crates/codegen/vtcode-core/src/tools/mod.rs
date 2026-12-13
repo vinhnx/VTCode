@@ -160,7 +160,7 @@ pub mod mcp;
 pub mod names;
 pub mod native_memory;
 pub(crate) mod output_limits;
-pub use output_limits::projected_tool_result_for_args;
+pub use output_limits::{AVAILABLE_FIELDS_KEY, OUTPUT_FIELDS_APPLIED_KEY, projected_tool_result_for_args};
 pub mod path_env;
 pub mod plugins;
 pub mod pty;

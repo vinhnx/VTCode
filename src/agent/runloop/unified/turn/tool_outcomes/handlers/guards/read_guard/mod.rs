@@ -506,7 +506,7 @@ fn duplicate_history_servable(raw_output: &str, effective_args: &Value, handler_
         }
         Some(fields)
     };
-    if let Some(marker) = parsed.get("output_fields_applied") {
+    if let Some(marker) = parsed.get(vtcode_core::tools::OUTPUT_FIELDS_APPLIED_KEY) {
         // A marker that is not a string array is a colliding payload key,
         // not our projection marker: treat the entry as unprojected.
         if let Some(applied) = canonical_fields(Some(marker)) {

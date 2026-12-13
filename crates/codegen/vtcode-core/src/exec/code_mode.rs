@@ -368,7 +368,7 @@ pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
     // default args); unset optional parameters are omitted from the call
     // instead of being sent as `null`. Arguments are keyed by the schema's
     // original property names, not the sanitized Python identifiers.
-    let signature = params
+    let mut signature_params: Vec<String> = params
         .iter()
         .map(|param| {
             if param.required {
@@ -377,8 +377,20 @@ pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
                 format!("{}=None", param.ident)
             }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect();
+    // Host-owned `output_fields` is not in raw server/registration
+    // schemas, so typed wrappers would reject it as an unexpected
+    // argument (JS args-object wrappers pass it through). Append it as an
+    // optional synthetic parameter — omitted from the call when unset —
+    // unless the schema already declares the field (handler-owned) or a
+    // sanitized parameter collides with the name.
+    let synthetic_output_fields = !params
+        .iter()
+        .any(|param| param.ident == vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD);
+    if synthetic_output_fields {
+        signature_params.push(format!("{}=None", vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD));
+    }
+    let signature = signature_params.join(", ");
     let required_entries = params
         .iter()
         .filter(|param| param.required)
@@ -391,6 +403,12 @@ pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
             "    if {ident} is not None:\n        {PYTHON_ARGS_VAR}[{key}] = {ident}\n",
             ident = param.ident,
             key = python_string_literal(&param.key),
+        ));
+    }
+    if synthetic_output_fields {
+        body.push_str(&format!(
+            "    if output_fields is not None:\n        {PYTHON_ARGS_VAR}[{}] = output_fields\n",
+            python_string_literal(vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD),
         ));
     }
     format!(
