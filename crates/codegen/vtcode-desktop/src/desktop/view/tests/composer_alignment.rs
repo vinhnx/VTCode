@@ -308,6 +308,50 @@ fn composer_button_row_stays_aligned_in_normal_mode(cx: &mut TestAppContext) {
     }
 }
 
+/// Regression for the reported screenshot: in a wide column the flexible
+/// model pill stretched to its 336px cap, and the Kit button's
+/// `justify_between` caret layout pushed the caret to the far edge of the
+/// stretched box, leaving a dead gap between the model label and its caret
+/// while every other pill kept its caret beside its label. The pill must
+/// shrink-wrap its label (caret included) in a wide column and still pack
+/// against effort/send with the row gap; `justify_end` on the trailing
+/// cluster, not a growing model button, owns the trailing edge.
+#[gpui_kit::test]
+fn model_button_shrink_wraps_in_a_wide_column(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.pane_layout.sidebar_open = false;
+        view.inspector.inspector_open = false;
+        view.configuration = Some(runtime_options_config());
+        view.set_chat_width(ChatWidth::FullExtend, cx);
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let frame = window.find("message-composer-frame").bounds();
+        let model = window.find("pick-model").bounds();
+        let effort = window.find("composer-effort").bounds();
+        let send = window.find("send-prompt").bounds();
+        assert!(
+            model.size.width < px(260.),
+            "model pill shrink-wraps its short label instead of stretching toward the cap: {model:?}"
+        );
+        let effort_gap = effort.left() - model.right();
+        assert!(
+            effort_gap >= px(0.) && effort_gap <= px(12.),
+            "effort packs against the model pill with the row gap: gap={effort_gap:?} model={model:?} effort={effort:?}"
+        );
+        assert!(
+            (send.right() - frame.right()).abs() <= px(1.),
+            "send still owns the trailing edge: send={send:?} frame={frame:?}"
+        );
+        assert!(
+            (model.center().y - effort.center().y).abs() <= px(1.),
+            "model and effort share the row: model={model:?} effort={effort:?}"
+        );
+    })
+    .unwrap();
+}
+
 /// The accent ring is a real edge. While it is painted the draft group and
 /// its action row inset from the ring instead of hugging the border (the
 /// reported screenshot had text ~4px and the send button ~2px from it). The

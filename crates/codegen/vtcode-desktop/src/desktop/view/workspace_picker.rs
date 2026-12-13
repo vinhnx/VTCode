@@ -77,7 +77,10 @@ pub(super) fn recent_workspace_list<S: 'static>(
                 .child(
                     desktop_ghost_button(format!("pin-{}", opaque_path_element_id(namespace, path)))
                         .icon(IconName::Pin)
-                        .toggled(pinned)
+                        // `desktop_selected` paints the pinned state; bare
+                        // `toggled` is accessibility metadata only, so the
+                        // pin icon looked identical pinned or not.
+                        .desktop_selected(pinned, &colors)
                         .desktop_disabled(disabled)
                         .accessibility_label(format!("{} project {pin_label}", if pinned { "Unpin" } else { "Pin" }))
                         .tooltip(format!("{} {pin_label}", if pinned { "Unpin" } else { "Pin" }))

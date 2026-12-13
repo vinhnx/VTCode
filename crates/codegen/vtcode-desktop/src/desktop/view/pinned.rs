@@ -178,7 +178,7 @@ impl DesktopView {
                         .child(
                             desktop_ghost_button(format!("pinned-thread-unpin-{unpin_id}"))
                                 .icon(IconName::Pin)
-                                .toggled(true)
+                                .desktop_selected(true, &colors)
                                 .accessibility_label(format!("Unpin thread {unpin_id}"))
                                 .tooltip("Unpin thread")
                                 .on_click(cx.listener(move |view, _, _, cx| {

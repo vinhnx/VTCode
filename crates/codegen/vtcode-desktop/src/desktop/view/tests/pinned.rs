@@ -89,9 +89,34 @@ fn project_pin_button_toggles_from_the_sidebar_and_the_picker(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         window.click("choose-workspace", cx);
         window.render_frame(cx);
+        let before = window.find(picker_id.clone());
+        assert_eq!(before.checked(), Some(false), "unpinned row reports unchecked: {before:?}");
+        assert_eq!(before.label(), Some("Pin project alpha"));
+        // The reported defect: a pinned workspace looked identical to an
+        // unpinned one because bare `toggled` paints nothing. The selected
+        // fill must appear on the pin button itself.
+        let active_fill: gpui_kit::Background = cx.theme().colors.button_active.into();
+        let pin_paints_active = |window: &gpui_kit::Window| {
+            let bounds = window.find(picker_id.clone()).bounds().scale(window.scale_factor());
+            window.painted_quads().iter().any(|quad| {
+                quad.background == active_fill
+                    && quad.bounds.contains(&bounds.center())
+                    && (quad.bounds.size.width.0 - bounds.size.width.0).abs() <= 1.0
+                    && (quad.bounds.size.height.0 - bounds.size.height.0).abs() <= 1.0
+            })
+        };
+        assert!(!pin_paints_active(window), "unpinned row paints no selected fill");
         window.click(picker_id.clone(), cx);
         window.render_frame(cx);
         assert!(view.read(cx).preferences.pinned.is_workspace_pinned("/ws/alpha"));
+        let after = window.find(picker_id.clone());
+        assert_eq!(
+            after.checked(),
+            Some(true),
+            "pin click must repaint the pinned state while the picker stays open: {after:?}"
+        );
+        assert!(pin_paints_active(window), "pinned row must paint its selected fill while the picker stays open");
+        assert_eq!(after.label(), Some("Unpin project alpha"));
     })
     .unwrap();
 }
@@ -182,6 +207,7 @@ fn tag_section_pin_button_toggles_without_changing_the_filter(cx: &mut TestAppCo
         window.click("tag-section-pin-work", cx);
         window.render_frame(cx);
         assert!(view.read(cx).preferences.pinned.is_tag_pinned("work"));
+        assert_eq!(window.find("tag-section-pin-work").checked(), Some(true));
         assert!(view.read(cx).preferences.workspace_tags.active.is_empty());
         assert!(window.try_find("pinned-tag-work").is_some());
 
@@ -254,6 +280,7 @@ fn thread_header_pin_button_is_keyboard_reachable(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).preferences.pinned.is_thread_pinned("/ws/alpha", "thread-a"));
         assert_eq!(window.find("thread-header-pin").label(), Some("Unpin thread"));
+        assert_eq!(window.find("thread-header-pin").checked(), Some(true));
 
         window.click("thread-header-pin", cx);
         window.render_frame(cx);

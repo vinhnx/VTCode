@@ -135,7 +135,7 @@ fn tag_picker_content(
                         desktop_ghost_button(format!("tag-filter-pin-{tag}"))
                             .icon(IconName::Pin)
                             .xsmall()
-                            .toggled(pinned)
+                            .desktop_selected(pinned, &colors)
                             .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
                             .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
                             .on_click(move |_, _, cx| {
@@ -567,7 +567,7 @@ impl DesktopView {
                         .child(
                             desktop_ghost_button(format!("tag-section-pin-{tag}"))
                                 .icon(IconName::Pin)
-                                .toggled(pinned)
+                                .desktop_selected(pinned, &colors)
                                 .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
                                 .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
                                 .on_click(cx.listener(move |view: &mut Self, _, _, cx| {

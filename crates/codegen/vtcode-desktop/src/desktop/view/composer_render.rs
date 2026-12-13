@@ -13,9 +13,10 @@ pub(super) const COMPOSER_EXPANDED_LINES: usize = 16;
 const SINGLE_ROW_FOOTER_MIN_REMS: f32 = 40.;
 /// Minimum trailing cluster width: model label, effort, and send/cancel.
 const FOOTER_TRAILING_MIN_REMS: f32 = 15.;
-/// Shared cap for the model button and its flexible wrapper. Capping both
-/// keeps the wrapped trailing cluster grouped instead of leaving dead space
-/// between the model label and effort/send.
+/// Cap for the shrink-wrapped model button: long labels truncate at this
+/// width instead of pushing effort/send off the row. The button never grows
+/// past its label — its caret layout is `justify_between`, so a stretched
+/// pill would detach the caret from the label.
 const COMPOSER_MODEL_MAX_WIDTH_PX: f32 = 336.;
 
 /// The composer trigger pills whose popups anchor to them. Each pill

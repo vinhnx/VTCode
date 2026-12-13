@@ -66,7 +66,7 @@ impl DesktopView {
                                     .icon(IconName::Pin)
                                     .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
                                     .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
-                                    .toggled(pinned)
+                                    .desktop_selected(pinned, &colors)
                                     .on_click(move |_, _, cx| {
                                         let _updated =
                                             pin_weak.update(cx, |view, cx| view.toggle_pin_tag(&pin_tag, cx));

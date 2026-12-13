@@ -74,16 +74,15 @@ impl DesktopView {
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_composer_expanded(cx))),
                     ),
             );
+        // The model pill shrink-wraps its label in every layout. Growing it
+        // to fill the row stretched the Kit button, whose caret layout is
+        // `justify_between`, and detached the caret from the label by the
+        // whole surplus; the trailing cluster's `justify_end` below already
+        // owns the right edge, and the shrinkable wrapper still truncates
+        // long labels when the row is tight.
         let model_button = self.render_model_button(cx).max_w(px(COMPOSER_MODEL_MAX_WIDTH_PX));
-        let model_trigger = if single_row_footer {
-            self.composer_flexible_trigger_pill(
-                ComposerPill::Model,
-                model_button.flex_1().w_full().fade_in("pick-model-fade", cx.theme()),
-                cx,
-            )
-        } else {
-            self.composer_trigger_pill(ComposerPill::Model, model_button.fade_in("pick-model-fade", cx.theme()), cx)
-        };
+        let model_trigger =
+            self.composer_trigger_pill(ComposerPill::Model, model_button.fade_in("pick-model-fade", cx.theme()), cx);
         let mut model_actions = div()
             .min_w_0()
             .max_w_full()

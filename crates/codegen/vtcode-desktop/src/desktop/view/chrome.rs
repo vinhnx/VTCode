@@ -80,7 +80,7 @@ impl DesktopView {
                     desktop_ghost_button("thread-header-pin")
                         .icon(IconName::Pin)
                         .small()
-                        .toggled(pinned)
+                        .desktop_selected(pinned, &theme.colors)
                         .accessibility_label(pin_label)
                         .tooltip(pin_label)
                         .desktop_disabled(pin_target.is_none())
