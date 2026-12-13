@@ -24,8 +24,9 @@ Errors (exit 1 in enforce mode):
   root binary crate) and the crate has `src/lib.rs` or `src/main.rs`.
 
 Warnings (never fail the gate): missing `authors`/`repository`/
-`documentation`, and absence from the generated docs map (run
-`scripts/generate_docs_map.py`).
+`documentation`, and absence from the crate table in
+`docs/architecture.md` (the generated docs map indexes doc files only,
+never crate names, so it cannot carry this signal).
 
 Usage:
   python3 scripts/check_new_crate.py --all [--mode enforce|warn]
@@ -42,7 +43,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLISH_SCRIPT = "scripts/publish_extracted_crates.sh"
-DOCS_MAP = "docs/modules/vtcode_docs_map.md"
+CRATE_TABLE_DOC = "docs/architecture.md"
 # Nothing may path-depend on the desktop binary or the internal xtask tool,
 # so they are the only members without a [workspace.dependencies] entry.
 NO_WORKSPACE_DEP = ("vtcode-desktop", "xtask")
@@ -120,7 +121,7 @@ def check_crate(
     manifest: dict,
     workspace_dep_names: set[str],
     published: set[str],
-    docs_map_text: str,
+    crate_table_text: str,
 ) -> list[tuple[str, str, str]]:
     """Return (severity, crate, message) findings for one crate name."""
     findings: list[tuple[str, str, str]] = []
@@ -223,17 +224,17 @@ def check_crate(
     if not (crate_dir / "src" / "lib.rs").is_file() and not (crate_dir / "src" / "main.rs").is_file():
         error("crate has neither src/lib.rs nor src/main.rs")
 
-    if docs_map_text and not re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", docs_map_text):
-        warn(f"absent from {DOCS_MAP}; run `python3 scripts/generate_docs_map.py`")
+    if crate_table_text and not re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", crate_table_text):
+        warn(f"absent from {CRATE_TABLE_DOC} crate table; add a row")
     return findings
 
 
 def workspace_context(root: Path) -> tuple[dict, set[str], set[str], str]:
     manifest = load_toml(root / "Cargo.toml")
     workspace_dep_names = set(manifest.get("workspace", {}).get("dependencies", {}))
-    docs_map = root / DOCS_MAP
-    docs_map_text = docs_map.read_text(encoding="utf-8") if docs_map.is_file() else ""
-    return manifest, workspace_dep_names, publish_crates(root), docs_map_text
+    crate_table = root / CRATE_TABLE_DOC
+    crate_table_text = crate_table.read_text(encoding="utf-8", errors="replace") if crate_table.is_file() else ""
+    return manifest, workspace_dep_names, publish_crates(root), crate_table_text
 
 
 def all_crate_names(root: Path, manifest: dict) -> list[str]:
@@ -249,14 +250,14 @@ def main(argv: list[str] | None = None, root: Path = REPO_ROOT) -> int:
     args = parser.parse_args(argv)
     root = args.root
 
-    manifest, workspace_dep_names, published, docs_map_text = workspace_context(root)
+    manifest, workspace_dep_names, published, crate_table_text = workspace_context(root)
     names = args.crate or (all_crate_names(root, manifest) if args.all else [])
     if not names:
         parser.error("pass --crate <name> or --all")
 
     findings: list[tuple[str, str, str]] = []
     for name in names:
-        findings.extend(check_crate(root, name, manifest, workspace_dep_names, published, docs_map_text))
+        findings.extend(check_crate(root, name, manifest, workspace_dep_names, published, crate_table_text))
 
     for severity, crate, message in findings:
         print(f"{severity.upper()} {crate}: {message}")

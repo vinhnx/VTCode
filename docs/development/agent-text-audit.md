@@ -216,8 +216,11 @@ Before/after (tracked markdown, same `cc6165794` -> final tree method):
 96,254 LOC (-203 files, -797,723 B, -29,341 LOC). Always-loaded root:
 12,053 B -> 6,176 B. Recurring solver
 failure modes were patch-transit corruption (fixed by rerun protocol)
-and docs-map warnings (already warn-only in `check_new_crate.py`); no
-new prose was added for either.
+and crate-table warnings (warn-only in `check_new_crate.py`; the warning
+originally pointed at the generated docs map, which indexes doc files
+only and could never list a crate name — repointed at the architecture
+crate table, cutting unsatisfiable warnings from 11 to 2); no new prose
+was added for either.
 
 ## Unresolved
 

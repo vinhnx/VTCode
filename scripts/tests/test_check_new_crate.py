@@ -56,7 +56,7 @@ class CheckNewCrateTests(unittest.TestCase):
             'bar = { path = "crates/bar", version = "0.1.0" }\n',
         )
         self.write("scripts/publish_extracted_crates.sh", "PUBLISH_CRATES=(\n\tfoo\n)\n")
-        self.write("docs/modules/vtcode_docs_map.md", "# map\nfoo bar\n")
+        self.write("docs/architecture.md", "# architecture\n| foo | bar |\n")
         self.write_crate("foo", publishable_manifest())
         self.write_crate("bar", INTERNAL_MANIFEST)
 
@@ -76,8 +76,8 @@ class CheckNewCrateTests(unittest.TestCase):
         self.write(f"{base}/README.md", f"# {name}\n\nReadme.\n")
 
     def errors_for(self, name: str) -> list[str]:
-        manifest, ws_deps, published, docs_map = module.workspace_context(self.root)
-        findings = module.check_crate(self.root, name, manifest, ws_deps, published, docs_map)
+        manifest, ws_deps, published, crate_table = module.workspace_context(self.root)
+        findings = module.check_crate(self.root, name, manifest, ws_deps, published, crate_table)
         return [message for severity, _, message in findings if severity == module.ERROR]
 
     def run_cli(self, *args: str) -> tuple[int, str]:
