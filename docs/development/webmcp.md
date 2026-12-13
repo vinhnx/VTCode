@@ -242,6 +242,11 @@ Start it only when a browser connection is intended, with an exact origin allowl
 vtcode webmcp serve --origin http://localhost:5173
 ```
 
+The browser page must run in a secure context for the WebMCP API to exist. `http://localhost` counts as a secure
+context, and both published deployments are HTTPS. A plain-HTTP LAN origin such as `http://192.168.1.20:5173` does
+not, so tool registration stops with a secure-context message even in a supported browser. Check
+`window.isSecureContext` in the browser console before debugging the bridge when tools do not register.
+
 For both published deployments, repeat `--origin` and keep the URL path out of the allowlist:
 
 ```sh

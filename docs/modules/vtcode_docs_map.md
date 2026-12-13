@@ -272,10 +272,9 @@ below based on the topic area.
 
 - **File**: `docs/development/development_setup.md`
   - **Content**: Development Setup
-  - **Topics**: Dev Container (Optional), One-Time Setup, Credential identities, Daily Development Loop, Compiler
-    caching (sccache)
-  - **User Questions**: "What can you tell me about Development Setup?", "How does Dev Container (Optional) work?", "How
-    does One-Time Setup work?"
+  - **Topics**: macOS Toolchain, Windows Source Builds, Linux Source Builds, Dev Container (Optional), One-Time Setup
+  - **User Questions**: "What can you tell me about Development Setup?", "How does macOS Toolchain work?", "How does
+    Windows Source Builds work?"
 
 - **File**: `docs/development/diff-preview.md`
   - **Content**: Diff Preview Architecture

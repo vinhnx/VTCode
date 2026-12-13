@@ -82,7 +82,7 @@ irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | i
 
 See `install.ps1` for details.
 
-Windows release builds are currently not guaranteed on every release because the Windows pipeline still depends on
-`cross`, Docker, and GitHub Actions minutes, which are costlier than the Linux path.
+Windows release builds are currently not guaranteed on every release. They build natively with MSVC on GitHub
+`windows-latest` runners, whose minutes are costlier than the Linux path.
 
 The Windows installer currently ships only the VT Code binary.

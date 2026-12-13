@@ -12,15 +12,18 @@ VT Code is self-contained: it ships its own search engine and needs no external 
 curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash
 ```
 
+On Linux the installer prefers the musl build for broad glibc compatibility. A manually downloaded gnu build needs
+a glibc at least as new as GitHub's `ubuntu-latest` image provides, because releases build on those runners.
+
 ### Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex
 ```
 
-Windows release builds are currently best-effort and may lag behind macOS/Linux. The release pipeline still depends on
-`cross`, Docker, and GitHub Actions capacity for Windows packaging, and those build minutes can be costly, so Windows
-artifacts may not appear in every release.
+Windows release builds are currently best-effort and may lag behind macOS/Linux. Supported and tested runtime is
+Windows 10 and Windows 11, 64-bit. Releases build natively with MSVC on GitHub `windows-latest` runners, and
+Windows artifacts may not appear in every release because those build minutes can be costly.
 
 ### Homebrew (macOS & Linux)
 
@@ -56,7 +59,7 @@ vtcode dependencies install search-tools
 | **Homebrew Cask**    | macOS 15+         | `brew install --cask vinhnx/tap/vtcode-desktop`           | Desktop app, Apple Silicon            |
 | **Cargo**            | All               | `cargo install vtcode`                                    | Build from source, latest dev version |
 
-Windows release artifacts may lag behind macOS/Linux while the build pipeline is being finalized.
+Windows release artifacts may lag behind macOS/Linux while the native MSVC pipeline is being finalized.
 
 ## Desktop App (macOS 15+)
 

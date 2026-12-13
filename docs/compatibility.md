@@ -228,8 +228,9 @@ cargo build --target x86_64-apple-darwin
 cargo build --target x86_64-pc-windows-msvc
 cargo build --target x86_64-pc-windows-gnu
 
-# Check WASM support (limited)
-cargo build --target wasm32-unknown-unknown --no-default-features
+# No wasm32 build of the vtcode binary is supported. The browser client is a
+# separate Vite/TypeScript app under apps/webmcp; GPUI has no web build in
+# this repo (the desktop app is macOS-only).
 ```
 
 ### Check Feature Compatibility
