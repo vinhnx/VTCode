@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 // Re-exported through `use super::*`: several view modules hash element IDs
 // and need these traits in scope for method resolution.

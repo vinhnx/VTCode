@@ -381,9 +381,17 @@ impl DesktopView {
         // flex_1 (not shrink-wrap) so the absolutely-positioned probe
         // measures available space rather than rendered rows.
         let mut rows = div().flex().flex_col().w_full().flex_1().min_h_0();
-        rows = rows.child(TerminalOriginProbe {
-            sink: self.terminal_panel.terminal_grid_bounds.clone(),
-        });
+        // Geometry probe: absolutely positioned at full size as the first
+        // grid child, its prepaint bounds report the rows area without
+        // disturbing layout. Mouse handlers use the origin for cell mapping;
+        // grid sync uses the size for rows and columns.
+        let grid_bounds = self.terminal_panel.terminal_grid_bounds.clone();
+        rows = rows.child(
+            gpui_kit::canvas(move |bounds, _, _| grid_bounds.set(Some(bounds)), |_, _, _, _| {})
+                .absolute()
+                .w_full()
+                .h_full(),
+        );
         let display_rows = self.displayed_terminal_tab().map(|tab| tab.display_rows());
         if let Some(display_rows) = display_rows {
             for (index, runs) in display_rows.iter().enumerate() {
@@ -565,70 +573,6 @@ pub(super) struct TerminalSelectDrag {
     anchor: (usize, usize),
     char_width: f32,
 }
-
-/// Geometry probe, mounted as the first grid child. Absolutely positioned
-/// at full size, it reports the rows area bounds without disturbing layout.
-/// Mouse handlers use the origin for cell mapping; grid sync uses the size
-/// for rows and columns; the shared sink carries them back to the view.
-struct TerminalOriginProbe {
-    sink: Rc<Cell<Option<gpui_kit::Bounds<Pixels>>>>,
-}
-
-impl Element for TerminalOriginProbe {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<gpui_kit::ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _id: Option<&gpui_kit::GlobalElementId>,
-        _inspector_id: Option<&gpui_kit::InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (gpui_kit::LayoutId, ()) {
-        let style = gpui_kit::Style {
-            position: gpui_kit::Position::Absolute,
-            size: Size::full(),
-            ..Default::default()
-        };
-        (window.request_layout(style, [], cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _id: Option<&gpui_kit::GlobalElementId>,
-        _inspector_id: Option<&gpui_kit::InspectorElementId>,
-        bounds: gpui_kit::Bounds<Pixels>,
-        _layout: &mut (),
-        _window: &mut Window,
-        _cx: &mut App,
-    ) {
-        self.sink.set(Some(bounds));
-    }
-
-    fn paint(
-        &mut self,
-        _id: Option<&gpui_kit::GlobalElementId>,
-        _inspector_id: Option<&gpui_kit::InspectorElementId>,
-        _bounds: gpui_kit::Bounds<Pixels>,
-        _layout: &mut (),
-        _prepaint: &mut (),
-        _window: &mut Window,
-        _cx: &mut App,
-    ) {
-    }
-}
-
-// `TerminalOriginProbe` implements `Element`, and gpui 0.3.14 provides a
-// blanket `impl<T: Element> IntoElement for T`, so no manual impl is needed
-// (it conflicts with the blanket impl, E0119).
 
 /// Monospace column width from the text system (`M` advance). Falls back
 /// to the 0.6 ratio (the headless platform's exact advance) when the font
