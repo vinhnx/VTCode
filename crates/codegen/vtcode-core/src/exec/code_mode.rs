@@ -74,6 +74,10 @@ pub struct ToolDescriptor {
     pub provider: String,
     /// JSON Schema for the tool's arguments.
     pub input_schema: Value,
+    /// Origin flag: true only for curated builtins. Summary capping keys
+    /// off origin, never the provider string — an MCP server literally
+    /// named `builtin` must still get the untrusted-text cap.
+    pub builtin: bool,
 }
 
 impl From<&McpToolInfo> for ToolDescriptor {
@@ -83,6 +87,7 @@ impl From<&McpToolInfo> for ToolDescriptor {
             description: info.description.clone(),
             provider: info.provider.clone(),
             input_schema: info.input_schema.clone(),
+            builtin: false,
         }
     }
 }
@@ -93,9 +98,98 @@ impl From<&BuiltinToolInfo> for ToolDescriptor {
             name: info.name.clone(),
             description: info.description.clone(),
             provider: "builtin".to_string(),
-            input_schema: json!({"type": "object"}),
+            input_schema: info.input_schema.clone(),
+            builtin: true,
         }
     }
+}
+
+/// Model-visible one-line summary for a descriptor: MCP server text gets the
+/// same 512-char catalog cap (it is untrusted and resent per turn), builtins
+/// get the progressive sentence cap. Search/describe must never leak the raw
+/// server description that catalog compaction already bounds. Capping keys
+/// off descriptor origin (`builtin`), never the provider string — a server
+/// named `builtin` still gets the untrusted cap — and raw server text goes
+/// through the unframed trim so a forged policy-fence tag cannot echo past
+/// the cap.
+fn summary_description(descriptor: &ToolDescriptor) -> String {
+    if descriptor.builtin {
+        crate::tools::handlers::compact::compact_tool_description(
+            &descriptor.description,
+            crate::config::ToolDocumentationMode::Progressive,
+            None,
+        )
+    } else {
+        crate::tools::handlers::compact::compact_unframed_description(
+            &descriptor.description,
+            crate::tools::handlers::compact::MCP_TOOL_DESCRIPTION_MAX_LEN,
+        )
+    }
+}
+
+/// Names of curated builtin tools visible to snippets.
+///
+/// Inner dispatch prefers builtins over same-named MCP tools, so an MCP
+/// descriptor colliding with one of these names is unreachable: discovery
+/// and SDK generation must not advertise it (search would show a tool
+/// `describe` and execution would silently route elsewhere).
+pub(crate) fn builtin_name_set(
+    builtin_executor: Option<&Arc<dyn BuiltinToolExecutor>>,
+) -> std::collections::HashSet<String> {
+    let mut names = std::collections::HashSet::new();
+    if let Some(builtin) = builtin_executor
+        && let Ok(tools) = builtin.list_builtin_tools()
+    {
+        names.extend(tools.into_iter().map(|tool| tool.name));
+    }
+    names
+}
+
+/// Prepare host `output_fields` handling for one in-snippet MCP call:
+/// returns the args to forward (field stripped unless the server tool
+/// declares its own `output_fields`) and the validated projection paths
+/// to apply to the raw inner result. Invalid shapes error like a direct
+/// call's preflight rejection. Ownership is judged against the server
+/// tool's advertised schema (listing is provider-cached).
+pub(crate) async fn prepare_inner_mcp_call(
+    mcp_client: &Arc<dyn McpToolExecutor>,
+    tool_name: &str,
+    args: &Value,
+) -> Result<(Value, Vec<String>)> {
+    let fields = crate::tools::output_limits::output_fields(args)?;
+    // Presence, not non-emptiness, decides stripping (mirroring the direct
+    // path): an empty or null `output_fields` is still host metadata a
+    // strict server schema may reject when forwarded verbatim.
+    if args.get(vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD).is_none() {
+        return Ok((args.clone(), Vec::new()));
+    }
+    let handler_owns_fields = mcp_client.list_mcp_tools().await.ok().is_some_and(|tools| {
+        tools.iter().filter(|tool| tool.name == tool_name).any(|tool| {
+            crate::tools::output_limits::handler_accepts_field(
+                Some(&tool.input_schema),
+                vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD,
+            )
+        })
+    });
+    if handler_owns_fields {
+        Ok((args.clone(), Vec::new()))
+    } else {
+        Ok((crate::tools::output_limits::args_without_named_output_metadata(args, false, true), fields))
+    }
+}
+
+/// Execute one in-snippet MCP call with host `output_fields` handling:
+/// validate and strip the field before forwarding (unless the server
+/// tool declares its own), then project the raw inner result. Invalid
+/// field shapes fail the call like a direct preflight rejection.
+pub(crate) async fn execute_inner_mcp_call(
+    mcp_client: &Arc<dyn McpToolExecutor>,
+    tool_name: &str,
+    args: &Value,
+) -> Result<Value> {
+    let (forward_args, fields) = prepare_inner_mcp_call(mcp_client, tool_name, args).await?;
+    let result = mcp_client.execute_mcp_tool(tool_name, &forward_args).await?;
+    Ok(crate::tools::output_limits::project_output_fields(result, &fields))
 }
 
 /// Collect descriptors for every tool visible to Code Mode snippets.
@@ -109,11 +203,17 @@ pub async fn collect_descriptors(
             descriptors.extend(tools.iter().map(ToolDescriptor::from));
         }
     }
+    let shadowed = builtin_name_set(builtin_executor);
     let mcp_tools = mcp_client
         .list_mcp_tools()
         .await
         .context("failed to list MCP tools for code mode discovery")?;
-    descriptors.extend(mcp_tools.iter().map(ToolDescriptor::from));
+    descriptors.extend(
+        mcp_tools
+            .iter()
+            .map(ToolDescriptor::from)
+            .filter(|descriptor| !shadowed.contains(&descriptor.name)),
+    );
     Ok(descriptors)
 }
 
@@ -132,35 +232,61 @@ pub fn descriptors_from_mcp_tools(tools: &[McpToolInfo]) -> Vec<ToolDescriptor> 
 /// Returns lightweight matches (name + description + provider) without the
 /// full input schemas, so the model can discover tools without loading the
 /// whole catalog into context. Mirrors `codemode.search()`.
+///
+/// Ranking reuses the session catalog's BM25 engine
+/// (`ToolEmbeddingIndex`) — the same ranker behind `search_tools` — instead
+/// of a private substring scorer, so all three discovery surfaces rank a
+/// query consistently. An empty query lists descriptors in collection order.
 pub async fn search_tools(
     mcp_client: &Arc<dyn McpToolExecutor>,
     builtin_executor: Option<&Arc<dyn BuiltinToolExecutor>>,
     query: &str,
     limit: usize,
 ) -> Result<Vec<Value>> {
-    let query = query.to_lowercase();
-    let keywords: Vec<&str> = query.split_whitespace().collect();
-    let mut matches: Vec<(u32, Value)> = Vec::new();
+    use crate::llm::provider::ToolDefinition;
+    use crate::tools::registry::{ToolEmbeddingIndex, ToolSearchEngine};
 
-    for descriptor in collect_descriptors(mcp_client, builtin_executor).await? {
-        let haystack = format!("{} {} {}", descriptor.name, descriptor.description, descriptor.provider).to_lowercase();
-        let score: u32 = keywords.iter().map(|kw| haystack.matches(kw).count() as u32).sum();
-        if !keywords.is_empty() && score == 0 {
-            continue;
-        }
-        matches.push((
-            score,
-            json!({
-                "name": descriptor.name,
-                "description": descriptor.description,
-                "provider": descriptor.provider,
-            }),
-        ));
+    let descriptors = collect_descriptors(mcp_client, builtin_executor).await?;
+    let limit = if limit == 0 { 10 } else { limit.min(50) };
+    let summaries: Vec<String> = descriptors.iter().map(summary_description).collect();
+
+    let summary_json = |index: usize| {
+        json!({
+            "name": descriptors[index].name,
+            "description": summaries[index],
+            "provider": descriptors[index].provider,
+        })
+    };
+
+    if query.split_whitespace().next().is_none() {
+        return Ok((0..descriptors.len().min(limit)).map(summary_json).collect());
     }
 
-    matches.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    let limit = if limit == 0 { 10 } else { limit.min(50) };
-    Ok(matches.into_iter().take(limit).map(|(_, v)| v).collect())
+    // Index the bounded summaries (what the model will read), folding the
+    // provider in as the namespace so a server-name query boosts its tools,
+    // exactly like the session-catalog index.
+    let definitions: Vec<ToolDefinition> = descriptors
+        .iter()
+        .enumerate()
+        .map(|(index, descriptor)| {
+            let mut definition =
+                ToolDefinition::function(descriptor.name.clone(), summaries[index].clone(), json!({"type": "object"}));
+            definition.namespace = Some(crate::llm::provider::ToolNamespace {
+                name: descriptor.provider.clone(),
+                description: String::new(),
+            });
+            definition
+        })
+        .collect();
+    // Route matches by build position (`result.index`), never by name: a
+    // builtin and an MCP tool can share a name, and name-keyed routing
+    // would attach the wrong provider/description to a hit.
+    let engine = ToolEmbeddingIndex::build(&definitions, 0);
+    Ok(engine
+        .search(query, limit)
+        .into_iter()
+        .filter_map(|result| descriptors.get(result.index).map(|_| summary_json(result.index)))
+        .collect())
 }
 
 /// Full typed definition for one tool (fail-closed on unknown names).
@@ -176,7 +302,7 @@ pub async fn describe_tool(
         if descriptor.name == tool_name {
             return Ok(json!({
                 "name": descriptor.name,
-                "description": descriptor.description,
+                "description": summary_description(&descriptor),
                 "provider": descriptor.provider,
                 "input_schema": descriptor.input_schema,
             }));

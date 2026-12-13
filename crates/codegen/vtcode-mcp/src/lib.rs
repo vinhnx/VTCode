@@ -44,7 +44,9 @@ pub use rmcp_transport::{
 pub use sandbox_context::McpSandboxContext;
 pub use tool_discovery::{DetailLevel, ToolDiscovery, ToolDiscoveryResult};
 pub use traits::{McpElicitationHandler, McpToolExecutor};
-pub use trust::{MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES, render_untrusted_mcp_description};
+pub use trust::{
+    MAX_MCP_TOOL_DESCRIPTION_CHARS, MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES, render_untrusted_mcp_description,
+};
 pub use types::{
     FileParamSchemaEntry, MCP_APP_DISCLOSURE_KEY, MCP_APP_SUPPRESSED_KEY, MCP_UI_EXTENSION_ID,
     MCP_UI_RESOURCE_MIME_TYPE, MCP_UI_RESOURCE_SCHEME, McpAppDisclosure, McpClientStatus, McpElicitationRequest,

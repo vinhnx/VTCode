@@ -116,6 +116,10 @@ pub struct BuiltinToolInfo {
     pub name: String,
     /// Short description, used as the generated wrapper's docstring.
     pub description: String,
+    /// JSON Schema for the tool's arguments, so generated wrappers carry
+    /// typed signatures and `describe()` returns the real contract instead
+    /// of an empty object. `{"type": "object"}` when no schema is known.
+    pub input_schema: Value,
 }
 
 /// Executor that runs built-in vtcode tools from code snippets.
@@ -377,7 +381,11 @@ impl CodeExecutor {
                         }
                     }
                 } else {
-                    match mcp_client.execute_mcp_tool(&request.tool_name, &request.args).await {
+                    // Inner MCP call with host `output_fields` handling in
+                    // dispatch (strip + project; see `execute_inner_mcp_call`).
+                    let inner =
+                        super::code_mode::execute_inner_mcp_call(&mcp_client, &request.tool_name, &request.args).await;
+                    match inner {
                         Ok(result) => {
                             debug!(tool_name = %request.tool_name, "Tool executed successfully");
                             ToolResponse {
@@ -634,24 +642,28 @@ mcp = MCPTools()
 "#,
         );
 
-        // Generate typed wrapper functions for each tool.
+        // Generate typed wrapper functions for each tool, omitting MCP
+        // tools shadowed by a same-named builtin (inner dispatch prefers
+        // builtins, so a shadowed wrapper would be unreachable).
+        let shadowed = super::code_mode::builtin_name_set(self.builtin_executor.as_ref());
         for descriptor in &descriptors {
+            if shadowed.contains(&descriptor.name) {
+                continue;
+            }
             sdk.push_str(&super::code_mode::render_python_wrapper(descriptor));
             sdk.push('\n');
         }
 
-        // Expose built-in tools to code with the same `mcp._call_tool` IPC.
-        // Builtins have no JSON schema, so they keep untyped `**kwargs`
-        // wrappers with curated docstrings.
+        // Expose built-in tools to code with the same `mcp._call_tool` IPC,
+        // rendered through the same typed wrapper path as MCP tools so a
+        // builtin with a registered schema gets a real signature.
         if let Some(builtin) = &self.builtin_executor {
             if let Ok(builtin_tools) = builtin.list_builtin_tools() {
-                for tool in builtin_tools {
-                    sdk.push_str(&format!(
-                        "\ndef {}(**kwargs):\n    \"\"\"{}.\"\"\"\n    return mcp._call_tool('{}', kwargs)\n\n",
-                        sanitize_function_name(&tool.name),
-                        tool.description,
-                        tool.name
-                    ));
+                for tool in &builtin_tools {
+                    sdk.push_str(&super::code_mode::render_python_wrapper(&super::code_mode::ToolDescriptor::from(
+                        tool,
+                    )));
+                    sdk.push('\n');
                 }
             }
         }
@@ -749,33 +761,32 @@ const mcp = new MCPTools();
 "#,
         );
 
-        // Generate typed wrapper functions for each tool.
+        // Generate typed wrapper functions for each tool, omitting MCP
+        // tools shadowed by a same-named builtin (see the Python SDK).
+        let shadowed = super::code_mode::builtin_name_set(self.builtin_executor.as_ref());
         for descriptor in &descriptors {
+            if shadowed.contains(&descriptor.name) {
+                continue;
+            }
             sdk.push_str(&super::code_mode::render_javascript_wrapper(descriptor));
             sdk.push('\n');
         }
 
-        // Expose built-in tools to code with the same `mcp.callTool` IPC.
+        // Expose built-in tools to code with the same `mcp.callTool` IPC,
+        // through the shared wrapper renderer (typed + metadata-escaped).
         if let Some(builtin) = &self.builtin_executor {
             if let Ok(builtin_tools) = builtin.list_builtin_tools() {
-                for tool in builtin_tools {
-                    sdk.push_str(&format!(
-                        "async function {}(args = {{}}) {{\\n  // {}\\n  return await mcp.callTool('{}', args);\\n}}\\n\\n",
-                        sanitize_function_name(&tool.name), tool.description, tool.name
+                for tool in &builtin_tools {
+                    sdk.push_str(&super::code_mode::render_javascript_wrapper(
+                        &super::code_mode::ToolDescriptor::from(tool),
                     ));
+                    sdk.push('\n');
                 }
             }
         }
 
         Ok(sdk)
     }
-}
-
-/// Sanitize tool name to valid function name.
-fn sanitize_function_name(name: &str) -> String {
-    name.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
-        .collect()
 }
 
 #[cfg(test)]

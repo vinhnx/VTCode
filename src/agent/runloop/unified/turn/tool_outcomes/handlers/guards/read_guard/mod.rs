@@ -463,6 +463,66 @@ fn is_live_state_observer_call(
         || tool_registry.is_completion_verifier_call(canonical_tool_name, effective_args)
 }
 
+/// Decide whether a working-history duplicate can serve this call.
+///
+/// The transcript entry is the earlier call's model-facing result, which
+/// may already be `output_fields`-projected (marked with
+/// `output_fields_applied`). Identically projected entries serve as-is;
+/// unprojected entries are projected for this call; differently projected
+/// entries return `None` (fall through to execution — dropped fields are
+/// unrecoverable from the transcript). Invalid field shapes also return
+/// `None` so preflight produces the corrective error. Non-JSON entries
+/// serve verbatim as a string value.
+fn duplicate_history_servable(raw_output: &str, effective_args: &Value, handler_owns_fields: bool) -> Option<Value> {
+    let parsed: Value = match serde_json::from_str(raw_output) {
+        Ok(parsed) => parsed,
+        Err(_) => return Some(Value::String(raw_output.to_string())),
+    };
+    if handler_owns_fields {
+        // The handler owns `output_fields` semantics: its live result was
+        // never host-projected, and this call's field means the same
+        // handler-side thing — serve the transcript entry verbatim.
+        return Some(parsed);
+    }
+    // Canonicalize a field list the way the host parser does (trimmed
+    // segments, duplicates collapsed) so equivalent requests compare equal
+    // to the stored marker. Invalid shapes (present but not a string
+    // array) fall through to execution for a corrective preflight error.
+    let canonical_fields = |value: Option<&Value>| -> Option<Vec<String>> {
+        let items = value?.as_array()?;
+        let mut fields: Vec<String> = Vec::new();
+        for item in items {
+            let path = item.as_str()?.trim();
+            // Empty paths/segments are invalid shapes (the host parser
+            // rejects them): invalidate instead of dropping, so a forged
+            // or malformed list can never canonicalize onto a marker.
+            if path.is_empty() || path.split('.').any(|segment| segment.trim().is_empty()) {
+                return None;
+            }
+            let canonical = path.split('.').map(|segment| segment.trim()).collect::<Vec<_>>().join(".");
+            if !fields.contains(&canonical) {
+                fields.push(canonical);
+            }
+        }
+        Some(fields)
+    };
+    if let Some(marker) = parsed.get("output_fields_applied") {
+        // A marker that is not a string array is a colliding payload key,
+        // not our projection marker: treat the entry as unprojected.
+        if let Some(applied) = canonical_fields(Some(marker)) {
+            let requested = match effective_args.get("output_fields") {
+                None => Vec::new(),
+                Some(raw) => canonical_fields(Some(raw))?,
+            };
+            if applied != requested {
+                return None;
+            }
+            return Some(parsed);
+        }
+    }
+    vtcode_core::tools::projected_tool_result_for_args(parsed, effective_args)
+}
+
 /// Enforce the repeated read-only call guard.
 ///
 /// Uses a two-tier approach:
@@ -628,26 +688,32 @@ pub(crate) fn enforce_repeated_read_only_call_guard(
         return Some(ValidationResult::Handled);
     }
 
-    // Cross-turn duplicate: scan working history.
+    // Cross-turn duplicate: scan working history. The transcript holds the
+    // earlier call's model-facing (possibly `output_fields`-projected)
+    // result, so serve only when this call wants the same projection:
+    // unprojected entries are projected for this call, identically
+    // projected entries serve as-is, and differently projected entries
+    // fall through to execution (their dropped fields are unrecoverable
+    // from the transcript; history replay re-projects from canonical).
     if let Some(raw_output) = find_duplicate_in_history(
         ctx.working_history,
         canonical_tool_name,
         effective_args,
         ctx.tool_registry.workspace_root(),
+    ) && let Some(mut parsed) = duplicate_history_servable(
+        &raw_output,
+        effective_args,
+        ctx.tool_registry.handler_owns_output_fields(canonical_tool_name),
     ) {
-        if let Ok(mut parsed) = serde_json::from_str::<Value>(&raw_output) {
-            if let Some(obj) = parsed.as_object_mut() {
-                super::super::apply_reused_read_only_loop_metadata(obj);
-            }
-            ctx.push_reused_tool_response(
-                tool_call_id,
-                canonical_tool_name,
-                effective_args,
-                maybe_inline_spooled(canonical_tool_name, &parsed),
-            );
-        } else {
-            ctx.push_reused_tool_response(tool_call_id, canonical_tool_name, effective_args, raw_output);
+        if let Some(obj) = parsed.as_object_mut() {
+            super::super::apply_reused_read_only_loop_metadata(obj);
         }
+        ctx.push_reused_tool_response(
+            tool_call_id,
+            canonical_tool_name,
+            effective_args,
+            maybe_inline_spooled(canonical_tool_name, &parsed),
+        );
         ctx.harness_state.record_reused_result();
         return Some(ValidationResult::Handled);
     }

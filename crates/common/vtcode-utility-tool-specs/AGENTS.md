@@ -8,7 +8,7 @@
 
 - Schemas are defined using `serde` derive macros. Every schema type must derive `Serialize` and `Deserialize`. This crate is a leaf dependency -- do not add dependencies on other vtcode workspace crates (except `vtcode-commons` if needed). Schema types are passive data containers with no behavior or validation logic.
 - Uses `rmcp` for MCP schema compatibility.
-- Use `with_max_output_tokens_parameter` when exposing object-shaped function schemas to models; execution validation belongs in `vtcode-core`.
+- Use `with_max_output_tokens_parameter` + `with_output_fields_parameter` when exposing object-shaped function schemas to models; execution validation belongs in `vtcode-core`.
 - `record_decision_parameters` bounds public rationale and canonical item IDs; current-task identity and ordered evidence validation belong in the core registry, not this passive schema crate.
 - `matrix_parameters` defines control/spec/report arguments; worker task/attempt identity is runtime-owned. Canonical lifecycle types live in `vtcode-exec-events`, never this leaf schema crate.
 

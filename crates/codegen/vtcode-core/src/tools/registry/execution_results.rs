@@ -6,11 +6,16 @@ use crate::config::constants::tools;
 use crate::tools::edited_file_monitor::CommandWriteBaseline;
 use crate::tools::tool_intent;
 
+use super::ToolRegistry;
 use super::spool_processing::OutputBudget;
-use super::{ToolRegistry, normalize_tool_output};
 
 pub(super) struct ExecutionOutput {
+    /// Model-facing value for this call (after `output_fields` projection).
     pub(super) normalized_value: Value,
+    /// Canonical pre-projection normalized value stored in execution
+    /// history. Replay serves re-project per caller from this value, so a
+    /// trimmed result is never replayed as the full result.
+    pub(super) record_value: Value,
     pub(super) structured_error: Option<String>,
 }
 
@@ -25,15 +30,9 @@ impl ToolRegistry {
         is_mcp: bool,
         max_output_tokens: usize,
     ) -> ExecutionOutput {
-        self.prepare_execution_output_with_baseline(
-            tool_name,
-            args,
-            value,
-            is_mcp,
-            OutputBudget::mode_default(max_output_tokens),
-            None,
-        )
-        .await
+        let budget = OutputBudget::mode_default(max_output_tokens);
+        self.prepare_execution_output_with_baseline(tool_name, args, value, is_mcp, &budget, None)
+            .await
     }
 
     /// As [`Self::prepare_execution_output`], with a pre-execution workspace
@@ -44,7 +43,7 @@ impl ToolRegistry {
         args: &Value,
         value: Value,
         is_mcp: bool,
-        output_budget: OutputBudget,
+        output_budget: &OutputBudget,
         workspace_baseline: Option<super::workspace_fingerprint::WorkspaceFingerprint>,
     ) -> ExecutionOutput {
         if !is_mcp && crate::core::agent::completion::tracker_adoption_succeeded(tool_name, args, &value) {
@@ -77,21 +76,27 @@ impl ToolRegistry {
                 value = json!({"output": value, "no_spool": true});
             }
         }
-        let processed_value = self
-            .process_tool_output_with_budget(tool_name, value, is_mcp, output_budget)
-            .await;
-        let mut normalized_value = normalize_tool_output(processed_value);
-        if tool_name == tools::CODE_SEARCH
-            && let Some(output) = normalized_value.as_object_mut()
-        {
-            output.remove("success");
+        // Split processing returns both views already normalized (see
+        // `process_tool_output_split`): projecting before normalization
+        // would diverge for array/scalar roots between live and replay.
+        let (processed_value, canonical_value) =
+            self.process_tool_output_split(tool_name, value, is_mcp, output_budget).await;
+        let mut normalized_value = processed_value;
+        let mut record_value = canonical_value;
+        if tool_name == tools::CODE_SEARCH {
+            if let Some(output) = normalized_value.as_object_mut() {
+                output.remove("success");
+            }
+            if let Some(output) = record_value.as_object_mut() {
+                output.remove("success");
+            }
         }
         let structured_error = structured_tool_output_error(&normalized_value);
         if structured_error.is_none() && !is_mcp {
-            self.observe_source_output(tool_name, args, &normalized_value).await;
+            self.observe_source_output(tool_name, args, &record_value).await;
         }
 
-        ExecutionOutput { normalized_value, structured_error }
+        ExecutionOutput { normalized_value, record_value, structured_error }
     }
 
     /// Invalidate read records for a completed call already classified as mutating.

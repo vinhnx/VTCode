@@ -50,13 +50,17 @@ impl ToolRegistry {
                 if !ctx.readonly_classification && tool_intent::is_command_tool(&ctx.tool_name) {
                     self.mark_command_session_writable(&ctx.args_for_recording, &value).await;
                 }
-                let super::super::execution_results::ExecutionOutput { normalized_value, structured_error } = self
+                let super::super::execution_results::ExecutionOutput {
+                    normalized_value,
+                    record_value,
+                    structured_error,
+                } = self
                     .prepare_execution_output_with_baseline(
                         &ctx.tool_name_owned,
                         &ctx.args_for_recording,
                         value,
                         ctx.is_mcp_tool,
-                        ctx.output_budget,
+                        &ctx.output_budget,
                         ctx.workspace_baseline.take(),
                     )
                     .await;
@@ -82,13 +86,15 @@ impl ToolRegistry {
                         false,
                     ));
                 } else {
+                    // History stores the canonical pre-projection value;
+                    // replay serves re-project per caller budget.
                     self.execution_history.add_record(ToolExecutionRecord::success(
                         ctx.tool_name_owned.clone(),
                         ctx.requested_name.clone(),
                         ctx.is_mcp_tool,
                         ctx.mcp_provider.clone(),
                         ctx.args_for_recording.clone(),
-                        normalized_value.clone(),
+                        record_value,
                         ctx.context_snapshot.clone(),
                         ctx.timeout_category_label.clone(),
                         ctx.base_timeout_ms,

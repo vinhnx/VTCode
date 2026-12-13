@@ -172,6 +172,52 @@ async fn metadata_aware_handler_keeps_borrowed_and_owned_normalized_arguments() 
 }
 
 #[tokio::test]
+async fn output_fields_are_parsed_stripped_and_handler_owned_fields_win() -> Result<()> {
+    let workspace = TempDir::new()?;
+    let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    register_echo(
+        &registry,
+        json!({"type": "object", "properties": {"input": {"type": "string"}}, "additionalProperties": false}),
+    )
+    .await?;
+
+    // Host-owned: parsed into the budget, stripped from handler args, and
+    // the original payload is untouched.
+    let args = json!({"input": "legacy", "output_fields": ["items.id"]});
+    let prepared = registry.prepare_execution_args(ECHO_NAME, &args)?;
+    assert_eq!(prepared.output_budget.output_fields, vec!["items.id".to_string()]);
+    assert_eq!(prepared.handler_args.as_ref(), &json!({"input": "legacy"}));
+    assert_eq!(args, json!({"input": "legacy", "output_fields": ["items.id"]}));
+    // Invalid projection shapes fail at prepare, like a bad token cap.
+    assert!(
+        registry
+            .prepare_execution_args(ECHO_NAME, &json!({"output_fields": "id"}))
+            .is_err()
+    );
+
+    // Handler-owned: a schema declaring its own output_fields keeps the
+    // argument and disables host projection for the call.
+    let owned_registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    register_echo(
+        &owned_registry,
+        json!({"type": "object", "properties": {"output_fields": {"type": "array", "items": {"type": "string"}}}, "required": ["output_fields"], "additionalProperties": false}),
+    )
+    .await?;
+    let owned = json!({"output_fields": ["id"]});
+    let prepared = owned_registry.prepare_execution_args(ECHO_NAME, &owned)?;
+    assert!(prepared.output_budget.output_fields.is_empty());
+    assert_eq!(prepared.handler_args.as_ref(), &owned);
+
+    // End-to-end: preflight validation must not strip the handler-owned
+    // required field either (it previously rejected this valid call as
+    // missing a required property), and host projection stays off.
+    let executed = owned_registry.execute_tool(ECHO_NAME, owned).await?;
+    assert_eq!(executed["received"]["output_fields"], json!(["id"]));
+    assert!(executed.get("output_fields_applied").is_none(), "{executed}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn planning_budget_classifies_normalized_verifiers_before_stripping_metadata() -> Result<()> {
     let workspace = TempDir::new()?;
     let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;

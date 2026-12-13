@@ -14,6 +14,7 @@ mod json_schema;
 mod matrix;
 #[cfg(feature = "mcp")]
 mod mcp_tool;
+mod output_fields;
 mod responses_api;
 mod structured_items;
 mod tool_kind;
@@ -33,6 +34,7 @@ pub use mcp_tool::{
     MCP_UI_EXTENSION_ID, MCP_UI_RESOURCE_MIME_TYPE, MCP_UI_RESOURCE_SCHEME, McpToolVisibility, McpUiResourceMeta,
     McpUiToolMeta, ParsedMcpTool, parse_mcp_tool, parse_ui_resource_meta,
 };
+pub use output_fields::{MAX_OUTPUT_FIELDS, OUTPUT_FIELDS_FIELD, with_output_fields_parameter};
 pub use responses_api::{FreeformTool, FreeformToolFormat, ResponsesApiTool};
 pub use structured_items::{MESSAGE_USER_MAX_TEXT_CHARS, message_user_parameters, record_decision_parameters};
 pub use tool_kind::{CanonicalToolMeta, TokenBucket, ToolKind, ToolNamespace};

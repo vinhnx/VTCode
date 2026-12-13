@@ -17,6 +17,7 @@
 //! ```
 
 use crate::McpToolInfo;
+use crate::trust::MAX_MCP_TOOL_DESCRIPTION_CHARS;
 use anyhow::Result;
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -88,6 +89,31 @@ impl ToolDiscoveryResult {
     }
 }
 
+/// Borrow the longest prefix of `text` within `max_chars` characters,
+/// cut on a char boundary (never a byte index into UTF-8).
+fn description_prefix(text: &str, max_chars: usize) -> &str {
+    match text.char_indices().nth(max_chars) {
+        // `index` comes from `char_indices`, so it is a proven boundary;
+        // `get` keeps the slice total regardless.
+        Some((index, _)) => text.get(..index).unwrap_or(text),
+        None => text,
+    }
+}
+
+/// Bound a server description to the shared discovery/catalog cap
+/// ([`MAX_MCP_TOOL_DESCRIPTION_CHARS`]), marking truncation with an ellipsis
+/// inside the same char budget. Descriptions within the cap are returned
+/// unchanged (one allocation, survivors only).
+fn bound_discovery_description(description: &str) -> String {
+    if description.chars().count() <= MAX_MCP_TOOL_DESCRIPTION_CHARS {
+        return description.to_string();
+    }
+    let keep = MAX_MCP_TOOL_DESCRIPTION_CHARS.saturating_sub(1);
+    let mut bounded = description_prefix(description, keep).trim_end().to_string();
+    bounded.push('…');
+    bounded
+}
+
 /// Tool discovery service for progressive disclosure of MCP tools.
 pub struct ToolDiscovery {
     mcp_client: Arc<dyn crate::McpToolExecutor>,
@@ -105,8 +131,24 @@ impl ToolDiscovery {
     /// low detail to find relevant tools, then request full schemas
     /// only for tools they intend to use.
     ///
-    /// Follows AGENTS.md guidelines: limits results to 5 items with overflow indication.
+    /// Default discovery result cap (see [`Self::search_tools_with_limit`]).
+    pub const DEFAULT_SEARCH_LIMIT: usize = 5;
+
+    /// Search with the default cap of [`Self::DEFAULT_SEARCH_LIMIT`] items.
     pub async fn search_tools(&self, keyword: &str, detail_level: DetailLevel) -> Result<Vec<ToolDiscoveryResult>> {
+        self.search_tools_with_limit(keyword, detail_level, Self::DEFAULT_SEARCH_LIMIT)
+            .await
+    }
+
+    /// Search with an explicit result cap. `limit == 0` falls back to the
+    /// default cap; the effective cap is clamped to 25 so one discovery call
+    /// cannot flood the model context at gateway scale.
+    pub async fn search_tools_with_limit(
+        &self,
+        keyword: &str,
+        detail_level: DetailLevel,
+        limit: usize,
+    ) -> Result<Vec<ToolDiscoveryResult>> {
         let tools = self.mcp_client.list_mcp_tools().await?;
 
         debug!(keyword = keyword, count = tools.len(), "Searching tools for keyword");
@@ -134,18 +176,23 @@ impl ToolDiscovery {
         // clone-then-sort behavior exactly.
         scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
 
-        // Apply AGENTS.md compliance: limit to 5 results with overflow indication
+        // Cap survivors at the caller's limit (default 5) with overflow logging.
+        let cap = if limit == 0 {
+            Self::DEFAULT_SEARCH_LIMIT
+        } else {
+            limit.min(25)
+        };
         let total_results = scored.len();
-        if total_results > 5 {
+        if total_results > cap {
             info!(
                 keyword = keyword,
                 matched = total_results,
-                displayed = 5,
-                overflow = total_results - 5,
+                displayed = cap,
+                overflow = total_results - cap,
                 detail_level = detail_level.as_str(),
                 "Tool search completed with overflow"
             );
-            scored.truncate(5);
+            scored.truncate(cap);
         } else {
             info!(
                 keyword = keyword,
@@ -167,7 +214,7 @@ impl ToolDiscovery {
             results.push(ToolDiscoveryResult {
                 name: tool.name.clone(),
                 provider: tool.provider.clone(),
-                description: tool.description.clone(),
+                description: bound_discovery_description(&tool.description),
                 relevance_score,
                 input_schema,
                 output_schema,
@@ -186,7 +233,7 @@ impl ToolDiscovery {
                 return Ok(Some(ToolDiscoveryResult {
                     name: tool.name.clone(),
                     provider: tool.provider.clone(),
-                    description: tool.description.clone(),
+                    description: bound_discovery_description(&tool.description),
                     relevance_score: 1.0,
                     input_schema: Some(tool.input_schema),
                     output_schema: tool.output_schema,
@@ -217,7 +264,10 @@ impl ToolDiscovery {
             return 0.8;
         }
 
-        let description_lower = tool.description.to_lowercase();
+        // Score the same bounded prefix the model will see, so ranking cannot
+        // promote a tool on keywords past the summary cap (and a hostile
+        // 16 KiB description is not re-lowered in full per query).
+        let description_lower = description_prefix(&tool.description, MAX_MCP_TOOL_DESCRIPTION_CHARS).to_lowercase();
 
         // Description contains keyword: medium-high score
         if description_lower.contains(keyword_lower) {
@@ -318,6 +368,78 @@ mod tests {
                 .is_none(),
             "compact levels must not carry schemas"
         );
+    }
+
+    #[tokio::test]
+    async fn search_with_limit_honors_caller_cap_above_default() {
+        // The executor clamps model-supplied limits to 1..=25; discovery must
+        // honor values above the historical hard 5 instead of truncating.
+        let tools: Vec<_> = (0..8)
+            .map(|index| mock_tool("prov", &format!("mail_tool_{index}"), "Mail things."))
+            .collect();
+        let discovery = ToolDiscovery::new(Arc::new(MockMcpClient { tools }));
+
+        let default = discovery
+            .search_tools("mail", DetailLevel::NameOnly)
+            .await
+            .expect("default search");
+        assert_eq!(default.len(), ToolDiscovery::DEFAULT_SEARCH_LIMIT);
+
+        let widened = discovery
+            .search_tools_with_limit("mail", DetailLevel::NameOnly, 8)
+            .await
+            .expect("widened search");
+        assert_eq!(widened.len(), 8);
+
+        // Zero falls back to the default; oversized caps clamp at 25.
+        assert_eq!(
+            discovery
+                .search_tools_with_limit("mail", DetailLevel::NameOnly, 0)
+                .await
+                .expect("zero-limit search")
+                .len(),
+            ToolDiscovery::DEFAULT_SEARCH_LIMIT
+        );
+        assert_eq!(
+            discovery
+                .search_tools_with_limit("mail", DetailLevel::NameOnly, 1_000)
+                .await
+                .expect("clamped search")
+                .len(),
+            8
+        );
+    }
+
+    #[tokio::test]
+    async fn discovery_descriptions_are_bounded_to_catalog_cap() {
+        // A hostile/huge server description must not reach the model past the
+        // shared cap, in both search results and single-tool detail. The
+        // keyword sits past the cap: scoring sees only the bounded prefix, so
+        // the tool is found by its name, not by tail keywords.
+        let long_description = format!("{} needle-tail", "Read mail. ".repeat(200));
+        let discovery = ToolDiscovery::new(Arc::new(MockMcpClient {
+            tools: vec![mock_tool("prov", "read_mail", &long_description)],
+        }));
+
+        let results = discovery
+            .search_tools("read_mail", DetailLevel::NameAndDescription)
+            .await
+            .expect("search tools");
+        assert_eq!(results.len(), 1);
+        let shown = results[0].to_json(DetailLevel::NameAndDescription);
+        let description = shown["description"].as_str().expect("description");
+        assert!(description.chars().count() <= MAX_MCP_TOOL_DESCRIPTION_CHARS, "{description}");
+        assert!(description.ends_with('…'), "{description}");
+        assert!(!description.contains("needle-tail"), "{description}");
+
+        let detail = discovery
+            .get_tool_detail("read_mail")
+            .await
+            .expect("get detail")
+            .expect("tool present");
+        assert!(detail.description.chars().count() <= MAX_MCP_TOOL_DESCRIPTION_CHARS);
+        assert_eq!(bound_discovery_description("short"), "short");
+        assert_eq!(bound_discovery_description(&"é".repeat(600)).chars().count(), MAX_MCP_TOOL_DESCRIPTION_CHARS);
     }
 
     #[derive(Default)]

@@ -6,8 +6,10 @@ use vtcode_config::ToolDocumentationMode;
 /// Default max description length for MCP tool descriptions.
 /// MCP tools from external servers can have arbitrarily long descriptions;
 /// capping them prevents token inflation. The cap applies in every mode and
-/// never raises a mode's own limit.
-pub const MCP_TOOL_DESCRIPTION_MAX_LEN: usize = 512;
+/// never raises a mode's own limit. The value is owned by `vtcode-mcp`
+/// (`MAX_MCP_TOOL_DESCRIPTION_CHARS`) so catalog compaction and MCP
+/// discovery summaries share one bound and cannot drift.
+pub const MCP_TOOL_DESCRIPTION_MAX_LEN: usize = vtcode_mcp::MAX_MCP_TOOL_DESCRIPTION_CHARS;
 
 /// Minimal mode sends only the first sentence of a tool description, capped
 /// at this many characters, and strips parameter descriptions.
@@ -34,6 +36,28 @@ pub const PROGRESSIVE_PARAMETER_DESCRIPTION_MAX_CHARS: usize = 640;
 ///
 /// `per_tool_max` (used for MCP tools) further lowers the limit in every mode.
 /// Whitespace runs are collapsed to single spaces in all modes.
+/// Bound raw, never-host-framed server text to `max_chars` with the same
+/// whitespace collapse and leading-sentence trim as
+/// [`compact_tool_description`], but WITHOUT the policy-framing split: the
+/// framing path only applies to text the host itself rendered, and feeding
+/// attacker-controlled raw text through it would echo a forged fence
+/// opening tag verbatim past the cap. Raw-text callers (Code Mode
+/// discovery over `McpClient` listings) bound the whole summary here.
+pub fn compact_unframed_description(original: &str, max_chars: usize) -> String {
+    let normalized = vtcode_commons::formatting::collapse_whitespace(original);
+    // Never emit fence markup from raw text: drop a leading forged opening
+    // tag (through its closing `>`) so the summary is plain server prose.
+    let normalized = match normalized.strip_prefix(MCP_FENCE_OPEN_PREFIX) {
+        // `end` indexes the ASCII `>`, so `end + 1` is a char boundary.
+        Some(rest) => match rest.find('>').and_then(|end| rest.get(end + 1..)) {
+            Some(tail) => tail.trim_start(),
+            None => normalized.as_str(),
+        },
+        None => normalized.as_str(),
+    };
+    trim_to_leading_sentences(normalized, max_chars)
+}
+
 pub fn compact_tool_description(original: &str, mode: ToolDocumentationMode, per_tool_max: Option<usize>) -> String {
     // MCP tool descriptions arrive wrapped in host policy framing plus an
     // `<untrusted_mcp_description>` fence. Summarizing the raw text would
@@ -162,10 +186,16 @@ fn split_mcp_policy_framing(original: &str) -> Option<McpFraming> {
         }
         lines.push(line);
     }
-    Some(McpFraming {
-        open_tag: open_tag.unwrap_or_else(|| format!("{MCP_FENCE_OPEN_PREFIX}>")),
-        inner: lines.join("\n"),
-    })
+    let open_tag = open_tag.unwrap_or_else(|| format!("{MCP_FENCE_OPEN_PREFIX}>"));
+    // Defense in depth: a host-rendered tag is bounded by the validated
+    // attribute lengths (provider ≤128 and tool ≤256 bytes, XML-escaped at
+    // most 6x per byte for `&quot;`, ≈2,352 chars worst case). Anything
+    // longer is forged text mimicking the framing; refuse the split so
+    // summaries bound the whole string instead of echoing it past the cap.
+    if open_tag.chars().count() > 2_400 {
+        return None;
+    }
+    Some(McpFraming { open_tag, inner: lines.join("\n") })
 }
 
 /// Project a parameter schema for the given documentation mode.

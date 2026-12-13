@@ -20,7 +20,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use vtcode_commons::tokens::heuristic_tokens_from_byte_len;
-use vtcode_utility_tool_specs::{parse_tool_input_schema, with_max_output_tokens_parameter};
+use vtcode_utility_tool_specs::{
+    parse_tool_input_schema, with_max_output_tokens_parameter, with_output_fields_parameter,
+};
 
 use super::session_tool_projection::{ToolEntryProjection, ToolProjectionCache};
 use super::tool_handler::{ConfiguredToolSpec, ResponsesApiTool, ToolSpec};
@@ -604,6 +606,8 @@ impl SessionToolCatalog {
         config: &SessionToolsConfig,
     ) -> Value {
         if entry.public_name == tools::TASK_TRACKER {
+            // Builtin (always-eager): no `output_fields` advertisement, see
+            // `ToolCatalogEntry::from_registration`.
             return compact_parameters(
                 with_max_output_tokens_parameter(super::task_tracker::task_tracker_parameter_schema_for_workflow(
                     config.planning_active,

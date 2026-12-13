@@ -17,6 +17,8 @@ impl ToolCatalogEntry {
     pub(super) fn from_registration(registration: &ToolRegistration) -> Option<Self> {
         let metadata = registration.metadata();
         let description = metadata.description()?.to_string();
+        let kind = registration_catalog_kind(registration);
+        let source = registration_catalog_source(registration, kind);
         let parameters = with_max_output_tokens_parameter(metadata.parameter_schema().cloned().unwrap_or_else(|| {
             json!({
                 "type": "object",
@@ -24,11 +26,20 @@ impl ToolCatalogEntry {
                 "additionalProperties": true
             })
         }));
+        // `output_fields` advertisement is charged once per tool on schemas
+        // the model sees every turn, so builtins (the always-eager first
+        // request envelope) omit it — runtime guidance names the field and
+        // the host parses it on every tool regardless. MCP/dynamic schemas
+        // are deferred until expanded, so advertising there costs nothing
+        // until the tool is loaded.
+        let parameters = if source == ToolCatalogSource::Builtin {
+            parameters
+        } else {
+            with_output_fields_parameter(parameters)
+        };
         let default_permission = metadata.default_permission().unwrap_or(ToolPolicy::Prompt);
         let supports_parallel_tool_calls = registration_supports_parallel_tool_calls(registration);
         let aliases = metadata.aliases().to_vec();
-        let kind = registration_catalog_kind(registration);
-        let source = registration_catalog_source(registration, kind);
 
         if matches!(kind, CatalogToolKind::ApplyPatch) {
             let public_name = tools::APPLY_PATCH.to_string();

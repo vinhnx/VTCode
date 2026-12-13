@@ -3,6 +3,14 @@
 /// Maximum encoded body size for an MCP tool description shown to a model.
 pub const MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES: usize = 16 * 1024;
 
+/// Maximum characters of server-provided MCP description text shown to a
+/// model in discovery/catalog summaries. The 16 KiB fence bound above is a
+/// safety ceiling; this tighter cap is the token budget: at gateway scale
+/// (hundreds of servers) uncapped descriptions are resent every turn. One
+/// owner for both bounds — `vtcode-core`'s catalog compaction re-uses this
+/// value so discovery and catalog summaries cannot drift apart.
+pub const MAX_MCP_TOOL_DESCRIPTION_CHARS: usize = 512;
+
 const TRUNCATION_MARKER: &str = "\n[…untrusted MCP description truncated…]";
 
 /// Render an MCP tool description as bounded, escaped untrusted metadata.

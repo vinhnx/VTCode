@@ -91,6 +91,10 @@ pub(super) struct LoopGate<'a> {
     pub base_timeout_ms: Option<u64>,
     pub adaptive_timeout_ms: Option<u64>,
     pub recorder: &'a FailureRecorder<'a>,
+    /// Current call's preview budget. History stores canonical
+    /// pre-projection values, so replay serves re-project with this
+    /// call's `output_fields` before returning.
+    pub output_budget: &'a super::super::spool_processing::OutputBudget,
 }
 
 /// How tool execution proceeds after the loop gate.
@@ -122,6 +126,7 @@ impl ToolRegistry {
             base_timeout_ms,
             adaptive_timeout_ms,
             recorder,
+            output_budget,
         } = gate;
         if skip_loop_detection {
             trace!(
@@ -153,7 +158,13 @@ impl ToolRegistry {
                     self.execution_history
                         .find_recent_successful_result(tool_name, args, fast_reuse_max_age)
                 });
-            if let Some(mut reused_value) = fast_reused {
+            if let Some(stored_value) = fast_reused {
+                // History holds the canonical pre-projection value; serve
+                // this call's projection of it.
+                let mut reused_value = crate::tools::output_limits::project_output_fields(
+                    stored_value.clone(),
+                    &output_budget.output_fields,
+                );
                 if let Some(obj) = reused_value.as_object_mut() {
                     obj.insert("reused_recent_result".into(), json!(true));
                     obj.insert("tool".into(), json!(display_name));
@@ -180,13 +191,19 @@ impl ToolRegistry {
                 // (added when the original call ran) carries the true MCP
                 // metadata; the synthetic record exists only to make
                 // `detect_loop` see this call in the rolling window.
+                // Source observation reads the canonical value (as fresh
+                // execution does), not this call's projection, whose
+                // trimmed shape may lack the inspected `path`.
+                self.observe_source_output(tool_name, args, &stored_value).await;
                 self.execution_history.add_record(ToolExecutionRecord::success(
                     tool_name.to_owned(),
                     requested_name.to_owned(),
                     false,
                     None,
                     args_for_recording.clone(),
-                    reused_value.clone(),
+                    // Canonical pre-projection value (and no serve markers),
+                    // so later replays re-project from the full preview.
+                    stored_value,
                     context_snapshot.clone(),
                     timeout_category_label.clone(),
                     base_timeout_ms,
@@ -198,7 +215,6 @@ impl ToolRegistry {
                     tool = %tool_name,
                     "Fast-reusing recent successful read-only result"
                 );
-                self.observe_source_output(tool_name, args, &reused_value).await;
                 return Ok(LoopGateOutcome::EarlyReturn(reused_value));
             }
         }
@@ -253,7 +269,14 @@ impl ToolRegistry {
                             self.execution_history
                                 .find_recent_successful_result(tool_name, args, reuse_max_age)
                         });
-                    if let Some(mut reused_value) = reused {
+                    if let Some(stored_value) = reused {
+                        // Observe canonically (see the fast-reuse serve),
+                        // then project per caller.
+                        self.observe_source_output(tool_name, args, &stored_value).await;
+                        let mut reused_value = crate::tools::output_limits::project_output_fields(
+                            stored_value,
+                            &output_budget.output_fields,
+                        );
                         if let Some(obj) = reused_value.as_object_mut() {
                             obj.insert("reused_recent_result".into(), json!(true));
                             obj.insert("loop_detected".into(), json!(true));
@@ -268,7 +291,6 @@ impl ToolRegistry {
                             };
                             obj.insert("loop_detected_note".into(), json!(note));
                         }
-                        self.observe_source_output(tool_name, args, &reused_value).await;
                         return Ok(LoopGateOutcome::EarlyReturn(reused_value));
                     }
                 }

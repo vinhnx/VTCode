@@ -2,7 +2,6 @@ use super::ToolRegistry;
 use crate::mcp::{DetailLevel, ToolDiscovery};
 use crate::tools::mcp::model_visible_mcp_tool_name;
 use anyhow::{Result, anyhow, bail};
-use hashbrown::HashMap;
 use serde_json::{Value, json};
 
 impl ToolRegistry {
@@ -117,10 +116,9 @@ impl ToolRegistry {
 
         let mcp_client = self.mcp_client().ok_or_else(|| anyhow!("MCP client not available"))?;
         let discovery = ToolDiscovery::new(mcp_client.clone());
-        let mut mcp_results = discovery.search_tools(query, detail_level).await?;
-        if mcp_results.len() > max_results {
-            mcp_results.truncate(max_results);
-        }
+        // Pass the clamped limit through: discovery previously hard-capped at
+        // 5 internally, silently ignoring any larger model-supplied limit.
+        let mcp_results = discovery.search_tools_with_limit(query, detail_level, max_results).await?;
 
         if let Some(session_tools) = self.session_model_tools() {
             let references = mcp_results
@@ -132,35 +130,11 @@ impl ToolRegistry {
                 .await;
         }
 
-        let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
-        let mut provider_order = Vec::new();
+        // One flat list only: each item already carries its provider. The
+        // previous `by_provider` grouping re-serialized the same tools a
+        // second time, doubling the discovery payload the model pays for.
+        let tools: Vec<Value> = mcp_results.iter().map(|result| result.to_json(detail_level)).collect();
 
-        let tools = mcp_results
-            .iter()
-            .map(|result| {
-                match grouped.entry(result.provider.clone()) {
-                    hashbrown::hash_map::Entry::Vacant(ve) => {
-                        provider_order.push(ve.key().clone());
-                        ve.insert(Vec::new()).push(result.to_json(detail_level));
-                    }
-                    hashbrown::hash_map::Entry::Occupied(oe) => {
-                        oe.into_mut().push(result.to_json(detail_level));
-                    }
-                }
-                result.to_json(detail_level)
-            })
-            .collect::<Vec<_>>();
-
-        let by_provider = provider_order
-            .into_iter()
-            .map(|provider| {
-                let tools = grouped.remove(&provider).unwrap_or_default();
-                json!({
-                    "provider": provider,
-                    "tools": tools
-                })
-            })
-            .collect::<Vec<_>>();
         let available_servers = mcp_client
             .list_servers()
             .await
@@ -173,7 +147,6 @@ impl ToolRegistry {
             "detail_level": detail_level.as_str(),
             "count": tools.len(),
             "tools": tools,
-            "by_provider": by_provider,
             "available_servers": available_servers
         }))
     }

@@ -162,6 +162,12 @@ pub(crate) fn generate_tool_guidelines_with_capabilities(
             if presence.web_search {
                 lines.push(WEB_SEARCH_GUIDANCE.to_owned());
             }
+            if presence.read_file || presence.code_search || presence.exec {
+                lines.push(
+                    "- Trim verbose results with `output_fields` (dotted paths); oversized output is spooled."
+                        .to_string(),
+                );
+            }
             push_structured_post_guidance(&mut lines, &presence);
             if presence.computer_use {
                 lines.push(COMPUTER_USE_GUIDANCE.to_owned());
@@ -301,6 +307,16 @@ pub(crate) fn generate_tool_guidelines_for_profile(
     }
     if (has_search || has_exec) && parallel_tools {
         lines.push(PARALLEL_TOOLS_LINE.to_string());
+    }
+    if has_search || has_exec || presence.read_file {
+        // `output_fields` is advertised in MCP/dynamic schemas but omitted
+        // from always-eager builtin schemas (first-request envelope tax);
+        // the host parses it on every tool, so guidance carries the fact
+        // once instead of per-tool schema bytes.
+        lines.push(
+            "- Trim verbose results with `output_fields` (dotted paths, e.g. \"items.id\"); oversized output is spooled."
+                .to_string(),
+        );
     }
     if has_start_planning {
         lines.push(START_PLANNING_GUIDANCE_LINE.to_string());
@@ -634,6 +650,9 @@ fn generate_runtime_tool_guidelines_for_profile(
     }
     if has_search || has_exec {
         lines.push("- If calls repeat without progress, tighten the plan instead of retrying identically.".to_string());
+    }
+    if has_search || has_exec || has_read_file {
+        lines.push("- Trim verbose results with `output_fields` (dotted paths, e.g. \"items.id\"); oversized output is spooled.".to_string());
     }
     push_structured_post_guidance(&mut lines, &presence);
 

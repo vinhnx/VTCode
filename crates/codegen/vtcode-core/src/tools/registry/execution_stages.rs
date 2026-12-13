@@ -90,14 +90,40 @@ impl ToolRegistry {
             self.is_planning_active(),
             is_verification_command,
         )?;
+        // Host-owned metadata is stripped per field: a handler that declares
+        // its own `output_fields` keeps it and disables host projection for
+        // the call; the token cap is judged independently, as before.
+        let strip_token_cap = !output_limits::handler_accepts_output_metadata(parameter_schema.as_ref());
+        let handler_owns_fields = output_limits::handler_accepts_field(
+            parameter_schema.as_ref(),
+            vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD,
+        );
         let output_budget = super::spool_processing::OutputBudget {
             tokens: max_output_tokens,
             explicit: output_limits::has_explicit_max_output_tokens(normalized_args.as_ref()),
+            output_fields: if handler_owns_fields {
+                Vec::new()
+            } else {
+                output_limits::output_fields(normalized_args.as_ref())?
+            },
         };
-        let handler_args = if output_limits::handler_accepts_output_metadata(parameter_schema.as_ref()) {
-            normalized_args
+        // Borrowed args stay borrowed when nothing actually needs stripping
+        // (handler owns the field, or the model did not send it) — the clone
+        // is only paid when a host-owned key is present in the payload.
+        let strip_token_cap_present = strip_token_cap
+            && normalized_args
+                .get(vtcode_utility_tool_specs::MAX_OUTPUT_TOKENS_FIELD)
+                .is_some();
+        let strip_fields_present =
+            !handler_owns_fields && normalized_args.get(vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD).is_some();
+        let handler_args = if strip_token_cap_present || strip_fields_present {
+            Cow::Owned(output_limits::args_without_named_output_metadata(
+                normalized_args.as_ref(),
+                strip_token_cap,
+                !handler_owns_fields,
+            ))
         } else {
-            Cow::Owned(output_limits::args_without_output_metadata(normalized_args.as_ref()))
+            normalized_args
         };
         Ok(ExecutionArgs {
             handler_args,

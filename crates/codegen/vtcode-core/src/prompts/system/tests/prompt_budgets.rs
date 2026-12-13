@@ -79,7 +79,9 @@ pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_270;
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 9460 bytes / 1979 tokens).
 // Raised for the badge and container UI rules (measured 10156 bytes / 2119 tokens).
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 10_500;
+// Raised for the planning-branch `output_fields` trim line (measured 10515 bytes /
+// 2198 tokens): planning Default previously never mentioned the host field.
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 10_600;
 pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_200;
 // Minimal density adds the planning-mode tool guidance, so it is the larger
 // of the two. Measured after the schema-dedup rewrite: 9399 bytes / 1995 tokens.

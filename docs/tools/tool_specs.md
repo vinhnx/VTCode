@@ -49,6 +49,18 @@ Common optional fields:
   drop counts and redacts secrets. Idle sessions surface pending digests as a continuation note through the existing
   background-continuation budgets (at most 8 sessions per tick, round-robin).
 
+Every function tool accepts `output_fields`: an array of up to 32 dotted result paths to keep (for example
+`"items.id"`). Paths resolve through nested objects and arrays; other fields are dropped from the returned preview.
+Paths name fields, not array indices, and array elements matching no named field are dropped. Spool provenance keys
+(`spool_path` and friends), outcome facts (`success`, `error`, `exit_code`), and PTY continuation handles
+(`session_id`, `next_wait_args`, …) always survive so trimming can never mask a failure or orphan a running session,
+and the result gains an `output_fields_applied` marker. The field is advertised in MCP/dynamic tool schemas and
+named in runtime guidance; always-eager builtin schemas omit the advertisement to keep the first-request envelope
+lean, but the host parses it on every tool.
+Projection runs after spooling, so the full oversized output is still on disk — trimming is recoverable. Invalid
+shapes (non-array, empty segments, more than 32 paths) are rejected at preflight like a bad `max_output_tokens`. A
+tool whose own schema declares `output_fields` keeps host-owned projection off for that call.
+
 Every function tool accepts `max_output_tokens`. It defaults to 10,000 and must be between 1 and 50,000. VT Code spools
 the complete output and limits only the model-visible preview. Completed output spools include `spool_line_count` so
 targeted shell reads can stay within the available lines without probing beyond EOF. The count includes an unterminated
@@ -125,7 +137,9 @@ Searches the session tool catalog by name and description, so the model can find
 (for example `code_search`, `web_fetch`, `web_search`, `cron`, and MCP server tools). `query` is required; `limit` is
 optional (1–25, default 5), and `detail_level` accepts `name`, `name_description` (default), or `full`. Deferred matches
 are listed in `expanded_for_next_segment` and become callable on the next request segment. The `mcp` tool's
-`action=search_tools` is narrower: it searches only tools exposed by configured MCP servers.
+`action=search_tools` is narrower: it searches only tools exposed by configured MCP servers, honors `limit` up to
+25, and bounds server descriptions to the same 512-character cap as the session catalog so discovery cannot leak the
+token tax deferred loading removed.
 
 ```json
 {"query":"GitHub pull request review","limit":5,"detail_level":"name_description"}

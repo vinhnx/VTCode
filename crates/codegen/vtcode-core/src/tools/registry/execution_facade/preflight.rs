@@ -210,6 +210,7 @@ impl ToolRegistry {
                 base_timeout_ms: ctx.base_timeout_ms,
                 adaptive_timeout_ms: ctx.adaptive_timeout_ms,
                 recorder,
+                output_budget: &ctx.output_budget,
             })
             .await?
         {

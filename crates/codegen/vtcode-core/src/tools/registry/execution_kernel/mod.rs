@@ -622,7 +622,21 @@ pub(super) fn preflight_validate_resolved_call(
             "Invalid arguments for tool '{routed_tool_name}': missing action; provide `action` or inferable exec arguments"
         ));
     }
-    let schema_validation_args = crate::tools::output_limits::args_without_output_metadata(validation_args.as_ref());
+    // Strip host-owned metadata per field, judged against the schema being
+    // validated: a handler that declares its own `output_fields` (or
+    // `max_output_tokens`) keeps it in the validation copy, mirroring
+    // execution-time stripping in `prepare_execution_args`.
+    let schema_validation_args = crate::tools::output_limits::args_without_named_output_metadata(
+        validation_args.as_ref(),
+        !crate::tools::output_limits::handler_accepts_field(
+            effective_parameter_schema.as_ref(),
+            vtcode_utility_tool_specs::MAX_OUTPUT_TOKENS_FIELD,
+        ),
+        !crate::tools::output_limits::handler_accepts_field(
+            effective_parameter_schema.as_ref(),
+            vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD,
+        ),
+    );
     if let Some(schema) = effective_parameter_schema.as_ref() {
         let error_msg = match validator_for_cached(schema) {
             Ok(validator) => validator

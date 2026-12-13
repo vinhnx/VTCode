@@ -103,7 +103,7 @@ pub use risk_scorer::{RiskLevel, ToolRiskContext, ToolRiskScorer, ToolSource, Wo
 pub use shell_policy::ShellPolicyChecker;
 pub use telemetry::ToolTelemetryEvent;
 pub use timeout::{AdaptiveTimeoutTuning, ToolLatencyStats, ToolTimeoutCategory, ToolTimeoutPolicy};
-pub use tool_catalog_facade::{SessionToolCatalogState, ToolGroup, tool_groups};
+pub use tool_catalog_facade::{SessionToolCatalogState, ToolEmbeddingIndex, ToolGroup, ToolSearchEngine, tool_groups};
 
 // Re-export trait interfaces for external consumers.
 pub use interfaces::{
@@ -314,6 +314,15 @@ impl BuiltinToolExecutor for ToolRegistry {
             .map(|name| BuiltinToolInfo {
                 name: (*name).to_string(),
                 description: builtin_code_tool_description(name),
+                // Real contract from the registration, so Code Mode wrappers
+                // and describe() carry typed signatures like MCP tools do.
+                // Fall back to an empty object schema only when the tool has
+                // no registered schema.
+                input_schema: self
+                    .inventory
+                    .registration_for(name)
+                    .and_then(|registration| registration.parameter_schema().cloned())
+                    .unwrap_or_else(|| serde_json::json!({"type": "object"})),
             })
             .collect())
     }

@@ -55,8 +55,12 @@ ops (each direct call gets its own approval decision).
 ## Snippet authoring
 
 The generated SDK ships typed wrappers (real parameter names from each
-tool's JSON schema) plus progressive discovery on the `mcp` object, so the
-model pulls definitions on demand instead of loading the full catalog:
+tool's JSON schema, for MCP tools and builtins alike) plus progressive
+discovery on the `mcp` object, so the model pulls definitions on demand
+instead of loading the full catalog. Discovery ranks with the same BM25
+engine as the session `search_tools` catalog (snake_case name segments
+match natural-language terms), and returned descriptions are bounded the
+same way catalog summaries are (512 characters for MCP server text):
 
 ```python
 candidates = mcp.search("file list")
@@ -88,6 +92,11 @@ if the outer approval cannot be obtained, the snippet never runs.
   avoid the multi-crate exhaustive-match blast radius).
 - MCP inner calls share the `execute_mcp_tool` path with direct calls;
   per-inner-call approval granularity is a non-goal for the pilot.
+- In-snippet MCP calls strip and apply host `output_fields` in the IPC
+  dispatch (against the raw server result; a tool declaring its own
+  `output_fields` keeps server semantics). Python typed wrappers derive
+  signatures from raw server schemas, so pass the field via
+  `mcp._call_tool(...)` or filter in code.
 
 ## Eval plan (direct vs Code Mode)
 

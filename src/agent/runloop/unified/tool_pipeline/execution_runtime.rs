@@ -389,6 +389,15 @@ fn should_cache_success_output(name: &str, output: &Value, command_success: bool
         return false;
     }
 
+    // Projected results (output_fields) must not enter the runloop cache:
+    // the cache key cannot distinguish every projected variant (code_search
+    // identity normalization), so a trimmed payload could be replayed as
+    // the full result. History replay still serves these calls from the
+    // canonical pre-projection record with per-caller projection.
+    if output.get("output_fields_applied").is_some() {
+        return false;
+    }
+
     if !tool_intent::is_command_session_tool(name) {
         return true;
     }
@@ -477,6 +486,17 @@ async fn lookup_cached_status(
     if let Some(cached_output) = cached_output {
         match parse_cached_output(&cached_output) {
             Ok(cached_json) => {
+                // Cached payloads are canonical (projected results never
+                // enter the cache); serve this call's `output_fields`
+                // projection, and fall through to execution on invalid
+                // field shapes so preflight produces the corrective error.
+                // Handler-owned `output_fields` tools skip host projection,
+                // exactly as fresh execution does.
+                let cached_json = if registry.handler_owns_output_fields(name) {
+                    cached_json
+                } else {
+                    vtcode_core::tools::projected_tool_result_for_args(cached_json, args_val)?
+                };
                 tracing::debug!(
                     target: "vtcode.performance.cache",
                     "Cache hit for tool: {} (workspace: {})",

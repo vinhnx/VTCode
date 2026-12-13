@@ -55,6 +55,7 @@ impl BuiltinToolExecutor for MockBuiltinExecutor {
         Ok(vec![BuiltinToolInfo {
             name: "unified_file".to_string(),
             description: "Read/write files".to_string(),
+            input_schema: json!({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
         }])
     }
 }
@@ -63,7 +64,9 @@ impl BuiltinToolExecutor for MockBuiltinExecutor {
 async fn generate_sdk_includes_builtin_wrappers() {
     let executor = test_executor(Language::Python3).with_builtin_executor(Some(Arc::new(MockBuiltinExecutor)));
     let sdk = executor.generate_python_sdk().await.unwrap();
-    assert!(sdk.contains("def unified_file("));
+    // Builtin wrappers are typed from the real input schema, like MCP
+    // wrappers, instead of falling back to **kwargs.
+    assert!(sdk.contains("def unified_file(path)"), "{sdk}");
     assert!(sdk.contains("mcp._call_tool('unified_file'"));
     // MCP tools remain present alongside built-ins.
     assert!(sdk.contains("def read_file("));
@@ -93,14 +96,6 @@ async fn javascript_sdk_uses_typed_wrappers_and_discovery() {
     assert!(sdk.contains("async describe(name"));
     assert!(sdk.contains("codemode.search"));
     assert!(sdk.contains("codemode.describe"));
-}
-
-#[test]
-fn sanitize_function_name_handles_special_chars() {
-    assert_eq!(sanitize_function_name("read_file"), "read_file");
-    assert_eq!(sanitize_function_name("read-file"), "read_file");
-    assert_eq!(sanitize_function_name("read.file"), "read_file");
-    assert_eq!(sanitize_function_name("readFile123"), "readFile123");
 }
 
 #[test]

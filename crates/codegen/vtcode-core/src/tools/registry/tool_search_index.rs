@@ -36,6 +36,11 @@ pub struct ToolSearchResult {
     pub name: String,
     pub description: String,
     pub score: f64,
+    /// Position in the slice passed to [`ToolEmbeddingIndex::build`].
+    /// Lets callers route a match back to their own parallel array even
+    /// when two tools share a name (a builtin and an MCP tool); name-keyed
+    /// routing would misassign duplicates.
+    pub index: usize,
 }
 
 /// BM25-style term-frequency tool search engine.
@@ -63,6 +68,8 @@ pub struct ToolEmbeddingIndex {
 
 #[derive(Debug, Clone)]
 struct ToolIndexEntry {
+    /// Position in the build input slice (see [`ToolSearchResult::index`]).
+    index: usize,
     name: String,
     lowercase_name: String,
     description: String,
@@ -88,10 +95,17 @@ const NAME_MATCH_BOOST: f64 = 2.0;
 
 /// Extract, lowercase, and trim query/document tokens using a single shared
 /// rule so the index and query are tokenized identically (DRY).
+///
+/// Splits on every non-alphanumeric boundary, not just whitespace: tool
+/// names are snake_case (`read_mail`), and a natural-language query term
+/// (`mail`) must match the name segment, not only the whole underscored
+/// token. Punctuation-clinging words (`"file,"`) tokenize like bare words.
 fn tokenize(text: &str) -> impl Iterator<Item = String> + '_ {
-    text.split_whitespace().filter_map(|raw| {
-        let normalized = raw.to_lowercase().trim_matches(|c: char| !c.is_alphanumeric()).to_string();
-        (!normalized.is_empty() && normalized.len() > 1).then_some(normalized)
+    text.split(|c: char| !c.is_alphanumeric()).filter_map(|raw| {
+        let normalized = raw.to_lowercase();
+        // Byte length, as before segmentation: a single multibyte character
+        // (e.g. one CJK ideograph) is a meaningful term, unlike "a"/"i".
+        (normalized.len() > 1).then_some(normalized)
     })
 }
 
@@ -101,7 +115,8 @@ impl ToolEmbeddingIndex {
     pub fn build(tools: &[ToolDefinition], epoch: u64) -> Self {
         let entries: Vec<ToolIndexEntry> = tools
             .iter()
-            .filter_map(|tool| {
+            .enumerate()
+            .filter_map(|(index, tool)| {
                 let func = tool.function.as_ref()?;
                 let name = func.name.clone();
                 let description = func.description.clone();
@@ -122,6 +137,7 @@ impl ToolEmbeddingIndex {
                 }
                 let lowercase_name = name.to_lowercase();
                 Some(ToolIndexEntry {
+                    index,
                     name,
                     lowercase_name,
                     description,
@@ -218,6 +234,7 @@ impl ToolSearchEngine for ToolEmbeddingIndex {
                 name: result.entry.name.clone(),
                 description: result.entry.description.clone(),
                 score: result.score,
+                index: result.entry.index,
             })
             .collect()
     }
@@ -330,6 +347,30 @@ mod tests {
         assert_eq!(results[1].name, "orchard");
         assert_eq!(results[1].description, "fruit");
         assert!(results[0].score > results[1].score);
+    }
+
+    #[test]
+    fn snake_case_name_segments_match_natural_language_terms() {
+        // tool names are snake_case, queries are natural language: "mail"
+        // must match the `read_mail` name segment even when the (possibly
+        // capped) description never contains the word.
+        let index = ToolEmbeddingIndex::build(
+            &[
+                tool_with_desc("read_mail", "Fetch messages from the server"),
+                tool_with_desc("send_message", "Deliver a note to a person"),
+            ],
+            0,
+        );
+        let results = index.search("mail", 5);
+        assert_eq!(results.len(), 1, "{results:?}");
+        assert_eq!(results[0].name, "read_mail");
+        // Punctuation-clinging query terms tokenize like bare words.
+        assert_eq!(index.search("mail,", 5)[0].name, "read_mail");
+        // Single-byte terms stay dropped; a single multibyte character
+        // (é = 2 bytes) is a real term and matches a name segment.
+        assert!(index.search("a", 5).is_empty(), "single-char query tokenizes to nothing");
+        let accented = ToolEmbeddingIndex::build(&[tool_with_desc("é_menu", "Boissons")], 0);
+        assert_eq!(accented.search("é", 5)[0].name, "é_menu");
     }
 
     #[test]

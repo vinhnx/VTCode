@@ -126,7 +126,8 @@ Use a skill only when the user names it or the task clearly matches. Load detail
 - Run fast checks before full builds.
 - `code_search` queries are literal and smart-case; `|` separates alternatives. On a truncated or unavailable result, change the query instead of retrying it. Do not JSON-encode arrays or integers as strings. Use `exec_command` or a skill for syntax patterns.
 - Build and Auto share tools and safety gates; Auto changes confirmation behavior only after explicit approval or full-auto policy.
-- Run independent tools in parallel when inputs do not depend on each other."#,
+- Run independent tools in parallel when inputs do not depend on each other.
+- Trim verbose results with `output_fields` (dotted paths, e.g. "items.id"); oversized output is spooled."#,
     ]
     .concat();
     assert_eq!(result, expected, "multi-section joined output must stay byte-identical");

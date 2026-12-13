@@ -144,8 +144,8 @@ impl ToolRegistry {
         is_mcp: bool,
         max_output_tokens: usize,
     ) -> Value {
-        self.process_tool_output_with_budget(tool_name, value, is_mcp, OutputBudget::mode_default(max_output_tokens))
-            .await
+        let budget = OutputBudget::mode_default(max_output_tokens);
+        self.process_tool_output_with_budget(tool_name, value, is_mcp, &budget).await
     }
 
     /// As [`Self::process_tool_output`], with the caller's knowledge of
@@ -155,23 +155,50 @@ impl ToolRegistry {
         tool_name: &str,
         value: Value,
         is_mcp: bool,
-        budget: OutputBudget,
+        budget: &OutputBudget,
     ) -> Value {
+        self.process_tool_output_split(tool_name, value, is_mcp, budget).await.0
+    }
+
+    /// Process once, returning `(projected, canonical)` previews.
+    ///
+    /// Both values are in normalized model-facing shape (non-object
+    /// results wrapped as `{success, result}`): `canonical` is that shape
+    /// before `output_fields` projection, `projected` applies this call's
+    /// projection to it. Projecting only after normalization keeps one
+    /// shape for fresh execution and replay — replay stores the canonical
+    /// wrapper and re-projects it, so trimming an array result on the
+    /// live call can never diverge from trimming its replay. History
+    /// records store `canonical`; replay serves re-project per caller.
+    /// The spooler inside already preserved the full result on disk, so
+    /// projecting the preview destroys no evidence.
+    pub(super) async fn process_tool_output_split(
+        &self,
+        tool_name: &str,
+        value: Value,
+        is_mcp: bool,
+        budget: &OutputBudget,
+    ) -> (Value, Value) {
         // Every result gets its own bounded preview. History compaction owns
         // accumulated context; prior calls must never hide fresh evidence.
         let max_output_tokens = budget.tokens.min(heuristic_tokens_from_byte_len(
             vtcode_config::constants::output_limits::turn_preview_budget_bytes(self.is_planning_active()),
         ));
-        self.process_tool_output_inner(
-            tool_name,
-            value,
-            is_mcp,
-            OutputBudget {
-                tokens: max_output_tokens,
-                explicit: budget.explicit,
-            },
-        )
-        .await
+        let processed = self
+            .process_tool_output_inner(
+                tool_name,
+                value,
+                is_mcp,
+                OutputBudget {
+                    tokens: max_output_tokens,
+                    explicit: budget.explicit,
+                    output_fields: Vec::new(),
+                },
+            )
+            .await;
+        let canonical = super::normalize_tool_output(processed);
+        let projected = crate::tools::output_limits::project_output_fields(canonical.clone(), &budget.output_fields);
+        (projected, canonical)
     }
 
     async fn process_tool_output_inner(

@@ -796,6 +796,12 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
     // every answer back to unstructured commentary; it ships without
     // property descriptions. The ceiling moves to 2,700: measured plus the
     // same ~30-token headroom policy.
+    //
+    // The shared host-owned `output_fields` projection field measured
+    // +346 tokens (~31/tool) when advertised on every schema — rejected;
+    // it is now advertised only on deferred MCP/dynamic schemas (paid
+    // when expanded), while builtins rely on runtime guidance naming the
+    // field. This envelope therefore stays at the 2,671 baseline.
     assert!(
         total_tokens <= 2_700,
         "emitted model tool schema tokens in Progressive mode is {total_tokens}; expected <= 2_700. \

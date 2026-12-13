@@ -193,7 +193,9 @@ mod tests {
         // 2,500 ceiling. Same ~30-token headroom policy as the builtin
         // envelope test — see its comment for the arithmetic. Measured 2,671
         // after `message_user` joined the always-eager default surface; the
-        // builtin envelope test documents the +130-token rationale.
+        // builtin envelope test documents the +130-token rationale and the
+        // rejected +346-token `output_fields`-everywhere advertisement
+        // (now MCP/dynamic schemas only).
         assert!(
             total_tokens <= 2_700,
             "the shipped Progressive schema envelope is {total_tokens} tokens; expected <= 2_700. \

@@ -3,7 +3,8 @@
 use anyhow::{Context, Result, anyhow};
 use serde_json::Value;
 use vtcode_utility_tool_specs::{
-    DEFAULT_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS_FIELD, MIN_MAX_OUTPUT_TOKENS,
+    DEFAULT_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS, MAX_OUTPUT_FIELDS, MAX_OUTPUT_TOKENS_FIELD,
+    MIN_MAX_OUTPUT_TOKENS, OUTPUT_FIELDS_FIELD,
 };
 
 /// Default per-result preview budget for plan-mode inspections that omit an
@@ -100,22 +101,254 @@ pub(crate) fn has_explicit_max_output_tokens(args: &Value) -> bool {
 }
 
 /// Removes execution-only output metadata before validating a legacy schema.
-/// The field is retained in the original payload and reaches the execution
-/// pipeline, but schemas authored before this common option remain strict.
+/// The fields are retained in the original payload and reach the execution
+/// pipeline, but schemas authored before these common options remain strict.
 pub(crate) fn args_without_output_metadata(args: &Value) -> Value {
     let mut args = args.clone();
     if let Some(object) = args.as_object_mut() {
         object.remove(MAX_OUTPUT_TOKENS_FIELD);
+        object.remove(OUTPUT_FIELDS_FIELD);
     }
     args
 }
 
-/// Whether a handler explicitly consumes the common output-limit field.
-pub(crate) fn handler_accepts_output_metadata(schema: Option<&Value>) -> bool {
+/// Removes only the named metadata fields from an args copy. `prepare`
+/// strips each host-owned field independently: a handler that declares its
+/// own `output_fields` keeps it (and host projection stays off for that
+/// call), while the token cap can still be host-owned, and vice versa.
+pub(crate) fn args_without_named_output_metadata(args: &Value, strip_token_cap: bool, strip_fields: bool) -> Value {
+    let mut args = args.clone();
+    if let Some(object) = args.as_object_mut() {
+        if strip_token_cap {
+            object.remove(MAX_OUTPUT_TOKENS_FIELD);
+        }
+        if strip_fields {
+            object.remove(OUTPUT_FIELDS_FIELD);
+        }
+    }
+    args
+}
+
+/// Whether a handler explicitly consumes the named common field in its schema.
+pub(crate) fn handler_accepts_field(schema: Option<&Value>, field: &str) -> bool {
     schema
         .and_then(|schema| schema.get("properties"))
         .and_then(Value::as_object)
-        .is_some_and(|properties| properties.contains_key(MAX_OUTPUT_TOKENS_FIELD))
+        .is_some_and(|properties| properties.contains_key(field))
+}
+
+/// Whether a handler explicitly consumes the common output-limit field.
+pub(crate) fn handler_accepts_output_metadata(schema: Option<&Value>) -> bool {
+    handler_accepts_field(schema, MAX_OUTPUT_TOKENS_FIELD)
+}
+
+/// Maximum characters in one dotted `output_fields` path.
+const MAX_OUTPUT_FIELD_PATH_CHARS: usize = 128;
+
+/// Parses and validates the optional `output_fields` projection from args.
+///
+/// Absent or `null` means no projection. Otherwise the value must be an
+/// array of at most [`MAX_OUTPUT_FIELDS`] non-empty dotted paths; each path
+/// segment must be non-empty (no leading, trailing, or doubled dots) and the
+/// whole path fits the char cap. Duplicates collapse, preserving first-seen
+/// order. Invalid shapes error like a bad `max_output_tokens`, so the model
+/// gets a corrective turn instead of a silently unprojected (or empty)
+/// result.
+pub(crate) fn output_fields(args: &Value) -> Result<Vec<String>> {
+    let Some(value) = args.get(OUTPUT_FIELDS_FIELD) else {
+        return Ok(Vec::new());
+    };
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let invalid = || {
+        anyhow!(
+            "output_fields must be an array of up to {MAX_OUTPUT_FIELDS} non-empty dotted field paths (for example \"items.id\")"
+        )
+    };
+    let Some(entries) = value.as_array() else {
+        return Err(invalid());
+    };
+    if entries.len() > MAX_OUTPUT_FIELDS {
+        return Err(invalid());
+    }
+    let mut fields: Vec<String> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Some(path) = entry.as_str() else {
+            return Err(invalid());
+        };
+        let path = path.trim();
+        if path.is_empty() || path.chars().count() > MAX_OUTPUT_FIELD_PATH_CHARS {
+            return Err(invalid());
+        }
+        // Canonicalize segment whitespace ("items . id" -> "items.id") so a
+        // padded segment still resolves against real result keys.
+        let segments: Vec<&str> = path.split('.').collect();
+        if segments.iter().any(|segment| segment.trim().is_empty()) {
+            return Err(invalid());
+        }
+        let canonical = segments.iter().map(|segment| segment.trim()).collect::<Vec<_>>().join(".");
+        if !fields.iter().any(|existing| existing == &canonical) {
+            fields.push(canonical);
+        }
+    }
+    Ok(fields)
+}
+
+/// Project a previously produced tool result for a new call's args.
+///
+/// Used by serve paths outside the registry (working-history duplicate
+/// reuse in the runloop) that re-serve an earlier result: canonical
+/// results are unprojected, so the serving call's `output_fields` apply
+/// here. Returns `None` for invalid field shapes so the caller falls
+/// through to execution, where preflight rejects them properly.
+pub fn projected_tool_result_for_args(value: Value, args: &Value) -> Option<Value> {
+    let fields = output_fields(args).ok()?;
+    Some(project_output_fields(value, &fields))
+}
+
+/// Keys projection always preserves at the result root, derived from the
+/// actual readers of the normalized value so the set cannot drift by
+/// omission:
+///
+/// - spool provenance (`spool_*`): keeps the full output findable.
+/// - outcome facts (`success`, `error`, `exit_code`, `process_id`, the
+///   truncation spellings, `content_type`): read by
+///   `structured_tool_output_error` and `ToolResultFacts` — absent exit
+///   code there reads as success, so projecting outcome away would turn a
+///   failed verifier into a recorded success.
+/// - PTY continuation handles (`session_id`, `next_*_args`,
+///   `lifecycle_state`, `is_exited`): read by the runner's detached-session
+///   identity and the runloop result cache. A model naming `["output"]`
+///   for a still-running command must not lose the only handle that can
+///   wait on or poll it.
+///
+/// Trim payload, never outcome or continuation. The contract test below
+/// enumerates every reader key and asserts membership here.
+const PROJECTION_PRESERVED_KEYS: &[&str] = &[
+    "spool_path",
+    "spool_complete",
+    "spool_pending",
+    "spooled_bytes",
+    "spool_line_count",
+    "spool_note",
+    crate::tools::result_facts::TRUNCATED_KEY,
+    crate::tools::result_facts::OUTPUT_TRUNCATED_KEY,
+    crate::tools::result_facts::IS_TRUNCATED_KEY,
+    crate::tools::result_facts::EXIT_CODE_KEY,
+    crate::tools::result_facts::PROCESS_ID_KEY,
+    crate::tools::result_facts::CONTENT_TYPE_KEY,
+    "success",
+    "error",
+    "status",
+    "has_more",
+    "query_truncated",
+    "session_id",
+    "next_continue_args",
+    "next_wait_args",
+    "next_read_args",
+    "lifecycle_state",
+    "is_exited",
+];
+
+/// Project a tool-result preview to the model's named dotted `fields`.
+///
+/// Object roots keep only the requested paths (grouped by first segment,
+/// recursing through nested objects and arrays); array roots project each
+/// element. Missing paths are simply absent — never an error — and spool
+/// provenance plus outcome-fact keys survive (see
+/// [`PROJECTION_PRESERVED_KEYS`]); the full oversized result was already
+/// spooled before projection runs.
+/// Scalar roots cannot be projected and pass through unchanged (preview
+/// caps already bounded them). An object root gains an
+/// `output_fields_applied` marker listing what was asked for, so an empty
+/// projection is distinguishable from an empty result.
+pub(crate) fn project_output_fields(value: Value, fields: &[String]) -> Value {
+    if fields.is_empty() {
+        return value;
+    }
+    match value {
+        Value::Object(map) => {
+            let preserved: Vec<(String, Value)> = PROJECTION_PRESERVED_KEYS
+                .iter()
+                .filter_map(|key| map.get(*key).map(|existing| ((*key).to_string(), existing.clone())))
+                .collect();
+            let mut projected = project_object(&map, fields).unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+            if let Some(object) = projected.as_object_mut() {
+                for (key, existing) in preserved {
+                    // Whole preserved value wins over a named sub-path
+                    // (`next_wait_args.action` must not truncate away the
+                    // nested `session_id` alongside it).
+                    object.insert(key, existing);
+                }
+                object.insert(
+                    "output_fields_applied".to_string(),
+                    Value::Array(fields.iter().map(|field| Value::String(field.clone())).collect()),
+                );
+            }
+            projected
+        }
+        Value::Array(items) => {
+            let projected: Vec<Value> = items.iter().filter_map(|item| project_value(item, fields)).collect();
+            Value::Array(projected)
+        }
+        scalar => scalar,
+    }
+}
+
+/// Project one node against relative dotted paths; `None` when no path
+/// resolves below this node.
+fn project_value(value: &Value, fields: &[String]) -> Option<Value> {
+    match value {
+        Value::Object(map) => project_object(map, fields),
+        Value::Array(items) => {
+            let projected: Vec<Value> = items.iter().filter_map(|item| project_value(item, fields)).collect();
+            if projected.is_empty() && !items.is_empty() {
+                None
+            } else {
+                Some(Value::Array(projected))
+            }
+        }
+        _ => None,
+    }
+}
+
+fn project_object(map: &serde_json::Map<String, Value>, fields: &[String]) -> Option<Value> {
+    // Group by first segment in first-seen order; a terminal group (the bare
+    // segment itself was named) keeps the whole subtree.
+    let mut groups: Vec<(String, Vec<String>, bool)> = Vec::new();
+    for field in fields {
+        let (head, rest) = match field.split_once('.') {
+            Some((head, rest)) => (head, Some(rest)),
+            None => (field.as_str(), None),
+        };
+        if !groups.iter().any(|(name, _, _)| name == head) {
+            groups.push((head.to_string(), Vec::new(), false));
+        }
+        if let Some(group) = groups.iter_mut().find(|(name, _, _)| name == head) {
+            match rest {
+                Some(rest) => group.1.push(rest.to_string()),
+                None => group.2 = true,
+            }
+        }
+    }
+
+    let mut projected = serde_json::Map::new();
+    for (head, sub_fields, terminal) in &groups {
+        let Some(child) = map.get(head) else {
+            continue;
+        };
+        if *terminal {
+            projected.insert(head.clone(), child.clone());
+        } else if let Some(projected_child) = project_value(child, sub_fields) {
+            projected.insert(head.clone(), projected_child);
+        }
+    }
+    if projected.is_empty() {
+        None
+    } else {
+        Some(Value::Object(projected))
+    }
 }
 
 #[cfg(test)]
@@ -179,6 +412,181 @@ mod tests {
         // Invalid values still error in every mode.
         assert!(resolve_max_output_tokens(&json!({"max_output_tokens": 0}), true, false).is_err());
         assert!(resolve_max_output_tokens(&json!({"max_output_tokens": "100"}), true, false).is_err());
+    }
+
+    #[test]
+    fn output_fields_parses_dedupes_and_validates_bounds() {
+        assert_eq!(output_fields(&json!({})).unwrap(), Vec::<String>::new());
+        assert_eq!(output_fields(&json!({"output_fields": null})).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            output_fields(&json!({"output_fields": ["items.id", " items . title ", "items.id", "name"]})).unwrap(),
+            vec!["items.id".to_string(), "items.title".to_string(), "name".to_string()]
+        );
+        for invalid in [
+            json!({"output_fields": "id"}),
+            json!({"output_fields": [42]}),
+            json!({"output_fields": [""]}),
+            json!({"output_fields": ["  "]}),
+            json!({"output_fields": [".id"]}),
+            json!({"output_fields": ["id."]}),
+            json!({"output_fields": ["a..b"]}),
+            json!({"output_fields": ["x".repeat(129)]}),
+            json!({"output_fields": vec!["id"; MAX_OUTPUT_FIELDS + 1]}),
+        ] {
+            assert!(output_fields(&invalid).is_err(), "{invalid}");
+        }
+        // Boundary: exactly the cap, and exactly the char cap, are valid.
+        assert_eq!(
+            output_fields(&json!({"output_fields": vec!["id"; MAX_OUTPUT_FIELDS]}))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(output_fields(&json!({"output_fields": ["x".repeat(MAX_OUTPUT_FIELD_PATH_CHARS)]})).is_ok());
+    }
+
+    #[test]
+    fn project_output_fields_keeps_named_paths_through_objects_and_arrays() {
+        let value = json!({
+            "count": 2,
+            "items": [
+                {"id": 1, "title": "a", "body": "drop-a"},
+                {"id": 2, "title": "b", "body": "drop-b"}
+            ],
+            "meta": {"page": 1, "trace_id": "drop-trace"},
+            "spool_path": ".vtcode/context/out.json",
+            "unused": true
+        });
+        let projected = project_output_fields(
+            value,
+            &[
+                "items.id".to_string(),
+                "items.title".to_string(),
+                "meta.page".to_string(),
+            ],
+        );
+        assert_eq!(
+            projected,
+            json!({
+                "items": [{"id": 1, "title": "a"}, {"id": 2, "title": "b"}],
+                "meta": {"page": 1},
+                "spool_path": ".vtcode/context/out.json",
+                "output_fields_applied": ["items.id", "items.title", "meta.page"]
+            })
+        );
+
+        // Outcome facts survive projection even when unnamed: a failed
+        // verifier projected to ["output"] must still read as failed to
+        // structured-error detection and ToolResultFacts (absent exit code
+        // would otherwise read as success and mask the failure).
+        let failed = json!({
+            "success": false,
+            "error": "tests failed",
+            "exit_code": 1,
+            "output": "FAILED: 3 tests",
+            "noise": "drop"
+        });
+        let projected = project_output_fields(failed, &["output".to_string()]);
+        assert_eq!(
+            projected,
+            json!({
+                "output": "FAILED: 3 tests",
+                "success": false,
+                "error": "tests failed",
+                "exit_code": 1,
+                "output_fields_applied": ["output"]
+            })
+        );
+        assert!(!crate::tools::result_facts::ToolResultFacts::from_value(&projected).command_succeeded());
+
+        // Terminal segment keeps the whole subtree; missing paths yield only
+        // the marker, never an error and never the unprojected payload.
+        let value = json!({"items": [{"id": 1}], "noise": "x"});
+        assert_eq!(
+            project_output_fields(value.clone(), &["items".to_string()]),
+            json!({"items": [{"id": 1}], "output_fields_applied": ["items"]})
+        );
+        assert_eq!(
+            project_output_fields(value, &["absent.path".to_string()]),
+            json!({"output_fields_applied": ["absent.path"]})
+        );
+
+        // Array root projects per element; scalar root passes through.
+        assert_eq!(
+            project_output_fields(json!([{"id": 1, "x": 9}, {"id": 2, "x": 9}]), &["id".to_string()]),
+            json!([{"id": 1}, {"id": 2}])
+        );
+        assert_eq!(project_output_fields(json!("text"), &["id".to_string()]), json!("text"));
+        // Empty field list is the identity (no marker).
+        let plain = json!({"a": 1});
+        assert_eq!(project_output_fields(plain.clone(), &[]), plain);
+    }
+
+    #[test]
+    fn preserved_keys_cover_every_reader_of_the_normalized_result() {
+        // Contract: every key a downstream reader consumes from the
+        // normalized result root must survive projection. Enumerated from
+        // ToolResultFacts consts, structured_tool_output_error (success/
+        // error), spool metadata, and the PTY continuation readers
+        // (runner detached identity + runloop cache gating).
+        let reader_keys = [
+            crate::tools::result_facts::TRUNCATED_KEY,
+            crate::tools::result_facts::OUTPUT_TRUNCATED_KEY,
+            crate::tools::result_facts::IS_TRUNCATED_KEY,
+            crate::tools::result_facts::EXIT_CODE_KEY,
+            crate::tools::result_facts::PROCESS_ID_KEY,
+            crate::tools::result_facts::CONTENT_TYPE_KEY,
+            crate::tools::spool_reference::SPOOL_PATH_KEY,
+            "success",
+            "error",
+            "status",
+            "has_more",
+            "query_truncated",
+            "session_id",
+            "next_continue_args",
+            "next_wait_args",
+            "next_read_args",
+            "lifecycle_state",
+            "is_exited",
+        ];
+        for key in reader_keys {
+            assert!(PROJECTION_PRESERVED_KEYS.contains(&key), "reader key {key} must survive projection");
+        }
+
+        // A still-running command projected to ["output"] keeps its handle.
+        let running = json!({
+            "output": "building…",
+            "session_id": "run-1",
+            "lifecycle_state": "running",
+            "next_wait_args": {"session_id": "run-1", "action": "wait"},
+            "noise": true
+        });
+        let projected = project_output_fields(running.clone(), &["output".to_string()]);
+        assert_eq!(projected["session_id"], "run-1");
+        assert_eq!(projected["lifecycle_state"], "running");
+        assert_eq!(projected["next_wait_args"]["action"], "wait");
+        assert!(projected.get("noise").is_none(), "{projected}");
+
+        // Naming a sub-path of a preserved key restores the whole value:
+        // `next_wait_args.action` must not truncate away its session_id.
+        let projected = project_output_fields(running, &["next_wait_args.action".to_string()]);
+        assert_eq!(projected["next_wait_args"], json!({"session_id": "run-1", "action": "wait"}));
+    }
+
+    #[test]
+    fn named_output_metadata_stripping_is_independent_per_field() {
+        let original = json!({"input": "v", "max_output_tokens": 23, "output_fields": ["id"]});
+        assert_eq!(
+            args_without_named_output_metadata(&original, true, false),
+            json!({"input": "v", "output_fields": ["id"]})
+        );
+        assert_eq!(
+            args_without_named_output_metadata(&original, false, true),
+            json!({"input": "v", "max_output_tokens": 23})
+        );
+        assert_eq!(args_without_output_metadata(&original), json!({"input": "v"}));
+        assert!(handler_accepts_field(Some(&json!({"properties": {"output_fields": {}}})), OUTPUT_FIELDS_FIELD));
+        assert!(!handler_accepts_field(Some(&json!({"properties": {"other": {}}})), OUTPUT_FIELDS_FIELD));
     }
 
     #[test]

@@ -56,6 +56,7 @@ pub(super) fn normalize_schema_aliases_in_place(value: &mut Value, schema: &Valu
             let property_is_null = object.get(property_name).is_some_and(Value::is_null);
             if property_is_null
                 && property_name != vtcode_utility_tool_specs::MAX_OUTPUT_TOKENS_FIELD
+                && property_name != vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD
                 && !is_required(property_name)
                 && schema_forbids_null(property_schema)
             {
@@ -69,7 +70,9 @@ pub(super) fn normalize_schema_aliases_in_place(value: &mut Value, schema: &Valu
                 // validator (`output_limits::max_output_tokens`) that deliberately
                 // rejects string/float values, and bypassing it would weaken that
                 // guardrail.
-                if property_name != vtcode_utility_tool_specs::MAX_OUTPUT_TOKENS_FIELD {
+                if property_name != vtcode_utility_tool_specs::MAX_OUTPUT_TOKENS_FIELD
+                    && property_name != vtcode_utility_tool_specs::OUTPUT_FIELDS_FIELD
+                {
                     changed |= coerce_string_to_schema_type_in_place(property_value, property_schema);
                 }
                 changed |= normalize_schema_aliases_in_place(property_value, property_schema);

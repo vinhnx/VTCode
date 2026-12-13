@@ -34,18 +34,22 @@ pub(super) fn preview_budget_bytes(max_output_tokens: usize) -> usize {
 }
 
 /// Model-visible preview budget for one tool result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct OutputBudget {
     /// Resolved (mode-clamped) token budget.
     pub(super) tokens: usize,
     /// Whether the model set `max_output_tokens` on the call. An explicit
     /// budget replaces the configured spool threshold; a mode default keeps it.
     pub(super) explicit: bool,
+    /// Validated dotted paths from `output_fields`; empty means no
+    /// projection. Applied to the preview after spooling, never to the
+    /// spooled full result.
+    pub(super) output_fields: Vec<String>,
 }
 
 impl OutputBudget {
-    pub(super) const fn mode_default(tokens: usize) -> Self {
-        Self { tokens, explicit: false }
+    pub(super) fn mode_default(tokens: usize) -> Self {
+        Self { tokens, explicit: false, output_fields: Vec::new() }
     }
 }
 
@@ -167,10 +171,14 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
         let output = format!("HEAD\n{}\nTAIL", "x".repeat(16_000));
-        let budget = OutputBudget { tokens: 6_000, explicit: true };
+        let budget = OutputBudget {
+            tokens: 6_000,
+            explicit: true,
+            output_fields: Vec::new(),
+        };
 
         let result = registry
-            .process_tool_output_with_budget(tools::EXEC_COMMAND, spooled_exec_response(&output), false, budget)
+            .process_tool_output_with_budget(tools::EXEC_COMMAND, spooled_exec_response(&output), false, &budget)
             .await;
 
         assert_eq!(result["output"].as_str(), Some(output.as_str()));
@@ -190,7 +198,7 @@ mod tests {
                 tools::EXEC_COMMAND,
                 spooled_exec_response(&output),
                 false,
-                OutputBudget::mode_default(6_000),
+                &OutputBudget::mode_default(6_000),
             )
             .await;
 
@@ -202,14 +210,18 @@ mod tests {
     async fn explicit_budget_condenses_output_over_budget_or_truncated() {
         let temp = tempfile::tempdir().unwrap();
         let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
-        let explicit = OutputBudget { tokens: 2_000, explicit: true };
+        let explicit = OutputBudget {
+            tokens: 2_000,
+            explicit: true,
+            output_fields: Vec::new(),
+        };
         let over_budget = "y".repeat(2_000 * CHARS_PER_TOKEN + 1);
         let mut truncated = spooled_exec_response("short but truncated");
         truncated["truncated"] = json!(true);
 
         for value in [spooled_exec_response(&over_budget), truncated] {
             let result = registry
-                .process_tool_output_with_budget(tools::EXEC_COMMAND, value, false, explicit)
+                .process_tool_output_with_budget(tools::EXEC_COMMAND, value, false, &explicit)
                 .await;
             assert!(result.get("output").is_none(), "incomplete output must use the preview: {result}");
             assert!(result.get("preview").is_some());
@@ -229,16 +241,88 @@ mod tests {
                 tools::UNIFIED_FILE,
                 value.clone(),
                 false,
-                OutputBudget { tokens: 6_000, explicit: true },
+                &OutputBudget {
+                    tokens: 6_000,
+                    explicit: true,
+                    output_fields: Vec::new(),
+                },
             )
             .await;
         assert!(explicit.get("spool_path").is_none());
         assert_eq!(explicit["content"].as_str().map(str::len), Some(12_000));
 
         let default = registry
-            .process_tool_output_with_budget(tools::UNIFIED_FILE, value, false, OutputBudget::mode_default(6_000))
+            .process_tool_output_with_budget(tools::UNIFIED_FILE, value, false, &OutputBudget::mode_default(6_000))
             .await;
         assert!(default.get("spool_path").is_some());
+    }
+
+    #[tokio::test]
+    async fn output_fields_project_the_preview_and_preserve_spool_provenance() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+        let budget = OutputBudget {
+            tokens: 6_000,
+            explicit: false,
+            output_fields: vec!["items.id".to_string()],
+        };
+        let value = json!({
+            "items": [{"id": 7, "body": "drop"}],
+            "noise": "drop-me",
+            "spool_path": ".vtcode/context/tool_outputs/items.txt",
+        });
+        let result = registry
+            .process_tool_output_with_budget("mcp::workspace::list_items", value, true, &budget)
+            .await;
+        assert_eq!(result["items"], json!([{"id": 7}]));
+        assert!(result.get("noise").is_none(), "{result}");
+        assert_eq!(result["spool_path"], ".vtcode/context/tool_outputs/items.txt");
+        assert_eq!(result["output_fields_applied"], json!(["items.id"]));
+
+        // Split processing: the canonical preview stays unprojected for
+        // history storage, so replay can re-project per caller instead of
+        // replaying this call's trim as the full result.
+        let split_value = json!({
+            "items": [{"id": 7, "body": "canonical-keeps-me"}],
+            "noise": "canonical-keeps-me-too",
+        });
+        let (projected, canonical) = registry
+            .process_tool_output_split("mcp::workspace::list_items", split_value, true, &budget)
+            .await;
+        assert_eq!(projected["items"], json!([{"id": 7}]));
+        assert_eq!(canonical["items"][0]["body"], "canonical-keeps-me");
+        assert_eq!(canonical["noise"], "canonical-keeps-me-too");
+        assert!(canonical.get("output_fields_applied").is_none(), "{canonical}");
+
+        // No fields in the budget: pass-through in normalized shape (no
+        // marker; normalization stamps `success` as it always has).
+        let plain_budget = OutputBudget::mode_default(6_000);
+        let plain_value = json!({"items": [{"id": 7, "body": "keep"}], "noise": "keep"});
+        let plain = registry
+            .process_tool_output_with_budget("mcp::workspace::list_items", plain_value.clone(), true, &plain_budget)
+            .await;
+        assert_eq!(plain, json!({"items": [{"id": 7, "body": "keep"}], "noise": "keep", "success": true}));
+
+        // Array roots normalize to a `{success, result}` wrapper before
+        // projection, so the live projection and a replay projection of
+        // the canonical wrapper agree field-for-field.
+        let array_value = json!([{"id": 1, "title": "x", "body": "drop"}]);
+        let array_budget = OutputBudget {
+            tokens: 6_000,
+            explicit: false,
+            output_fields: vec!["result.id".to_string()],
+        };
+        let (array_projected, array_canonical) = registry
+            .process_tool_output_split("mcp::workspace::list_items", array_value, true, &array_budget)
+            .await;
+        assert_eq!(
+            array_projected,
+            json!({"success": true, "result": [{"id": 1}], "output_fields_applied": ["result.id"]})
+        );
+        assert_eq!(array_canonical["result"][0]["body"], "drop");
+        let replayed =
+            crate::tools::output_limits::project_output_fields(array_canonical.clone(), &array_budget.output_fields);
+        assert_eq!(replayed, array_projected);
     }
 
     #[test]
