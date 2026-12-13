@@ -28,11 +28,12 @@ pub fn color_from_hex(hex: &str) -> Option<Color> {
 /// Blend two RGB colors
 #[allow(
     clippy::cast_sign_loss,
-    reason = "Intentional compatibility, platform, or test-only suppression."
+    reason = "ratio is clamped to 0.0..=1.0 below, so the interpolated channels stay in byte range"
 )]
 pub fn blend_colors(color1: &Color, color2: &Color, ratio: f32) -> Option<Color> {
     let rgb1 = color_to_rgb(color1)?;
     let rgb2 = color_to_rgb(color2)?;
+    let ratio = ratio.clamp(0.0, 1.0);
 
     let r = (rgb1.r() as f32 * (1.0 - ratio) + rgb2.r() as f32 * ratio) as u8;
     let g = (rgb1.g() as f32 * (1.0 - ratio) + rgb2.g() as f32 * ratio) as u8;
@@ -131,10 +132,11 @@ pub fn contrasting_color(color: &Color) -> Color {
 /// Create a desaturated version of a color
 #[allow(
     clippy::cast_sign_loss,
-    reason = "Intentional compatibility, platform, or test-only suppression."
+    reason = "amount is clamped to 0.0..=1.0 below, so the interpolated channels stay in byte range"
 )]
 pub fn desaturate_color(color: &Color, amount: f32) -> Option<Color> {
     let rgb = color_to_rgb(color)?;
+    let amount = amount.clamp(0.0, 1.0);
     let r = rgb.r() as f32;
     let g = rgb.g() as f32;
     let b = rgb.b() as f32;
@@ -331,5 +333,29 @@ mod tests {
     #[test]
     fn non_ascii_hex_is_rejected_without_panicking() {
         assert!(color_from_hex("红色").is_none());
+    }
+
+    #[test]
+    fn blend_clamps_ratio_to_the_blend_range() {
+        let white = Color::Rgb(RgbColor(255, 255, 255));
+        let black = Color::Rgb(RgbColor(0, 0, 0));
+        let gray100 = Color::Rgb(RgbColor(100, 100, 100));
+        let gray50 = Color::Rgb(RgbColor(50, 50, 50));
+        // Out-of-range ratios clamp to the nearer endpoint instead of
+        // extrapolating past it (100 blended toward 50 at ratio 2.0 would
+        // extrapolate to 0 without the clamp).
+        assert_eq!(blend_colors(&gray100, &gray50, 2.0), Some(gray50));
+        assert_eq!(blend_colors(&gray100, &gray50, -1.0), Some(gray100));
+        assert_eq!(blend_colors(&white, &black, 2.0), Some(black));
+        assert_eq!(blend_colors(&gray100, &gray50, f32::INFINITY), Some(gray50));
+        assert_eq!(blend_colors(&white, &black, 0.5), Some(Color::Rgb(RgbColor(127, 127, 127))));
+    }
+
+    #[test]
+    fn desaturate_clamps_amount_to_the_blend_range() {
+        let red = Color::Rgb(RgbColor(255, 0, 0));
+        // Amount 2.0 clamps to 1.0: fully desaturated gray (0.299 * 255).
+        assert_eq!(desaturate_color(&red, 2.0), Some(Color::Rgb(RgbColor(76, 76, 76))));
+        assert_eq!(desaturate_color(&red, 0.0), Some(red));
     }
 }

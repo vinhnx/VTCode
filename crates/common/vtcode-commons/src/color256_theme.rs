@@ -60,7 +60,7 @@ fn gray_index(level: u8) -> u8 {
 /// Reflected cube index (maps `r,g,b` in `0..=5` onto `16..=231`).
 #[allow(
     clippy::cast_sign_loss,
-    reason = "Intentional compatibility, platform, or test-only suppression."
+    reason = "channels are clamped to 0..=5 before the i16-to-u8 cast below"
 )]
 fn cube_index(r: u8, g: u8, b: u8) -> u8 {
     let r = r.min(5);
@@ -114,7 +114,10 @@ pub fn rgb_to_ansi256_for_theme(r: u8, g: u8, b: u8, is_light_theme: bool) -> u8
         } else if r > 248 {
             231
         } else {
-            ((r as u16 - 8) / 10) as u8 + 232
+            // Clamp to the ramp top: r == 248 yields level 24, and
+            // 232 + 24 would overflow u8 instead of landing on 255.
+            let level = (((r as u16 - 8) / 10).min(23)) as u8;
+            232 + level
         }
     } else {
         let r_index = ((r as u16 * 5) / 255) as u8;
@@ -161,6 +164,19 @@ mod tests {
         assert_eq!(adjust_index(224, false), 52);
         assert_eq!(adjust_index(233, false), 254);
         assert_eq!(adjust_index(14, false), 14);
+    }
+
+    #[test]
+    fn rgb_to_ansi256_gray_ramp_top_clamps_instead_of_overflowing() {
+        // 248 is the last gray-ramp input; (248 - 8) / 10 == 24 would push
+        // 232 + 24 past u8::MAX. The ramp top must clamp to index 255.
+        // Light themes reflect the ramp (232 <-> 255); dark themes keep it.
+        assert_eq!(rgb_to_ansi256_for_theme(8, 8, 8, true), 255);
+        assert_eq!(rgb_to_ansi256_for_theme(8, 8, 8, false), 232);
+        assert_eq!(rgb_to_ansi256_for_theme(238, 238, 238, true), 232);
+        assert_eq!(rgb_to_ansi256_for_theme(238, 238, 238, false), 255);
+        assert_eq!(rgb_to_ansi256_for_theme(248, 248, 248, true), 232);
+        assert_eq!(rgb_to_ansi256_for_theme(248, 248, 248, false), 255);
     }
 
     #[test]

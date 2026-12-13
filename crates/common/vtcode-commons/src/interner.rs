@@ -1,8 +1,3 @@
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "Arena offsets are bounded by the compact interner representation and every handle is range-checked in `get_bytes`."
-)]
-
 //! Arena-based string interner for memory-efficient string deduplication.
 //!
 //! Stores all strings in a single contiguous buffer to minimize allocations
@@ -48,6 +43,21 @@ impl StringId {
     }
 }
 
+/// Narrow a size to a `u32` offset, failing loud instead of truncating.
+///
+/// Offsets are stored as `u32`, so an arena past 4 GiB cannot be addressed
+/// exactly. Wrapping would silently alias a later string onto an earlier
+/// handle's bytes; the assert makes that input a crash at the boundary,
+/// matching the workspace loud-overflow policy.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "the assert bounds the value to u32::MAX before the cast"
+)]
+fn bounded_offset(value: usize) -> u32 {
+    assert!(value <= u32::MAX as usize, "string interner exceeds u32-addressable capacity");
+    value as u32
+}
+
 /// Arena-based string interner for efficient string deduplication.
 #[derive(Debug, Clone, Default)]
 pub struct StringInterner {
@@ -85,10 +95,13 @@ impl StringInterner {
             }
         }
 
-        let start = self.arena.len() as u32;
-        let len = s.len() as u32;
+        // Bound-check every stored value (including the string end) before
+        // mutating the arena, so a capacity panic leaves no partial state.
+        let start = bounded_offset(self.arena.len());
+        let len = bounded_offset(s.len());
+        let _end = bounded_offset(start as usize + len as usize);
+        let id = StringId::new(bounded_offset(self.offsets.len()));
         self.arena.extend_from_slice(s);
-        let id = StringId::new(self.offsets.len() as u32);
         self.offsets.push((start, len));
         self.lookup.entry(hash).or_default().push(id);
         id
@@ -186,6 +199,20 @@ mod tests {
         let id_src = interner.intern("src");
         assert_eq!(interner.get_id("src"), Some(id_src));
         assert_eq!(interner.get_id("nonexistent"), None);
+    }
+
+    #[test]
+    fn bounded_offset_passes_in_range_values_through() {
+        assert_eq!(bounded_offset(0), 0);
+        assert_eq!(bounded_offset(42), 42);
+        assert_eq!(bounded_offset(u32::MAX as usize), u32::MAX);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    #[should_panic(expected = "string interner exceeds u32-addressable capacity")]
+    fn bounded_offset_fails_loud_past_u32_capacity() {
+        let _ = bounded_offset(u32::MAX as usize + 1);
     }
 
     #[test]

@@ -1,8 +1,3 @@
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "Progress percentages are clamped to the documented byte-sized display range."
-)]
-
 //! Pure data types with no dependencies beyond `std` and the canonical event
 //! contract for shared status spellings.
 
@@ -462,17 +457,14 @@ impl PlanContent {
         }
     }
 
-    /// Get progress as a percentage.
-    #[allow(
-        clippy::cast_sign_loss,
-        reason = "Intentional compatibility, platform, or test-only suppression."
-    )]
+    /// Get progress as a percentage, clamped to the display range 0..=100.
     pub fn progress_percent(&self) -> u8 {
         if self.total_steps == 0 {
-            0
-        } else {
-            ((self.completed_steps as f32 / self.total_steps as f32) * 100.0) as u8
+            return 0;
         }
+        // u128 keeps the multiplication exact for any usize step counts.
+        let percent = (self.completed_steps as u128 * 100) / self.total_steps as u128;
+        percent.min(100) as u8
     }
 }
 
@@ -577,6 +569,27 @@ mod tests {
         assert_eq!(plan.summary, "Focus on startup latency.");
         assert_eq!(plan.total_steps, 2);
         assert_eq!(plan.raw_content.lines().next(), Some("Summary"));
+    }
+
+    #[test]
+    fn progress_percent_clamps_to_100() {
+        let mut plan = PlanContent::from_markdown("Plan".to_string(), "", None);
+        plan.total_steps = 4;
+        plan.completed_steps = 1;
+        assert_eq!(plan.progress_percent(), 25);
+        // Exact integer percent: the old f32 path truncated 53/100 to 52.
+        plan.total_steps = 100;
+        plan.completed_steps = 53;
+        assert_eq!(plan.progress_percent(), 53);
+        plan.total_steps = 4;
+        plan.completed_steps = 10;
+        assert_eq!(plan.progress_percent(), 100);
+        // Exact at extreme counts: saturating usize math would give 5 here.
+        plan.total_steps = usize::MAX / 5;
+        plan.completed_steps = usize::MAX / 10;
+        assert_eq!(plan.progress_percent(), 49);
+        plan.total_steps = 0;
+        assert_eq!(plan.progress_percent(), 0);
     }
 
     #[test]
