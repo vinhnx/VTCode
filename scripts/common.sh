@@ -175,6 +175,10 @@ run_repo_governance_gates() {
 	run_python_gate "All vtcode crates share one workspace version." \
 		"Version drift detected across vtcode crates." \
 		scripts/check_workspace_version_unity.py || failed=1
+	print_status "Checking the new-crate contract for every workspace crate..."
+	run_python_gate "New-crate contract holds for every workspace crate." \
+		"New-crate contract violations found (see scripts/check_new_crate.py)." \
+		scripts/check_new_crate.py --all --mode enforce || failed=1
 	print_status "Checking Dependabot grouping and coverage..."
 	run_python_gate "Dependabot groups minor/patch, isolates majors, and covers every package.json." \
 		"Dependabot config drifted from the grouping/coverage contract in docs/development/ci-cd.md." \
@@ -193,6 +197,10 @@ run_repo_governance_gates() {
 	run_python_gate "Skill manifests are consistent!" \
 		"Skill manifest problems found (run .agents/skills/vtcode-dev-helper/scripts/lint_skills.py)." \
 		.agents/skills/vtcode-dev-helper/scripts/lint_skills.py || failed=1
+	print_status "Checking feature documentation coverage (warn mode)..."
+	run_python_gate "Feature documentation coverage checked." \
+		"Feature documentation check failed (see scripts/check_feature_docs.py)." \
+		scripts/check_feature_docs.py --mode warn || failed=1
 	print_status "Checking recent commit subjects (Conventional Commits)..."
 	# CI checks out with fetch-depth: 2, so HEAD~20 does not exist there. Only
 	# ask for the 20-commit window when it resolves; otherwise check the tip so

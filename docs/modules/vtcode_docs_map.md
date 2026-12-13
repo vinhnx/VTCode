@@ -102,6 +102,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Adding New Models to VT Code?", "How does Overview work?", "How does
     Quick Checklist work?"
 
+- **File**: `docs/development/agent-text-audit.md`
+  - **Content**: Agent Text Audit: Inventory, Conversion, and Ablation Eval
+  - **Topics**: Inventory (bytes), Classification, Pre-registered ablation (fixed before any run), Scorecard
+  - **User Questions**: "What can you tell me about Agent Text Audit: Inventory, Conversion, and Ablation Eval?", "How
+    does Inventory (bytes) work?", "How does Classification work?"
+
 - **File**: `docs/development/agent-mode-wording.md`
   - **Content**: Agent modes and permissions
   - **User Questions**: "What can you tell me about Agent modes and permissions?"

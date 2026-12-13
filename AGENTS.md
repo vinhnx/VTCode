@@ -2,98 +2,42 @@
 
 # AGENTS.md
 
-Keep this file under 12 KiB; root plus the largest module `AGENTS.md` must fit the 16 KiB instruction budget (`scripts/check_docs_links.py`). Details belong in `docs/`, skills, `.vtcode/memory/`, or crate `AGENTS.md`; universal model behavior lives in `vtcode-core/src/prompts/runtime_guidance.rs`. Instruction files are user-controlled context, not a security boundary. Repo-only: never copy into other projects or shipped prompts.
+Root plus the largest module `AGENTS.md` must fit the 16 KiB shared instruction budget; `scripts/check_docs_links.py` enforces links, the 600-char module-line cap, and the budget. Repo-only instructions, never shipped prompts and never a security boundary; universal model behavior lives in `vtcode-core/src/prompts/runtime_guidance.rs`.
 
-## Core Workflow (repo-only)
+## Workflow
 
-- Orient: repository instructions, relevant source/tests, and task-relevant entries in `.vtcode/memory/` (search, do not concatenate). For self-bugs, read `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, `.vtcode/sessions`.
-- Research hard problems only: DeepWiki MCP for `vinhnx/vtcode` (baseline) and `openai/codex` (upstream); verify claims against the checkout or pinned upstream source, attribute sources, stay within the original authorization. See the [reference workflow](docs/development/codex-reference-workflow.md).
-- Read and apply: use `read-and-apply`, `rust-skills`/`agentic-testing`, `verification-discipline`; implement the smallest complete DRY/KISS improvement for CLI and desktop; preserve `ThreadEvent`, harness split, sandbox/approval boundaries, rollback, durable history, unrelated work. Adapted upstream code keeps Apache-2.0 attribution ([root notes](docs/development/maintainer-notes/root.md)).
-- Self-verification loop: never call work done unverified. Reproduce (bug: failing test), implement, run focused locked nextest filters (nonzero matches) plus `./scripts/check-dev.sh`, fix root causes, rerun to green. Then e2e: integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`) plus the built binary's real run. Then review the final diff: rank real issues by severity, apply the best (not simplest) root-cause fix, DRY/KISS, no speculation; add tests, revalidate until clean. Report fixes, passed/failed/excluded/unrun checks, unresolved risks; docs-only: Markdown and diff checks. Ask open plan questions one at a time via the question tool, recommended answer first; never assume defaults.
+- Orient from repository instructions and relevant source/tests; search `.vtcode/memory/` for task-relevant entries, never concatenate it. For self-bugs, read `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, and `.vtcode/sessions` before proposing anything.
+- Hard problems only: DeepWiki for `vinhnx/vtcode` (baseline) and `openai/codex` (upstream), verified against the checkout and attributed per the [reference workflow](docs/development/codex-reference-workflow.md). Stay within the original authorization.
+- Smallest complete DRY/KISS improvement; preserve `ThreadEvent`, the harness split, sandbox/approval boundaries, rollback, durable history, and unrelated work. Adapted upstream code keeps Apache-2.0 attribution ([root notes](docs/development/maintainer-notes/root.md)).
+- Verify before calling anything done: reproduce (bug: failing test), focused locked nextest with nonzero matches, `./scripts/check-dev.sh`, then integration binaries (`-E 'binary(/integration|e2e|harness|pods_/)'`) and the built binary's real run. Review the final diff by severity, fix root causes, add tests, revalidate once to green. Report passed/failed/excluded/unrun and unresolved risks; docs-only changes need Markdown and diff checks.
+- Single-agent by default; delegate only independent/parallel work or context isolation. Ask open plan questions one at a time, recommended answer first; never assume defaults.
 
-## Rules
+## Rules checks cannot catch
 
-- Conventional Commits (`type(scope): subject`; checked by `scripts/check_commit_msg.py`).
-- 4-space indentation, `snake_case` fns, `PascalCase` types, `anyhow::Result<T>` + `.with_context()`. See [Rust style adoption matrix](docs/development/rust-style-guide.md) for borrows, `must_use`, API conventions.
-- CI sets `RUSTFLAGS: "-D warnings"` and uses `--locked`. Match locally with `cargo check --locked`.
-- Keep changes surgical: know which files the increment owns. Files dirty from another session are user-owned; do not edit or stage them unless named.
-- Hard ceiling: no tracked text file over 1000 lines (`python3 scripts/check_file_length.py --mode enforce`); generated/vendored outliers go in `scripts/file_length_allowlist.txt` (never first-party without a split plan). Rust: src warn 500/enforce 800, tests 1000; caps ratchet down only.
-- Prefer direct single-agent execution; no orchestrator/worker topologies (forced delegation burns usage limits). Delegate only for independent/parallel work or context isolation.
-- **Typed identity strings**: closed sets and two-way contracts (tool names, wire types, statuses, keystrokes, deeplink verbs, config keys) use the owning enum/const table; single-use grammars stay inline. See [string conventions](docs/development/string-conventions.md).
-- `vtcode-exec-events::ThreadEvent` is the authoritative event contract — do not invent parallel types.
-- Verify once per change; varied re-verification of one target counts as loop-guard repeats.
-- Harness config is split across `agent.harness`, `automation.full_auto`, `context.dynamic` — do not add a new top-level harness subsystem.
-- Prefer `compact_str::CompactString` over `String` for small string fields. Use `Cow<'static, str>` for mostly-static returns.
-- **Shape-suffix naming**: encode data shape in names; document a dimension key for feature vectors; promote structured tuples to named structs.
-- No `unwrap`/`expect` in prod code (`scripts/check_no_unwrap_expect_prod.py`); `unsafe` needs a `// SAFETY:` comment (`scripts/check_unsafe_docs.py`).
-- Treat the sandbox/exec boundary as a primary adversarial surface: use sandbox-aware launch paths and add adversarial regression coverage for command injection, path/symlink escape, environment leakage, and fail-closed behavior.
-- **All built-in themes must meet WCAG AA 4.5:1 contrast** (`cargo nextest run -p vtcode-ui -E 'test(theme)'`). See `.vtcode/memory/gotchas.md` for catppuccin-latte special-case.
-- **Every new major feature must update docs**: user-facing behavior in `docs/development/` plus its quick-reference; tool surface in prompt guidance (`vtcode-core/src/prompts/guidelines/`) and schema (`vtcode-utility-tool-specs`); runtime contract in `ThreadEvent`.
-- DO NOT read or modify the user's TODO.md (docs/project/TODO.md): private task management, agents keep out.
+- DO NOT read or modify `docs/project/TODO.md` (private task management).
+- Files dirty from another session are user-owned: do not edit or stage them unless named. Keep every change surgical and know which files it owns.
+- Self-bugs: fix VT Code's shipped surfaces (runloop/tool logic, compiled prompts in `crates/codegen/vtcode-core/src/prompts/`), never a workaround script or config shim. Repo-local text fixes do not count; prompt changes must update their budget/presence test.
+- The sandbox/exec boundary is adversarial surface: sandbox-aware launch paths plus regression coverage for command injection, path/symlink escape, environment leakage, and fail-closed behavior.
+- Judgment pointers, one line each: typed enum/const tables for closed identity sets ([string conventions](docs/development/string-conventions.md)); harness config stays split across `agent.harness`, `automation.full_auto`, `context.dynamic`; `CompactString`/`Cow<'static, str>` for small or mostly-static strings; shape-suffix naming with named structs over tuples.
 
-## Self-Debugging (VT Code fixing itself)
+## Enforced by gates — gate output is the text, do not restate
 
-- When a bug appears in VT Code's own behavior, **fix VT Code — do not work around it yourself.** Patch the VT Code source that caused the bug; never substitute a manual workaround, wrapper script, or config shim in place of a source fix.
-- Before proposing a fix, read the trajectory log at `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, `<repo>/.vtcode/sessions` to see what actually happened (tool calls, errors, retries) rather than guessing from the symptom.
-- Every self-bug fix must land in **shipped surfaces** (runloop/tool logic, compiled prompts in `crates/codegen/vtcode-core/src/prompts/`), not only in repo-local files (AGENTS.md, docs). Changing compiled guidance requires updating its budget/presence test.
+Governance gates in `scripts/common.sh` (`run_repo_governance_gates`, run by both check scripts) enforce: Conventional Commits, file-length ceilings, docs links and instruction budgets, no `unwrap`/`expect`/panic-in-Result in prod, `// SAFETY:` on `unsafe`, workspace version unity, the new-crate contract (`scripts/check_new_crate.py`), skill manifests, and theme WCAG AA contrast (run `cargo nextest run -p vtcode-ui -E 'test(theme)'`). Formatting and naming are rustfmt/clippy (`clippy.toml`, `[workspace.lints]`); CI adds `-D warnings --locked`. Feature work updates its docs surface; `scripts/check_feature_docs.py` warns when code changes land without docs, prompt, or `ThreadEvent` changes.
 
-## Detailed Guides
+## Workspace and crates
 
-- Development, testing, evals: [README](docs/development/README.md), [SETUP](docs/development/development_setup.md), [testing](docs/development/testing.md), [pty-testing](docs/guides/pty-integration-testing.md), [eval](docs/guides/eval.md), [desktop workspace](docs/development/desktop-workspace.md).
-- CI/release + models: [ci-cd](docs/development/ci-cd.md), [toolchain/MSRV](docs/development/toolchain-updates.md), [CHANGELOG](docs/development/changelog_generation.md), [ADDING_MODELS](docs/development/adding_models.md), [WORKFLOW](docs/development/model_addition_workflow.md), [CHECKLIST](docs/development/model_addition_checklist.md).
-- Architecture + tools/security: [code-organization](docs/guides/code-organization-patterns.md), [async](docs/guides/async-architecture.md), [perf](docs/development/rust-performance-principles.md), [grep-guide](docs/development/grep-tool-guide.md), [grep-ref](docs/development/grep-quick-reference.md), [COMMAND_SECURITY](docs/development/command_security_model.md), [security](docs/guides/security.md).
-- WebMCP + harness: [webmcp](docs/development/webmcp.md), [agent-loop](docs/guides/agent-loop-contract.md), [harness INDEX](docs/harness/index.md), [CORE_BELIEFS](docs/harness/core_beliefs.md), [INVARIANTS](docs/harness/architectural_invariants.md), [LEGIBILITY](docs/harness/agent_legibility_guide.md).
-- Prompt/runtime + planning/automation + loop: [runtime-guidance](docs/development/runtime-guidance.md), [planning](docs/guides/planning-workflow.md), [full-auto](docs/guides/full-automation.md), [EXECUTION_POLICY](docs/development/execution_policy.md), [loop-eng](docs/project/plan-loop-engineering.md).
+Crate facts live in each `Cargo.toml` and [ARCHITECTURE](docs/architecture.md#workspace-crates); docs index is [docs/README.md](docs/README.md). Not obvious from code: `vtcode-desktop` is an unpublished GPUI app while `vtcode-desktop-protocol` is published and the `vtcode` binary depends on it; `vtcode-llm`, `vtcode-skills`, and `vtcode-tui-runtime` are partial extractions from `vtcode-core`. New reusable logic prefers a small crate; ask before adding to `vtcode-core`.
 
-## Workspace
+## Per-module guidance and memory
 
-Cargo workspace, 27 crates. Rust 1.100.1 MSRV, edition 2024. `default-members`: root + `vtcode-core`/`vtcode-skills`/`vtcode-tui-runtime`/`vtcode-ui`.
+Every crate has an `AGENTS.md` beside its `Cargo.toml` (the binary's is [src/AGENTS.md](src/AGENTS.md)); list with `git ls-files '*AGENTS.md'`. Longer detail belongs in `docs/development/maintainer-notes/<crate>.md`. After significant changes, run the `audit-module-agents` skill. Durable learnings go in gitignored `.vtcode/memory/` (`gotchas.md`, `issues.md`, `library.md`, `decisions.md`, `scratch.md`); search it, do not dump it.
 
-Crate roles live in each crate's `Cargo.toml` `description` and [ARCHITECTURE](docs/architecture.md#workspace-crates). Not obvious from the code: `vtcode-desktop` is a non-publishable GPUI app while `vtcode-desktop-protocol` is published (the `vtcode` binary depends on it); `vtcode-llm`, `vtcode-skills`, and `vtcode-tui-runtime` are partial extractions from `vtcode-core`.
+## Build and test
 
-New reusable logic: prefer a small crate; ask before adding to `vtcode-core` — dedicated module or crate only.
+- Gates: `./scripts/check-dev.sh` (`--test`, `--changed`, `--workspace`, `--lints`), `./scripts/check.sh` (`harness`, `unsafe-docs`), `./scripts/hawk.sh` (`--deny`). The scripts' own help is the command table; pick scope with the `vtcode-dev-helper` skill.
+- Runner is `cargo nextest run`, never `cargo test` (except `--doc`). Harness regressions: `binary(/pty_tests/)` in `vtcode-core`, `binary(/pipe_tests/)` in `vtcode-bash-runner`, `test(inline_events)` in `vtcode`.
+- Tests: small suites in-module, larger in private `#[cfg(test)] mod tests;` after all items; integration tests in `tests/`, script tests in `scripts/tests/`. Narrowest visibility (`pub(super)`); never widen APIs or add dependencies for tests. Assert independently derived outcomes with asymmetric inputs and both boundary sides ([root notes testing](docs/development/maintainer-notes/root.md#testing)).
 
-## Per-Module Guidance
+## Skills and tools
 
-Every crate has its own AGENTS.md with crate-specific conventions, next to its `Cargo.toml` (the root binary's is [src/AGENTS.md](src/AGENTS.md)); list them with `git ls-files '*AGENTS.md'`.
-
-After significant changes, use the `audit-module-agents` skill. Keep each module `AGENTS.md` near 30 short lines (600-char cap enforced); put longer detail in `docs/development/maintainer-notes/<crate>.md`.
-
-## Project Memory
-
-Durable knowledge lives in `.vtcode/memory/` (gitignored, repo-local): `gotchas.md`, `issues.md`, `library.md`, `decisions.md`, `scratch.md`. Read when needed; write durable learnings there. The `openai/codex` harness pattern lives in `library.md` (2026-09-24). See `.vtcode/memory/README.md` for format rules.
-
-## Build & Verification
-
-- CI: overlap independent setup, keep Cargo steps sharing `target/` sequential, key `Swatinem/rust-cache` per target ([ci-cd](docs/development/ci-cd.md)).
-- Release builds keep `debug-assertions`/`overflow-checks` on (crash loud on violated invariants); gate expensive diagnostics behind `#[cfg(debug_assertions)]`.
-
-| Change | Command |
-| --- | --- |
-| Fast gate (10-30s) | `./scripts/check-dev.sh` |
-| + tests (quick) | `./scripts/check-dev.sh --test` |
-| + tests (changed crates) | `./scripts/check-dev.sh --changed` |
-| + workspace | `./scripts/check-dev.sh --workspace` |
-| + lints | `./scripts/check-dev.sh --lints` |
-| Harness PTY/TUI | `./scripts/check.sh harness` |
-| Release/PR (2-5m) | `./scripts/check.sh` |
-| Unsafe-docs gate | `./scripts/check.sh unsafe-docs` |
-| Hawk dead-code/visibility | `./scripts/hawk.sh` |
-| Hawk (deny warnings) | `./scripts/hawk.sh --deny` |
-
-## Testing
-
-- Runner: `cargo nextest run`. **Always use nextest — never `cargo test`**.
-- Single test/crate: `cargo nextest run test_name` / `cargo nextest run -p vtcode-core`. Profiles: `default` (full), `quick` (TDD, skips integration/e2e/slow), `changed` (delta since HEAD~1), `ci` (retries flaky, no fail-fast).
-- Harness regressions: `cargo nextest run -p vtcode-core -E 'binary(/pty_tests/)'`; `cargo nextest run -p vtcode-bash-runner -E 'binary(/pipe_tests/)'`; `cargo nextest run --locked -p vtcode -E 'test(inline_events)'`.
-- Test layout: small suites in-module; larger ones in a private `#[cfg(test)] mod tests;` after all items (`foo.rs` and `foo/mod.rs` both load `foo/tests.rs`). Integration tests in `tests/`, script tests in `scripts/tests/`.
-- Test visibility: keep fixtures in their test module and use the narrowest `pub(super)`; never widen APIs, add dependencies, or change production behavior just for tests.
-- Test evidence: assert independently derived outcomes with asymmetric inputs and both sides of boundaries; for Tokio task IDs, `tokio::spawn` the tested future ([root notes](docs/development/maintainer-notes/root.md#testing)).
-
-## Skills & Special Workflows
-
-- Project skills live in `.agents/skills/<name>/SKILL.md`; `.claude/skills` -> `../.agents/skills` symlink. If an agent does not load `.agents/skills/`, read the named `SKILL.md` directly.
-- LLM providers: use the `adding-llm-providers` skill. The `/model` picker uses `ModelId::all_models()`; `builtin_model_presets()` is used by `ModelsManager`. Both may need updates.
-- New workspace crates: use the `adding-workspace-crate` skill. This affects more than `Cargo.toml`; all workspace path dependencies need `version` fields.
-- Structural code work: native `code_search` for declarations, usages, and paths; `ast-grep` (never `sg`) only as an optional developer tool for AST-shape codemods; `rg` for prose and config. All are developer tools, not runtime deps. GitHub: prefer `gh` over webfetch; on 403 run `unset GITHUB_TOKEN && gh auth switch -u vinhnx` ([root notes](docs/development/maintainer-notes/root.md#skills--special-workflows)).
-- Cap large output with `| head -c 4000`; never pipe verifier commands (masks exit status); in VT Code use `max_output_tokens`.
+Project skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills` symlinks there); if the loader misses one, read the file directly. Structural search: native `code_search`; `ast-grep` (never `sg`) only as an optional codemod tool; `rg` for prose/config. GitHub: prefer `gh` over webfetch; on 403 run `unset GITHUB_TOKEN && gh auth switch -u vinhnx`. Cap large output with `| head -c 4000`; never pipe verifier commands; in VT Code use `max_output_tokens`.

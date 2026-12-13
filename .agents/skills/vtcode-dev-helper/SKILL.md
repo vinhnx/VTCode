@@ -39,8 +39,7 @@ result.
 
 ## Project rules that affect fixes
 
-- Errors: `anyhow::Result` with `.context()`/`.with_context()`; `unwrap`/`expect`/`panic` only in tests.
-- `unsafe`: avoid; where unavoidable, keep the block minimal with a `// SAFETY:` comment.
-- New slash commands register in `src/agent/runloop/slash_commands.rs` (`SLASH_COMMANDS`) and its submodules.
-- Self-bug fixes must land in shipped surfaces (runloop/tool logic, compiled prompts in
-  `crates/codegen/vtcode-core/src/prompts/`) and update their budget/presence tests.
+Error/unsafe/self-bug rules live in the root `AGENTS.md` and are enforced by
+the governance gates; read the gate failures instead of restating them here.
+One non-obvious fact: new slash commands register in
+`src/agent/runloop/slash_commands.rs` (`SLASH_COMMANDS`) and its submodules.
