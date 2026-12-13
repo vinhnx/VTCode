@@ -95,10 +95,10 @@ impl LMStudioClient {
             .map_err(|e| io::Error::other(format!("Request failed: {e}")))?;
 
         if response.status().is_success() {
-            let json: JsonValue = response
-                .json()
-                .await
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("JSON parse error: {e}")))?;
+            let json: JsonValue =
+                vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                    .await
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("JSON parse error: {e}")))?;
 
             let (array_key, id_key) = if self.use_native_api {
                 ("models", "key")

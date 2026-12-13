@@ -77,10 +77,10 @@ async fn fetch_llamacpp_models_at(config: &LocalServerConfig) -> Result<Vec<Stri
         ));
     }
 
-    let models_response: LlamaCppModelsResponse = response
-        .json()
-        .await
-        .map_err(|e| anyhow::anyhow!("Failed to parse llama.cpp models response: {e}"))?;
+    let models_response: LlamaCppModelsResponse =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to parse llama.cpp models response: {e}"))?;
 
     Ok(models_response.data.into_iter().map(|model| model.id).collect())
 }

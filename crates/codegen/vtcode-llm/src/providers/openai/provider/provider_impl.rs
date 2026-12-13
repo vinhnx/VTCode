@@ -264,10 +264,7 @@ impl provider::LLMProvider for OpenAIProvider {
             );
             return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
         }
-        let openai_response: Value = response.json().await.map_err(|e| {
-            let formatted_error = error_display::format_llm_error("OpenAI", &format!("Failed to parse response: {e}"));
-            provider::LLMError::Provider { message: formatted_error, metadata: None }
-        })?;
+        let openai_response: Value = crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
         super::super::native::parse_response_native(openai_response, model)
     }
 

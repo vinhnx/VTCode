@@ -402,7 +402,7 @@ impl MergeGatewayProvider {
             return Err(merge_request_error(status, &body));
         }
 
-        let json: Value = response.json().await.map_err(|e| format_parse_error("Merge Gateway", &e))?;
+        let json: Value = crate::providers::common::parse_json_response_typed(response, "Merge Gateway").await?;
         Self::parse_native_response_payload(json, request.model)
     }
 

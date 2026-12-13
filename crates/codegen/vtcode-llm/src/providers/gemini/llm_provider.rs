@@ -155,7 +155,7 @@ impl LLMProvider for GeminiProvider {
             }
 
             let interaction_response: Interaction =
-                response.json().await.map_err(|e| format_parse_error("Gemini", &e))?;
+                crate::providers::common::parse_json_response_typed(response, "Gemini").await?;
 
             return Self::convert_from_interaction_response(interaction_response, model);
         }
@@ -172,7 +172,7 @@ impl LLMProvider for GeminiProvider {
             .await?;
 
         let gemini_response: GenerateContentResponse =
-            response.json().await.map_err(|e| format_parse_error("Gemini", &e))?;
+            crate::providers::common::parse_json_response_typed(response, "Gemini").await?;
 
         Self::convert_from_gemini_response(gemini_response, model)
     }

@@ -27,20 +27,23 @@
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 811).
 // Raised for the UI-building guidance rules (measured 867).
 // Raised for the badge and container UI rules (measured 951).
-pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_000;
+// Raised for the invariant-first bug-hunting rule (measured 1002).
+pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_050;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 502).
 // Raised for the UI-building guidance rules (measured 590).
 // Raised for the badge and container UI rules (measured 674).
-pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 720;
+// Raised for the invariant-first bug-hunting rule (measured 725).
+pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 770;
 
 // Default live prompt plus the instruction appendix (`# INSTRUCTIONS`).
 // Measured after the schema-dedup rewrite: Default 1009.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 1051).
 // Raised for the UI-building guidance rules (measured 1139).
 // Raised for the badge and container UI rules (measured 1223).
-pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_270;
+// Raised for the invariant-first bug-hunting rule (measured 1274).
+pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_320;
 
 // --- Composed prompts (`estimate_tokens`, usize) ---
 
@@ -49,7 +52,8 @@ pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_2
 pub(super) const BUILT_IN_COMPOSED_MAX_LINES: usize = 90;
 // Raised for the UI-building guidance rules (measured 1014).
 // Raised for the badge and container UI rules (measured 1098).
-pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_140;
+// Raised for the invariant-first bug-hunting rule (measured 1149).
+pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_190;
 // Registry-backed runtime fixture across modes and both shell profiles.
 // Largest measured case: Default planning, Unix shell, 2,343 tokens after
 // `web_fetch`/`web_search` became part of the read-only planning surface and
@@ -62,7 +66,8 @@ pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_650;
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 802).
 // Raised for the UI-building guidance rules (measured 858).
 // Raised for the badge and container UI rules (measured 942).
-pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 990;
+// Raised for the invariant-first bug-hunting rule (measured 993).
+pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 1_030;
 
 // Non-minimal coordinator prompt. Measured after the schema-dedup rewrite:
 // Default 1002.

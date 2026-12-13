@@ -480,19 +480,20 @@ of an error that has a typed carrier.
 
 ## 26. Response Bodies Are Read Through Bounds
 
-`reqwest::Response::text()` and `::bytes()` are disallowed by `clippy.toml` because they buffer an unbounded body. Read
-bodies with `vtcode_commons::http_body` (`read_text_limited`, `read_body_limited`, `read_json_limited`,
-`read_text_excerpt`), which reject an oversized `Content-Length` up front and stop pulling chunks at the cap. Streaming
-loops over `bytes_stream`/`chunk` must call `check_sse_tail_bound` (or an equivalent bound) after draining complete
-events, so a peer that never sends a boundary fails closed.
+`reqwest::Response::text()`, `::bytes()`, and `::json()` are disallowed by `clippy.toml` because they buffer an
+unbounded body. Read bodies with `vtcode_commons::http_body` (`read_text_limited`, `read_body_limited`,
+`read_json_limited`, `read_text_excerpt`), which reject an oversized `Content-Length` up front and stop pulling
+chunks at the cap. Streaming loops over `bytes_stream`/`chunk` must call `check_sse_tail_bound` (or an equivalent
+bound) after draining complete events, so a peer that never sends a boundary fails closed.
 
 - **Pick the cap by role**: `ERROR_BODY_LIMIT_BYTES` for diagnostics, `CONTROL_BODY_LIMIT_BYTES` for OAuth and registry
   responses, `API_BODY_LIMIT_BYTES` for ordinary API payloads.
-- **Known limit**: direct `Response::json()` calls in individual LLM provider adapters are not yet routed through
-  `read_json_limited` (`parse_json_response` is). They are not covered by the
-  clippy ban.
+- **Provider JSON**: LLM provider adapters read JSON through
+  `crate::providers::common::parse_json_response_typed` (`parse_json_response` for untyped `Value`), which applies
+  `API_BODY_LIMIT_BYTES` and maps failures to `LLMError::Provider`; never call `Response::json()` directly.
 
-**Violation**: a new `.text().await` on a response; a stream loop whose buffer only grows.
+**Violation**: a new `.text().await`, `.bytes().await`, or `.json().await` on a response; a stream loop whose
+buffer only grows.
 
 **Remediation**: use the helper with the role-appropriate cap and add a body-over-the-cap test.
 

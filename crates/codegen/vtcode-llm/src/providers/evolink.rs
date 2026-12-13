@@ -1,7 +1,6 @@
 use serde_json::{Map, Value};
 
 use crate::client::LLMClient;
-use crate::error_display;
 use crate::provider::{FinishReason, LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent};
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::PromptCachingConfig;
@@ -255,13 +254,7 @@ impl EvolinkProvider {
 
         let response = handle_openai_http_error(response, PROVIDER_NAME, PRIMARY_API_KEY_ENV).await?;
 
-        let response_json: Value = response.json().await.map_err(|error| LLMError::Provider {
-            message: error_display::format_llm_error(
-                PROVIDER_NAME,
-                &format!("failed to parse Anthropic response: {error}"),
-            ),
-            metadata: None,
-        })?;
+        let response_json: Value = crate::providers::common::parse_json_response_typed(response, PROVIDER_NAME).await?;
 
         Self::parse_anthropic_response(response_json, model)
     }

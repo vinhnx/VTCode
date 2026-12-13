@@ -26,7 +26,7 @@ use super::{headers, native};
 use super::{response_parser, stream_decoder, validation};
 
 use crate::providers::common::{extract_prompt_cache_settings, resolve_model};
-use crate::providers::error_handling::{format_network_error, format_parse_error, handle_anthropic_http_error};
+use crate::providers::error_handling::{format_network_error, handle_anthropic_http_error};
 use crate::providers::openai::CustomProviderAuthHandle;
 
 use async_trait::async_trait;
@@ -505,7 +505,8 @@ impl AnthropicProvider {
         let AnthropicHttpResponse { response, request_id, organization_id } =
             self.send_request(request, anthropic_request).await?;
 
-        let anthropic_response: Value = response.json().await.map_err(|e| format_parse_error("Anthropic", &e))?;
+        let anthropic_response: Value =
+            crate::providers::common::parse_json_response_typed(response, "Anthropic").await?;
 
         let mut llm_response = response_parser::parse_response(anthropic_response, model)?;
         llm_response.request_id = request_id;
@@ -580,10 +581,9 @@ impl AnthropicProvider {
         else {
             return Ok(refused);
         };
-        let parsed = match response.json::<Value>().await {
-            Ok(value) => response_parser::parse_response(value, plan.model.clone()),
-            Err(err) => Err(format_parse_error("Anthropic", &err)),
-        };
+        let parsed = crate::providers::common::parse_json_response_typed(response, "Anthropic")
+            .await
+            .and_then(|value| response_parser::parse_response(value, plan.model.clone()));
         match parsed {
             Ok(mut retried) => {
                 retried.request_id = request_id;
@@ -756,7 +756,7 @@ impl LLMProvider for AnthropicProvider {
 
         let AnthropicHttpResponse { response, request_id, organization_id } =
             self.send_request(&request, &anthropic_request).await?;
-        let body: Value = response.json().await.map_err(|e| format_parse_error("Anthropic", &e))?;
+        let body: Value = crate::providers::common::parse_json_response_typed(response, "Anthropic").await?;
         let mut native_response = native::parse_response_native(body, resolved_model)?;
         native_response.request_id = request_id;
         native_response.organization_id = organization_id;

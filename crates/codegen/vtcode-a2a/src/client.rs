@@ -278,11 +278,11 @@ impl A2aClient {
             .map_err(|e| A2aError::Internal(e.to_string()))?;
 
         let status = resp.status();
-        let json: Value = resp
-            .json()
-            .await
-            .context("Failed to parse RPC response")
-            .map_err(|e| A2aError::Internal(e.to_string()))?;
+        let json: Value =
+            vtcode_commons::http_body::read_json_limited(resp, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                .await
+                .context("Failed to parse RPC response")
+                .map_err(|e| A2aError::Internal(e.to_string()))?;
 
         if !status.is_success() {
             return Err(A2aError::rpc(

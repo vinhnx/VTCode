@@ -190,10 +190,12 @@ impl MergeGatewayCatalogClient {
                 snapshot_etag = header_value_to_string(response.headers().get(reqwest::header::ETAG));
             }
 
-            let raw: Value = response
-                .json()
-                .await
-                .with_context(|| format!("Merge Gateway catalog response on page {page_index} was not valid JSON"))?;
+            let raw: Value =
+                vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                    .await
+                    .with_context(|| {
+                        format!("Merge Gateway catalog response on page {page_index} was not valid JSON")
+                    })?;
             validate_catalog_envelope(&raw, page_index)?;
             let page: MergeModelCatalogResponse = serde_json::from_value(raw)
                 .with_context(|| format!("Merge Gateway catalog response on page {page_index} was malformed"))?;

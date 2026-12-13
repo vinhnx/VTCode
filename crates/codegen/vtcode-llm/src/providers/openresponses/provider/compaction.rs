@@ -3,7 +3,7 @@
 use super::OpenResponsesProvider;
 use crate::error_display;
 use crate::provider::{LLMError, LLMRequest, Message, ResponsesCompactionOptions};
-use crate::providers::error_handling::{format_network_error, format_parse_error};
+use crate::providers::error_handling::format_network_error;
 use crate::providers::shared::parse_compacted_output_messages;
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -78,7 +78,7 @@ impl OpenResponsesProvider {
             return Err(LLMError::Provider { message: formatted_error, metadata: None });
         }
 
-        let json: Value = response.json().await.map_err(|e| format_parse_error("OpenResponses", &e))?;
+        let json: Value = crate::providers::common::parse_json_response_typed(response, "OpenResponses").await?;
         let output = json
             .get("output")
             .and_then(|value| value.as_array())

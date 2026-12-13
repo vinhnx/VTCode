@@ -516,7 +516,9 @@ async fn parse_json_opt<T: serde::de::DeserializeOwned>(resp: Option<reqwest::Re
     if !resp.status().is_success() {
         return None;
     }
-    resp.json::<T>().await.ok()
+    vtcode_commons::http_body::read_json_limited(resp, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+        .await
+        .ok()
 }
 
 #[cfg(test)]

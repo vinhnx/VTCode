@@ -148,7 +148,7 @@ impl LLMProvider for OpenResponsesProvider {
             return self.generate_fallback(request).await;
         }
 
-        let json: Value = response.json().await.map_err(|e| format_parse_error("OpenResponses", &e))?;
+        let json: Value = crate::providers::common::parse_json_response_typed(response, "OpenResponses").await?;
 
         Self::parse_native_response_payload(json, model)
     }

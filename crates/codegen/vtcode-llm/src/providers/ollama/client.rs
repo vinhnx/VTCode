@@ -62,7 +62,10 @@ impl OllamaClient {
             return Ok(Vec::new());
         }
 
-        let val = resp.json::<JsonValue>().await.map_err(io::Error::other)?;
+        let val: JsonValue =
+            vtcode_commons::http_body::read_json_limited(resp, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                .await
+                .map_err(io::Error::other)?;
         let names = val
             .get("models")
             .and_then(|m| m.as_array())

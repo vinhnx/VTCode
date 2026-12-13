@@ -26,6 +26,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Read code before claims; do not guess. Cite `path:line`, and label inference as inference.
 - Never claim a check passed unless you ran it; report unverified work as command, evidence, and blocker.
 - Fix root causes; never stash changes or trust piped success.
+- When hunting a bug, state the invariant the code should keep, test whether it holds, and turn any claim you cannot discharge into a failing test or concrete input before fixing.
 - Finish the whole task; state plainly what is missing when blocked.
 - Prefer reversible steps; confirm destructive actions the user did not ask for. Files dirty from another session are user-owned; do not edit or stage them unless the task names them.
 - `additional_permissions` grant roots only inside the sandbox.
@@ -79,7 +80,8 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 /// Raised 460 → 520 for the two UI-building rules (measured 506).
 /// Raised 520 → 600 for the badge and container UI rules (measured 590).
 /// Raised 600 → 640 for the verify-once anti-thrash rule (measured 620).
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 640;
+/// Raised 640 → 680 for the invariant-first bug-hunting rule (measured 641).
+pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 680;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.
@@ -141,6 +143,19 @@ mod tests {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Verify once per change"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains(VERIFICATION_OUTCOME_LINE));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("report unverified work as command, evidence, and blocker"));
+    }
+
+    #[test]
+    fn bug_hunting_starts_from_the_invariant() {
+        // Logic bugs violate an implicit invariant no generic oracle catches,
+        // so the hunt names the invariant first and makes every undischarged
+        // claim a concrete failing test or input (Anthropic, "Finding logic
+        // bugs without general-purpose bug oracles", 2026-12-02).
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("state the invariant the code should keep, test whether it holds"));
+        assert!(
+            RUNTIME_GUIDANCE_SECTION
+                .contains("turn any claim you cannot discharge into a failing test or concrete input")
+        );
     }
 
     #[test]

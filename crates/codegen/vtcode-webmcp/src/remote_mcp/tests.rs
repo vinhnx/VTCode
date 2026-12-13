@@ -237,10 +237,11 @@ async fn companion_http_calls_require_authentication_and_dispatch_to_owned_backe
         .json(&call)
         .send()
         .await
-        .unwrap()
-        .json::<Value>()
-        .await
         .unwrap();
+    let response: Value =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .unwrap();
     assert_eq!(response["result"]["isError"], true);
     assert!(
         response["result"]["content"][0]["text"]
@@ -256,10 +257,11 @@ async fn companion_http_calls_require_authentication_and_dispatch_to_owned_backe
         .json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
         .send()
         .await
-        .unwrap()
-        .json::<Value>()
-        .await
         .unwrap();
+    let response: Value =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .unwrap();
     assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 5);
     server.abort();
 }
@@ -536,7 +538,10 @@ async fn streamable_http_auth_metadata_and_tool_call_are_compatible() {
         .await
         .expect("metadata request");
     assert_eq!(metadata.status().as_u16(), 200);
-    let metadata = metadata.json::<Value>().await.expect("metadata JSON");
+    let metadata: Value =
+        vtcode_commons::http_body::read_json_limited(metadata, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .expect("metadata JSON");
     assert_eq!(metadata["resource"], "https://mcp.example.test/sse/");
     assert_eq!(metadata["authorization_servers"][0], "https://auth.example.test/");
 
@@ -566,7 +571,10 @@ async fn streamable_http_auth_metadata_and_tool_call_are_compatible() {
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.starts_with("application/json"))
     );
-    let initialized = initialized.json::<Value>().await.expect("initialize JSON");
+    let initialized: Value =
+        vtcode_commons::http_body::read_json_limited(initialized, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .expect("initialize JSON");
     assert_eq!(initialized["result"]["capabilities"]["tools"], json!({}));
 
     let tool_call = client
@@ -584,7 +592,10 @@ async fn streamable_http_auth_metadata_and_tool_call_are_compatible() {
         .await
         .expect("tool call");
     assert_eq!(tool_call.status().as_u16(), 200);
-    let tool_call = tool_call.json::<Value>().await.expect("tool result JSON");
+    let tool_call: Value =
+        vtcode_commons::http_body::read_json_limited(tool_call, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .expect("tool result JSON");
     let structured = &tool_call["result"]["structuredContent"];
     let text = tool_call["result"]["content"][0]["text"].as_str().expect("text result");
     assert_eq!(serde_json::from_str::<Value>(text).expect("text JSON"), *structured);
@@ -858,6 +869,9 @@ async fn live_openai_responses_api_smoke() {
         .await
         .expect("OpenAI Responses API request");
     assert!(response.status().is_success(), "OpenAI Responses API returned status {}", response.status());
-    let response: Value = response.json().await.expect("OpenAI Responses API JSON");
+    let response: Value =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .expect("OpenAI Responses API JSON");
     assert!(response.get("id").and_then(Value::as_str).is_some(), "Responses API response has no id");
 }

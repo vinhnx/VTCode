@@ -404,11 +404,7 @@ impl OpenAIProvider {
         }
 
         // Parse response JSON
-        let response_json: Value = response.json().await.map_err(|e| {
-            let formatted_error =
-                error_display::format_llm_error("OpenAI", &format!("Failed to parse harmony inference response: {e}"));
-            provider::LLMError::Provider { message: formatted_error, metadata: None }
-        })?;
+        let response_json: Value = crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
 
         // Extract completion tokens from response
         // vLLM returns tokens in different formats depending on the response structure

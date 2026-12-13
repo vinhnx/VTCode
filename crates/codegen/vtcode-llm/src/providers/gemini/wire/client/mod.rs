@@ -116,7 +116,10 @@ impl Client {
             return Err(anyhow::Error::new(error));
         }
 
-        let response_data: GenerateContentResponse = response.json().await.context("Failed to parse response")?;
+        let response_data: GenerateContentResponse =
+            vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+                .await
+                .context("Failed to parse response")?;
 
         self.metrics.total_requests += 1;
         self.metrics.total_response_time += start_time.elapsed();

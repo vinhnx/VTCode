@@ -94,22 +94,29 @@ pub(crate) async fn fetch_lmstudio_model_info(
         .send()
         .await
     {
-        Ok(response) if response.status().is_success() => match response.json::<LmStudioNativeModelsResponse>().await {
-            Ok(parsed) => {
-                return Ok(parsed
-                    .models
-                    .into_iter()
-                    .filter(|model| model.model_type.as_deref().is_none_or(|kind| kind == "llm"))
-                    .map(|model| LmStudioModelInfo {
-                        id: model.key,
-                        loaded: Some(!model.loaded_instances.is_empty()),
-                    })
-                    .collect());
+        Ok(response) if response.status().is_success() => {
+            match vtcode_commons::http_body::read_json_limited::<LmStudioNativeModelsResponse>(
+                response,
+                vtcode_commons::http_body::API_BODY_LIMIT_BYTES,
+            )
+            .await
+            {
+                Ok(parsed) => {
+                    return Ok(parsed
+                        .models
+                        .into_iter()
+                        .filter(|model| model.model_type.as_deref().is_none_or(|kind| kind == "llm"))
+                        .map(|model| LmStudioModelInfo {
+                            id: model.key,
+                            loaded: Some(!model.loaded_instances.is_empty()),
+                        })
+                        .collect());
+                }
+                Err(error) => {
+                    tracing::debug!("Failed to parse LM Studio native model list: {error}");
+                }
             }
-            Err(error) => {
-                tracing::debug!("Failed to parse LM Studio native model list: {error}");
-            }
-        },
+        }
         // 401/403 on the native probe fall through to the compat endpoint:
         // older servers without /api/v1 may reject the native path while
         // answering /v1/models with the same key.
@@ -143,10 +150,10 @@ pub(crate) async fn fetch_lmstudio_model_info(
     if !response.status().is_success() {
         return Err(anyhow::anyhow!("Failed to fetch LM Studio models: HTTP {}", response.status()));
     }
-    let parsed: LmStudioModelsResponse = response
-        .json()
-        .await
-        .map_err(|error| anyhow::anyhow!("Failed to parse LM Studio models response: {error}"))?;
+    let parsed: LmStudioModelsResponse =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .map_err(|error| anyhow::anyhow!("Failed to parse LM Studio models response: {error}"))?;
     Ok(parsed
         .data
         .into_iter()

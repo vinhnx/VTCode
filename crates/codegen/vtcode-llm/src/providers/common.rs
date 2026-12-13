@@ -18,8 +18,8 @@ pub(crate) use chat::{
 #[cfg(test)]
 pub(crate) use http::PROVIDER_ERROR_BODY_MAX_BYTES;
 pub(crate) use http::{
-    chat_completions_url, extract_header, override_base_url, parse_json_response, read_provider_error_body,
-    send_chat_completions,
+    chat_completions_url, extract_header, override_base_url, parse_json_response, parse_json_response_typed,
+    read_provider_error_body, send_chat_completions,
 };
 pub use prompt_cache::forward_prompt_cache_with_state;
 pub(crate) use prompt_cache::{extract_prompt_cache_settings, extract_prompt_cache_settings_default};

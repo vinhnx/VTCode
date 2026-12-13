@@ -54,15 +54,30 @@ pub(crate) fn extract_header(headers: &reqwest::header::HeaderMap, names: &[&str
         .find_map(|name| headers.get(*name).and_then(|value| value.to_str().ok()).map(ToOwned::to_owned))
 }
 
-/// Parses a JSON response body from an HTTP response, mapping errors to
+/// Parses a JSON response body from an HTTP response under
+/// [`vtcode_commons::http_body::API_BODY_LIMIT_BYTES`], mapping errors to
 /// `LLMError::Provider` with a formatted message including the provider name.
-pub(crate) async fn parse_json_response(response: reqwest::Response, provider_name: &str) -> Result<Value, LLMError> {
+///
+/// This is the only sanctioned way to read a JSON provider response:
+/// `reqwest::Response::json` buffers the whole body unbounded (banned in
+/// `clippy.toml`), so a hostile or misconfigured endpoint can exhaust memory
+/// before any caller-side check runs.
+pub(crate) async fn parse_json_response_typed<T: serde::de::DeserializeOwned>(
+    response: reqwest::Response,
+    provider_name: &str,
+) -> Result<T, LLMError> {
     vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
         .await
         .map_err(|e| LLMError::Provider {
             message: error_display::format_llm_error(provider_name, &format!("failed to parse response: {e}")),
             metadata: None,
         })
+}
+
+/// Parses a JSON response body as a generic [`Value`]; see
+/// [`parse_json_response_typed`].
+pub(crate) async fn parse_json_response(response: reqwest::Response, provider_name: &str) -> Result<Value, LLMError> {
+    parse_json_response_typed(response, provider_name).await
 }
 
 /// Builds the `/chat/completions` endpoint URL for an OpenAI-compatible base URL,

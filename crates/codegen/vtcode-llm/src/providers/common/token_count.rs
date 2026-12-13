@@ -112,11 +112,7 @@ pub async fn execute_token_count_request(
         return Err(LLMError::Provider { message, metadata: None });
     }
 
-    let value = response.json::<Value>().await.map_err(|e| {
-        let message =
-            error_display::format_llm_error(provider_name, &format!("Failed to parse token-count response: {e}"));
-        LLMError::Provider { message, metadata: None }
-    })?;
+    let value: Value = crate::providers::common::parse_json_response_typed(response, provider_name).await?;
 
     Ok(Some(value))
 }

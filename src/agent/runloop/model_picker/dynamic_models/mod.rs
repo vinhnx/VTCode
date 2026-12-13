@@ -455,10 +455,10 @@ async fn fetch_openai_models(base_url: Option<String>, api_key: String) -> Resul
         return Err(anyhow!("failed to fetch OpenAI models: HTTP {}", response.status()));
     }
 
-    let parsed: ModelsResponse = response
-        .json()
-        .await
-        .map_err(|err| anyhow!("failed to parse OpenAI models response: {err}"))?;
+    let parsed: ModelsResponse =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .map_err(|err| anyhow!("failed to parse OpenAI models response: {err}"))?;
 
     Ok(parsed
         .data

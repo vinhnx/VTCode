@@ -61,7 +61,7 @@ impl LLMProvider for OpenRouterProvider {
         let model = self.resolve_model(&request).to_string();
         let response = self.send_with_fallback(&request, Some(false)).await?;
 
-        let response_json: Value = response.json().await.map_err(|e| format_parse_error("OpenRouter", &e))?;
+        let response_json: Value = crate::providers::common::parse_json_response_typed(response, "OpenRouter").await?;
 
         let include_cache_metrics = self.prompt_cache_enabled && self.prompt_cache_settings.report_savings;
         response_parser::parse_response(response_json, model, include_cache_metrics)

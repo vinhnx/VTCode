@@ -318,11 +318,7 @@ impl OpenAIProvider {
             return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
         }
 
-        let response_json: Value = response.json().await.map_err(|e| {
-            let formatted_error =
-                error_display::format_llm_error("OpenAI", &format!("Failed to parse compaction response: {e}"));
-            provider::LLMError::Provider { message: formatted_error, metadata: None }
-        })?;
+        let response_json: Value = crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
         let output = response_json.get("output").and_then(|value| value.as_array()).ok_or_else(|| {
             let formatted_error =
                 error_display::format_llm_error("OpenAI", "Invalid compaction response format: missing output array");
@@ -430,11 +426,8 @@ impl OpenAIProvider {
                     effective_client_request_id = retry_client_request_id;
 
                     if retry_response.status().is_success() {
-                        let openai_response: Value = retry_response.json().await.map_err(|e| {
-                            let formatted_error =
-                                error_display::format_llm_error("OpenAI", &format!("Failed to parse response: {e}"));
-                            provider::LLMError::Provider { message: formatted_error, metadata: None }
-                        })?;
+                        let openai_response: Value =
+                            crate::providers::common::parse_json_response_typed(retry_response, "OpenAI").await?;
 
                         let response = self.parse_openai_responses_response(openai_response, model.clone())?;
                         return Ok(response);
@@ -477,13 +470,9 @@ impl OpenAIProvider {
                                 })
                                 .await?;
                             if retry_response.status().is_success() {
-                                let openai_response: Value = retry_response.json().await.map_err(|e| {
-                                    let formatted_error = error_display::format_llm_error(
-                                        "OpenAI",
-                                        &format!("Failed to parse response: {e}"),
-                                    );
-                                    provider::LLMError::Provider { message: formatted_error, metadata: None }
-                                })?;
+                                let openai_response: Value =
+                                    crate::providers::common::parse_json_response_typed(retry_response, "OpenAI")
+                                        .await?;
                                 let response = self.parse_openai_responses_response(openai_response, model.clone())?;
                                 return Ok(response);
                             }
@@ -521,11 +510,8 @@ impl OpenAIProvider {
                     return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
                 }
             } else {
-                let openai_response: Value = response.json().await.map_err(|e| {
-                    let formatted_error =
-                        error_display::format_llm_error("OpenAI", &format!("Failed to parse response: {e}"));
-                    provider::LLMError::Provider { message: formatted_error, metadata: None }
-                })?;
+                let openai_response: Value =
+                    crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
 
                 let response = self.parse_openai_responses_response(openai_response, model.clone())?;
                 return Ok(response);
@@ -576,11 +562,8 @@ impl OpenAIProvider {
                 effective_client_request_id = retry_client_request_id;
 
                 if retry_response.status().is_success() {
-                    let openai_response: Value = retry_response.json().await.map_err(|e| {
-                        let formatted_error =
-                            error_display::format_llm_error("OpenAI", &format!("Failed to parse response: {e}"));
-                        provider::LLMError::Provider { message: formatted_error, metadata: None }
-                    })?;
+                    let openai_response: Value =
+                        crate::providers::common::parse_json_response_typed(retry_response, "OpenAI").await?;
 
                     let response = self.parse_openai_response(openai_response, model.clone())?;
                     return Ok(response);
@@ -608,10 +591,7 @@ impl OpenAIProvider {
             return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
         }
 
-        let openai_response: Value = response.json().await.map_err(|e| {
-            let formatted_error = error_display::format_llm_error("OpenAI", &format!("Failed to parse response: {e}"));
-            provider::LLMError::Provider { message: formatted_error, metadata: None }
-        })?;
+        let openai_response: Value = crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
 
         let response = self.parse_openai_response(openai_response, model.clone())?;
         Ok(response)

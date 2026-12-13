@@ -104,10 +104,10 @@ pub async fn fetch_ollama_models_with_auth(
     }
 
     // Parse the response
-    let tags_response: OllamaTagsResponse = response
-        .json()
-        .await
-        .map_err(|e| anyhow::anyhow!("Failed to parse Ollama models response: {e}"))?;
+    let tags_response: OllamaTagsResponse =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to parse Ollama models response: {e}"))?;
 
     // Extract model names
     let model_names: Vec<String> = tags_response

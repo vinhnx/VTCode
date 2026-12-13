@@ -29,11 +29,13 @@ pub(super) async fn probe_ollama(config: &LocalServerConfig) -> LocalServerStatu
         return status;
     }
 
-    let available_models = tags_resp
-        .json::<OllamaTagsResponse>()
-        .await
-        .map(|r| r.models.into_iter().map(|m| m.name).collect())
-        .unwrap_or_default();
+    let available_models = vtcode_commons::http_body::read_json_limited::<OllamaTagsResponse>(
+        tags_resp,
+        vtcode_commons::http_body::API_BODY_LIMIT_BYTES,
+    )
+    .await
+    .map(|r| r.models.into_iter().map(|m| m.name).collect())
+    .unwrap_or_default();
 
     // Check /api/ps for running models
     let ps_url = format!("{}/api/ps", base.trim_end_matches('/'));

@@ -78,7 +78,9 @@ pub(super) async fn prefetch(base_url: &str, api_key: Option<&str>, model: &str)
     if !response.status().is_success() {
         return;
     }
-    let Ok(parsed) = response.json::<ShowResponse>().await else {
+    let Ok(parsed) =
+        vtcode_commons::http_body::read_json_limited(response, vtcode_commons::http_body::API_BODY_LIMIT_BYTES).await
+    else {
         return;
     };
 

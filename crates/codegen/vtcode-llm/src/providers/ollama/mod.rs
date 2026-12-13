@@ -35,7 +35,7 @@ use super::common::{
     is_minimax_m2_model, merge_system_prompt_with_history_directives, override_base_url, parse_client_prompt_common,
     resolve_model,
 };
-use super::error_handling::{format_network_error, format_parse_error};
+use super::error_handling::format_network_error;
 use super::local_readiness::{invalidate_readiness_cache, resolve_local_model};
 use super::local_server::LocalProvider;
 
@@ -320,10 +320,8 @@ impl OllamaProvider {
             return Err(LLMError::Provider { message: error_message, metadata: None });
         }
 
-        let parsed = response
-            .json::<OllamaChatResponse>()
-            .await
-            .map_err(|e| format_parse_error("Ollama", &e))?;
+        let parsed: OllamaChatResponse =
+            crate::providers::common::parse_json_response_typed(response, "Ollama").await?;
         Self::response_from_chat_payload(model, parsed)
     }
 

@@ -96,7 +96,7 @@ impl GeminiProvider {
             return Ok(None);
         }
         let created: explicit_cache::CachedContent =
-            response.json().await.map_err(|e| format_parse_error("Gemini", &e))?;
+            crate::providers::common::parse_json_response_typed(response, "Gemini").await?;
         self.explicit_cache.install(created.name.clone(), fingerprint);
         Ok(Some(created.name))
     }

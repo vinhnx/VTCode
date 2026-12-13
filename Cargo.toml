@@ -276,6 +276,11 @@ unnecessary_unwrap = "warn"
 # function can hide in a small file. The threshold lives in `clippy.toml`
 # (`cognitive-complexity-threshold = 75`); keep the two in sync.
 cognitive_complexity = "warn"
+# Enforces the `disallowed-methods` table in `clippy.toml` (unbounded
+# `Response::text`/`bytes`/`json`, verbatim-path canonicalizers, timeout-less
+# `Client::new`) in every workspace crate; the lint is allow-by-default, so
+# without this the table only bites where a crate opts in locally.
+disallowed_methods = "warn"
 
 # Don't Panic - prevent panics from unwraps and unsafe slicing or indexing
 # Slice and indexing operations must make their safety assumptions explicit.

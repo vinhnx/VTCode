@@ -138,7 +138,7 @@ impl OpenResponsesProvider {
             return Err(LLMError::Provider { message: formatted_error, metadata: None });
         }
 
-        let json: Value = response.json().await.map_err(|e| format_parse_error("OpenResponses", &e))?;
+        let json: Value = crate::providers::common::parse_json_response_typed(response, "OpenResponses").await?;
 
         let choice = json
             .get("choices")

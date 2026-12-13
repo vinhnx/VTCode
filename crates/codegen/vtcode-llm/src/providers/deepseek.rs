@@ -185,13 +185,8 @@ impl_openai_compat_provider!(DeepSeekProvider, DeepSeekSpec, {
         }
 
         let balance_resp: vtcode_commons::llm::DeepSeekBalanceResponse =
-            response.json().await.map_err(|e| LLMError::Provider {
-                message: crate::error_display::format_llm_error(
-                    <DeepSeekSpec as OpenAiCompatSpec>::NAME,
-                    &format!("failed to parse balance response: {e}"),
-                ),
-                metadata: None,
-            })?;
+            crate::providers::common::parse_json_response_typed(response, <DeepSeekSpec as OpenAiCompatSpec>::NAME)
+                .await?;
 
         Ok(Some(balance_resp.into()))
     }
