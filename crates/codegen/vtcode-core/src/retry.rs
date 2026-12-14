@@ -390,26 +390,6 @@ where
     Err(final_error)
 }
 
-pub fn decision_for_vtcode_error(
-    error: &VtCodeError,
-    attempt_index: u32,
-    tool_name: Option<&str>,
-    policy_override: Option<&RetryPolicy>,
-) -> RetryDecision {
-    let policy = policy_override.unwrap_or(&RetryPolicy::DEFAULT);
-    policy.decision_for_vtcode_error(error, attempt_index, tool_name)
-}
-
-pub fn decision_for_anyhow_error(
-    error: &anyhow::Error,
-    attempt_index: u32,
-    tool_name: Option<&str>,
-    policy_override: Option<&RetryPolicy>,
-) -> RetryDecision {
-    let policy = policy_override.unwrap_or(&RetryPolicy::DEFAULT);
-    policy.decision_for_anyhow(error, attempt_index, tool_name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

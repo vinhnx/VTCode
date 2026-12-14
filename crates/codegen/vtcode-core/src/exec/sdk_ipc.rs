@@ -51,7 +51,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs;
 use tokio::time::sleep;
-use uuid::Uuid;
 
 use crate::tools::request_response::{ToolCallRequest, ToolCallResponse};
 
@@ -73,14 +72,6 @@ impl ToolIpcHandler {
     /// Create a new IPC handler with the given directory.
     pub fn new(ipc_dir: PathBuf) -> Self {
         Self { ipc_dir, pii_tokenizer: None }
-    }
-
-    /// Create a new IPC handler with PII protection enabled.
-    pub fn with_pii_protection(ipc_dir: PathBuf) -> Result<Self> {
-        Ok(Self {
-            ipc_dir,
-            pii_tokenizer: Some(Arc::new(crate::exec::PiiTokenizer::new()?)),
-        })
     }
 
     /// Enable PII protection on existing handler.
@@ -157,11 +148,6 @@ impl ToolIpcHandler {
 
             sleep(remaining_timeout.min(REQUEST_POLL_INTERVAL)).await;
         }
-    }
-
-    /// Create a request ID.
-    pub fn new_request_id() -> String {
-        Uuid::new_v4().to_string()
     }
 }
 

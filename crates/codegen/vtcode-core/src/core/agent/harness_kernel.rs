@@ -5,7 +5,6 @@ use serde_json::Value;
 use crate::core::agent::features::FeatureSet;
 use crate::llm::provider::ToolDefinition;
 use crate::tools::tool_intent;
-use crate::tools::validation::commands;
 
 pub fn should_expose_tool_in_mode(
     tool: &ToolDefinition,
@@ -117,27 +116,15 @@ fn mask_tool_actions_for_mode(tool: &ToolDefinition, planning_active: bool) -> T
     masked
 }
 
-pub use crate::core::agent::hash_utils::{
-    hash_tool_definitions, hash_value, low_signal_attempt_key, stable_system_prefix_hash,
-};
+pub use crate::core::agent::hash_utils::{hash_tool_definitions, hash_value, stable_system_prefix_hash};
 pub use crate::core::agent::request_plan::{HarnessRequestPlan, HarnessRequestPlanInput, build_harness_request_plan};
 pub use crate::core::agent::result_reducers::{
     project_model_tool_result, reduce_tool_result, strip_tui_display_fields,
 };
 pub use crate::core::agent::tool_batching::{
     FallbackRecommendation, FallbackStep, PreparedToolBatch, PreparedToolBatchKind, PreparedToolCall,
-    is_parallel_safe_tool_batch,
 };
 pub use crate::core::agent::tool_catalog::SessionToolCatalogSnapshot;
-
-pub fn looks_like_grep_style_command(command: &str) -> bool {
-    let lower = command.trim().to_ascii_lowercase();
-    lower.starts_with("grep ") || lower.starts_with("rg ") || lower.contains("/grep ") || lower.contains("/rg ")
-}
-
-pub fn command_is_safe(command: &str) -> bool {
-    commands::validate_command_safety(command).is_ok()
-}
 
 #[cfg(test)]
 mod tests {

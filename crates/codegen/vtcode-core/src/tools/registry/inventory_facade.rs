@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use crate::tools::edited_file_monitor::EditedFileMonitor;
 use crate::tools::file_ops::FileOpsTool;
-use crate::tools::grep_file::GrepSearchManager;
 
 use super::{Tool, ToolHandler, ToolRegistry};
 
@@ -54,14 +53,5 @@ impl ToolRegistry {
     /// Borrow the edited-file monitor without exposing shared ownership.
     pub fn edited_file_monitor_ref(&self) -> &EditedFileMonitor {
         self.edited_file_monitor.as_ref()
-    }
-
-    /// Get the shared edited-file monitor handle for callers that need to clone it.
-    pub fn edited_file_monitor(&self) -> &Arc<EditedFileMonitor> {
-        &self.edited_file_monitor
-    }
-
-    pub fn grep_file_manager(&self) -> Arc<GrepSearchManager> {
-        self.inventory.grep_file_manager()
     }
 }

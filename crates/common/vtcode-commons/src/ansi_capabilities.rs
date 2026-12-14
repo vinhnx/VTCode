@@ -45,29 +45,9 @@ pub enum ColorDepth {
 }
 
 impl ColorDepth {
-    /// Get a human-readable name for this color depth
-    pub fn name(self) -> &'static str {
-        match self {
-            ColorDepth::None => "none",
-            ColorDepth::Basic16 => "16-color",
-            ColorDepth::Color256 => "256-color",
-            ColorDepth::TrueColor => "true-color",
-        }
-    }
-
     /// Check if this depth supports color
     fn supports_color(self) -> bool {
         self != ColorDepth::None
-    }
-
-    /// Check if this depth is at least 256 colors
-    pub fn supports_256(self) -> bool {
-        self >= ColorDepth::Color256
-    }
-
-    /// Check if this depth supports true color
-    pub fn supports_true_color(self) -> bool {
-        self == ColorDepth::TrueColor
     }
 }
 
@@ -102,16 +82,6 @@ impl AnsiCapabilities {
     pub fn supports_color(&self) -> bool {
         !self.no_color && (self.force_color || self.color_depth.supports_color())
     }
-
-    /// Check if 256-color output is supported
-    pub fn supports_256_colors(&self) -> bool {
-        self.supports_color() && self.color_depth.supports_256()
-    }
-
-    /// Check if true color (24-bit) is supported
-    pub fn supports_true_color(&self) -> bool {
-        self.supports_color() && self.color_depth.supports_true_color()
-    }
 }
 
 /// Detected terminal color scheme (light or dark background)
@@ -127,16 +97,6 @@ pub enum ColorScheme {
 }
 
 impl ColorScheme {
-    /// Check if this is a light color scheme
-    pub fn is_light(self) -> bool {
-        matches!(self, ColorScheme::Light)
-    }
-
-    /// Check if this is a dark color scheme
-    pub fn is_dark(self) -> bool {
-        matches!(self, ColorScheme::Dark | ColorScheme::Unknown)
-    }
-
     /// Get a human-readable name
     pub fn name(self) -> &'static str {
         match self {
@@ -286,16 +246,6 @@ fn detect_unicode_support() -> bool {
 
 /// Global capabilities instance (cached)
 pub static CAPABILITIES: LazyLock<AnsiCapabilities> = LazyLock::new(AnsiCapabilities::detect);
-
-/// Check if NO_COLOR environment variable is set
-pub fn is_no_color() -> bool {
-    no_color_env_active()
-}
-
-/// Check if CLICOLOR_FORCE is set
-pub fn is_clicolor_force() -> bool {
-    clicolor_force()
-}
 
 #[cfg(test)]
 mod tests {

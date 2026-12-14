@@ -3,12 +3,10 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail, ensure};
-use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use crate::config::{PluginRuntimeConfig, PluginTrustLevel};
-use crate::tools::registry::ToolRegistration;
 use crate::utils::error_messages::{ERR_DESERIALIZE, ERR_READ_FILE};
 use crate::utils::file_utils::read_file_with_context;
 
@@ -72,12 +70,6 @@ pub struct PluginHandle {
     pub manifest: PluginManifest,
     pub manifest_path: PathBuf,
     pub loaded_at: SystemTime,
-}
-
-#[async_trait]
-pub trait PluginInstaller: Send + Sync {
-    /// Convert a manifest into a runtime tool registration.
-    async fn materialize(&self, manifest: &PluginManifest) -> Result<ToolRegistration>;
 }
 
 /// Runtime for loading, tracking, and hot-swapping plugin manifests.

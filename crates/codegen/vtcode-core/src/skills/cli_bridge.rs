@@ -18,11 +18,10 @@
 //! - tool.json metadata files
 //! - Standard installation paths (/usr/local/bin, ~/.local/bin, etc.)
 
-use crate::skills::types::{Skill, SkillManifest, SkillResource};
 use crate::tool_policy::ToolPolicy;
 use crate::tools::traits::Tool;
 use crate::utils::async_utils;
-use crate::utils::file_utils::{read_file_with_context_sync, read_json_file_sync};
+use crate::utils::file_utils::read_json_file_sync;
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -87,17 +86,15 @@ pub struct CliToolResult {
 #[derive(Debug, Clone)]
 pub struct CliToolBridge {
     pub config: CliToolConfig,
-    instructions: String,
     schema: Option<Value>,
 }
 
 impl CliToolBridge {
     /// Create a new CLI tool bridge from configuration
     pub fn new(config: CliToolConfig) -> Result<Self> {
-        let instructions = Self::load_readme(&config)?;
         let schema = Self::load_schema(&config)?;
 
-        Ok(CliToolBridge { config, instructions, schema })
+        Ok(CliToolBridge { config, schema })
     }
 
     /// Create a bridge from a tool directory
@@ -203,20 +200,6 @@ impl CliToolBridge {
         }
 
         Ok(readmes)
-    }
-
-    /// Load README/documentation content
-    fn load_readme(config: &CliToolConfig) -> Result<String> {
-        if let Some(readme_path) = config.readme_path.as_ref().filter(|p| p.exists()) {
-            return read_file_with_context_sync(readme_path, "README file");
-        }
-
-        // Generate basic instructions if no README
-        Ok(format!(
-            "# {}\n\nCLI tool: {}\n\nExecute with provided arguments.\n",
-            config.name,
-            config.executable_path.display()
-        ))
     }
 
     /// Load JSON schema for validation
@@ -342,62 +325,6 @@ impl CliToolBridge {
         }
 
         Ok(())
-    }
-
-    /// Test if tool supports JSON I/O
-    pub async fn test_json_support(&self) -> Result<bool> {
-        debug!("Testing JSON support for tool: {}", self.config.name);
-
-        // Try to execute with --help-json or similar flag
-        let mut cmd = Command::new(&self.config.executable_path);
-        cmd.arg("--help-json").stdout(Stdio::piped()).stderr(Stdio::piped());
-
-        let result = cmd.output().await;
-
-        match result {
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                // Check if output is valid JSON
-                Ok(serde_json::from_str::<Value>(&stdout).is_ok())
-            }
-            Err(_) => Ok(false),
-        }
-    }
-
-    /// Convert to VT Code Skill
-    pub fn to_skill(&self) -> Result<Skill> {
-        let manifest = SkillManifest {
-            name: self.config.name.clone(),
-            description: self.config.description.clone(),
-            version: Some("1.0.0".to_string()),
-            author: Some("VT Code CLI Bridge".to_string()),
-            variety: crate::skills::types::SkillVariety::SystemUtility,
-            ..Default::default()
-        };
-
-        let mut skill = Skill::new(
-            manifest,
-            self.config
-                .executable_path
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .to_path_buf(),
-            self.instructions.clone(),
-        )?;
-
-        // Add schema as resource if available
-        if let Some(schema) = &self.schema {
-            skill.add_resource(
-                "schema.json".to_string(),
-                SkillResource {
-                    path: "schema.json".to_string(),
-                    resource_type: crate::skills::types::ResourceType::Reference,
-                    content: Some(schema.to_string().into_bytes()),
-                },
-            );
-        }
-
-        Ok(skill)
     }
 }
 

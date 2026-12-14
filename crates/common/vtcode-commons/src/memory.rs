@@ -76,12 +76,7 @@ pub fn sample_rss_mb() -> f64 {
 }
 
 /// Sample RSS repeatedly, returning the maximum observed value in MB.
-/// Useful for capturing peak memory during a burst of activity.
-pub fn sample_peak_rss_mb(duration: Duration, poll_interval: Duration) -> f64 {
-    sample_peak_rss_mb_while(duration, poll_interval, || true)
-}
-
-/// Like [`sample_peak_rss_mb`], but stops early once `should_continue` returns
+/// Stops early once `should_continue` returns
 /// `false`. The predicate is checked before each sample, so a caller measuring a
 /// burst can release the sampler as soon as the burst ends instead of waiting out
 /// a worst-case timeout. Intended for blocking threads (e.g. `spawn_blocking`):

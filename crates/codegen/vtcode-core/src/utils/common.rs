@@ -3,8 +3,6 @@
 //! This module contains common utility functions that are used across different parts
 //! of the VT Code agent, helping to reduce code duplication and improve maintainability.
 
-use crate::utils::colors::style;
-use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -39,30 +37,6 @@ pub fn merge_env_patterns(base: &[String], env_var: &str) -> Vec<String> {
 }
 
 const WORKSPACE_LANGUAGE_SCAN_LIMIT: usize = 5_000;
-
-/// Render PTY output in a terminal-like interface
-pub fn render_pty_output_fn(output: &str, title: &str, command: Option<&str>) -> Result<()> {
-    use std::io::Write;
-
-    let stdout = std::io::stdout();
-    let mut handle = stdout.lock();
-
-    writeln!(handle, "{}", style("=".repeat(80)).dim())?;
-    writeln!(handle, "{} {}", style("==").bold(), style(title).bold())?;
-
-    if let Some(cmd) = command {
-        writeln!(handle, "{}", style(format!("> {cmd}")).dim())?;
-    }
-
-    writeln!(handle, "{}", style("-".repeat(80)).dim())?;
-    write!(handle, "{output}")?;
-    writeln!(handle, "{}", style("-".repeat(80)).dim())?;
-    writeln!(handle, "{}", style("==").bold())?;
-    writeln!(handle, "{}", style("=".repeat(80)).dim())?;
-    handle.flush()?;
-
-    Ok(())
-}
 
 /// Summarize workspace languages using file extension heuristics
 pub fn summarize_workspace_languages(root: &Path) -> Option<String> {

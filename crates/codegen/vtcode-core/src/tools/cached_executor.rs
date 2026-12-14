@@ -341,15 +341,6 @@ impl CachedToolExecutor {
         patterns.patterns().to_vec()
     }
 
-    /// Get ML-ready feature vector from patterns.
-    pub async fn feature_vector(&self) -> Vec<f64> {
-        let patterns = self.patterns.read().unwrap_or_else(|poisoned| {
-            warn!("pattern detector lock poisoned; recovering");
-            poisoned.into_inner()
-        });
-        patterns.feature_vector()
-    }
-
     /// Clear cache
     pub async fn clear_cache(&self) {
         self.cache.clear().await;
@@ -362,36 +353,6 @@ impl CachedToolExecutor {
             poisoned.into_inner()
         });
         patterns.reset();
-    }
-
-    /// Print execution report
-    pub async fn report(&self) {
-        let stats = self.stats().await;
-        let cache_stats = self.cache_stats().await;
-        let patterns = self.patterns().await;
-
-        println!("\n=== ToolExecutor Report ===\n");
-
-        println!("Execution Statistics:");
-        println!("  Total calls:      {}", stats.total_calls);
-        println!("  Successful:       {}", stats.successful_calls);
-        println!("  Failed:           {}", stats.failed_calls);
-        println!("  Avg duration:     {}ms", stats.avg_duration_ms);
-
-        println!("\nCache Performance:");
-        println!("  Hits:             {}", cache_stats.hits);
-        println!("  Misses:           {}", cache_stats.misses);
-        println!("  Hit rate:         {:.1}%", cache_stats.hit_rate());
-        println!("  Evictions:        {}", cache_stats.evictions);
-        println!("  Expirations:      {}", cache_stats.expirations);
-
-        println!("\nWorkflow Patterns ({} detected):", patterns.len());
-        for (i, pattern) in patterns.iter().take(5).enumerate() {
-            println!("  {}. {:?}", i + 1, pattern.sequence);
-            println!("     Frequency: {}, Confidence: {:.1}%", pattern.frequency, pattern.confidence * 100.0);
-        }
-
-        println!("\n");
     }
 }
 

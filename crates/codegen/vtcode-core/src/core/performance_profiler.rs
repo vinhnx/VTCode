@@ -1,10 +1,8 @@
 //! Performance benchmarking and profiling tools for VT Code optimizations
 
-use crate::utils::file_utils::write_file_with_context;
 use anyhow::Result;
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
@@ -247,67 +245,6 @@ impl PerformanceProfiler {
             cpu_usage_percent: avg_cpu_percent,
         }
     }
-
-    /// Get all historical benchmark results
-    pub async fn get_history(&self) -> Vec<BenchmarkResults> {
-        self.history.read().await.clone()
-    }
-
-    /// Compare two benchmark results
-    pub fn compare_results(&self, baseline: &BenchmarkResults, current: &BenchmarkResults) -> ComparisonReport {
-        let throughput_change = if baseline.throughput_ops_per_sec > 0.0 {
-            ((current.throughput_ops_per_sec - baseline.throughput_ops_per_sec) / baseline.throughput_ops_per_sec)
-                * 100.0
-        } else {
-            0.0
-        };
-
-        let avg_latency_change = if baseline.avg_duration_ns > 0 {
-            ((current.avg_duration_ns as f64 - baseline.avg_duration_ns as f64) / baseline.avg_duration_ns as f64)
-                * 100.0
-        } else {
-            0.0
-        };
-
-        let memory_change = match (baseline.memory_usage_mb, current.memory_usage_mb) {
-            (Some(baseline_mem), Some(current_mem)) => Some(((current_mem - baseline_mem) / baseline_mem) * 100.0),
-            _ => None,
-        };
-
-        ComparisonReport {
-            baseline_name: baseline.test_name.clone(),
-            current_name: current.test_name.clone(),
-            throughput_change_percent: throughput_change,
-            avg_latency_change_percent: avg_latency_change,
-            memory_change_percent: memory_change,
-            is_improvement: throughput_change > 0.0 && avg_latency_change < 0.0,
-        }
-    }
-
-    /// Export results to JSON
-    pub async fn export_results(&self, file_path: &str) -> Result<()> {
-        let history = self.get_history().await;
-        let json = serde_json::to_string_pretty(&history)?;
-        write_file_with_context(Path::new(file_path), &json, "benchmark results").await?;
-        Ok(())
-    }
-}
-
-/// Benchmark comparison report
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ComparisonReport {
-    /// Name of the baseline benchmark.
-    pub baseline_name: String,
-    /// Name of the current benchmark being compared.
-    pub current_name: String,
-    /// Percentage change in throughput (positive means improvement).
-    pub throughput_change_percent: f64,
-    /// Percentage change in average latency (negative means improvement).
-    pub avg_latency_change_percent: f64,
-    /// Percentage change in memory usage, if both benchmarks reported it.
-    pub memory_change_percent: Option<f64>,
-    /// Whether the current benchmark shows an overall improvement over the baseline.
-    pub is_improvement: bool,
 }
 
 impl Drop for ResourceMonitor {
@@ -463,42 +400,6 @@ impl BenchmarkUtils {
         }
 
         profiler.end_benchmark(name).await
-    }
-
-    /// Run a performance regression test
-    pub async fn regression_test(
-        profiler: &PerformanceProfiler,
-        baseline_name: &str,
-        current_name: &str,
-        max_regression_percent: f64,
-    ) -> Result<bool> {
-        let history = profiler.get_history().await;
-
-        let baseline = history
-            .iter()
-            .find(|r| r.test_name == baseline_name)
-            .ok_or_else(|| anyhow::anyhow!("Baseline '{baseline_name}' not found"))?;
-
-        let current = history
-            .iter()
-            .find(|r| r.test_name == current_name)
-            .ok_or_else(|| anyhow::anyhow!("Current '{current_name}' not found"))?;
-
-        let comparison = profiler.compare_results(baseline, current);
-
-        // Check if performance regressed beyond threshold
-        let regression = comparison.avg_latency_change_percent > max_regression_percent
-            || comparison.throughput_change_percent < -max_regression_percent;
-
-        if regression {
-            tracing::warn!(
-                latency_change_percent = comparison.avg_latency_change_percent,
-                throughput_change_percent = comparison.throughput_change_percent,
-                "Performance regression detected"
-            );
-        }
-
-        Ok(!regression)
     }
 }
 

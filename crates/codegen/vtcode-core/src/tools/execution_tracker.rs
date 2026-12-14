@@ -121,24 +121,6 @@ impl ExecutionTracker {
         self.tool_ids.get(id as usize).map(|s| s.as_str())
     }
 
-    /// Get recent executions (bounded to prevent large allocations)
-    pub fn recent_executions(&self, n: usize) -> Vec<(String, ExecutionStatus, u64)> {
-        self.history
-            .iter()
-            .rev()
-            .take(n)
-            .filter_map(|rec| {
-                self.get_tool_name(rec.tool_id)
-                    .map(|name| (name.to_string(), rec.status, rec.duration_ms))
-            })
-            .collect()
-    }
-
-    /// Get execution statistics
-    pub fn stats(&self) -> &ExecutionStats {
-        &self.stats
-    }
-
     /// Get average execution time for a tool
     pub fn avg_duration_for_tool(&self, tool_name: &str) -> Option<u64> {
         let (total, count) = self
@@ -152,12 +134,6 @@ impl ExecutionTracker {
         }
 
         Some(total / count)
-    }
-
-    /// Clear history (useful for session boundaries)
-    pub fn clear(&mut self) {
-        self.history.clear();
-        self.stats = ExecutionStats::default();
     }
 }
 

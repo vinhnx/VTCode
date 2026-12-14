@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -176,12 +176,6 @@ pub fn load_json(path: &Path) -> io::Result<WorkspaceSnapshot> {
 
 fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339()
-}
-
-/// Resolve the on-disk path for a session's environment snapshot.
-#[must_use]
-pub fn snapshot_path(session_dir: &Path) -> PathBuf {
-    session_dir.join("derived").join("workspace_snapshot.json")
 }
 
 #[cfg(test)]

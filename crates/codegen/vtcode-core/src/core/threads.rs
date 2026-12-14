@@ -1,8 +1,8 @@
 use crate::exec::events::ThreadEvent;
 use crate::llm::provider::Message;
 use crate::utils::session_archive::{
-    SessionArchive, SessionArchiveMetadata, SessionForkMode, SessionListing, find_session_by_identifier,
-    list_recent_sessions, reserve_session_archive_identifier, session_listing_matches_workspace,
+    SessionArchive, SessionArchiveMetadata, SessionForkMode, SessionListing, list_recent_sessions,
+    reserve_session_archive_identifier, session_listing_matches_workspace,
 };
 use crate::utils::session_debug::runtime_archive_session_id;
 use anyhow::{Result, anyhow};
@@ -214,10 +214,6 @@ impl ThreadRuntimeHandle {
         self.inner.session.lock().metadata = metadata;
     }
 
-    pub fn archive_listing(&self) -> Option<SessionListing> {
-        self.inner.session.lock().archive_listing.clone()
-    }
-
     pub fn messages(&self) -> Vec<Message> {
         self.inner.session.lock().messages.clone()
     }
@@ -304,23 +300,6 @@ impl ThreadManager {
         bootstrap: ThreadBootstrap,
     ) -> ThreadRuntimeHandle {
         ThreadRuntimeHandle::new(ThreadId::new(identifier.into()), bootstrap, self.event_buffer_capacity)
-    }
-
-    pub async fn start_thread(
-        &self,
-        workspace_label: &str,
-        custom_suffix: Option<String>,
-        bootstrap: ThreadBootstrap,
-    ) -> Result<ThreadRuntimeHandle> {
-        let identifier = reserve_session_archive_identifier(workspace_label, custom_suffix).await?;
-        Ok(self.start_thread_with_identifier(identifier, bootstrap))
-    }
-
-    pub async fn resume_thread(&self, identifier: &str) -> Result<Option<ThreadRuntimeHandle>> {
-        let listing = find_session_by_identifier(identifier).await?;
-        Ok(listing.map(|listing| {
-            self.start_thread_with_identifier(listing.identifier(), ThreadBootstrap::from_listing(listing))
-        }))
     }
 }
 

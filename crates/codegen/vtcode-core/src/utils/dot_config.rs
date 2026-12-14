@@ -631,12 +631,6 @@ pub async fn workspace_trust_entries() -> Result<Vec<WorkspaceTrustEntry>, DotEr
     manager.workspace_trust_entries().await
 }
 
-/// Revoke trust for a workspace identified by its canonical path.
-pub async fn revoke_workspace_trust(workspace: &Path) -> Result<bool, DotError> {
-    let manager = clone_manager()?;
-    manager.revoke_workspace_trust(workspace).await
-}
-
 /// Revoke one exact persisted trust key without interpreting it as a path.
 pub async fn revoke_workspace_trust_key(workspace_key: &str) -> Result<bool, DotError> {
     let manager = clone_manager()?;

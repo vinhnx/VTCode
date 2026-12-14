@@ -142,16 +142,6 @@ impl ToolResult {
         Self::new(tool_name, content_str.clone(), content_str)
     }
 
-    /// Add metadata to the result
-    #[must_use]
-    pub fn with_metadata(mut self, metadata: ToolMetadata) -> Self {
-        // Preserve token counts from construction
-        let token_counts = std::mem::take(&mut self.metadata.token_counts);
-        self.metadata = metadata;
-        self.metadata.token_counts = token_counts;
-        self
-    }
-
     /// Add file references to metadata
     #[must_use]
     pub fn with_files(mut self, files: Vec<PathBuf>) -> Self {
@@ -197,18 +187,8 @@ impl ToolMetadataBuilder {
         self
     }
 
-    pub fn files(mut self, paths: Vec<PathBuf>) -> Self {
-        self.files.extend(paths);
-        self
-    }
-
     pub fn line(mut self, line: usize) -> Self {
         self.lines.push(line);
-        self
-    }
-
-    pub fn lines(mut self, lines: Vec<usize>) -> Self {
-        self.lines.extend(lines);
         self
     }
 

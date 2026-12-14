@@ -403,18 +403,6 @@ where
     Arc::new(Mutex::new(Box::new(callback)))
 }
 
-/// Build an event sink that persists every recorded event to the unified
-/// per-session store ([`vtcode_memory`]), making it the canonical source of
-/// truth for session state/history.
-///
-/// The sink hands events to one bounded, non-blocking queue and a blocking
-/// background drain. If the queue cannot accept an event, the sink records a
-/// fatal persistence failure and `close()` fails the run. Disk I/O and
-/// manifest writes remain off the Tokio runtime worker through `spawn_blocking`.
-pub async fn session_store_sink(workspace: &Path, session_id: &str) -> Result<SessionStoreSink> {
-    SessionStoreSink::open(workspace, session_id).await
-}
-
 pub(crate) async fn session_store_sink_with_handle(
     workspace: &Path,
     session_id: &str,

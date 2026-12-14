@@ -146,13 +146,6 @@ pub async fn write_private_json_file<T: Serialize>(path: &Path, data: &T) -> Res
     write_private_file_atomic(path, json).await
 }
 
-/// Read and parse a JSON file
-pub async fn read_json_file<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
-    let content = read_file_with_context(path, "JSON file").await?;
-
-    serde_json::from_str(&content).with_context(|| format!("Failed to parse JSON from {}", path.display()))
-}
-
 /// Parse JSON with context for better error messages
 pub fn parse_json_with_context<T: for<'de> Deserialize<'de>>(content: &str, context: &str) -> Result<T> {
     serde_json::from_str(content).with_context(|| format!("Failed to parse JSON from {context}"))

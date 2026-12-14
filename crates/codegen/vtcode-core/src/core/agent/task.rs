@@ -168,10 +168,6 @@ impl TaskOutcome {
         }
     }
 
-    pub fn success() -> Self {
-        Self::Success
-    }
-
     pub fn turn_limit_reached(max_turns: usize, actual_turns: usize) -> Self {
         Self::TurnLimitReached { max_turns, actual_turns }
     }
@@ -207,10 +203,6 @@ impl TaskOutcome {
 
     pub fn refused(reason: String) -> Self {
         Self::Refused { reason }
-    }
-
-    pub fn handed_off(target: String) -> Self {
-        Self::HandedOff { target }
     }
 }
 

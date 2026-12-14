@@ -587,11 +587,6 @@ pub fn create_download_client(user_agent: &str) -> Client {
     })
 }
 
-/// Get a default client or create one
-pub fn get_or_create_default_client(existing: Option<Client>) -> Client {
-    existing.unwrap_or_else(create_default_client)
-}
-
 /// Apply the installed connect budget to an explicit client builder.
 ///
 /// Prefer the `create_*` constructors; use this only where a call site needs

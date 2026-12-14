@@ -192,14 +192,6 @@ pub enum SteerOutcome {
     Rejected { reason: SteerRejection },
 }
 
-impl SteerOutcome {
-    /// Whether the steer was admitted.
-    #[must_use]
-    pub const fn accepted(&self) -> bool {
-        matches!(self, Self::Accepted { .. })
-    }
-}
-
 /// One-shot channel used to report a steer's terminal outcome back to its sender.
 pub type SteerReceiptSender = tokio::sync::oneshot::Sender<SteerOutcome>;
 /// Receiver half of [`SteerReceiptSender`].

@@ -36,7 +36,6 @@ use crate::tools::tool_intent::{
     ToolIntent, action_qualified_policy_name, classify_tool_intent, command_session_action_in,
     command_session_action_is, file_operation_action_is,
 };
-use vtcode_config::core::DotfileProtectionConfig;
 
 /// Trust level used by the safety gateway for approval bypass decisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -223,13 +222,6 @@ impl SafetyGateway {
         self
     }
 
-    /// Create and set a dotfile guardian from configuration
-    pub async fn with_dotfile_protection(mut self, config: DotfileProtectionConfig) -> anyhow::Result<Self> {
-        let guardian = DotfileGuardian::new(config).await?;
-        self.dotfile_guardian = Some(Arc::new(guardian));
-        Ok(self)
-    }
-
     /// Set the command policy evaluator for shell command checks
     pub fn with_command_policy(mut self, policy: CommandPolicyEvaluator) -> Self {
         self.command_policy = Some(policy);
@@ -245,11 +237,6 @@ impl SafetyGateway {
     /// Enable or disable planning workflow
     pub fn set_planning_workflow(&self, active: bool) {
         self.config.write().planning_active = active;
-    }
-
-    /// Set workspace trust level
-    pub fn set_workspace_trust(&self, trust: WorkspaceTrust) {
-        self.config.write().workspace_trust = trust;
     }
 
     /// Update rate-limiter thresholds.
@@ -630,11 +617,6 @@ impl SafetyGateway {
         }
 
         None
-    }
-
-    /// Get the dotfile guardian (if configured)
-    pub fn dotfile_guardian(&self) -> Option<&Arc<DotfileGuardian>> {
-        self.dotfile_guardian.as_ref()
     }
 
     /// Build risk context from tool name and arguments

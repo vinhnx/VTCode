@@ -33,18 +33,4 @@ impl CompletionSuggestion {
             rejected_count: 0,
         }
     }
-
-    /// Update acceptance rate based on feedback
-    pub fn update_acceptance_rate(&mut self, accepted: bool) {
-        if accepted {
-            self.accepted_count += 1;
-        } else {
-            self.rejected_count += 1;
-        }
-
-        let total = self.accepted_count + self.rejected_count;
-        if total > 0 {
-            self.acceptance_rate = self.accepted_count as f64 / total as f64;
-        }
-    }
 }

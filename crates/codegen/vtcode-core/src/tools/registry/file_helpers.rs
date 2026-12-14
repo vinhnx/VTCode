@@ -15,7 +15,6 @@ use crate::utils::path::resolve_workspace_path;
 use crate::config::constants::tools;
 use crate::tools::edited_file_monitor::{FILE_CONFLICT_OVERRIDE_ARG, conflict_override_snapshot};
 use crate::tools::error_helpers::deserialize_tool_args;
-use crate::tools::grep_file::GrepSearchResult;
 use crate::tools::traits::Tool;
 use crate::tools::types::EditInput;
 
@@ -101,11 +100,6 @@ impl ToolRegistry {
     /// Inline-delegating wrapper. See [`Self::read_file`].
     pub fn write_file(&self, args: Value) -> impl Future<Output = Result<Value>> + '_ {
         self.execute_tool(tools::WRITE_FILE, args)
-    }
-
-    /// Inline-delegating wrapper. See [`Self::read_file`].
-    pub fn create_file(&self, args: Value) -> impl Future<Output = Result<Value>> + '_ {
-        self.execute_tool(tools::CREATE_FILE, args)
     }
 
     pub async fn edit_file(&self, args: Value) -> Result<Value> {
@@ -217,32 +211,6 @@ impl ToolRegistry {
             }
         }
         Ok(result)
-    }
-
-    /// Inline-delegating wrapper. See [`Self::read_file`].
-    pub fn delete_file(&self, args: Value) -> impl Future<Output = Result<Value>> + '_ {
-        self.execute_tool(tools::DELETE_FILE, args)
-    }
-
-    pub async fn grep_file(&self, args: Value) -> Result<Value> {
-        let mut payload = args;
-        if let Some(obj) = payload.as_object_mut() {
-            let has_path = obj
-                .get("path")
-                .and_then(|value| value.as_str())
-                .map(str::trim)
-                .is_some_and(|path| !path.is_empty());
-            if !has_path {
-                obj.insert("path".to_string(), json!("."));
-            }
-        }
-
-        let input = serde_json::from_value(payload)?;
-        self.grep_file_manager().perform_search(input).await.map(|result| json!(result))
-    }
-
-    pub fn last_grep_file_result(&self) -> Option<GrepSearchResult> {
-        self.grep_file_manager().last_result()
     }
 
     pub async fn list_files(&self, args: Value) -> Result<Value> {

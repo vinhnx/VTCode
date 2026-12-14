@@ -300,7 +300,6 @@ pub use handlers::{
     SandboxPolicy,
     SandboxTransformError,
     SandboxablePreference,
-    SharedDiffTracker,
     SharedTurnDiffTracker,
     ShellEnvironmentPolicy,
     ShellToolCallParams,

@@ -38,15 +38,6 @@ impl MemoryPressure {
         matches!(self, MemoryPressure::Critical)
     }
 
-    /// Get human-readable description
-    pub fn description(&self) -> &'static str {
-        match self {
-            MemoryPressure::Normal => "Normal (memory usage is healthy)",
-            MemoryPressure::Warning => "Warning (approaching soft limit, consider cleanup)",
-            MemoryPressure::Critical => "Critical (at hard limit, aggressive cleanup recommended)",
-        }
-    }
-
     /// Get TTL reduction factor for cache management
     pub fn ttl_reduction_factor(&self) -> f64 {
         match self {

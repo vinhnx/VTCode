@@ -410,14 +410,6 @@ impl ToolPolicyGateway {
             .unwrap_or(ToolPolicy::Allow)
     }
 
-    pub async fn print_policy_status(&self) {
-        if let Some(tp) = self.tool_policy.lock().await.as_ref() {
-            tp.print_status();
-        } else {
-            tracing::warn!("{}", ERR_POLICY_MANAGER_NOT_INITIALIZED);
-        }
-    }
-
     pub async fn enable_full_auto_permission(
         &self,
         allowed_tools: &[String],

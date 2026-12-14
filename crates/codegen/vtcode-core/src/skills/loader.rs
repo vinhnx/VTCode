@@ -35,8 +35,6 @@ use self::discovery::{discover_metadata_under_root, discover_skills_under_root, 
 #[cfg(test)]
 pub(crate) use self::enhanced::{discovery_config_for_codex_home, select_traditional_skill_ctx};
 
-pub use self::resources::load_skill_resources;
-
 use self::codex::filter_disabled_skills;
 
 pub use self::mentions::{SkillMentionDetectionOptions, detect_skill_mentions, detect_skill_mentions_with_options};

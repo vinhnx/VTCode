@@ -62,11 +62,6 @@ pub struct InstructionBundle {
 }
 
 impl InstructionBundle {
-    /// Returns `true` if the bundle contains no instruction segments.
-    pub fn is_empty(&self) -> bool {
-        self.segments.is_empty()
-    }
-
     /// Concatenates all segment contents into a single string separated by blank lines.
     pub fn combined_text(&self) -> String {
         let capacity = self
@@ -84,11 +79,6 @@ impl InstructionBundle {
             output.push_str(&segment.contents);
         }
         output
-    }
-
-    /// Extracts up to `limit` key-point highlights from the bundle's segments.
-    pub fn highlights(&self, limit: usize) -> Vec<String> {
-        super::render::extract_instruction_highlights(&self.segments, limit)
     }
 }
 

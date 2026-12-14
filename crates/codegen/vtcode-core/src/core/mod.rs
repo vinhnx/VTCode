@@ -54,7 +54,7 @@ pub mod trajectory;
 pub(crate) const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 
 // Re-export main types
-pub use memory_pool::{MemoryPool, global_pool};
+pub use memory_pool::MemoryPool;
 pub use performance_profiler::{BenchmarkResults, BenchmarkUtils, PerformanceProfiler};
 pub use threads::{
     SubmissionId, ThreadBootstrap, ThreadEventRecord, ThreadId, ThreadManager, ThreadRuntimeHandle, ThreadSnapshot,

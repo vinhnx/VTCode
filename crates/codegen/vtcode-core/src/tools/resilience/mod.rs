@@ -24,10 +24,7 @@ pub mod adaptive_rate_limiter;
 pub mod circuit_breaker;
 pub mod rate_limiter;
 
-use std::sync::Arc;
 use std::time::Duration;
-
-use std::sync::LazyLock;
 
 use vtcode_commons::ErrorCategory;
 
@@ -71,21 +68,23 @@ impl CallOutcome {
 /// # Example
 ///
 /// ```ignore
-/// use vtcode_core::tools::resilience::{GLOBAL_TOOL_RESILIENCE, CallOutcome, Priority};
+/// use vtcode_core::tools::resilience::{AdaptiveRateLimiter, CallOutcome, CircuitBreaker, Priority, ToolResilience};
+///
+/// let resilience = std::sync::Arc::new(ToolResilience::new(AdaptiveRateLimiter::default(), CircuitBreaker::default()));
 ///
 /// // On entry:
-/// GLOBAL_TOOL_RESILIENCE
+/// resilience
 ///     .try_acquire("read_file", Priority::Normal)
 ///     .map_err(|wait| anyhow!("rate limited; retry after {wait:?}"))?;
 ///
 /// // On exit:
 /// match result {
-///     Ok(_) => GLOBAL_TOOL_RESILIENCE.record_success("read_file"),
+///     Ok(_) => resilience.record_outcome("read_file", CallOutcome::Success),
 ///     Err(e) if e.is_argument_error() => {
-///         GLOBAL_TOOL_RESILIENCE.record_outcome("read_file", CallOutcome::InvalidArgument);
+///         resilience.record_outcome("read_file", CallOutcome::InvalidArgument);
 ///     }
 ///     Err(_) => {
-///         GLOBAL_TOOL_RESILIENCE.record_outcome("read_file", CallOutcome::ExecutionError);
+///         resilience.record_outcome("read_file", CallOutcome::ExecutionError);
 ///     }
 /// }
 /// ```
@@ -119,11 +118,6 @@ impl ToolResilience {
         self.rate_limiter.try_acquire(tool_name)
     }
 
-    /// Record a successful call. Closes the circuit if it was HalfOpen.
-    pub fn record_success(&self, tool_name: &str) {
-        self.circuit_breaker.record_success_for_tool(tool_name);
-    }
-
     /// Record a non-success outcome. Categorical errors that should not trip
     /// the breaker (`InvalidArgument`) are routed through
     /// `CallOutcome::InvalidArgument`. See [`CallOutcome`].
@@ -136,17 +130,7 @@ impl ToolResilience {
             Some(category) => self.circuit_breaker.record_failure_category_for_tool(tool_name, category),
         }
     }
-
-    /// Diagnostic snapshot of the circuit breaker.
-    pub fn circuit_snapshot(&self) -> circuit_breaker::CircuitBreakerSnapshot {
-        self.circuit_breaker.snapshot()
-    }
 }
-
-/// Process-wide resilience facade. Constructed lazily from the shared adaptive
-/// rate limiter and a default circuit breaker.
-pub static GLOBAL_TOOL_RESILIENCE: LazyLock<Arc<ToolResilience>> =
-    LazyLock::new(|| Arc::new(ToolResilience::new(AdaptiveRateLimiter::default(), CircuitBreaker::default())));
 
 #[cfg(test)]
 mod tests {

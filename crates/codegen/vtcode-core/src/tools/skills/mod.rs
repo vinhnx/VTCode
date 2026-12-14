@@ -229,10 +229,6 @@ pub fn build_traditional_skill_tool_registration_with_metrics(
         }))
 }
 
-pub fn build_skill_tool_registration(skill: &Skill) -> ToolRegistration {
-    build_traditional_skill_tool_registration(skill, None)
-}
-
 fn skill_tool_parameter_schema() -> Value {
     json!({
         "type": "object",

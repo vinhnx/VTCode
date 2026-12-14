@@ -147,25 +147,6 @@ impl SharedLifecycleEmitter {
         })
     }
 
-    /// Emit a completed reasoning event with the full text.
-    pub fn emit_completed_reasoning(&mut self, text: &str) {
-        if text.trim().is_empty() {
-            return;
-        }
-        let item_id = self.next_item_id();
-        self.pending_events.push(ThreadEvent::ItemCompleted(ItemCompletedEvent {
-            item: ThreadItem {
-                context: None,
-                id: item_id,
-                details: ThreadItemDetails::Reasoning(Box::new(ReasoningItem {
-                    diagnostic: None,
-                    text: text.to_string(),
-                    stage: self.reasoning_stage.clone(),
-                })),
-            },
-        }));
-    }
-
     /// Replace the current reasoning streaming text. Returns `true` if the text changed.
     pub fn replace_reasoning_text(&mut self, text: &str) -> bool {
         replace_stream_text(&mut self.reasoning, text)

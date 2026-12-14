@@ -188,17 +188,6 @@ impl GrepSearchManager {
         }));
     }
 
-    /// Retrieve the last successful search result
-    pub fn last_result(&self) -> Option<GrepSearchResult> {
-        match self.state.lock() {
-            Ok(st) => st.last_result.clone(),
-            Err(err) => {
-                warn!("grep search state lock poisoned while reading last result: {err}");
-                None
-            }
-        }
-    }
-
     async fn execute_with_backends(
         input: &GrepSearchInput,
         cancel_flag: Option<&Arc<AtomicBool>>,

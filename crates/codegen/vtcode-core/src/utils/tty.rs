@@ -21,14 +21,6 @@ pub use vtcode_commons::tty::TtyExt;
 
 pub use vtcode_commons::tty::{TtyCapabilities, is_interactive_session};
 
-/// Get the current terminal dimensions.
-///
-/// Returns `Some((width, height))` if the terminal size can be determined,
-/// otherwise `None`.
-pub fn terminal_size() -> Option<(u16, u16)> {
-    terminal_size::terminal_size().map(|(terminal_size::Width(w), terminal_size::Height(h))| (w, h))
-}
-
 #[cfg(test)]
 mod tests {
     use std::io;

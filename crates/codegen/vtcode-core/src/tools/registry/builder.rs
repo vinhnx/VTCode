@@ -125,10 +125,6 @@ impl ToolRegistry {
         Self::build_with_snapshot(workspace_root, PtyConfig::default(), None, false, snapshot)
     }
 
-    pub fn new_with_config(workspace_root: PathBuf, pty_config: PtyConfig) -> impl Future<Output = Self> {
-        Self::build(workspace_root, pty_config)
-    }
-
     /// Build a registry for offline metadata without creating a workspace policy file.
     pub fn new_for_schema(workspace_root: PathBuf) -> impl Future<Output = Self> {
         Self::build_with_policy(workspace_root, PtyConfig::default(), None, false)

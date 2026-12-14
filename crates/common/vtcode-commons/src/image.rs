@@ -189,26 +189,6 @@ fn read_image_file_blocking_inner(path: &Path) -> Result<ImageData> {
     })
 }
 
-/// Reads an image file from the local filesystem and converts it to base64 format.
-///
-/// Validates the path for traversal attacks and checks the file extension
-/// against a supported set. Max file size is 20 MB.
-pub async fn read_image_file<P: AsRef<Path>>(file_path: P) -> Result<ImageData> {
-    use crate::paths::is_safe_relative_path;
-
-    let path = file_path.as_ref();
-
-    if !is_safe_relative_path(&path.to_string_lossy()) {
-        return Err(anyhow::anyhow!("Unsafe or traversal detected in image path: {}", path.display()));
-    }
-
-    if !has_supported_image_extension(path) {
-        return Err(anyhow::anyhow!("Unsupported image extension for path: {}", path.display()));
-    }
-
-    read_image_file_blocking(path).await
-}
-
 /// Reads an image file from an absolute path (or already validated path) and
 /// converts it to base64.
 ///

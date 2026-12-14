@@ -363,12 +363,6 @@ impl CircuitBreaker {
         states.get(tool_name).map(|s| s.status).unwrap_or(CircuitState::Closed)
     }
 
-    /// Reset the circuit breaker state for a specific tool
-    pub fn reset_tool(&self, tool_name: &str) {
-        let mut states = self.tool_states.write();
-        states.remove(tool_name);
-    }
-
     /// Reset all tool circuit breaker states
     pub fn reset_all(&self) {
         let mut states = self.tool_states.write();
@@ -399,11 +393,6 @@ impl CircuitBreaker {
                 last_denied_at: None,
                 last_error_category: None,
             })
-    }
-
-    /// Get diagnostics for all tools
-    pub fn get_all_diagnostics(&self) -> Vec<ToolCircuitDiagnostics> {
-        self.snapshot().diagnostics
     }
 
     /// Get a full snapshot of circuit breaker state under a single read lock.
@@ -446,16 +435,6 @@ impl CircuitBreaker {
             open_count: open_circuits.len(),
             open_circuits,
         }
-    }
-
-    /// Check if recovery pause should be triggered based on open circuit count
-    pub fn should_pause_for_recovery(&self, max_open_circuits: usize) -> bool {
-        self.snapshot().open_count >= max_open_circuits
-    }
-
-    /// Get count of currently open circuits
-    pub fn open_circuit_count(&self) -> usize {
-        self.snapshot().open_count
     }
 }
 

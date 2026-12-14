@@ -24,7 +24,6 @@ pub const ERR_READ_SKILL_METADATA: &str = "failed to read skill metadata";
 pub const ERR_WRITE_SKILL_METADATA: &str = "failed to write skill metadata";
 pub const ERR_PARSE_SKILL_METADATA: &str = "failed to parse skill metadata";
 pub const ERR_WRITE_SKILL_DOCS: &str = "failed to write skill documentation";
-pub const ERR_DELETE_SKILL: &str = "failed to delete skill";
 pub const ERR_READ_SKILLS_DIR: &str = "failed to read skills directory";
 
 // Audit/Logging errors

@@ -3,39 +3,12 @@
 use serde_json::Value;
 use std::time::Duration;
 
-use super::{ToolExecutionRecord, ToolRegistry, ToolTaskTelemetrySnapshot};
+use super::{ToolExecutionRecord, ToolRegistry};
 
 impl ToolRegistry {
     /// Get recent tool executions (successes and failures).
     pub fn get_recent_tool_records(&self, count: usize) -> Vec<ToolExecutionRecord> {
         self.execution_history.get_recent_records(count)
-    }
-
-    /// Get recent tool execution failures.
-    pub fn get_recent_tool_failures(&self, count: usize) -> Vec<ToolExecutionRecord> {
-        self.execution_history.get_recent_failures(count)
-    }
-
-    /// Aggregate representative task telemetry from recorded tool executions.
-    pub fn task_tool_telemetry_snapshot(
-        &self,
-        task_id: Option<&str>,
-        task_completed_successfully: Option<bool>,
-    ) -> ToolTaskTelemetrySnapshot {
-        self.execution_history
-            .task_telemetry_snapshot(task_id, task_completed_successfully)
-    }
-
-    /// Find a recent spooled output for a tool call with identical args.
-    /// Same canonical-store contract as the other finders: the returned
-    /// value is projected for this call's `output_fields` (invalid shapes
-    /// fall through to execution for a corrective preflight error).
-    pub fn find_recent_spooled_output(&self, tool_name: &str, args: &Value, max_age: Duration) -> Option<Value> {
-        let query_args = self.record_query_args(tool_name, args);
-        let stored = self
-            .execution_history
-            .find_recent_spooled_result(tool_name, &query_args, max_age)?;
-        self.project_for_call(tool_name, args, stored)
     }
 
     /// Whether the tool's own registered schema declares `output_fields`
@@ -107,11 +80,6 @@ impl ToolRegistry {
     /// Supports both `read_file` and `file_operation` (read action) history records.
     pub fn find_recent_read_file_spool_progress(&self, path: &str, max_age: Duration) -> Option<(usize, usize)> {
         self.execution_history.find_recent_read_file_spool_progress(path, max_age)
-    }
-
-    /// Clear the execution history.
-    pub fn clear_execution_history(&self) {
-        self.execution_history.clear();
     }
 
     /// Get the current number of stored execution records.

@@ -9,7 +9,6 @@
 use crate::config::constants::tools;
 use crate::tools::pattern_detection::DetectedPattern;
 use hashbrown::HashMap;
-use serde_json::json;
 
 /// An optimization recommendation.
 #[derive(Clone, Debug)]
@@ -193,11 +192,6 @@ impl WorkflowOptimizer {
         false
     }
 
-    /// Get all optimizations.
-    pub fn optimizations(&self) -> &[Optimization] {
-        &self.optimizations
-    }
-
     /// Get top-N optimizations.
     pub fn top_optimizations(&self, n: usize) -> &[Optimization] {
         &self.optimizations[..self.optimizations.len().min(n)]
@@ -211,25 +205,6 @@ impl WorkflowOptimizer {
             .map(|o| o.expected_improvement * o.confidence)
             .sum::<f64>()
             .min(1.0)
-    }
-
-    /// Export optimizations as JSON for analysis.
-    pub fn to_json(&self) -> serde_json::Value {
-        json!({
-            "total_optimizations": self.optimizations.len(),
-            "estimated_improvement": self.estimated_total_improvement(),
-            "optimizations": self.optimizations
-                .iter()
-                .take(5)
-                .map(|o| json!({
-                    "type": format!("{:?}", o.optimization_type),
-                    "tools": o.tools,
-                    "improvement": o.expected_improvement,
-                    "confidence": o.confidence,
-                    "reason": o.reason,
-                }))
-                .collect::<Vec<_>>(),
-        })
     }
 }
 

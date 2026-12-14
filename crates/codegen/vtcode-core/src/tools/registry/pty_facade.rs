@@ -30,16 +30,8 @@ impl ToolRegistry {
         self.pty_sessions.start_session()
     }
 
-    pub fn end_pty_session(&self) {
-        self.pty_sessions.end_session();
-    }
-
     pub fn active_pty_sessions(&self) -> usize {
         self.pty_sessions.active_sessions()
-    }
-
-    pub fn terminate_all_pty_sessions(&self) {
-        self.pty_sessions.terminate_all();
     }
 
     /// Inline-delegating wrapper over [`pty::PtySessionManager::terminate_all_async`].
@@ -166,32 +158,6 @@ impl ToolRegistry {
         self.exec_sessions.set_foreground_pty_counter(Arc::clone(&counter));
         if let Ok(mut guard) = self.active_pty_sessions.write() {
             *guard = Some(counter);
-        }
-    }
-
-    /// Increment active PTY sessions count
-    pub fn increment_active_pty_sessions(&self) {
-        if let Some(counter) = self
-            .active_pty_sessions
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(Arc::clone)
-        {
-            counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
-
-    /// Decrement active PTY sessions count
-    pub fn decrement_active_pty_sessions(&self) {
-        if let Some(counter) = self
-            .active_pty_sessions
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(Arc::clone)
-        {
-            counter.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         }
     }
 

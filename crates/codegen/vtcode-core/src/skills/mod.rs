@@ -68,7 +68,7 @@ pub use discovery::{DiscoveryConfig, DiscoveryResult, DiscoveryStats, SkillDisco
 pub use executor::{execute_skill_with_sub_llm, filter_tools_for_skill};
 pub use loader::{
     EnhancedSkill, EnhancedSkillLoader, SkillLoaderConfig, SkillRoot, detect_skill_mentions,
-    discover_skill_metadata_lightweight, load_skill_resources, load_skills,
+    discover_skill_metadata_lightweight, load_skills,
 };
 pub use manager::SkillsManager;
 pub use streaming::{StreamEvent, StreamingConfig, StreamingExecution, StreamingSkillExecutor};

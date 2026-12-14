@@ -89,10 +89,6 @@ impl PtySessionManager {
         }
     }
 
-    pub fn end_session(&self) {
-        decrement_active_sessions(&self.active_sessions);
-    }
-
     pub fn active_sessions(&self) -> usize {
         self.active_sessions.load(Ordering::Relaxed)
     }

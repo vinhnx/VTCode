@@ -37,12 +37,6 @@ pub trait Middleware: Send + Sync {
     }
 }
 
-/// Noop middleware (default).
-pub struct NoopMiddleware;
-
-#[async_trait]
-impl Middleware for NoopMiddleware {}
-
 /// Middleware composition chain.
 #[derive(Clone)]
 pub struct MiddlewareChain {

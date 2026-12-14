@@ -52,16 +52,6 @@ impl FileOpsTool {
         }
     }
 
-    /// Borrow the edited-file monitor without exposing shared ownership.
-    pub fn edited_file_monitor_ref(&self) -> &EditedFileMonitor {
-        self.edited_file_monitor.as_ref()
-    }
-
-    /// Get the shared edited-file monitor handle for callers that need to clone it.
-    pub fn edited_file_monitor(&self) -> &Arc<EditedFileMonitor> {
-        &self.edited_file_monitor
-    }
-
     fn normalize_list_mode(mode: &str) -> Option<&'static str> {
         if mode.eq_ignore_ascii_case("list") || mode.eq_ignore_ascii_case("file") || mode.eq_ignore_ascii_case("files")
         {

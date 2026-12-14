@@ -178,16 +178,6 @@ impl ProgressMonitor {
         Self { ledger, sink, consecutive_stalls: 0 }
     }
 
-    /// Create a monitor bound to a workspace, loading any previously persisted
-    /// ledger so a resumed session continues from its real progress state.
-    pub fn with_persistence(workspace: PathBuf, session_id: &str, goal: &str) -> Self {
-        let ledger = load_progress(&workspace, session_id)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| ProgressLedger::new(session_id, goal));
-        Self::with_sink(ledger, Box::new(SessionProgressSink::new(workspace)))
-    }
-
     /// Create a persistent monitor without performing the initial ledger read
     /// on the Tokio worker running task setup.
     pub async fn with_persistence_async(workspace: PathBuf, session_id: &str, goal: &str) -> Self {
@@ -203,18 +193,6 @@ impl ProgressMonitor {
         Self::with_sink(ledger, Box::new(SessionProgressSink::new(workspace)))
     }
 
-    /// Borrow the current ledger snapshot.
-    #[must_use]
-    pub fn ledger(&self) -> &ProgressLedger {
-        &self.ledger
-    }
-
-    /// Whether the monitor is currently reporting a stall.
-    #[must_use]
-    pub fn is_stalled(&self) -> bool {
-        self.ledger.is_stalled()
-    }
-
     /// Fraction of milestones complete, `0.0..=1.0`.
     #[must_use]
     pub fn completion_ratio(&self) -> f32 {
@@ -225,12 +203,6 @@ impl ProgressMonitor {
     #[must_use]
     pub fn is_complete(&self) -> bool {
         self.ledger.is_complete()
-    }
-
-    /// Update the session goal and persist.
-    pub fn set_goal(&mut self, goal: &str) {
-        self.ledger.set_goal(goal);
-        self.persist();
     }
 
     /// Replace the milestone set from the live task tracker/plan and persist.

@@ -444,30 +444,6 @@ impl AgentSessionState {
         self.stagnant_turns >= Self::PROGRESS_STAGNATION_THRESHOLD
     }
 
-    /// Attach metadata to the most recent message. Used by the execution loop
-    /// to annotate LLM responses and tool results after they are pushed.
-    pub fn attach_metadata_to_last(&mut self, source: &str, estimated_tokens: usize) {
-        if let Some(last) = self.messages_mut().last_mut() {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-            let metadata = match source {
-                "llm_response" => crate::core::message_metadata::MessageMetadata::llm_response(now, estimated_tokens),
-                "tool_result" => crate::core::message_metadata::MessageMetadata::tool_result(now, estimated_tokens),
-                "system" => crate::core::message_metadata::MessageMetadata::system(now, estimated_tokens),
-                "synthetic" => crate::core::message_metadata::MessageMetadata::synthetic(now, estimated_tokens),
-                _ => crate::core::message_metadata::MessageMetadata::user_input(now, estimated_tokens),
-            };
-            last.metadata = Some(metadata);
-        }
-    }
-
-    /// Check if context limits are approaching.
-    pub fn utilization(&self) -> f64 {
-        if self.constraints.max_context_tokens == 0 {
-            return 0.0;
-        }
-        self.total_tokens() as f64 / self.constraints.max_context_tokens as f64
-    }
-
     /// Calculate total estimated tokens in the conversation.
     /// Returns the cached value updated incrementally on each push.
     /// Use [`Self::reconcile_token_count`] after mutations that bypass push methods.
@@ -495,32 +471,6 @@ impl AgentSessionState {
         } else {
             self.cached_total_tokens = self.cached_total_tokens.saturating_sub(delta.unsigned_abs());
         }
-    }
-
-    /// Pre-flight check: does the assembled prompt fit within the context window?
-    ///
-    /// Estimates total tokens for the full request (conversation history +
-    /// system prompt + tool definitions) and compares against the available
-    /// budget (`max_context_tokens - reserved_output_tokens`).
-    ///
-    /// Returns `(fits, estimated_total, available_budget)`.
-    pub fn preflight_token_check(
-        &self,
-        system_prompt_tokens: usize,
-        tool_def_tokens: usize,
-        reserved_output_tokens: usize,
-    ) -> (bool, usize, usize) {
-        let budget = self.constraints.max_context_tokens.saturating_sub(reserved_output_tokens);
-        let estimated = self
-            .total_tokens()
-            .saturating_add(system_prompt_tokens)
-            .saturating_add(tool_def_tokens);
-        (estimated <= budget, estimated, budget)
-    }
-
-    /// Find a safe split point for history trimming that doesn't break tool call/output pairs.
-    pub fn find_safe_split_point(&self, preferred_split_at: usize) -> usize {
-        crate::core::agent::state::safe_history_split_point(&self.messages, self.conversation.len(), preferred_split_at)
     }
 
     /// Normalize history to enforce call/output pairing invariants.

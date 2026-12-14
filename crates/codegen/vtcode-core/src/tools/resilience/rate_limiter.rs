@@ -12,17 +12,6 @@
 //! to handle the error (e.g., retry after a delay or surface a user‑friendly
 //! message).
 //!
-//! Usage example:
-//! ```rust,ignore
-//! use vtcode_core::tools::rate_limiter::GLOBAL_RATE_LIMITER;
-//!
-//! fn execute_tool() -> anyhow::Result<()> {
-//!     GLOBAL_RATE_LIMITER.try_acquire()?;
-//!     // … actual tool logic …
-//!     Ok(())
-//! }
-//! ```
-//!
 //! The limiter is configured via environment variables to keep the core
 //! library free of additional runtime configuration files:
 //!
@@ -36,7 +25,7 @@
 //! filesystem, etc.).
 
 use anyhow::{Result, anyhow};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 use std::time::Instant;
 
 /// Configuration for the limiter.
@@ -73,10 +62,6 @@ pub struct RateLimiterInner {
 }
 
 impl RateLimiterInner {
-    fn new() -> Self {
-        Self::new_with_config(RateLimiterConfig::default())
-    }
-
     pub fn new_with_config(config: RateLimiterConfig) -> Self {
         Self {
             config,
@@ -149,16 +134,6 @@ pub type RateLimiter = PerToolRateLimiter;
 
 use crate::types::CompactStr;
 use hashbrown::HashMap;
-/// Global rate limiter instance used by all tools.
-///
-/// The `lazy_static` pattern is avoided to keep the dependency surface low;
-/// instead we rely on `std::sync::LazyLock` which is already a transitive
-/// dependency of the project.
-use std::sync::LazyLock;
-
-pub static GLOBAL_RATE_LIMITER: LazyLock<Mutex<RateLimiterInner>> =
-    LazyLock::new(|| Mutex::new(RateLimiterInner::new()));
-
 /// Per-tool rate limiter for finer-grained control.
 /// Each tool gets its own token bucket, allowing different rate limits per tool.
 pub struct PerToolRateLimiter {
@@ -226,27 +201,11 @@ impl PerToolRateLimiter {
     }
 }
 
+use std::sync::LazyLock;
+
 /// Global per-tool rate limiter instance.
 pub static PER_TOOL_RATE_LIMITER: LazyLock<Mutex<PerToolRateLimiter>> =
     LazyLock::new(|| Mutex::new(PerToolRateLimiter::new()));
-
-/// Public API – try to acquire permission for a tool call.
-///
-/// Returns `Ok(())` when the call is allowed, otherwise an error.
-pub fn try_acquire() -> Result<()> {
-    let mut guard: MutexGuard<'_, RateLimiterInner> =
-        GLOBAL_RATE_LIMITER.lock().map_err(|e| anyhow!("rate limiter poisoned: {e}"))?;
-    guard.try_acquire()
-}
-
-/// Try to acquire permission for a specific tool.
-/// Uses per-tool rate limiting for finer-grained control.
-pub fn try_acquire_for(tool_name: &str) -> Result<()> {
-    let mut guard = PER_TOOL_RATE_LIMITER
-        .lock()
-        .map_err(|e| anyhow!("per-tool rate limiter poisoned: {e}"))?;
-    guard.try_acquire_for(tool_name)
-}
 
 #[cfg(test)]
 mod tests {
@@ -254,7 +213,7 @@ mod tests {
 
     #[test]
     fn test_global_limiter_allows_burst() {
-        let mut limiter = RateLimiterInner::new();
+        let mut limiter = RateLimiterInner::new_with_config(RateLimiterConfig::default());
         // Should allow up to burst capacity
         for _ in 0..limiter.config.burst {
             limiter.try_acquire().unwrap();

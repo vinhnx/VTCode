@@ -121,11 +121,6 @@ impl GrepSearchCache {
             .any(|entry| entry.get("type").and_then(serde_json::Value::as_str) == Some("match"))
     }
 
-    /// Clear the cache
-    pub fn clear(&self) {
-        self.cache.clear();
-    }
-
     /// Get cache statistics
     pub fn stats(&self) -> (usize, usize) {
         let stats = self.cache.stats();

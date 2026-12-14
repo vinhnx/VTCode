@@ -72,8 +72,7 @@ pub(super) struct PreparedDelegationContext {
 
 /// Result of a propose/verify cycle.
 ///
-/// Returned by [`SubagentController::verify_proposed_change`]. The caller
-/// inspects `approved` to decide whether to commit or retry the mutation.
+/// The caller inspects `approved` to decide whether to commit or retry the mutation.
 #[derive(Debug, Clone)]
 pub struct VerificationResult {
     /// Whether the verifier approved the change.
@@ -409,11 +408,6 @@ impl SubagentController {
             current_input: input.to_string(),
         };
         explicit_mentions
-    }
-
-    /// Resets delegation hints at the end of a turn.
-    pub async fn clear_turn_delegation_hints(&self) {
-        self.state.write().await.turn_hints = TurnDelegationHints::default();
     }
 
     /// Updates the parent session identifier at runtime.

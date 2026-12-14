@@ -9,11 +9,6 @@ pub fn workspace_env_path(workspace: &Path) -> PathBuf {
     workspace.join(".env")
 }
 
-/// Display-friendly representation of the workspace `.env` path.
-pub fn workspace_env_path_display(workspace: &Path) -> String {
-    workspace_env_path(workspace).display().to_string()
-}
-
 pub fn read_workspace_env_value(workspace: &Path, env_key: &str) -> Result<Option<String>> {
     let env_path = workspace.join(".env");
     let iter = match dotenvy::from_path_iter(&env_path) {

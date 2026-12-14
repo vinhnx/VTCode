@@ -4,7 +4,7 @@ use super::risk_scorer::RiskLevel;
 ///
 /// Extracts agent reasoning from decision ledger to create tool justifications
 /// for high-risk tool approvals.
-use crate::core::decision_tracker::{Decision, DecisionTracker};
+use crate::core::decision_tracker::Decision;
 
 /// Extractor for tool justifications from agent decision context
 pub struct JustificationExtractor;
@@ -34,45 +34,6 @@ impl JustificationExtractor {
                 Some(just)
             }
         }
-    }
-
-    /// Extract justification from the most recent decision in the tracker
-    pub fn extract_latest_from_tracker(
-        tracker: &DecisionTracker,
-        tool_name: &str,
-        risk_level: &RiskLevel,
-    ) -> Option<ToolJustification> {
-        tracker
-            .latest_decision()
-            .and_then(|decision| Self::extract_from_decision(decision, tool_name, risk_level))
-    }
-
-    /// Create a brief justification from multiple recent decisions
-    /// Useful for multi-step operations
-    pub fn extract_from_recent_decisions(
-        tracker: &DecisionTracker,
-        tool_name: &str,
-        risk_level: &RiskLevel,
-        depth: usize,
-    ) -> Option<ToolJustification> {
-        let decisions = tracker.recent_decisions(depth);
-        if decisions.is_empty() {
-            return None;
-        }
-
-        // Combine reasoning from recent decisions
-        let combined_reasoning = decisions
-            .iter()
-            .filter(|d| !d.reasoning.is_empty())
-            .map(|d| d.reasoning.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-
-        if combined_reasoning.is_empty() {
-            return None;
-        }
-
-        Some(ToolJustification::new(tool_name, combined_reasoning, risk_level))
     }
 
     /// Suggest justification based on tool name and context

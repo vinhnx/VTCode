@@ -350,11 +350,6 @@ fn default_write_mode() -> String {
     "fail_if_exists".into()
 }
 
-// Search path default
-pub fn default_search_path() -> String {
-    ".".into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

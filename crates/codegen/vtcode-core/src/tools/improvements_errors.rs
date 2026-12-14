@@ -4,9 +4,6 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Result type for tool improvements operations
-pub type ImprovementResult<T> = Result<T, ImprovementError>;
-
 /// Structured errors for tool improvements
 #[derive(Debug, Clone, Serialize, Deserialize, thiserror::Error)]
 #[error("{operation}: {context} ({log_entry})", log_entry = format!("[{}] {} - {} ({}{})", match severity { ImprovementSeverity::Warning => "WARN", ImprovementSeverity::Error => "ERROR", ImprovementSeverity::Critical => "CRIT", }, operation, context, match kind { ErrorKind::ScoringFailed => "scoring_failed", ErrorKind::SelectionFailed => "selection_failed", ErrorKind::ChainExecutionFailed => "chain_failed", ErrorKind::CacheOperationFailed => "cache_failed", ErrorKind::ConfigurationInvalid => "config_invalid", _ => "unknown", }, source_message.as_ref().map(|s| format!(": {s}")).unwrap_or_default()))]
@@ -244,11 +241,6 @@ impl ObservabilityContext {
         Self { sink: Box::new(NoOpSink) }
     }
 
-    /// Create with logging sink
-    pub fn logging() -> Self {
-        Self { sink: Box::new(LoggingSink) }
-    }
-
     /// Record event
     pub fn event(
         &self,
@@ -268,11 +260,6 @@ impl ObservabilityContext {
                 .as_secs(),
         };
         self.sink.record_event(event);
-    }
-
-    /// Record error
-    pub fn error(&self, error: &ImprovementError) {
-        self.sink.record_error(error);
     }
 
     /// Record metric

@@ -109,26 +109,6 @@ fn ansi256_to_rgb(ansi256_color: anstyle::Ansi256Color) -> Option<RgbColor> {
     }
 }
 
-/// Determine if a color is light (for contrast calculations)
-pub fn is_light_color(color: &Color) -> bool {
-    let rgb = color_to_rgb(color);
-    if let Some(RgbColor(r, g, b)) = rgb {
-        let luminance = (0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32) / 255.0;
-        luminance > 0.5
-    } else {
-        false
-    }
-}
-
-/// Get a contrasting color (black or white) for better readability
-pub fn contrasting_color(color: &Color) -> Color {
-    if is_light_color(color) {
-        Color::Ansi(AnsiColor::Black)
-    } else {
-        Color::Ansi(AnsiColor::White)
-    }
-}
-
 /// Create a desaturated version of a color
 #[allow(
     clippy::cast_sign_loss,

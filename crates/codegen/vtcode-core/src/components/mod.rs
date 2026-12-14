@@ -109,12 +109,6 @@ pub enum ExecuteComponent {}
 /// Component for tool metadata (name, description, schemas).
 pub enum MetadataComponent {}
 
-/// Component for session/turn context creation.
-pub enum SessionComponent {}
-
-/// Component for mapping between output formats (JSON ↔ dual-channel, etc.).
-pub enum OutputMapComponent {}
-
 /// Component for execution logging and telemetry.
 pub enum LoggingComponent {}
 
@@ -206,14 +200,6 @@ pub trait MetadataProvider<Ctx>: Send + Sync {
     fn execution_cost(_ctx: &Ctx) -> u8 {
         5
     }
-}
-
-/// Provider trait for output format mapping.
-pub trait OutputMapProvider<Ctx>: Send + Sync {
-    type Input;
-    type Output;
-
-    fn map_output(ctx: &Ctx, input: Self::Input) -> Self::Output;
 }
 
 /// Provider trait for tool execution (the core "handle" operation).
@@ -321,11 +307,6 @@ impl<Ctx: Send + Sync> SandboxProvider<Ctx> for NoSandbox {
         None
     }
 }
-
-/// Default metadata provider for contexts that do not customize tool metadata.
-pub struct DefaultMetadata;
-
-impl<Ctx> MetadataProvider<Ctx> for DefaultMetadata {}
 
 /// No-op logging provider for contexts that don't need telemetry.
 pub struct NoLogging;

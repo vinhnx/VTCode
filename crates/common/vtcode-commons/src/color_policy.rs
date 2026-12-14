@@ -113,11 +113,6 @@ pub fn set_color_output_policy(policy: ColorOutputPolicy) {
     POLICY_SOURCE.store(encode_source(policy.source), Ordering::Relaxed);
 }
 
-/// Reset runtime color policy from environment defaults.
-pub fn reset_color_output_policy_from_env() {
-    set_color_output_policy(detect_policy_from_env());
-}
-
 /// Returns true when runtime color output is enabled.
 #[must_use]
 pub fn color_output_enabled() -> bool {

@@ -140,13 +140,6 @@ pub struct SqliteLoopMemory {
 
 #[cfg(feature = "sqlite")]
 impl SqliteLoopMemory {
-    /// Create a new sqlite loop memory store for the given workspace.
-    pub fn new(workspace_root: &Path) -> Result<Self> {
-        let dir = state_dir(workspace_root);
-        let db_path = dir.join("loop_memory.db");
-        Self::from_path(db_path)
-    }
-
     /// Create with an explicit database path (for testing).
     pub fn with_path(db_path: PathBuf) -> Result<Self> {
         Self::from_path(db_path)

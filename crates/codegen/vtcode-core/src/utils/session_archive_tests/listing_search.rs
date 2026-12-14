@@ -233,5 +233,4 @@ fn archive_metadata_attention_is_optional_and_snake_case() {
     metadata.attention = Some(SessionAttention::Failed);
     let value = serde_json::to_value(&metadata).expect("serialize");
     assert_eq!(value["attention"], "failed");
-    assert!(metadata.fork_seed().attention.is_none(), "a fork starts without the marker");
 }

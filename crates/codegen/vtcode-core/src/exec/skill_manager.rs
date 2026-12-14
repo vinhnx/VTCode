@@ -194,51 +194,6 @@ impl SkillManager {
         Ok(Skill { metadata, code })
     }
 
-    /// List all available skills.
-    pub async fn list_skills(&self) -> Result<Vec<SkillMetadata>> {
-        Ok(self
-            .list_skills_with_origin()
-            .await?
-            .into_iter()
-            .map(|entry| entry.metadata)
-            .collect())
-    }
-
-    /// Search skills by tag or keyword.
-    pub async fn search_skills(&self, query: &str) -> Result<Vec<SkillMetadata>> {
-        let skills = self.list_skills().await?;
-        let query_lower = query.to_lowercase();
-
-        Ok(skills
-            .into_iter()
-            .filter(|skill| {
-                skill.name.to_lowercase().contains(&query_lower)
-                    || skill.description.to_lowercase().contains(&query_lower)
-                    || skill.tags.iter().any(|tag| tag.to_lowercase().contains(&query_lower))
-            })
-            .collect())
-    }
-
-    /// Delete a skill.
-    pub async fn delete_skill(&self, name: &str) -> Result<()> {
-        let skill_dir = self.skills_dir.join(name);
-        let legacy_skill_dir = self.legacy_skills_dir.join(name);
-        if tokio::fs::try_exists(&skill_dir).await.unwrap_or(false) {
-            tokio::fs::remove_dir_all(&skill_dir).await.context(ERR_DELETE_SKILL)?;
-        } else if tokio::fs::try_exists(&legacy_skill_dir).await.unwrap_or(false) {
-            tokio::fs::remove_dir_all(&legacy_skill_dir).await.context(ERR_DELETE_SKILL)?;
-        } else {
-            return Err(anyhow!("skill '{name}' not found"));
-        }
-
-        info!(skill_name = %name, "Skill deleted successfully");
-
-        // Regenerate index after deletion
-        let _ = self.generate_index().await;
-
-        Ok(())
-    }
-
     /// Generate index.md with all skill names and descriptions
     ///
     /// This implements dynamic context discovery: agents can read the index
@@ -362,22 +317,6 @@ impl SkillManager {
         }
 
         Ok(skills)
-    }
-
-    /// Check if a skill is compatible with given tool versions
-    pub async fn check_skill_compatibility(
-        &self,
-        name: &str,
-        tool_versions: hashbrown::HashMap<String, crate::exec::ToolVersion>,
-    ) -> Result<crate::exec::CompatibilityReport> {
-        let skill = self.load_skill(name).await?;
-        let checker = crate::exec::SkillCompatibilityChecker::new(
-            skill.metadata.name,
-            skill.metadata.tool_dependencies,
-            tool_versions,
-        );
-
-        checker.check_compatibility()
     }
 
     /// Generate Markdown documentation for a skill.

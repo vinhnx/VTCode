@@ -206,16 +206,8 @@ impl VtCodePaths {
     pub fn executable_dir(&self) -> &Path {
         &self.executable_dir
     }
-    /// System configuration candidates, lowest priority first.
-    pub fn system_config_dirs(&self) -> &[PathBuf] {
-        &self.system_config_dirs
-    }
-    /// System data candidates without an application suffix.
-    pub fn system_data_dirs(&self) -> &[PathBuf] {
-        &self.system_data_dirs
-    }
     /// Resolves a relative config path against all system candidates in
-    /// low-to-high precedence order. `system_config_dirs()` retains the XDG
+    /// low-to-high precedence order. The retained field order is XDG
     /// preference order, where the first directory is most important.
     pub fn system_config_paths(&self, relative: impl AsRef<Path>) -> Result<Vec<PathBuf>> {
         let relative = relative.as_ref();
@@ -265,23 +257,9 @@ impl VtCodePaths {
         child_path(&self.cache_dir, relative.as_ref(), "cache")
     }
 
-    /// Resolve a relative child path under the runtime root.
-    pub fn runtime_path(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        child_path(&self.runtime_dir, relative.as_ref(), "runtime")
-    }
-
-    /// Resolve a relative child path under the managed executable root.
-    pub fn executable_path(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        child_path(&self.executable_dir, relative.as_ref(), "executable")
-    }
-
     /// Main user configuration file.
     pub fn config_file(&self) -> PathBuf {
         self.config_dir.join("vtcode.toml")
-    }
-    /// User-installed and downloaded skills.
-    pub fn skills_dir(&self) -> PathBuf {
-        self.data_dir.join("skills")
     }
     /// User-installed plugins.
     pub fn plugins_dir(&self) -> PathBuf {
@@ -302,10 +280,6 @@ impl VtCodePaths {
     /// Persisted cross-workspace session data.
     pub fn sessions_dir(&self) -> PathBuf {
         self.state_dir.join("sessions")
-    }
-    /// Telemetry storage.
-    pub fn telemetry_dir(&self) -> PathBuf {
-        self.state_dir.join("telemetry")
     }
     /// Completion marker for one-time legacy migration.
     pub fn migration_marker_path(&self) -> PathBuf {
@@ -482,27 +456,6 @@ impl VtCodePaths {
         operation()
     }
 
-    /// Creates a private runtime child directory after validating its path.
-    pub fn ensure_runtime_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        let path = self.runtime_path(relative)?;
-        ensure_private_dir(&path).context("could not create VT Code runtime child directory")?;
-        Ok(path)
-    }
-
-    /// Creates a user configuration child directory after validating its path.
-    pub fn ensure_config_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        let path = self.config_path(relative)?;
-        ensure_user_dir(&path).context("could not create VT Code configuration child directory")?;
-        Ok(path)
-    }
-
-    /// Creates a user data child directory after validating its path.
-    pub fn ensure_data_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        let path = self.data_path(relative)?;
-        ensure_user_dir(&path).context("could not create VT Code data child directory")?;
-        Ok(path)
-    }
-
     /// Creates a user state child directory after validating its path.
     pub fn ensure_state_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
         let path = self.state_path(relative)?;
@@ -514,13 +467,6 @@ impl VtCodePaths {
     pub fn ensure_cache_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
         let path = self.cache_path(relative)?;
         ensure_user_dir(&path).context("could not create VT Code cache child directory")?;
-        Ok(path)
-    }
-
-    /// Creates a managed executable child directory after validating its path.
-    pub fn ensure_executable_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        let path = self.executable_path(relative)?;
-        ensure_user_dir(&path).context("could not create VT Code executable child directory")?;
         Ok(path)
     }
 

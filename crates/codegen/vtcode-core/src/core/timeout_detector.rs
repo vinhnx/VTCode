@@ -243,16 +243,6 @@ impl TimeoutDetector {
         }
     }
 
-    /// Check if an operation has timed out
-    pub async fn check_timeout(&self, operation_id: &str) -> Option<TimeoutEvent> {
-        self.drain_pending_ends().await;
-        let active_ops = self.active_operations.read().await;
-        active_ops
-            .get(operation_id)
-            .filter(|event| event.start_time.elapsed() >= event.timeout_duration)
-            .cloned()
-    }
-
     /// Record a timeout event
     pub async fn record_timeout(&self, operation_id: &str, error_message: Option<String>) {
         let mut active_ops = self.active_operations.write().await;
@@ -276,12 +266,6 @@ impl TimeoutDetector {
         let mut stats = self.stats.write().await;
         stats.failed_retries += 1;
         stats.total_retry_attempts += 1;
-    }
-
-    /// End monitoring an operation
-    pub async fn end_operation(&self, operation_id: &str) {
-        self.drain_pending_ends().await;
-        self.end_operation_inner(operation_id, Instant::now()).await;
     }
 
     /// Get current timeout statistics
@@ -461,11 +445,6 @@ impl TimeoutHandle {
                 .push((std::mem::take(&mut self.operation_id), Instant::now()));
         }
     }
-
-    /// Get the operation ID
-    pub fn operation_id(&self) -> &str {
-        &self.operation_id
-    }
 }
 
 impl Drop for TimeoutHandle {
@@ -473,10 +452,6 @@ impl Drop for TimeoutHandle {
         self.enqueue_end();
     }
 }
-
-/// Global timeout detector instance
-use std::sync::LazyLock;
-pub static TIMEOUT_DETECTOR: LazyLock<TimeoutDetector> = LazyLock::new(TimeoutDetector::new);
 
 #[cfg(test)]
 mod tests {

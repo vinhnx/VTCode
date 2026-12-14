@@ -112,34 +112,6 @@ impl BatchProgress {
     pub fn file_completed(&self) {
         self.completed_files.fetch_add(1, Ordering::Relaxed);
     }
-
-    pub fn add_bytes(&self, bytes: u64) {
-        self.bytes_read.fetch_add(bytes, Ordering::Relaxed);
-    }
-
-    pub fn progress_percent(&self) -> f64 {
-        let completed = self.completed_files.load(Ordering::Relaxed);
-        let total = self.total_files.load(Ordering::Relaxed);
-        if total == 0 {
-            100.0
-        } else {
-            (completed as f64 / total as f64) * 100.0
-        }
-    }
-
-    pub async fn status_line(&self) -> (String, String) {
-        let completed = self.completed_files.load(Ordering::Relaxed);
-        let total = self.total_files.load(Ordering::Relaxed);
-        let current = self.current_file.read().await;
-        let file_name = PathBuf::from(current.as_str())
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| current.clone());
-
-        let left = format!("Reading {}/{}: {}", completed + 1, total, file_name);
-        let right = format!("{:.0}%", self.progress_percent());
-        (left, right)
-    }
 }
 
 pub(super) async fn execute(handler: &ReadFileHandler, args: BatchReadArgs) -> Result<Value> {

@@ -5,7 +5,6 @@ mod assembly;
 mod availability_facade;
 mod builder;
 mod builtins;
-mod cache;
 mod catalog_facade;
 mod cgp_facade;
 mod circuit_breaker;
@@ -106,10 +105,7 @@ pub use timeout::{AdaptiveTimeoutTuning, ToolLatencyStats, ToolTimeoutCategory, 
 pub use tool_catalog_facade::{SessionToolCatalogState, ToolEmbeddingIndex, ToolGroup, ToolSearchEngine, tool_groups};
 
 // Re-export trait interfaces for external consumers.
-pub use interfaces::{
-    McpBridge, PtySessionControl, SharedRegistry, ToolCatalog, ToolMetrics, ToolRegistryApi, ToolResilience,
-    ToolSecurity,
-};
+pub use interfaces::{McpBridge, PtySessionControl, ToolCatalog, ToolMetrics, ToolResilience, ToolSecurity};
 
 use assembly::ToolAssembly;
 use inventory::ToolInventory;

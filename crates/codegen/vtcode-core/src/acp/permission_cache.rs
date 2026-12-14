@@ -174,9 +174,6 @@ pub type AcpPermissionCache = PermissionCache<PathBuf>;
 /// Tool-level permission cache - caches approvals for tool execution
 pub type ToolPermissionCache = PermissionCache<String>;
 
-/// Alias for ToolPermissionCacheStats (same struct)
-pub type ToolPermissionCacheStats = PermissionCacheStats;
-
 /// Extension methods for ToolPermissionCache to maintain API compatibility
 impl ToolPermissionCache {
     /// Cache a permission grant for a tool (accepts `impl Into<String>`)

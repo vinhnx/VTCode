@@ -9,7 +9,6 @@
 use std::hash::{Hash, Hasher};
 
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::llm::provider::ToolDefinition;
 
@@ -64,12 +63,6 @@ impl PromptCapabilityIdentity {
         }
     }
 
-    /// Prefer discovery/catalog capacity when the caller already resolved a model.
-    #[must_use]
-    pub fn with_resolved_model(mut self, resolved: &crate::llm::model_resolver::ResolvedModel) -> Self {
-        self.context_window = resolved.context_window().unwrap_or(self.context_window);
-        self
-    }
     #[must_use]
     pub fn resolve(
         provider: &dyn crate::llm::provider::LLMProvider,
@@ -359,47 +352,6 @@ pub fn stable_system_prefix_hash(system_prompt: &str) -> u64 {
         }
     }
     hash_value(&stable.trim_end())
-}
-
-/// Generate a deduplication key for low-signal tool attempts.
-pub fn low_signal_attempt_key(name: &str, args: &Value) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    let mut input_len = 0usize;
-    if serde_json::to_writer(HashingWriter::new(&mut hash, &mut input_len), args).is_err() {
-        for byte in b"{}" {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x100000001b3);
-            input_len = input_len.saturating_add(1);
-        }
-    }
-
-    format!("{name}:len{input_len}-fnv{hash:016x}")
-}
-
-struct HashingWriter<'a> {
-    hash: &'a mut u64,
-    input_len: &'a mut usize,
-}
-
-impl<'a> HashingWriter<'a> {
-    fn new(hash: &'a mut u64, input_len: &'a mut usize) -> Self {
-        Self { hash, input_len }
-    }
-}
-
-impl std::io::Write for HashingWriter<'_> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        for byte in buf {
-            *self.hash ^= u64::from(*byte);
-            *self.hash = self.hash.wrapping_mul(0x100000001b3);
-            *self.input_len = self.input_len.saturating_add(1);
-        }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 
 struct HasherWriter<'a, H> {

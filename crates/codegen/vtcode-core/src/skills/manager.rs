@@ -1,4 +1,3 @@
-use crate::skills::SkillMetadata;
 #[cfg(test)]
 use crate::skills::loader::discover_skill_metadata_lightweight_hermetic;
 use crate::skills::loader::{
@@ -8,14 +7,11 @@ use crate::skills::model::SkillLoadOutcome;
 use crate::skills::system::install_system_skills;
 use crate::skills::system::uninstall_system_skills;
 use crate::skills::types::Skill;
-use anyhow::Result;
 use hashbrown::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime};
-
-use crate::utils::file_utils::read_file_with_context_sync;
 
 /// Generic cache entry with TTL tracking.
 #[derive(Clone)]
@@ -47,10 +43,6 @@ pub struct SkillsManager {
     system_skills_initialized: OnceLock<()>,
     /// Per-skill instruction cache with TTL (Phase 3: deferred SKILL.md parsing)
     instruction_cache: RwLock<HashMap<String, CachedEntry<Skill>>>,
-    /// Max instructions cached in memory (prevents unbounded growth)
-    max_instruction_cache_size: usize,
-    /// TTL for instruction cache (default 10 minutes - longer than metadata)
-    instruction_cache_ttl: Duration,
 }
 
 /// Generic cache eviction: remove expired entries, then LRU if still over capacity.
@@ -107,8 +99,6 @@ impl SkillsManager {
             cache_ttl: Duration::from_secs(5 * 60), // 5 minutes
             system_skills_initialized: OnceLock::new(),
             instruction_cache: RwLock::new(HashMap::new()),
-            max_instruction_cache_size: 50, // Cache up to 50 parsed skills
-            instruction_cache_ttl: Duration::from_secs(10 * 60), // 10 minutes
         };
 
         if !manager.bundled_skills_enabled {
@@ -116,10 +106,6 @@ impl SkillsManager {
         }
 
         manager
-    }
-
-    pub fn bundled_skills_enabled(&self) -> bool {
-        self.bundled_skills_enabled
     }
 
     /// Lazy initialize system skills (non-blocking, can be called async)
@@ -239,97 +225,6 @@ impl SkillsManager {
         };
 
         discover_skill_metadata_lightweight_hermetic(&config)
-    }
-
-    /// Load full skill instructions on-demand (Phase 3)
-    /// Parses SKILL.md and returns Skill with full manifest and instructions.
-    /// Cached with LRU eviction (max 50 skills, 10-minute TTL).
-    /// Returns cached result if available and not expired.
-    pub fn load_skill_instructions(&self, skill_name: &str, skill_path: &Path) -> Result<Skill> {
-        // Composite cache key: name + resolved path to avoid collisions when
-        // skills in different directories share the same name.
-        let cache_key = format!("{}:{}", skill_name, skill_path.display());
-
-        // Check cache first
-        {
-            if let Ok(cache) = self.instruction_cache.read() {
-                if let Some(cached) = cache.get(&cache_key)
-                    && !cached.is_expired(self.instruction_cache_ttl)
-                {
-                    return Ok(cached.value.clone());
-                }
-            } else {
-                tracing::warn!("skill instruction cache lock poisoned while reading cache");
-            }
-        }
-
-        // Parse SKILL.md on-demand
-        let skill_md = skill_path.join("SKILL.md");
-        let content = read_file_with_context_sync(&skill_md, "skill instructions")
-            .map_err(|e| anyhow::anyhow!("Failed to read SKILL.md for '{skill_name}': {e}"))?;
-
-        let (manifest, instructions) = crate::skills::manifest::parse_skill_content(&content)?;
-        let skill = Skill::new(manifest, skill_path.to_path_buf(), instructions)?;
-
-        // Cache the parsed skill
-        if let Ok(mut cache) = self.instruction_cache.write() {
-            // Enforce max cache size: remove expired entries first, then LRU
-            if cache.len() >= self.max_instruction_cache_size && !cache.contains_key(&cache_key) {
-                evict_cache(
-                    &mut cache,
-                    self.max_instruction_cache_size,
-                    self.instruction_cache_ttl,
-                    |v| v.timestamp,
-                    |v, ttl| v.is_expired(ttl),
-                );
-            }
-
-            cache.insert(cache_key, CachedEntry::new(skill.clone()));
-        } else {
-            tracing::warn!("skill instruction cache lock poisoned while writing cache");
-        }
-
-        Ok(skill)
-    }
-
-    /// Resolve a skill by name from the discovered set for the given cwd.
-    /// Returns `Err` if the skill is not found, enabling callers to fail loud.
-    pub fn resolve_skill_by_name(&self, cwd: &Path, skill_name: &str) -> Result<SkillMetadata> {
-        let outcome = self.skills_for_cwd(cwd);
-        let available: Vec<String> = outcome.skills.iter().map(|s| s.name.clone()).collect();
-        outcome.skills.into_iter().find(|s| s.name == skill_name).ok_or_else(|| {
-            anyhow::anyhow!("Skill '{}' not found. Available skills: [{}]", skill_name, available.join(", "))
-        })
-    }
-
-    /// Load skills by name from a list of skill names (e.g. from
-    /// `LoopEngineConfig.preload_skills`). Returns metadata for each
-    /// found skill and logs warnings for missing ones.
-    pub fn loop_skills(&self, cwd: &Path, skill_names: &[String]) -> Vec<SkillMetadata> {
-        if skill_names.is_empty() {
-            return Vec::new();
-        }
-
-        let outcome = self.skills_for_cwd(cwd);
-        let available: HashMap<String, &SkillMetadata> = outcome.skills.iter().map(|s| (s.name.clone(), s)).collect();
-
-        let mut loaded = Vec::new();
-        for name in skill_names {
-            if let Some(meta) = available.get(name) {
-                loaded.push((*meta).clone());
-            } else {
-                tracing::warn!(
-                    skill = %name,
-                    "Preload skill not found; skipping. Available: {}",
-                    available
-                        .keys()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-            }
-        }
-        loaded
     }
 
     /// Clear instruction cache

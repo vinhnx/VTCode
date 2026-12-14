@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
 
 use crate::config::PersistentMemoryConfig;
-use crate::config::loader::VTCodeConfig;
 use crate::persistent_memory::{
     rebuild_generated_memory_files, resolve_persistent_memory_dir, scaffold_persistent_memory,
 };
@@ -103,16 +102,6 @@ pub async fn execute(workspace_root: &Path, config: &PersistentMemoryConfig, arg
     let root = prepare_root(workspace_root, config).await?;
     let output = execute_request(&root, workspace_root, config, request).await?;
     Ok(Value::String(output))
-}
-
-pub async fn execute_with_vt_config(workspace_root: &Path, vt_cfg: &VTCodeConfig, args: Value) -> Result<Value> {
-    execute_with_persistent_memory_config(
-        workspace_root,
-        &vt_cfg.agent.persistent_memory,
-        vt_cfg.persistent_memory_enabled(),
-        args,
-    )
-    .await
 }
 
 pub(crate) async fn execute_with_persistent_memory_config(

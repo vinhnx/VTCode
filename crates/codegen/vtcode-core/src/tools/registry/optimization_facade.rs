@@ -1,7 +1,5 @@
 //! Optimization-related accessors for ToolRegistry.
 
-use std::sync::Arc;
-
 use crate::core::memory_pool::MemoryPool;
 
 use super::ToolRegistry;
@@ -15,11 +13,6 @@ impl ToolRegistry {
     /// Borrow the memory pool for optimized allocations.
     pub fn memory_pool_ref(&self) -> &MemoryPool {
         self.memory_pool.as_ref()
-    }
-
-    /// Get the shared memory pool handle for callers that need to clone it.
-    pub fn memory_pool(&self) -> &Arc<MemoryPool> {
-        &self.memory_pool
     }
 
     /// Clear the hot tool cache (useful for testing or memory management).

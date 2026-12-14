@@ -98,13 +98,6 @@ pub struct PreparedToolBatch {
 }
 
 impl PreparedToolBatch {
-    pub fn plan_layout(
-        parallelizable: impl IntoIterator<Item = bool>,
-        allow_parallel: bool,
-    ) -> Vec<(PreparedToolBatchKind, usize)> {
-        Self::plan_layout_with_limit(parallelizable, allow_parallel, 0)
-    }
-
     /// Plans contiguous execution groups while respecting an optional
     /// parallel fan-out limit. A limit of zero means unlimited parallelism.
     pub fn plan_layout_with_limit(
@@ -130,19 +123,6 @@ impl PreparedToolBatch {
         push_parallel_batch_layout(&mut layout, &mut parallel_batch_len, max_parallel);
 
         layout
-    }
-
-    /// Compatibility wrapper for callers that still provide tool names.
-    ///
-    /// Scheduling is based only on the validated parallel-safety bit; tool
-    /// names never affect the layout. New callers should use
-    /// [`Self::plan_layout`] or [`Self::plan_layout_with_limit`].
-    #[deprecated(note = "tool names do not affect scheduling; use plan_layout")]
-    pub fn plan_layout_with_names<'a>(
-        calls: impl IntoIterator<Item = (bool, &'a str)>,
-        allow_parallel: bool,
-    ) -> Vec<(PreparedToolBatchKind, usize)> {
-        Self::plan_layout(calls.into_iter().map(|(can_parallelize, _)| can_parallelize), allow_parallel)
     }
 
     pub fn plan(calls: impl IntoIterator<Item = PreparedToolCall>, allow_parallel: bool) -> Vec<Self> {
@@ -187,11 +167,6 @@ fn push_parallel_batch_layout(
     }
 
     *parallel_batch_len = 0;
-}
-
-/// Whether all calls in a batch are parallel-safe.
-pub fn is_parallel_safe_tool_batch(calls: &[PreparedToolCall]) -> bool {
-    calls.iter().all(PreparedToolCall::can_parallelize)
 }
 
 #[cfg(test)]

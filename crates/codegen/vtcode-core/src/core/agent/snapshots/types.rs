@@ -312,9 +312,6 @@ pub struct RollbackResult {
     pub next_action_number: usize,
 }
 
-/// Global monotonic counter for action snapshots across sessions.
-pub(super) static NEXT_ACTION_NUMBER: AtomicU64 = AtomicU64::new(1);
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevertScope {
     Conversation,

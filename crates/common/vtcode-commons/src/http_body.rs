@@ -14,8 +14,6 @@
 
 use reqwest::Response;
 
-/// Cap for error-path bodies read only to build a diagnostic message.
-pub const ERROR_BODY_LIMIT_BYTES: usize = 64 * 1024;
 /// Cap for small control-plane responses (OAuth token exchanges, registries).
 pub const CONTROL_BODY_LIMIT_BYTES: usize = 2 * 1024 * 1024;
 /// Cap for ordinary API payloads (agent protocol, non-streaming completions).

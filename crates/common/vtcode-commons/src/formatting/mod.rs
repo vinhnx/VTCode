@@ -64,24 +64,6 @@ pub fn humanize_duration_compact(seconds: u64) -> String {
     }
 }
 
-/// Indent a block of text with the given prefix
-pub fn indent_block(text: &str, indent: &str) -> String {
-    if indent.is_empty() || text.is_empty() {
-        return text.to_string();
-    }
-    let mut indented = String::with_capacity(text.len() + indent.len() * text.lines().count());
-    for (idx, line) in text.split('\n').enumerate() {
-        if idx > 0 {
-            indented.push('\n');
-        }
-        if !line.is_empty() {
-            indented.push_str(indent);
-        }
-        indented.push_str(line);
-    }
-    indented
-}
-
 /// Truncate text to a maximum length (in chars) with an optional ellipsis.
 pub fn truncate_text(text: &str, max_len: usize, ellipsis: &str) -> String {
     if text.chars().count() <= max_len {

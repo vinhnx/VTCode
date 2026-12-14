@@ -5,7 +5,6 @@
 //! Analysis is amortized: patterns are recomputed every `ANALYZE_INTERVAL` events.
 
 use hashbrown::HashMap;
-use serde_json::{Value, json};
 
 /// Maximum number of stored events before oldest are evicted.
 const MAX_EVENTS: usize = 500;
@@ -184,26 +183,6 @@ impl PatternDetector {
         self.events.clear();
         self.patterns.clear();
         self.events_since_analysis = 0;
-    }
-
-    /// Export patterns as JSON for analysis.
-    pub fn to_json(&self) -> Value {
-        json!({
-            "event_count": self.events.len(),
-            "pattern_count": self.patterns.len(),
-            "patterns": self.patterns()
-                .iter()
-                .map(|p| json!({
-                    "name": p.name,
-                    "sequence": p.sequence,
-                    "frequency": p.frequency,
-                    "success_rate": p.success_rate,
-                    "avg_duration_ms": p.avg_duration_ms,
-                    "confidence": p.confidence,
-                }))
-                .collect::<Vec<_>>(),
-            "feature_vector": self.feature_vector(),
-        })
     }
 }
 

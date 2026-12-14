@@ -51,9 +51,4 @@ impl TelemetryPipeline {
         self.events.lock().push(event);
         Ok(())
     }
-
-    pub fn snapshot(&self) -> Vec<TelemetryEvent> {
-        // Use take instead of clone to avoid allocation
-        std::mem::take(&mut *self.events.lock())
-    }
 }

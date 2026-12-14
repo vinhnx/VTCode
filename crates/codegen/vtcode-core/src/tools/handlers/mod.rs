@@ -92,9 +92,9 @@ pub use task_tracker::TaskTrackerTool;
 // Core tool handler types
 pub use tool_handler::{
     AdditionalProperties, ApprovalPolicy, ConfiguredToolSpec, Constrained, ContentItem, DiffTracker, FreeformTool,
-    FreeformToolFormat, JsonSchema, McpToolResult, ResponsesApiTool, SandboxPermissions, SharedDiffTracker,
-    ShellEnvironmentPolicy, ShellToolCallParams, ToolCallError, ToolHandler, ToolInvocation, ToolKind, ToolOutput,
-    ToolPayload, ToolSession, ToolSpec, TurnContext,
+    FreeformToolFormat, JsonSchema, McpToolResult, ResponsesApiTool, SandboxPermissions, ShellEnvironmentPolicy,
+    ShellToolCallParams, ToolCallError, ToolHandler, ToolInvocation, ToolKind, ToolOutput, ToolPayload, ToolSession,
+    ToolSpec, TurnContext,
 };
 
 // Legacy FileChange re-export for backward compatibility

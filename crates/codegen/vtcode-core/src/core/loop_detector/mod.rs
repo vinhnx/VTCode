@@ -584,11 +584,6 @@ impl LoopDetector {
         }
     }
 
-    /// Get the number of tools currently being tracked
-    pub fn get_tracked_tool_count(&self) -> usize {
-        self.tool_counts.len()
-    }
-
     /// Reset all tracking state.
     pub fn reset(&mut self) {
         self.recent_calls.clear();
@@ -601,14 +596,6 @@ impl LoopDetector {
         self.readonly_streak = 0;
         self.total_readonly_calls = 0;
         self.readonly_budget_warned = false;
-    }
-
-    /// Reset only the read-only streak counter without clearing tool call history.
-    /// Used during stall recovery to allow the agent to try a different strategy
-    /// while still detecting re-entry into the same looping pattern.
-    pub fn reset_readonly_streak(&mut self) {
-        self.readonly_streak = 0;
-        self.last_warning = None;
     }
 
     /// Get limit for a specific tool.

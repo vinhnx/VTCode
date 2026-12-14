@@ -98,12 +98,6 @@ impl CommandResolver {
             .unwrap_or_default()
     }
 
-    /// Clear the resolution cache
-    pub fn clear_cache(&mut self) {
-        self.cache.clear();
-        debug!("Command resolver cache cleared");
-    }
-
     /// Get cache statistics
     pub fn cache_stats(&self) -> (usize, usize) {
         (self.cache_hits, self.cache_misses)

@@ -145,11 +145,6 @@ impl ModelFamily {
         self.auto_compact_token_limit
     }
 
-    /// Get the model slug
-    pub fn get_model_slug(&self) -> &str {
-        &self.slug
-    }
-
     /// Check if this family supports a specific feature
     pub fn supports_feature(&self, feature: &str) -> bool {
         match feature {

@@ -180,28 +180,6 @@ impl TraceGenerator {
     }
 }
 
-/// Get the current git HEAD revision.
-///
-/// # Blocking
-///
-/// Spawns a `git rev-parse HEAD` subprocess and blocks until it exits.
-/// When called from an `async` context, wrap in
-/// [`tokio::task::spawn_blocking`] to avoid stalling the runtime.
-pub fn get_git_head_revision(workspace_path: &Path) -> Option<String> {
-    let output = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(workspace_path)
-        .output()
-        .ok()?;
-
-    if output.status.success() {
-        let revision = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if revision.len() >= 40 { Some(revision) } else { None }
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

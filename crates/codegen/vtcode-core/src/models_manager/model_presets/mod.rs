@@ -263,10 +263,6 @@ pub fn presets_for_provider(provider: Provider) -> Vec<ModelPreset> {
     }
 }
 
-pub fn all_model_presets() -> Vec<ModelPreset> {
-    builtin_model_presets()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

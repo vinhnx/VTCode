@@ -106,11 +106,6 @@ impl ToolPolicyManager {
         })
     }
 
-    /// Set the permission handler for this manager
-    pub fn set_permission_handler(&mut self, handler: Box<dyn PermissionPromptHandler>) {
-        self.permission_handler = Some(handler);
-    }
-
     /// Get the path to the tool policy configuration file
     async fn get_config_path() -> Result<PathBuf> {
         let paths = VtCodePaths::resolve().context("Could not resolve VT Code paths")?;
@@ -500,12 +495,6 @@ impl ToolPolicyManager {
         &self.config.mcp.allowlist
     }
 
-    /// Replace the persisted MCP allow list configuration
-    pub async fn set_mcp_allowlist(&mut self, allowlist: McpAllowListConfig) -> Result<()> {
-        self.config.mcp.allowlist = allowlist;
-        self.save_config().await
-    }
-
     /// Get policy for a specific tool
     pub fn get_policy(&self, tool_name: &str) -> ToolPolicy {
         if let Some((provider, tool)) = parse_mcp_policy_key(tool_name) {
@@ -567,20 +556,6 @@ impl ToolPolicyManager {
 
     pub fn is_auto_allow_tool(tool_name: &str) -> bool {
         AUTO_ALLOW_TOOLS.contains(&tool_name)
-    }
-
-    /// Prompt user for tool execution permission using the configured handler.
-    ///
-    /// This function delegates to the PermissionPromptHandler if one is configured.
-    /// In TUI mode, the handler should be set to use TUI-based prompts via the
-    /// permission handler mechanism.
-    pub fn prompt_user_for_tool(&mut self, tool_name: &str) -> Result<ToolExecutionDecision> {
-        if let Some(ref mut handler) = self.permission_handler {
-            handler.prompt_tool_permission(tool_name)
-        } else {
-            // Default behavior if no handler is configured: allow through
-            Ok(ToolExecutionDecision::Allowed)
-        }
     }
 
     /// Set policy for a specific tool
@@ -743,10 +718,5 @@ impl ToolPolicyManager {
             style(prompt_count).cyan(),
             style(deny_count).red()
         );
-    }
-
-    /// Expose path of the underlying policy configuration file
-    pub fn config_path(&self) -> &Path {
-        &self.config_path
     }
 }

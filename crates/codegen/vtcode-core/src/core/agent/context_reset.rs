@@ -63,13 +63,6 @@ impl TransitionManifest {
             stall_count: self.stall_count,
         }
     }
-
-    pub fn orientation_text(&self) -> String {
-        format!(
-            "# Context Transition Manifest\n\n- Version: {}\n- Transition: {:?}\n- Triggered at: {}\n- Local trigger: {}\n- Stall count: {}\n\nThis session starts fresh from durable artifacts only. Reorient before applying the reset.",
-            self.version, self.transition_kind, self.triggered_at, self.local_trigger, self.stall_count
-        )
-    }
 }
 
 pub async fn write_transition_manifest_async(workspace_root: &Path, manifest: &TransitionManifest) -> Result<bool> {
@@ -235,13 +228,6 @@ pub fn read_manifest(workspace_root: &Path) -> Option<ContextResetManifest> {
         .ok()
         .flatten()
         .map(|manifest| manifest.as_legacy_reset())
-}
-
-pub fn read_manifest_orientation(workspace_root: &Path) -> Option<String> {
-    read_transition_manifest(workspace_root)
-        .ok()
-        .flatten()
-        .map(|manifest| manifest.orientation_text())
 }
 
 /// Consume a pending transition manifest without blocking the async executor.

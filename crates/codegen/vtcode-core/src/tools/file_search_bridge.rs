@@ -8,7 +8,7 @@
 //! - Converting between vtcode-core and vtcode-indexer::file_search APIs
 //! - Integrating file search results with existing grep workflows
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::num::NonZero;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -93,12 +93,6 @@ impl FileSearchConfig {
         self.respect_gitignore = respect;
         self
     }
-
-    /// Enable character indices for highlighting
-    pub fn compute_indices(mut self, compute: bool) -> Self {
-        self.compute_indices = compute;
-        self
-    }
 }
 
 /// Search for files matching a pattern
@@ -127,16 +121,6 @@ pub fn search_files(config: FileSearchConfig, cancel_flag: Option<Arc<AtomicBool
         compute_indices: config.compute_indices,
         respect_gitignore: config.respect_gitignore,
     })
-}
-
-/// Search for files without blocking the Tokio worker running the caller.
-pub async fn search_files_async(
-    config: FileSearchConfig,
-    cancel_flag: Option<Arc<AtomicBool>>,
-) -> Result<FileSearchResults> {
-    tokio::task::spawn_blocking(move || search_files(config, cancel_flag))
-        .await
-        .context("file search task panicked")?
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,20 +188,6 @@ pub fn filter_by_extension(matches: Vec<FileMatch>, extensions: &[&str]) -> Vec<
                 .any(|ext| m.path.ends_with(&format!(".{ext}")) || m.path.ends_with(ext))
         })
         .collect()
-}
-
-/// Filter file matches by path pattern
-///
-/// # Arguments
-///
-/// * `matches` - Vector of file matches
-/// * `path_pattern` - Glob pattern to match against paths
-pub fn filter_by_pattern(matches: Vec<FileMatch>, path_pattern: &str) -> Vec<FileMatch> {
-    if let Ok(pattern) = glob::Pattern::new(path_pattern) {
-        matches.into_iter().filter(|m| pattern.matches(&m.path)).collect()
-    } else {
-        matches
-    }
 }
 
 #[cfg(test)]

@@ -146,20 +146,6 @@ impl WebSearchTool {
         }
     }
 
-    /// Apply a new configuration (e.g., after `vtcode.toml` reload).
-    pub fn set_config(&self, config: WebSearchConfig) {
-        if let Ok(mut guard) = self.config.lock() {
-            *guard = config;
-        }
-    }
-
-    /// Reset the in-process state (cooldown, counter, cache). Tests use this.
-    pub fn reset(&self) {
-        if let Ok(mut guard) = self.state.lock() {
-            *guard = SessionState::default();
-        }
-    }
-
     fn snapshot_config(&self) -> Result<WebSearchConfig> {
         self.config
             .lock()

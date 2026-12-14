@@ -253,4 +253,3 @@ mod send_input;
 mod shutdown_resume;
 mod spawn;
 mod spawn_custom_close;
-mod verifier;

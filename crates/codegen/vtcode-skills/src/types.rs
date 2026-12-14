@@ -499,11 +499,6 @@ impl Skill {
         })
     }
 
-    /// Add a resource to the skill
-    pub fn add_resource(&mut self, path: String, resource: SkillResource) {
-        self.resources.insert(path, resource);
-    }
-
     /// Get skill's display name
     pub fn name(&self) -> &str {
         &self.manifest.name

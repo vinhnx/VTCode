@@ -20,22 +20,6 @@ pub enum SegmentBoundaryReason {
     Instructions,
 }
 
-impl SegmentBoundaryReason {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Compaction => "compaction",
-            Self::Recovery => "recovery",
-            Self::ToolCatalogEpoch => "tool_catalog_epoch",
-            Self::PrimaryAgent => "primary_agent",
-            Self::Model => "model",
-            Self::Provider => "provider",
-            Self::Mode => "mode",
-            Self::Instructions => "instructions",
-        }
-    }
-}
-
 /// Immutable request prefix shared by every request in a session segment.
 #[derive(Debug, Clone)]
 pub struct SessionRequestEnvelope {
@@ -112,13 +96,6 @@ impl SessionRequestEnvelope {
     #[must_use]
     pub fn prefix_hash(&self) -> u64 {
         self.prefix_hash
-    }
-
-    /// Include the resolved capability digest without changing frozen prompt bytes.
-    #[must_use]
-    pub fn with_capability_digest(mut self, digest: u64) -> Self {
-        self.prefix_hash = hash_value(&(self.prefix_hash, digest));
-        self
     }
 
     #[must_use]

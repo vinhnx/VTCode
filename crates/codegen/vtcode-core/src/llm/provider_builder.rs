@@ -58,29 +58,6 @@ where
             self.timeouts,
         )
     }
-
-    /// Build the provider, panicking if creation fails.
-    ///
-    /// This method is intended for use in contexts where provider creation
-    /// should never fail (e.g., after configuration validation). If failure
-    /// is possible, use [`Self::try_build`] instead.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the provider cannot be created. This indicates a bug in the
-    /// configuration validation or provider creation logic.
-    pub fn build(self) -> Box<dyn LLMProvider> {
-        match self.try_build() {
-            Ok(provider) => provider,
-            Err(error) => panic!(
-                "provider builder invariant violated for `{}`: {}. \
-                 This indicates a bug in configuration validation. \
-                 Use try_build() if failure is expected.",
-                T::PROVIDER_KEY,
-                error
-            ),
-        }
-    }
 }
 
 /// Static provider specification: registry metadata plus construction.
@@ -134,68 +111,3 @@ pub trait ProviderSpec {
 /// Deprecated alias for [`ProviderSpec`].
 #[deprecated(note = "renamed to `ProviderSpec`")]
 pub use self::ProviderSpec as ProviderConfig;
-
-/// HTTP client pool to avoid creating new clients for each provider
-mod http_client_pool {
-    use crate::config::TimeoutsConfig;
-    use hashbrown::HashMap;
-    use reqwest::Client as HttpClient;
-    use std::sync::LazyLock;
-    use std::sync::{Arc, RwLock};
-    use std::time::Duration;
-
-    type HttpClientPool = Arc<RwLock<HashMap<String, Arc<HttpClient>>>>;
-
-    static CLIENT_POOL: LazyLock<HttpClientPool> = LazyLock::new(|| {
-        // Pooled clients share the installed `[timeouts]` budgets: every entry
-        // carries both a total and a connect timeout, so no pooled caller can
-        // hang on a stalled server or handshake. The helpers log and fall back
-        // internally if a build ever fails.
-        let default = vtcode_commons::http::create_default_client();
-        let timeout_30s = vtcode_commons::http::create_client_with_timeout(Duration::from_secs(30));
-        let timeout_120s = vtcode_commons::http::create_client_with_timeout(Duration::from_secs(120));
-
-        let mut pool = HashMap::new();
-        pool.insert("default".to_string(), Arc::new(default));
-        pool.insert("timeout_30s".to_string(), Arc::new(timeout_30s));
-        pool.insert("timeout_120s".to_string(), Arc::new(timeout_120s));
-        Arc::new(RwLock::new(pool))
-    });
-
-    /// Retrieve a pooled HTTP client by key, falling back to the default client.
-    pub fn get_http_client(key: &str) -> Arc<HttpClient> {
-        let pool_guard = CLIENT_POOL.read();
-        let pool = match pool_guard {
-            Ok(guard) => guard,
-            Err(poisoned) => {
-                tracing::warn!("HTTP client pool poisoned; continuing with recovered state");
-                poisoned.into_inner()
-            }
-        };
-
-        if let Some(client) = pool.get(key).cloned() {
-            return client;
-        }
-
-        if let Some(default_client) = pool.get("default").cloned() {
-            return default_client;
-        }
-
-        tracing::warn!("HTTP client pool missing default client; constructing transient client");
-        Arc::new(vtcode_commons::http::create_default_client())
-    }
-
-    /// Select an appropriate pooled HTTP client based on the timeout ceiling.
-    pub fn get_http_client_for_timeouts(timeouts: &TimeoutsConfig) -> Arc<HttpClient> {
-        let key = if timeouts.default_ceiling_seconds >= 120 {
-            "timeout_120s"
-        } else if timeouts.default_ceiling_seconds >= 30 {
-            "timeout_30s"
-        } else {
-            "default"
-        };
-        get_http_client(key)
-    }
-}
-
-pub use http_client_pool::{get_http_client, get_http_client_for_timeouts};

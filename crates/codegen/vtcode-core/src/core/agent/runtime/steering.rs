@@ -62,11 +62,6 @@ impl RuntimeSteering {
         self.admission_closed = true;
     }
 
-    #[must_use]
-    pub const fn admission_closed(&self) -> bool {
-        self.admission_closed
-    }
-
     /// Declare that cancellation outranks any pending steer until the next
     /// [`Self::open_admission`].
     pub fn set_cancellation_precedence(&mut self, value: bool) {

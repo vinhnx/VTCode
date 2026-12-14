@@ -84,27 +84,6 @@ impl<'a> RegistryBuilder<'a> {
         }
     }
 
-    /// Overrides the PTY configuration applied to the registry.
-    pub fn with_pty_config(mut self, config: PtyConfig) -> Self {
-        self.pty_config = config;
-        self
-    }
-
-    /// Supplies a pre-built [`ToolPolicyManager`], bypassing policy path resolution.
-    pub fn with_policy_manager(mut self, manager: ToolPolicyManager) -> Self {
-        self.policy_manager = Some(manager);
-        self
-    }
-
-    /// Overrides the policy configuration path resolved from [`WorkspacePaths`].
-    pub fn with_policy_path<P>(mut self, path: P) -> Self
-    where
-        P: Into<PathBuf>,
-    {
-        self.policy_path = Some(path.into());
-        self
-    }
-
     /// Builds a [`ToolRegistry`] using the configured hooks.
     pub async fn build(mut self) -> Result<ToolRegistry> {
         let workspace_root = self.hooks.workspace_paths.workspace_root().to_path_buf();

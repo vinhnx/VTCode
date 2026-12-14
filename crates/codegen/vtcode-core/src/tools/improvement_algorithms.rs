@@ -52,14 +52,6 @@ impl TimeDecayedScore {
             decayed_score,
         }
     }
-
-    /// Return a copy with a custom decay constant applied.
-    pub fn with_decay(mut self, lambda: f32) -> Self {
-        let age_hours = self.age_seconds as f32 / 3600.0;
-        self.decayed_score = (self.base_score * (-lambda * age_hours).exp()).clamp(0.0, 1.0);
-        self.decay_lambda = lambda;
-        self
-    }
 }
 
 // ── Pattern detection ─────────────────────────────────────────────────────────
@@ -209,13 +201,6 @@ impl MLScoreComponents {
             + (self.result_quality * 0.30)
             + ((10_000.0 - self.avg_execution_time).max(0.0) / 10_000.0 * 0.15)
             + (self.frequency.min(1.0) * 0.15)
-    }
-
-    /// Apply confidence decay for older measurements (1-week half-life).
-    pub fn with_age_decay(mut self) -> Self {
-        // Older measurements are less reliable; decay confidence over time.
-        self.confidence = (self.confidence * (-self.age_hours / 168.0).exp()).max(0.1);
-        self
     }
 
     /// Return a 7-element feature vector, normalised for ML consumption.

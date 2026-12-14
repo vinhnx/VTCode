@@ -139,16 +139,6 @@ impl TtyCapabilities {
         })
     }
 
-    /// Returns `true` if the terminal supports all advanced features.
-    pub fn is_fully_featured(&self) -> bool {
-        self.color
-            && self.cursor
-            && self.bracketed_paste
-            && self.focus_events
-            && self.mouse
-            && self.keyboard_enhancement
-    }
-
     /// Returns `true` if the terminal supports basic TUI features.
     pub fn is_basic_tui(&self) -> bool {
         self.color && self.cursor

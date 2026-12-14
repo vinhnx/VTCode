@@ -92,7 +92,6 @@ pub(super) struct ToolInventory {
     // Common tools that are used frequently
     file_ops_tool: FileOpsTool,
     command_tool: Arc<RwLock<CommandTool>>,
-    grep_search: Arc<GrepSearchManager>,
 }
 
 impl ToolInventory {
@@ -115,7 +114,6 @@ impl ToolInventory {
             alias_metrics: Arc::new(Mutex::new(AliasMetrics::default())),
             file_ops_tool,
             command_tool: Arc::new(RwLock::new(command_tool)),
-            grep_search,
         }
     }
 
@@ -139,10 +137,6 @@ impl ToolInventory {
 
     pub(super) fn command_policy_allows(&self, command: &[String]) -> bool {
         self.command_tool.read().policy_allows(command)
-    }
-
-    pub fn grep_file_manager(&self) -> Arc<GrepSearchManager> {
-        self.grep_search.clone()
     }
 
     pub fn register_tool(&self, registration: ToolRegistration) -> anyhow::Result<()> {

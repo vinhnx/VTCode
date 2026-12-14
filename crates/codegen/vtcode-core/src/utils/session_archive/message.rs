@@ -124,20 +124,6 @@ impl SessionMessage {
     pub fn new(role: MessageRole, content: impl Into<String>) -> Self {
         Self::base(role, MessageContent::Text(content.into()))
     }
-
-    pub fn with_content(role: MessageRole, content: MessageContent) -> Self {
-        Self::base(role, content)
-    }
-
-    pub fn with_tool_call_id(role: MessageRole, content: impl Into<String>, tool_call_id: Option<String>) -> Self {
-        Self::with_tool_call_id_content(role, MessageContent::Text(content.into()), tool_call_id)
-    }
-
-    pub fn with_tool_call_id_content(role: MessageRole, content: MessageContent, tool_call_id: Option<String>) -> Self {
-        let mut message = Self::base(role, content);
-        message.tool_call_id = boxed_non_empty_string(tool_call_id);
-        message
-    }
 }
 
 impl From<&Message> for SessionMessage {

@@ -22,23 +22,9 @@ impl InlineTextStyle {
     }
 
     #[must_use]
-    pub fn with_bg_color(mut self, color: Option<AnsiColorEnum>) -> Self {
-        self.bg_color = color;
-        self
-    }
-
-    #[must_use]
     pub fn merge_color(mut self, fallback: Option<AnsiColorEnum>) -> Self {
         if self.color.is_none() {
             self.color = fallback;
-        }
-        self
-    }
-
-    #[must_use]
-    pub fn merge_bg_color(mut self, fallback: Option<AnsiColorEnum>) -> Self {
-        if self.bg_color.is_none() {
-            self.bg_color = fallback;
         }
         self
     }

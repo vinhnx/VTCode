@@ -6,9 +6,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use vtcode_exec_events::trace::{AGENT_TRACE_VERSION, TraceRecord};
 
-/// Default directory name for trace storage.
-pub const TRACES_DIR: &str = "traces";
-
 /// Trace storage for reading and writing Agent Trace records.
 ///
 /// Provides both sync and async APIs for flexibility.
@@ -22,12 +19,6 @@ impl TraceStore {
     /// Create a new trace store at the specified base directory.
     pub fn new(base_dir: impl Into<PathBuf>) -> Self {
         Self { base_dir: base_dir.into() }
-    }
-
-    /// Create a trace store under the `.vtcode` directory in the workspace.
-    pub fn for_workspace(workspace_path: impl AsRef<Path>) -> Self {
-        let base_dir = workspace_path.as_ref().join(".vtcode").join(TRACES_DIR);
-        Self::new(base_dir)
     }
 
     /// Get the base directory for trace storage.
@@ -62,12 +53,6 @@ impl TraceStore {
             .with_context(|| format!("Failed to write trace to {path:?}"))?;
 
         Ok(path)
-    }
-
-    /// Read a trace record by filename.
-    pub fn read_trace(&self, filename: &str) -> Result<TraceRecord> {
-        let path = self.base_dir.join(filename);
-        self.read_trace_from_path(&path)
     }
 
     /// Read a trace record from a specific path.
@@ -126,15 +111,6 @@ impl TraceStore {
         });
 
         Ok(traces)
-    }
-
-    /// Delete a trace by filename.
-    pub fn delete_trace(&self, filename: &str) -> Result<()> {
-        let path = self.base_dir.join(filename);
-        if path.exists() {
-            fs::remove_file(&path).with_context(|| format!("Failed to delete trace: {path:?}"))?;
-        }
-        Ok(())
     }
 
     /// Clean up old traces, keeping only the most recent N.

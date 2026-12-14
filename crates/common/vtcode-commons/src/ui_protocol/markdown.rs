@@ -26,12 +26,6 @@ pub struct MarkdownLine {
     pub line_background: Option<Color>,
 }
 
-impl MarkdownLine {
-    pub fn is_empty(&self) -> bool {
-        self.segments.iter().all(|segment| segment.text.trim().is_empty())
-    }
-}
-
 /// Visual weight for fenced code blocks.
 ///
 /// `Primary` keeps the theme foreground at full intensity. `Muted` recedes the

@@ -53,26 +53,6 @@ impl ToolPolicyManager {
             .any(|regex| regex.is_match(approval_key))
     }
 
-    /// Find the best matching cache key for a given approval key using fuzzy prefix matching.
-    /// Returns the longest matching prefix key if one exists.
-    pub fn find_matching_cache_prefix(&self, approval_key: &str) -> Option<String> {
-        let mut best_match: Option<String> = None;
-        let mut best_len = 0usize;
-
-        for cached in &self.config.approval_cache.allowed {
-            if cached.len() < approval_key.len()
-                && approval_key.starts_with(cached.as_str())
-                && approval_key.as_bytes().get(cached.len()) == Some(&b' ')
-                && cached.len() > best_len
-            {
-                best_len = cached.len();
-                best_match = Some(cached.clone());
-            }
-        }
-
-        best_match
-    }
-
     /// Persist an explicit approval key for future prompts in this workspace.
     /// Re-approving an already-remembered key refreshes its stamp, so the
     /// TTL runs from the latest approval, not the first.

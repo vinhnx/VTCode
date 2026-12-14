@@ -54,19 +54,6 @@ impl Default for HarnessContext {
 }
 
 impl HarnessContext {
-    /// Create a new harness context with a specific session ID.
-    pub fn with_session(session_id: impl Into<String>) -> Self {
-        Self {
-            session_id: Arc::new(ArcSwap::from_pointee(session_id.into())),
-            task_id: Arc::new(ArcSwapOption::empty()),
-            tracker_adopted: Arc::default(),
-            fetch_origin_attempts: Arc::default(),
-            terminal_exec_results: Arc::default(),
-            completion_verification: Arc::default(),
-            decision_validator: Arc::default(),
-        }
-    }
-
     /// Set the session ID.
     pub fn set_session_id(&self, session_id: impl Into<String>) {
         self.session_id.store(Arc::new(session_id.into()));

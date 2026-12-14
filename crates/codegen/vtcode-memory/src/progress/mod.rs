@@ -153,12 +153,6 @@ impl ProgressLedger {
         self.updated_at = Utc::now().to_rfc3339();
     }
 
-    /// Set the session goal and refresh the timestamp.
-    pub fn set_goal(&mut self, goal: &str) {
-        self.goal = goal.to_string();
-        self.updated_at = Utc::now().to_rfc3339();
-    }
-
     /// Record handoff metadata from a previous session.
     #[cfg(test)]
     fn set_handoff(&mut self, previous_session_id: &str, summary: &str, git_checkpoint: Option<String>) {

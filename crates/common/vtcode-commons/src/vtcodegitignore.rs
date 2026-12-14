@@ -1,8 +1,4 @@
-#![expect(
-    clippy::cast_possible_truncation,
-    unused_results,
-    reason = "Ignore-pattern counts use the platform's documented compact representation and builder calls are side effects."
-)]
+#![expect(unused_results, reason = "Builder calls are performed for their side effects.")]
 
 //! .vtcodegitignore file pattern matching utilities
 //!
@@ -171,30 +167,6 @@ impl VTCodeGitignore {
             .ok()
             .or_else(|| self.canonical_root.as_ref().and_then(|root| file_path.strip_prefix(root).ok()))
     }
-
-    /// Filter a list of file paths based on .vtcodegitignore patterns
-    pub fn filter_paths(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
-        if !self.loaded {
-            return paths;
-        }
-
-        paths.into_iter().filter(|path| !self.should_exclude(path)).collect()
-    }
-
-    /// Check if the .vtcodegitignore file was loaded successfully
-    pub fn is_loaded(&self) -> bool {
-        self.loaded
-    }
-
-    /// Get the number of patterns loaded
-    pub fn pattern_count(&self) -> usize {
-        self.matcher.num_ignores() as usize
-    }
-
-    /// Get the root directory
-    pub fn root_dir(&self) -> &Path {
-        &self.root_dir
-    }
 }
 
 impl Default for VTCodeGitignore {
@@ -255,17 +227,6 @@ pub async fn should_exclude_file_with_is_dir(file_path: &Path, is_dir: bool) -> 
 pub async fn should_exclude_file_with_file_type(file_path: &Path, file_type: Option<FileType>) -> bool {
     let gitignore = snapshot_global_vtcode_gitignore().await;
     gitignore.should_exclude_with_file_type(file_path, file_type)
-}
-
-/// Filter paths using the global .vtcodegitignore
-pub async fn filter_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let gitignore = snapshot_global_vtcode_gitignore().await;
-    gitignore.filter_paths(paths)
-}
-
-/// Reload the global .vtcodegitignore from disk
-pub async fn reload_vtcode_gitignore() -> Result<()> {
-    initialize_vtcode_gitignore().await
 }
 
 #[cfg(test)]

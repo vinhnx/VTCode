@@ -24,7 +24,6 @@
 //! In particular `disable()` preserves the file pointer and baseline; entry
 //! paths that need a clean slate clear them explicitly.
 
-use crate::core::agent::types::AgentType;
 use parking_lot::RwLock;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -133,15 +132,6 @@ impl PlanningWorkflowState {
             plan_file: inner.plan_file.clone(),
             baseline: inner.baseline,
         }
-    }
-
-    /// Returns the agent type that corresponds to an active planning workflow.
-    ///
-    /// When planning workflow is active, the effective agent type is `AgentType::Plan`
-    /// (the read-only research specialist).  When inactive, returns `None` to signal
-    /// the caller should use its own default agent type.
-    pub fn effective_agent_type(&self) -> Option<AgentType> {
-        if self.is_active() { Some(AgentType::Plan) } else { None }
     }
 
     /// Get the workspace root path

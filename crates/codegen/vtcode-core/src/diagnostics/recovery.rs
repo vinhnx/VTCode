@@ -17,10 +17,6 @@ pub struct RecoveryPlaybook {
 }
 
 impl RecoveryPlaybook {
-    pub fn new(actions: Vec<Arc<dyn RecoveryAction>>) -> Self {
-        Self { actions }
-    }
-
     pub fn with_action(mut self, action: Arc<dyn RecoveryAction>) -> Self {
         self.actions.push(action);
         self

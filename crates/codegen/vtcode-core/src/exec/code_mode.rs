@@ -9,7 +9,6 @@
 //! - [`ToolDescriptor`]: a typed, JSON-schema-carrying tool summary.
 //! - [`search_tools`]: keyword search over MCP + curated built-in tools.
 //! - [`describe_tool`]: full definition lookup for a single tool (fail-closed).
-//! - [`is_code_mode_enabled`]: opt-in experimental flag gate.
 //! - [`CodeAuditRecord`]: replayable record of generated code + inner calls.
 //!
 //! The pilot is experimental and off by default. Direct tool calls remain the
@@ -33,14 +32,6 @@ use crate::mcp::{McpToolExecutor, McpToolInfo};
 /// this alias keeps call sites terse. Do not introduce a second literal.
 pub const CODE_MODE_ENV_VAR: &str = "VTCODE_EXPERIMENTAL_CODE_MODE";
 
-/// Returns `true` when the Code Mode pilot is explicitly enabled.
-///
-/// Opt-in only: unset, empty, `"0"`, `"false"`, `"no"`, and `"off"`
-/// (case-insensitive) all mean disabled.
-pub fn is_code_mode_enabled() -> bool {
-    env_flag_enabled()
-}
-
 /// Reads the process environment directly. Prefer the registry-cached
 /// [`crate::tools::registry::ToolRegistry::is_code_mode_enabled`] at runtime;
 /// this helper exists for startup resolution and tests.
@@ -48,7 +39,7 @@ pub fn env_flag_enabled() -> bool {
     parse_code_mode_flag(std::env::var(CODE_MODE_ENV_VAR).ok().as_deref())
 }
 
-/// Pure parser behind [`is_code_mode_enabled`] (kept side-effect free so
+/// Pure parser behind the code-mode flag check (kept side-effect free so
 /// tests never mutate process-global environment).
 pub fn parse_code_mode_flag(raw: Option<&str>) -> bool {
     match raw {

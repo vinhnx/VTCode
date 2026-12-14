@@ -166,14 +166,6 @@ impl ActivePrimaryAgentState {
         &self.active
     }
 
-    pub fn select_from_discovery(
-        &mut self,
-        discovered: &DiscoveredSubagents,
-        requested: &str,
-    ) -> PrimaryAgentResolutionResult<&ActivePrimaryAgent> {
-        self.select_from_specs(&discovered.effective, requested)
-    }
-
     pub fn select_from_specs(
         &mut self,
         specs: &[SubagentSpec],
@@ -201,13 +193,6 @@ impl fmt::Display for PrimaryAgentResolutionError {
 }
 
 impl Error for PrimaryAgentResolutionError {}
-
-pub fn resolve_discovered_primary_agent(
-    discovered: &DiscoveredSubagents,
-    requested: &str,
-) -> PrimaryAgentResolutionResult<ActivePrimaryAgent> {
-    resolve_primary_agent(&discovered.effective, requested)
-}
 
 pub fn resolve_primary_agent(
     specs: &[SubagentSpec],

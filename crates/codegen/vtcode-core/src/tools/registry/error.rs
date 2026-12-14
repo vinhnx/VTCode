@@ -394,13 +394,6 @@ impl ToolExecutionError {
     }
 
     #[must_use]
-    pub fn with_invocation_id(mut self, invocation_id: impl Into<String>) -> Self {
-        let debug = self.debug_context.get_or_insert_with(ToolErrorDebugContext::default);
-        debug.invocation_id = Some(invocation_id.into());
-        self
-    }
-
-    #[must_use]
     pub fn with_debug_metadata(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         let debug = self.debug_context.get_or_insert_with(ToolErrorDebugContext::default);
         debug.metadata.push((key.into(), value.into()));

@@ -1,7 +1,6 @@
 //! Risk scoring system for tool execution
 
 use crate::config::constants::tools;
-use crate::utils::ansi_codes::{FG_GREEN, FG_MAGENTA, FG_RED, FG_YELLOW};
 use serde::{Deserialize, Serialize};
 
 /// Risk level classification for tools
@@ -28,15 +27,6 @@ impl RiskLevel {
             Self::Medium => "medium",
             Self::High => "high",
             Self::Critical => "critical",
-        }
-    }
-
-    pub fn color_code(self) -> &'static str {
-        match self {
-            Self::Low => FG_GREEN,
-            Self::Medium => FG_YELLOW,
-            Self::High => FG_RED,
-            Self::Critical => FG_MAGENTA,
         }
     }
 }

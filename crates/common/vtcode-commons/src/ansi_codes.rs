@@ -269,12 +269,6 @@ mod redraw_tests {
 // === Reset ===
 pub const RESET: &str = "\x1b[0m";
 
-// === Foreground Colors (30-37) ===
-pub const FG_RED: &str = "\x1b[31m";
-pub const FG_GREEN: &str = "\x1b[32m";
-pub const FG_YELLOW: &str = "\x1b[33m";
-pub const FG_MAGENTA: &str = "\x1b[35m";
-
 // === Device Status / Attributes ===
 /// Primary Device Attributes (DA1) — request
 pub const DEVICE_ATTRIBUTES_REQUEST: &str = "\x1b[c";

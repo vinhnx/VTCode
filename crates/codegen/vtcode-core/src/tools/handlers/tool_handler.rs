@@ -12,7 +12,6 @@
 
 use hashbrown::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -137,9 +136,6 @@ pub struct McpToolResult {
 
 /// Context for tool invocation (from Codex)
 pub struct ToolInvocation;
-
-/// Shared diff tracker type alias
-pub type SharedDiffTracker = Arc<tokio::sync::Mutex<DiffTracker>>;
 
 /// Lightweight wrapper used to preserve policy fields as structured values.
 #[derive(Clone, Debug, PartialEq, Eq)]

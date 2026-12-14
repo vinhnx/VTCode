@@ -800,12 +800,6 @@ impl ToolOutputSpooler {
         keys
     }
 
-    /// Extract workspace-relative spool paths from model-facing values so a
-    /// blocked-turn handoff can pin exactly the files the next turn needs.
-    pub fn spool_paths_from_value(value: &Value) -> Option<String> {
-        SpooledOutputReference::from_value(value).map(|reference| reference.spool_path.to_string())
-    }
-
     /// Clean up old spooled files and sync tracking; pinned outputs are never deleted; enforces max_files on-disk.
     pub async fn cleanup_old_files(&self) -> Result<usize> {
         self.cleanup_files(SpoolCleanupScope::AgeAndCount).await
@@ -881,19 +875,9 @@ impl ToolOutputSpooler {
         Ok(removed)
     }
 
-    /// Get the output directory path
-    pub fn output_dir(&self) -> &Path {
-        &self.output_dir
-    }
-
     /// Get current configuration
     pub fn config(&self) -> &SpoolerConfig {
         &self.config
-    }
-
-    /// Update configuration
-    pub fn set_config(&mut self, config: SpoolerConfig) {
-        self.config = config;
     }
 
     /// List currently spooled files

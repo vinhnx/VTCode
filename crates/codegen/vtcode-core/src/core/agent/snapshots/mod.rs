@@ -5,7 +5,6 @@ pub use native::{PromptCheckpointLease, declare_prompt_edit};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use types::{
     ActionSnapshot, DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS, FileEncoding,
@@ -13,8 +12,7 @@ pub use types::{
     SnapshotSkippedPath, SnapshotSkippedPaths, SnapshotTurnContext, SnapshotTurnDiagnostics, StoredSnapshot,
 };
 use types::{
-    MAX_DESCRIPTION_LEN, NEXT_ACTION_NUMBER, SNAPSHOT_SCHEMA_VERSION, collect_turn_numbers, normalized_prompt_text,
-    sanitize_relative_path,
+    MAX_DESCRIPTION_LEN, SNAPSHOT_SCHEMA_VERSION, collect_turn_numbers, normalized_prompt_text, sanitize_relative_path,
 };
 
 use anyhow::{Context, Result};
@@ -775,90 +773,6 @@ impl SnapshotManager {
     }
 
     // ─── Action-level Snapshots (Incremental Rollback) ────────────────────
-
-    /// File path for an action-level snapshot.
-    fn action_snapshot_path(&self, action_number: usize) -> PathBuf {
-        self.storage_dir.join(format!("action_{action_number}.json"))
-    }
-
-    /// Save an action-level snapshot to disk. Returns the action number.
-    pub async fn save_action_snapshot(&self, action: &ActionSnapshot) -> Result<usize> {
-        if !self.enabled {
-            return Ok(action.action_number);
-        }
-        let path = self.action_snapshot_path(action.action_number);
-        write_private_json_file(&path, action)
-            .await
-            .with_context(|| format!("failed to write action snapshot: {}", path.display()))?;
-        Ok(action.action_number)
-    }
-
-    /// Load an action-level snapshot from disk.
-    pub async fn load_action_snapshot(&self, action_number: usize) -> Result<Option<ActionSnapshot>> {
-        if !self.enabled {
-            return Ok(None);
-        }
-        let path = self.action_snapshot_path(action_number);
-        if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
-            return Ok(None);
-        }
-        let data = tokio::fs::read(&path)
-            .await
-            .with_context(|| format!("failed to read action snapshot: {}", path.display()))?;
-        let action: ActionSnapshot = serde_json::from_slice(&data)
-            .with_context(|| format!("failed to parse action snapshot: {}", path.display()))?;
-        Ok(Some(action))
-    }
-
-    /// Rollback a single action by restoring conversation state and files.
-    ///
-    /// This truncates the messages vector to `pre_action_message_count` and
-    /// restores file contents from their pre-action state (requires the workspace
-    /// manager to have tracked file versions).
-    pub async fn rollback_one_action(
-        &self,
-        action: &ActionSnapshot,
-        messages: &mut Vec<SessionMessage>,
-        scope: RevertScope,
-    ) -> Result<RollbackResult> {
-        let mut files_restored = 0;
-
-        // Restore conversation: truncate to pre-action length
-        let messages_removed = if scope.includes_conversation() && action.pre_action_message_count <= messages.len() {
-            let removed = messages.len() - action.pre_action_message_count;
-            messages.truncate(action.pre_action_message_count);
-            removed
-        } else {
-            0
-        };
-
-        // Restore files that were touched by this action
-        if scope.includes_code() {
-            for file_path in &action.touched_files {
-                // Read the current file content as a snapshot if possible
-                let absolute = self.workspace.join(file_path);
-                if tokio::fs::try_exists(&absolute).await.unwrap_or(false) {
-                    // In a full implementation, we'd restore from a file version store.
-                    // For now, we track that the file was touched and would need restoration.
-                    files_restored += 1;
-                }
-            }
-        }
-
-        Ok(RollbackResult {
-            rollback_action_id: action.action_id.clone(),
-            messages_removed,
-            files_restored,
-            next_action_number: action.action_number,
-        })
-    }
-
-    /// Generate the next monotonic action number.
-    ///
-    /// Uses an atomic counter to avoid conflicts between concurrent sessions.
-    pub fn next_action_number(&self) -> usize {
-        NEXT_ACTION_NUMBER.fetch_add(1, Ordering::Relaxed) as usize
-    }
 }
 
 #[derive(Debug, Clone)]

@@ -386,22 +386,6 @@ impl JustificationManager {
         Ok((patterns_file, content))
     }
 
-    /// Get learning summary for a key
-    pub fn get_learning_summary(&self, approval_key: &str) -> Option<String> {
-        let pattern = self.get_pattern(approval_key)?;
-
-        if pattern.approval_count() == 0 {
-            return None;
-        }
-
-        Some(format!(
-            "Approved {} of {} times ({:.0}%)",
-            pattern.approve_count,
-            pattern.approve_count + pattern.deny_count,
-            pattern.approval_rate() * 100.0
-        ))
-    }
-
     /// Every learned pattern sorted by approval key, for management
     /// surfaces that show what friction was traded away.
     pub fn patterns_snapshot(&self) -> Vec<(String, ApprovalPattern)> {

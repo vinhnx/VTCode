@@ -136,11 +136,6 @@ impl DecisionTracker {
         self.decisions.last()
     }
 
-    /// Get the N most recent decisions
-    pub fn recent_decisions(&self, count: usize) -> Vec<&Decision> {
-        self.decisions.iter().rev().take(count).collect()
-    }
-
     /// Prune decisions older than the specified duration (in seconds)
     /// Returns the number of decisions removed
     pub fn prune_old_decisions(&mut self, max_age_secs: u64) -> usize {

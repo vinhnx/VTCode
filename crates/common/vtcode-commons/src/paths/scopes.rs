@@ -86,18 +86,6 @@ pub enum PathScope {
     Telemetry,
 }
 
-impl PathScope {
-    /// Returns a human-readable description used in error messages.
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::Workspace => "workspace",
-            Self::Config => "configuration",
-            Self::Cache => "cache",
-            Self::Telemetry => "telemetry",
-        }
-    }
-}
-
 // ============================================================================
 // Extension Traits (Pattern 3: Extension Traits)
 // ============================================================================

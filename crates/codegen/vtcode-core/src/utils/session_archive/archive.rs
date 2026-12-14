@@ -348,39 +348,4 @@ impl SessionArchive {
 
         Ok(Some(listing.verified_identifier()?))
     }
-
-    /// Create a forked session from an existing session snapshot
-    ///
-    /// This creates a new session archive that inherits metadata from the source
-    /// session but operates independently. The forked session will have a new
-    /// archive file with a custom suffix if provided.
-    ///
-    /// # Arguments
-    /// * `source_snapshot` - The snapshot of the session to fork from
-    /// * `custom_suffix` - Optional custom suffix for the new session ID
-    ///
-    /// # Returns
-    /// A new SessionArchive instance for the forked session
-    pub async fn fork(source_snapshot: &SessionSnapshot, custom_suffix: Option<String>) -> Result<Self> {
-        create_fork_archive(source_snapshot, custom_suffix, None).await
-    }
-}
-
-async fn create_fork_archive(
-    source_snapshot: &SessionSnapshot,
-    custom_suffix: Option<String>,
-    explicit_identifier: Option<String>,
-) -> Result<SessionArchive> {
-    let sessions_dir = resolve_sessions_dir_for_archive_writes().await?;
-    let started_at = Utc::now();
-
-    let forked_metadata = source_snapshot.metadata.fork_seed();
-
-    let path = if let Some(session_identifier) = explicit_identifier {
-        reserve_new_session_archive_path(&sessions_dir, &session_identifier)?
-    } else {
-        generate_unique_archive_path(&sessions_dir, &forked_metadata, started_at, custom_suffix.as_deref())
-    };
-
-    Ok(SessionArchive::from_path(path, forked_metadata, started_at))
 }

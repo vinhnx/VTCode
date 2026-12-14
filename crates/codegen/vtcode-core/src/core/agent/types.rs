@@ -49,35 +49,6 @@ impl AgentType {
     const PLAN: &'static str = "plan";
     const GENERAL: &'static str = "general";
     const CUSTOM_PREFIX: &'static str = "custom:";
-
-    /// Check if this is a specialized profile type.
-    pub fn is_specialized(&self) -> bool {
-        matches!(self, Self::Explore | Self::Plan | Self::General | Self::Custom(_))
-    }
-
-    /// Check if this agent has read-only capabilities.
-    pub fn is_read_only(&self) -> bool {
-        matches!(self, Self::Explore | Self::Plan)
-    }
-
-    /// Returns `true` when this agent type implies planning workflow is active.
-    ///
-    /// `AgentType::Plan` is the research specialist for the planning workflow;
-    /// when it is the active agent type, planning workflow read-only enforcement
-    /// should be enabled.
-    pub fn implies_planning_workflow(&self) -> bool {
-        matches!(self, Self::Plan)
-    }
-
-    /// Get the recommended model tier for this agent type
-    pub fn model_tier(&self) -> &'static str {
-        match self {
-            Self::Single | Self::Orchestrator | Self::General => "sonnet",
-            Self::Explore => "haiku",
-            Self::Plan => "sonnet",
-            Self::Custom(_) => "sonnet", // Default, can be overridden
-        }
-    }
 }
 
 impl fmt::Display for AgentType {

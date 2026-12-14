@@ -48,11 +48,7 @@ pub struct AgentComponentSet {
 #[must_use = "build the agent components before discarding the builder"]
 pub struct AgentComponentBuilder<'config> {
     config: &'config AgentConfig,
-    client: Option<AnyClient>,
     tool_registry: Option<Arc<ToolRegistry>>,
-    decision_tracker: Option<DecisionTracker>,
-    error_recovery: Option<ErrorRecoveryManager>,
-    models_manager: Option<Arc<ModelsManager>>,
 
     session_info: Option<SessionInfo>,
 }
@@ -60,44 +56,12 @@ pub struct AgentComponentBuilder<'config> {
 impl<'config> AgentComponentBuilder<'config> {
     /// Create a new builder scoped to the provided configuration.
     pub fn new(config: &'config AgentConfig) -> Self {
-        Self {
-            config,
-            client: None,
-            tool_registry: None,
-            decision_tracker: None,
-            error_recovery: None,
-            models_manager: None,
-            session_info: None,
-        }
-    }
-
-    /// Override the LLM client instance.
-    pub fn with_client(mut self, client: AnyClient) -> Self {
-        self.client = Some(client);
-        self
+        Self { config, tool_registry: None, session_info: None }
     }
 
     /// Override the tool registry instance.
     pub fn with_tool_registry(mut self, registry: Arc<ToolRegistry>) -> Self {
         self.tool_registry = Some(registry);
-        self
-    }
-
-    /// Override the decision tracker instance.
-    pub fn with_decision_tracker(mut self, tracker: DecisionTracker) -> Self {
-        self.decision_tracker = Some(tracker);
-        self
-    }
-
-    /// Override the error recovery manager instance.
-    pub fn with_error_recovery(mut self, manager: ErrorRecoveryManager) -> Self {
-        self.error_recovery = Some(manager);
-        self
-    }
-
-    /// Override the models manager instance.
-    pub fn with_models_manager(mut self, manager: Arc<ModelsManager>) -> Self {
-        self.models_manager = Some(manager);
         self
     }
 
@@ -111,10 +75,7 @@ impl<'config> AgentComponentBuilder<'config> {
     pub async fn build(mut self) -> Result<AgentComponentSet> {
         ensure_workspace_ready(&self.config.workspace)?;
 
-        let client = match self.client.take() {
-            Some(client) => client,
-            None => create_llm_client(self.config)?,
-        };
+        let client = create_llm_client(self.config)?;
 
         let session_info = match self.session_info.take() {
             Some(info) => info,
@@ -130,16 +91,12 @@ impl<'config> AgentComponentBuilder<'config> {
             }
         };
 
-        // Prefer custom manager if provided, otherwise reuse global singleton.
-        // The global singleton is provider-agnostic; provider filtering happens at query time.
-        let models_manager = self.models_manager.take().unwrap_or_else(|| {
-            // Clone Arc from global - this is cheap since ModelsManager is behind LazyLock
-            Arc::new(ModelsManager::with_provider(self.config.provider.parse::<Provider>().ok().unwrap_or_default()))
-        });
+        let models_manager =
+            Arc::new(ModelsManager::with_provider(self.config.provider.parse::<Provider>().ok().unwrap_or_default()));
 
-        let decision_tracker = self.decision_tracker.unwrap_or_default();
+        let decision_tracker = DecisionTracker::default();
 
-        let error_recovery = self.error_recovery.unwrap_or_default();
+        let error_recovery = ErrorRecoveryManager::default();
 
         Ok(AgentComponentSet {
             client,

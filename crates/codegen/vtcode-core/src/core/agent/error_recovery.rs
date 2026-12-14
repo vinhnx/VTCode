@@ -244,11 +244,6 @@ impl ErrorRecoveryState {
         self.last_recovery_prompt = Some(Instant::now());
     }
 
-    /// Clears all recorded recent errors.
-    pub fn clear_recent_errors(&mut self) {
-        self.recent_errors.clear();
-    }
-
     /// Clears all recorded circuit-breaker events.
     pub fn clear_circuit_events(&mut self) {
         self.circuit_events.clear();

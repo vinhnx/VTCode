@@ -97,11 +97,6 @@ pub fn bold_color(color: AnsiColor) -> Style {
     Style::new().bold().fg_color(Some(Color::Ansi(color)))
 }
 
-/// Create a dimmed colored style from AnsiColor
-pub fn dimmed_color(color: AnsiColor) -> Style {
-    Style::new().dimmed().fg_color(Some(Color::Ansi(color)))
-}
-
 /// Diff color palette for consistent git diff styling
 /// Uses standard ANSI colors without bold for accessibility and consistency.
 #[derive(Debug, Clone, Copy)]
@@ -186,11 +181,6 @@ impl Styles {
     /// Bold success style
     pub fn bold_success() -> Style {
         Self::success().bold()
-    }
-
-    /// Bold warning style
-    pub fn bold_warning() -> Style {
-        Self::warning().bold()
     }
 
     /// Header style (bold)

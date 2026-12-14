@@ -167,11 +167,6 @@ impl ScorerRegistry {
         Self { scorers }
     }
 
-    /// Register a custom scorer
-    pub fn register(&mut self, scorer: Box<dyn ResultScorer>) {
-        self.scorers.insert(CompactStr::from(scorer.tool_name()), scorer);
-    }
-
     /// Score a tool result
     pub fn score(&self, tool_name: &str, result: &Value) -> ResultMetadata {
         let canonical_tool_name = tool_intent::canonical_command_session_tool_name(tool_name).unwrap_or(tool_name);

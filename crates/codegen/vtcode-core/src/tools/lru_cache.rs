@@ -51,19 +51,6 @@ pub struct CacheStats {
     pub expirations: u64,
 }
 
-impl CacheStats {
-    /// Hit rate as percentage (0.0 to 100.0).
-    #[inline]
-    pub fn hit_rate(&self) -> f64 {
-        let total = self.hits + self.misses;
-        if total == 0 {
-            0.0
-        } else {
-            (self.hits as f64 / total as f64) * 100.0
-        }
-    }
-}
-
 /// Observability hook for cache events.
 #[async_trait::async_trait]
 pub trait CacheObserver: Send + Sync {
@@ -186,19 +173,6 @@ impl<V: Send + Sync> LruCache<V> {
                 None
             }
         }
-    }
-
-    /// Get a value as an owned clone from the cache (compatibility helper).
-    pub async fn get_owned(&self, key: &str) -> Option<V>
-    where
-        V: Clone,
-    {
-        self.get(key).await.map(|arc| V::clone(&arc))
-    }
-
-    /// Alias to return `Arc<V>` explicitly (clarifies intent).
-    pub async fn get_arc(&self, key: &str) -> Option<Arc<V>> {
-        self.get(key).await
     }
 
     /// Insert a value into the cache.

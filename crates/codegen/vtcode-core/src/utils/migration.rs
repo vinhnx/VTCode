@@ -1,5 +1,4 @@
 use crate::config::VTCodeConfig;
-use serde_json::json;
 use vtcode_commons::VtCodePaths;
 
 /// Apply backward-compatible defaults for new config sections.
@@ -10,20 +9,6 @@ pub fn apply_migration_defaults(config: &mut VTCodeConfig) {
             .unwrap_or_else(|_| String::from("data/vtcode/plugins"));
         config.tools.plugins.manifests = vec![plugin_root];
     }
-}
-
-/// Emit a structured migration summary for callers.
-pub fn migration_summary(config: &VTCodeConfig) -> serde_json::Value {
-    json!({
-        "plugins": {
-            "enabled": config.tools.plugins.enabled,
-            "manifests": config.tools.plugins.manifests,
-        },
-        "security": {
-            "zero_trust": config.security.zero_trust_mode,
-            "integrity_checks": config.security.integrity_checks,
-        }
-    })
 }
 
 #[cfg(test)]

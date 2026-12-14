@@ -547,11 +547,6 @@ where
 
         results
     }
-
-    #[cfg(test)]
-    pub fn stats(&self) -> CacheStats {
-        self.inner.stats()
-    }
 }
 
 #[cfg(test)]

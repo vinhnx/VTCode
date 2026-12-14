@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 
-pub use crate::tools::editing::{Patch, PatchError, PatchHunk, PatchLine, PatchOperation};
+pub use crate::tools::editing::{Patch, PatchError, PatchLine, PatchOperation};
 pub use vtcode_utility_tool_specs::{
     APPLY_PATCH_ALIAS_DESCRIPTION, APPLY_PATCH_TOOL_DESCRIPTION, DEFAULT_APPLY_PATCH_INPUT_DESCRIPTION,
     SEMANTIC_ANCHOR_GUIDANCE, with_semantic_anchor_guidance,
@@ -180,11 +180,6 @@ fn enforce_decoded_size_limit(
 /// Hard upper bound for any single `apply_patch` payload after base64 decoding.
 /// The preflight cap mirrors this same value; both share the same env-var override.
 pub const UNIFIED_FILE_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
-
-/// Maximum allowed decoded patch size — same as `UNIFIED_FILE_MAX_PAYLOAD_BYTES` but
-/// exposed with a more specific name to clarify that it is enforced at decode time,
-/// not preflight time.
-pub const MAX_DECODED_PATCH_BYTES: usize = UNIFIED_FILE_MAX_PAYLOAD_BYTES;
 
 /// Env var name that overrides both the preflight cap and the post-decode cap.
 pub const UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV: &str = "VTCODE_UNIFIED_FILE_MAX_PAYLOAD_BYTES";

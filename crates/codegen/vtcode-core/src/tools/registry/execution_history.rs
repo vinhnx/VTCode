@@ -44,14 +44,6 @@ impl HarnessContextSnapshot {
     pub fn new(session_id: String, task_id: Option<String>) -> Self {
         Self { session_id, task_id }
     }
-
-    /// Serialize snapshot for middleware/telemetry consumers without cloning callers.
-    pub fn to_json(&self) -> Value {
-        json!({
-            "session_id": self.session_id,
-            "task_id": self.task_id,
-        })
-    }
 }
 
 /// Record of a single tool execution for diagnostics.
@@ -189,12 +181,6 @@ impl ToolExecutionRecord {
             retry_after_ms: None,
             circuit_breaker_state: None,
         }
-    }
-
-    #[inline]
-    pub fn with_attempt(mut self, attempt: u32) -> Self {
-        self.attempt = attempt.max(1);
-        self
     }
 
     #[inline]

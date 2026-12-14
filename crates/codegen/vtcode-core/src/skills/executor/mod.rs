@@ -540,11 +540,6 @@ impl SkillToolAdapter {
         &self.skill
     }
 
-    /// Get mutable reference to underlying skill
-    pub fn skill_mut(&mut self) -> &mut Skill {
-        &mut self.skill
-    }
-
     /// Execute skill by invoking LLM with skill instructions as system prompt
     async fn execute_skill_with_lm(&self, user_input: Value) -> Result<Value> {
         debug!("Executing skill: {}", self.skill.name());

@@ -246,15 +246,6 @@ impl TaskTrackingStatus {
         }
     }
 
-    pub fn view_symbol(&self) -> &'static str {
-        match self {
-            Self::Pending => "•",
-            Self::InProgress => ">",
-            Self::Completed => "✔",
-            Self::Blocked => "!",
-        }
-    }
-
     pub fn compact_view_symbol(&self) -> &'static str {
         match self {
             Self::Pending => "□",
@@ -561,13 +552,6 @@ pub fn metadata_from_input(
     let mut metadata = TaskStepMetadata::default();
     apply_metadata_input(&mut metadata, files, outcome, verify);
     metadata
-}
-
-/// Strip an inline `-> files:` / `-> verify:` / `-> outcome:` suffix for
-/// display. Structured metadata stays in the payload; the visible compact row
-/// must not reintroduce it as detail text.
-pub fn strip_task_description_metadata(description: &str) -> String {
-    split_task_description_metadata(description).0
 }
 
 /// One short description for a task row: the leading clause before detail

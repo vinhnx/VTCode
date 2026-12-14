@@ -3,7 +3,6 @@
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::collections::VecDeque;
-use std::sync::Arc;
 use vtcode_config::MemoryPoolConfig;
 
 /// Memory pool statistics for auto-tuning
@@ -268,12 +267,4 @@ impl Default for MemoryPool {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// Global memory pool instance
-static MEMORY_POOL: std::sync::LazyLock<Arc<MemoryPool>> = std::sync::LazyLock::new(|| Arc::new(MemoryPool::new()));
-
-/// Get the global memory pool
-pub fn global_pool() -> Arc<MemoryPool> {
-    Arc::clone(&MEMORY_POOL)
 }

@@ -17,14 +17,6 @@ pub fn validate_non_empty(value: &str, field_name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Validate and return non-empty string
-pub fn validate_non_empty_string(value: String, field_name: &str) -> Result<String> {
-    if value.trim().is_empty() {
-        bail!("{field_name} cannot be empty");
-    }
-    Ok(value)
-}
-
 /// Validate a borrowed optional string without taking ownership.
 ///
 /// # Errors
@@ -33,14 +25,6 @@ pub fn validate_non_empty_string(value: String, field_name: &str) -> Result<Stri
 pub fn validate_optional_non_empty(value: Option<&str>, field_name: &str) -> Result<()> {
     if let Some(v) = value {
         validate_non_empty(v, field_name)?;
-    }
-    Ok(())
-}
-
-/// Validate collection is not empty
-pub fn validate_non_empty_collection<T>(collection: &[T], field_name: &str) -> Result<()> {
-    if collection.is_empty() {
-        bail!("{field_name} collection cannot be empty");
     }
     Ok(())
 }
@@ -67,32 +51,6 @@ pub fn validate_all_non_empty(values: &[String], field_name: &str) -> Result<()>
 pub fn validate_path_exists(path: &Path, field_name: &str) -> Result<()> {
     if !path.exists() {
         bail!("{} path does not exist: {}", field_name, path.display());
-    }
-    Ok(())
-}
-
-/// Validate path is a file
-pub fn validate_is_file(path: &Path, field_name: &str) -> Result<()> {
-    validate_path_exists(path, field_name)?;
-    if !path.is_file() {
-        bail!("{} is not a file: {}", field_name, path.display());
-    }
-    Ok(())
-}
-
-/// Validate path is a directory
-pub fn validate_is_directory(path: &Path, field_name: &str) -> Result<()> {
-    validate_path_exists(path, field_name)?;
-    if !path.is_dir() {
-        bail!("{} is not a directory: {}", field_name, path.display());
-    }
-    Ok(())
-}
-
-/// Basic URL format validation
-pub fn validate_url_format(url: &str, field_name: &str) -> Result<()> {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        bail!("{field_name} must be a valid URL starting with http:// or https://");
     }
     Ok(())
 }
@@ -143,17 +101,6 @@ pub fn validate_secure_http_url(raw: &str, field_name: &str) -> Result<url::Url>
         bail!("{field_name} must use HTTPS for non-loopback destinations");
     }
     Ok(parsed)
-}
-
-/// Validate alphanumeric identifier
-pub fn validate_identifier(id: &str, field_name: &str) -> Result<()> {
-    if id.is_empty() {
-        bail!("{field_name} cannot be empty");
-    }
-    if !id.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
-        bail!("{field_name} must be alphanumeric (can include _ or -)");
-    }
-    Ok(())
 }
 
 /// Error returned when a value is empty where a non-empty string is required.

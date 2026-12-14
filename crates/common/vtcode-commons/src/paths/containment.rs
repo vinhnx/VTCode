@@ -283,14 +283,6 @@ pub fn resolve_workspace_path(workspace_root: &Path, user_path: &Path) -> Result
     Ok(canonical)
 }
 
-/// Return a canonicalised absolute path that is guaranteed to reside inside the
-/// provided `workspace_root`.  If the path is outside the workspace an error is
-/// returned.
-pub fn secure_path(workspace_root: &Path, user_path: &Path) -> Result<PathBuf> {
-    // Resolve relative paths against the workspace root.
-    resolve_workspace_path(workspace_root, user_path)
-}
-
 /// Ensure a candidate path is inside the workspace root after lexical
 /// normalization.
 ///

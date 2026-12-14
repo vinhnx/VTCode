@@ -16,7 +16,6 @@ use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use sha2::{Digest, Sha256};
 use shell_words::join;
 use tokio::io::AsyncWriteExt;
-use tokio::sync::Mutex as TokioMutex;
 use tokio::sync::mpsc as tokio_mpsc;
 use tracing::{debug, info, warn};
 
@@ -88,7 +87,6 @@ fn read_pty_output_capped(mut reader: impl Read, max_bytes: usize) -> Result<Vec
     Ok(collected)
 }
 
-use crate::audit::PermissionAuditLog;
 use crate::config::{CommandsConfig, PtyConfig};
 use crate::telemetry::perf;
 use crate::tools::exec_session::create_live_spool_file;
@@ -110,7 +108,6 @@ pub struct PtyManager {
     workspace_root: PathBuf,
     config: PtyConfig,
     inner: Arc<PtyState>,
-    audit_log: Option<Arc<TokioMutex<PermissionAuditLog>>>,
     extra_paths: Arc<RwLock<Arc<Vec<PathBuf>>>>,
 }
 
@@ -130,18 +127,8 @@ impl PtyManager {
             workspace_root: resolved_root,
             config,
             inner: Arc::new(PtyState::default()),
-            audit_log: None,
             extra_paths: Arc::new(RwLock::new(Arc::new(default_paths))),
         }
-    }
-
-    pub fn with_audit_log(mut self, audit_log: Arc<TokioMutex<PermissionAuditLog>>) -> Self {
-        self.audit_log = Some(audit_log);
-        self
-    }
-
-    pub fn config(&self) -> &PtyConfig {
-        &self.config
     }
 
     pub fn apply_commands_config(&self, commands_config: &CommandsConfig) {
@@ -151,10 +138,6 @@ impl PtyManager {
 
     pub(crate) fn merge_command_path(&self, current: Option<&std::ffi::OsStr>) -> Option<std::ffi::OsString> {
         path_env::merge_path_env(current, &self.extra_paths.read())
-    }
-
-    pub fn describe_working_dir(&self, path: &Path) -> String {
-        self.format_working_dir(path)
     }
 
     pub async fn run_command(&self, mut request: PtyCommandRequest) -> Result<PtyCommandResult> {

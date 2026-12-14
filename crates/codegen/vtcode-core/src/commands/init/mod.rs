@@ -271,12 +271,6 @@ pub enum GuidedInitOverwriteState {
     Force,
 }
 
-impl GuidedInitOverwriteState {
-    pub fn requires_confirmation(self) -> bool {
-        matches!(self, Self::Confirm)
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct GuidedInitPlan {
     pub path: PathBuf,

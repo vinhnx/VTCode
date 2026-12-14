@@ -21,14 +21,6 @@ pub enum PatchLine {
     Removal(String),
 }
 
-impl PatchLine {
-    pub fn as_str(&self) -> &str {
-        match self {
-            PatchLine::Context(text) | PatchLine::Addition(text) | PatchLine::Removal(text) => text,
-        }
-    }
-}
-
 /// Represents a chunk of changes within an update operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PatchChunk {
@@ -98,8 +90,6 @@ impl PatchChunk {
     }
 }
 
-pub type PatchHunk = PatchChunk;
-
 /// Represents a patch operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PatchOperation {
@@ -131,14 +121,6 @@ impl Patch {
 
     pub fn operations(&self) -> &[PatchOperation] {
         &self.operations
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.operations.is_empty()
-    }
-
-    pub fn into_operations(self) -> Vec<PatchOperation> {
-        self.operations
     }
 
     pub async fn apply(&self, root: &Path) -> anyhow::Result<Vec<String>> {

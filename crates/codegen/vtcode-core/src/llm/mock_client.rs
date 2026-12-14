@@ -28,28 +28,6 @@ impl StaticResponseClient {
     pub fn enqueue_response(&mut self, response: LLMResponse) {
         self.queue.push_back(Ok(response));
     }
-
-    /// Queue a successful response and return the client for chaining.
-    pub fn with_response(mut self, response: LLMResponse) -> Self {
-        self.enqueue_response(response);
-        self
-    }
-
-    /// Queue an error result. Errors are returned in FIFO order alongside responses.
-    pub fn enqueue_error(&mut self, error: LLMError) {
-        self.queue.push_back(Err(error));
-    }
-
-    /// Queue an error result and return the client for chaining.
-    pub fn with_error(mut self, error: LLMError) -> Self {
-        self.enqueue_error(error);
-        self
-    }
-
-    /// Consume the client and return it as a boxed trait object.
-    pub fn into_client(self) -> crate::llm::client::AnyClient {
-        Box::new(self)
-    }
 }
 
 #[async_trait]

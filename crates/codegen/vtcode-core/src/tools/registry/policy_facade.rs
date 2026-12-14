@@ -263,14 +263,6 @@ impl ToolRegistry {
             .await
     }
 
-    pub async fn reset_tool_policies(&self) -> Result<()> {
-        let manager = self.policy_gateway.policy_manager().await;
-        let mut manager = manager.ok_or_else(|| anyhow::anyhow!("Tool policy manager not available"))?;
-        manager.reset_all_to_prompt().await?;
-        self.policy_gateway.set_policy_manager(manager).await;
-        Ok(())
-    }
-
     pub async fn allow_all_tools(&self) -> Result<()> {
         let manager = self.policy_gateway.policy_manager().await;
         let mut manager = manager.ok_or_else(|| anyhow::anyhow!("Tool policy manager not available"))?;
@@ -283,18 +275,6 @@ impl ToolRegistry {
         manager.allow_all_tools_for_tools(&all_tools).await?;
         self.policy_gateway.set_policy_manager(manager).await;
         Ok(())
-    }
-
-    pub async fn deny_all_tools(&self) -> Result<()> {
-        let manager = self.policy_gateway.policy_manager().await;
-        let mut manager = manager.ok_or_else(|| anyhow::anyhow!("Tool policy manager not available"))?;
-        manager.deny_all_tools().await?;
-        self.policy_gateway.set_policy_manager(manager).await;
-        Ok(())
-    }
-
-    pub async fn print_policy_status(&self) {
-        self.policy_gateway.print_policy_status().await;
     }
 
     pub async fn apply_config_policies(&self, tools_config: &ToolsConfig) -> Result<()> {

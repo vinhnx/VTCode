@@ -1,6 +1,8 @@
 //! Tool schema compaction utilities for session tool catalog.
 
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use vtcode_config::ToolDocumentationMode;
 
 /// Default max description length for MCP tool descriptions.
@@ -259,14 +261,6 @@ fn remove_schema_descriptions_impl(value: &mut Value, inside_properties_map: boo
         }
         _ => {}
     }
-}
-
-pub fn default_parameter_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {},
-        "additionalProperties": true
-    })
 }
 
 #[cfg(test)]

@@ -74,8 +74,8 @@ fn resolver_preserves_xdg_search_order_and_defaults_empty_values() {
         ("XDG_DATA_DIRS", " "),
     ])
     .expect("resolve search roots");
-    assert_eq!(paths.system_config_dirs(), &[PathBuf::from("/first"), PathBuf::from("/second")]);
-    assert_eq!(paths.system_data_dirs(), &[PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
+    assert_eq!(&paths.system_config_dirs, &[PathBuf::from("/first"), PathBuf::from("/second")]);
+    assert_eq!(&paths.system_data_dirs, &[PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
 }
 
 #[cfg(any(

@@ -158,27 +158,9 @@ impl InlineListItem {
     }
 
     #[must_use]
-    pub fn with_value(mut self, value: impl Into<String>) -> Self {
-        self.value = Some(value.into());
-        self
-    }
-
-    #[must_use]
     pub fn with_badge(mut self, label: impl Into<String>, tone: InlineTone) -> Self {
         self.badge = Some(label.into());
         self.badge_tone = tone;
-        self
-    }
-
-    #[must_use]
-    pub fn with_kind(mut self, kind: InlineItemKind) -> Self {
-        self.kind = kind;
-        self
-    }
-
-    #[must_use]
-    pub fn with_indent(mut self, indent: u8) -> Self {
-        self.indent = indent;
         self
     }
 

@@ -82,16 +82,6 @@ pub struct DiagnosticReport {
     pub degrading: bool,
 }
 
-impl DiagnosticReport {
-    pub fn from_monitor(monitor: &PredictiveMonitor) -> Self {
-        Self {
-            failure_rate: monitor.failure_rate(),
-            latency_p95: monitor.latency_p95(),
-            degrading: monitor.is_degrading(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

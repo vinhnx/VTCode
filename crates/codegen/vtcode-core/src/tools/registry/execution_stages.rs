@@ -132,27 +132,6 @@ impl ToolRegistry {
         })
     }
 
-    /// Check if a tool call should be rejected by the circuit breaker.
-    ///
-    /// Returns `None` if the call is allowed, or `Some(error_message)` if rejected.
-    pub fn check_circuit_breaker_for(&self, tool_name: &str, display_name: &str) -> Option<String> {
-        let shared_breaker = self.shared_circuit_breaker();
-        if let Some(breaker) = shared_breaker.as_ref()
-            && !breaker.allow_request_for_tool(tool_name)
-        {
-            let diagnostics = breaker.get_diagnostics(tool_name);
-            let retry_after = diagnostics
-                .remaining_backoff
-                .map(|backoff| format!(" retry_after={}s.", backoff.as_secs()))
-                .unwrap_or_default();
-            Some(format!(
-                "Tool '{display_name}' is temporarily disabled due to high failure rate (Circuit Breaker OPEN).{retry_after}"
-            ))
-        } else {
-            None
-        }
-    }
-
     /// Resolve whether a tool is standard, MCP, or unknown.
     ///
     /// Returns the tool routing information needed for execution.
@@ -228,17 +207,6 @@ impl ToolRegistry {
         }
 
         ExecutionRoute { route, mcp_lookup_error }
-    }
-
-    /// Check if a full-auto policy denies this tool.
-    ///
-    /// Returns `None` if allowed, or `Some(error_message)` if denied.
-    pub async fn check_full_auto_denied(&self, tool_name: &str, display_name: &str) -> Option<String> {
-        if self.is_denied_in_full_auto(tool_name).await {
-            Some(full_auto_denial_message(tool_name, display_name))
-        } else {
-            None
-        }
     }
 }
 

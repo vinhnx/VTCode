@@ -64,7 +64,6 @@ lru = "0.19"
 num_cpus = { workspace = true }
 chrono = { workspace = true } # For timestamp handling in CLI
 humantime = "2.1"
-terminal_size = { workspace = true }
 async-trait = { workspace = true }
 # Home directory detection
 dirs = { workspace = true }

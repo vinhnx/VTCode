@@ -255,15 +255,6 @@ fn render_persistent_memory_summary_markdown(memory: &PersistentMemoryExcerpt) -
     Some(section)
 }
 
-pub fn merge_project_docs_with_skills(project_doc: Option<String>, skills_section: Option<String>) -> Option<String> {
-    match (project_doc, skills_section) {
-        (Some(doc), Some(skills)) => Some(format!("{doc}\n\n{skills}")),
-        (Some(doc), None) => Some(doc),
-        (None, Some(skills)) => Some(skills),
-        (None, None) => None,
-    }
-}
-
 fn convert_bundle(bundle: InstructionBundle) -> ProjectDocBundle {
     let contents = bundle.combined_text();
     let segments = bundle.segments;

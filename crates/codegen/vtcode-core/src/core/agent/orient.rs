@@ -8,10 +8,7 @@
 //! This is the just-in-time context injection: references and summaries rather
 //! than full content, keeping the context lean while providing grounding.
 
-use std::path::Path;
-
 use super::handoff::HandoffRequest;
-use super::harness_artifacts;
 
 /// Structured orientation context gathered at session start.
 #[derive(Debug, Clone)]
@@ -105,106 +102,6 @@ impl OrientationContext {
 
         Some(format!("[Orientation Context]\n\n{}", parts.join("\n\n")))
     }
-}
-
-/// Gather orientation context from the workspace.
-///
-/// Reads all available external artifacts and returns a structured summary
-/// that can be injected into the system prompt. Each read is best-effort:
-/// a missing artifact is `None`, not an error.
-pub fn gather_orientation(workspace_root: &Path, session_id: &str) -> OrientationContext {
-    use crate::loop_memory::{LoopMemoryStore, MarkdownLoopMemory};
-
-    let progress_summary = vtcode_memory::progress::load_progress(workspace_root, session_id)
-        .ok()
-        .flatten()
-        .map(|ledger| {
-            format!(
-                "Goal: {} | Completion: {:.0}% | Confidence: {:.2} | {}",
-                ledger.goal,
-                ledger.completion_ratio() * 100.0,
-                ledger.confidence,
-                if ledger.is_stalled() { "STALLED" } else { "on track" },
-            )
-        });
-
-    // Workspace-global task artifacts outlive their session. A leftover fixture
-    // must not describe this session's orientation.
-    let artifact_cutoff = harness_artifacts::session_artifact_cutoff(workspace_root, session_id);
-    let spec_summary = harness_artifacts::read_spec_summary_fresh(workspace_root, artifact_cutoff);
-    let contract_summary = harness_artifacts::read_contract_summary_fresh(workspace_root, artifact_cutoff);
-    let sprint_contract_summary =
-        harness_artifacts::read_sprint_contract_summary_fresh(workspace_root, artifact_cutoff);
-    let evaluation_summary = harness_artifacts::read_evaluation_summary_fresh(workspace_root, artifact_cutoff);
-    let outcome_verification_summary =
-        harness_artifacts::read_outcome_verification_summary_fresh(workspace_root, artifact_cutoff);
-    let feature_list_summary = harness_artifacts::read_feature_list_summary_fresh(workspace_root, artifact_cutoff);
-
-    let recent_git_log = gather_recent_git_log(workspace_root);
-
-    let memory = MarkdownLoopMemory::new(workspace_root);
-    let loop_notes = memory.read_notes().ok().filter(|s| !s.is_empty());
-    let loop_decisions = memory.read_decisions().ok().filter(|s| !s.is_empty());
-
-    // Read compaction summary from persistent artifacts.
-    // This follows the context engineering principle: "the summary should be
-    // written into a persistent artifact, such as progress.md, so that later
-    // sessions can read it."
-    let compaction_summary = read_compaction_summary(workspace_root);
-
-    // Read context reset manifest if a reset was triggered by the previous
-    // session. This signals that the current session starts from a clean
-    // context and should reorient from artifacts only.
-    let context_reset_manifest = read_context_reset_manifest(workspace_root);
-
-    OrientationContext {
-        progress_summary,
-        spec_summary,
-        contract_summary,
-        sprint_contract_summary,
-        evaluation_summary,
-        outcome_verification_summary,
-        recent_git_log,
-        loop_notes,
-        loop_decisions,
-        compaction_summary,
-        feature_list_summary,
-        context_reset_manifest,
-        handoff: None,
-    }
-}
-
-/// Gather the last 5 git commits as a compact summary.
-fn gather_recent_git_log(workspace_root: &Path) -> Option<String> {
-    let output = std::process::Command::new("git")
-        .args(["log", "--oneline", "-5", "--no-decorate"])
-        .current_dir(workspace_root)
-        .output()
-        .ok()?;
-
-    if !output.status.success() {
-        return None;
-    }
-
-    let log = String::from_utf8_lossy(&output.stdout).into_owned();
-    if log.trim().is_empty() { None } else { Some(log) }
-}
-
-/// Read compaction summary from persistent artifacts.
-///
-/// Reads `memories/compaction_summary.md` written by the compaction checkpoint.
-/// This allows later sessions to orient from previous session's compaction summary.
-fn read_compaction_summary(workspace_root: &Path) -> Option<String> {
-    let path = workspace_root.join("memories").join("compaction_summary.md");
-    let content = std::fs::read_to_string(&path).ok()?;
-    if content.trim().is_empty() { None } else { Some(content) }
-}
-
-/// Read the context reset manifest if a reset was triggered by the previous
-/// session. Returns the markdown content of the manifest, or `None` if no
-/// reset occurred.
-fn read_context_reset_manifest(workspace_root: &Path) -> Option<String> {
-    crate::core::agent::context_reset::read_manifest_orientation(workspace_root)
 }
 
 #[cfg(test)]

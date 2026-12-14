@@ -384,14 +384,6 @@ pub async fn read_persistent_memory_excerpt(
     }))
 }
 
-pub async fn read_persistent_memory_excerpt_for_config(
-    vt_cfg: Option<&VTCodeConfig>,
-    workspace_root: &Path,
-) -> Result<Option<PersistentMemoryExcerpt>> {
-    let config = effective_persistent_memory_config(vt_cfg);
-    read_persistent_memory_excerpt(&config, workspace_root).await
-}
-
 pub async fn finalize_persistent_memory(
     runtime_config: &RuntimeAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,

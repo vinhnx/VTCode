@@ -18,25 +18,6 @@ pub struct PtyCommandRequest {
     pub output_callback: Option<PtyOutputCallback>,
 }
 
-impl PtyCommandRequest {
-    /// Create a new request with streaming callback
-    pub fn with_streaming(
-        command: Vec<String>,
-        working_dir: PathBuf,
-        timeout: Duration,
-        callback: PtyOutputCallback,
-    ) -> Self {
-        Self {
-            command,
-            working_dir,
-            timeout,
-            size: PtySize::default(),
-            max_tokens: None,
-            output_callback: Some(callback),
-        }
-    }
-}
-
 pub struct PtyCommandResult {
     pub exit_code: i32,
     pub output: String,

@@ -1,7 +1,6 @@
 use crate::types::CompactStr;
 use hashbrown::HashMap;
 use parking_lot::RwLock;
-use smallvec::SmallVec;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,11 +42,6 @@ impl ToolHealthTracker {
             failure_threshold,
             window_size: 20, // Track last 20 executions for current health
         }
-    }
-
-    /// Set the tracking window size.
-    pub fn set_window_size(&mut self, size: usize) {
-        self.window_size = size;
     }
 
     /// Record a tool execution result.
@@ -121,33 +115,6 @@ impl ToolHealthTracker {
         (true, None)
     }
 
-    /// Get latency stats (avg, p95 estimate)
-    pub fn get_latency_stats(&self, tool: &str) -> Option<(f64, f64)> {
-        let map = self.stats.read();
-        let stats = map.get(tool)?;
-
-        // Simple average
-        let avg = stats.avg_latency_ms;
-
-        // Use recent window for "current" latency if available, else lifetime
-        if stats.recent_history.is_empty() {
-            return Some((avg, avg));
-        }
-
-        // Use SmallVec to avoid heap allocation for common window sizes (e.g., 20).
-        let mut sorted = SmallVec::<[f64; 32]>::new();
-        sorted.extend(stats.recent_history.iter().map(|r| r.latency_ms));
-        sorted.sort_unstable_by(f64::total_cmp);
-
-        #[allow(
-            clippy::cast_sign_loss,
-            reason = "Intentional compatibility, platform, or test-only suppression."
-        )]
-        let p95_idx = (((sorted.len() as f64 * 0.95).ceil()).max(0.0) as usize).saturating_sub(1);
-        let p95 = sorted.get(p95_idx).copied().unwrap_or(avg);
-
-        Some((avg, p95))
-    }
     /// Get snapshot of all tool stats
     pub fn get_all_tool_stats(&self) -> Vec<(CompactStr, ToolStats)> {
         self.stats.read().iter().map(|(k, v)| (k.clone(), v.clone())).collect()

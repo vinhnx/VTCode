@@ -38,16 +38,6 @@ impl LanguageRegistry {
     pub fn register(&mut self, provider: Box<dyn LanguageProvider + Send + Sync>) {
         self.providers.push(provider);
     }
-
-    /// Get completions for a specific language
-    pub fn get_completions(&self, context: &CompletionContext) -> Vec<CompletionSuggestion> {
-        for provider in &self.providers {
-            if provider.supports_language(&context.language) {
-                return provider.get_completions(context);
-            }
-        }
-        Vec::new()
-    }
 }
 
 impl Default for LanguageRegistry {

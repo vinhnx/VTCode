@@ -73,11 +73,6 @@ pub struct LightweightRouteResolution {
 }
 
 impl LightweightRouteResolution {
-    /// Return `true` when a model other than the main model was selected.
-    pub fn uses_lightweight_model(&self) -> bool {
-        !matches!(self.source, LightweightRouteSource::MainModel)
-    }
-
     /// Return a reference to the main-model fallback route, if one exists.
     pub fn fallback_to_main_model(&self) -> Option<&ModelRoute> {
         self.fallback.as_ref()

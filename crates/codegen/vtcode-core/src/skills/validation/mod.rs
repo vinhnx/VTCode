@@ -7,15 +7,14 @@
 //! - Security and safety checks
 //! - Performance and resource usage validation
 
-use crate::skills::cli_bridge::CliToolConfig;
 use crate::skills::manifest::parse_skill_file;
 use crate::utils::file_utils::read_file_with_context_sync;
 use anyhow::Result;
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::path::Path;
+use std::time::Instant;
 use tracing::info;
 
 mod checks;
@@ -222,9 +221,6 @@ pub struct SecurityWarning {
 /// Skill validator
 pub struct SkillValidator {
     config: ValidationConfig,
-    // Note: Validator from jsonschema crate doesn't implement Clone,
-    // so we cache the validation result keyed by path and mtime instead.
-    schema_validation_cache: HashMap<PathBuf, (SystemTime, CheckResult)>,
 }
 
 impl SkillValidator {
@@ -243,7 +239,7 @@ impl Default for SkillValidator {
 impl SkillValidator {
     /// Create new validator with custom configuration
     pub fn with_config(config: ValidationConfig) -> Self {
-        Self { config, schema_validation_cache: HashMap::new() }
+        Self { config }
     }
 
     /// Validate a traditional skill from directory
@@ -305,216 +301,6 @@ impl SkillValidator {
             security,
             recommendations,
         })
-    }
-
-    /// Validate CLI tool configuration
-    pub async fn validate_cli_tool(&mut self, config: &CliToolConfig) -> Result<ValidationReport> {
-        let start_time = Instant::now();
-        let mut checks = HashMap::new();
-
-        info!("Validating CLI tool: {}", config.name);
-
-        // Check executable exists
-        let check_result = self.check_executable_exists(&config.executable_path).await;
-        checks.insert("executable_exists".to_string(), check_result);
-
-        // Check executable permissions
-        let check_result = self.check_executable_permissions(&config.executable_path).await;
-        checks.insert("executable_permissions".to_string(), check_result);
-
-        // Validate README if present
-        if let Some(readme_path) = &config.readme_path {
-            let check_result = self.validate_readme_file(readme_path).await;
-            checks.insert("readme_valid".to_string(), check_result);
-        }
-
-        // Validate JSON schema if present
-        if let Some(schema_path) = &config.schema_path {
-            let check_result = self.validate_json_schema(schema_path).await;
-            checks.insert("schema_valid".to_string(), check_result);
-        }
-
-        // Test tool execution (basic)
-        let check_result = self.test_tool_execution(config).await;
-        checks.insert("tool_executable".to_string(), check_result);
-
-        // Security assessment
-        let security = self.assess_security(&checks);
-
-        // Generate recommendations
-        let recommendations = self.generate_recommendations(&checks, &security);
-
-        // Determine overall status
-        let status = self.determine_overall_status(&checks, &security);
-
-        let performance = PerformanceMetrics {
-            total_time_ms: start_time.elapsed().as_millis() as u64,
-            ..Default::default()
-        };
-
-        Ok(ValidationReport {
-            status,
-            skill_name: config.name.clone(),
-            timestamp: chrono::Utc::now(),
-            checks,
-            performance,
-            security,
-            recommendations,
-        })
-    }
-
-    /// Validate JSON schema
-    async fn validate_json_schema(&mut self, schema_path: &Path) -> CheckResult {
-        let start_time = Instant::now();
-
-        if !schema_path.exists() {
-            return CheckResult {
-                name: "schema_valid".to_string(),
-                status: CheckStatus::Warning,
-                message: "Schema file not found".to_string(),
-                details: None,
-                execution_time_ms: start_time.elapsed().as_millis() as u64,
-            };
-        }
-
-        // Check cache
-        if let Ok(metadata) = tokio::fs::metadata(schema_path).await
-            && let Ok(mtime) = metadata.modified()
-            && let Some((cached_mtime, cached_result)) = self.schema_validation_cache.get(schema_path)
-            && *cached_mtime == mtime
-        {
-            let mut result = cached_result.clone();
-            // Update execution time to reflect cache hit (near zero)
-            result.execution_time_ms = start_time.elapsed().as_millis() as u64;
-            result.message = format!("{} (cached)", result.message);
-            return result;
-        }
-
-        let result = match read_file_with_context_sync(schema_path, "skill JSON schema") {
-            Ok(content) => {
-                match serde_json::from_str::<Value>(&content) {
-                    Ok(schema_json) => {
-                        // Validate that it's a proper JSON Schema by attempting to compile it
-                        match jsonschema::validator_for(&schema_json) {
-                            Ok(_validator) => CheckResult {
-                                name: "schema_valid".to_string(),
-                                status: CheckStatus::Passed,
-                                message: "JSON schema is valid and compilable".to_string(),
-                                details: None,
-                                execution_time_ms: start_time.elapsed().as_millis() as u64,
-                            },
-                            Err(e) => CheckResult {
-                                name: "schema_valid".to_string(),
-                                status: CheckStatus::Failed,
-                                message: format!("Invalid JSON Schema: {e}"),
-                                details: Some(
-                                    serde_json::json!({"error": format!("Schema compilation failed: {}", e)}),
-                                ),
-                                execution_time_ms: start_time.elapsed().as_millis() as u64,
-                            },
-                        }
-                    }
-                    Err(e) => CheckResult {
-                        name: "schema_valid".to_string(),
-                        status: CheckStatus::Failed,
-                        message: format!("Invalid JSON in schema file: {e}"),
-                        details: None,
-                        execution_time_ms: start_time.elapsed().as_millis() as u64,
-                    },
-                }
-            }
-            Err(e) => CheckResult {
-                name: "schema_valid".to_string(),
-                status: CheckStatus::Failed,
-                message: format!("Failed to read schema file: {e}"),
-                details: None,
-                execution_time_ms: start_time.elapsed().as_millis() as u64,
-            },
-        };
-
-        // Update cache
-        if let Ok(metadata) = tokio::fs::metadata(schema_path).await
-            && let Ok(mtime) = metadata.modified()
-        {
-            self.schema_validation_cache
-                .insert(schema_path.to_path_buf(), (mtime, result.clone()));
-        }
-
-        result
-    }
-
-    /// Test basic tool execution
-    async fn test_tool_execution(&self, config: &CliToolConfig) -> CheckResult {
-        let start_time = Instant::now();
-
-        // Execute tool off the async executor — `Command::output()` blocks
-        // until the subprocess exits. See the `# Blocking` docs in
-        // `src/agent/runloop/git.rs` for the pattern.
-        let exec_path = config.executable_path.clone();
-
-        // Try --help first
-        let output =
-            tokio::task::spawn_blocking(move || std::process::Command::new(&exec_path).arg("--help").output()).await;
-
-        match output {
-            Ok(Ok(output)) if output.status.success() => CheckResult {
-                name: "tool_executable".to_string(),
-                status: CheckStatus::Passed,
-                message: "Tool executed successfully with --help".to_string(),
-                details: None,
-                execution_time_ms: start_time.elapsed().as_millis() as u64,
-            },
-            Ok(Ok(_)) => {
-                // --help failed, try -h
-                let exec_path = config.executable_path.clone();
-                match tokio::task::spawn_blocking(move || std::process::Command::new(&exec_path).arg("-h").output())
-                    .await
-                {
-                    Ok(Ok(output)) if output.status.success() => CheckResult {
-                        name: "tool_executable".to_string(),
-                        status: CheckStatus::Passed,
-                        message: "Tool executed successfully with -h".to_string(),
-                        details: None,
-                        execution_time_ms: start_time.elapsed().as_millis() as u64,
-                    },
-                    Ok(Ok(_)) => CheckResult {
-                        name: "tool_executable".to_string(),
-                        status: CheckStatus::Warning,
-                        message: "Tool executed but returned non-zero exit code".to_string(),
-                        details: None,
-                        execution_time_ms: start_time.elapsed().as_millis() as u64,
-                    },
-                    Ok(Err(e)) => CheckResult {
-                        name: "tool_executable".to_string(),
-                        status: CheckStatus::Failed,
-                        message: format!("Failed to execute tool: {e}"),
-                        details: None,
-                        execution_time_ms: start_time.elapsed().as_millis() as u64,
-                    },
-                    Err(e) => CheckResult {
-                        name: "tool_executable".to_string(),
-                        status: CheckStatus::Failed,
-                        message: format!("Validation task failed: {e}"),
-                        details: None,
-                        execution_time_ms: start_time.elapsed().as_millis() as u64,
-                    },
-                }
-            }
-            Ok(Err(e)) => CheckResult {
-                name: "tool_executable".to_string(),
-                status: CheckStatus::Failed,
-                message: format!("Failed to execute tool: {e}"),
-                details: None,
-                execution_time_ms: start_time.elapsed().as_millis() as u64,
-            },
-            Err(e) => CheckResult {
-                name: "tool_executable".to_string(),
-                status: CheckStatus::Failed,
-                message: format!("Validation task failed: {e}"),
-                details: None,
-                execution_time_ms: start_time.elapsed().as_millis() as u64,
-            },
-        }
     }
 
     /// Assess security based on checks
@@ -608,18 +394,6 @@ impl SkillValidator {
             ValidationStatus::Valid
         }
     }
-
-    /// Validate multiple skills in batch
-    pub async fn validate_batch(&mut self, skill_paths: Vec<&Path>) -> Vec<Result<ValidationReport>> {
-        let mut results = vec![];
-
-        for path in skill_paths {
-            let result = self.validate_skill_directory(path).await;
-            results.push(result);
-        }
-
-        results
-    }
 }
 
 /// Batch validation result
@@ -642,68 +416,6 @@ pub struct BatchValidationResult {
 
     /// Validation reports
     pub reports: Vec<ValidationReport>,
-}
-
-/// Validate a batch of skills and summarize results
-pub async fn validate_skill_batch(skill_paths: Vec<&Path>) -> Result<BatchValidationResult> {
-    let mut validator = SkillValidator::new();
-    let mut reports = vec![];
-    let mut total_time = 0u64;
-
-    for path in skill_paths {
-        match validator.validate_skill_directory(path).await {
-            Ok(report) => {
-                total_time += report.performance.total_time_ms;
-                reports.push(report);
-            }
-            Err(e) => {
-                // Create error report
-                let error_report = ValidationReport {
-                    status: ValidationStatus::Invalid,
-                    skill_name: path.to_string_lossy().to_string(),
-                    timestamp: chrono::Utc::now(),
-                    checks: HashMap::new(),
-                    performance: PerformanceMetrics::default(),
-                    security: SecurityAssessment::default(),
-                    recommendations: vec![format!("Validation failed: {}", e)],
-                };
-                reports.push(error_report);
-            }
-        }
-    }
-
-    let valid_skills: Vec<String> = reports
-        .iter()
-        .filter(|r| r.status == ValidationStatus::Valid)
-        .map(|r| r.skill_name.clone())
-        .collect();
-
-    let warning_skills: Vec<String> = reports
-        .iter()
-        .filter(|r| r.status == ValidationStatus::Warning)
-        .map(|r| r.skill_name.clone())
-        .collect();
-
-    let invalid_skills: Vec<String> = reports
-        .iter()
-        .filter(|r| r.status == ValidationStatus::Invalid)
-        .map(|r| r.skill_name.clone())
-        .collect();
-
-    let average_time = if !reports.is_empty() {
-        total_time / reports.len() as u64
-    } else {
-        0
-    };
-
-    Ok(BatchValidationResult {
-        total_skills: reports.len(),
-        valid_skills,
-        warning_skills,
-        invalid_skills,
-        average_validation_time_ms: average_time,
-        reports,
-    })
 }
 
 #[cfg(test)]

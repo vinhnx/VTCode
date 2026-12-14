@@ -10,7 +10,7 @@
 //! - Configurable patterns and policies
 //! - Audit trail of tokenized data
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hashbrown::HashMap;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -204,29 +204,6 @@ impl PiiTokenizer {
         Ok(result)
     }
 
-    /// Clear all stored tokens (for security).
-    pub fn clear_tokens(&self) {
-        let mut inner = match self.inner.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        inner.token_store.clear();
-        debug!("Cleared all PII tokens");
-    }
-
-    /// Get audit trail of tokenized data.
-    pub fn audit_trail(&self) -> Result<Vec<(String, PiiType, String)>> {
-        let inner = self
-            .inner
-            .lock()
-            .map_err(|e| anyhow::anyhow!("Failed to acquire token store lock: {e}"))?;
-        Ok(inner
-            .token_store
-            .values()
-            .map(|t| (t.token.clone(), t.pii_type, t.created_at.clone()))
-            .collect())
-    }
-
     /// Generate a secure token for PII value.
     fn generate_token(&self, value: &str, pii_type: PiiType) -> Result<PiiToken> {
         use std::collections::hash_map::DefaultHasher;
@@ -244,14 +221,6 @@ impl PiiTokenizer {
             pii_type,
             created_at: chrono::Utc::now().to_rfc3339(),
         })
-    }
-
-    /// Register custom PII pattern.
-    pub fn register_pattern(&mut self, pii_type: PiiType, pattern: &str) -> Result<()> {
-        let regex = Regex::new(pattern).context("invalid regex pattern for PII detection")?;
-        self.patterns.insert(pii_type, regex);
-        debug!(pii_type = pii_type.as_str(), pattern = pattern, "Registered custom PII pattern");
-        Ok(())
     }
 }
 

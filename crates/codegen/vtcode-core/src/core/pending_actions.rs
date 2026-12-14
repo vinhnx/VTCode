@@ -170,21 +170,6 @@ impl PendingActions {
         }
     }
 
-    /// Mark an in-flight action as timed out. Returns `true` if found.
-    pub fn mark_timed_out(&mut self, action_id: &str) -> bool {
-        if let Some(action) = self
-            .actions
-            .iter_mut()
-            .find(|a| a.action_id == action_id && matches!(a.status, PendingActionStatus::InFlight))
-        {
-            action.status = PendingActionStatus::TimedOut;
-            self.prune();
-            true
-        } else {
-            false
-        }
-    }
-
     /// Returns an iterator over actions that are still `InFlight`.
     pub fn in_flight(&self) -> impl Iterator<Item = &PendingAction> {
         self.actions.iter().filter(|a| a.is_in_flight())

@@ -123,12 +123,6 @@ impl ApprovalRecorder {
         self.manager.read().await.clear_patterns()
     }
 
-    /// Get learning summary for a learned approval key
-    pub async fn get_learning_summary(&self, approval_key: &str) -> Option<String> {
-        let manager = self.manager.read().await;
-        manager.get_learning_summary(approval_key)
-    }
-
     /// Get approval count for a learned approval key
     pub async fn get_approval_count(&self, approval_key: &str) -> u32 {
         let manager = self.manager.read().await;

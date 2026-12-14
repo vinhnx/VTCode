@@ -134,29 +134,6 @@ pub fn read_evaluation_summary_fresh(workspace_root: &Path, not_before: Option<S
     read_markdown_summary_fresh(&current_evaluation_path(workspace_root), "Evaluation", not_before)
 }
 
-/// Like [`read_contract_summary`], but drop the file when it predates `not_before`.
-pub fn read_contract_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
-    read_markdown_summary_fresh(&current_contract_path(workspace_root), "Contract", not_before)
-}
-
-/// Like [`read_feature_list_summary`], but drop the file when it predates `not_before`.
-pub fn read_feature_list_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
-    read_markdown_summary_fresh(&current_feature_list_path(workspace_root), "FeatureList", not_before)
-}
-
-/// Like [`read_sprint_contract_summary`], but drop the file when it predates `not_before`.
-pub fn read_sprint_contract_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
-    read_markdown_summary_fresh(&current_sprint_contract_path(workspace_root), "SprintContract", not_before)
-}
-
-/// Like [`read_outcome_verification_summary`], but drop the file when it predates `not_before`.
-pub fn read_outcome_verification_summary_fresh(
-    workspace_root: &Path,
-    not_before: Option<SystemTime>,
-) -> Option<String> {
-    read_markdown_summary_fresh(&current_outcome_verification_path(workspace_root), "OutcomeVerification", not_before)
-}
-
 /// Best-effort start time of `session_id`, used to reject leftover workspace
 /// task artifacts that predate the session. Returns `None` when the session
 /// directory is missing so callers can fall back to unfiltered reads.

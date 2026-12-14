@@ -53,11 +53,6 @@ impl ResolvedSessionConfig {
         &self.effective
     }
 
-    /// Return the origin metadata map for resolved config paths.
-    pub fn origins(&self) -> &HashMap<String, ConfigLayerMetadata> {
-        &self.origins
-    }
-
     /// Return the immutable session-scoped feature flags.
     pub fn features(&self) -> &FeatureSet {
         &self.features

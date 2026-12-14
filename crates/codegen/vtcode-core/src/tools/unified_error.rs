@@ -169,22 +169,6 @@ impl UnifiedToolError {
         self
     }
 
-    /// Add invocation ID to debug context
-    #[must_use]
-    pub fn with_invocation_id(mut self, id: crate::tools::invocation::ToolInvocationId) -> Self {
-        self.debug_context_mut().invocation_id = Some(id.to_string());
-        self
-    }
-
-    /// Add duration metadata
-    #[must_use]
-    pub fn with_duration(mut self, duration: std::time::Duration) -> Self {
-        self.debug_context_mut()
-            .metadata
-            .push(("duration_ms".to_string(), duration.as_millis().to_string()));
-        self
-    }
-
     /// Check if error is retryable
     #[inline]
     #[must_use]

@@ -28,8 +28,4 @@ impl ToolRegistry {
     pub fn timeout_policy(&self) -> ToolTimeoutPolicy {
         self.timeout_policy.read().clone()
     }
-
-    pub fn rate_limit_per_minute(&self) -> Option<usize> {
-        self.execution_history.rate_limit_per_minute()
-    }
 }

@@ -217,11 +217,6 @@ impl<T: AtomicRepr> RelaxedAtomic<T> {
     pub fn store(&self, val: T) {
         T::store(&self.inner, val);
     }
-
-    /// Consume the atomic and return the inner value.
-    pub fn into_inner(self) -> T {
-        T::into_inner(self.inner)
-    }
 }
 
 impl RelaxedAtomic<u32> {
@@ -236,17 +231,6 @@ impl RelaxedAtomic<u32> {
     #[inline]
     pub fn fetch_add(&self, val: u32) -> u32 {
         self.inner.fetch_add(val, Ordering::Relaxed)
-    }
-}
-
-impl RelaxedAtomic<u32> {
-    /// Atomic subtract with relaxed ordering.
-    ///
-    /// Returns the previous value. This is an atomic read-modify-write operation
-    /// that compiles to a `LOCK XSUB` instruction on x86_64.
-    #[inline]
-    pub fn fetch_sub(&self, val: u32) -> u32 {
-        self.inner.fetch_sub(val, Ordering::Relaxed)
     }
 }
 
@@ -327,17 +311,6 @@ pub fn main_thread_id() -> Option<ThreadId> {
 pub struct MainThreadToken(PhantomData<*mut ()>);
 
 impl MainThreadToken {
-    /// Create a new `MainThreadToken` without verifying the current thread.
-    ///
-    /// The token's `!Send + !Sync` bounds prevent it from leaking to other
-    /// threads through safe channels, but the caller is responsible for
-    /// ensuring the token is only created on the designated main thread.
-    /// A token created on a non-main thread will not fail at construction,
-    /// but any downstream code relying on `try_new` will correctly reject it.
-    pub fn new_unchecked() -> Self {
-        Self(PhantomData)
-    }
-
     /// Obtain a token if the current thread matches the one previously passed
     /// to [`designate_main_thread`].
     ///

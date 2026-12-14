@@ -10,7 +10,6 @@ use anyhow::Context;
 use chrono::Utc;
 use hashbrown::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::{Mutex, RwLock};
@@ -711,14 +710,6 @@ async fn load_cache_from_paths(
     }
 
     None
-}
-
-/// Thread-safe reference-counted ModelsManager
-pub type SharedModelsManager = Arc<ModelsManager>;
-
-/// Create a new shared ModelsManager
-pub fn new_shared_models_manager() -> SharedModelsManager {
-    Arc::new(ModelsManager::new())
 }
 
 mod legacy_paths;

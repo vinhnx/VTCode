@@ -15,10 +15,6 @@ use std::time::Instant;
 type AsyncContinuation<'a> =
     Box<dyn Fn(ToolRequest) -> Pin<Box<dyn Future<Output = MiddlewareToolResult> + Send>> + Send + Sync + 'a>;
 
-/// Type alias for the owned async continuation function
-type AsyncContinuationOwned =
-    Box<dyn Fn(ToolRequest) -> Pin<Box<dyn Future<Output = MiddlewareToolResult> + Send>> + Send + Sync>;
-
 /// Async middleware trait
 #[async_trait::async_trait]
 pub trait AsyncMiddleware: Send + Sync {
@@ -48,61 +44,11 @@ pub struct MiddlewareToolResult {
 }
 
 /// Async middleware chain executor
-pub struct AsyncMiddlewareChain {
-    middlewares: Vec<Arc<dyn AsyncMiddleware>>,
-}
+pub struct AsyncMiddlewareChain {}
 
 impl AsyncMiddlewareChain {
     pub fn new() -> Self {
-        Self { middlewares: Vec::new() }
-    }
-
-    pub fn with_middleware(mut self, middleware: Arc<dyn AsyncMiddleware>) -> Self {
-        self.middlewares.push(middleware);
-        self
-    }
-
-    /// Execute request through chain (simplified)
-    pub async fn execute_simple<F>(&self, request: ToolRequest, executor: F) -> MiddlewareToolResult
-    where
-        F: Fn(ToolRequest) -> MiddlewareToolResult + Send + Sync + 'static,
-    {
-        if self.middlewares.is_empty() {
-            return executor(request);
-        }
-
-        let executor = Arc::new(executor);
-        let middlewares = self.middlewares.clone();
-
-        fn build_chain(
-            middlewares: &[Arc<dyn AsyncMiddleware>],
-            executor: Arc<dyn Fn(ToolRequest) -> MiddlewareToolResult + Send + Sync>,
-        ) -> AsyncContinuationOwned {
-            if middlewares.is_empty() {
-                Box::new(move |req: ToolRequest| {
-                    let result = executor(req);
-                    Box::pin(async move { result })
-                })
-            } else {
-                let current = middlewares[0].clone();
-                let rest = build_chain(&middlewares[1..], executor);
-                let rest = Arc::new(rest);
-                Box::new(move |req: ToolRequest| {
-                    let current = current.clone();
-                    let rest = rest.clone();
-                    Box::pin(async move {
-                        let next: AsyncContinuationOwned = Box::new(move |r: ToolRequest| {
-                            let rest = rest.clone();
-                            Box::pin(async move { rest(r).await })
-                        });
-                        current.execute(req, next).await
-                    })
-                })
-            }
-        }
-
-        let chain = build_chain(&middlewares, executor);
-        chain(request).await
+        Self {}
     }
 }
 

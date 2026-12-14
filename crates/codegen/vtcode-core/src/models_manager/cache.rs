@@ -38,16 +38,6 @@ impl ModelsCache {
         }
     }
 
-    /// Create a new cache entry with an ETag
-    pub fn with_etag(provider: impl Into<String>, models: Vec<ModelInfo>, etag: String) -> Self {
-        Self {
-            fetched_at: Utc::now(),
-            etag: Some(etag),
-            provider: provider.into(),
-            models,
-        }
-    }
-
     /// Returns `true` when the cache entry has not exceeded the configured TTL.
     pub fn is_fresh(&self, ttl: Duration) -> bool {
         if ttl.is_zero() {
@@ -99,26 +89,6 @@ pub async fn save_cache_if_absent(path: &Path, cache: &ModelsCache) -> io::Resul
     })
     .await
     .map_err(|err| io::Error::other(err.to_string()))
-}
-
-/// Load cache synchronously (for initialization)
-pub fn load_cache_sync(path: &Path) -> io::Result<Option<ModelsCache>> {
-    match VtCodePaths::read_file_no_follow(path) {
-        Ok(contents) => serde_json::from_slice(&contents)
-            .map(Some)
-            .map_err(|err| io::Error::new(ErrorKind::InvalidData, err)),
-        Err(err) => match err.downcast_ref::<io::Error>() {
-            Some(io_err) if io_err.kind() == ErrorKind::NotFound => Ok(None),
-            _ => Err(io::Error::other(err.to_string())),
-        },
-    }
-}
-
-/// Save cache synchronously
-pub fn save_cache_sync(path: &Path, cache: &ModelsCache) -> io::Result<()> {
-    let serialized = serde_json::to_vec_pretty(cache).map_err(|err| io::Error::other(err.to_string()))?;
-    VtCodePaths::with_private_file_lock(path, || VtCodePaths::write_private_file_atomic(path, &serialized))
-        .map_err(|err| io::Error::other(err.to_string()))
 }
 
 #[cfg(test)]

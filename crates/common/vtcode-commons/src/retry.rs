@@ -33,8 +33,6 @@ pub struct RetryPolicy {
 }
 
 impl RetryPolicy {
-    pub const DEFAULT: Self = Self::from_retries(2, Duration::from_secs(1), Duration::from_secs(60), 2.0);
-
     /// Standard jitter ratio for outbound retries: up to 15% deterministic
     /// offset. `DEFAULT` keeps `0.0` so pinned delay math stays exact; call
     /// sites that retry shared external services opt in via [`Self::with_jitter`].

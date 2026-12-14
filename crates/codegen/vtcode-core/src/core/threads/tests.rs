@@ -3,7 +3,7 @@ use crate::exec::events::{ThreadEvent, ThreadStartedEvent};
 use crate::llm::provider::MessageRole;
 use crate::utils::session_archive::{
     SessionArchiveMetadata, SessionMessage, SessionProgress, SessionSnapshot, clear_sessions_dir_override_for_tests,
-    override_sessions_dir_for_tests,
+    find_session_by_identifier, override_sessions_dir_for_tests,
 };
 use chrono::Utc;
 use std::sync::{LazyLock, Mutex};

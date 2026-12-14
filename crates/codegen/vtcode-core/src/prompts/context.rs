@@ -77,13 +77,6 @@ impl PromptContext {
         }
     }
 
-    /// Add multiple skills
-    pub fn add_skills(&mut self, skills: Vec<(String, String)>) {
-        for (name, description) in skills {
-            self.add_skill(name, description);
-        }
-    }
-
     /// Infer capability level from available tools
     pub fn infer_capability_level(&mut self) {
         self.capability_level = Some(crate::prompts::guidelines::infer_capability_level(&self.available_tools));

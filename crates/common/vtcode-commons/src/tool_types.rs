@@ -1,8 +1,3 @@
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "Quality scores are normalized to the documented 0..=100 display range before narrowing."
-)]
-
 //! Shared runtime types for the VT Code tool system.
 //!
 //! This module provides types shared between the LLM and tools subsystems,
@@ -521,24 +516,6 @@ impl ResultMetadata {
             ..Default::default()
         }
     }
-
-    /// Merge with another metadata (for combining results)
-    pub fn merge(&mut self, other: &ResultMetadata) {
-        self.result_count += other.result_count;
-        self.confidence = (self.confidence + other.confidence) / 2.0;
-        self.relevance = (self.relevance + other.relevance) / 2.0;
-
-        // Merge content types
-        for ct in &other.content_types {
-            if !self.content_types.contains(ct) {
-                self.content_types.push(ct.clone());
-            }
-        }
-
-        // Merge tool metrics - use extend to avoid double clone
-        self.tool_metrics
-            .extend(other.tool_metrics.iter().map(|(k, v)| (k.clone(), v.clone())));
-    }
 }
 
 /// Enhanced tool result with metadata
@@ -575,19 +552,6 @@ impl EnhancedToolResult {
         }
     }
 
-    pub fn from_cache(value: Value, metadata: ResultMetadata, tool_name: impl Into<CompactStr>) -> Self {
-        Self {
-            value,
-            metadata,
-            timestamp: SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
-            tool_name: tool_name.into(),
-            from_cache: true,
-        }
-    }
-
     /// Whether this result is useful enough to include
     #[inline]
     pub fn is_useful(&self) -> bool {
@@ -598,32 +562,6 @@ impl EnhancedToolResult {
     #[inline]
     pub fn is_high_quality(&self) -> bool {
         self.metadata.quality_score() > 0.7
-    }
-
-    /// Convert to a message-friendly format
-    #[allow(
-        clippy::cast_sign_loss,
-        reason = "Intentional compatibility, platform, or test-only suppression."
-    )] // quality_score is always 0.0-1.0
-    pub fn to_summary(&self) -> String {
-        let quality = ((self.metadata.quality_score() * 100.0).round().max(0.0) as u32).min(100);
-        match self.metadata.completeness {
-            ResultCompleteness::Complete => {
-                format!("{} found {} results (confidence: {}%)", self.tool_name, self.metadata.result_count, quality)
-            }
-            ResultCompleteness::Partial => {
-                format!(
-                    "{} found {} results (truncated, confidence: {}%)",
-                    self.tool_name, self.metadata.result_count, quality
-                )
-            }
-            ResultCompleteness::Empty => {
-                format!("{} found no results", self.tool_name)
-            }
-            ResultCompleteness::Truncated => {
-                format!("{} found results (truncated due to size, confidence: {}%)", self.tool_name, quality)
-            }
-        }
     }
 }
 

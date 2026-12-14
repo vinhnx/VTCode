@@ -6,11 +6,9 @@
 
 use hashbrown::HashMap;
 use std::fmt::Debug;
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::Serialize;
 use tokio::sync::RwLock;
 use vtcode_macros::DebugNoInline;
 
@@ -75,31 +73,6 @@ impl ApprovalStore {
     pub async fn contains(&self, key: &str) -> bool {
         self.approvals.read().await.contains_key(key)
     }
-}
-
-/// Helper function to cache approval decisions (from Codex)
-pub async fn with_cached_approval<K, F, Fut>(store: &ApprovalStore, key: K, fetch: F) -> ReviewDecision
-where
-    K: Serialize + Clone,
-    F: FnOnce() -> Fut,
-    Fut: Future<Output = ReviewDecision>,
-{
-    let key_str = serde_json::to_string(&key).unwrap_or_default();
-
-    // Check if we already have a cached decision
-    if let Some(decision) = store.get(&key_str).await
-        && matches!(decision, ReviewDecision::ApprovedForSession)
-    {
-        return ReviewDecision::Approved;
-    }
-
-    // Fetch new decision
-    let decision = fetch().await;
-
-    // Cache the decision
-    store.set(key_str, decision.clone()).await;
-
-    decision
 }
 
 // ============================================================================

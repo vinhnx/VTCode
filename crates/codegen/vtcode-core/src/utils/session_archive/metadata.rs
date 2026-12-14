@@ -144,12 +144,6 @@ impl SessionArchiveMetadata {
         }
     }
 
-    /// Set loaded skills for this session
-    pub fn with_loaded_skills(mut self, skills: Vec<String>) -> Self {
-        self.loaded_skills = skills;
-        self
-    }
-
     /// Set debug log path associated with this archive.
     pub fn with_debug_log_path(mut self, path: Option<String>) -> Self {
         self.debug_log_path = path;
@@ -197,25 +191,5 @@ impl SessionArchiveMetadata {
         self.continuation_metadata
             .as_ref()
             .filter(|continuation| continuation.is_budget_limit())
-    }
-
-    pub(crate) fn fork_seed(&self) -> Self {
-        Self {
-            workspace_label: self.workspace_label.clone(),
-            workspace_path: self.workspace_path.clone(),
-            model: self.model.clone(),
-            provider: self.provider.clone(),
-            theme: self.theme.clone(),
-            reasoning_effort: self.reasoning_effort.clone(),
-            debug_log_path: self.debug_log_path.clone(),
-            loaded_skills: self.loaded_skills.clone(),
-            prompt_cache_lineage_id: self.prompt_cache_lineage_id.clone(),
-            external_thread_id: self.external_thread_id.clone(),
-            parent_session_id: None,
-            primary_agent: self.primary_agent.clone(),
-            fork_mode: None,
-            continuation_metadata: None,
-            attention: None,
-        }
     }
 }

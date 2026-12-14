@@ -49,10 +49,10 @@ pub use persistence::{
     configured_retained_user_messages, default_memory_envelope_path_for_session, has_latest_memory_envelope,
     inject_latest_memory_envelope, insert_memory_envelope_message, latest_memory_envelope_path_for_session,
     latest_memory_envelope_path_for_session_async, load_latest_memory_envelope, load_latest_memory_envelope_async,
-    local_compaction_config, memory_envelope_file_matches_session, persist_memory_envelope,
-    persist_memory_envelope_async, persist_memory_envelope_async_with_update, persist_memory_envelope_with_update,
-    read_task_tracker_snapshot, read_task_tracker_snapshot_async, sanitize_session_id, should_persist_memory_envelope,
-    strip_existing_memory_envelope, write_memory_envelope_to_path, write_memory_envelope_to_path_async,
+    local_compaction_config, memory_envelope_file_matches_session, persist_memory_envelope_async,
+    persist_memory_envelope_async_with_update, read_task_tracker_snapshot, read_task_tracker_snapshot_async,
+    sanitize_session_id, should_persist_memory_envelope, strip_existing_memory_envelope, write_memory_envelope_to_path,
+    write_memory_envelope_to_path_async,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

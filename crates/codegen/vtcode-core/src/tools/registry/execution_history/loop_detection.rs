@@ -22,11 +22,6 @@ const MIN_READONLY_IDENTICAL_LIMIT: usize = 2;
 const MAX_READONLY_IDENTICAL_LIMIT: usize = 4;
 
 impl ToolExecutionHistory {
-    /// Get the current loop limit.
-    pub fn loop_limit(&self) -> usize {
-        self.identical_limit.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
     /// Get the effective loop limit for a specific tool.
     pub fn loop_limit_for(&self, tool_name: &str, args: &Value) -> usize {
         self.effective_identical_limit_for_call(tool_name, args)
