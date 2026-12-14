@@ -616,7 +616,7 @@ fn pane_splitter_assistive_step_resizes_persists_and_clamps(cx: &mut TestAppCont
             assert!(view.step_pane_size(edge, -10_000., true), "oversized step still moves");
             assert!(!view.step_pane_size(edge, -10., true), "at-minimum step is a no-op");
         });
-        assert_eq!(view.read(cx).pane_layout.sidebar_width, super::super::MIN_PANE_WIDTH);
+        assert_eq!(view.read(cx).pane_layout.sidebar_width.to_bits(), super::super::MIN_PANE_WIDTH.to_bits());
         assert_eq!(crate::desktop::preferences::Preferences::load().sidebar_width, Some(super::super::MIN_PANE_WIDTH));
     })
     .unwrap();

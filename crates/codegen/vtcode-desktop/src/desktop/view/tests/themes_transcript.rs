@@ -366,7 +366,7 @@ fn pane_splitter_assistive_set_value_resizes_persists_and_clamps(cx: &mut TestAp
             assert!(view.set_pane_size(edge, 10_000., true), "oversized set still moves");
             assert!(!view.set_pane_size(edge, 10_000., true), "at-maximum set is a no-op");
         });
-        assert_eq!(view.read(cx).pane_layout.sidebar_width, super::super::MAX_PANE_WIDTH);
+        assert_eq!(view.read(cx).pane_layout.sidebar_width.to_bits(), super::super::MAX_PANE_WIDTH.to_bits());
         assert_eq!(crate::desktop::preferences::Preferences::load().sidebar_width, Some(super::super::MAX_PANE_WIDTH));
     })
     .unwrap();

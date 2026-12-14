@@ -168,9 +168,14 @@ impl DesktopView {
                     if !value.is_finite() {
                         return;
                     }
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        reason = "finite a11y value; set_pane_size clamps to pane bounds"
+                    )]
+                    let value = *value as f32;
                     let _ = this
                         .update(cx, |view, cx| {
-                            if view.set_pane_size(edge, *value as f32, true) {
+                            if view.set_pane_size(edge, value, true) {
                                 cx.notify();
                             }
                         })

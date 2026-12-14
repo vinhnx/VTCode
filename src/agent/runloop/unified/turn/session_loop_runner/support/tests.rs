@@ -681,3 +681,56 @@ async fn turn_notes_surface_expired_peer_messages_as_receipts_without_note_lines
     assert!(!transient.iter().any(|note| note.starts_with("Peer session messages")));
     assert_eq!(delivery.expired_ids, vec![stale.message_id]);
 }
+
+fn resume_note_session(
+    id: &str,
+    command: String,
+    started_at: Option<chrono::DateTime<chrono::Utc>>,
+) -> vtcode_core::tools::types::VTCodeExecSession {
+    vtcode_core::tools::types::VTCodeExecSession {
+        id: vtcode_core::tools::ExecSessionId::new(id.to_string()),
+        backend: "pipe".to_string(),
+        command,
+        args: Vec::new(),
+        working_dir: None,
+        background: false,
+        rows: None,
+        cols: None,
+        child_pid: None,
+        started_at,
+        lifecycle_state: None,
+        exit_code: None,
+    }
+}
+
+/// Invariant 22: a single-session resume hint stays under the 1 KiB bound even
+/// with a maximal command, a long id, and an elapsed suffix present.
+#[test]
+fn resume_note_single_session_stays_under_1kib() {
+    let id = format!("run-{}", "i".repeat(60));
+    let started = chrono::Utc::now() - chrono::Duration::try_hours(2).expect("duration");
+    let session = resume_note_session(&id, "x".repeat(10_000), Some(started));
+    let note = super::format_exec_session_resume_note(std::slice::from_ref(&session)).expect("note present");
+    assert!(note.len() < 1024, "single-session hint must stay under 1 KiB, got {} bytes", note.len());
+    assert!(note.contains(&id), "session id must be copied exactly for the wait call");
+    assert!(!note.contains(&"x".repeat(200)), "command display must be truncated to the 160-byte budget");
+}
+
+#[test]
+fn resume_note_empty_and_missing_start() {
+    assert!(super::format_exec_session_resume_note(&[]).is_none());
+    let session = resume_note_session("run-abc", "cargo test".to_string(), None);
+    let note = super::format_exec_session_resume_note(std::slice::from_ref(&session)).expect("note present");
+    assert!(note.contains("run-abc (`cargo test`)"), "no elapsed suffix without a start time: {note}");
+}
+
+#[test]
+fn resume_note_lists_at_most_the_caller_cap() {
+    let sessions: Vec<_> = (0..6)
+        .map(|i| resume_note_session(&format!("run-{i}"), format!("cmd-{i}"), None))
+        .collect();
+    let capped = &sessions[..super::EXEC_SESSION_RESUME_HINT_CAP];
+    let note = super::format_exec_session_resume_note(capped).expect("note present");
+    let listed = note.lines().filter(|line| line.starts_with("- run-")).count();
+    assert_eq!(listed, super::EXEC_SESSION_RESUME_HINT_CAP);
+}

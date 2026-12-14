@@ -14,6 +14,7 @@ use vtcode_core::core::agent::snapshots::{BeginPromptFailure, SnapshotSkippedPat
 use vtcode_core::core::agent::steering::{FollowUpProvenance, QueuedFollowUpIntent};
 use vtcode_core::llm::provider::{AssistantPhase, MessageRole};
 use vtcode_core::tools::registry::ToolRegistry;
+use vtcode_core::tools::types::VTCodeExecSession;
 use vtcode_core::utils::session_archive;
 use vtcode_core::utils::session_archive::{SessionMessage, SessionProgressArgs};
 use vtcode_ui::tui::app::{
@@ -387,6 +388,12 @@ pub(super) async fn build_exec_session_resume_note(tool_registry: &ToolRegistry)
     let sessions = tool_registry
         .in_progress_foreground_exec_sessions(EXEC_SESSION_RESUME_HINT_CAP)
         .await;
+    format_exec_session_resume_note(&sessions)
+}
+
+/// Pure formatting half of [`build_exec_session_resume_note`], split out so
+/// the size bounds in the harness invariants are directly testable.
+fn format_exec_session_resume_note(sessions: &[VTCodeExecSession]) -> Option<String> {
     if sessions.is_empty() {
         return None;
     }
