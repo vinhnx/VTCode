@@ -31,7 +31,7 @@ pub(super) fn build_entries(palette: &mut FilePalette, files: Vec<String>, detec
         })
         .collect();
 
-    palette.all_files.sort_by_key(|a| a.relative_path.to_lowercase());
+    palette.all_files.sort_by_cached_key(|a| a.relative_path.to_lowercase());
 }
 
 #[cfg(test)]
@@ -128,11 +128,10 @@ pub(super) fn rebuild_dir_listing(palette: &mut FilePalette) {
     let root = palette.workspace_root.clone();
 
     let mut children = ensure_dir_listing(palette, &cur);
-    children.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
-    });
+    // Cache the lowercase key once per entry: the comparator form
+    // re-lowercases both names (two allocations) on every comparison,
+    // which is O(n log n) allocations for an n-entry listing.
+    children.sort_by_cached_key(|entry| (std::cmp::Reverse(entry.is_dir), entry.display_name.to_lowercase()));
 
     let mut listing: Vec<FileEntry> = Vec::with_capacity(children.len() + 1);
     if cur != root {

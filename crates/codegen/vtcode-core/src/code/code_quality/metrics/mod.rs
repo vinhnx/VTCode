@@ -1,9 +1,3 @@
-pub mod complexity;
-pub mod coverage;
-
-pub use complexity::ComplexityAnalyzer;
-pub use coverage::CoverageAnalyzer;
-
 /// Code quality metrics
 #[derive(Debug, Clone, Default)]
 pub struct QualityMetrics {

@@ -135,21 +135,6 @@ impl ToolRegistryImprovement {
         self.tool_metrics.read().get(tool_name).cloned()
     }
 
-    /// Get all tool metrics
-    pub fn get_all_metrics(&self) -> Vec<ToolMetrics> {
-        self.tool_metrics.read().values().cloned().collect()
-    }
-
-    /// Get execution summary
-    pub fn get_summary(&self) -> crate::tools::pattern_engine::ExecutionSummary {
-        self.pattern_engine.summary()
-    }
-
-    /// Predict next tool based on patterns
-    pub fn predict_next_tool(&self) -> Option<String> {
-        self.pattern_engine.predict_next_tool()
-    }
-
     /// Cache result for tool execution (migrated to UnifiedCache)
     pub fn cache_result(&self, tool: &str, args: &str, result: &str) {
         let key = ToolResultKey(format!("{tool}::{args}"));
@@ -161,16 +146,6 @@ impl ToolRegistryImprovement {
     pub fn get_cached_result(&self, tool: &str, args: &str) -> Option<String> {
         let key = ToolResultKey(format!("{tool}::{args}"));
         self.result_cache.write().get_owned(&key)
-    }
-
-    /// Clear cache (migrated to UnifiedCache)
-    pub fn clear_cache(&self) {
-        self.result_cache.write().clear();
-    }
-
-    /// Get cache stats (migrated to UnifiedCache)
-    pub fn cache_stats(&self) -> crate::cache::CacheStats {
-        self.result_cache.read().stats().clone()
     }
 
     /// Rank tools by effectiveness

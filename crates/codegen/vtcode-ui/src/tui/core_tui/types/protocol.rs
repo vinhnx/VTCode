@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use super::overlay::{ListOverlayRequest, ModalOverlayRequest, OverlayEvent, OverlayRequest};
-use super::selection::{InlineListItem, InlineListSearchConfig, InlineListSelection, SecurePromptConfig};
+use super::overlay::{ModalOverlayRequest, OverlayEvent, OverlayRequest};
+use super::selection::{InlineListSelection, SecurePromptConfig};
 use super::style::{InlineHeaderContext, InlineTextStyle, InlineTheme};
 use crate::tui::core_tui::session::config::AppearanceConfig;
 use crate::tui::options::FullscreenInteractionSettings;
@@ -217,10 +217,6 @@ impl InlineHandle {
         self.send_command(InlineCommand::SetPlaceholder { hint, style });
     }
 
-    pub fn set_message_labels(&self, agent: Option<String>, user: Option<String>) {
-        self.send_command(InlineCommand::SetMessageLabels { agent, user });
-    }
-
     pub fn show_overlay(&self, request: OverlayRequest) {
         self.send_command(InlineCommand::ShowOverlay { request: Box::new(request) });
     }
@@ -233,60 +229,6 @@ impl InlineHandle {
             is_help_modal: false,
         }));
     }
-
-    pub fn show_list_modal(
-        &self,
-        title: String,
-        lines: Vec<String>,
-        items: Vec<InlineListItem>,
-        selected: Option<InlineListSelection>,
-        search: Option<InlineListSearchConfig>,
-    ) {
-        self.show_list_modal_with_footer(title, lines, items, selected, search, None);
-    }
-
-    pub fn show_list_modal_with_footer(
-        &self,
-        title: String,
-        lines: Vec<String>,
-        items: Vec<InlineListItem>,
-        selected: Option<InlineListSelection>,
-        search: Option<InlineListSearchConfig>,
-        footer_hint: Option<String>,
-    ) {
-        self.show_list_modal_with_status(title, lines, items, selected, search, footer_hint, None);
-    }
-
-    /// Show a list modal with an optional status strip (last action feedback).
-    pub fn show_list_modal_with_status(
-        &self,
-        title: String,
-        lines: Vec<String>,
-        items: Vec<InlineListItem>,
-        selected: Option<InlineListSelection>,
-        search: Option<InlineListSearchConfig>,
-        footer_hint: Option<String>,
-        status: Option<crate::tui::core_tui::types::InlineStatus>,
-    ) {
-        self.show_overlay(OverlayRequest::List(ListOverlayRequest {
-            title,
-            lines,
-            items,
-            selected,
-            search,
-            footer_hint,
-            hotkeys: Vec::new(),
-            status,
-        }));
-    }
-
-    pub fn close_overlay(&self) {
-        self.send_command(InlineCommand::CloseOverlay);
-    }
-
-    pub fn close_modal(&self) {
-        self.close_overlay();
-    }
 }
 
 pub struct InlineSession {
@@ -297,14 +239,6 @@ pub struct InlineSession {
 impl InlineSession {
     pub async fn next_event(&mut self) -> Option<InlineEvent> {
         self.events.recv().await
-    }
-
-    pub fn set_skip_confirmations(&mut self, skip: bool) {
-        self.handle.set_skip_confirmations(skip);
-    }
-
-    pub fn set_color_scheme_auto(&mut self, enabled: bool) {
-        self.handle.set_color_scheme_auto(enabled);
     }
 
     pub fn clone_inline_handle(&self) -> InlineHandle {

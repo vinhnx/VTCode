@@ -6,12 +6,11 @@
 //! - Lockfile-based pinning for reproducibility
 //! - Fallback to manifest `version` field
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-use tracing::{debug, info, warn};
-use vtcode_commons::fs::{ensure_dir_exists_sync, read_file_with_context_sync, write_file_with_context_sync};
+use std::path::PathBuf;
+use tracing::{debug, warn};
 
 use crate::types::SkillManifest;
 
@@ -61,8 +60,6 @@ pub struct SkillLockfile {
     updated_at: Option<String>,
 }
 
-const LOCKFILE_NAME: &str = "skills.lock";
-
 /// Return the explicitly populated version or the SKILL.md metadata version.
 pub(super) fn effective_version(manifest: &SkillManifest) -> Option<&str> {
     manifest
@@ -72,28 +69,6 @@ pub(super) fn effective_version(manifest: &SkillManifest) -> Option<&str> {
 }
 
 impl SkillLockfile {
-    /// Load lockfile from a directory (repo or user level)
-    pub fn load(dir: &Path) -> Result<Self> {
-        let path = dir.join(LOCKFILE_NAME);
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let content = read_file_with_context_sync(&path, "skills lockfile")
-            .with_context(|| format!("Failed to read lockfile at {}", path.display()))?;
-        serde_json::from_str(&content).with_context(|| format!("Failed to parse lockfile at {}", path.display()))
-    }
-
-    /// Save lockfile to a directory
-    pub fn save(&self, dir: &Path) -> Result<()> {
-        let path = dir.join(LOCKFILE_NAME);
-        ensure_dir_exists_sync(dir)?;
-        let content = serde_json::to_string_pretty(self)?;
-        write_file_with_context_sync(&path, &content, "skills lockfile")
-            .with_context(|| format!("Failed to write lockfile at {}", path.display()))?;
-        info!("Saved skill lockfile to {}", path.display());
-        Ok(())
-    }
-
     /// Get locked version for a skill
     fn get_locked(&self, name: &str) -> Option<&str> {
         self.locked.get(name).map(|s| s.as_str())

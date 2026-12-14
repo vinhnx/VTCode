@@ -9,9 +9,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// JSON-RPC 2.0 version string (always "2.0")
-pub(crate) const JSONRPC_VERSION: &str = "2.0";
-
 /// JSON-RPC 2.0 request object
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
@@ -74,13 +71,6 @@ pub enum JsonRpcId {
     Number(i64),
 }
 
-impl JsonRpcId {
-    /// Generate a new UUID-based string ID
-    pub fn new_uuid() -> Self {
-        Self::String(uuid::Uuid::new_v4().to_string())
-    }
-}
-
 impl std::fmt::Display for JsonRpcId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -90,77 +80,16 @@ impl std::fmt::Display for JsonRpcId {
     }
 }
 
-/// Standard JSON-RPC 2.0 error codes
-mod error_codes {
-    /// Parse error: Invalid JSON was received
-    pub const PARSE_ERROR: i32 = -32700;
-
-    /// Invalid request: The JSON sent is not a valid Request object
-    pub const INVALID_REQUEST: i32 = -32600;
-
-    /// Invalid params: Invalid method parameter(s)
-    pub const INVALID_PARAMS: i32 = -32602;
-
-    /// Internal error: Internal JSON-RPC error
-    pub const INTERNAL_ERROR: i32 = -32603;
-}
-
 impl JsonRpcRequest {
     /// Create a new JSON-RPC 2.0 request
+    #[cfg(test)]
     fn new(method: impl Into<String>, params: Option<Value>, id: Option<JsonRpcId>) -> Self {
         Self {
-            jsonrpc: JSONRPC_VERSION.to_string(),
+            jsonrpc: "2.0".to_string(),
             method: method.into(),
             params,
             id,
         }
-    }
-
-    /// Create a request with auto-generated UUID ID
-    pub fn with_uuid(method: impl Into<String>, params: Option<Value>) -> Self {
-        Self::new(method, params, Some(JsonRpcId::new_uuid()))
-    }
-}
-
-impl JsonRpcResponse {
-    /// Get result, returning error if response was an error
-    pub fn into_result(self) -> Result<Value, JsonRpcError> {
-        if let Some(error) = self.error {
-            Err(error)
-        } else {
-            Ok(self.result.unwrap_or(Value::Null))
-        }
-    }
-}
-
-impl JsonRpcError {
-    /// Create a new error
-    fn new(code: i32, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), data: None }
-    }
-
-    /// Create a parse error
-    #[cold]
-    pub fn parse_error(details: impl Into<String>) -> Self {
-        Self::new(error_codes::PARSE_ERROR, details)
-    }
-
-    /// Create an invalid request error
-    #[cold]
-    pub fn invalid_request(details: impl Into<String>) -> Self {
-        Self::new(error_codes::INVALID_REQUEST, details)
-    }
-
-    /// Create an invalid params error
-    #[cold]
-    pub fn invalid_params(details: impl Into<String>) -> Self {
-        Self::new(error_codes::INVALID_PARAMS, details)
-    }
-
-    /// Create an internal error
-    #[cold]
-    pub fn internal_error(details: impl Into<String>) -> Self {
-        Self::new(error_codes::INTERNAL_ERROR, details)
     }
 }
 

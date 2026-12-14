@@ -2,7 +2,7 @@
 //!
 //! One source of truth so footer hints cannot drift across surfaces. Pair
 //! these with `design::list` row kinds: nested views use [`BACK`], top-level
-//! pickers use [`CANCEL`], filter-aware lists append [`FILTER`].
+//! pickers use the cancel hint, filter-aware lists append [`FILTER`].
 
 /// Move selection.
 pub const NAVIGATE: &str = "↑↓ select";
@@ -14,8 +14,6 @@ pub const ADJUST: &str = "←→ value";
 pub const FILTER: &str = "type to filter";
 /// Nested view: leave this level (root Esc closes).
 pub const BACK: &str = "Esc back";
-/// Top-level picker: dismiss (after clearing a non-empty filter).
-pub const CANCEL: &str = "Esc cancel";
 /// Vim-style movement used by standalone ratatui pickers.
 pub const MOVE_VIM: &str = "↑↓/jk move";
 /// Jump to first/last row.

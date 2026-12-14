@@ -75,18 +75,6 @@ impl MetricsCollector {
         metrics.record_query(keyword, result_count, response_time_ms);
     }
 
-    /// Record a failed discovery query
-    pub fn record_discovery_failure(&self, keyword: String) {
-        let mut metrics = self.discovery.lock();
-        metrics.record_failure(keyword);
-    }
-
-    /// Record a discovery cache hit
-    pub fn record_discovery_cache_hit(&self) {
-        let mut metrics = self.discovery.lock();
-        metrics.record_cache_hit();
-    }
-
     // ========== Execution Metrics ==========
 
     /// Record the start of a code execution
@@ -99,18 +87,6 @@ impl MetricsCollector {
     pub fn record_execution_complete(&self, language: String, duration_ms: u64, memory_mb: u64) {
         let mut metrics = self.execution.lock();
         metrics.record_complete(language, duration_ms, memory_mb, true);
-    }
-
-    /// Record failed execution
-    pub fn record_execution_failure(&self, language: String, duration_ms: u64) {
-        let mut metrics = self.execution.lock();
-        metrics.record_failure(language, duration_ms);
-    }
-
-    /// Record execution timeout
-    pub fn record_execution_timeout(&self, language: String, duration_ms: u64) {
-        let mut metrics = self.execution.lock();
-        metrics.record_timeout(language, duration_ms);
     }
 
     /// Record a retry attempt for execution-related workflows.
@@ -174,25 +150,7 @@ impl MetricsCollector {
         }
     }
 
-    /// Record result size for filtering calculation
-    pub fn record_result_size(&self, size_bytes: usize) {
-        let mut metrics = self.execution.lock();
-        metrics.record_result_size(size_bytes);
-    }
-
     // ========== SDK Metrics ==========
-
-    /// Record SDK generation
-    pub fn record_sdk_generation(&self, generation_time_ms: u64, tools_count: u64) {
-        let mut metrics = self.sdk.lock();
-        metrics.record_generation(generation_time_ms, tools_count);
-    }
-
-    /// Record SDK cache utilization
-    pub fn record_sdk_cache_hit(&self) {
-        let mut metrics = self.sdk.lock();
-        metrics.record_cache_hit();
-    }
 
     /// Record the estimated token overhead of the tool definitions sent in a
     /// request, accumulated across the session for transparency reporting.
@@ -202,18 +160,6 @@ impl MetricsCollector {
     }
 
     // ========== Filtering Metrics ==========
-
-    /// Record a filtering operation
-    pub fn record_filtering_operation(
-        &self,
-        operation_type: String,
-        input_size: u64,
-        output_size: u64,
-        duration_ms: u64,
-    ) {
-        let mut metrics = self.filtering.lock();
-        metrics.record_operation(operation_type, input_size, output_size, duration_ms);
-    }
 
     // ========== Skill Metrics ==========
 
@@ -241,18 +187,6 @@ impl MetricsCollector {
     pub fn record_pii_detection(&self, pattern_type: String) {
         let mut metrics = self.security.lock();
         metrics.record_detection(pattern_type);
-    }
-
-    /// Record tokenization
-    pub fn record_pii_tokenization(&self, token_count: usize) {
-        let mut metrics = self.security.lock();
-        metrics.record_tokenization(token_count);
-    }
-
-    /// Record audit event
-    pub fn record_audit_event(&self, event_type: String, severity: String) {
-        let mut metrics = self.security.lock();
-        metrics.record_audit_event(event_type, severity);
     }
 
     // ========== Queries ==========

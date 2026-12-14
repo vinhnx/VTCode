@@ -109,20 +109,6 @@ impl WorktreeReconciler {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// Run `git diff {base}...{head}` and return the unified diff text.
-    pub fn git_diff(&self, base: &str, head: &str) -> Result<String> {
-        let base = GitRef::parse(base, "base")?;
-        let head = GitRef::parse(head, "head")?;
-        self.run_git_diff(&base, &head, &[])
-    }
-
-    /// Run `git diff --name-only {base}...{head}` and return changed file paths.
-    pub fn git_diff_name_only(&self, base: &str, head: &str) -> Result<Vec<PathBuf>> {
-        let base = GitRef::parse(base, "base")?;
-        let head = GitRef::parse(head, "head")?;
-        self.git_diff_name_only_refs(&base, &head)
-    }
-
     fn git_diff_name_only_refs(&self, base: &GitRef<'_>, head: &GitRef<'_>) -> Result<Vec<PathBuf>> {
         let stdout = self.run_git_diff(base, head, &["--name-only"])?;
         Ok(stdout
@@ -130,13 +116,6 @@ impl WorktreeReconciler {
             .filter(|l| !l.trim().is_empty())
             .map(|l| PathBuf::from(l.trim()))
             .collect())
-    }
-
-    /// Run `git diff --stat {base}...{head}` and return the summary text.
-    pub fn git_diff_stat(&self, base: &str, head: &str) -> Result<String> {
-        let base = GitRef::parse(base, "base")?;
-        let head = GitRef::parse(head, "head")?;
-        self.run_git_diff(&base, &head, &["--stat"])
     }
 
     fn branch_has_commits_refs(&self, base: &GitRef<'_>, head: &GitRef<'_>) -> Result<bool> {
@@ -153,13 +132,6 @@ impl WorktreeReconciler {
         }
 
         Ok(!output.stdout.is_empty())
-    }
-
-    /// Check whether a branch has any commits ahead of the base.
-    pub fn branch_has_commits(&self, base: &str, head: &str) -> Result<bool> {
-        let base = GitRef::parse(base, "base")?;
-        let head = GitRef::parse(head, "head")?;
-        self.branch_has_commits_refs(&base, &head)
     }
 
     fn git_merge_ref(&self, branch: &GitRef<'_>) -> Result<()> {
@@ -204,13 +176,6 @@ impl WorktreeReconciler {
         Ok(())
     }
 
-    /// Merge a branch into the workspace. Prefers `--ff-only`; falls back
-    /// to a standard merge if fast-forward is not possible.
-    pub fn git_merge(&self, branch: &str) -> Result<()> {
-        let branch = GitRef::parse(branch, "branch")?;
-        self.git_merge_ref(&branch)
-    }
-
     fn git_branch_delete_ref(&self, branch: &GitRef<'_>) -> Result<()> {
         let (_dir_handle, mut command) = git_command_at(&self.workspace_root)?;
         let output = command
@@ -224,12 +189,6 @@ impl WorktreeReconciler {
         }
 
         Ok(())
-    }
-
-    /// Delete a local branch (must be fully merged).
-    pub fn git_branch_delete(&self, branch: &str) -> Result<()> {
-        let branch = GitRef::parse(branch, "branch")?;
-        self.git_branch_delete_ref(&branch)
     }
 
     /// Check whether a worktree working directory is clean (no uncommitted changes).

@@ -33,11 +33,6 @@ impl SafetyDecisionCache {
         }
     }
 
-    /// Creates a default cache (1000 entries)
-    pub fn default_cache() -> Self {
-        Self::new(1000)
-    }
-
     /// Gets a cached decision
     pub(crate) fn get(&self, command: &str) -> Option<CachedDecision> {
         let mut cache = self.cache.lock();

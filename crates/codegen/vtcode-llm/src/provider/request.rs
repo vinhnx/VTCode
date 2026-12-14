@@ -440,33 +440,6 @@ impl ToolChoice {
         Self::AllowedTools(AllowedToolsChoice { mode: AllowedToolsMode::Auto, tools })
     }
 
-    /// Check if this tool choice allows parallel tool use
-    /// Based on Anthropic's parallel tool use guidelines
-    pub fn allows_parallel_tools(&self) -> bool {
-        match self {
-            // Auto allows parallel tools by default
-            Self::Auto => true,
-            // Any forces at least one tool, may allow parallel
-            Self::Any => true,
-            Self::AllowedTools(choice) => matches!(choice.mode, AllowedToolsMode::Auto),
-            // Specific forces one particular tool, typically no parallel
-            Self::Specific(_) => false,
-            // None disables tools entirely
-            Self::None => false,
-        }
-    }
-
-    /// Get human-readable description of tool choice behavior
-    pub fn description(&self) -> &'static str {
-        match self {
-            Self::Auto => "Model decides when to use tools (allows parallel)",
-            Self::None => "No tools will be used",
-            Self::Any => "At least one tool must be used (allows parallel)",
-            Self::AllowedTools(_) => "Model decides when to use the currently allowed tool subset",
-            Self::Specific(_) => "Specific tool must be used (no parallel)",
-        }
-    }
-
     /// OpenAI-compatible providers that share the same tool_choice format
     const OPENAI_STYLE_PROVIDERS: &'static [&'static str] = &[
         "openai",

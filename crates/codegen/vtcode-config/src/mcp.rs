@@ -419,16 +419,6 @@ impl McpAllowListConfig {
         self.resolve_match(provider, resource, |rules| rules.resources.as_deref())
     }
 
-    /// Determine whether a prompt is permitted for the given provider
-    #[must_use]
-    pub fn is_prompt_allowed(&self, provider: &str, prompt: &str) -> bool {
-        if !self.enforce {
-            return true;
-        }
-
-        self.resolve_match(provider, prompt, |rules| rules.prompts.as_deref())
-    }
-
     /// Determine whether a logging channel is permitted
     #[cfg_attr(
         not(test),

@@ -66,11 +66,10 @@ pub mod task_tracking;
 
 // New Sandboxing module (Codex-compatible)
 pub use sandboxing::{
-    Approvable, ApprovalCtx, ApprovalStore, AskForApproval, BoxFuture, CommandSpec, ExecApprovalRequirement, ExecEnv,
-    ExecPolicyAmendment, ExecToolCallOutput, NetworkAccess, RejectConfig, ReviewDecision, SandboxAttempt,
-    SandboxConfig, SandboxManager, SandboxOverride, SandboxPolicy, SandboxTransformError, SandboxType, Sandboxable,
-    SandboxablePreference, ToolCtx, ToolError, ToolRuntime, default_exec_approval_requirement, execute_env,
-    with_cached_approval,
+    ApprovalStore, AskForApproval, CommandSpec, ExecApprovalRequirement, ExecEnv, ExecPolicyAmendment,
+    ExecToolCallOutput, NetworkAccess, RejectConfig, ReviewDecision, SandboxConfig, SandboxManager, SandboxPolicy,
+    SandboxTransformError, SandboxType, SandboxablePreference, ToolError, default_exec_approval_requirement,
+    execute_env,
 };
 
 // Turn Diff Tracker with Agent Trace support

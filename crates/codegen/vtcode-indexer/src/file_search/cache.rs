@@ -235,10 +235,4 @@ impl FileIndexCache {
         *guard = Some(Arc::clone(&index));
         snapshot.store(Some(index));
     }
-
-    /// Get the age of the current index.
-    pub async fn index_age(&self) -> Option<std::time::Duration> {
-        let guard = self.cache.read().await;
-        guard.as_ref().map(|idx| idx.last_built.elapsed())
-    }
 }

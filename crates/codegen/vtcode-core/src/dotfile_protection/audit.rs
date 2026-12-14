@@ -461,17 +461,6 @@ impl AuditLog {
         let entries = self.get_entries().await?;
         Ok(entries.into_iter().filter(|e| e.file_path == file_path).collect())
     }
-
-    /// Get recent entries (last N).
-    pub async fn get_recent_entries(&self, count: usize) -> Result<Vec<AuditEntry>> {
-        let entries = self.get_entries().await?;
-        let len = entries.len();
-        if len <= count {
-            Ok(entries)
-        } else {
-            Ok(entries.into_iter().skip(len - count).collect())
-        }
-    }
 }
 
 #[cfg(test)]

@@ -327,7 +327,18 @@ impl SubagentController {
             *self.matrix.error.write() = None;
             let driver_cancel = self.matrix.cancellation.read().child_token();
             let controller = self.clone();
+            // Clear the active flags even if the driver panics: a wedged
+            // `driver_active` would block every later start/resume/retry.
+            struct DriverActiveGuard(SubagentController);
+            impl Drop for DriverActiveGuard {
+                fn drop(&mut self) {
+                    self.0.matrix.driver_active.store(false, Ordering::Release);
+                    self.0.matrix.executing.store(false, Ordering::Release);
+                }
+            }
+            let driver_guard = DriverActiveGuard(self.clone());
             tokio::spawn(async move {
+                let _driver_guard = driver_guard;
                 if let Err(error) = controller.matrix_drive(&driver_cancel).await {
                     *controller.matrix.error.write() = Some(format!("{error:#}"));
                     // Stop this driver's owned work without turning an internal

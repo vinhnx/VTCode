@@ -1,15 +1,11 @@
 use crate::config::constants::prompt_cache;
 use crate::config::core::PromptCachingConfig;
-use crate::llm::provider::{Message, MessageContent, MessageRole};
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
-use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::utils::current_timestamp;
-
-use crate::utils::tokens::estimate_tokens;
 
 /// Cached prompt entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,7 +91,6 @@ fn default_cache_dir() -> PathBuf {
 pub struct PromptCache {
     config: PromptCacheConfig,
     cache: HashMap<String, CachedPrompt>,
-    dirty: bool,
 }
 
 impl PromptCache {
@@ -110,7 +105,7 @@ impl PromptCache {
         if config.cache_dir.as_os_str().is_empty() {
             config.enabled = false;
         }
-        let mut cache = Self { config, cache: HashMap::new(), dirty: false };
+        let mut cache = Self { config, cache: HashMap::new() };
 
         // Load existing cache
         if cache.config.enabled {
@@ -133,7 +128,6 @@ impl PromptCache {
         self.cache.get_mut(prompt_hash).map(|entry| {
             entry.last_used = current_timestamp();
             entry.usage_count += 1;
-            self.dirty = true;
             entry.clone()
         })
     }
@@ -157,7 +151,6 @@ impl PromptCache {
         }
 
         self.cache.insert(entry.prompt_hash.clone(), entry);
-        self.dirty = true;
 
         Ok(())
     }
@@ -189,52 +182,9 @@ impl PromptCache {
         }
     }
 
-    /// Clear all cache entries
-    pub async fn clear(&mut self) -> Result<(), PromptCacheError> {
-        if !self.config.enabled {
-            return Ok(());
-        }
-        self.cache.clear();
-        self.dirty = true;
-        self.save_cache().await
-    }
-
     /// Generate hash for prompt
     pub fn hash_prompt(prompt: &str) -> String {
         vtcode_commons::utils::calculate_sha256(prompt.as_bytes())
-    }
-
-    /// Save cache to disk
-    pub async fn save_cache(&self) -> Result<(), PromptCacheError> {
-        if !self.config.enabled || self.config.cache_dir.as_os_str().is_empty() || !self.dirty {
-            return Ok(());
-        }
-
-        // Canonical VT Code cache roots are private and symlink-safe. A
-        // project/user override retains the existing create_dir_all behavior
-        // so workspace-local cache paths remain compatible.
-        let is_global_cache = VtCodePaths::resolve()
-            .ok()
-            .is_some_and(|paths| self.config.cache_dir.starts_with(paths.cache_dir()));
-        if is_global_cache {
-            VtCodePaths::ensure_user_dir(&self.config.cache_dir)
-                .map_err(|error| PromptCacheError::Io(std::io::Error::other(error)))?;
-        } else {
-            fs::create_dir_all(&self.config.cache_dir).await.map_err(PromptCacheError::Io)?;
-        }
-
-        let cache_path = self.config.cache_dir.join("prompt_cache.json");
-        let data = serde_json::to_string_pretty(&self.cache).map_err(PromptCacheError::Serialization)?;
-
-        if is_global_cache {
-            vtcode_commons::fs::write_private_file_atomic(&cache_path, data.as_bytes())
-                .await
-                .map_err(|error| PromptCacheError::Io(std::io::Error::other(error)))?;
-        } else {
-            fs::write(cache_path, data).await.map_err(PromptCacheError::Io)?;
-        }
-
-        Ok(())
     }
 
     /// Load cache from disk
@@ -277,7 +227,6 @@ impl PromptCache {
 
         self.cache.retain(|_, entry| now - entry.created_at < max_age_seconds);
 
-        self.dirty = true;
         Ok(())
     }
 
@@ -301,14 +250,10 @@ impl PromptCache {
         };
 
         self.cache.remove(&oldest_key);
-        self.dirty = true;
 
         Ok(())
     }
 }
-
-// Note: Drop trait cannot be async, so we remove automatic save on drop.
-// Users must explicitly call save_cache() or use a wrapper that handles this.
 
 /// Cache statistics
 ///
@@ -338,152 +283,6 @@ pub enum PromptCacheError {
 
     #[error("Cache full")]
     CacheFull,
-}
-
-/// Prompt optimizer that uses caching
-pub struct PromptOptimizer {
-    cache: PromptCache,
-    llm_provider: Box<dyn crate::llm::provider::LLMProvider>,
-}
-
-impl PromptOptimizer {
-    /// Create a new prompt optimizer with the given LLM provider.
-    pub async fn new(llm_provider: Box<dyn crate::llm::provider::LLMProvider>) -> Self {
-        Self { cache: PromptCache::new().await, llm_provider }
-    }
-
-    /// Replace the default cache with a custom [`PromptCache`] instance.
-    pub fn with_cache(mut self, cache: PromptCache) -> Self {
-        self.cache = cache;
-        self
-    }
-
-    /// Explicitly save the cache to disk
-    pub async fn save_cache(&self) -> Result<(), PromptCacheError> {
-        self.cache.save_cache().await
-    }
-
-    /// Optimize a prompt using caching
-    pub async fn optimize_prompt(
-        &mut self,
-        original_prompt: &str,
-        target_model: &str,
-        context: Option<&str>,
-    ) -> Result<String, PromptOptimizationError> {
-        let prompt_hash = PromptCache::hash_prompt(original_prompt);
-
-        // Check cache first
-        if let Some(cached) = self.cache.get(&prompt_hash) {
-            return Ok(cached.optimized_prompt);
-        }
-
-        // Generate optimized prompt
-        let optimized = self.generate_optimized_prompt(original_prompt, target_model, context).await?;
-
-        // Calculate tokens saved (rough estimate)
-        let original_tokens = estimate_tokens(original_prompt);
-        let optimized_tokens = estimate_tokens(&optimized);
-        let tokens_saved = original_tokens.saturating_sub(optimized_tokens);
-
-        // Create cache entry
-        let entry = CachedPrompt {
-            prompt_hash: prompt_hash.clone(),
-            original_prompt: original_prompt.to_string(),
-            optimized_prompt: optimized.clone(),
-            model_used: target_model.to_string(),
-            tokens_saved: Some(tokens_saved.min(u32::MAX as usize) as u32),
-            quality_score: Some(0.8), // Placeholder quality score
-            created_at: current_timestamp(),
-            last_used: current_timestamp(),
-            usage_count: 1,
-        };
-
-        // Store in cache
-        self.cache.put(entry)?;
-
-        Ok(optimized)
-    }
-
-    /// Generate optimized prompt using LLM
-    async fn generate_optimized_prompt(
-        &self,
-        original_prompt: &str,
-        target_model: &str,
-        context: Option<&str>,
-    ) -> Result<String, PromptOptimizationError> {
-        let system_prompt = format!(
-            "You are an expert prompt engineer. Your task is to optimize prompts for {target_model} \
-             to make them more effective, clearer, and more likely to produce high-quality responses. \
-             Focus on improving clarity, specificity, structure, and effectiveness while preserving \
-             the original intent and requirements."
-        );
-
-        let mut user_prompt = format!(
-            "Please optimize the following prompt for {target_model}:\n\nORIGINAL PROMPT:\n{original_prompt}\n\n"
-        );
-
-        if let Some(ctx) = context {
-            let _ = write!(user_prompt, "CONTEXT:\n{ctx}\n\n");
-        }
-
-        user_prompt.push_str(
-            "OPTIMIZATION REQUIREMENTS:\n\
-             1. Make the prompt clearer and more specific\n\
-             2. Improve structure and formatting\n\
-             3. Add relevant context or examples if helpful\n\
-             4. Ensure the prompt is appropriate for the target model\n\
-             5. Maintain the original intent and requirements\n\
-             6. Keep the optimized prompt concise but comprehensive\n\n\
-             Provide only the optimized prompt without any explanation or additional text.",
-        );
-
-        let request = crate::llm::provider::LLMRequest {
-            messages: std::sync::Arc::new(vec![
-                Message {
-                    role: MessageRole::System,
-                    content: MessageContent::Text(system_prompt),
-                    ..Default::default()
-                },
-                Message {
-                    role: MessageRole::User,
-                    content: MessageContent::Text(user_prompt),
-                    ..Default::default()
-                },
-            ]),
-            model: target_model.to_string(),
-            max_tokens: Some(2000),
-            temperature: Some(0.3),
-            ..Default::default()
-        };
-
-        let response = self
-            .llm_provider
-            .generate(request)
-            .await
-            .map_err(|e| PromptOptimizationError::LLMError(e.to_string()))?;
-
-        Ok(response.content.unwrap_or_else(|| original_prompt.to_string()))
-    }
-
-    /// Get cache statistics
-    pub fn cache_stats(&self) -> CacheStats {
-        self.cache.stats()
-    }
-
-    /// Clear cache
-    pub async fn clear_cache(&mut self) -> Result<(), PromptCacheError> {
-        self.cache.clear().await
-    }
-}
-
-/// Prompt optimization errors
-#[derive(Debug, thiserror::Error)]
-pub enum PromptOptimizationError {
-    #[error("LLM error: {0}")]
-    LLMError(String),
-
-    #[error("Cache error: {0}")]
-    CacheError(#[from] PromptCacheError),
 }
 
 #[cfg(test)]

@@ -36,17 +36,6 @@ impl MiMoAuthMethod {
     }
 
     #[must_use]
-    pub fn description(&self) -> &'static str {
-        match self {
-            Self::PayAsYouGo => "Standard API access. Uses sk- key with api-key header.",
-            Self::TokenPlan => {
-                "Subscription-based access. Uses tp- key with Bearer token. Includes more models. Defaults to Europe cluster."
-            }
-            Self::Unknown => "Unrecognized authentication method.",
-        }
-    }
-
-    #[must_use]
     pub fn env_key(&self) -> &'static str {
         match self {
             Self::PayAsYouGo => MIMO_API_KEY,

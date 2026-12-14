@@ -118,17 +118,6 @@ impl MarkdownStorage {
         Ok(())
     }
 
-    /// Check if item exists
-    ///
-    /// Key validation keeps the probe inside the store without creating
-    /// anything; only mutating and loading operations canonicalize.
-    pub fn exists(&self, key: &str) -> bool {
-        if validate_record_key(key).is_err() {
-            return false;
-        }
-        self.storage_dir.join(format!("{key}.md")).exists()
-    }
-
     fn serialize_to_markdown<T: Serialize>(&self, data: &T, title: &str) -> Result<String> {
         let json = serde_json::to_string_pretty(data)?;
         let yaml = serde_saphyr::to_string(data)?;
@@ -286,10 +275,6 @@ impl SimpleKVStorage {
     pub fn delete(&self, key: &str) -> Result<()> {
         self.storage.delete(key)
     }
-
-    pub fn list_keys(&self) -> Result<Vec<String>> {
-        self.storage.list()
-    }
 }
 
 /// Simple project metadata storage
@@ -334,20 +319,8 @@ impl ProjectStorage {
             .store(&project.name, project, &format!("Project: {}", project.name))
     }
 
-    pub fn load_project(&self, name: &str) -> Result<ProjectData> {
-        self.storage.load(name)
-    }
-
     pub fn list_projects(&self) -> Result<Vec<String>> {
         self.storage.list()
-    }
-
-    pub fn delete_project(&self, name: &str) -> Result<()> {
-        self.storage.delete(name)
-    }
-
-    pub fn storage_dir(&self) -> &Path {
-        &self.storage.storage_dir
     }
 }
 
@@ -355,7 +328,6 @@ impl ProjectStorage {
 #[derive(Clone)]
 pub struct SimpleProjectManager {
     storage: ProjectStorage,
-    workspace_root: PathBuf,
     project_root: PathBuf,
 }
 
@@ -364,13 +336,13 @@ impl SimpleProjectManager {
     /// `<workspace_root>/.vtcode/projects`.
     pub fn new(workspace_root: PathBuf) -> Self {
         let project_root = workspace_root.join(".vtcode").join("projects");
-        Self::with_project_root(workspace_root, project_root)
+        Self::with_project_root(project_root)
     }
 
     /// Construct a manager with a caller-supplied project storage root.
-    fn with_project_root(workspace_root: PathBuf, project_root: PathBuf) -> Self {
+    fn with_project_root(project_root: PathBuf) -> Self {
         let storage = ProjectStorage::new(project_root.clone());
-        Self { storage, workspace_root, project_root }
+        Self { storage, project_root }
     }
 
     /// Initialize the project manager
@@ -387,19 +359,9 @@ impl SimpleProjectManager {
         Ok(())
     }
 
-    /// Load a project by name
-    pub fn load_project(&self, name: &str) -> Result<ProjectData> {
-        self.storage.load_project(name)
-    }
-
     /// List all projects
     pub fn list_projects(&self) -> Result<Vec<String>> {
         self.storage.list_projects()
-    }
-
-    /// Delete a project
-    pub fn delete_project(&self, name: &str) -> Result<()> {
-        self.storage.delete_project(name)
     }
 
     /// Update project metadata
@@ -420,67 +382,6 @@ impl SimpleProjectManager {
     /// Get project cache directory
     pub fn cache_dir(&self, project_name: &str) -> PathBuf {
         self.project_data_dir(project_name).join("cache")
-    }
-
-    /// Get workspace root
-    pub fn workspace_root(&self) -> &Path {
-        &self.workspace_root
-    }
-
-    /// Return the root directory backing project metadata.
-    pub fn project_root(&self) -> &Path {
-        &self.project_root
-    }
-
-    /// Check if project exists
-    pub fn project_exists(&self, name: &str) -> bool {
-        self.storage
-            .list_projects()
-            .map(|projects| projects.contains(&name.to_string()))
-            .unwrap_or(false)
-    }
-
-    /// Get project info as simple text
-    pub fn get_project_info(&self, name: &str) -> Result<String> {
-        let project = self.load_project(name)?;
-
-        let mut info = format!("Project: {}\n", project.name);
-        if let Some(desc) = &project.description {
-            info.push_str(&format!("Description: {desc}\n"));
-        }
-        info.push_str(&format!("Version: {}\n", project.version));
-        info.push_str(&format!("Tags: {}\n", project.tags.join(", ")));
-
-        if !project.metadata.is_empty() {
-            info.push_str("\nMetadata:\n");
-            for (key, value) in &project.metadata {
-                info.push_str(&format!("  {key}: {value}\n"));
-            }
-        }
-
-        Ok(info)
-    }
-
-    /// Simple project identification from current directory
-    pub fn identify_current_project(&self) -> Result<String> {
-        let project_file = self.workspace_root.join(".vtcode-project");
-        if project_file.exists() {
-            let content = fs::read_to_string(&project_file)?;
-            return Ok(content.trim().to_string());
-        }
-
-        self.workspace_root
-            .file_name()
-            .and_then(|name| name.to_str())
-            .map(|name| name.to_string())
-            .ok_or_else(|| anyhow::anyhow!("Could not determine project name from directory"))
-    }
-
-    /// Set current project
-    pub fn set_current_project(&self, name: &str) -> Result<()> {
-        let project_file = self.workspace_root.join(".vtcode-project");
-        fs::write(project_file, name)?;
-        Ok(())
     }
 }
 
@@ -528,18 +429,6 @@ impl SimpleCache {
             return false;
         }
         self.cache_dir.join(format!("{key}.txt")).exists()
-    }
-
-    /// Clear cache
-    pub fn clear(&self) -> Result<()> {
-        let dir = canonical_existing_storage_dir(&self.cache_dir)?;
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            if vtcode_commons::walk::entry_is_file(&entry) {
-                fs::remove_file(entry.path())?;
-            }
-        }
-        Ok(())
     }
 
     /// List cache entries

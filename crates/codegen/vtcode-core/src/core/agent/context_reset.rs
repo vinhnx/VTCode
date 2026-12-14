@@ -163,15 +163,6 @@ pub fn should_reset(mode: &str, compaction: bool, stall: u32, threshold: u32) ->
     }
 }
 
-pub fn write_manifest(workspace_root: &Path, manifest: &ContextResetManifest) -> Result<bool> {
-    let dir = workspace_root.join(CONTEXT_RESET_DIR);
-    std::fs::create_dir_all(&dir)?;
-    let serialized = serde_json::to_vec_pretty(&TransitionManifest::from_legacy(manifest))
-        .context("serialize context transition manifest")?;
-    vtcode_commons::VtCodePaths::write_private_file_atomic(dir.join(CONTEXT_RESET_FILE), &serialized)?;
-    Ok(true)
-}
-
 /// Write a context-reset manifest without blocking the async executor.
 pub async fn write_manifest_async(workspace_root: &Path, manifest: &ContextResetManifest) -> Result<bool> {
     let transition = TransitionManifest::from_legacy(manifest);
@@ -253,23 +244,6 @@ pub fn read_manifest_orientation(workspace_root: &Path) -> Option<String> {
         .map(|manifest| manifest.orientation_text())
 }
 
-pub fn consume_manifest(workspace_root: &Path) -> Result<()> {
-    let directory = workspace_root.join(CONTEXT_RESET_DIR);
-    for path in [
-        directory.join(CONTEXT_RESET_FILE),
-        directory.join(LEGACY_CONTEXT_RESET_FILE),
-    ] {
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(error).with_context(|| format!("consume context transition manifest {}", path.display()));
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Consume a pending transition manifest without blocking the async executor.
 pub async fn consume_manifest_async(workspace_root: &Path) -> Result<()> {
     let directory = workspace_root.join(CONTEXT_RESET_DIR);
@@ -286,20 +260,6 @@ pub async fn consume_manifest_async(workspace_root: &Path) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// The `stall_count` is 0 because compaction-triggered resets are not stall-driven;
-/// the threshold check is enforced only for `on_stall` mode in `should_reset`.
-pub fn maybe_write_reset_after_compaction(workspace_root: &Path, mode: &str) -> bool {
-    if mode != "on_compaction" {
-        return false;
-    }
-    let m = ContextResetManifest {
-        triggered_at: chrono::Utc::now().to_rfc3339(),
-        trigger: "compaction".into(),
-        stall_count: 0,
-    };
-    write_manifest(workspace_root, &m).unwrap_or(false)
 }
 
 /// Write the compaction-triggered reset manifest without blocking the runtime.
@@ -331,17 +291,6 @@ pub async fn maybe_write_reset_after_compaction_with_context_async(
         context_reset_ref: Some("context_reset:unknown".to_string()),
     };
     write_transition_manifest_async(workspace_root, &manifest).await
-}
-
-pub fn maybe_write_reset_on_stall(workspace_root: &Path, stall_count: u32, mode: &str, threshold: u32) {
-    if let ContextResetDecision::Reset { stall_count: sc, .. } = should_reset(mode, false, stall_count, threshold) {
-        let m = ContextResetManifest {
-            triggered_at: chrono::Utc::now().to_rfc3339(),
-            trigger: "stall".into(),
-            stall_count: sc,
-        };
-        let _ = write_manifest(workspace_root, &m);
-    }
 }
 
 /// Write the stall-triggered reset manifest without blocking the runtime.

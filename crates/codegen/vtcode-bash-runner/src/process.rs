@@ -105,12 +105,10 @@ impl ProcessExitState {
 ///
 /// This provides a unified interface for both PTY and pipe-based processes:
 /// - Write to stdin via `writer_sender()`
-/// - Read merged stdout/stderr via `output_receiver()`
 /// - Check exit status via `has_exited()` and `exit_code()`
 /// - Clean up via `terminate()`
 pub struct ProcessHandle {
     writer_tx: mpsc::Sender<Vec<u8>>,
-    output_tx: broadcast::Sender<Bytes>,
     killer: StdMutex<Option<Box<dyn ChildTerminator>>>,
     reader_handle: StdMutex<Option<JoinHandle<()>>>,
     reader_abort_handles: StdMutex<Vec<AbortHandle>>,
@@ -138,7 +136,6 @@ impl ProcessHandle {
     )]
     pub(crate) fn new(
         writer_tx: mpsc::Sender<Vec<u8>>,
-        output_tx: broadcast::Sender<Bytes>,
         initial_output_rx: broadcast::Receiver<Bytes>,
         killer: Box<dyn ChildTerminator>,
         reader_handle: JoinHandle<()>,
@@ -151,7 +148,6 @@ impl ProcessHandle {
         (
             Self {
                 writer_tx,
-                output_tx,
                 killer: StdMutex::new(Some(killer)),
                 reader_handle: StdMutex::new(Some(reader_handle)),
                 reader_abort_handles: StdMutex::new(reader_abort_handles),
@@ -181,15 +177,6 @@ impl ProcessHandle {
     #[inline]
     pub fn writer_sender(&self) -> mpsc::Sender<Vec<u8>> {
         self.writer_tx.clone()
-    }
-
-    /// Returns a broadcast receiver that yields stdout/stderr chunks.
-    ///
-    /// Multiple receivers can be created; each receives all output from the
-    /// point of subscription.
-    #[inline]
-    pub fn output_receiver(&self) -> broadcast::Receiver<Bytes> {
-        self.output_tx.subscribe()
     }
 
     /// True when the wait task finished, including when waiting failed.
@@ -296,12 +283,6 @@ impl ProcessHandle {
         {
             handle.abort();
         }
-    }
-
-    /// Check if the process is still running.
-    #[inline]
-    pub fn is_running(&self) -> bool {
-        !self.has_exited() && !self.is_writer_closed()
     }
 
     /// Send bytes to the process stdin.
@@ -456,12 +437,6 @@ pub async fn collect_output_until_exit(
     }
 }
 
-/// Backwards-compatible alias for ProcessHandle.
-pub type ExecCommandSession = ProcessHandle;
-
-/// Backwards-compatible alias for SpawnedProcess.
-pub type SpawnedPty = SpawnedProcess;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,11 +457,10 @@ mod tests {
     async fn test_process_handle_debug() {
         // Just verify Debug impl doesn't panic
         let (writer_tx, _) = mpsc::channel(1);
-        let (output_tx, initial_rx) = broadcast::channel(1);
+        let (_output_tx, initial_rx) = broadcast::channel(1);
 
         let (handle, _) = ProcessHandle::new(
             writer_tx,
-            output_tx,
             initial_rx,
             Box::new(NoopTerminator),
             tokio::spawn(async {}),
@@ -506,11 +480,10 @@ mod tests {
         let exit_state = fresh_exit_state();
 
         let (writer_tx, _) = mpsc::channel(1);
-        let (output_tx, initial_rx) = broadcast::channel(1);
+        let (_output_tx, initial_rx) = broadcast::channel(1);
 
         let (handle, _) = ProcessHandle::new(
             writer_tx,
-            output_tx,
             initial_rx,
             Box::new(NoopTerminator),
             tokio::spawn(async {}),
@@ -551,10 +524,9 @@ mod tests {
         assert!(exit_state.is_poisoned());
 
         let (writer_tx, _) = mpsc::channel(1);
-        let (output_tx, initial_rx) = broadcast::channel(1);
+        let (_output_tx, initial_rx) = broadcast::channel(1);
         let (handle, _) = ProcessHandle::new(
             writer_tx,
-            output_tx,
             initial_rx,
             Box::new(NoopTerminator),
             tokio::spawn(async {}),
@@ -600,10 +572,9 @@ mod tests {
     async fn failed_termination_retains_the_handle_for_retry() {
         let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let (writer_tx, _) = mpsc::channel(1);
-        let (output_tx, initial_rx) = broadcast::channel(1);
+        let (_output_tx, initial_rx) = broadcast::channel(1);
         let (handle, _) = ProcessHandle::new(
             writer_tx,
-            output_tx,
             initial_rx,
             Box::new(FailOnceTerminator(Arc::clone(&attempts))),
             tokio::spawn(async {}),
@@ -627,12 +598,11 @@ mod tests {
     async fn drop_kills_child_synchronously_without_bridging_runtime() {
         let killed = Arc::new(AtomicBool::new(false));
         let (writer_tx, _) = mpsc::channel(1);
-        let (output_tx, initial_rx) = broadcast::channel(1);
+        let (_output_tx, initial_rx) = broadcast::channel(1);
 
         // Tasks that never complete; Drop must abort them rather than wait.
         let (handle, _) = ProcessHandle::new(
             writer_tx,
-            output_tx,
             initial_rx,
             Box::new(RecordingTerminator(Arc::clone(&killed))),
             tokio::spawn(std::future::pending()),

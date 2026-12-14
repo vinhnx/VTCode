@@ -217,7 +217,7 @@ pub use autonomous_executor::{AutonomousExecutor, AutonomousPolicy};
 pub use cache::FileCache;
 pub use command_cache::PermissionCache;
 pub use command_resolver::CommandResolver;
-pub use editing::{Patch, PatchError, PatchHunk, PatchLine, PatchOperation};
+pub use editing::{Patch, PatchError, PatchLine, PatchOperation};
 pub use exec_read_target::{
     ExecReadTarget, ExecSegmentRead, parse_exec_read_target, parse_exec_read_targets, parse_shell_segment_reads,
 };
@@ -230,7 +230,7 @@ pub use search_runtime::{
     SearchToolBundleStatus, SearchToolReadiness, dominant_workspace_language, search_tool_bundle_status,
 };
 
-pub use plugins::{PluginHandle, PluginId, PluginInstaller, PluginManifest, PluginRuntime};
+pub use plugins::{PluginHandle, PluginId, PluginManifest, PluginRuntime};
 pub use pty::{PtyCommandRequest, PtyCommandResult, PtyManager};
 pub use registry::{
     ApprovalPattern, ApprovalRecorder, CgpRuntimeMode, JustificationExtractor, JustificationManager, RiskLevel,
@@ -272,7 +272,6 @@ pub use cached_executor::{CachedToolExecutor, ExecutorStats};
 pub use handlers::{
     // Apply patch handler
     // Orchestrator and sandboxing
-    Approvable,
     // Core handler traits and types
     ApprovalPolicy,
     AskForApproval,
@@ -295,27 +294,23 @@ pub use handlers::{
     McpToolResult,
     RejectConfig,
     ResponsesApiTool,
-    SandboxAttempt,
     SandboxConfig,
     SandboxManager,
     SandboxPermissions,
     SandboxPolicy,
     SandboxTransformError,
-    Sandboxable,
     SandboxablePreference,
     SharedDiffTracker,
     SharedTurnDiffTracker,
     ShellEnvironmentPolicy,
     ShellToolCallParams,
     ToolCallError,
-    ToolCtx,
     ToolError,
     ToolHandler,
     ToolInvocation,
     ToolKind,
     ToolOutput,
     ToolPayload,
-    ToolRuntime,
     ToolSession,
     ToolSpec,
     TurnContext,
@@ -330,7 +325,7 @@ pub use improvements_config::{
     CacheConfig, ContextConfig, FallbackConfig, ImprovementsConfig, PatternConfig, SimilarityConfig, TimeDecayConfig,
 };
 pub use improvements_errors::{
-    ErrorKind, EventType, ImprovementError, ImprovementEvent, ImprovementResult, ImprovementSeverity,
+    ErrorKind, EventType, ImprovementError, ImprovementEvent, ImprovementSeverity,
     ImprovementSeverity as ErrorSeverity, ObservabilityContext, ObservabilitySink,
 };
 pub use improvements_registry_ext::{ToolMetrics, ToolRegistryImprovement};

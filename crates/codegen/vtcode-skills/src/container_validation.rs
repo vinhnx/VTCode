@@ -241,34 +241,6 @@ impl ContainerSkillsValidator {
             should_filter,
         }
     }
-
-    /// Batch analyze multiple skills
-    pub fn analyze_skills(&self, skills: &[Skill]) -> Vec<ContainerValidationResult> {
-        skills.iter().map(|skill| self.analyze_skill(skill)).collect()
-    }
-
-    /// Filter skills that require container skills without fallback
-    pub fn filter_incompatible_skills(&self, skills: Vec<Skill>) -> (Vec<Skill>, Vec<IncompatibleSkillInfo>) {
-        let mut compatible_skills = Vec::new();
-        let mut incompatible_skills = Vec::new();
-
-        for skill in skills {
-            let analysis = self.analyze_skill(&skill);
-
-            if analysis.should_filter {
-                incompatible_skills.push(IncompatibleSkillInfo {
-                    name: skill.name().to_string(),
-                    description: skill.description().to_string(),
-                    reason: analysis.analysis,
-                    recommendations: analysis.recommendations,
-                });
-            } else {
-                compatible_skills.push(skill);
-            }
-        }
-
-        (compatible_skills, incompatible_skills)
-    }
 }
 
 /// Information about incompatible skills

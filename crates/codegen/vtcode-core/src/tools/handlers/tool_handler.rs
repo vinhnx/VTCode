@@ -10,7 +10,6 @@
 //! - `ToolOutput` for structured tool results
 //! - `ToolInvocation` for execution context
 
-use crate::config::constants::tools;
 use hashbrown::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -85,15 +84,6 @@ impl ToolOutput {
         }
     }
 
-    /// Create a function output with success status
-    pub fn with_success(content: impl Into<String>, success: bool) -> Self {
-        Self::Function {
-            content: content.into(),
-            content_items: None,
-            success: Some(success),
-        }
-    }
-
     /// Create an error output
     pub fn error(message: impl Into<String>) -> Self {
         Self::Function {
@@ -146,14 +136,7 @@ pub struct McpToolResult {
 }
 
 /// Context for tool invocation (from Codex)
-pub struct ToolInvocation {
-    pub session: Arc<dyn ToolSession>,
-    pub turn: Arc<TurnContext>,
-    pub tracker: Option<SharedDiffTracker>,
-    pub call_id: String,
-    pub tool_name: String,
-    pub payload: ToolPayload,
-}
+pub struct ToolInvocation;
 
 /// Shared diff tracker type alias
 pub type SharedDiffTracker = Arc<tokio::sync::Mutex<DiffTracker>>;
@@ -168,27 +151,17 @@ impl<T> Constrained<T> {
     pub fn allow_any(initial_value: T) -> Self {
         Self { value: initial_value }
     }
-
-    pub fn get(&self) -> &T {
-        &self.value
-    }
 }
 
 // Deref is for ergonomic read-only access to the inner value.
-// The private field + `get()` pattern remains for intentional
-// construction barriers; Deref enables transparent use in contexts
-// that expect &T (e.g., matching on policy enums).
+// The private field remains for intentional construction barriers;
+// Deref enables transparent use in contexts that expect &T
+// (e.g., matching on policy enums).
 impl<T> std::ops::Deref for Constrained<T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
         &self.value
-    }
-}
-
-impl<T: Copy> Constrained<T> {
-    pub fn value(&self) -> T {
-        self.value
     }
 }
 
@@ -276,18 +249,6 @@ pub enum ApprovalPolicy {
 #[derive(Default, Debug)]
 pub struct DiffTracker {
     pub changes: HashMap<PathBuf, FileChange>,
-}
-
-impl DiffTracker {
-    pub fn on_patch_begin(&mut self, changes: &HashMap<PathBuf, FileChange>) {
-        self.changes.extend(changes.clone());
-    }
-
-    pub fn on_patch_end(&mut self, success: bool) {
-        if !success {
-            self.changes.clear();
-        }
-    }
 }
 
 /// File change types (from Codex protocol)
@@ -381,17 +342,6 @@ pub enum ToolSpec {
     Freeform(FreeformTool),
     WebSearch {},
     LocalShell {},
-}
-
-impl ToolSpec {
-    pub fn name(&self) -> &str {
-        match self {
-            ToolSpec::Function(tool) => &tool.name,
-            ToolSpec::Freeform(tool) => &tool.name,
-            ToolSpec::WebSearch {} => tools::WEB_SEARCH,
-            ToolSpec::LocalShell {} => "local_shell",
-        }
-    }
 }
 
 /// Configured tool spec with parallel execution support

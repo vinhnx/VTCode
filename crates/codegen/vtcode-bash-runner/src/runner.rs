@@ -5,7 +5,7 @@ use path_clean::PathClean;
 use shell_escape::escape;
 use std::fs;
 use std::path::{Path, PathBuf};
-use vtcode_commons::{WorkspacePaths, canonicalize};
+use vtcode_commons::canonicalize;
 
 pub struct BashRunner<E, P> {
     executor: E,
@@ -48,13 +48,6 @@ where
             working_dir: canonical_root,
             shell_kind: default_shell_kind(),
         })
-    }
-
-    pub fn from_workspace_paths<W>(paths: &W, executor: E, policy: P) -> Result<Self>
-    where
-        W: WorkspacePaths,
-    {
-        Self::new(paths.workspace_root().to_path_buf(), executor, policy)
     }
 
     pub fn workspace_root(&self) -> &Path {
@@ -126,17 +119,6 @@ where
 
         let output = self.expect_success(invocation)?;
         Ok(output.stdout)
-    }
-
-    pub fn pwd(&self) -> Result<String> {
-        let command = match self.shell_kind {
-            ShellKind::Unix => ShellCommand::new(ShellKind::Unix).verb("pwd").build(),
-            ShellKind::Windows => ShellCommand::new(ShellKind::Windows).verb("Get-Location").build(),
-        };
-        let invocation =
-            CommandInvocation::new(self.shell_kind, command, CommandCategory::PrintDirectory, self.working_dir.clone());
-        self.policy.check(&invocation)?;
-        Ok(self.working_dir.to_string_lossy().into_owned())
     }
 
     pub fn mkdir(&self, path: &str, parents: bool) -> Result<()> {

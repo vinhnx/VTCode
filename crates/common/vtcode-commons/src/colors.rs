@@ -172,11 +172,6 @@ impl StyledString {
         self
     }
 
-    pub fn blue(mut self) -> Self {
-        self.style = self.style.fg_color(Some(Color::Ansi(AnsiColor::Blue)));
-        self
-    }
-
     pub fn yellow(mut self) -> Self {
         self.style = self.style.fg_color(Some(Color::Ansi(AnsiColor::Yellow)));
         self
@@ -228,34 +223,14 @@ pub fn green(text: &str) -> String {
     styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::Green))))
 }
 
-/// Apply blue color to text
-pub fn blue(text: &str) -> String {
-    styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::Blue))))
-}
-
 /// Apply yellow color to text
 pub fn yellow(text: &str) -> String {
     styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::Yellow))))
 }
 
-/// Apply purple color to text
-pub fn purple(text: &str) -> String {
-    styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::Magenta))))
-}
-
 /// Apply cyan color to text
 pub fn cyan(text: &str) -> String {
     styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::Cyan))))
-}
-
-/// Apply white color to text
-pub fn white(text: &str) -> String {
-    styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::White))))
-}
-
-/// Apply black color to text
-pub fn black(text: &str) -> String {
-    styled(text, Style::new().fg_color(Some(Color::Ansi(AnsiColor::Black))))
 }
 
 /// Apply bold styling to text
@@ -276,21 +251,6 @@ pub fn underline(text: &str) -> String {
 /// Apply dimmed styling to text
 pub fn dimmed(text: &str) -> String {
     styled(text, Style::new().effects(Effects::DIMMED))
-}
-
-/// Apply blinking styling to text
-pub fn blink(text: &str) -> String {
-    styled(text, Style::new().effects(Effects::BLINK))
-}
-
-/// Apply reversed styling to text
-pub fn reversed(text: &str) -> String {
-    styled(text, Style::new().effects(Effects::INVERT))
-}
-
-/// Apply strikethrough styling to text
-pub fn strikethrough(text: &str) -> String {
-    styled(text, Style::new().effects(Effects::STRIKETHROUGH))
 }
 
 /// Apply custom RGB color to text
@@ -357,5 +317,88 @@ mod tests {
         // Amount 2.0 clamps to 1.0: fully desaturated gray (0.299 * 255).
         assert_eq!(desaturate_color(&red, 2.0), Some(Color::Rgb(RgbColor(76, 76, 76))));
         assert_eq!(desaturate_color(&red, 0.0), Some(red));
+    }
+
+    #[test]
+    fn blend_stays_between_endpoints_across_ratio_grid() {
+        // Asymmetric endpoints: every channel of `high` exceeds `low`, so a
+        // clamped interpolation stays per-channel between the endpoints,
+        // rises monotonically with the ratio, and clamps to the nearer
+        // endpoint for out-of-range ratios instead of extrapolating.
+        let low = Color::Rgb(RgbColor(10, 40, 90));
+        let high = Color::Rgb(RgbColor(200, 150, 250));
+        let ratios = [
+            -f32::INFINITY,
+            -1.0,
+            -0.25,
+            0.0,
+            0.1,
+            0.25,
+            0.5,
+            0.75,
+            0.9,
+            1.0,
+            1.5,
+            2.0,
+            f32::INFINITY,
+        ];
+        let mut prev: Option<RgbColor> = None;
+        for ratio in ratios {
+            let Some(Color::Rgb(blended)) = blend_colors(&low, &high, ratio) else {
+                panic!("blend of rgb colors must stay rgb at ratio {ratio}");
+            };
+            assert!((10..=200).contains(&blended.0), "r={} at ratio {ratio}", blended.0);
+            assert!((40..=150).contains(&blended.1), "g={} at ratio {ratio}", blended.1);
+            assert!((90..=250).contains(&blended.2), "b={} at ratio {ratio}", blended.2);
+            if ratio <= 0.0 {
+                assert_eq!(blended, RgbColor(10, 40, 90), "ratio {ratio} must clamp to low");
+            }
+            if ratio >= 1.0 {
+                assert_eq!(blended, RgbColor(200, 150, 250), "ratio {ratio} must clamp to high");
+            }
+            if let Some(prev_rgb) = prev
+                && (0.0..=1.0).contains(&ratio)
+            {
+                assert!(
+                    blended.0 >= prev_rgb.0 && blended.1 >= prev_rgb.1 && blended.2 >= prev_rgb.2,
+                    "blend must rise monotonically at ratio {ratio}"
+                );
+            }
+            if (0.0..=1.0).contains(&ratio) {
+                prev = Some(blended);
+            }
+        }
+        // Out-of-range ratios are exactly the clamped endpoint blends.
+        assert_eq!(blend_colors(&low, &high, 2.0), blend_colors(&low, &high, 1.0));
+        assert_eq!(blend_colors(&low, &high, -1.0), blend_colors(&low, &high, 0.0));
+        // NaN has no clamping order; the contract is only that it cannot panic.
+        assert!(blend_colors(&low, &high, f32::NAN).is_some());
+    }
+
+    #[test]
+    fn desaturate_clamps_amount_across_grid() {
+        let red = Color::Rgb(RgbColor(255, 0, 0));
+        // Amount 0 is the exact identity; amounts at or past 1 all produce
+        // the same fully desaturated gray (equal channels by construction).
+        assert_eq!(desaturate_color(&red, 0.0), Some(red));
+        assert_eq!(desaturate_color(&red, -1.0), desaturate_color(&red, 0.0));
+        assert_eq!(desaturate_color(&red, f32::NEG_INFINITY), desaturate_color(&red, 0.0));
+        let full = desaturate_color(&red, 1.0);
+        assert_eq!(desaturate_color(&red, 2.0), full);
+        assert_eq!(desaturate_color(&red, f32::INFINITY), full);
+        let Some(Color::Rgb(gray)) = full else {
+            panic!("desaturated rgb must stay rgb");
+        };
+        assert_eq!(gray.0, gray.1);
+        assert_eq!(gray.1, gray.2);
+        // Intermediate amounts keep every channel within the original span.
+        for amount in [0.25, 0.5, 0.75] {
+            let Some(Color::Rgb(partial)) = desaturate_color(&red, amount) else {
+                panic!("desaturated rgb must stay rgb at amount {amount}");
+            };
+            assert_eq!(partial.1, partial.2, "zero channels stay equal at amount {amount}");
+            assert!(partial.0 >= partial.1, "red channel must not fall below green at {amount}");
+        }
+        assert!(desaturate_color(&red, f32::NAN).is_some());
     }
 }

@@ -43,22 +43,6 @@ impl ChangeAttribution {
         }
     }
 
-    /// Create human attribution.
-    pub fn human() -> Self {
-        Self {
-            contributor_type: "human".to_string(),
-            ..Default::default()
-        }
-    }
-
-    /// Create unknown attribution.
-    pub fn unknown() -> Self {
-        Self {
-            contributor_type: "unknown".to_string(),
-            ..Default::default()
-        }
-    }
-
     /// Add session context.
     pub fn with_session(mut self, session_id: impl Into<String>, turn: u32) -> Self {
         self.session_id = Some(session_id.into());
@@ -139,15 +123,6 @@ impl FileChange {
         }
     }
 
-    /// Create a new Rename change.
-    pub fn rename(new_path: PathBuf, old_content: Option<String>, new_content: Option<String>) -> Self {
-        Self {
-            kind: FileChangeKind::Rename { new_path, old_content, new_content },
-            attribution: None,
-            line_range: None,
-        }
-    }
-
     /// Add attribution to the change.
     pub fn with_attribution(mut self, attribution: ChangeAttribution) -> Self {
         self.attribution = Some(attribution);
@@ -194,54 +169,6 @@ impl FileChange {
     pub fn is_update(&self) -> bool {
         matches!(self.kind, FileChangeKind::Update { .. })
     }
-
-    /// Check if this is a rename operation.
-    pub fn is_rename(&self) -> bool {
-        matches!(self.kind, FileChangeKind::Rename { .. })
-    }
-
-    /// Compute line count for the new content.
-    pub fn new_line_count(&self) -> usize {
-        self.new_content().map(|c| c.lines().count()).unwrap_or(0)
-    }
-
-    /// Convert from legacy FileChange enum (from tool_handler.rs).
-    ///
-    /// This provides backward compatibility with the older FileChange format.
-    pub fn from_legacy(legacy: &super::tool_handler::FileChange, attribution: Option<ChangeAttribution>) -> Self {
-        let kind = match legacy {
-            super::tool_handler::FileChange::Add { content } => FileChangeKind::Add { content: content.clone() },
-            super::tool_handler::FileChange::Delete => FileChangeKind::Delete {
-                original_content: String::new(), // Legacy doesn't preserve content
-            },
-            super::tool_handler::FileChange::Update { old_content, new_content } => FileChangeKind::Update {
-                old_content: old_content.clone(),
-                new_content: new_content.clone(),
-            },
-            super::tool_handler::FileChange::Rename { new_path, content } => FileChangeKind::Rename {
-                new_path: new_path.clone(),
-                old_content: None,
-                new_content: content.clone(),
-            },
-        };
-        Self { kind, attribution, line_range: None }
-    }
-
-    /// Convert to legacy FileChange enum (for backward compatibility).
-    pub fn to_legacy(&self) -> super::tool_handler::FileChange {
-        match &self.kind {
-            FileChangeKind::Add { content } => super::tool_handler::FileChange::Add { content: content.clone() },
-            FileChangeKind::Delete { .. } => super::tool_handler::FileChange::Delete,
-            FileChangeKind::Update { old_content, new_content } => super::tool_handler::FileChange::Update {
-                old_content: old_content.clone(),
-                new_content: new_content.clone(),
-            },
-            FileChangeKind::Rename { new_path, new_content, .. } => super::tool_handler::FileChange::Rename {
-                new_path: new_path.clone(),
-                content: new_content.clone(),
-            },
-        }
-    }
 }
 
 /// Turn diff tracker for aggregating changes (from Codex)
@@ -278,16 +205,6 @@ impl TurnDiffTracker {
     /// Set the current attribution context for subsequent changes.
     pub fn set_attribution(&mut self, attribution: ChangeAttribution) {
         self.current_attribution = Some(attribution);
-    }
-
-    /// Clear the current attribution context.
-    pub fn clear_attribution(&mut self) {
-        self.current_attribution = None;
-    }
-
-    /// Get the current attribution context.
-    pub fn current_attribution(&self) -> Option<&ChangeAttribution> {
-        self.current_attribution.as_ref()
     }
 
     /// Called when a patch application begins (from Codex)
@@ -434,12 +351,6 @@ impl TurnDiffTracker {
         }
 
         diff
-    }
-
-    /// Clear all tracked changes
-    pub fn clear(&mut self) {
-        self.changes.clear();
-        self.pending_changes = None;
     }
 }
 

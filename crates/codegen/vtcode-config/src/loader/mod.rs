@@ -23,4 +23,4 @@ pub use merge::{merge_toml_values, merge_toml_values_with_origins};
 pub use session_override::{explicit_config_path, set_explicit_config_path};
 pub use syntax_highlighting::SyntaxHighlightingConfig;
 pub use toml_patch::{merge_toml_value_preserving_comments, read_config_toml_for_edit};
-pub use watch::{ConfigWatcher, SimpleConfigWatcher};
+pub use watch::SimpleConfigWatcher;

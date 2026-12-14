@@ -102,18 +102,6 @@ impl EvolinkProvider {
         Self { core: OpenAiCompatCore::direct(api_key, model) }
     }
 
-    pub fn new_with_client(
-        api_key: String,
-        model: String,
-        http_client: reqwest::Client,
-        base_url: String,
-        _timeouts: vtcode_config::TimeoutsConfig,
-    ) -> Self {
-        Self {
-            core: OpenAiCompatCore::from_parts(api_key, model, http_client, base_url),
-        }
-    }
-
     pub fn from_config(
         api_key: Option<String>,
         model: Option<String>,

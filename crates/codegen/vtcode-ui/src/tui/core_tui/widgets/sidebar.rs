@@ -65,7 +65,6 @@ pub enum SidebarSection {
 /// SidebarWidget::new(&styles)
 ///     .queue_items(&queue)
 ///     .context_info("12K tokens | 45% context")
-///     .active_section(SidebarSection::Queue)
 ///     .render(sidebar_area, buf);
 /// ```
 pub struct SidebarWidget<'a> {
@@ -117,20 +116,6 @@ impl<'a> SidebarWidget<'a> {
     #[must_use]
     pub(crate) fn context_info(mut self, info: &'a str) -> Self {
         self.context_info = Some(info);
-        self
-    }
-
-    /// Set recent tool calls
-    #[must_use]
-    pub fn recent_tools(mut self, tools: Vec<String>) -> Self {
-        self.recent_tools = tools;
-        self
-    }
-
-    /// Set the active/focused section
-    #[must_use]
-    pub fn active_section(mut self, section: SidebarSection) -> Self {
-        self.active_section = Some(section);
         self
     }
 

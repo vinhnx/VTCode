@@ -70,18 +70,7 @@ impl QueuedInput {
         }
     }
 
-    /// Stamp this entry with a service-minted wire identity, replacing
-    /// the construction-time id. Restore paths that re-enter an entry
-    /// under a previously published id must address that same entry, so
-    /// the explicit stamp wins. The enqueue instant always comes from
-    /// construction, so restores also preserve the original wait time.
-    pub fn stamped(mut self, entry_id: String) -> Self {
-        self.entry_id = Some(entry_id);
-        self
-    }
-
-    /// The wire identity assigned at construction (or by [`Self::stamped`]
-    /// for entries that arrived with a service-minted id).
+    /// The wire identity assigned at construction.
     pub fn entry_id(&self) -> String {
         self.entry_id.clone().unwrap_or_else(mint_entry_id)
     }

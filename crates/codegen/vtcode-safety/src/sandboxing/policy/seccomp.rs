@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Bump when `BLOCKED_SYSCALLS` gains or loses an entry so launcher logs
 /// (see `linux_seccomp::apply_seccomp_filter`) can distinguish which policy
 /// a trace came from.
+#[cfg(target_os = "linux")]
 pub const SECCOMP_PROFILE_VERSION: u32 = 1;
 
 /// Syscalls that should be blocked in seccomp-bpf profiles.
@@ -86,15 +87,6 @@ pub const BLOCKED_SYSCALLS: &[&str] = &[
     "personality",
 ];
 
-/// Syscalls that require argument filtering (not fully blocked).
-pub const FILTERED_SYSCALLS: &[&str] = &[
-    // clone/clone3: filter to prevent new namespaces
-    "clone", "clone3", // ioctl: filter to block dangerous device ioctls
-    "ioctl",  // prctl: filter to block dangerous operations
-    "prctl",  // socket: filter to enforce network policy
-    "socket",
-];
-
 /// Seccomp profile configuration for Linux sandboxing.
 ///
 /// Used alongside Landlock for defense-in-depth.
@@ -157,17 +149,6 @@ impl SeccompProfile {
             allow_namespaces: false,
             allow_network_sockets: true,
             log_only: false,
-        }
-    }
-
-    /// Create a logging-only profile for debugging.
-    #[must_use]
-    pub fn logging() -> Self {
-        Self {
-            blocked_syscalls: default_blocked_syscalls(),
-            allow_namespaces: false,
-            allow_network_sockets: false,
-            log_only: true,
         }
     }
 

@@ -119,10 +119,6 @@ impl ExecutionMetrics {
         self.breaker_denials += 1;
     }
 
-    pub fn record_result_size(&mut self, _size_bytes: usize) {
-        // Can be used to track result sizes for token estimation
-    }
-
     pub fn avg_duration_ms(&self) -> u64 {
         self.total_duration_ms.checked_div(self.total_executions).unwrap_or(0)
     }

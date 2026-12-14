@@ -108,10 +108,6 @@ pub struct McpElicitationResponse {
 
 // === File Upload Types (PR #15197) ===
 
-/// Metadata key used in tool input schemas to indicate file upload parameters.
-pub const OPENAI_FILE_PARAMS_META_KEY: &str = "_meta";
-pub const OPENAI_FILE_PARAMS_VALUE: &str = "openai/fileParams";
-
 /// Masked schema entry for a file parameter in a tool's input schema.
 ///
 /// When a tool declares `_meta["openai/fileParams"]` in its input schema,

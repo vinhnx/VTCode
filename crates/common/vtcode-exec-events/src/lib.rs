@@ -115,9 +115,6 @@ mod otel_support;
 #[cfg(feature = "telemetry-otel")]
 pub use otel_support::PublicOtelEmitter as OtelEmitter;
 
-#[cfg(feature = "schema-export")]
-pub mod schema;
-
 /// Structured events emitted during autonomous execution.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema-export", derive(schemars::JsonSchema))]

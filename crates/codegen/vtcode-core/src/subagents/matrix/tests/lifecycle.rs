@@ -289,3 +289,34 @@ async fn matrix_reopened_sink_does_not_republish_historical_checks() {
     reopened.close().await.unwrap();
     assert!(read_checks().is_empty(), "evicted historical checks cannot acquire fresh timestamps");
 }
+
+#[tokio::test]
+async fn matrix_driver_panic_clears_active_flags() {
+    let root = tempfile::tempdir().unwrap();
+    init_git(root.path());
+    let sink = SessionStoreSink::open(root.path(), "matrix-panic").await.unwrap();
+    let controller = controller(root.path(), &sink).await;
+    *controller.matrix.executor_override.write() =
+        Some(Arc::new(move |_assignment, _task, _cancel| Box::pin(async move { panic!("executor unavailable") })));
+    controller
+        .matrix_control(
+            json!({"action":"create","spec":{"id":"panic-matrix","tasks":[task("read", WorkspaceAccess::Read)]}}),
+        )
+        .await
+        .expect("create");
+    controller
+        .matrix_control(json!({"action":"start","matrix_id":"panic-matrix"}))
+        .await
+        .expect("start");
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while controller.matrix.driver_active.load(Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("driver flags must clear after the driver task panics");
+    assert!(!controller.matrix_is_driving());
+    assert!(!controller.matrix_is_executing());
+    sink.close().await.unwrap();
+}

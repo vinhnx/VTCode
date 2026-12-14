@@ -250,7 +250,7 @@ pub use core::agent::task::{
     ContextItem as RunnerContextItem, Task as RunnerTask, TaskOutcome as RunnerTaskOutcome,
     TaskResults as RunnerTaskResults,
 };
-pub use core::memory_pool::{MemoryPool, global_pool};
+pub use core::memory_pool::MemoryPool;
 pub use core::performance_profiler::{BenchmarkResults, BenchmarkUtils, PerformanceProfiler};
 pub use core::threads::{
     SubmissionId, ThreadBootstrap, ThreadEventRecord, ThreadId, ThreadManager, ThreadRuntimeHandle, ThreadSnapshot,
@@ -260,7 +260,7 @@ pub use primary_agent::{
     ActivePrimaryAgent, ActivePrimaryAgentSpecIdentity, ActivePrimaryAgentState, PrimaryAgentResolutionError,
     active_primary_agent_permissions, apply_primary_agent_prompt_context, apply_primary_agent_tool_policy,
     build_primary_agent_hook_config, build_primary_agent_runtime_config, evaluate_active_primary_agent_permissions,
-    resolve_discovered_primary_agent, resolve_primary_agent,
+    resolve_primary_agent,
 };
 pub use subagents::{
     SendInputRequest as SubagentSendInputRequest, SpawnAgentRequest as SubagentSpawnRequest,
@@ -269,7 +269,7 @@ pub use subagents::{
 };
 pub use vtcode_bash_runner::BashRunner;
 
-pub use core::prompt_caching::{CacheStats, PromptCache, PromptCacheConfig, PromptOptimizer};
+pub use core::prompt_caching::{CacheStats, PromptCache, PromptCacheConfig};
 pub use core::timeout_detector::TimeoutDetector;
 pub use diagnostics::{
     DiagnosticReport, HealthSample, LabeledAction, PredictiveMonitor, RecoveryAction, RecoveryPlaybook,
@@ -277,7 +277,7 @@ pub use diagnostics::{
 pub use dotfile_protection::{
     AccessType as DotfileAccessType, AuditEntry as DotfileAuditEntry, AuditLog as DotfileAuditLog,
     AuditOutcome as DotfileAuditOutcome, BackupManager as DotfileBackupManager, DotfileBackup, DotfileGuardian,
-    ProtectionDecision, ProtectionViolation, get_global_guardian, init_global_guardian, is_protected_dotfile,
+    ProtectionDecision, ProtectionViolation, get_global_guardian, init_global_guardian,
 };
 pub use error::{
     ConfigGuidance, ErrorCategory as VtCodeErrorCategory, ErrorCode as VtCodeErrorCode, MisconfigurationKind,
@@ -305,8 +305,7 @@ pub use models_manager::{
 pub use notifications::{
     NotificationConfig, NotificationEvent, NotificationManager, apply_global_notification_config,
     apply_global_notification_config_from_vtcode, get_global_notification_manager, init_global_notification_manager,
-    init_global_notification_manager_with_config, notify_command_failure, notify_error, notify_human_in_the_loop,
-    notify_tool_failure, notify_tool_success, send_global_notification,
+    init_global_notification_manager_with_config, notify_tool_failure, notify_tool_success, send_global_notification,
 };
 pub use pods::*;
 pub use prompts::SystemPromptReport;
@@ -318,20 +317,20 @@ pub use zsh_exec_bridge::maybe_run_zsh_exec_wrapper_mode;
 
 // Open Responses specification types (canonical module lives in vtcode-llm)
 pub use open_responses::{
-    ContentPart, CustomItem, DualEventEmitter, FunctionCallItem, FunctionCallOutputItem, IncompleteDetails,
-    IncompleteReason, InputTokensDetails, ItemStatus, MessageItem, MessageRole, OpenResponseError,
-    OpenResponseErrorCode, OpenResponseErrorType, OpenResponsesCallback, OpenResponsesIntegration,
-    OpenResponsesProvider, OpenUsage, OutputItem, OutputItemId, OutputTokensDetails,
-    ReasoningItem as OpenReasoningItem, Response as OpenResponse, ResponseBuilder, ResponseId, ResponseStatus,
-    ResponseStreamEvent, StreamEventEmitter, ToOpenResponse, VecStreamEmitter, generate_item_id, generate_response_id,
+    ContentPart, CustomItem, FunctionCallItem, FunctionCallOutputItem, IncompleteDetails, IncompleteReason,
+    InputTokensDetails, ItemStatus, MessageItem, MessageRole, OpenResponseError, OpenResponseErrorCode,
+    OpenResponseErrorType, OpenResponsesCallback, OpenResponsesIntegration, OpenResponsesProvider, OpenUsage,
+    OutputItem, OutputItemId, OutputTokensDetails, ReasoningItem as OpenReasoningItem, Response as OpenResponse,
+    ResponseBuilder, ResponseId, ResponseStatus, ResponseStreamEvent, StreamEventEmitter, ToOpenResponse,
+    VecStreamEmitter, generate_item_id, generate_response_id,
 };
 
 pub use tool_policy::{ToolPolicy, ToolPolicyManager};
 
 // Codex-style execution policy and sandboxing
 pub use exec_policy::{
-    AskForApproval, Decision, ExecApprovalRequirement, ExecPolicyAmendment, ExecPolicyConfig, ExecPolicyManager,
-    Policy, PolicyEvaluation, PolicyParser, PrefixRule, RuleMatch, SharedExecPolicyManager,
+    AskForApproval, Decision, ExecApprovalRequirement, ExecPolicyAmendment, ExecPolicyManager, Policy,
+    PolicyEvaluation, PolicyParser, PrefixRule, RuleMatch, SharedExecPolicyManager,
 };
 pub use sandboxing::{
     CommandSpec as SandboxCommandSpec, ExecEnv as SandboxExecEnv, ExecExpiration,
@@ -341,16 +340,15 @@ pub use sandboxing::{
 
 pub use tools::grep_file::GrepSearchManager;
 pub use tools::registry::{
-    McpBridge, PtySessionControl, SharedRegistry, ToolCatalog, ToolGroup, ToolMetrics, ToolRegistryApi, ToolResilience,
-    ToolSecurity, tool_groups,
+    McpBridge, PtySessionControl, ToolCatalog, ToolGroup, ToolMetrics, ToolResilience, ToolSecurity, tool_groups,
 };
 pub use tools::{ToolRegistration, ToolRegistry};
 pub use utils::dot_config::{
     CacheConfig, DotConfig, DotManager, LifecycleHookApprovalRecord, ProviderConfigs, UiConfig, UserPreferences,
     WorkspaceTrustEntry, WorkspaceTrustRecord, WorkspaceTrustStore, initialize_dot_folder,
-    load_lifecycle_hook_approval, load_user_config, load_workspace_trust_level, revoke_workspace_trust,
-    revoke_workspace_trust_key, save_user_config, update_lifecycle_hook_approval, update_model_preference,
-    update_theme_preference, update_workspace_trust, update_workspace_trust_key, workspace_trust_entries,
+    load_lifecycle_hook_approval, load_user_config, load_workspace_trust_level, revoke_workspace_trust_key,
+    save_user_config, update_lifecycle_hook_approval, update_model_preference, update_theme_preference,
+    update_workspace_trust, update_workspace_trust_key, workspace_trust_entries,
 };
 pub use utils::vtcodegitignore::initialize_vtcode_gitignore;
 pub use vtcode_indexer::SimpleIndexer;

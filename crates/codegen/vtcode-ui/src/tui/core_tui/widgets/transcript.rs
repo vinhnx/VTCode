@@ -22,34 +22,16 @@ use vtcode_config::constants::tools;
 /// # Example
 /// ```ignore
 /// TranscriptWidget::new(session)
-///     .show_scrollbar(true)
-///     .custom_style(style)
 ///     .render(area, buf);
 /// ```
 pub struct TranscriptWidget<'a> {
     session: &'a mut Session,
-    show_scrollbar: bool,
-    custom_style: Option<Style>,
 }
 
 impl<'a> TranscriptWidget<'a> {
     /// Create a new TranscriptWidget with required parameters
     pub fn new(session: &'a mut Session) -> Self {
-        Self { session, show_scrollbar: false, custom_style: None }
-    }
-
-    /// Enable or disable scrollbar rendering
-    #[must_use]
-    pub fn show_scrollbar(mut self, show: bool) -> Self {
-        self.show_scrollbar = show;
-        self
-    }
-
-    /// Set a custom style for the transcript
-    #[must_use]
-    pub fn custom_style(mut self, style: Style) -> Self {
-        self.custom_style = Some(style);
-        self
+        Self { session }
     }
 }
 

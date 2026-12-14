@@ -203,11 +203,6 @@ impl LifecycleGuard {
         }
     }
 
-    /// Whether the guard is currently inside a turn.
-    pub fn turn_is_open(&self) -> bool {
-        self.phase == Phase::Open
-    }
-
     /// Admit one event, returning what to emit and what was violated.
     pub fn admit(&mut self, event: ThreadEvent) -> Admission {
         let mut admission = Admission::default();

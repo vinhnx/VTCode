@@ -28,7 +28,7 @@ mod response;
 mod status;
 mod usage;
 
-pub use bridge::{DualEventEmitter, ResponseBuilder};
+pub use bridge::ResponseBuilder;
 pub use content::{ContentPart, ImageDetail, InputFileContent, InputImageContent};
 pub use error::{OpenResponseError, OpenResponseErrorCode, OpenResponseErrorType};
 pub use events::{ResponseStreamEvent, SequencedEvent, StreamEventEmitter, VecStreamEmitter};
@@ -43,9 +43,6 @@ pub use response::{
 };
 pub use status::ItemStatus;
 pub use usage::{InputTokensDetails, OpenUsage, OutputTokensDetails};
-
-/// VT Code extension prefix for custom item types and events.
-pub const VTCODE_EXTENSION_PREFIX: &str = "vtcode";
 
 /// Validates that a custom type follows the Open Responses extension naming convention.
 /// Custom types must be prefixed with an implementor slug (e.g., `vtcode:file_change`).

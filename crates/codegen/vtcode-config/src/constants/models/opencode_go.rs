@@ -9,10 +9,8 @@ pub const KIMI_K3: &str = "kimi-k3";
 pub const MINIMAX_M3: &str = "minimax-m3";
 
 pub const MESSAGES_API_MODELS: &[&str] = &[MINIMAX_M3];
-pub const CHAT_COMPLETIONS_MODELS: &[&str] = &[GROK_4_5, GLM_5_3, GPT_5_6_LUNA, KIMI_K3];
 
 // Curated models VT Code currently exposes in config flows and ModelId metadata.
 pub(crate) const CONFIGURED_MODELS: &[&str] = &[GROK_4_5, GLM_5_3, GPT_5_6_LUNA, KIMI_K3, MINIMAX_M3];
 
 pub const SUPPORTED_MODELS: &[&str] = CONFIGURED_MODELS;
-pub const REASONING_MODELS: &[&str] = &[];

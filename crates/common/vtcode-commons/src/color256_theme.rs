@@ -180,6 +180,29 @@ mod tests {
     }
 
     #[test]
+    fn rgb_to_ansi256_gray_ramp_is_exhaustive_and_stays_in_palette() {
+        // Exhaustive over the whole gray domain: every input must land in
+        // the cube/gray palette (16..=255) under both themes. The pre-fix
+        // ramp computed 232 + 24 for input 248, which wrapped to 0 in
+        // release and panicked under overflow checks in debug.
+        for light in [false, true] {
+            for v in 0..=255u8 {
+                let idx = rgb_to_ansi256_for_theme(v, v, v, light);
+                assert!(idx >= 16, "gray {v} light={light} mapped to {idx}");
+            }
+        }
+        // The dark ramp segment (8..=248) is monotonic non-decreasing and
+        // saturates at the ramp top instead of wrapping past it.
+        let mut prev = 0u8;
+        for v in 8..=248u8 {
+            let idx = rgb_to_ansi256_for_theme(v, v, v, false);
+            assert!(idx >= prev, "ramp decreased at {v}: {prev} -> {idx}");
+            prev = idx;
+        }
+        assert_eq!(prev, 255);
+    }
+
+    #[test]
     fn rgb_to_ansi256_applies_theme_adjustment() {
         assert_eq!(rgb_to_ansi256_for_theme(0, 0, 0, false), 16);
         assert_eq!(rgb_to_ansi256_for_theme(0, 0, 0, true), 231);

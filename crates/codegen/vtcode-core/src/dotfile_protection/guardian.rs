@@ -39,13 +39,6 @@ pub fn get_global_guardian() -> Option<Arc<DotfileGuardian>> {
     GLOBAL_GUARDIAN.get().cloned()
 }
 
-/// Check if a path is a protected dotfile using the global guardian.
-///
-/// Returns false if the guardian hasn't been initialized.
-pub fn is_protected_dotfile(path: &Path) -> bool {
-    GLOBAL_GUARDIAN.get().map(|g| g.is_protected(path)).unwrap_or(false)
-}
-
 /// Decision from the dotfile guardian.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProtectionDecision {
@@ -244,11 +237,6 @@ impl DotfileGuardian {
         })
     }
 
-    /// Create a guardian with default configuration.
-    pub async fn with_defaults() -> Result<Self> {
-        Self::new(DotfileProtectionConfig::default()).await
-    }
-
     /// Check if a file path is a protected dotfile.
     pub fn is_protected(&self, path: &Path) -> bool {
         let path_str = path.to_string_lossy();
@@ -380,77 +368,12 @@ impl DotfileGuardian {
         Ok(())
     }
 
-    /// Record that user rejected the modification.
-    ///
-    /// Executor contract: call this when the user rejects a confirmation
-    /// request so the rejection is audited and pending state is released.
-    pub async fn reject_modification(&self, context: &AccessContext) -> Result<()> {
-        self.log_access(context, AuditOutcome::UserRejected).await?;
-
-        // Remove from pending
-        {
-            let mut state = self.state.lock();
-            state.pending_modifications.remove(&context.file_path);
-        }
-
-        Ok(())
-    }
-
-    /// Check if modifying a file would trigger a cascade.
-    pub fn would_cascade(&self, file_path: &Path) -> bool {
-        if !self.config.prevent_cascading_modifications {
-            return false;
-        }
-
-        let state = self.state.lock();
-        !state.modified_files.is_empty() && self.is_protected(file_path)
-    }
-
-    /// Get the most recent backup for a file.
-    pub async fn get_latest_backup(&self, file_path: &Path) -> Result<Option<super::backup::DotfileBackup>> {
-        match &self.backup_manager {
-            Some(manager) => manager.get_latest_backup(file_path).await,
-            None => Ok(None),
-        }
-    }
-
-    /// Restore a file from its most recent backup.
-    pub async fn restore_from_backup(&self, file_path: &Path) -> Result<()> {
-        let manager = self
-            .backup_manager
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("Backup manager not enabled"))?;
-
-        manager.restore_latest(file_path).await
-    }
-
     /// Get audit entries for a file.
     pub async fn get_audit_history(&self, file_path: &str) -> Result<Vec<AuditEntry>> {
         match &self.audit_log {
             Some(log) => log.get_entries_for_file(file_path).await,
             None => Ok(Vec::new()),
         }
-    }
-
-    /// Verify audit log integrity.
-    pub async fn verify_audit_integrity(&self) -> Result<bool> {
-        match &self.audit_log {
-            Some(log) => log.verify_integrity().await,
-            None => Ok(true),
-        }
-    }
-
-    /// Reset session state (for new conversation).
-    pub fn reset_session(&self) {
-        let mut state = self.state.lock();
-        state.modified_files.clear();
-        state.pending_modifications.clear();
-    }
-
-    /// Get list of files modified in this session.
-    pub fn get_modified_files(&self) -> Vec<PathBuf> {
-        let state = self.state.lock();
-        state.modified_files.iter().cloned().collect()
     }
 
     /// Log an access attempt.

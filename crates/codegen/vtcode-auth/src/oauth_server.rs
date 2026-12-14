@@ -29,32 +29,6 @@ impl OAuthProvider {
             Self::OpenRouter => "openrouter",
         }
     }
-
-    #[must_use]
-    pub fn display_name(self) -> &'static str {
-        match self {
-            Self::OpenRouter => "OpenRouter",
-        }
-    }
-
-    #[must_use]
-    pub fn subtitle(self) -> &'static str {
-        match self {
-            Self::OpenRouter => "Your OpenRouter account is now connected.",
-        }
-    }
-
-    #[must_use]
-    pub fn failure_subtitle(self) -> &'static str {
-        match self {
-            Self::OpenRouter => "Unable to connect your OpenRouter account.",
-        }
-    }
-
-    #[must_use]
-    pub fn retry_hint(self) -> String {
-        format!("You can try again anytime using /login {}", self.slug())
-    }
 }
 
 impl fmt::Display for OAuthProvider {

@@ -28,13 +28,6 @@ impl McpSandboxContext {
         }
     }
 
-    /// Override the Linux helper path, primarily for embedding applications and tests.
-    #[must_use]
-    pub fn with_linux_sandbox_executable(mut self, executable: impl Into<PathBuf>) -> Self {
-        self.linux_sandbox_executable = Some(LinuxSandboxLauncher::external(executable.into()));
-        self
-    }
-
     /// Return the policy carried by this context.
     #[must_use]
     pub fn policy(&self) -> &SandboxPolicy {

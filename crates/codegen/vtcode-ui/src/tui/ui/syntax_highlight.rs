@@ -184,12 +184,6 @@ pub fn get_active_syntax_theme() -> &'static str {
     get_syntax_theme_for_ui_theme(&crate::tui::ui::theme::active_theme_id())
 }
 
-/// Get the recommended syntax theme for a specific UI theme
-#[inline]
-pub fn get_syntax_theme(theme: &str) -> &'static str {
-    get_syntax_theme_for_ui_theme(theme)
-}
-
 /// Raw RGB diff backgrounds extracted from syntax theme scopes.
 ///
 /// Prefers `markup.inserted` / `markup.deleted` and falls back to

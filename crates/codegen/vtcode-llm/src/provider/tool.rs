@@ -282,19 +282,6 @@ impl ToolDefinition {
         tool
     }
 
-    /// Create a new custom tool definition for freeform function calling (GPT-5 specific)
-    /// Allows raw text payloads without JSON wrapping
-    pub fn custom(name: String, description: String) -> Self {
-        let sanitized_description = sanitize_tool_description(&description);
-        let mut tool = Self::empty("custom");
-        tool.function = Some(FunctionDefinition {
-            name,
-            description: sanitized_description,
-            parameters: json!({}), // Custom tools may not need parameters
-        });
-        tool
-    }
-
     /// Create a new grammar tool definition for context-free grammar constraints (GPT-5 specific)
     /// Ensures model output matches predefined syntax
     pub fn grammar(syntax: String, definition: String) -> Self {
@@ -356,17 +343,6 @@ impl ToolDefinition {
             &func.name
         } else {
             &self.tool_type
-        }
-    }
-
-    /// Get the description for easy access
-    pub fn description(&self) -> &str {
-        if let Some(func) = &self.function {
-            &func.description
-        } else if let Some(shell) = &self.shell {
-            &shell.description
-        } else {
-            ""
         }
     }
 

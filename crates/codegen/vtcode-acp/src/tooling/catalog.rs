@@ -50,15 +50,6 @@ pub enum ToolDescriptor {
     Local,
 }
 
-impl ToolDescriptor {
-    pub fn kind(self) -> crate::acp::ToolKind {
-        match self {
-            Self::Acp(tool) => tool.kind(),
-            Self::Local => crate::acp::ToolKind::Other,
-        }
-    }
-}
-
 struct ToolRegistryEntry {
     tool: SupportedTool,
     definition: ToolDefinition,
@@ -141,10 +132,6 @@ impl AcpToolRegistry {
 
     pub(crate) fn render_title(&self, descriptor: ToolDescriptor, function_name: &str, args: &Value) -> String {
         render_title(descriptor, function_name, args)
-    }
-
-    pub fn tool_kind(&self, function_name: &str) -> crate::acp::ToolKind {
-        self.tool_kind_for_call(function_name, None)
     }
 
     pub(crate) fn tool_kind_for_call(&self, function_name: &str, args: Option<&Value>) -> crate::acp::ToolKind {

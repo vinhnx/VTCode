@@ -625,11 +625,6 @@ impl AgentRunner {
         self.tool_registry.enable_planning();
     }
 
-    /// Disable read-only planning workflow for the underlying tool registry.
-    pub fn disable_planning(&self) {
-        self.tool_registry.disable_planning();
-    }
-
     /// Waive completion-verification pending state for embedder runs that
     /// grade outcomes externally (see
     /// `ToolRegistry::waive_completion_verification`).
@@ -645,24 +640,6 @@ impl AgentRunner {
         self.event_sink = Some(Arc::new(Mutex::new(Box::new(handler))));
     }
 
-    /// Remove any previously registered structured event callback.
-    pub fn clear_event_handler(&mut self) {
-        self.event_sink = None;
-    }
-
-    /// Override the composed system prompt for downstream embedders.
-    ///
-    /// Recomputes `system_prompt_report` against the overridden text so the
-    /// budget warning and preflight check stay accurate even when the prompt
-    /// bypasses the normal section-based composition pipeline.
-    pub fn set_system_prompt(&mut self, system_prompt: impl Into<String>) {
-        self.system_prompt = system_prompt.into();
-        self.system_prompt_report = crate::prompts::system::SystemPromptReport::measure(
-            &self.system_prompt,
-            self.config().agent.max_system_prompt_tokens,
-        );
-    }
-
     /// Clone the underlying tool registry so embedders can register custom tools.
     pub fn tool_registry(&self) -> ToolRegistry {
         self.tool_registry.clone()
@@ -673,11 +650,6 @@ impl AgentRunner {
         *self.tool_definitions_override.write() = Some(definitions);
     }
 
-    /// Clear any previously set tool definition override, restoring the default registry projection.
-    pub fn clear_tool_definitions_override(&mut self) {
-        *self.tool_definitions_override.write() = None;
-    }
-
     /// Set an argument transformer applied to tool calls before validation and execution.
     pub fn set_tool_arg_transform(&mut self, transform: ToolArgTransform) {
         self.tool_arg_transform = Some(transform);
@@ -686,11 +658,6 @@ impl AgentRunner {
     /// Restrict skill child execution using live trusted registration metadata.
     pub fn restrict_to_local_tools(&mut self) {
         self.local_tools_only = true;
-    }
-
-    /// Clear any previously set tool argument transformer.
-    pub fn clear_tool_arg_transform(&mut self) {
-        self.tool_arg_transform = None;
     }
 
     /// Apply active primary-agent tool and permission policy to this runner.

@@ -95,11 +95,21 @@ pub enum SlashPaletteSuggestion {
     Static(SlashCommandItem),
 }
 
-impl SlashPalette {
-    pub fn new() -> Self {
-        Self::with_commands(Vec::new())
+/// Byte position of an already-normalized needle in `haystack` under ASCII
+/// case folding, without allocating lowercased copies. This returns the
+/// same position `haystack.to_ascii_lowercase().find(needle)` would: both
+/// folds are length-preserving and compare non-ASCII bytes exactly.
+fn find_normalized_query(haystack: &str, needle: &str) -> Option<usize> {
+    if needle.is_empty() {
+        return Some(0);
     }
+    haystack
+        .as_bytes()
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
 
+impl SlashPalette {
     pub(crate) fn with_commands(commands: Vec<SlashCommandItem>) -> Self {
         Self {
             commands,
@@ -315,15 +325,14 @@ impl SlashPalette {
                     return None;
                 }
 
-                let name_lower = info.name.to_ascii_lowercase();
-                let description_lower = info.description.to_ascii_lowercase();
+                let name_pos = find_normalized_query(&info.name, &normalized_query);
 
                 Some(ScoredCommand {
                     command: info,
                     name_match: name_score.is_some(),
-                    name_prefix: name_lower.starts_with(normalized_query.as_str()),
-                    name_pos: name_lower.find(normalized_query.as_str()).unwrap_or(usize::MAX),
-                    description_pos: description_lower.find(normalized_query.as_str()).unwrap_or(usize::MAX),
+                    name_prefix: name_pos == Some(0),
+                    name_pos: name_pos.unwrap_or(usize::MAX),
+                    description_pos: find_normalized_query(&info.description, &normalized_query).unwrap_or(usize::MAX),
                     name_score: name_score.unwrap_or(0),
                     description_score: description_score.unwrap_or(0),
                 })

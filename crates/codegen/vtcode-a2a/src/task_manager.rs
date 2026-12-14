@@ -308,14 +308,6 @@ impl TaskManager {
         self.state.read().await.tasks.len()
     }
 
-    /// Clear all tasks (for testing)
-    pub async fn clear(&self) {
-        let mut state = self.state.write().await;
-        state.tasks.clear();
-        state.contexts.clear();
-        state.webhook_configs.clear();
-    }
-
     /// Set webhook configuration for a task
     pub(crate) async fn set_webhook_config(&self, config: TaskPushNotificationConfig) -> A2aResult<()> {
         drop(parse_webhook_url(&config.url).map_err(A2aError::UnsupportedOperation)?);
@@ -333,12 +325,6 @@ impl TaskManager {
     pub(crate) async fn get_webhook_config(&self, task_id: &str) -> Option<TaskPushNotificationConfig> {
         let state = self.state.read().await;
         state.webhook_configs.get(task_id).cloned()
-    }
-
-    /// Remove webhook configuration for a task
-    pub async fn remove_webhook_config(&self, task_id: &str) {
-        let mut state = self.state.write().await;
-        drop(state.webhook_configs.remove(task_id));
     }
 }
 

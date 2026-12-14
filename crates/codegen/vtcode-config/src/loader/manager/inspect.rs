@@ -252,9 +252,4 @@ impl ConfigManager {
                 current.is_some()
             })
     }
-
-    /// Get session duration from agent config
-    pub fn session_duration(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(60 * 60) // Default 1 hour
-    }
 }

@@ -15,9 +15,8 @@ use vtcode_config::mcp::{McpAllowListConfig, McpClientConfig, McpProviderConfig,
 
 use super::McpSandboxContext;
 use super::{
-    McpClientStatus, McpElicitationHandler, McpPromptDetail, McpPromptInfo, McpProvider, McpResourceData,
-    McpResourceInfo, McpToolExecutor, McpToolInfo, format_tool_markdown, reject_unsupported_ui_apps_tier,
-    sanitize_filename,
+    McpClientStatus, McpElicitationHandler, McpProvider, McpResourceData, McpResourceInfo, McpToolExecutor,
+    McpToolInfo, format_tool_markdown, reject_unsupported_ui_apps_tier, sanitize_filename,
 };
 use crate::connection_pool::McpConnectionPool;
 
@@ -217,11 +216,6 @@ impl McpClient {
         }
     }
 
-    /// Current allow list snapshot.
-    pub fn current_allowlist(&self) -> McpAllowListConfig {
-        self.state.read().allowlist.clone()
-    }
-
     /// Return the provider name serving the given tool if previously cached.
     pub fn provider_for_tool(&self, tool_name: &str) -> Option<String> {
         self.state.read().tool_provider_index.get(tool_name).cloned()
@@ -230,11 +224,6 @@ impl McpClient {
     /// Return the provider responsible for the given resource URI if known.
     pub fn provider_for_resource(&self, uri: &str) -> Option<String> {
         self.state.read().resource_provider_index.get(uri).cloned()
-    }
-
-    /// Return the provider that exposes the given prompt if known.
-    pub fn provider_for_prompt(&self, prompt_name: &str) -> Option<String> {
-        self.state.read().prompt_provider_index.get(prompt_name).cloned()
     }
 
     /// Execute a tool call on the appropriate provider.
@@ -260,21 +249,6 @@ impl McpClient {
         self.collect_resources(false).await
     }
 
-    /// Force refresh and list resources from providers.
-    pub async fn refresh_resources(&self) -> Result<Vec<McpResourceInfo>> {
-        self.collect_resources(true).await
-    }
-
-    /// List all prompts advertised by connected MCP providers.
-    pub async fn list_prompts(&self) -> Result<Vec<McpPromptInfo>> {
-        self.collect_prompts(false).await
-    }
-
-    /// Force refresh and list prompts from providers.
-    pub async fn refresh_prompts(&self) -> Result<Vec<McpPromptInfo>> {
-        self.collect_prompts(true).await
-    }
-
     /// Read a single resource from its originating provider.
     pub async fn read_resource(&self, uri: &str) -> Result<McpResourceData> {
         let provider = self.resolve_provider_for_resource(uri).await?;
@@ -283,27 +257,6 @@ impl McpClient {
         let data = provider.read_resource(uri, self.request_timeout(), &allowlist_snapshot).await?;
         drop(self.state.write().resource_provider_index.insert(uri.into(), provider_name));
         Ok(data)
-    }
-
-    /// Retrieve a rendered prompt from its originating provider.
-    pub async fn get_prompt(
-        &self,
-        prompt_name: &str,
-        arguments: Option<hashbrown::HashMap<String, String>>,
-    ) -> Result<McpPromptDetail> {
-        let provider = self.resolve_provider_for_prompt(prompt_name).await?;
-        let provider_name = provider.name.clone();
-        let allowlist_snapshot = self.state.read().allowlist.clone();
-        let prompt = provider
-            .get_prompt(prompt_name, arguments.unwrap_or_default(), self.request_timeout(), &allowlist_snapshot)
-            .await?;
-        drop(
-            self.state
-                .write()
-                .prompt_provider_index
-                .insert(prompt_name.into(), provider_name),
-        );
-        Ok(prompt)
     }
 
     /// Shutdown all active provider connections.
@@ -422,48 +375,6 @@ impl McpClient {
         Ok(all_resources)
     }
 
-    async fn collect_prompts(&self, force_refresh: bool) -> Result<Vec<McpPromptInfo>> {
-        // Collect provider references in one pass
-        let (providers, allowlist) = {
-            let state = self.state.read();
-            (providers_sorted_by_name(&state.providers), state.allowlist.clone())
-        };
-
-        if providers.is_empty() {
-            self.state.write().prompt_provider_index.clear();
-            return Ok(Vec::new());
-        }
-
-        let timeout = self.request_timeout();
-        let mut all_prompts = Vec::with_capacity(32);
-
-        for provider in providers {
-            let prompts = if force_refresh {
-                provider.refresh_prompts(&allowlist, timeout).await
-            } else {
-                provider.list_prompts(&allowlist, timeout).await
-            };
-
-            match prompts {
-                Ok(prompts) => {
-                    all_prompts.extend(prompts);
-                }
-                Err(err) => {
-                    warn!("Failed to list prompts for provider '{}': {err}", provider.name);
-                }
-            }
-        }
-
-        let mut state = self.state.write();
-        let index = &mut state.prompt_provider_index;
-        index.clear();
-        for prompt in &all_prompts {
-            let _ = index.entry(prompt.name.clone()).or_insert_with(|| prompt.provider.clone());
-        }
-
-        Ok(all_prompts)
-    }
-
     async fn resolve_provider_for_tool(&self, tool_name: &str) -> Result<Arc<McpProvider>> {
         if !self.config.enabled {
             return Err(anyhow!("MCP support is disabled in the current configuration"));
@@ -573,40 +484,6 @@ impl McpClient {
 
         let uri = vtcode_commons::sanitizer::redact_secrets(uri.to_string());
         Err(anyhow!("Resource '{uri}' not found on any MCP provider"))
-    }
-
-    async fn resolve_provider_for_prompt(&self, prompt_name: &str) -> Result<Arc<McpProvider>> {
-        if let Some(provider) = self.provider_for_prompt(prompt_name)
-            && let Some(found) = self.state.read().providers.get(&provider)
-        {
-            return Ok(found.clone());
-        }
-
-        let (allowlist, providers) = {
-            let state = self.state.read();
-            (state.allowlist.clone(), providers_sorted_by_name(&state.providers))
-        };
-        let timeout = self.request_timeout();
-
-        for provider in providers {
-            match provider.has_prompt(prompt_name, &allowlist, timeout).await {
-                Ok(true) => {
-                    drop(
-                        self.state
-                            .write()
-                            .prompt_provider_index
-                            .insert(prompt_name.into(), provider.name.clone()),
-                    );
-                    return Ok(provider);
-                }
-                Ok(false) => continue,
-                Err(err) => {
-                    warn!("Error checking prompt '{}' on provider '{}': {err}", prompt_name, provider.name);
-                }
-            }
-        }
-
-        Err(anyhow!("Prompt '{prompt_name}' not found on any MCP provider"))
     }
 
     pub(super) fn record_tool_provider(&self, provider: &str, tools: &[McpToolInfo]) {

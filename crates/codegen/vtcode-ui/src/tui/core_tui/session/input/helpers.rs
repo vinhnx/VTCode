@@ -5,11 +5,9 @@
 //live `Session`.
 
 use crate::tui::core_tui::session::text_utils::char_display_width;
-use ratatui::{
-    buffer::Buffer,
-    style::{Modifier, Style},
-    text::Text,
-};
+#[cfg(test)]
+use ratatui::text::Text;
+use ratatui::{buffer::Buffer, style::Modifier};
 use regex::Regex;
 use std::fmt::Write;
 use std::path::Path;
@@ -257,16 +255,15 @@ pub(crate) fn status_requires_shimmer(text: &str) -> bool {
     is_spinner_frame(indicator)
 }
 
-/// Data structure for input widget rendering
+/// Data structure for input widget rendering (test-only: the production
+/// widget renders through `build_input_render_uncached` directly).
+#[cfg(test)]
 #[derive(Clone, Debug)]
-pub struct InputWidgetData {
-    pub text: Text<'static>,
-    pub cursor_x: u16,
-    pub cursor_y: u16,
-    pub cursor_should_be_visible: bool,
-    pub use_fake_cursor: bool,
-    pub background_style: Style,
-    pub default_style: Style,
+pub(crate) struct InputWidgetData {
+    pub(crate) text: Text<'static>,
+    pub(crate) cursor_y: u16,
+    pub(crate) cursor_should_be_visible: bool,
+    pub(crate) use_fake_cursor: bool,
 }
 
 pub(super) fn render_fake_cursor(buf: &mut Buffer, cursor_x: u16, cursor_y: u16) {

@@ -383,24 +383,6 @@ impl Default for SessionOptions {
     }
 }
 
-impl SessionOptions {
-    /// Build options from a host adapter's defaults.
-    fn from_host(host: &impl crate::tui::host::HostAdapter) -> Self {
-        let defaults = host.session_defaults();
-        Self {
-            surface_preference: defaults.surface_preference,
-            inline_rows: defaults.inline_rows,
-            keyboard_protocol: defaults.keyboard_protocol,
-            fullscreen: defaults.fullscreen,
-            workspace_root: host.workspace_root(),
-            slash_commands: host.slash_commands(),
-            app_name: host.app_name(),
-            non_interactive_hint: host.non_interactive_hint(),
-            ..Self::default()
-        }
-    }
-}
-
 /// Spawn a session using standalone options and local config types.
 pub fn spawn_session_with_options(theme: InlineTheme, options: SessionOptions) -> anyhow::Result<InlineSession> {
     use crossterm::tty::IsTty;
@@ -474,14 +456,6 @@ pub fn spawn_session_with_options(theme: InlineTheme, options: SessionOptions) -
         events: event_rx,
         worker: Some(worker),
     })
-}
-
-/// Spawn a session using defaults from a host adapter.
-pub fn spawn_session_with_host(
-    theme: InlineTheme,
-    host: &impl crate::tui::host::HostAdapter,
-) -> anyhow::Result<InlineSession> {
-    spawn_session_with_options(theme, SessionOptions::from_host(host))
 }
 
 #[cfg(test)]
@@ -733,53 +707,7 @@ mod tests {
         assert!(host_interaction_response_grouped(&interaction, &groups, &[], false).is_none());
     }
 
-    struct DemoHost;
-
-    impl crate::tui::host::WorkspaceInfoProvider for DemoHost {
-        fn workspace_name(&self) -> String {
-            "demo".to_string()
-        }
-
-        fn workspace_root(&self) -> Option<PathBuf> {
-            Some(PathBuf::from("/workspace/demo"))
-        }
-    }
-
-    impl crate::tui::host::NotificationProvider for DemoHost {
-        fn set_terminal_focused(&self, _focused: bool) {}
-    }
-
-    impl crate::tui::host::ThemeProvider for DemoHost {
-        fn available_themes(&self) -> Vec<String> {
-            vec!["default".to_string()]
-        }
-
-        fn active_theme_name(&self) -> Option<String> {
-            Some("default".to_string())
-        }
-    }
-
-    impl crate::tui::host::HostAdapter for DemoHost {
-        fn session_defaults(&self) -> crate::tui::host::HostSessionDefaults {
-            crate::tui::host::HostSessionDefaults {
-                surface_preference: SessionSurface::Inline,
-                inline_rows: 24,
-                keyboard_protocol: KeyboardProtocolSettings::default(),
-                fullscreen: FullscreenInteractionSettings::default(),
-            }
-        }
-    }
-
     // SessionOptions behavior tests.
-
-    #[test]
-    fn session_options_from_host_uses_defaults() {
-        let options = SessionOptions::from_host(&DemoHost);
-
-        assert_eq!(options.surface_preference, SessionSurface::Inline);
-        assert_eq!(options.inline_rows, 24);
-        assert_eq!(options.workspace_root, Some(PathBuf::from("/workspace/demo")));
-    }
 
     #[test]
     fn session_options_default_uses_inline_surface() {

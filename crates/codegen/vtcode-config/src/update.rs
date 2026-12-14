@@ -212,31 +212,6 @@ impl UpdateConfig {
     }
 }
 
-/// Create example update configuration
-pub fn create_example_config() -> String {
-    r#"# VT Code Update Configuration
-# Location: the canonical user config directory/update.toml
-
-# Release channel to follow
-# Options: stable (default), beta, nightly
-channel = "stable"
-
-# Version pinning (optional)
-# Uncomment to pin to a specific version
-# [pin]
-# version = "0.85.3"
-# reason = "Waiting for bug fix in next release"
-# auto_unpin = false
-
-# Auto-update check interval in hours (0 = disable)
-check_interval_hours = 24
-
-# Download timeout in seconds
-download_timeout_secs = 300
-"#
-    .to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

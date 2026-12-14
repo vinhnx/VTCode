@@ -111,9 +111,9 @@ pub use core::{
 };
 pub use debug::{DebugConfig, TraceLevel};
 pub use defaults::{
-    ConfigDefaultsProvider, ContextStoreDefaults, PerformanceDefaults, ScenarioDefaults, SyntaxHighlightingDefaults,
-    WorkspacePathsDefaults, current_config_defaults, get_config_dir, get_data_dir, install_config_defaults_provider,
-    reset_to_default_config_defaults, with_config_defaults,
+    ConfigDefaultsProvider, SyntaxHighlightingDefaults, WorkspacePathsDefaults, current_config_defaults,
+    get_config_dir, get_data_dir, install_config_defaults_provider, reset_to_default_config_defaults,
+    with_config_defaults,
 };
 pub use hooks::{
     HookCommandConfig, HookCommandKind, HookGroupConfig, HooksConfig, LifecycleHooksConfig, WorkspaceHookCommand,
@@ -124,8 +124,8 @@ pub use loader::layers::{
     LayerDisabledReason,
 };
 pub use loader::{
-    ConfigBuilder, ConfigManager, ConfigWatcher, FeaturesConfig, SimpleConfigWatcher, SyntaxHighlightingConfig,
-    VTCodeConfig, WorkspaceConfig, explicit_config_path, fingerprint_str, fingerprint_toml_value, merge_toml_values,
+    ConfigBuilder, ConfigManager, FeaturesConfig, SimpleConfigWatcher, SyntaxHighlightingConfig, VTCodeConfig,
+    WorkspaceConfig, explicit_config_path, fingerprint_str, fingerprint_toml_value, merge_toml_values,
     merge_toml_values_with_origins, set_explicit_config_path,
 };
 pub use mcp::{
@@ -164,8 +164,7 @@ pub use vtcode_commons::http::PostQuantumTlsPolicy;
 pub use vtcode_commons::ui_protocol::{CommunicationStyle, DiffPreviewMode, ThinkingBlockState};
 pub use webmcp::{RemoteMcpConfig, WebmcpConfig};
 pub use workspace_env::{
-    read_workspace_env_value, remove_workspace_env_value, workspace_env_path, workspace_env_path_display,
-    write_workspace_env_value,
+    read_workspace_env_value, remove_workspace_env_value, workspace_env_path, write_workspace_env_value,
 };
 
 // Re-export auth module types

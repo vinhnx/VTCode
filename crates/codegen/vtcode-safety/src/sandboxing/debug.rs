@@ -108,44 +108,6 @@ pub async fn debug_sandbox(
     })
 }
 
-/// Test if a specific path is writable under the given sandbox policy.
-pub async fn test_path_writable(
-    policy: &SandboxPolicy,
-    test_path: &Path,
-    cwd: &Path,
-    linux_launcher: Option<&LinuxSandboxLauncher>,
-) -> Result<bool> {
-    let test_file = test_path.join(".vtcode_sandbox_test");
-    let test_command = vec![
-        "sh".to_string(),
-        "-c".to_string(),
-        format!("touch '{}' && rm -f '{}'", test_file.display(), test_file.display()),
-    ];
-
-    let result =
-        debug_sandbox(SandboxType::platform_default(), policy, &test_command, cwd, linux_launcher, None).await?;
-
-    Ok(result.success)
-}
-
-/// Test if network access is blocked under the given sandbox policy.
-pub async fn test_network_blocked(
-    policy: &SandboxPolicy,
-    cwd: &Path,
-    linux_launcher: Option<&LinuxSandboxLauncher>,
-) -> Result<bool> {
-    let test_command = vec![
-        "sh".to_string(),
-        "-c".to_string(),
-        "curl -s --connect-timeout 2 https://example.com > /dev/null 2>&1".to_string(),
-    ];
-
-    let result =
-        debug_sandbox(SandboxType::platform_default(), policy, &test_command, cwd, linux_launcher, None).await?;
-
-    Ok(!result.success)
-}
-
 /// Get a human-readable summary of sandbox capabilities for the current platform.
 pub fn sandbox_capabilities_summary() -> String {
     let mut summary = String::new();

@@ -558,10 +558,6 @@ pub(crate) fn supports_vision(model: &str, default_model: &str) -> bool {
     requested.starts_with("claude-3") || requested.starts_with("claude-4-sonnet")
 }
 
-pub fn is_claude_model(model: &str, default_model: &str) -> bool {
-    claude_thinking_profile(model, default_model).is_some()
-}
-
 pub(crate) fn supported_models() -> Vec<String> {
     let mut supported: Vec<String> = models::anthropic::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect();
 

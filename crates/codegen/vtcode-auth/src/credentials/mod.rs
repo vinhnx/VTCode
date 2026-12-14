@@ -114,12 +114,6 @@ impl CustomApiKeyStorage {
         })
     }
 
-    /// Return the identity for a key-scoped handle, or `None` for a legacy
-    /// provider-only handle.
-    pub fn identity(&self) -> Option<&CredentialIdentity> {
-        self.identity.as_ref()
-    }
-
     /// Store an API key securely.
     pub fn store(&self, api_key: &str, mode: AuthCredentialsStoreMode) -> Result<()> {
         let api_key = api_key.trim();

@@ -3,13 +3,6 @@
 use std::io::IsTerminal;
 use std::io::Write;
 
-/// Get the terminal width, fallback to 80 if unable to determine
-pub fn get_terminal_width() -> usize {
-    terminal_size::terminal_size()
-        .map(|(terminal_size::Width(w), _)| w as usize)
-        .unwrap_or(80)
-}
-
 /// Flush stdout to ensure output is displayed immediately
 pub fn flush_stdout() {
     std::io::stdout().flush().ok();

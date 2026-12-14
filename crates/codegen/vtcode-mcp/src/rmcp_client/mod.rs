@@ -11,10 +11,9 @@ use rmcp::handler::client::ClientHandler;
 )]
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, CancelledNotificationParam, ClientResult, CustomResult, ElicitRequestParams,
-    ElicitationAction, GetPromptRequestParams, GetPromptResult, InitializeRequestParams, ListRootsResult, LoggingLevel,
-    LoggingMessageNotificationParam, MetaObject, ProgressNotificationParam, Prompt, ReadResourceRequestParams,
-    ReadResourceResult, RequestMetaObject, Resource, ResourceTemplate, ResourceUpdatedNotificationParam, Root,
-    ServerNotification, ServerPeerInfo, ServerRequest, Tool,
+    ElicitationAction, InitializeRequestParams, ListRootsResult, LoggingLevel, LoggingMessageNotificationParam,
+    MetaObject, ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResult, RequestMetaObject, Resource,
+    ResourceTemplate, ResourceUpdatedNotificationParam, Root, ServerNotification, ServerPeerInfo, ServerRequest, Tool,
 };
 use rmcp::service::{
     self, ClientCacheConfig, ClientLifecycleMode, NotificationContext, RequestContext, RoleClient, RunningService,
@@ -152,10 +151,8 @@ enum PendingTransport {
 struct ListChangedState {
     tools: AtomicBool,
     resources: AtomicBool,
-    prompts: AtomicBool,
     tools_dirty: AtomicBool,
     resources_dirty: AtomicBool,
-    prompts_dirty: AtomicBool,
     limiter: StdMutex<ListChangedLimiter>,
 }
 
@@ -163,14 +160,12 @@ struct ListChangedState {
 enum ListChangedNamespace {
     Tools,
     Resources,
-    Prompts,
 }
 
 #[derive(Default)]
 struct ListChangedLimiter {
     tools: TokenBucket,
     resources: TokenBucket,
-    prompts: TokenBucket,
 }
 
 struct TokenBucket {
@@ -183,10 +178,8 @@ impl Default for ListChangedState {
         Self {
             tools: AtomicBool::new(false),
             resources: AtomicBool::new(false),
-            prompts: AtomicBool::new(false),
             tools_dirty: AtomicBool::new(false),
             resources_dirty: AtomicBool::new(false),
-            prompts_dirty: AtomicBool::new(false),
             limiter: StdMutex::new(ListChangedLimiter::default()),
         }
     }
@@ -231,10 +224,6 @@ impl ListChangedState {
         self.mark_changed(ListChangedNamespace::Resources, std::time::Instant::now());
     }
 
-    fn mark_prompts_changed(&self) {
-        self.mark_changed(ListChangedNamespace::Prompts, std::time::Instant::now());
-    }
-
     fn mark_changed(&self, namespace: ListChangedNamespace, now: std::time::Instant) {
         // Preserve burst coalescing: multiple notifications before the cache
         // consumer observes one pending signal do not consume bucket tokens.
@@ -261,7 +250,6 @@ impl ListChangedState {
         let bucket = match namespace {
             ListChangedNamespace::Tools => &mut limiter.tools,
             ListChangedNamespace::Resources => &mut limiter.resources,
-            ListChangedNamespace::Prompts => &mut limiter.prompts,
         };
         if bucket.try_take_at(now) {
             dirty.store(false, Ordering::Relaxed);
@@ -273,7 +261,6 @@ impl ListChangedState {
         match namespace {
             ListChangedNamespace::Tools => (&self.tools, &self.tools_dirty),
             ListChangedNamespace::Resources => (&self.resources, &self.resources_dirty),
-            ListChangedNamespace::Prompts => (&self.prompts, &self.prompts_dirty),
         }
     }
 
@@ -283,10 +270,6 @@ impl ListChangedState {
 
     fn take_resources_changed(&self) -> bool {
         self.take_changed(ListChangedNamespace::Resources, std::time::Instant::now())
-    }
-
-    fn take_prompts_changed(&self) -> bool {
-        self.take_changed(ListChangedNamespace::Prompts, std::time::Instant::now())
     }
 
     fn take_changed(&self, namespace: ListChangedNamespace, now: std::time::Instant) -> bool {
@@ -534,13 +517,6 @@ impl RmcpClient {
         Ok(tools)
     }
 
-    pub(super) async fn list_all_prompts(&self, timeout: Option<Duration>) -> Result<Vec<Prompt>> {
-        let service = self.service().await?;
-        let rmcp_future = service.peer().list_all_prompts();
-        let prompts = run_with_timeout(rmcp_future, timeout, "prompts/list").await?;
-        Ok(prompts)
-    }
-
     pub(super) async fn list_all_resources(&self, timeout: Option<Duration>) -> Result<Vec<Resource>> {
         let service = self.service().await?;
         let rmcp_future = service.peer().list_all_resources();
@@ -576,16 +552,6 @@ impl RmcpClient {
     ) -> Result<ReadResourceResult> {
         let service = self.service().await?;
         let result = run_with_timeout(service.peer().read_resource(params), timeout, "resources/read").await?;
-        Ok(result)
-    }
-
-    pub(super) async fn get_prompt(
-        &self,
-        params: GetPromptRequestParams,
-        timeout: Option<Duration>,
-    ) -> Result<GetPromptResult> {
-        let service = self.service().await?;
-        let result = run_with_timeout(service.peer().get_prompt(params), timeout, "prompts/get").await?;
         Ok(result)
     }
 
@@ -631,10 +597,6 @@ impl RmcpClient {
 
     pub(super) fn take_resource_list_changed(&self) -> bool {
         self.list_changed_state.take_resources_changed()
-    }
-
-    pub(super) fn take_prompt_list_changed(&self) -> bool {
-        self.list_changed_state.take_prompts_changed()
     }
 }
 

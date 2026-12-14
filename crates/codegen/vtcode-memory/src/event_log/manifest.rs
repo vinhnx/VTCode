@@ -92,18 +92,6 @@ pub struct TurnIndex {
 }
 
 impl TurnIndex {
-    /// Number of indexed turns.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// Whether the index is empty.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     pub(super) fn is_valid_for_file(&self, file_len: u64) -> bool {
         let mut previous_end = 0u64;
         self.entries.iter().all(|entry| {

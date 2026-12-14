@@ -20,7 +20,7 @@ mod credential_resolution;
 
 pub use credential_resolution::{
     CredentialSource, ResolvedCredential, clear_credential_with_mode, get_api_key, get_api_key_in_workspace_with_mode,
-    get_api_key_with_mode, load_stored_api_key_with_mode, load_stored_credential_with_mode, resolve_credential,
+    get_api_key_with_mode, load_stored_api_key_with_mode, load_stored_credential_with_mode,
     resolve_credential_with_mode, store_credential_with_mode,
 };
 
@@ -265,16 +265,6 @@ pub fn discover_available_providers_with_mode(
 /// Look up a provider in a discovery snapshot.
 pub fn find_discovered(discovered: &[DiscoveredProvider], provider: Provider) -> Option<&DiscoveredProvider> {
     discovered.iter().find(|entry| entry.provider == provider)
-}
-
-/// Check whether any provider in the slice has an OAuth session or managed auth.
-///
-/// Used by secret-management UIs to decide whether to show the generic
-/// `secret add/delete` hints or the OAuth-specific `login` hint.
-pub fn has_oauth_or_managed_auth(discovered: &[DiscoveredProvider]) -> bool {
-    discovered
-        .iter()
-        .any(|entry| matches!(entry.source, CredentialSource::OAuth | CredentialSource::ManagedAuth))
 }
 
 fn static_env_var(env_key: &str) -> Option<&'static str> {

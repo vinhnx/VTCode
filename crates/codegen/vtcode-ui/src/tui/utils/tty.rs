@@ -2,8 +2,7 @@
 //!
 //! The canonical [`TtyExt`] trait lives in [`vtcode_commons::tty`] and is
 //! re-exported here so existing `crate::tui::utils::tty::*` import paths
-//! keep resolving. [`TtyCapabilities`] is re-exported from the same module;
-//! [`terminal_size()`] remains a UI-side helper.
+//! keep resolving. [`TtyCapabilities`] is re-exported from the same module.
 //!
 //! # Example
 //!
@@ -23,14 +22,6 @@ pub(crate) use vtcode_commons::tty::TtyCapabilities;
 
 #[cfg(test)]
 use vtcode_commons::tty::is_interactive_session;
-
-/// Get the current terminal dimensions.
-///
-/// Returns `Some((width, height))` if the terminal size can be determined,
-/// otherwise `None`.
-pub fn terminal_size() -> Option<(u16, u16)> {
-    crossterm::terminal::size().ok()
-}
 
 #[cfg(test)]
 mod tests {

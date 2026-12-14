@@ -149,15 +149,6 @@ fn default_reconcile_on_complete() -> bool {
     true
 }
 
-/// Returns `true` when the loop engine is enabled, respecting the
-/// `VTCODE_DISABLE_LOOP_ENGINE` env-var override.
-pub fn loop_engine_enabled(config: &AutomationConfig) -> bool {
-    if std::env::var("VTCODE_DISABLE_LOOP_ENGINE").is_ok() {
-        return false;
-    }
-    config.loop_engine.enabled
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

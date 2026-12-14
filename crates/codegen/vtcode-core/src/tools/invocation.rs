@@ -30,27 +30,9 @@ impl ToolInvocationId {
         Self(Uuid::new_v4())
     }
 
-    /// Create from an existing UUID.
-    #[inline]
-    pub fn from_uuid(uuid: Uuid) -> Self {
-        Self(uuid)
-    }
-
     /// Parse from a string representation.
     pub fn parse(s: &str) -> Result<Self, uuid::Error> {
         Uuid::parse_str(s).map(Self)
-    }
-
-    /// Get the underlying UUID.
-    #[inline]
-    pub fn as_uuid(&self) -> &Uuid {
-        &self.0
-    }
-
-    /// Convert to a hyphenated string (standard UUID format).
-    #[inline]
-    pub fn to_string_hyphenated(&self) -> String {
-        self.0.hyphenated().to_string()
     }
 
     /// Convert to a short 8-character prefix for compact logging.
@@ -140,18 +122,6 @@ impl ToolInvocation {
         }
     }
 
-    /// Get elapsed time since creation.
-    #[inline]
-    pub fn elapsed(&self) -> std::time::Duration {
-        self.created_at.elapsed()
-    }
-
-    /// Check if this is a retry attempt.
-    #[inline]
-    pub fn is_retry(&self) -> bool {
-        self.attempt > 1
-    }
-
     /// Check if this is a nested/child invocation.
     #[inline]
     pub fn is_nested(&self) -> bool {
@@ -168,7 +138,6 @@ pub struct InvocationBuilder {
     session_id: CompactStr,
     attempt: u32,
     parent_id: Option<ToolInvocationId>,
-    id: Option<ToolInvocationId>,
 }
 
 impl InvocationBuilder {
@@ -180,7 +149,6 @@ impl InvocationBuilder {
             session_id: CompactStr::default(),
             attempt: 1,
             parent_id: None,
-            id: None,
         }
     }
 
@@ -208,17 +176,11 @@ impl InvocationBuilder {
         self
     }
 
-    /// Set a specific invocation ID (for reconstruction).
-    pub fn id(mut self, id: ToolInvocationId) -> Self {
-        self.id = Some(id);
-        self
-    }
-
     /// Build the ToolInvocation.
     #[must_use]
     pub fn build(self) -> ToolInvocation {
         ToolInvocation {
-            id: self.id.unwrap_or_default(),
+            id: ToolInvocationId::new(),
             tool_name: self.tool_name,
             args: self.args,
             session_id: self.session_id,

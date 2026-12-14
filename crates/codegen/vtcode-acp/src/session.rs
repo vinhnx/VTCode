@@ -63,14 +63,6 @@ pub struct AcpSession {
     turn_count: u32,
 }
 
-impl AcpSession {
-    /// Increment turn counter
-    pub fn increment_turn(&mut self) {
-        self.turn_count += 1;
-        self.last_activity_at = Some(chrono::Utc::now().to_rfc3339());
-    }
-}
-
 // ============================================================================
 // Session/New Request/Response
 // ============================================================================
@@ -173,17 +165,6 @@ pub enum PromptContent {
         #[serde(skip_serializing_if = "Option::is_none")]
         language: Option<String>,
     },
-}
-
-impl PromptContent {
-    /// Create context content
-    pub fn context(path: impl Into<String>, content: impl Into<String>) -> Self {
-        Self::Context {
-            path: path.into(),
-            content: content.into(),
-            language: None,
-        }
-    }
 }
 
 /// Result of session/prompt method

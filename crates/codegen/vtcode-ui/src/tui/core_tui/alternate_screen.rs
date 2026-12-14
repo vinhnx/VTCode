@@ -6,7 +6,7 @@ use ratatui::crossterm::{
     cursor::MoveToColumn,
     event::{DisableBracketedPaste, DisableFocusChange, EnableBracketedPaste, EnableFocusChange},
     execute,
-    terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+    terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 use vtcode_commons::MultiErrors;
 
@@ -211,18 +211,6 @@ impl Drop for AlternateScreenSession {
             let _ = self.restore_state();
         }
     }
-}
-
-/// Clear the alternate screen
-///
-/// This is useful when you want to clear the screen before running a terminal app.
-pub fn clear_screen() -> Result<()> {
-    execute!(io::stdout(), Clear(ClearType::All)).context("failed to clear alternate screen")
-}
-
-/// Get current terminal size
-pub fn terminal_size() -> Result<(u16, u16)> {
-    terminal::size().context("failed to get terminal size")
 }
 
 #[cfg(test)]

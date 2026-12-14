@@ -21,10 +21,6 @@ impl ModelAvailability {
     pub fn requires_api_key(&self) -> bool {
         matches!(self, Self::MissingCredential | Self::Misconfigured)
     }
-
-    pub fn uses_managed_auth(&self) -> bool {
-        matches!(self, Self::ManagedAuthAvailable)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,19 +106,6 @@ impl ResolvedModel {
             return Cow::Borrowed(dynamic.display_name.as_str());
         }
         Cow::Borrowed(self.model_id.as_str())
-    }
-
-    pub fn description(&self) -> Option<Cow<'_, str>> {
-        if let Some(catalog) = self.catalog {
-            return (!catalog.description.is_empty()).then_some(Cow::Borrowed(catalog.description));
-        }
-        self.dynamic.as_ref().and_then(|dynamic| {
-            dynamic
-                .description
-                .as_deref()
-                .filter(|value| !value.is_empty())
-                .map(Cow::Borrowed)
-        })
     }
 
     pub fn pricing(&self) -> Option<ModelPricing> {

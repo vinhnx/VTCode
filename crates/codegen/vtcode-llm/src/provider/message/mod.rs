@@ -340,15 +340,6 @@ impl Message {
         }
     }
 
-    /// Create an assistant message with tool calls and multiple content parts
-    #[inline]
-    pub fn assistant_with_tools_and_parts(content_parts: Vec<ContentPart>, tool_calls: Vec<ToolCall>) -> Self {
-        Self {
-            tool_calls: Some(tool_calls),
-            ..Self::base(MessageRole::Assistant, MessageContent::Parts(content_parts))
-        }
-    }
-
     /// Create an assistant message with tool calls and reasoning details
     /// Used for preserving reasoning state in multi-turn conversations
     #[inline]
@@ -401,14 +392,6 @@ impl Message {
         }
     }
 
-    /// Create a tool response message with function name (for compatibility)
-    /// Some providers might need the function name in addition to tool_call_id
-    #[inline]
-    pub fn tool_response_with_name(tool_call_id: String, _function_name: String, content: String) -> Self {
-        // We can store the function name in the content metadata or handle it provider-specifically
-        Self::tool_response(tool_call_id, content)
-    }
-
     /// Create a tool response message with origin tool tracking
     /// The origin_tool field helps with tool-aware context retention
     #[inline]
@@ -418,24 +401,6 @@ impl Message {
             origin_tool: Some(origin_tool),
             ..Self::base(MessageRole::Tool, MessageContent::Text(content))
         }
-    }
-
-    /// Create a user message with image from a local file
-    pub async fn user_with_local_image<P: AsRef<std::path::Path>>(file_path: P) -> Result<Self, anyhow::Error> {
-        let image_data = vtcode_commons::image::read_image_file(file_path).await?;
-        let image_part = ContentPart::image(image_data.base64_data, image_data.mime_type);
-        Ok(Self::user_with_parts(vec![image_part]))
-    }
-
-    /// Create a user message with text and a local image
-    pub async fn user_with_text_and_local_image<P: AsRef<std::path::Path>>(
-        text: String,
-        file_path: P,
-    ) -> Result<Self, anyhow::Error> {
-        let image_data = vtcode_commons::image::read_image_file(file_path).await?;
-        let text_part = ContentPart::text(text);
-        let image_part = ContentPart::image(image_data.base64_data, image_data.mime_type);
-        Ok(Self::user_with_parts(vec![text_part, image_part]))
     }
 
     /// Attach provider-visible reasoning trace for archival without affecting payloads.
@@ -585,11 +550,6 @@ impl Message {
     /// Check if this message contains images
     pub fn has_images(&self) -> bool {
         self.content.has_images()
-    }
-
-    /// Get all images in this message
-    pub fn get_images(&self) -> Vec<&ContentPart> {
-        self.content.get_images()
     }
 }
 

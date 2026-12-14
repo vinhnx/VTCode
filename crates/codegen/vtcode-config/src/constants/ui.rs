@@ -1,48 +1,27 @@
-pub const TOOL_OUTPUT_MODE_COMPACT: &str = "compact";
-pub const TOOL_OUTPUT_MODE_FULL: &str = "full";
 pub const DEFAULT_INLINE_VIEWPORT_ROWS: u16 = 16;
 pub const DEFAULT_REASONING_VISIBLE: bool = true;
 pub const MODAL_MIN_WIDTH: u16 = 36;
 pub const MODAL_MIN_HEIGHT: u16 = 16;
 pub const MODAL_INSTRUCTIONS_BULLET: &str = "•";
-pub const INLINE_HEADER_HEIGHT: u16 = 3;
-pub const INLINE_INPUT_PADDING_HORIZONTAL: u16 = 1;
-pub const INLINE_INPUT_PADDING_VERTICAL: u16 = 1;
-pub const INLINE_INPUT_MAX_LINES: usize = 10;
 /// Transcript bottom padding rows. Live value:
 /// `vtcode_ui::tui::config::constants::ui::INLINE_TRANSCRIPT_BOTTOM_PADDING`
 /// with `effective_transcript_bottom_padding`; keep in sync.
 pub const INLINE_TRANSCRIPT_BOTTOM_PADDING: u16 = 3;
-pub const INLINE_PREVIEW_ELLIPSIS: &str = "…";
-pub const INLINE_PASTE_COLLAPSE_LINE_THRESHOLD: usize = 10;
-pub const HEADER_HIGHLIGHT_PREVIEW_MAX_CHARS: usize = 48;
-pub const INLINE_AGENT_MESSAGE_LEFT_PADDING: &str = " ";
-pub const INLINE_AGENT_QUOTE_PREFIX: &str = " •";
 pub const INLINE_USER_MESSAGE_DIVIDER_SYMBOL: &str = "─";
 
-pub const INLINE_BLOCK_HORIZONTAL: &str = "─";
 /// Shared inline separator between metadata segments (`a • b • c`).
 ///
 /// Single source for every `" • "` join so spacing stays consistent across
 /// headers, modals, and slash-command detail lines.
 pub const META_BULLET_SEPARATOR: &str = " • ";
-pub const MODAL_LIST_HIGHLIGHT_FULL: &str = "┃ ";
-pub const MODAL_LIST_SUMMARY_NO_MATCHES: &str = "No matches";
-pub const MODAL_LIST_SUMMARY_RESET_HINT: &str = "Press Esc to reset";
-pub const MODAL_LIST_NO_RESULTS_MESSAGE: &str = "No matching options";
-pub const HEADER_VERSION_PROMPT: &str = "> ";
 pub const HEADER_VERSION_PREFIX: &str = "VT Code";
-pub const HEADER_VERSION_LEFT_DELIMITER: &str = "(";
-pub const HEADER_VERSION_RIGHT_DELIMITER: &str = ")";
 pub const HEADER_PROVIDER_PREFIX: &str = "Provider: ";
 pub const HEADER_MODEL_PREFIX: &str = "Model: ";
 pub const HEADER_SERVICE_TIER_PREFIX: &str = "Tier: ";
 pub const HEADER_COMPUTER_USE_PREFIX: &str = "Computer use: ";
 pub const HEADER_REASONING_PREFIX: &str = "";
 pub const HEADER_TRUST_PREFIX: &str = "Trust: ";
-pub const HEADER_TOOLS_PREFIX: &str = "Tools: ";
 pub const HEADER_MCP_PREFIX: &str = "MCP: ";
-pub const HEADER_GIT_PREFIX: &str = "git: ";
 pub const HEADER_GIT_CLEAN_SUFFIX: &str = "✓";
 pub const HEADER_GIT_DIRTY_SUFFIX: &str = "*";
 pub const HEADER_UNKNOWN_PLACEHOLDER: &str = "unavailable";
@@ -70,8 +49,6 @@ pub const WELCOME_SLASH_COMMAND_LIMIT: usize = 6;
 pub const WELCOME_SLASH_COMMAND_PREFIX: &str = "/";
 pub const WELCOME_SLASH_COMMAND_INTRO: &str = "";
 pub const WELCOME_SLASH_COMMAND_INDENT: &str = "  ";
-pub const PLAN_BLOCK_TITLE: &str = "TODOs";
-pub const PLAN_STATUS_EMPTY: &str = "No TODOs";
 pub(crate) const STATUS_LINE_REFRESH_INTERVAL_MS: u64 = 1000;
 pub(crate) const STATUS_LINE_COMMAND_TIMEOUT_MS: u64 = 200;
 
@@ -126,7 +103,6 @@ pub const THEME_MIX_RATIO: f32 = 0.35;
 pub const THEME_TOOL_BODY_MIX_RATIO: f32 = 0.35;
 pub const THEME_TOOL_BODY_LIGHTEN_RATIO: f32 = 0.2;
 pub const THEME_RESPONSE_COLOR_LIGHTEN_RATIO: f32 = 0.15;
-pub const THEME_INPUT_BACKGROUND_MIX_RATIO: f32 = 0.08;
 pub const THEME_USER_COLOR_LIGHTEN_RATIO: f32 = 0.2;
 pub const THEME_SECONDARY_USER_COLOR_LIGHTEN_RATIO: f32 = 0.4;
 pub const THEME_PRIMARY_STATUS_LIGHTEN_RATIO: f32 = 0.35;
@@ -156,18 +132,10 @@ pub const THEME_LUMINANCE_LIGHTEN_RATIO: f32 = 0.2;
 /// Mix ratio for PTY output text toward background — dim but readable (higher = dimmer)
 pub const THEME_PTY_OUTPUT_MIX_RATIO: f32 = 0.50;
 
-/// Medium gray for input placeholder text
-pub const PLACEHOLDER_R: u8 = 0x88;
-pub const PLACEHOLDER_G: u8 = 0x88;
-pub const PLACEHOLDER_B: u8 = 0x88;
-
 // Safe ANSI palette. Terminal color portability research:
 // <https://blog.xoria.org/terminal-colors/>
 // Only the bright-cyan index is shared with the config layer; the rest of the
 // palette lives in `vtcode_ui::tui::config::constants::ui`.
-
-/// Bright cyan (ANSI 14) — used for modal list title/border accents.
-pub const SAFE_ANSI_BRIGHT_CYAN: u8 = 14;
 
 #[cfg(test)]
 mod tests {

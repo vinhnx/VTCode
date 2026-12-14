@@ -53,24 +53,11 @@ impl CommandSkillSpec {
 pub struct BuiltInCommandSkill {
     spec: &'static CommandSkillSpec,
     manifest: SkillManifest,
-    path: PathBuf,
 }
 
 impl BuiltInCommandSkill {
     fn from_spec(spec: &'static CommandSkillSpec) -> Self {
-        Self {
-            spec,
-            manifest: built_in_manifest(spec),
-            path: built_in_path(spec.skill_name),
-        }
-    }
-
-    pub fn spec(&self) -> &'static CommandSkillSpec {
-        self.spec
-    }
-
-    pub fn manifest(&self) -> &SkillManifest {
-        &self.manifest
+        Self { spec, manifest: built_in_manifest(spec) }
     }
 
     pub fn name(&self) -> &str {
@@ -91,28 +78,6 @@ impl BuiltInCommandSkill {
 
     pub fn slash_name(&self) -> &'static str {
         self.spec.slash_name
-    }
-
-    pub fn path(&self) -> &PathBuf {
-        &self.path
-    }
-
-    pub fn scope(&self) -> SkillScope {
-        SkillScope::System
-    }
-
-    pub fn instructions(&self) -> String {
-        format!(
-            "# {}\n\nThis built-in command skill executes the existing `/{}` slash command backend.\n\n- Slash alias: `/{}`
-\n- Usage: `{}`
-\n- Category: `{}`
-\n- Backend: `built_in`\n",
-            self.name(),
-            self.slash_name(),
-            self.slash_name(),
-            self.usage(),
-            self.category()
-        )
     }
 }
 

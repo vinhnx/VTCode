@@ -17,8 +17,7 @@ use crate::agent_card::AgentCard;
 use crate::errors::{A2aError, A2aErrorCode, A2aResult};
 use crate::rpc::{
     JsonRpcRequest, ListTasksParams, METHOD_MESSAGE_SEND, METHOD_MESSAGE_STREAM, METHOD_TASKS_CANCEL, METHOD_TASKS_GET,
-    METHOD_TASKS_LIST, METHOD_TASKS_PUSH_CONFIG_GET, METHOD_TASKS_PUSH_CONFIG_SET, MessageSendParams,
-    SendStreamingMessageResponse, StreamingEvent, TaskIdParams, TaskPushNotificationConfig, TaskQueryParams,
+    METHOD_TASKS_LIST, MessageSendParams, SendStreamingMessageResponse, StreamingEvent, TaskIdParams, TaskQueryParams,
 };
 use crate::types::Task;
 
@@ -241,29 +240,6 @@ impl A2aClient {
             .context("Failed to deserialize task")
             .map_err(|e| A2aError::Internal(e.to_string()))?;
         Ok(task)
-    }
-
-    /// Set push notification config
-    pub async fn set_push_config(&self, config: TaskPushNotificationConfig) -> A2aResult<bool> {
-        let value = self
-            .call_rpc(METHOD_TASKS_PUSH_CONFIG_SET, Some(serde_json::to_value(config)?))
-            .await?;
-        // Server returns {"success": true}
-        let success = value.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
-        Ok(success)
-    }
-
-    /// Get push notification config
-    pub async fn get_push_config(&self, task_id: String) -> A2aResult<Option<TaskPushNotificationConfig>> {
-        let params = serde_json::to_value(TaskIdParams { id: task_id })?;
-        let value = self.call_rpc(METHOD_TASKS_PUSH_CONFIG_GET, Some(params)).await?;
-        if value.is_null() {
-            return Ok(None);
-        }
-        let cfg: TaskPushNotificationConfig = serde_json::from_value(value)
-            .context("Failed to deserialize push notification config")
-            .map_err(|e| A2aError::Internal(e.to_string()))?;
-        Ok(Some(cfg))
     }
 
     async fn call_rpc(&self, method: &str, params: Option<Value>) -> A2aResult<Value> {

@@ -110,6 +110,47 @@ fn contains_ignore_ascii_case_matches_lowercased_contains_for_unicode() {
 }
 
 #[test]
+fn contains_ignore_ascii_case_matches_lowercased_contains_over_grid() {
+    // Systematic equivalence against the definitional oracle
+    // `haystack.to_ascii_lowercase().contains(&needle.to_ascii_lowercase())`
+    // over empty, oversized, multibyte, and mixed-case pairs.
+    let haystacks = [
+        "",
+        "a",
+        "MiniMax-M2.5",
+        "café GLM-5 東京",
+        "straße STRASSE",
+        "aaaaaaaaaaaaaaaaaaaaab",
+        "abcabcabcabcabcabcabcabc",
+        "naïve RÉSUMÉ",
+    ];
+    let needles = [
+        "",
+        "a",
+        "MINIMAX",
+        "glm-5",
+        "STRASSE",
+        "straße",
+        "aaab",
+        "cab",
+        "é",
+        "É",
+        "東京",
+        "xyz",
+        "aaaaaaaaaaaaaaaaaaaaaab",
+    ];
+    for haystack in haystacks {
+        for needle in needles {
+            assert_eq!(
+                contains_ignore_ascii_case(haystack, needle),
+                haystack.to_ascii_lowercase().contains(&needle.to_ascii_lowercase()),
+                "haystack={haystack:?} needle={needle:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn truncate_byte_budget_cjk_no_panic() {
     // 'こ' = 3 bytes, 'ん' = 3 bytes → "こんにちは" = 15 bytes
     let jp = "こんにちは";
@@ -136,6 +177,38 @@ fn truncate_byte_budget_emoji() {
 #[test]
 fn truncate_byte_budget_zero() {
     assert_eq!(truncate_byte_budget("abc", 0, "..."), "...");
+}
+
+#[test]
+fn truncate_byte_budget_matches_oracle_over_all_budgets() {
+    // Exhaustive budget sweep over multibyte texts: identity when the text
+    // fits, otherwise the maximal char-boundary prefix within budget plus
+    // the suffix verbatim (the total may exceed the budget by the suffix).
+    let texts = ["hello world", "AB日本語CD", "👋🌍éx", "こんにちは", "é", ""];
+    let suffixes = ["", "…", "...", "long-suffix-over-budget"];
+    for text in texts {
+        for suffix in suffixes {
+            for budget in 0..=(text.len() + 2) {
+                let expected = if text.len() <= budget {
+                    text.to_string()
+                } else {
+                    let mut end = 0;
+                    for (i, c) in text.char_indices() {
+                        if i + c.len_utf8() > budget {
+                            break;
+                        }
+                        end = i + c.len_utf8();
+                    }
+                    format!("{}{suffix}", &text[..end])
+                };
+                assert_eq!(
+                    truncate_byte_budget(text, budget, suffix),
+                    expected,
+                    "text={text:?} budget={budget} suffix={suffix:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

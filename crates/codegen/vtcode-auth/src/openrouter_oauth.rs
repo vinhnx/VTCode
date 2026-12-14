@@ -315,11 +315,6 @@ pub enum AuthStatus {
 }
 
 impl AuthStatus {
-    /// Check if the user is authenticated.
-    pub fn is_authenticated(&self) -> bool {
-        matches!(self, AuthStatus::Authenticated { .. })
-    }
-
     /// Get a human-readable status string.
     #[cfg(test)]
     fn display_string(&self) -> String {

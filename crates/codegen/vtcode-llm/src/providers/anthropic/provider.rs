@@ -226,34 +226,6 @@ impl AnthropicProvider {
         request
     }
 
-    pub fn format_documents_xml(&self, documents: Vec<(&str, &str)>) -> String {
-        let mut xml = String::from("<documents>\n");
-        for (i, (source, content)) in documents.iter().enumerate() {
-            xml.push_str(&format!(
-                "  <document index=\"{}\">\n    <source>{}</source>\n    <document_content>\n{}\n    </document_content>\n  </document>\n",
-                i + 1,
-                source,
-                content
-            ));
-        }
-        xml.push_str("</documents>");
-        xml
-    }
-
-    pub fn extract_xml_block(&self, content: &str, tag: &str) -> Option<String> {
-        let start_tag = format!("<{tag}>");
-        let end_tag = format!("</{tag}>");
-
-        let start_pos = content.find(&start_tag)? + start_tag.len();
-        let end_pos = content.find(&end_tag)?;
-
-        if start_pos < end_pos {
-            Some(content[start_pos..end_pos].trim().to_string())
-        } else {
-            None
-        }
-    }
-
     fn request_builder_context(&self) -> RequestBuilderContext<'_> {
         RequestBuilderContext {
             prompt_cache_enabled: self.prompt_cache_enabled,

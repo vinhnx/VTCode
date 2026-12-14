@@ -53,17 +53,6 @@ pub struct CommandRule {
     custom_check: Option<fn(&[String]) -> SafetyDecision>,
 }
 
-impl CommandRule {
-    /// Creates a rule with forbidden options
-    pub fn with_forbidden_options(options: Vec<&str>) -> Self {
-        Self {
-            safe_subcommands: None,
-            forbidden_options: options.into_iter().map(|s| s.to_string()).collect(),
-            custom_check: None,
-        }
-    }
-}
-
 impl SafeCommandRegistry {
     /// Creates a new empty registry
     pub(crate) fn new() -> Self {

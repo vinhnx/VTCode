@@ -640,21 +640,9 @@ impl TraceRecordBuilder {
         Self::default()
     }
 
-    /// Set VCS information.
-    pub fn vcs(mut self, vcs: VcsInfo) -> Self {
-        self.vcs = Some(vcs);
-        self
-    }
-
     /// Set git revision.
     pub fn git_revision(mut self, revision: impl Into<String>) -> Self {
         self.vcs = Some(VcsInfo::git(revision));
-        self
-    }
-
-    /// Set tool information.
-    pub fn tool(mut self, tool: ToolInfo) -> Self {
-        self.tool = Some(tool);
         self
     }
 

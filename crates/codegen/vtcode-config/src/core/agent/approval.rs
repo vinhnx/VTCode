@@ -144,22 +144,6 @@ pub struct ConfidenceEscalationConfig {
     pub prompt_user_on_exhaust: bool,
 }
 
-impl ConfidenceEscalationConfig {
-    /// Returns true if any escalation rule would trigger for the given tool name
-    /// and estimated cost.  Used as a fast pre-check before running the full gate.
-    pub fn would_escalate(&self, tool_name: &str, estimated_cost_usd: Option<f64>) -> bool {
-        if self.always_escalate_tools.iter().any(|t| t == tool_name) {
-            return true;
-        }
-        if let Some(cost) = estimated_cost_usd
-            && cost > self.cost_threshold_usd
-        {
-            return true;
-        }
-        false
-    }
-}
-
 impl Default for ConfidenceEscalationConfig {
     fn default() -> Self {
         Self {

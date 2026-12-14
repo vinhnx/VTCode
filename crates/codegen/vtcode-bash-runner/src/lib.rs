@@ -17,12 +17,10 @@
 //!
 //! - [`executor`] - Command execution strategies (process, dry-run, pure-rust)
 //! - [`runner`] - High-level `BashRunner` for workspace-safe operations
-//! - [`background`] - Background task management
 //! - [`pipe`] - Async pipe-based process spawning with unified handles
 //! - [`process`] - Process handle types for PTY and pipe backends
 //! - [`process_group`] - Process group management for reliable cleanup
 
-pub mod background;
 pub mod executor;
 pub mod pipe;
 pub mod policy;
@@ -31,9 +29,6 @@ pub mod process_group;
 #[cfg(unix)]
 pub mod process_owner;
 pub mod runner;
-
-// Background task management
-pub use background::{BackgroundCommandManager, BackgroundTaskHandle, BackgroundTaskStatus};
 
 // Executor variants
 #[cfg(feature = "dry-run")]
@@ -68,18 +63,12 @@ pub use pipe::native_spawn::{OwnedChild, TerminalLaunch, spawn_in_terminal};
 pub mod pty_spawn;
 
 // Process handle types (unified interface for PTY and pipe)
-pub use process::{
-    ChildTerminator, ExecCommandSession, ProcessHandle, PtyHandle, PtyHandles, SpawnedProcess, SpawnedPty,
-    collect_output_until_exit,
-};
+pub use process::{ChildTerminator, ProcessHandle, PtyHandle, PtyHandles, SpawnedProcess, collect_output_until_exit};
 
 // Process group utilities
 pub use process_group::{
     DEFAULT_GRACEFUL_TIMEOUT_MS, GracefulTerminationResult, KillSignal, detach_from_tty, graceful_kill_process_group,
-    graceful_kill_process_group_default, graceful_kill_process_group_default_async, kill_child_process_group,
-    kill_child_process_group_with_signal, kill_process_group, kill_process_group_by_pid,
-    kill_process_group_by_pid_with_signal, kill_process_group_with_signal, set_parent_death_signal, set_process_group,
+    graceful_kill_process_group_default, graceful_kill_process_group_default_async, kill_process_group,
+    kill_process_group_by_pid, kill_process_group_by_pid_with_signal, kill_process_group_with_signal,
+    set_parent_death_signal, set_process_group,
 };
-
-#[cfg(windows)]
-pub use process_group::kill_process;

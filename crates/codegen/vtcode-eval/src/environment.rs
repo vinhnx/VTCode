@@ -29,11 +29,6 @@ impl EnvironmentProbe {
         Self::FileExists { path }
     }
 
-    /// Build a clean-git-tree probe.
-    pub fn git_clean() -> Self {
-        Self::GitClean
-    }
-
     /// Run this probe against `workspace`, returning `true` on success.
     ///
     /// Probe failures are reported as `false` rather than errors: a missing

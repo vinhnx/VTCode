@@ -6,7 +6,7 @@ use crate::utils::transcript;
 
 use crate::ui::markdown::{MarkdownLine, RenderMarkdownOptions, render_markdown_to_lines_with_options};
 use crate::ui::theme;
-use crate::ui::tui::{InlineListItem, InlineListSearchConfig, InlineListSelection, InlineMessageKind};
+use crate::ui::tui::{InlineListItem, InlineListSearchConfig, InlineListSelection};
 use anstyle::{Reset, Style};
 use anyhow::{Result, anyhow};
 use std::io::Write;
@@ -210,16 +210,6 @@ impl AnsiRenderer {
         terminal_width.map(|width| width.saturating_sub(indent_width).saturating_sub(frame_width))
     }
 
-    /// Check if 256-color output is supported
-    pub fn supports_256_colors(&self) -> bool {
-        self.capabilities.supports_256_colors()
-    }
-
-    /// Check if true color (24-bit) output is supported
-    pub fn supports_true_color(&self) -> bool {
-        self.capabilities.supports_true_color()
-    }
-
     pub fn show_list_modal(
         &mut self,
         title: &str,
@@ -390,28 +380,6 @@ impl AnsiRenderer {
         }
     }
 
-    /// Write a continuation line that joins an existing Pty block.
-    ///
-    /// Sends the text as `InlineMessageKind::Pty` through
-    /// `write_multiline_with_transcript` so the TUI reflow renders it
-    /// with the same 2-space block prefix and styling as the PTY output.
-    pub fn pty_continuation_line(&mut self, text: &str) -> Result<()> {
-        self.flush_compact_command_group();
-        let style = MessageStyle::ToolOutput;
-        let indent = style.indent();
-        let kind = Self::message_kind(style);
-        if let Some(sink) = &mut self.sink {
-            sink.write_multiline_with_transcript(style.style(), indent, text, kind, true, None)?;
-            return Ok(());
-        }
-        self.buffer.clear();
-        if !indent.is_empty() && !text.is_empty() {
-            self.buffer.push_str(indent);
-        }
-        self.buffer.push_str(text);
-        self.flush(style)
-    }
-
     /// Write a URL as a full, clickable line using OSC 8 hyperlinks.
     ///
     /// The URL is rendered on its own line so that terminal emulators can
@@ -458,19 +426,6 @@ impl AnsiRenderer {
         self.last_line_was_empty = false;
         self.buffer.clear();
         Ok(())
-    }
-
-    /// Append a large pasted user message as a placeholder in inline UI.
-    pub fn append_paste_placeholder(&mut self, message: &str, line_count: usize) -> Result<()> {
-        self.flush_compact_command_group();
-        if let Some(sink) = &self.sink {
-            sink.handle
-                .append_pasted_message(InlineMessageKind::User, message.to_string(), line_count);
-            transcript::append(message);
-            self.last_line_was_empty = message.trim().is_empty();
-            return Ok(());
-        }
-        self.line(MessageStyle::User, message)
     }
 
     /// Write styled text without a trailing newline
@@ -543,19 +498,6 @@ impl AnsiRenderer {
         } else {
             Ok(())
         }
-    }
-
-    /// Write a raw line without styling
-    pub fn raw_line(&mut self, text: &str) -> Result<()> {
-        self.flush_compact_command_group();
-        writeln!(self.writer, "{text}")?;
-        self.writer.flush()?;
-        transcript::append(text);
-        Ok(())
-    }
-
-    pub fn render_token_delta(&mut self, delta: &str) -> Result<()> {
-        self.inline_with_style(MessageStyle::Response, delta)
     }
 
     pub fn stream_markdown_response(&mut self, text: &str, previous_line_count: usize) -> Result<usize> {

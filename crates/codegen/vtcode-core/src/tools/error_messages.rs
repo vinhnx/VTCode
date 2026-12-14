@@ -115,11 +115,6 @@ pub mod agent_execution {
 
 /// Skill management error messages
 pub mod skill_ops {
-    pub const SKILL_NOT_FOUND: &str = "Skill not found";
-    pub const SKILL_ALREADY_EXISTS: &str = "Skill already exists";
-    pub const INVALID_SKILL_FORMAT: &str = "Invalid skill format";
-    pub const SKILL_SAVE_FAILED: &str = "Failed to save skill";
-    pub const SKILL_LOAD_FAILED: &str = "Failed to load skill";
 
     /// Build a formatted "skill not found" error message.
     pub fn skill_not_found_error(name: &str) -> anyhow::Error {

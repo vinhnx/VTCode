@@ -9,13 +9,15 @@ use ratatui::{
 mod helpers;
 mod tokenizer;
 
+#[cfg(test)]
+pub(crate) use helpers::InputWidgetData;
 pub(super) use helpers::compact_paste_display_text;
-pub(crate) use helpers::{InputWidgetData, should_track_compact_paste, status_requires_shimmer};
 use helpers::{
     byte_index_to_char_index, char_index_to_byte_index, compact_image_label, compact_image_placeholders,
     compact_paste_range_preview, display_width_for_char_range, generic_large_input_preview,
     inline_prompt_suggestion_suffix, render_fake_cursor,
 };
+pub(crate) use helpers::{should_track_compact_paste, status_requires_shimmer};
 
 pub(super) use tokenizer::{InputTokenKind, tokenize_input};
 
@@ -604,6 +606,7 @@ impl Session {
         inline_prompt_suggestion_suffix(self.input_manager.content(), suggestion)
     }
 
+    #[cfg(test)]
     pub(crate) fn render_input_status_line(&self, width: u16) -> Option<Line<'static>> {
         self.render_input_status_line_with_hit(width).map(|(line, _hits)| line)
     }
@@ -611,6 +614,7 @@ impl Session {
     /// Status line plus column ranges (relative to the status area) of the
     /// clickable background indicator spans: the activity text and the
     /// `{key} background` hint only.
+    #[cfg(test)]
     pub(crate) fn render_input_status_line_with_hit(&self, width: u16) -> Option<(Line<'static>, Vec<(u16, u16)>)> {
         self.build_input_status_line(width)
             .map(|status| (status.line, status.background_hits))
@@ -870,23 +874,21 @@ impl Session {
         self.modal_state().and_then(|modal| modal.secure_prompt.as_ref()).is_some()
     }
 
-    /// Build input render data for external widgets
+    /// Build input render data for external widgets (test-only).
+    #[cfg(test)]
     pub(crate) fn build_input_widget_data(&self, width: u16, height: u16) -> InputWidgetData {
         let input_render = self.build_input_render_uncached(width, height);
-        let background_style = self.styles.input_background_style();
 
         InputWidgetData {
             text: input_render.text,
-            cursor_x: input_render.cursor_x,
             cursor_y: input_render.cursor_y,
             cursor_should_be_visible: self.cursor_should_be_visible(),
             use_fake_cursor: self.use_fake_cursor(),
-            background_style,
-            default_style: self.styles.default_style(),
         }
     }
 
-    /// Build input status line for external widgets
+    /// Build input status line for external widgets (test-only).
+    #[cfg(test)]
     pub(crate) fn build_input_status_widget_data(&self, width: u16) -> Option<Vec<Span<'static>>> {
         self.render_input_status_line(width).map(|line| line.spans)
     }

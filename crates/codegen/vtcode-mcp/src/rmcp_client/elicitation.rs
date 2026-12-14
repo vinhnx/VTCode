@@ -371,7 +371,6 @@ impl ClientHandler for LoggingClientHandler {
         &self,
         _context: NotificationContext<RoleClient>,
     ) -> impl Future<Output = ()> + Send + '_ {
-        self.list_changed_state.mark_prompts_changed();
         info!(provider = self.provider.as_str(), "MCP provider reported prompt list change");
         async move {}
     }

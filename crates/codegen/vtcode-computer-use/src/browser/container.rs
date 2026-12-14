@@ -54,7 +54,6 @@ impl ContainerSpec {
 /// handle kills the attached client; use [`ContainerHandle::terminate`] to
 /// deterministically remove the exact container.
 pub struct ContainerHandle {
-    name: String,
     id: String,
     #[allow(dead_code, reason = "Owned for its kill-on-drop backstop; never read directly.")]
     child: Child,
@@ -92,13 +91,7 @@ impl ContainerHandle {
         let replies = child.stdout.take().context("browser container did not pipe its replies")?;
         let commands = child.stdin.take().context("browser container did not pipe its commands")?;
         let id = inspect_container_id(&name, &mut child).await?;
-        Ok((Self { name, id, child }, replies, commands))
-    }
-
-    /// The unique container name assigned at launch.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
+        Ok((Self { id, child }, replies, commands))
     }
 
     /// The exact container identity established at launch.

@@ -32,9 +32,6 @@ use nix::sys::prctl;
 use nix::sys::signal::{self, Signal};
 #[cfg(unix)]
 use nix::unistd::{self, Pid};
-#[cfg(unix)]
-use tokio::process::Child;
-
 /// Default grace period for graceful termination (milliseconds).
 pub const DEFAULT_GRACEFUL_TIMEOUT_MS: u64 = 500;
 
@@ -244,44 +241,10 @@ pub fn kill_process_group_with_signal(_process_group_id: u32, _signal: KillSigna
     Ok(())
 }
 
-/// Kill the process group for a tokio child (best-effort).
-#[cfg(unix)]
-pub fn kill_child_process_group(child: &mut Child) -> io::Result<()> {
-    kill_child_process_group_with_signal(child, KillSignal::Kill)
-}
-
-/// Kill the process group for a tokio child with a specific signal.
-#[cfg(unix)]
-pub fn kill_child_process_group_with_signal(child: &mut Child, signal: KillSignal) -> io::Result<()> {
-    if let Some(pid) = child.id() {
-        return kill_process_group_by_pid_with_signal(pid, signal);
-    }
-
-    Ok(())
-}
-
-/// No-op on non-Unix platforms.
-#[cfg(not(unix))]
-pub fn kill_child_process_group(_child: &mut tokio::process::Child) -> io::Result<()> {
-    Ok(())
-}
-
-/// No-op on non-Unix platforms.
-#[cfg(not(unix))]
-pub fn kill_child_process_group_with_signal(_child: &mut tokio::process::Child, _signal: KillSignal) -> io::Result<()> {
-    Ok(())
-}
-
 /// Kill a process by PID on Windows.
 #[cfg(windows)]
-pub fn kill_process(pid: u32) -> io::Result<()> {
+pub(crate) fn kill_process(pid: u32) -> io::Result<()> {
     windows::kill_process(pid)
-}
-
-/// No-op on non-Windows platforms.
-#[cfg(not(windows))]
-pub fn kill_process(_pid: u32) -> io::Result<()> {
-    Ok(())
 }
 
 /// Result of a graceful termination attempt.

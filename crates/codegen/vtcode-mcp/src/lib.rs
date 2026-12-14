@@ -32,15 +32,10 @@ pub(crate) mod utils;
 
 pub use client::McpClient;
 
-pub use errors::{
-    ErrorCode, McpResult, configuration_error, initialization_timeout, provider_not_found, provider_unavailable,
-    schema_invalid, tool_invocation_failed, tool_not_found,
-};
+pub use errors::{ErrorCode, initialization_timeout, provider_not_found, tool_invocation_failed, tool_not_found};
 pub use provider::McpProvider;
 pub(crate) use rmcp_client::RmcpClient;
-pub use rmcp_transport::{
-    HttpTransport, create_http_transport, create_stdio_transport, create_stdio_transport_with_stderr,
-};
+pub use rmcp_transport::{create_stdio_transport, create_stdio_transport_with_stderr};
 pub use sandbox_context::McpSandboxContext;
 pub use tool_discovery::{DetailLevel, ToolDiscovery, ToolDiscoveryResult};
 pub use traits::{McpElicitationHandler, McpToolExecutor};
@@ -51,8 +46,7 @@ pub use types::{
     FileParamSchemaEntry, MCP_APP_DISCLOSURE_KEY, MCP_APP_SUPPRESSED_KEY, MCP_UI_EXTENSION_ID,
     MCP_UI_RESOURCE_MIME_TYPE, MCP_UI_RESOURCE_SCHEME, McpAppDisclosure, McpClientStatus, McpElicitationRequest,
     McpElicitationResponse, McpPromptDetail, McpPromptInfo, McpResourceData, McpResourceInfo, McpToolInfo,
-    McpToolVisibility, McpUiResourceMeta, McpUiToolMeta, OPENAI_FILE_PARAMS_META_KEY, OPENAI_FILE_PARAMS_VALUE,
-    disclose_app_resource, parse_ui_resource_meta,
+    McpToolVisibility, McpUiResourceMeta, McpUiToolMeta, disclose_app_resource, parse_ui_resource_meta,
 };
 pub(crate) use utils::{
     TIMEZONE_ARGUMENT, apply_ui_extension_gate, build_headers, ensure_timezone_argument,

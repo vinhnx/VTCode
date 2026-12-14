@@ -294,24 +294,6 @@ impl McpOAuthService {
         })
     }
 
-    pub fn load_token(
-        &self,
-        provider_name: &str,
-        storage_mode: AuthCredentialsStoreMode,
-    ) -> Result<Option<McpOAuthToken>> {
-        load_token(provider_name, storage_mode)
-    }
-
-    /// Unbound resolution is rejected because it cannot identify the receiving resource.
-    #[deprecated(
-        since = "0.180.6",
-        note = "use `resolve_access_token_for_resource` with the receiving resource"
-    )]
-    pub async fn resolve_access_token(&self, provider_name: &str, config: &McpOAuthConfig) -> Result<Option<String>> {
-        let _ = (provider_name, config);
-        bail!("MCP OAuth token resolution requires a protected resource")
-    }
-
     /// Resolve only a token bound to the current authorization and resource configuration.
     pub async fn resolve_access_token_for_resource(
         &self,

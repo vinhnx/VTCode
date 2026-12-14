@@ -146,7 +146,7 @@ pub async fn read_text_excerpt(mut response: Response, limit: usize) -> String {
             break;
         };
         let take = chunk.len().min(limit - body.len());
-        body.extend(chunk.iter().copied().take(take));
+        body.extend_from_slice(chunk.get(..take).unwrap_or_default());
     }
     String::from_utf8_lossy(&body).into_owned()
 }
@@ -320,5 +320,32 @@ mod tests {
         };
 
         assert_eq!(read_text_excerpt(fetch(&url).await, 100).await, "short");
+    }
+
+    #[tokio::test]
+    async fn excerpt_cuts_bytes_before_lossy_decoding_over_grid() {
+        // Contract: cut the raw body at `limit` bytes first, then
+        // lossy-decode. Decoding first would expand invalid sequences past
+        // the limit and split multibyte chars differently at the cut.
+        let cases: &[(Vec<u8>, usize)] = &[
+            (b"hello world".to_vec(), 5),
+            (b"hello world".to_vec(), 0),
+            (b"hello world".to_vec(), 11),
+            (b"hello world".to_vec(), 100),
+            (vec![0xff, 0xfe, b'a', 0x80, b'b'], 3),
+            (vec![0xff, 0xfe, b'a', 0x80, b'b'], 100),
+            ("héllo wörld".as_bytes().to_vec(), 2),
+            ("héllo wörld".as_bytes().to_vec(), 7),
+            (Vec::new(), 10),
+        ];
+        for (body, limit) in cases {
+            let Some(url) = serve_once("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", body.clone()) else {
+                return;
+            };
+            let excerpt = read_text_excerpt(fetch(&url).await, *limit).await;
+            let cut = (*limit).min(body.len());
+            let expected = String::from_utf8_lossy(&body[..cut]).into_owned();
+            assert_eq!(excerpt, expected, "body={body:?} limit={limit}");
+        }
     }
 }

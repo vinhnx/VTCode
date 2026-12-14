@@ -30,23 +30,3 @@ where
         (false, T::default())
     }
 }
-
-pub fn forward_prompt_cache_with_state<PredicateFn>(
-    prompt_cache: Option<PromptCachingConfig>,
-    predicate: PredicateFn,
-    default_enabled: bool,
-) -> (bool, Option<PromptCachingConfig>)
-where
-    PredicateFn: Fn(&PromptCachingConfig) -> bool,
-{
-    match prompt_cache {
-        Some(cfg) => {
-            if predicate(&cfg) {
-                (true, Some(cfg))
-            } else {
-                (false, None)
-            }
-        }
-        None => (default_enabled, None),
-    }
-}

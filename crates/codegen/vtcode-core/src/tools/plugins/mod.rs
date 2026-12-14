@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use crate::config::{PluginRuntimeConfig, PluginTrustLevel};
-use crate::tools::ToolRegistry;
 use crate::tools::registry::ToolRegistration;
 use crate::utils::error_messages::{ERR_DESERIALIZE, ERR_READ_FILE};
 use crate::utils::file_utils::read_file_with_context;
@@ -84,22 +83,13 @@ pub trait PluginInstaller: Send + Sync {
 /// Runtime for loading, tracking, and hot-swapping plugin manifests.
 #[derive(Debug)]
 pub struct PluginRuntime {
-    workspace_root: PathBuf,
     config: PluginRuntimeConfig,
     plugins: RwLock<HashMap<PluginId, PluginHandle>>,
 }
 
 impl PluginRuntime {
-    pub fn new(workspace_root: PathBuf, config: PluginRuntimeConfig) -> Self {
-        Self {
-            workspace_root,
-            config,
-            plugins: RwLock::new(HashMap::new()),
-        }
-    }
-
-    pub fn config(&self) -> &PluginRuntimeConfig {
-        &self.config
+    pub fn new(config: PluginRuntimeConfig) -> Self {
+        Self { config, plugins: RwLock::new(HashMap::new()) }
     }
 
     pub async fn load_manifest(&self, manifest_path: impl AsRef<Path>) -> Result<PluginManifest> {
@@ -132,30 +122,6 @@ impl PluginRuntime {
         Ok(handle)
     }
 
-    pub async fn hot_swap(&self, manifest_path: impl AsRef<Path>) -> Result<PluginHandle> {
-        let handle = self.register_manifest(manifest_path).await?;
-        Ok(handle)
-    }
-
-    pub async fn attach_to_registry(
-        &self,
-        registry: &ToolRegistry,
-        manifest: &PluginManifest,
-        installer: &dyn PluginInstaller,
-    ) -> Result<()> {
-        ensure!(self.config.enabled, "plugin runtime disabled by configuration");
-        self.validate_trust(manifest)?;
-
-        let registration = installer.materialize(manifest).await?;
-        registry.register_tool(registration).await?;
-        Ok(())
-    }
-
-    pub async fn list_registered(&self) -> Vec<PluginHandle> {
-        let plugins = self.plugins.read().await;
-        plugins.values().cloned().collect()
-    }
-
     pub async fn unload_plugin(&self, plugin_id: &str) -> Result<()> {
         let mut plugins = self.plugins.write().await;
         if plugins.remove(plugin_id).is_some() {
@@ -184,10 +150,6 @@ impl PluginRuntime {
         );
         Ok(())
     }
-
-    pub fn workspace_root(&self) -> &Path {
-        &self.workspace_root
-    }
 }
 
 #[cfg(test)]
@@ -213,13 +175,10 @@ entrypoint = "bin/plugin"
             .await
             .expect("write manifest");
 
-        let runtime = PluginRuntime::new(
-            tmp_dir.clone(),
-            PluginRuntimeConfig {
-                deny: vec!["blocked".into()],
-                ..PluginRuntimeConfig::default()
-            },
-        );
+        let runtime = PluginRuntime::new(PluginRuntimeConfig {
+            deny: vec!["blocked".into()],
+            ..PluginRuntimeConfig::default()
+        });
 
         let err = runtime.register_manifest(&manifest_path).await.unwrap_err();
         assert!(err.to_string().contains("blocked"), "expected deny list rejection");
@@ -233,13 +192,10 @@ entrypoint = "bin/plugin"
             .await
             .expect("write manifest");
 
-        let runtime = PluginRuntime::new(
-            tmp_dir.clone(),
-            PluginRuntimeConfig {
-                allow: vec!["allowed".into()],
-                ..PluginRuntimeConfig::default()
-            },
-        );
+        let runtime = PluginRuntime::new(PluginRuntimeConfig {
+            allow: vec!["allowed".into()],
+            ..PluginRuntimeConfig::default()
+        });
 
         let handle = runtime
             .register_manifest(&manifest_path)

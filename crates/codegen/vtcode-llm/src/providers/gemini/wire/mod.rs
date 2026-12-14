@@ -7,7 +7,7 @@ pub mod models;
 mod parts;
 pub mod streaming;
 
-pub use client::{Client, ClientConfig};
+pub use client::ClientConfig;
 pub use function_calling::{FunctionCall, FunctionCallingConfig, FunctionResponse};
 pub(crate) use interactions::{
     Interaction, InteractionContent, InteractionInput, InteractionOutput, InteractionRequest, InteractionResult,

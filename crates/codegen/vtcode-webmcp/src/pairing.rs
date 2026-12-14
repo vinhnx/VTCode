@@ -71,11 +71,6 @@ impl PairingSession {
         &self.token
     }
 
-    /// Returns the origin bound to this session.
-    pub fn origin(&self) -> &str {
-        &self.origin
-    }
-
     /// Returns the remaining inactivity-lease lifetime.
     pub fn expires_in(&self) -> Duration {
         self.expires_at.saturating_duration_since(Instant::now())

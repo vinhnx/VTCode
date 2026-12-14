@@ -41,14 +41,6 @@ impl TestQualitySummary {
         self.asymmetric_tests as f64 / self.total_tests as f64
     }
 
-    /// Fraction of tests using structured PBT. Higher is better.
-    pub fn structured_pbt_ratio(&self) -> f64 {
-        if self.total_tests == 0 {
-            return 0.0;
-        }
-        self.structured_pbt_tests as f64 / self.total_tests as f64
-    }
-
     /// Luu-inspired bar: mostly oracle-backed, some asymmetric coverage.
     pub fn meets_agentic_testing_bar(&self) -> bool {
         self.total_tests > 0 && self.panic_only_ratio() <= 0.5 && self.asymmetric_coverage() >= 0.2

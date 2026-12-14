@@ -147,24 +147,6 @@ impl Message {
     pub fn user_text(text: impl Into<String>) -> Self {
         Self::new(MessageRole::User, vec![Part::text(text)])
     }
-
-    /// Set the message ID
-    pub fn with_id(mut self, id: impl Into<String>) -> Self {
-        self.message_id = Some(id.into());
-        self
-    }
-
-    /// Set the task ID
-    pub fn with_task_id(mut self, task_id: impl Into<String>) -> Self {
-        self.task_id = Some(task_id.into());
-        self
-    }
-
-    /// Set the context ID
-    pub fn with_context_id(mut self, context_id: impl Into<String>) -> Self {
-        self.context_id = Some(context_id.into());
-        self
-    }
 }
 
 /// Content part types: text, file, or structured data
@@ -200,24 +182,6 @@ impl Part {
         Part::Text { text: text.into() }
     }
 
-    /// Create a file part from URI
-    pub fn file_uri(uri: impl Into<String>, mime_type: Option<String>) -> Self {
-        Part::File {
-            file: FileContent::Uri { uri: uri.into(), mime_type },
-        }
-    }
-
-    /// Create a file part from inline bytes
-    pub fn file_bytes(bytes: Vec<u8>, mime_type: Option<String>, name: Option<String>) -> Self {
-        Part::File {
-            file: FileContent::Bytes {
-                bytes: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
-                mime_type,
-                name,
-            },
-        }
-    }
-
     /// Create a data part
     #[cfg(test)]
     fn data(data: serde_json::Value) -> Self {
@@ -230,11 +194,6 @@ impl Part {
             Part::Text { text } => Some(text),
             _ => None,
         }
-    }
-
-    /// Returns true if this is an unknown/unsupported part type.
-    pub fn is_unknown(&self) -> bool {
-        matches!(self, Part::Unknown)
     }
 }
 
@@ -298,18 +257,6 @@ impl Artifact {
             name: None,
             description: None,
             parts: vec![Part::text(text)],
-            index: None,
-            metadata: None,
-        }
-    }
-
-    /// Create a new artifact with file content
-    pub fn file(id: impl Into<String>, file: FileContent) -> Self {
-        Self {
-            id: id.into(),
-            name: None,
-            description: None,
-            parts: vec![Part::File { file }],
             index: None,
             metadata: None,
         }
@@ -440,16 +387,6 @@ impl Task {
             Some(msg) => TaskStatus::with_message(state, msg),
             None => TaskStatus::new(state),
         };
-    }
-
-    /// Add an artifact to the task
-    pub fn add_artifact(&mut self, artifact: Artifact) {
-        self.artifacts.push(artifact);
-    }
-
-    /// Add a message to the history
-    pub fn add_message(&mut self, message: Message) {
-        self.history.push(message);
     }
 }
 

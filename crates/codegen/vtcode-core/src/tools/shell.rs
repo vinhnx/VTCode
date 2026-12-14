@@ -10,8 +10,7 @@
 //! can be executed with the cached environment, significantly improving
 //! startup time.
 
-use anyhow::{Context, Result, bail};
-use serde_json::{Value, json};
+use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::process::Command;
@@ -19,14 +18,12 @@ use tracing::debug;
 
 use crate::telemetry::perf;
 use crate::tools::command_cache::{InFlightState, cache_output, enter_inflight, finish_inflight, get_cached_output};
-use crate::utils::path::{canonicalize_workspace, ensure_path_within_workspace};
-use crate::utils::validation::validate_path_exists;
+use crate::utils::path::canonicalize_workspace;
 
 use super::shell_snapshot::{ShellSnapshot, global_snapshot_manager};
 
 /// Represents a workspace-safe shell runner
 pub struct ShellRunner<E: CommandExecutor = SystemExecutor> {
-    workspace_root: PathBuf,
     working_dir: PathBuf,
     executor: E,
 }
@@ -145,14 +142,6 @@ impl SnapshotExecutor {
         Self { shell: resolve_fallback_shell(), snapshot: None }
     }
 
-    /// Create a snapshot executor with a pre-captured snapshot.
-    pub fn with_snapshot(snapshot: std::sync::Arc<ShellSnapshot>) -> Self {
-        Self {
-            shell: snapshot.shell_path.clone(),
-            snapshot: Some(snapshot),
-        }
-    }
-
     /// Get or capture a shell snapshot.
     async fn get_snapshot(&self) -> Result<std::sync::Arc<ShellSnapshot>> {
         if let Some(ref snap) = self.snapshot {
@@ -214,101 +203,13 @@ impl ShellRunner<SystemExecutor> {
     pub fn new(workspace_root: PathBuf) -> Self {
         let canonical_root = canonicalize_workspace(&workspace_root);
         Self {
-            workspace_root: canonical_root.clone(),
             working_dir: canonical_root,
             executor: SystemExecutor::default(),
         }
     }
 }
 
-impl ShellRunner<SnapshotExecutor> {
-    /// Create a new shell runner that uses environment snapshots.
-    ///
-    /// This avoids re-running login scripts for every command by capturing
-    /// the shell environment once and reusing it.
-    pub fn with_snapshot(workspace_root: PathBuf) -> Self {
-        let canonical_root = canonicalize_workspace(&workspace_root);
-        Self {
-            workspace_root: canonical_root.clone(),
-            working_dir: canonical_root,
-            executor: SnapshotExecutor::new(),
-        }
-    }
-
-    /// Create a new shell runner with a pre-captured snapshot.
-    pub fn with_existing_snapshot(workspace_root: PathBuf, snapshot: std::sync::Arc<ShellSnapshot>) -> Self {
-        let canonical_root = canonicalize_workspace(&workspace_root);
-        Self {
-            workspace_root: canonical_root.clone(),
-            working_dir: canonical_root,
-            executor: SnapshotExecutor::with_snapshot(snapshot),
-        }
-    }
-}
-
 impl<E: CommandExecutor> ShellRunner<E> {
-    /// Create a new shell runner with a custom executor
-    pub fn with_executor(workspace_root: PathBuf, executor: E) -> Self {
-        let canonical_root = canonicalize_workspace(&workspace_root);
-        Self {
-            workspace_root: canonical_root.clone(),
-            working_dir: canonical_root,
-            executor,
-        }
-    }
-
-    /// Get current working directory relative to workspace root.
-    ///
-    /// Uses the shared renderer so a workspace reached through an alias
-    /// (`/var` vs macOS's `/private/var`) still yields a relative path instead
-    /// of falling back to the absolute one.
-    pub fn cwd_relative(&self) -> String {
-        vtcode_commons::workspace_relative_display(&self.workspace_root, &self.working_dir)
-    }
-
-    /// Change directory workspace-safely
-    pub fn cd(&mut self, path: &str) -> Result<()> {
-        let target = self.resolve_path(path);
-
-        // Single metadata call avoids TOCTOU between exists() and is_dir()
-        let meta = target
-            .metadata()
-            .map_err(|e| anyhow::anyhow!("directory `{path}` does not exist or is not accessible: {e}"))?;
-        if !meta.is_dir() {
-            bail!("path `{path}` is not a directory");
-        }
-
-        let normalized = ensure_path_within_workspace(&target, &self.workspace_root)?;
-
-        self.working_dir = normalized;
-        Ok(())
-    }
-
-    /// List directory contents (simplified version of ListDirHandler)
-    pub async fn ls(&self, path: Option<&str>) -> Result<Vec<Value>> {
-        let target = match path {
-            Some(p) => self.resolve_path(p),
-            None => self.working_dir.clone(),
-        };
-
-        validate_path_exists(&target, "path")?;
-        ensure_path_within_workspace(&target, &self.workspace_root)?;
-
-        let mut entries = Vec::new();
-        let mut read_dir = tokio::fs::read_dir(&target).await?;
-
-        while let Some(entry) = read_dir.next_entry().await? {
-            let metadata = entry.metadata().await?;
-            entries.push(json!({
-                "name": entry.file_name().to_string_lossy(),
-                "is_dir": metadata.is_dir(),
-                "size": metadata.len(),
-            }));
-        }
-
-        Ok(entries)
-    }
-
     /// Execute a shell command in the current working directory
     pub async fn exec(&self, command_str: &str) -> Result<ShellOutput> {
         if let Some(cached) = get_cached_output(command_str, &self.working_dir) {
@@ -340,16 +241,6 @@ impl<E: CommandExecutor> ShellRunner<E> {
         cache_output(command_str, &self.working_dir, output.clone());
         Ok(output)
     }
-
-    /// Resolve a path relative to current working directory
-    fn resolve_path(&self, path: &str) -> PathBuf {
-        let path = Path::new(path);
-        if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            self.working_dir.join(path)
-        }
-    }
 }
 
 /// Output from a shell command
@@ -358,19 +249,6 @@ pub struct ShellOutput {
     pub stdout: String,
     pub stderr: String,
     pub exit_code: i32,
-}
-
-impl ShellOutput {
-    /// Sanitize output to redact any secrets that may have been printed
-    ///
-    /// This should be called before displaying output in UI or writing to logs
-    pub fn sanitize_secrets(&self) -> Self {
-        Self {
-            stdout: vtcode_commons::sanitizer::redact_secrets(self.stdout.clone()),
-            stderr: vtcode_commons::sanitizer::redact_secrets(self.stderr.clone()),
-            exit_code: self.exit_code,
-        }
-    }
 }
 
 /// Resolve the fallback shell for command execution when program is not found.

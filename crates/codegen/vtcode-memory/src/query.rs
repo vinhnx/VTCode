@@ -342,16 +342,6 @@ fn recency_multiplier(created_at: Option<i64>, now: DateTime<Utc>) -> f64 {
     1.0 + 0.15 * 0.5_f64.powf(age_days / 30.0)
 }
 
-/// Return the configured default for `max_results` in search queries.
-pub fn default_search_max_results() -> usize {
-    6
-}
-
-/// Return the configured default for `min_score` in search queries.
-pub fn default_search_min_score() -> f64 {
-    0.0
-}
-
 #[cfg(test)]
 fn count_substring_matches(text: &str, lowered_query: &str) -> usize {
     if lowered_query.is_empty() {

@@ -62,26 +62,10 @@ impl SafetyAuditLogger {
         entries.clone()
     }
 
-    /// Returns entries for a specific command
-    pub fn entries_for_command(&self, cmd: &str) -> Vec<AuditEntry> {
-        self.entries
-            .lock()
-            .iter()
-            .filter(|e| e.command.join(" ").contains(cmd))
-            .cloned()
-            .collect()
-    }
-
     /// Returns denied entries only
     #[cfg(test)]
     fn denied_entries(&self) -> Vec<AuditEntry> {
         self.entries.lock().iter().filter(|e| !e.allowed).cloned().collect()
-    }
-
-    /// Clears all entries
-    pub fn clear(&self) {
-        let mut entries = self.entries.lock();
-        entries.clear();
     }
 
     /// Returns count of entries

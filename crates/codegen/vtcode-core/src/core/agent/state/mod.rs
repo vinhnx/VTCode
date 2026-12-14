@@ -1,7 +1,6 @@
 use crate::llm::provider::Message;
 use hashbrown::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
 use vtcode_macros::StringNewtype;
 
 // ============================================================================
@@ -72,16 +71,6 @@ impl HistoryValidationReport {
             format!("{} missing outputs, {} orphan outputs", self.missing_outputs.len(), self.orphan_outputs.len())
         }
     }
-
-    /// Filter out missing outputs that correspond to pending actions.
-    ///
-    /// A "missing output" is expected when the corresponding tool call is still
-    /// in flight (pending action). Removing these from the report prevents
-    /// false positives during crash recovery that would insert synthetic
-    /// outputs for tools that are legitimately still running.
-    pub fn exclude_pending(&mut self, is_pending: impl Fn(&str) -> bool) {
-        self.missing_outputs.retain(|m| !is_pending(m.call_id.as_str()));
-    }
 }
 
 #[cfg(test)]
@@ -121,27 +110,6 @@ impl Default for ApiFailureTracker {
 impl ApiFailureTracker {
     pub fn new() -> Self {
         Self { consecutive_failures: 0, last_failure: None }
-    }
-
-    pub fn record_failure(&mut self) {
-        self.consecutive_failures += 1;
-        self.last_failure = Some(std::time::Instant::now());
-    }
-
-    pub fn reset(&mut self) {
-        self.consecutive_failures = 0;
-        self.last_failure = None;
-    }
-
-    pub fn should_circuit_break(&self) -> bool {
-        self.consecutive_failures >= 3
-    }
-
-    pub fn backoff_duration(&self) -> Duration {
-        let base_ms = 1000;
-        let max_ms = 30000;
-        let backoff_ms = base_ms * 2_u64.pow(self.consecutive_failures.saturating_sub(1));
-        Duration::from_millis(backoff_ms.min(max_ms))
     }
 }
 

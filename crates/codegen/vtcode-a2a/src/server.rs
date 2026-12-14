@@ -34,7 +34,6 @@ use axum::{
 use serde_json::{Value, json};
 use std::fmt;
 use std::future::Future;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::CorsLayer;
@@ -566,20 +565,6 @@ impl IntoResponse for A2aErrorResponse {
     fn into_response(self) -> Response {
         (self.status_code, Json(*self.response)).into_response()
     }
-}
-
-// ============================================================================
-// Server Startup
-// ============================================================================
-
-/// Run the A2A server
-pub async fn run(state: A2aServerState, addr: SocketAddr) -> anyhow::Result<()> {
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!("A2A server listening on {}", addr);
-    axum::serve(listener, create_router(state))
-        .with_graceful_shutdown(crate::shutdown_signal_logged("A2A"))
-        .await?;
-    Ok(())
 }
 
 #[cfg(test)]

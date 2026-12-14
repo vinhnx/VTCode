@@ -26,32 +26,6 @@ impl GeminiProvider {
         )
     }
 
-    pub fn with_model(api_key: String, model: String) -> Self {
-        Self::with_model_internal(api_key, model, None, None, TimeoutsConfig::default(), None)
-    }
-
-    pub fn new_with_client(
-        api_key: String,
-        model: String,
-        http_client: reqwest::Client,
-        base_url: String,
-        timeouts: TimeoutsConfig,
-        prompt_cache_enabled: bool,
-        prompt_cache_settings: GeminiPromptCacheSettings,
-    ) -> Self {
-        Self {
-            api_key: Arc::from(api_key.as_str()),
-            http_client,
-            base_url: Arc::from(base_url.as_str()),
-            model: Arc::from(model.as_str()),
-            prompt_cache_enabled,
-            prompt_cache_settings,
-            timeouts,
-            model_behavior: None,
-            explicit_cache: explicit_cache::ExplicitCacheState::default(),
-        }
-    }
-
     pub fn from_config(
         api_key: Option<String>,
         model: Option<String>,

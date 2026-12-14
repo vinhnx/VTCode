@@ -23,36 +23,6 @@ pub struct DiffHunk {
     pub(crate) display: String,
 }
 
-impl DiffHunk {
-    pub fn summary(&self) -> String {
-        if self.old_lines > 0 && self.new_lines > 0 {
-            format!("-{} +{}", self.old_lines, self.new_lines)
-        } else if self.old_lines > 0 {
-            format!("-{}", self.old_lines)
-        } else if self.new_lines > 0 {
-            format!("+{}", self.new_lines)
-        } else {
-            "No changes".to_string()
-        }
-    }
-
-    pub fn old_position(&self) -> String {
-        if self.old_lines == 0 {
-            format!("{}", self.old_start + 1)
-        } else {
-            format!("{}-{}", self.old_start + 1, self.old_start + self.old_lines)
-        }
-    }
-
-    pub fn new_position(&self) -> String {
-        if self.new_lines == 0 {
-            format!("{}", self.new_start + 1)
-        } else {
-            format!("{}-{}", self.new_start + 1, self.new_start + self.new_lines)
-        }
-    }
-}
-
 /// Trust mode for diff preview - how to handle file edit approval
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrustMode {
@@ -60,17 +30,6 @@ pub enum TrustMode {
     Session,
     Always,
     AutoTrust,
-}
-
-impl TrustMode {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Once => "Once",
-            Self::Session => "Session",
-            Self::Always => "Always",
-            Self::AutoTrust => "AutoTrust",
-        }
-    }
 }
 
 /// Behavior mode for diff preview overlays.

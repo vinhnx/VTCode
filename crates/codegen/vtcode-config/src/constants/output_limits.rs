@@ -39,13 +39,6 @@ pub const fn turn_preview_budget_bytes(planning_active: bool) -> usize {
     }
 }
 
-/// Legacy small-preview threshold retained for API compatibility.
-/// Per-result limiting no longer needs a separate verifier reserve.
-pub const TINY_PREVIEW_BYPASS_BYTES: usize = 1024;
-
-/// Legacy verifier reserve retained for API compatibility; no longer enforced.
-pub const TURN_TINY_PREVIEW_BUDGET_BYTES: usize = 8 * 1024;
-
 #[cfg(test)]
 mod tests {
     use super::*;

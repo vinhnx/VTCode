@@ -142,11 +142,6 @@ pub fn banner_style() -> Style {
     Style::new().fg_color(Some(Color::Rgb(accent))).bold()
 }
 
-/// Return the raw logo accent color from the active theme.
-pub fn logo_accent_color() -> RgbColor {
-    ACTIVE.load_full().definition.palette.logo_accent
-}
-
 /// Contrast ratio of a style's foreground against the active theme background.
 ///
 /// Returns `None` when the style carries no RGB foreground (unset, ANSI16, or
@@ -183,17 +178,6 @@ pub fn ensure_theme(theme_id: &str) -> Result<&'static str> {
     theme_definition(theme_id)
         .map(|definition| definition.label)
         .context("Theme not found")
-}
-
-/// Rebuild the active styles after accessibility settings change.
-pub fn rebuild_active_styles() {
-    let current = ACTIVE.load_full();
-    let mut updated = (*current).clone();
-    updated.styles = updated
-        .definition
-        .palette
-        .build_styles_with_accessibility(&current_color_config());
-    ACTIVE.store(Arc::new(updated));
 }
 
 /// Validate a theme's base palette contrast ratios.

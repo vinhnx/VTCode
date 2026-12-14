@@ -136,6 +136,42 @@ async fn exec_session_resume_note_bounds_a_long_command() {
 
 #[tokio::test]
 #[cfg(unix)]
+async fn exec_session_resume_note_lists_each_running_session() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let registry = vtcode_core::tools::registry::ToolRegistry::new(temp.path().to_path_buf()).await;
+
+    // Three sessions: the manager's background-slot limit is three, so the
+    // four-session hint cap itself is covered at the manager layer
+    // (`in_progress_foreground_sessions_honor_the_cap` in vtcode-core).
+    let mut session_ids = Vec::new();
+    for index in 0..3 {
+        // Distinct commands: the loop detector blocks identical repeats.
+        let run = registry
+            .execute_public_tool_ref(
+                vtcode_core::config::constants::tools::EXEC_COMMAND,
+                &json!({"cmd": format!("sleep {}", 5 + index), "yield_time_ms": 100}),
+            )
+            .await
+            .expect("run should start");
+        let session_id = run["session_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("session id present in run output: {run}"));
+        session_ids.push(session_id.to_string());
+    }
+
+    let note = super::build_exec_session_resume_note(&registry).await.expect("hint present");
+    let session_lines = note.lines().filter(|line| line.starts_with("- ")).count();
+    assert_eq!(session_lines, 3, "hint must list every running session: {note}");
+    assert!(note.contains("3 foreground command session(s)"), "count must match the listed sessions: {note}");
+    assert!(note.contains("capped at 4"), "prose must state the cap: {note}");
+
+    for session_id in &session_ids {
+        registry.close_harness_exec_session(session_id).await.expect("close session");
+    }
+}
+
+#[tokio::test]
+#[cfg(unix)]
 async fn exec_session_resume_note_shape_is_stable_contract() {
     let temp = tempfile::tempdir().expect("tempdir");
     let registry = vtcode_core::tools::registry::ToolRegistry::new(temp.path().to_path_buf()).await;

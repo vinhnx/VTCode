@@ -94,15 +94,6 @@ pub fn set_global_terminal_focused(focused: bool) {
     }
 }
 
-/// Check if the terminal is focused using the global notification manager
-pub fn is_global_terminal_focused() -> bool {
-    if let Some(manager) = get_global_notification_manager() {
-        manager.is_terminal_focused()
-    } else {
-        false // Default to not focused if manager isn't initialized
-    }
-}
-
 /// Convenience function to send a tool failure notification
 #[cold]
 pub async fn notify_tool_failure(tool_name: &str, error: &str, details: Option<&str>) -> Result<(), anyhow::Error> {
@@ -119,36 +110,6 @@ pub async fn notify_tool_success(tool_name: &str, details: Option<&str>) -> Resu
     let event = NotificationEvent::ToolSuccess {
         tool_name: tool_name.to_string(),
         details: details.map(|s| s.to_string()),
-    };
-    send_global_notification(event).await
-}
-
-/// Convenience function to send a command failure notification
-#[cold]
-pub async fn notify_command_failure(command: &str, error: &str, exit_code: Option<i32>) -> Result<(), anyhow::Error> {
-    let event = NotificationEvent::CommandFailure {
-        command: command.to_string(),
-        error: error.to_string(),
-        exit_code,
-    };
-    send_global_notification(event).await
-}
-
-/// Convenience function to send an error notification
-#[cold]
-pub async fn notify_error(message: &str, context: Option<&str>) -> Result<(), anyhow::Error> {
-    let event = NotificationEvent::Error {
-        message: message.to_string(),
-        context: context.map(|s| s.to_string()),
-    };
-    send_global_notification(event).await
-}
-
-/// Convenience function to send a human in the loop notification
-pub async fn notify_human_in_the_loop(prompt: &str, context: &str) -> Result<(), anyhow::Error> {
-    let event = NotificationEvent::HumanInTheLoop {
-        prompt: prompt.to_string(),
-        context: context.to_string(),
     };
     send_global_notification(event).await
 }

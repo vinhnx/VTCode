@@ -11,8 +11,6 @@
 use anyhow::anyhow;
 use std::fmt;
 
-pub type McpResult<T> = anyhow::Result<T>;
-
 /// MCP Error codes for better error identification and debugging
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCode {
@@ -94,24 +92,6 @@ pub fn provider_not_found(name: &str) -> anyhow::Error {
     anyhow!("[{}] MCP provider '{}' not found", ErrorCode::ProviderNotFound.code(), name)
 }
 
-/// Helper to create a "provider unavailable" error
-///
-/// Error Code: MCP_E012
-pub fn provider_unavailable(name: &str) -> anyhow::Error {
-    anyhow!(
-        "[{}] MCP provider '{}' is unavailable or failed to initialize",
-        ErrorCode::ProviderUnavailable.code(),
-        name
-    )
-}
-
-/// Helper to create a "schema invalid" error
-///
-/// Error Code: MCP_E021
-pub fn schema_invalid(reason: &str) -> anyhow::Error {
-    anyhow!("[{}] MCP tool schema is invalid: {}", ErrorCode::SchemaInvalid.code(), reason)
-}
-
 /// Helper to create a "tool invocation failed" error
 ///
 /// Error Code: MCP_E002
@@ -134,13 +114,6 @@ pub fn initialization_timeout(timeout_secs: u64) -> anyhow::Error {
         ErrorCode::InitializationTimeout.code(),
         timeout_secs
     )
-}
-
-/// Helper to create a "configuration error"
-///
-/// Error Code: MCP_E031
-pub fn configuration_error(reason: &str) -> anyhow::Error {
-    anyhow!("[{}] MCP configuration error: {}", ErrorCode::ConfigurationError.code(), reason)
 }
 
 #[cfg(test)]

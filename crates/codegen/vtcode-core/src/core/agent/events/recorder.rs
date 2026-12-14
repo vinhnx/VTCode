@@ -333,33 +333,6 @@ impl ExecEventRecorder {
         self.record_pending_lifecycle_events();
     }
 
-    pub fn reasoning(&mut self, text: &str) {
-        self.lifecycle.emit_completed_reasoning(text);
-        self.record_pending_lifecycle_events();
-    }
-
-    pub fn set_reasoning_stage(&mut self, stage: &str) {
-        if !self.lifecycle.set_reasoning_stage(Some(stage.to_string())) {
-            return;
-        }
-        let _ = self.lifecycle.emit_reasoning_stage_update();
-        self.record_pending_lifecycle_events();
-    }
-
-    pub fn reasoning_stream_update(&mut self, text: &str) -> bool {
-        if text.trim().is_empty() || !self.lifecycle.replace_reasoning_text(text) {
-            return false;
-        }
-        let emitted = self.lifecycle.emit_reasoning_snapshot(None);
-        self.record_pending_lifecycle_events();
-        emitted
-    }
-
-    pub fn reasoning_stream_complete(&mut self) {
-        let _ = self.lifecycle.complete_reasoning_stream();
-        self.record_pending_lifecycle_events();
-    }
-
     pub fn tool_started(
         &mut self,
         tool_name: &str,
@@ -412,10 +385,6 @@ impl ExecEventRecorder {
 
     pub fn tool_output_started(&mut self, call_item_id: &str, tool_call_id: Option<&str>) {
         self.record(tool_output_started_event(call_item_id.to_string(), tool_call_id));
-    }
-
-    pub fn tool_output_updated(&mut self, call_item_id: &str, tool_call_id: Option<&str>, output: &str) {
-        self.record(tool_output_updated_event(call_item_id.to_string(), tool_call_id, output));
     }
 
     pub fn tool_output_finished(
@@ -496,27 +465,6 @@ impl ExecEventRecorder {
         ));
         let error_item_id = self.next_item_id();
         self.record(error_item_completed_event(error_item_id, detail.to_string()));
-    }
-
-    pub fn permission_requested(&mut self, tool_name: &str) {
-        self.record(ThreadEvent::PermissionRequested(crate::exec::events::PermissionRequestedEvent {
-            tool_name: tool_name.to_string(),
-            tool_call_id: None,
-        }));
-    }
-
-    pub fn permission_resolved(
-        &mut self,
-        tool_name: &str,
-        decision: crate::exec::events::PermissionDecision,
-        wait_ms: u64,
-    ) {
-        self.record(ThreadEvent::PermissionResolved(crate::exec::events::PermissionResolvedEvent {
-            tool_name: tool_name.to_string(),
-            tool_call_id: None,
-            decision,
-            wait_ms,
-        }));
     }
 
     pub fn command_started(&mut self, command: &str) -> ActiveCommandHandle {
@@ -637,11 +585,6 @@ impl ExecEventRecorder {
         self.record(ThreadEvent::ItemCompleted(ItemCompletedEvent { item }));
     }
 
-    /// Emit a tool latency harness event with recorded duration.
-    pub fn record_tool_latency(&mut self, tool_name: &str, duration_ms: u64) {
-        self.record_tool_outcome(tool_name, 1, duration_ms, None);
-    }
-
     /// Emit the single terminal harness observation for one invocation.
     pub fn record_tool_outcome(
         &mut self,
@@ -672,34 +615,6 @@ impl ExecEventRecorder {
             })),
         };
         self.record(ThreadEvent::ItemCompleted(ItemCompletedEvent { item }));
-    }
-
-    /// Emit an `ErrorRecovered` harness event, recording that the agent
-    /// successfully recovered from a transient error after retries.
-    pub fn error_recovered(&mut self, tool_name: &str, attempt: u32, error_category: &str) {
-        self.harness_event(
-            HarnessEventKind::ErrorRecovered,
-            Some(format!("{tool_name} recovered after {attempt} retries")),
-            None,
-            None,
-            None,
-            Some(attempt),
-            Some(error_category.to_string()),
-        );
-    }
-
-    /// Emit a `ToolRetryAttempted` harness event, recording that a transient
-    /// tool failure triggered an automatic retry.
-    pub fn tool_retry_attempted(&mut self, tool_name: &str, attempt: u32, error_category: &str, delay_ms: u64) {
-        self.harness_event(
-            HarnessEventKind::ToolRetryAttempted,
-            Some(format!("{tool_name}: retry {attempt} after {delay_ms}ms")),
-            None,
-            None,
-            None,
-            Some(attempt),
-            Some(error_category.to_string()),
-        );
     }
 
     /// Drain the collected events while keeping the recorder available for a

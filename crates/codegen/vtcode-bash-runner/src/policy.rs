@@ -1,6 +1,5 @@
-use crate::executor::{CommandCategory, CommandInvocation};
-use anyhow::{Result, bail};
-use hashbrown::HashSet;
+use crate::executor::CommandInvocation;
+use anyhow::Result;
 use std::path::Path;
 use std::sync::Arc;
 use vtcode_commons::WorkspacePaths;
@@ -20,17 +19,11 @@ impl CommandPolicy for AllowAllPolicy {
 #[derive(Clone)]
 pub struct WorkspaceGuardPolicy {
     workspace: Arc<dyn WorkspacePaths>,
-    allowed_commands: Option<HashSet<CommandCategory>>,
 }
 
 impl WorkspaceGuardPolicy {
     pub fn new(workspace: Arc<dyn WorkspacePaths>) -> Self {
-        Self { workspace, allowed_commands: None }
-    }
-
-    pub fn with_allowed_commands(mut self, commands: impl IntoIterator<Item = CommandCategory>) -> Self {
-        self.allowed_commands = Some(commands.into_iter().collect());
-        self
+        Self { workspace }
     }
 
     fn ensure_within_workspace(&self, path: &Path) -> Result<()> {
@@ -44,12 +37,6 @@ impl WorkspaceGuardPolicy {
 
 impl CommandPolicy for WorkspaceGuardPolicy {
     fn check(&self, invocation: &CommandInvocation) -> Result<()> {
-        if let Some(allowed) = &self.allowed_commands
-            && !allowed.contains(&invocation.category)
-        {
-            bail!("command category {:?} is not permitted", invocation.category);
-        }
-
         self.ensure_within_workspace(&invocation.working_dir)?;
 
         for path in &invocation.touched_paths {
@@ -88,7 +75,7 @@ mod tests {
         CommandInvocation::new(
             ShellKind::Unix,
             "true".to_string(),
-            CommandCategory::ListDirectory,
+            crate::executor::CommandCategory::ListDirectory,
             PathBuf::from(working_dir),
         )
         .with_paths(touched.iter().map(PathBuf::from).collect())

@@ -2,8 +2,8 @@ use anyhow::{Context, Result, anyhow};
 use arc_swap::ArcSwap;
 use hashbrown::HashMap;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResult, GetPromptRequestParams, InitializeRequestParams, Prompt,
-    ReadResourceRequestParams, Resource, ServerPeerInfo, Tool,
+    CallToolRequestParams, CallToolResult, InitializeRequestParams, ReadResourceRequestParams, Resource,
+    ServerPeerInfo, Tool,
 };
 use rmcp::service::ClientLifecycleMode;
 use serde_json::{Map, Value};
@@ -25,8 +25,8 @@ use vtcode_utility_tool_specs::parse_mcp_tool;
 use super::sandbox_context::resolve_provider_sandbox_context;
 use super::{McpClient, McpSandboxContext, RmcpClient};
 use super::{
-    McpElicitationHandler, McpPromptDetail, McpPromptInfo, McpResourceData, McpResourceInfo, McpToolInfo,
-    TIMEZONE_ARGUMENT, build_headers, ensure_timezone_argument, schema_requires_field,
+    McpElicitationHandler, McpResourceData, McpResourceInfo, McpToolInfo, TIMEZONE_ARGUMENT, build_headers,
+    ensure_timezone_argument, schema_requires_field,
 };
 
 pub struct McpProvider {
@@ -47,7 +47,6 @@ pub struct McpProvider {
 struct ProviderCaches {
     tools: Option<Arc<Vec<McpToolInfo>>>,
     resources: Option<Arc<Vec<McpResourceInfo>>>,
-    prompts: Option<Arc<Vec<McpPromptInfo>>>,
 }
 
 impl McpProvider {
@@ -149,7 +148,6 @@ impl McpProvider {
         if let Ok(mut caches) = self.caches.try_lock() {
             caches.tools = None;
             caches.resources = None;
-            caches.prompts = None;
         }
     }
 
@@ -417,98 +415,6 @@ impl McpProvider {
         })
     }
 
-    pub(super) async fn list_prompts(
-        &self,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<Vec<McpPromptInfo>> {
-        Ok(self.list_prompts_shared(allowlist, timeout).await?.as_ref().clone())
-    }
-
-    async fn list_prompts_shared(
-        &self,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<Arc<Vec<McpPromptInfo>>> {
-        let mut caches = self.caches.lock().await;
-        if self.client.load_full().take_prompt_list_changed() {
-            caches.prompts = None;
-        }
-
-        if let Some(cache) = &caches.prompts {
-            return Ok(Arc::clone(cache));
-        }
-        drop(caches);
-
-        self.refresh_prompts_shared(allowlist, timeout).await
-    }
-
-    pub(super) async fn refresh_prompts(
-        &self,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<Vec<McpPromptInfo>> {
-        Ok(self.refresh_prompts_shared(allowlist, timeout).await?.as_ref().clone())
-    }
-
-    async fn refresh_prompts_shared(
-        &self,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<Arc<Vec<McpPromptInfo>>> {
-        let client = self.client.load_full();
-        let prompts = client.list_all_prompts(timeout).await?;
-        let filtered = Arc::new(self.filter_prompts(prompts, allowlist));
-        self.caches.lock().await.prompts = Some(Arc::clone(&filtered));
-        Ok(filtered)
-    }
-
-    pub(super) async fn has_prompt(
-        &self,
-        prompt_name: &str,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<bool> {
-        let prompts = self.list_prompts_shared(allowlist, timeout).await?;
-        Ok(prompts.iter().any(|prompt| prompt.name == prompt_name))
-    }
-
-    pub(super) async fn get_prompt(
-        &self,
-        prompt_name: &str,
-        arguments: HashMap<String, String>,
-        timeout: Option<Duration>,
-        allowlist: &McpAllowListConfig,
-    ) -> Result<McpPromptDetail> {
-        if !allowlist.is_prompt_allowed(&self.name, prompt_name) {
-            return Err(anyhow!(
-                "Prompt '{}' is blocked by the MCP allow list for provider '{}'",
-                prompt_name,
-                self.name
-            ));
-        }
-
-        let _permit = self
-            .semaphore
-            .clone()
-            .acquire_owned()
-            .await
-            .context("Failed to acquire MCP request slot")?;
-        // Convert HashMap<String, String> to JsonObject (BTreeMap<String, Value>)
-        let args_json: Map<String, Value> = arguments.into_iter().map(|(k, v)| (k, Value::String(v))).collect();
-
-        let params = GetPromptRequestParams::new(prompt_name.to_string()).with_arguments(args_json);
-        let client = self.client.load_full();
-        let result = client.get_prompt(params, timeout).await?;
-        Ok(McpPromptDetail {
-            provider: self.name.clone(),
-            name: prompt_name.to_string(),
-            description: result.description,
-            messages: result.messages,
-            meta: Map::new(),
-        })
-    }
-
     /// Return the cached tool list as a shared handle.
     ///
     /// The cache already stores `Arc<Vec<McpToolInfo>>`; returning the `Arc`
@@ -544,10 +450,6 @@ impl McpProvider {
 
     fn filter_resources(&self, resources: Vec<Resource>, allowlist: &McpAllowListConfig) -> Vec<McpResourceInfo> {
         filter_resources_sorted(&self.name, resources, allowlist)
-    }
-
-    fn filter_prompts(&self, prompts: Vec<Prompt>, allowlist: &McpAllowListConfig) -> Vec<McpPromptInfo> {
-        filter_prompts_sorted(&self.name, prompts, allowlist)
     }
 }
 
@@ -591,21 +493,6 @@ fn filter_resources_sorted(
         })
         .collect();
     filtered.sort_by(|a, b| a.uri.cmp(&b.uri));
-    filtered
-}
-
-fn filter_prompts_sorted(provider: &str, prompts: Vec<Prompt>, allowlist: &McpAllowListConfig) -> Vec<McpPromptInfo> {
-    let mut filtered: Vec<McpPromptInfo> = prompts
-        .into_iter()
-        .filter(|prompt| allowlist.is_prompt_allowed(provider, &prompt.name))
-        .map(|prompt| McpPromptInfo {
-            provider: provider.to_owned(),
-            name: prompt.name.clone(),
-            description: prompt.description.clone(),
-            arguments: prompt.arguments.clone().unwrap_or_default(),
-        })
-        .collect();
-    filtered.sort_by(|a, b| a.name.cmp(&b.name));
     filtered
 }
 

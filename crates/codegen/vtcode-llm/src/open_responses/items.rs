@@ -277,6 +277,7 @@ impl OutputItem {
     }
 
     /// Creates a new reasoning item.
+    #[cfg(test)]
     pub(crate) fn reasoning(id: impl Into<OutputItemId>) -> Self {
         Self::Reasoning(ReasoningItem {
             id: id.into(),
@@ -295,23 +296,6 @@ impl OutputItem {
             name: name.into(),
             arguments,
             call_id: None,
-        })
-    }
-
-    /// Creates a new function call output item (status: `InProgress`).
-    ///
-    /// Use this for streaming scenarios. For completed tool results, use
-    /// `OutputItem::completed_function_call_output`.
-    pub fn function_call_output(
-        id: impl Into<OutputItemId>,
-        call_id: Option<String>,
-        output: impl Into<String>,
-    ) -> Self {
-        Self::FunctionCallOutput(FunctionCallOutputItem {
-            id: id.into(),
-            status: ItemStatus::InProgress,
-            call_id,
-            output: output.into(),
         })
     }
 

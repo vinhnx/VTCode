@@ -480,38 +480,6 @@ impl Session {
         }
     }
 
-    pub fn header_chain_values(&self) -> Vec<String> {
-        let mut values = Vec::new();
-
-        for value in [
-            &self.header_context.tools,
-            &self.header_context.git,
-            &self.header_context.mcp,
-        ] {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-
-            if trimmed.starts_with(ui::HEADER_TOOLS_PREFIX) || trimmed.starts_with(ui::HEADER_GIT_PREFIX) {
-                continue;
-            }
-
-            if let Some(body) = trimmed.strip_prefix(ui::HEADER_MCP_PREFIX) {
-                let body = body.trim();
-                if body.is_empty() || body.eq_ignore_ascii_case(ui::HEADER_UNKNOWN_PLACEHOLDER) {
-                    continue;
-                }
-                values.push(format!("MCP: {body}"));
-                continue;
-            }
-
-            values.push(trimmed.to_owned());
-        }
-
-        values
-    }
-
     pub(crate) fn header_meta_line(&self) -> Line<'static> {
         let mut spans = Vec::new();
 

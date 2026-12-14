@@ -279,55 +279,6 @@ impl BackupManager {
         Ok(file_backups)
     }
 
-    /// Get the most recent backup for a file.
-    pub async fn get_latest_backup(&self, file_path: &Path) -> Result<Option<DotfileBackup>> {
-        let backups = self.get_backups_for_file(file_path).await?;
-        Ok(backups.into_iter().next())
-    }
-
-    /// List all backups.
-    pub async fn list_all_backups(&self) -> Result<Vec<DotfileBackup>> {
-        self.load_backup_index().await
-    }
-
-    /// Restore the most recent backup for a file.
-    pub async fn restore_latest(&self, file_path: &Path) -> Result<()> {
-        let backup = self
-            .get_latest_backup(file_path)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("No backup found for: {file_path:?}"))?;
-
-        backup.restore().await
-    }
-
-    /// Verify integrity of all backups.
-    pub async fn verify_all_backups(&self) -> Result<Vec<(DotfileBackup, bool)>> {
-        let backups = self.load_backup_index().await?;
-        let mut results = Vec::new();
-
-        for backup in backups {
-            let backup_path = Path::new(&backup.backup_path);
-            let valid = if self.is_managed_backup_path(backup_path)
-                && tokio::fs::symlink_metadata(backup_path)
-                    .await
-                    .is_ok_and(|metadata| metadata.is_file())
-            {
-                match read_private_file_no_follow(backup_path).await {
-                    Ok(content) => {
-                        let hash = calculate_sha256(&content);
-                        hash == backup.content_hash
-                    }
-                    Err(_) => false,
-                }
-            } else {
-                false
-            };
-            results.push((backup, valid));
-        }
-
-        Ok(results)
-    }
-
     fn is_managed_backup_path(&self, path: &Path) -> bool {
         path.parent() == Some(self.backup_dir.as_path()) && path.file_name().is_some_and(|name| name != "backups.json")
     }

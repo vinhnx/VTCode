@@ -30,7 +30,7 @@ pub use types::{FileIndex, SearchResult};
 use anyhow::Result;
 use hashbrown::HashMap;
 use ignore::{DirEntry, Walk};
-use rayon::prelude::*;
+#[cfg(test)]
 use regex::Regex;
 use std::fs;
 use std::io::ErrorKind;
@@ -58,14 +58,9 @@ impl SimpleIndexer {
     }
 
     /// Create a simple indexer with the provided configuration.
+    #[cfg(test)]
     fn with_config(config: SimpleIndexerConfig) -> Self {
         Self::with_components(config, Arc::new(MarkdownIndexStorage), Arc::new(ConfigTraversalFilter))
-    }
-
-    /// Create a new simple indexer using a custom index directory.
-    pub fn with_index_dir(workspace_root: PathBuf, index_dir: PathBuf) -> Self {
-        let config = SimpleIndexerConfig::new(workspace_root).with_index_dir(index_dir);
-        Self::with_config(config)
     }
 
     /// Create an indexer with explicit storage and traversal filter implementations.
@@ -124,11 +119,6 @@ impl SimpleIndexer {
         }
         tracing::debug!(hydrated, total = self.index_cache.len(), "index cache hydrated from snapshot");
         hydrated
-    }
-
-    /// Get the workspace root path.
-    pub fn workspace_root(&self) -> &Path {
-        self.config.workspace_root()
     }
 
     /// Get the index directory used for persisted metadata.
@@ -350,84 +340,6 @@ impl SimpleIndexer {
 
     /// Internal helper for regex-based file content search.
     /// Used by both `search()` and `grep()` to avoid code duplication.
-    fn search_files_internal(
-        &self,
-        regex: &Regex,
-        path_filter: Option<&str>,
-        extract_matches: bool,
-    ) -> Vec<SearchResult> {
-        const PARALLEL_THRESHOLD: usize = 64;
-
-        let candidate_paths: Vec<&String> = self
-            .index_cache
-            .keys()
-            .filter(|file_path| path_filter.is_none_or(|filter| file_path.contains(filter)))
-            .collect();
-
-        let mut content_lookup: HashMap<&String, Arc<str>> = HashMap::with_capacity(candidate_paths.len());
-        for path in &candidate_paths {
-            if let Some(index) = self.index_cache.get(*path)
-                && let Some((hash, content)) = self.content_cache.get(*path)
-                && hash == &index.hash
-            {
-                content_lookup.insert(*path, content.clone());
-            }
-        }
-
-        let map_file = move |file_path: &&String| -> Vec<SearchResult> {
-            if let Some(cached) = content_lookup.get(file_path) {
-                return Self::search_content(cached.as_ref(), regex, file_path, extract_matches);
-            }
-            let text = match fs::read_to_string(file_path) {
-                Ok(text) => text,
-                Err(_) => return Vec::new(),
-            };
-            Self::search_content(&text, regex, file_path, extract_matches)
-        };
-
-        let mut results: Vec<SearchResult> = if candidate_paths.len() <= PARALLEL_THRESHOLD {
-            candidate_paths.iter().flat_map(map_file).collect()
-        } else {
-            candidate_paths.par_iter().flat_map(map_file).collect()
-        };
-
-        results.sort_unstable_by(|left, right| {
-            left.file_path
-                .cmp(&right.file_path)
-                .then_with(|| left.line_number.cmp(&right.line_number))
-        });
-        results
-    }
-
-    #[inline]
-    fn search_content(content: &str, regex: &Regex, file_path: &&String, extract_matches: bool) -> Vec<SearchResult> {
-        let mut local = Vec::new();
-        for (line_num, line) in content.lines().enumerate() {
-            if regex.is_match(line) {
-                let line_content = line.to_string();
-                let matches = if extract_matches {
-                    regex.find_iter(line).map(|m| m.as_str().to_string()).collect()
-                } else {
-                    vec![line_content.clone()]
-                };
-
-                local.push(SearchResult {
-                    file_path: (*file_path).clone(),
-                    line_number: line_num + 1,
-                    line_content,
-                    matches,
-                });
-            }
-        }
-        local
-    }
-
-    /// Search files using regex pattern.
-    pub fn search(&self, pattern: &str, path_filter: Option<&str>) -> Result<Vec<SearchResult>> {
-        let regex = Regex::new(pattern)?;
-        Ok(self.search_files_internal(&regex, path_filter, true))
-    }
-
     /// Find files by name pattern.
     #[cfg(test)]
     fn find_files(&self, pattern: &str) -> Result<Vec<String>> {
@@ -479,36 +391,6 @@ impl SimpleIndexer {
         }
 
         Ok(result)
-    }
-
-    /// List files in directory (like ls).
-    pub fn list_files(&self, dir_path: &str, show_hidden: bool) -> Result<Vec<String>> {
-        let path = Path::new(dir_path);
-        if !path.exists() {
-            return Ok(vec![]);
-        }
-
-        let mut files = Vec::new();
-
-        for entry in fs::read_dir(path)? {
-            let entry = entry?;
-            let file_name = entry.file_name().to_string_lossy().into_owned();
-
-            if !show_hidden && file_name.starts_with('.') {
-                continue;
-            }
-
-            files.push(file_name);
-        }
-
-        files.sort_unstable();
-        Ok(files)
-    }
-
-    /// Grep-like search (like grep command).
-    pub fn grep(&self, pattern: &str, file_pattern: Option<&str>) -> Result<Vec<SearchResult>> {
-        let regex = Regex::new(pattern)?;
-        Ok(self.search_files_internal(&regex, file_pattern, false))
     }
 
     fn is_allowed_path(&self, path: &Path) -> bool {

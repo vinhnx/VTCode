@@ -52,18 +52,6 @@ impl StreamingProcessor {
         }
     }
 
-    /// Set a progress callback that reports timeout progress as a ratio (0.0-1.0)
-    pub fn with_progress_callback(mut self, callback: ProgressCallback) -> Self {
-        self.progress_callback = Some(callback);
-        self
-    }
-
-    /// Set the warning threshold for timeout progress (0.0-1.0, default 0.8)
-    pub fn with_warning_threshold(mut self, threshold: f32) -> Self {
-        self.warning_threshold = threshold.clamp(0.0, 1.0);
-        self
-    }
-
     /// Process a streaming response from the Gemini API
     ///
     /// This method takes a response and processes it in real-time, calling the provided
@@ -733,11 +721,6 @@ impl StreamingProcessor {
     #[cfg(test)]
     fn metrics(&self) -> &StreamingMetrics {
         &self.metrics
-    }
-
-    /// Reset streaming metrics
-    pub fn reset_metrics(&mut self) {
-        self.metrics = StreamingMetrics::default();
     }
 }
 

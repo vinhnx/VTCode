@@ -1,9 +1,3 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-
-use crate::tui::config::KeyboardProtocolConfig;
-use crate::tui::core_tui;
-
 pub use crate::tui::core_tui::session::config::AppearanceConfig as SessionAppearanceConfig;
 pub use crate::tui::core_tui::session::config::{LayoutModeOverride, ReasoningDisplayMode, UiMode};
 pub use crate::tui::core_tui::session::mouse_selection::MouseSelectionState;
@@ -18,69 +12,3 @@ pub use crate::tui::core_tui::types::{
     SubmittedInput, WizardModalMode, WizardOverlayRequest, WizardStep,
 };
 pub use crate::tui::options::{FullscreenInteractionSettings, KeyboardProtocolSettings, SessionSurface};
-
-pub type CoreCommand = core_tui::types::InlineCommand;
-pub type CoreEvent = core_tui::types::InlineEvent;
-pub type CoreHandle = core_tui::types::InlineHandle;
-pub type CoreSession = core_tui::types::InlineSession;
-
-/// Core session launch options for reusable TUI integrations.
-#[derive(Clone)]
-pub struct CoreSessionOptions {
-    placeholder: Option<String>,
-    surface_preference: SessionSurface,
-    inline_rows: u16,
-    event_callback: Option<InlineEventCallback>,
-    focus_callback: Option<FocusChangeCallback>,
-    active_pty_sessions: Option<Arc<std::sync::atomic::AtomicUsize>>,
-    input_activity_counter: Option<Arc<std::sync::atomic::AtomicU64>>,
-    keyboard_protocol: KeyboardProtocolSettings,
-    fullscreen: FullscreenInteractionSettings,
-    workspace_root: Option<PathBuf>,
-    appearance: Option<SessionAppearanceConfig>,
-    app_name: String,
-    non_interactive_hint: Option<String>,
-    preview_callback: Option<core_tui::types::PreviewCallback>,
-}
-
-impl Default for CoreSessionOptions {
-    fn default() -> Self {
-        Self {
-            placeholder: None,
-            surface_preference: SessionSurface::default(),
-            inline_rows: crate::tui::config::constants::ui::DEFAULT_INLINE_VIEWPORT_ROWS,
-            event_callback: None,
-            focus_callback: None,
-            active_pty_sessions: None,
-            input_activity_counter: None,
-            keyboard_protocol: KeyboardProtocolSettings::default(),
-            fullscreen: FullscreenInteractionSettings::default(),
-            workspace_root: None,
-            appearance: None,
-            app_name: "Agent TUI".to_string(),
-            non_interactive_hint: None,
-            preview_callback: None,
-        }
-    }
-}
-
-/// Spawn a core session using standalone options.
-pub fn spawn_core_session(theme: InlineTheme, options: CoreSessionOptions) -> anyhow::Result<CoreSession> {
-    core_tui::spawn_session_with_prompts_and_options(
-        theme,
-        options.placeholder,
-        options.surface_preference.into(),
-        options.inline_rows,
-        options.event_callback,
-        options.focus_callback,
-        options.active_pty_sessions,
-        options.input_activity_counter,
-        KeyboardProtocolConfig::from(options.keyboard_protocol),
-        options.fullscreen,
-        options.workspace_root,
-        options.appearance,
-        options.app_name,
-        options.non_interactive_hint,
-        options.preview_callback,
-    )
-}

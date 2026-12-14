@@ -1,5 +1,7 @@
 //! Tests for the file cache's byte-accounting ledger.
 
+use proptest::prelude::*;
+
 use super::*;
 use serde_json::json;
 
@@ -101,4 +103,50 @@ async fn file_and_directory_buckets_are_accounted_independently() {
     assert_eq!(stats.directory_size_bytes, dir_size);
     assert_eq!(stats.total_size_bytes, file_size + dir_size);
     assert_eq!(stats.entries, 2);
+}
+
+fn ledger_size_strategy() -> impl Strategy<Value = usize> {
+    prop_oneof![
+        any::<usize>(),
+        0usize..64,
+        (usize::MAX / 2)..=usize::MAX,
+        Just(usize::MAX)
+    ]
+}
+
+proptest! {
+    /// Ledger invariant: `apply_insert` keeps per-category sizes, totals, and
+    /// entry counts reconciled under saturating arithmetic for every op
+    /// sequence, including adversarial inserted/evicted sizes at the
+    /// `usize` boundary. The oracle recomputes each field in `u128` with
+    /// independent saturating semantics.
+    #[test]
+    fn prop_apply_insert_ledger_reconciles(
+        ops in proptest::collection::vec(
+            (any::<bool>(), ledger_size_strategy(), ledger_size_strategy(), 0usize..8, 0usize..8),
+            0..32,
+        ),
+    ) {
+        let mut stats = EnhancedCacheStats::default();
+        let (mut want_file_size, mut want_dir_size) = (0u128, 0u128);
+        let clamp = |v: u128| v.min(usize::MAX as u128) as usize;
+        for (is_directory, inserted, evicted, file_entries, dir_entries) in ops {
+            FileCache::apply_insert(&mut stats, is_directory, file_entries, dir_entries, inserted, evicted);
+
+            // Clamp before subtracting: the stored field saturates at
+            // usize::MAX each step, so later evictions subtract from the
+            // clamped value, not from the exact running sum.
+            let target = if is_directory { &mut want_dir_size } else { &mut want_file_size };
+            *target = clamp(*target).saturating_sub(evicted) as u128 + inserted as u128;
+            prop_assert_eq!(stats.file_size_bytes, clamp(want_file_size));
+            prop_assert_eq!(stats.directory_size_bytes, clamp(want_dir_size));
+            prop_assert_eq!(
+                stats.total_size_bytes,
+                clamp(want_file_size).saturating_add(clamp(want_dir_size))
+            );
+            prop_assert_eq!(stats.file_entries, file_entries);
+            prop_assert_eq!(stats.directory_entries, dir_entries);
+            prop_assert_eq!(stats.entries, file_entries + dir_entries);
+        }
+    }
 }

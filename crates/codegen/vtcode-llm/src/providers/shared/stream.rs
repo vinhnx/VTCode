@@ -51,6 +51,7 @@ pub enum StreamFragment {
 
 #[derive(Default, Debug)]
 pub struct StreamDelta {
+    #[cfg(test)]
     fragments: Vec<StreamFragment>,
 }
 
@@ -87,10 +88,6 @@ impl StreamDelta {
     #[cfg(test)]
     pub(crate) fn into_fragments(self) -> Vec<StreamFragment> {
         self.fragments
-    }
-
-    pub fn extend(&mut self, other: StreamDelta) {
-        self.fragments.extend(other.fragments);
     }
 }
 

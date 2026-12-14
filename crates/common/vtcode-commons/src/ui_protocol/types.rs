@@ -593,6 +593,49 @@ mod tests {
     }
 
     #[test]
+    fn progress_percent_matches_exact_oracle_across_extremes() {
+        // The pre-fix f32 path truncated (53/100 became 52) and saturating
+        // usize math wrapped at extreme counts. The contract is exact
+        // integer percent, clamped to 0..=100, monotonic in completed.
+        let totals = [0usize, 1, 2, 3, 7, 100, 999, usize::MAX / 5, usize::MAX];
+        let mut plan = PlanContent::from_markdown("Plan".to_string(), "", None);
+        for total in totals {
+            let mut completed_values: Vec<usize> = vec![
+                0,
+                1,
+                total / 3,
+                total / 2,
+                total.saturating_sub(1),
+                total,
+                total.saturating_add(1),
+                usize::MAX,
+            ];
+            completed_values.sort_unstable();
+            completed_values.dedup();
+            let mut prev = 0u8;
+            for completed in completed_values {
+                plan.total_steps = total;
+                plan.completed_steps = completed;
+                let percent = plan.progress_percent();
+                let expected = if total == 0 {
+                    0u8
+                } else {
+                    (((completed as u128) * 100) / (total as u128)).min(100) as u8
+                };
+                assert_eq!(percent, expected, "completed={completed} total={total}");
+                assert!(percent >= prev, "percent decreased at completed={completed} total={total}");
+                prev = percent;
+                if total > 0 && completed >= total {
+                    assert_eq!(percent, 100, "completed={completed} total={total}");
+                }
+                if completed == 0 {
+                    assert_eq!(percent, 0, "total={total}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn app_icon_default_is_dynamic() {
         assert_eq!(AppIconPreference::default(), AppIconPreference::Dynamic);
     }

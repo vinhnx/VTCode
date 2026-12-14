@@ -6,28 +6,27 @@
 
 //! Unified formatting utilities for UI and logging
 
-/// Case-insensitive ASCII substring search that does not allocate a lowercased
-/// copy of either input.
+/// Case-insensitive ASCII substring search without allocating lowercased copies.
 ///
-/// Equivalent to
-/// `haystack.to_ascii_lowercase().contains(&needle.to_ascii_lowercase())` for all
-/// inputs, because `[u8]::eq_ignore_ascii_case` is a length-preserving bytewise
-/// fold and byte comparison only matches at the same offset on both sides. Bytes
-/// `>= 0x80` are compared exactly (neither `to_ascii_lowercase` nor
-/// `eq_ignore_ascii_case` folds them), so non-ASCII haystacks and needles behave
-/// identically. An empty `needle` matches (as `str::contains` does).
+/// Equivalent to `haystack.to_ascii_lowercase().contains(&needle.to_ascii_lowercase())`:
+/// the bytewise fold is length-preserving and compares bytes >= 0x80 exactly.
 #[inline]
 pub fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
     let needle = needle.as_bytes();
-    if needle.is_empty() {
+    let Some(&first_byte) = needle.first() else {
         return true;
-    }
-    // `windows` yields nothing when the haystack is shorter than the needle, and
-    // the empty-needle `windows(0)` panic is guarded above.
+    };
+    let haystack = haystack.as_bytes();
+    let first = first_byte.to_ascii_lowercase();
     haystack
-        .as_bytes()
-        .windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle))
+        .iter()
+        .enumerate()
+        .filter(|(_, byte)| byte.eq_ignore_ascii_case(&first))
+        .any(|(offset, _)| {
+            haystack
+                .get(offset..offset + needle.len())
+                .is_some_and(|window| window.eq_ignore_ascii_case(needle))
+        })
 }
 
 /// Format file size in human-readable form (KB, MB, GB, etc.)

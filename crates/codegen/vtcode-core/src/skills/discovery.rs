@@ -6,12 +6,10 @@
 //! - Auto-discovery of tools in standard locations
 //! - Progressive metadata loading
 
-use crate::skills::cli_bridge::{CliToolBridge, CliToolConfig, discover_cli_tools};
+use crate::skills::cli_bridge::{CliToolConfig, discover_cli_tools};
 use crate::skills::manifest::parse_skill_file;
-use crate::skills::types::{SkillContext, SkillManifest, SkillVariety};
-use crate::tools::error_messages::skill_ops;
+use crate::skills::types::SkillContext;
 use anyhow::{Context, Result};
-use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
@@ -87,13 +85,6 @@ pub struct DiscoveryStats {
 /// Dynamic skill discovery engine
 pub struct SkillDiscovery {
     config: DiscoveryConfig,
-    cache: HashMap<PathBuf, DiscoveryCacheEntry>,
-}
-
-#[derive(Debug, Clone)]
-struct DiscoveryCacheEntry {
-    skills: Vec<SkillContext>,
-    tools: Vec<CliToolConfig>,
 }
 
 impl SkillDiscovery {
@@ -104,7 +95,7 @@ impl SkillDiscovery {
 
     /// Create new discovery engine with custom configuration
     pub fn with_config(config: DiscoveryConfig) -> Self {
-        Self { config, cache: HashMap::new() }
+        Self { config }
     }
 }
 
@@ -332,24 +323,6 @@ impl SkillDiscovery {
             path.to_path_buf()
         }
     }
-
-    /// Clear discovery cache
-    pub fn clear_cache(&mut self) {
-        self.cache.clear();
-        info!("Discovery cache cleared");
-    }
-
-    /// Get discovery statistics
-    pub fn get_stats(&self) -> DiscoveryStats {
-        DiscoveryStats {
-            directories_scanned: 0,
-            files_checked: 0,
-            skills_found: self.cache.values().map(|entry| entry.skills.len()).sum(),
-            tools_found: self.cache.values().map(|entry| entry.tools.len()).sum(),
-            errors_encountered: 0,
-            discovery_time_ms: 0,
-        }
-    }
 }
 
 fn default_codex_home() -> Option<PathBuf> {
@@ -401,96 +374,6 @@ fn find_git_root(path: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Convert CLI tool configuration to SkillContext
-pub fn tool_config_to_skill_context(config: &CliToolConfig) -> Result<SkillContext> {
-    let manifest = SkillManifest {
-        name: config.name.clone(),
-        description: config.description.clone(),
-        version: Some("1.0.0".to_string()),
-        author: Some("VT Code CLI Discovery".to_string()),
-        variety: SkillVariety::SystemUtility,
-        ..Default::default()
-    };
-
-    Ok(SkillContext::MetadataOnly(manifest, config.executable_path.clone()))
-}
-
-/// Progressive skill loader that can load full skill details on demand
-pub struct ProgressiveSkillLoader {
-    discovery: SkillDiscovery,
-    skill_cache: HashMap<String, crate::skills::types::Skill>,
-}
-
-impl ProgressiveSkillLoader {
-    pub fn new(config: DiscoveryConfig) -> Self {
-        Self {
-            discovery: SkillDiscovery::with_config(config),
-            skill_cache: HashMap::new(),
-        }
-    }
-
-    /// Get skill metadata (lightweight)
-    pub async fn get_skill_metadata(&mut self, workspace_root: &Path, name: &str) -> Result<SkillContext> {
-        let result = self.discovery.discover_all(workspace_root).await?;
-
-        // Check traditional skills
-        for skill in &result.skills {
-            if skill.manifest().name == name {
-                return Ok(skill.clone());
-            }
-        }
-
-        // Check CLI tools
-        for tool in &result.tools {
-            if tool.name == name {
-                return tool_config_to_skill_context(tool);
-            }
-        }
-
-        Err(skill_ops::skill_not_found_error(name))
-    }
-
-    /// Load full skill with instructions and resources
-    pub async fn load_full_skill(&mut self, workspace_root: &Path, name: &str) -> Result<crate::skills::types::Skill> {
-        // Check cache first
-        if let Some(skill) = self.skill_cache.get(name) {
-            return Ok(skill.clone());
-        }
-
-        let result = self.discovery.discover_all(workspace_root).await?;
-
-        // Try traditional skills first
-        for skill_ctx in &result.skills {
-            if skill_ctx.manifest().name == name {
-                // Load full skill details
-                // This would require path information - simplified for now
-                let manifest = skill_ctx.manifest().clone();
-                let skill = crate::skills::types::Skill::new(
-                    manifest,
-                    workspace_root.to_path_buf(),
-                    "# Full instructions would be loaded here".to_string(),
-                )?;
-
-                self.skill_cache.insert(name.to_string(), skill.clone());
-                return Ok(skill);
-            }
-        }
-
-        // Try CLI tools
-        for tool_config in &result.tools {
-            if tool_config.name == name {
-                let bridge = CliToolBridge::new(tool_config.clone())?;
-                let skill = bridge.to_skill()?;
-
-                self.skill_cache.insert(name.to_string(), skill.clone());
-                return Ok(skill);
-            }
-        }
-
-        Err(skill_ops::skill_not_found_error(name))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,17 +390,17 @@ mod tests {
     #[tokio::test]
     async fn test_discovery_engine_creation() {
         let discovery = SkillDiscovery::new();
-        assert_eq!(discovery.cache.len(), 0);
+        assert_eq!(discovery.config.skill_paths, DiscoveryConfig::default().skill_paths);
     }
 
     #[tokio::test]
     async fn test_progressive_loader() {
         let temp_dir = TempDir::new().unwrap();
         let config = DiscoveryConfig::default();
-        let mut loader = ProgressiveSkillLoader::new(config);
+        let mut discovery = SkillDiscovery::with_config(config);
 
         // Should handle empty directory gracefully
-        let result = loader.discovery.discover_all(temp_dir.path()).await;
+        let result = discovery.discover_all(temp_dir.path()).await;
         result.unwrap();
     }
 

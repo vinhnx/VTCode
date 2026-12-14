@@ -8,8 +8,6 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
-use super::SandboxPermissions;
-
 /// Mechanism to terminate an exec invocation before it finishes naturally.
 #[derive(Debug, Clone, Default)]
 pub enum ExecExpiration {
@@ -48,15 +46,6 @@ impl ExecExpiration {
             Self::Cancellation(_) => None,
         }
     }
-
-    /// Get the timeout duration, if applicable.
-    pub fn timeout_duration(&self) -> Option<Duration> {
-        match self {
-            Self::Timeout(d) => Some(*d),
-            Self::DefaultTimeout => Some(Duration::from_secs(30)),
-            Self::Cancellation(_) => None,
-        }
-    }
 }
 
 /// Specification for a command to be executed.
@@ -76,9 +65,6 @@ pub struct CommandSpec {
 
     /// Expiration mechanism for the command.
     pub(crate) expiration: ExecExpiration,
-
-    /// Sandbox permissions for this command.
-    sandbox_permissions: SandboxPermissions,
 }
 
 impl Default for CommandSpec {
@@ -89,7 +75,6 @@ impl Default for CommandSpec {
             cwd: PathBuf::new(),
             env: HashMap::new(),
             expiration: ExecExpiration::DefaultTimeout,
-            sandbox_permissions: SandboxPermissions::UseDefault,
         }
     }
 }
@@ -121,12 +106,6 @@ impl CommandSpec {
     /// Set the expiration.
     pub fn with_expiration(mut self, expiration: ExecExpiration) -> Self {
         self.expiration = expiration;
-        self
-    }
-
-    /// Set sandbox permissions.
-    pub fn with_sandbox_permissions(mut self, permissions: SandboxPermissions) -> Self {
-        self.sandbox_permissions = permissions;
         self
     }
 

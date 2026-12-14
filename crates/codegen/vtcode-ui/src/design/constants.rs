@@ -31,15 +31,6 @@ pub(crate) const WIDE_MIN_ROWS: u16 = 24;
 
 // ── Spacing tokens ──────────────────────────────────────────────────────────
 
-/// Tight spacing (1 cell).
-pub const SPACING_TIGHT: u16 = 1;
-
-/// Normal spacing (2 cells).
-pub const SPACING_NORMAL: u16 = 2;
-
-/// Loose spacing (4 cells).
-pub const SPACING_LOOSE: u16 = 4;
-
 /// Target column width before a trailing `value` in list rows (settings,
 /// model capabilities). Shorter titles are padded so values line up.
 pub const VALUE_COL: usize = 28;
@@ -83,11 +74,5 @@ mod tests {
     fn layout_breakpoints_are_ordered() {
         const _: () = assert!(COMPACT_MAX_COLS < WIDE_MIN_COLS);
         const _: () = assert!(COMPACT_MAX_ROWS < WIDE_MIN_ROWS);
-    }
-
-    #[test]
-    fn spacing_tokens_are_ordered() {
-        const _: () = assert!(SPACING_TIGHT < SPACING_NORMAL);
-        const _: () = assert!(SPACING_NORMAL < SPACING_LOOSE);
     }
 }

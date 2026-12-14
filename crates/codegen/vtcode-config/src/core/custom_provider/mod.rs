@@ -33,15 +33,6 @@ pub enum CustomProviderApiFormat {
 }
 
 impl CustomProviderApiFormat {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::OpenAIChat => "openai-chat",
-            Self::OpenAIResponses => "openai-responses",
-            Self::AnthropicMessages => "anthropic-messages",
-        }
-    }
-
     pub const fn is_auto(self) -> bool {
         matches!(self, Self::Auto)
     }

@@ -268,12 +268,6 @@ impl WebmcpServer {
             .await
             .map_err(|error| WebmcpError::Adapter(format!("WebMCP listener failed: {error}")))
     }
-
-    /// Bind and serve the configured listener.
-    pub async fn serve(&self) -> Result<()> {
-        let listener = self.bind().await?;
-        self.serve_listener(listener).await
-    }
 }
 
 async fn websocket_handler(

@@ -113,18 +113,6 @@ pub struct ValidatedSandboxRequest {
 }
 
 impl ValidatedSandboxRequest {
-    /// The normalized permission mode.
-    #[must_use]
-    pub fn permissions(&self) -> SandboxPermissions {
-        self.permissions
-    }
-
-    /// The validated additional permissions, if any.
-    #[must_use]
-    pub fn additional(&self) -> Option<&AdditionalPermissions> {
-        self.additional.as_ref()
-    }
-
     /// Decompose into the trusted mode/additional pair.
     #[must_use]
     pub fn into_parts(self) -> (SandboxPermissions, Option<AdditionalPermissions>) {

@@ -1,6 +1,4 @@
 pub const DEFAULT_ENABLED: bool = true;
-/// Relative fallback used only when the centralized path resolver is unavailable.
-pub const DEFAULT_CACHE_DIR: &str = "cache/vtcode/prompts";
 pub const DEFAULT_MAX_ENTRIES: usize = 1_000;
 pub const DEFAULT_MAX_AGE_DAYS: u64 = 30;
 pub const DEFAULT_AUTO_CLEANUP: bool = true;
@@ -11,7 +9,6 @@ pub(crate) const OPENAI_MIN_PREFIX_TOKENS: u32 = 1_024;
 pub(crate) const GEMINI_MIN_PREFIX_TOKENS: u32 = 1_024;
 pub(crate) const OPENAI_IDLE_EXPIRATION_SECONDS: u64 = 60 * 60; // 1 hour max reuse window
 
-pub const ANTHROPIC_DEFAULT_TTL_SECONDS: u64 = 5 * 60; // 5 minutes
 pub(crate) const ANTHROPIC_EXTENDED_TTL_SECONDS: u64 = 60 * 60; // 1 hour option
 pub(crate) const ANTHROPIC_TOOLS_TTL_SECONDS: u64 = 60 * 60; // 1 hour for tools/system
 pub(crate) const ANTHROPIC_MESSAGES_TTL_SECONDS: u64 = 5 * 60; // 5 minutes for messages
@@ -53,8 +50,5 @@ pub const DYNAMIC_PROMPT_SECTION_HEADERS: &[&str] = &[
     "[Recovery Mode]",
 ];
 
-pub const OPENROUTER_CACHE_DISCOUNT_ENABLED: bool = true;
-pub const XAI_CACHE_ENABLED: bool = true;
-pub const DEEPSEEK_CACHE_ENABLED: bool = true;
 pub(crate) const ZAI_CACHE_ENABLED: bool = false;
 pub(crate) const MOONSHOT_CACHE_ENABLED: bool = true;

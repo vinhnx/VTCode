@@ -2,18 +2,12 @@
 //!
 //! Retry/backoff belongs to [`crate::retry::RetryPolicy`] (with the HTTP
 //! wrappers in [`crate::http`]); do not add a local retry loop here.
-//! `retry_with_backoff` is kept only as a deprecated compatibility shim for
-//! downstream users of the published crate.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::future::Future;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::time::timeout;
-
-pub const DEFAULT_ASYNC_TIMEOUT: Duration = Duration::from_secs(30);
-pub const SHORT_ASYNC_TIMEOUT: Duration = Duration::from_secs(5);
-pub const LONG_ASYNC_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Execute a future with a timeout and context
 pub async fn with_timeout<F, T>(fut: F, duration: Duration, context: &str) -> Result<T>
@@ -24,79 +18,6 @@ where
         Ok(result) => Ok(result),
         Err(_) => anyhow::bail!("Operation timed out after {duration:?}: {context}"),
     }
-}
-
-/// Execute a future with the default timeout
-pub async fn with_default_timeout<F, T>(fut: F, context: &str) -> Result<T>
-where
-    F: Future<Output = T>,
-{
-    with_timeout(fut, DEFAULT_ASYNC_TIMEOUT, context).await
-}
-
-/// Execute a future with a short timeout
-pub async fn with_short_timeout<F, T>(fut: F, context: &str) -> Result<T>
-where
-    F: Future<Output = T>,
-{
-    with_timeout(fut, SHORT_ASYNC_TIMEOUT, context).await
-}
-
-/// Execute a future with a long timeout
-pub async fn with_long_timeout<F, T>(fut: F, context: &str) -> Result<T>
-where
-    F: Future<Output = T>,
-{
-    with_timeout(fut, LONG_ASYNC_TIMEOUT, context).await
-}
-
-/// Retry an operation with exponential backoff.
-///
-/// Kept for source compatibility with the published crate. New code should use
-/// [`crate::retry::RetryPolicy`], which classifies errors and applies bounded,
-/// jittered delays; this helper retries every error unconditionally.
-#[deprecated(note = "use vtcode_commons::retry::RetryPolicy (or http::send_with_retry for HTTP)")]
-pub async fn retry_with_backoff<F, Fut, T>(
-    mut op: F,
-    max_retries: usize,
-    initial_delay: Duration,
-    context: &str,
-) -> Result<T>
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = Result<T>>,
-{
-    let mut delay = initial_delay;
-    let mut last_error = None;
-
-    for i in 0..=max_retries {
-        match op().await {
-            Ok(result) => return Ok(result),
-            Err(e) => {
-                last_error = Some(e);
-                if i < max_retries {
-                    tokio::time::sleep(delay).await;
-                    delay *= 2;
-                }
-            }
-        }
-    }
-
-    let err = last_error.unwrap_or_else(|| anyhow::anyhow!("Retry failed without error"));
-    Err(err).with_context(|| format!("Operation failed after {max_retries} retries: {context}"))
-}
-
-/// Sleep with context
-pub async fn sleep_with_context(duration: Duration, _context: &str) {
-    tokio::time::sleep(duration).await;
-}
-
-/// Run multiple futures and wait for all with a timeout
-pub async fn join_all_with_timeout<F, T>(futs: Vec<F>, duration: Duration, context: &str) -> Result<Vec<T>>
-where
-    F: Future<Output = T>,
-{
-    with_timeout(futures::future::join_all(futs), duration, context).await
 }
 
 /// Read exactly `len` bytes from an async reader without zero-initializing

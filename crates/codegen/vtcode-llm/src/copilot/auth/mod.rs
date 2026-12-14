@@ -37,10 +37,6 @@ static DEVICE_FLOW_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)visit\s+(https?://\S+)\s+and\s+enter code\s+([A-Z0-9-]+)").expect("device flow regex must compile")
 });
 
-pub async fn login(config: &CopilotAuthConfig, workspace_root: &Path) -> Result<()> {
-    login_with_events(config, workspace_root, |_| Ok(())).await
-}
-
 pub async fn login_with_events<F>(config: &CopilotAuthConfig, workspace_root: &Path, mut on_event: F) -> Result<()>
 where
     F: FnMut(CopilotAuthEvent) -> Result<()>,
@@ -65,10 +61,6 @@ where
         .map(ToString::to_string);
     on_event(CopilotAuthEvent::Success { account })?;
     Ok(())
-}
-
-pub async fn logout(config: &CopilotAuthConfig, workspace_root: &Path) -> Result<()> {
-    logout_with_events(config, workspace_root, |_| Ok(())).await
 }
 
 pub async fn logout_with_events<F>(config: &CopilotAuthConfig, workspace_root: &Path, mut on_event: F) -> Result<()>

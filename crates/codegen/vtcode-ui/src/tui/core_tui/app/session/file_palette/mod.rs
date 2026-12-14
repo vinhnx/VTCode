@@ -180,27 +180,6 @@ impl FilePalette {
         listing::rebuild_dir_listing(self);
     }
 
-    pub fn reset(&mut self) {
-        self.filter_query.clear();
-        self.current_dir = self.workspace_root.clone();
-        self.last_entered = None;
-        self.mode = PickerMode::Browse;
-        self.rebuild_dir_listing();
-    }
-
-    pub fn cleanup(&mut self) {
-        self.filtered_files.clear();
-        self.filtered_files.shrink_to_fit();
-        self.all_files.clear();
-        self.all_files.shrink_to_fit();
-        self.dir_index.clear();
-        self.current_dir = self.workspace_root.clone();
-        self.selected = None;
-        self.last_entered = None;
-        self.mode = PickerMode::Browse;
-        self.search_index_delivered = false;
-    }
-
     pub(crate) fn list_entries(&self) -> &[FileEntry] {
         &self.filtered_files
     }
@@ -211,10 +190,6 @@ impl FilePalette {
 
     pub(crate) fn set_selected(&mut self, selected: Option<usize>) {
         self.selected = selected;
-    }
-
-    pub fn current_dir(&self) -> &Path {
-        &self.current_dir
     }
 
     pub(crate) fn is_search_mode(&self) -> bool {

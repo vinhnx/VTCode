@@ -64,8 +64,6 @@ pub use query::{
     FactRecord, MemorySearchResult, SessionMemoryView, SessionSummary, live_sessions, query_facts, recent_sessions,
     search_memory, session_memory_facts, write_session_memory_view,
 };
-#[allow(deprecated, reason = "re-export keeps the deprecated API reachable until removal")]
-pub use retention::gc_legacy;
 pub use retention::{
     RETENTION_PIN_FILE, RetentionPolicy, apply_retention, apply_retention_preserving, evict_zero_turn_completed_store,
     mark_abandoned_active_sessions, pin_session_retention, retention_pinned_session_ids, session_retention_pinned,

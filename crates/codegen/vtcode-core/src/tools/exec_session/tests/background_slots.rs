@@ -127,3 +127,33 @@ fn retained_preview_batched_tail_keeps_window_content() {
     assert_eq!(tail.len(), EXEC_SESSION_PREVIEW_TAIL_BYTES, "rendered tail must be exactly the last window");
     assert!(tail.bytes().all(|b| b == b't'), "rendered tail must end at the newest bytes");
 }
+
+#[tokio::test]
+#[cfg(unix)]
+async fn in_progress_foreground_sessions_honor_the_cap() -> anyhow::Result<()> {
+    let temp_dir = tempdir()?;
+    let workspace_root = canonicalize_workspace(temp_dir.path());
+    let pty_sessions = PtySessionManager::new(workspace_root.clone(), PtyConfig::default());
+    let manager = ExecSessionManager::new(workspace_root.clone(), pty_sessions);
+
+    for index in 0..6 {
+        manager
+            .create_pipe_session(
+                format!("cap-{index}").into(),
+                vec!["/bin/sh".to_string(), "-c".to_string(), "sleep 5".to_string()],
+                workspace_root.clone(),
+                HashMap::new(),
+            )
+            .await?;
+    }
+
+    let capped = manager.in_progress_foreground_exec_sessions(4).await;
+    assert_eq!(capped.len(), 4, "cap must truncate the newest-first list");
+    assert!(capped.iter().any(|session| session.id.as_str() == "cap-5"), "newest session must survive the cap");
+    assert_eq!(manager.in_progress_foreground_exec_sessions(usize::MAX).await.len(), 6);
+
+    for index in 0..6 {
+        manager.close_session(&format!("cap-{index}")).await?;
+    }
+    Ok(())
+}

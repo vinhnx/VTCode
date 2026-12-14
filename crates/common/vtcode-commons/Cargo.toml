@@ -43,7 +43,6 @@ anstyle-ls = { workspace = true }
 anstream = { workspace = true, default-features = false }
 anstyle-parse = { workspace = true }
 
-futures = { workspace = true }
 base64 = { workspace = true }
 ignore = { workspace = true }
 dirs = { workspace = true }

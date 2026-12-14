@@ -520,4 +520,64 @@ mod tests {
         let empty = build_diff_preview("empty.txt", Some(""), "");
         assert_eq!(empty["normalized_terminators"], false);
     }
+
+    use proptest::prelude::*;
+
+    fn lcs_line_count(a: &[&str], b: &[&str]) -> usize {
+        let mut prev = vec![0usize; b.len() + 1];
+        for x in a {
+            let mut curr = vec![0usize; b.len() + 1];
+            for (j, y) in b.iter().enumerate() {
+                let diag = prev.get(j).copied().unwrap_or(0);
+                let up = prev.get(j + 1).copied().unwrap_or(0);
+                let left = curr.get(j).copied().unwrap_or(0);
+                let value = if x == y { diag + 1 } else { up.max(left) };
+                if let Some(slot) = curr.get_mut(j + 1) {
+                    *slot = value;
+                }
+            }
+            prev = curr;
+        }
+        prev.get(b.len()).copied().unwrap_or(0)
+    }
+
+    proptest! {
+        #[test]
+        fn prop_diff_preview_counts_match_lcs_oracle(
+            before_lines in prop::collection::vec(prop::sample::select(vec!["a", "b", "c", ""]), 0..=10),
+            after_lines in prop::collection::vec(prop::sample::select(vec!["a", "b", "c", ""]), 0..=10),
+            trailing_newline in any::<bool>(),
+        ) {
+            let mut before = before_lines.join("\n");
+            let mut after = after_lines.join("\n");
+            if trailing_newline && !before_lines.is_empty() {
+                before.push('\n');
+            }
+            if trailing_newline && !after_lines.is_empty() {
+                after.push('\n');
+            }
+            // The diff compares lines with their terminators, so a final
+            // line without `\\n` differs from the same text with one.
+            let before_ref: Vec<&str> = before.split_inclusive('\n').collect();
+            let after_ref: Vec<&str> = after.split_inclusive('\n').collect();
+            let common = lcs_line_count(&before_ref, &after_ref);
+
+            let preview = build_diff_preview("f.txt", Some(&before), &after);
+            prop_assert_eq!(
+                preview["additions"].as_u64(),
+                Some(u64::try_from(after_ref.len() - common).unwrap_or(0))
+            );
+            prop_assert_eq!(
+                preview["deletions"].as_u64(),
+                Some(u64::try_from(before_ref.len() - common).unwrap_or(0))
+            );
+
+            // A missing before side is exactly an empty before side.
+            let none_preview = build_diff_preview("f.txt", None, &after);
+            let empty_preview = build_diff_preview("f.txt", Some(""), &after);
+            prop_assert_eq!(&none_preview["additions"], &empty_preview["additions"]);
+            prop_assert_eq!(&none_preview["deletions"], &empty_preview["deletions"]);
+            prop_assert_eq!(&none_preview["content"], &empty_preview["content"]);
+        }
+    }
 }

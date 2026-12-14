@@ -1,6 +1,5 @@
 use super::*;
 use crate::open_responses::{ResponseStreamEvent, events::VecStreamEmitter};
-use crate::provider::{FinishReason, LLMResponse, NormalizedStreamEvent, ReasoningSource, ToolCall};
 use serde_json::json;
 use vtcode_exec_events::{
     AgentMessageItem, CommandExecutionItem, CommandExecutionStatus, ItemCompletedEvent, ItemStartedEvent,

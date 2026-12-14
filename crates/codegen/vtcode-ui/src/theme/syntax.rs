@@ -1,5 +1,3 @@
-use crate::theme::runtime::active_theme_id;
-
 /// Get the recommended syntax highlighting theme for a given UI theme.
 ///
 /// For code blocks and syntax highlighting:
@@ -73,8 +71,4 @@ pub fn get_syntax_theme_for_ui_theme(ui_theme: &str) -> &'static str {
         "mono" | "ansi-classic" => "base16-ocean.dark",
         _ => "base16-ocean.dark",
     }
-}
-
-pub fn get_active_syntax_theme() -> &'static str {
-    get_syntax_theme_for_ui_theme(&active_theme_id())
 }

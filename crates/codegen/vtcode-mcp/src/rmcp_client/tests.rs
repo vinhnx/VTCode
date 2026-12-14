@@ -110,19 +110,15 @@ fn list_changed_state_consumes_signals_once() {
 
     assert!(!state.take_tools_changed());
     assert!(!state.take_resources_changed());
-    assert!(!state.take_prompts_changed());
 
     state.mark_tools_changed();
     state.mark_resources_changed();
-    state.mark_prompts_changed();
 
     assert!(state.take_tools_changed());
     assert!(state.take_resources_changed());
-    assert!(state.take_prompts_changed());
 
     assert!(!state.take_tools_changed());
     assert!(!state.take_resources_changed());
-    assert!(!state.take_prompts_changed());
 }
 
 #[test]
@@ -150,12 +146,12 @@ fn list_changed_state_refills_after_cooldown() {
     let now = std::time::Instant::now();
 
     for _ in 0..LIST_CHANGED_BUCKET_CAPACITY {
-        state.mark_changed(ListChangedNamespace::Prompts, now);
-        assert!(state.take_changed(ListChangedNamespace::Prompts, now));
+        state.mark_changed(ListChangedNamespace::Tools, now);
+        assert!(state.take_changed(ListChangedNamespace::Tools, now));
     }
-    state.mark_changed(ListChangedNamespace::Prompts, now);
-    assert!(!state.take_changed(ListChangedNamespace::Prompts, now));
-    assert!(state.take_changed(ListChangedNamespace::Prompts, now + LIST_CHANGED_REFILL_INTERVAL));
+    state.mark_changed(ListChangedNamespace::Tools, now);
+    assert!(!state.take_changed(ListChangedNamespace::Tools, now));
+    assert!(state.take_changed(ListChangedNamespace::Tools, now + LIST_CHANGED_REFILL_INTERVAL));
 }
 
 fn form_request(meta: Option<RequestMetaObject>) -> ElicitRequestParams {
@@ -280,4 +276,38 @@ async fn streamable_http_client_does_not_follow_redirects_with_custom_headers() 
     assert!(result.is_err(), "307 must surface as an error, got {result:?}");
     assert_eq!(hits.load(Ordering::SeqCst), 0, "redirect target must never be contacted");
     assert_eq!(leaked.load(Ordering::SeqCst), 0, "custom auth header must never reach redirect target");
+}
+
+use proptest::prelude::*;
+
+proptest! {
+    #[test]
+    fn prop_token_bucket_matches_refill_model(ops in prop::collection::vec((0u8..=6, 0u8..=6), 0..=8)) {
+        let mut bucket = TokenBucket::default();
+        let start = bucket.last_refill;
+        let mut model_tokens = LIST_CHANGED_BUCKET_CAPACITY;
+        let mut model_last = start;
+        let mut offset_secs = 0u64;
+        for (advance, takes) in ops {
+            offset_secs += u64::from(advance);
+            let now = start + Duration::from_secs(offset_secs);
+            let refill = now.duration_since(model_last).as_secs() / LIST_CHANGED_REFILL_INTERVAL.as_secs();
+            if refill > 0 {
+                model_tokens = model_tokens
+                    .saturating_add(u8::try_from(refill).unwrap_or(u8::MAX))
+                    .min(LIST_CHANGED_BUCKET_CAPACITY);
+                model_last += LIST_CHANGED_REFILL_INTERVAL
+                    .saturating_mul(u32::try_from(refill).unwrap_or(u32::MAX));
+            }
+            for _ in 0..takes {
+                let expected = model_tokens > 0;
+                if expected {
+                    model_tokens -= 1;
+                }
+                prop_assert_eq!(bucket.try_take_at(now), expected);
+                prop_assert_eq!(bucket.tokens, model_tokens);
+                prop_assert!(bucket.tokens <= LIST_CHANGED_BUCKET_CAPACITY);
+            }
+        }
+    }
 }

@@ -50,15 +50,6 @@ impl HitlPolicy {
         policy
     }
 
-    /// Create a strict policy (require approval for everything)
-    pub fn strict() -> Self {
-        Self {
-            auto_approve_tools: HashSet::new(),
-            always_deny_tools: HashSet::new(),
-            default_require_approval: true,
-        }
-    }
-
     /// Check policy for a specific tool
     pub fn check_tool(&self, tool_name: &str) -> OversightDecision {
         if self.always_deny_tools.contains(tool_name) {
@@ -145,20 +136,6 @@ impl HitlGate {
         // Fall back to risk-based decision
         self.decide(risk)
     }
-
-    pub fn override_decision(
-        &self,
-        decision: OversightDecision,
-        reason: impl Into<String>,
-        trail: &mut HitlAuditTrail,
-    ) -> Result<()> {
-        if !self.emergency_override_enabled {
-            anyhow::bail!("emergency override disabled");
-        }
-
-        trail.record(decision, reason);
-        Ok(())
-    }
 }
 
 /// Audit record for HITL decisions.
@@ -200,18 +177,6 @@ impl HitlAuditTrail {
         });
     }
 
-    pub fn events(&self) -> &[HitlEvent] {
-        &self.events
-    }
-
-    /// Get events for a specific tool
-    pub fn events_for_tool(&self, tool_name: &str) -> Vec<&HitlEvent> {
-        self.events
-            .iter()
-            .filter(|e| e.tool_name.as_deref() == Some(tool_name))
-            .collect()
-    }
-
     /// Export audit trail as JSON for security logging
     pub fn to_json(&self) -> Result<String> {
         serde_json::to_string_pretty(&self.events).map_err(Into::into)
@@ -229,16 +194,6 @@ impl HitlAuditTrail {
         }
         stats.total = self.events.len();
         stats
-    }
-
-    /// Clear old events (for memory management)
-    pub fn prune_old_events(&mut self, max_count: usize) -> usize {
-        if self.events.len() <= max_count {
-            return 0;
-        }
-        let excess = self.events.len() - max_count;
-        self.events.drain(0..excess);
-        excess
     }
 }
 

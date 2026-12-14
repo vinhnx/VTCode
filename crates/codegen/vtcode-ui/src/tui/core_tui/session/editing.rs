@@ -616,13 +616,4 @@ impl Session {
             self.input_manager.move_cursor_down()
         }
     }
-
-    /// Returns the current history position for status bar display
-    /// Returns (current_index, total_entries) or None if not navigating history
-    pub fn history_position(&self) -> Option<(usize, usize)> {
-        self.input_manager.history_index().map(|idx| {
-            let total = self.input_manager.history().len();
-            (total - idx, total)
-        })
-    }
 }

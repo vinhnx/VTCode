@@ -575,16 +575,6 @@ impl RemoteMcpEndpoint {
         })
     }
 
-    /// Return the public configuration without exposing the proxy token.
-    pub fn config(&self) -> &RemoteMcpServerConfig {
-        &self.config
-    }
-
-    /// Return the advertised tools (read-only unless companion is explicitly configured).
-    pub fn tool_definitions(&self) -> Vec<Tool> {
-        self.handler.tool_definitions()
-    }
-
     /// Build routes before the containing WebMCP server supplies its state.
     pub fn routes(self: &Arc<Self>) -> Router<Arc<Self>> {
         Router::new()

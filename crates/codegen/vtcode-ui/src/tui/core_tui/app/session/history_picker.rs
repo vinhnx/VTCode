@@ -219,11 +219,6 @@ impl HistoryPickerState {
         self.navigator.move_down();
     }
 
-    /// Check if the picker is empty (no matches)
-    pub fn is_empty(&self) -> bool {
-        self.matches.is_empty()
-    }
-
     /// Get number of matches
     #[cfg(test)]
     fn match_count(&self) -> usize {

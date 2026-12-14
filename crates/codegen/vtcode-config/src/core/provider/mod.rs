@@ -73,15 +73,6 @@ pub enum OpenAIHostedShellNetworkPolicyType {
     Allowlist,
 }
 
-impl OpenAIHostedShellNetworkPolicyType {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Disabled => "disabled",
-            Self::Allowlist => "allowlist",
-        }
-    }
-}
-
 /// Per-domain secret injected by the OpenAI hosted shell runtime.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

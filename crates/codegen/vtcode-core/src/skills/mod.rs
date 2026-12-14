@@ -64,7 +64,7 @@ pub mod validation;
 // Re-export stayed-module public API
 pub use cli_bridge::{CliToolBridge, CliToolConfig, CliToolResult, discover_cli_tools};
 pub use consent::bundled_skills_install_permitted_for_workspace;
-pub use discovery::{DiscoveryConfig, DiscoveryResult, DiscoveryStats, ProgressiveSkillLoader, SkillDiscovery};
+pub use discovery::{DiscoveryConfig, DiscoveryResult, DiscoveryStats, SkillDiscovery};
 pub use executor::{execute_skill_with_sub_llm, filter_tools_for_skill};
 pub use loader::{
     EnhancedSkill, EnhancedSkillLoader, SkillLoaderConfig, SkillRoot, detect_skill_mentions,

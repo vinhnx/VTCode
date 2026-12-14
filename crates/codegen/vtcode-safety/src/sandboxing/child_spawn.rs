@@ -238,51 +238,6 @@ pub fn filter_sensitive_env(env: &HashMap<String, String>) -> HashMap<String, St
         .collect()
 }
 
-/// Set up parent death signal on Linux.
-///
-/// "Ensures sandboxed children die if the main process gets killed -
-/// you don't want orphaned processes running around."
-///
-/// Uses SIGTERM for graceful shutdown. Includes parent PID check to avoid
-/// race condition where parent exits between fork and exec.
-#[cfg(target_os = "linux")]
-pub fn setup_parent_death_signal() -> std::io::Result<()> {
-    setup_parent_death_signal_with_check(nix::unistd::getppid())
-}
-
-/// Set up parent death signal with explicit parent PID check.
-///
-/// This variant should be used in pre_exec hooks where the parent PID
-/// is captured before spawn to avoid race conditions.
-#[cfg(target_os = "linux")]
-pub fn setup_parent_death_signal_with_check(expected_parent_pid: nix::unistd::Pid) -> std::io::Result<()> {
-    use nix::sys::prctl;
-    use nix::sys::signal::{Signal, raise};
-    use std::io::Error;
-
-    // Use SIGTERM for graceful shutdown (allows cleanup handlers to run)
-    prctl::set_pdeathsig(Some(Signal::SIGTERM))
-        .map_err(|e| Error::other(format!("prctl(PR_SET_PDEATHSIG) failed: {e}")))?;
-
-    // Re-check parent PID to catch race condition where parent exited between
-    // fork and this prctl call. If parent changed, self-terminate immediately.
-    // Signal delivery here is deliberately best-effort: nothing can recover it.
-    #[allow(
-        clippy::let_underscore_must_use,
-        reason = "best-effort self-signal during pdeathsig race"
-    )]
-    if nix::unistd::getppid() != expected_parent_pid {
-        let _ = raise(Signal::SIGTERM);
-    }
-
-    Ok(())
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn setup_parent_death_signal() -> std::io::Result<()> {
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,6 +7,8 @@
 //! must agree on the same needles, so they are centralized here and a reword
 //! cannot silently break one of the indicators.
 
+use vtcode_commons::formatting::contains_ignore_ascii_case;
+
 use crate::tui::config::constants::ui;
 
 /// Whether text uses the existing labelled or compact Git status format.
@@ -36,21 +38,19 @@ pub(crate) fn right_status_is_blocked(right_status: &str) -> bool {
 
 /// Whether the left input status mentions the blocked state (case-insensitive).
 pub(crate) fn left_status_is_blocked(left_status: &str) -> bool {
-    !is_git_status(left_status) && left_status.to_ascii_lowercase().contains(BLOCKED_LEFT_NEEDLE)
+    !is_git_status(left_status) && contains_ignore_ascii_case(left_status, BLOCKED_LEFT_NEEDLE)
 }
 
 /// Whether the left input status mentions the tool-free recovery pass.
 pub(crate) fn left_status_mentions_tools_disabled(left_status: &str) -> bool {
-    !is_git_status(left_status) && left_status.to_ascii_lowercase().contains(TOOLS_DISABLED_NEEDLE)
+    !is_git_status(left_status) && contains_ignore_ascii_case(left_status, TOOLS_DISABLED_NEEDLE)
 }
 
 /// Whether the left input status mentions the recovery pass (case-insensitive).
 pub(crate) fn left_status_is_recovery(left_status: &str) -> bool {
-    if is_git_status(left_status) {
-        return false;
-    }
-    let lowered = left_status.to_ascii_lowercase();
-    lowered.contains(RECOVERY_NEEDLE) || lowered.contains(TOOLS_DISABLED_NEEDLE)
+    !is_git_status(left_status)
+        && (contains_ignore_ascii_case(left_status, RECOVERY_NEEDLE)
+            || contains_ignore_ascii_case(left_status, TOOLS_DISABLED_NEEDLE))
 }
 
 #[cfg(test)]

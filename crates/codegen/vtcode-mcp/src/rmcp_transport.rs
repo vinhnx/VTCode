@@ -3,18 +3,13 @@
 /// This module provides wrappers around rmcp's transport types to integrate
 /// with VT Code's configuration and error handling.
 use anyhow::{Context, Result};
-use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::TokioChildProcess;
-use rmcp_reqwest::header::HeaderMap;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use tokio::process::Command;
 use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
 use vtcode_config::mcp::McpStdioServerConfig;
-
-/// Type alias for HTTP transport
-pub type HttpTransport = StreamableHttpClientTransport<rmcp_reqwest::Client>;
 
 /// Create a stdio-based transport from configuration
 ///
@@ -115,46 +110,6 @@ pub fn create_stdio_transport_with_stderr(
 /// as `npx`, the standard library would otherwise fall back to `fork`.
 fn stdio_command(program: &OsStr, working_dir: Option<&Path>, env: &hashbrown::HashMap<OsString, OsString>) -> Command {
     Command::from(command_for_spawn(program, ChildPath::from_exact_env(env.iter()), working_dir))
-}
-
-/// Create an HTTP-based transport from endpoint URL (Phase 3.2)
-///
-/// # Arguments
-/// * `endpoint` - HTTP endpoint URL (e.g., `https://api.example.com/mcp`)
-/// * `bearer_token` - Optional bearer token for authentication
-/// * `headers` - Custom HTTP headers to include in requests
-///
-/// # Returns
-/// A StreamableHttpClientTransport ready to use with RMCP client
-///
-/// # Note
-/// This is a convenience wrapper for HTTP transport creation. The actual
-/// transport construction delegates to rmcp's StreamableHttpClientTransport
-/// following the pattern used in RmcpClient::new_streamable_http_client().
-///
-/// # Example
-/// ```ignore
-/// let transport = create_http_transport(
-///     "https://api.example.com/mcp",
-///     Some("auth_token"),
-///     &HeaderMap::new()
-/// )?;
-/// ```
-pub fn create_http_transport(
-    _endpoint: &str,
-    _bearer_token: Option<&str>,
-    _headers: &HeaderMap,
-) -> Result<HttpTransport> {
-    // Phase 3.2: HTTP transport wrapper
-    // NOTE: Full implementation requires direct use of rmcp APIs
-    // See RmcpClient::new_streamable_http_client() for reference implementation
-    // This function provides the interface; actual HTTP transport is created via:
-    // StreamableHttpClientTransport::with_client(http_client, config)
-
-    anyhow::bail!(
-        "HTTP transport creation requires rmcp's StreamableHttpClientTransport. \
-         Use RmcpClient::new_streamable_http_client() for full implementation."
-    )
 }
 
 #[cfg(all(test, unix))]

@@ -18,7 +18,7 @@ use vtcode_core::{
         ConfigManager, ToolPolicy, VTCodeConfig,
         defaults::{self, ConfigDefaultsProvider},
     },
-    gemini::{Client, ClientConfig},
+    gemini::ClientConfig,
     models::Provider,
 };
 
@@ -61,8 +61,8 @@ impl ConfigDefaultsProvider for NoHomeDefaults {
 #[test]
 fn test_gemini_module_integration() {
     // Test that we can create a Gemini client with different configurations
-    let client = Client::new("test_key".to_string(), "gemini-3-flash-preview".to_string());
-    assert_eq!(client.config().user_agent, "vtcode/1.0.0");
+    let default_config = ClientConfig::default();
+    assert_eq!(default_config.user_agent, "vtcode/1.0.0");
 
     // Test different client configurations
     let high_throughput_config = ClientConfig::high_throughput();
@@ -133,10 +133,8 @@ fn test_backward_compatibility() {
     use vtcode_core::code::code_completion::CompletionEngine;
     use vtcode_core::code::code_quality::FormattingOrchestrator;
     use vtcode_core::config::VTCodeConfig;
-    use vtcode_core::gemini::Client;
 
     // These should all compile and work as before
-    let _client = Client::new("key".to_string(), "model".to_string());
     let _config = VTCodeConfig::default();
     let _engine = CompletionEngine::new();
     let _formatter = FormattingOrchestrator::new();

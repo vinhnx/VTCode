@@ -2,7 +2,6 @@
 //!
 //! Generates JSON configuration for Windows Terminal.
 
-use crate::terminal_setup::config_writer::{ConfigFormat, ConfigWriter};
 use crate::terminal_setup::detector::TerminalType;
 use crate::terminal_setup::features::multiline;
 use anyhow::Result;
@@ -65,11 +64,6 @@ pub fn generate_config(features: &[crate::terminal_setup::detector::TerminalFeat
     }
 
     Ok(config_sections.join("\n"))
-}
-
-/// Merge Windows Terminal configuration with existing JSON config file
-pub fn merge_with_existing(existing_content: &str, new_config: &str) -> Result<String> {
-    ConfigWriter::merge_with_markers(existing_content, new_config, ConfigFormat::Json)
 }
 
 /// Copy-paste guidance for a Windows Terminal profile icon.

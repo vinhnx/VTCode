@@ -10,8 +10,6 @@ use serde_json::Value;
 use std::collections::VecDeque;
 
 use crate::tools::result_metadata::EnhancedToolResult;
-use crate::tools::tool_effectiveness::ToolEffectiveness;
-use hashbrown::HashMap;
 
 /// A record of a single tool execution
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,9 +79,6 @@ pub struct ToolExecutionContext {
 
     /// Detected patterns
     patterns: Vec<ToolPattern>,
-
-    /// Tool effectiveness metrics
-    effectiveness_snapshot: HashMap<String, ToolEffectiveness>,
 }
 
 impl ToolExecutionContext {
@@ -94,7 +89,6 @@ impl ToolExecutionContext {
             execution_history: VecDeque::with_capacity(100),
             max_history_size: 100,
             patterns: vec![],
-            effectiveness_snapshot: HashMap::new(),
         }
     }
 
@@ -130,53 +124,6 @@ impl ToolExecutionContext {
             .take(n)
             .map(|r| r.tool_name.clone())
             .collect()
-    }
-
-    /// Get tools that produced good results recently
-    pub fn high_performing_tools(&self, n: usize) -> Vec<CompactStr> {
-        let mut tools: Vec<_> = self
-            .execution_history
-            .iter()
-            .rev()
-            .filter(|r| r.result.metadata.quality_score() > 0.7)
-            .take(n)
-            .map(|r| &r.tool_name)
-            .collect();
-
-        tools.sort();
-        tools.dedup();
-        tools.into_iter().cloned().collect()
-    }
-
-    /// Suggest a fallback tool based on prior effectiveness
-    pub fn suggest_fallback(&self, failed_tool: &str) -> Option<CompactStr> {
-        // Find most effective tool that hasn't been tried recently
-        let recent = self.recent_tools(3);
-
-        self.effectiveness_snapshot
-            .values()
-            .filter(|eff| eff.success_rate > 0.7 && !recent.contains(&eff.tool_name) && eff.tool_name != failed_tool)
-            .max_by(|a, b| {
-                a.effectiveness_score()
-                    .partial_cmp(&b.effectiveness_score())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .map(|eff| eff.tool_name.clone())
-    }
-
-    /// Get all detected patterns
-    pub fn patterns(&self) -> &[ToolPattern] {
-        &self.patterns
-    }
-
-    /// Update effectiveness snapshot
-    pub fn set_effectiveness(&mut self, snapshot: HashMap<String, ToolEffectiveness>) {
-        self.effectiveness_snapshot = snapshot;
-    }
-
-    /// Get effectiveness snapshot
-    pub fn effectiveness(&self) -> &HashMap<String, ToolEffectiveness> {
-        &self.effectiveness_snapshot
     }
 
     /// Get full execution history

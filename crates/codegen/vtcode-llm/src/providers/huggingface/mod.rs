@@ -52,10 +52,6 @@ impl HuggingFaceProvider {
         Self::with_model_internal(api_key, model, None, None, None)
     }
 
-    pub fn with_timeouts(api_key: String, timeouts: TimeoutsConfig) -> Self {
-        Self::with_model_internal(api_key, models::huggingface::DEFAULT_MODEL.to_string(), None, Some(timeouts), None)
-    }
-
     fn with_model_internal(
         api_key: String,
         model: String,

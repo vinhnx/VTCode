@@ -7,7 +7,7 @@ pub use crate::llm::providers::gemini::wire::function_calling;
 pub use crate::llm::providers::gemini::wire::models;
 pub use crate::llm::providers::gemini::wire::streaming;
 pub use crate::llm::providers::gemini::wire::{
-    Candidate, Client, ClientConfig, Content, FunctionCall, FunctionCallingConfig, FunctionDeclaration,
-    FunctionResponse, GenerateContentRequest, GenerateContentResponse, Part, StreamingCandidate, StreamingConfig,
-    StreamingError, StreamingMetrics, StreamingProcessor, StreamingResponse, Tool, ToolConfig,
+    Candidate, ClientConfig, Content, FunctionCall, FunctionCallingConfig, FunctionDeclaration, FunctionResponse,
+    GenerateContentRequest, GenerateContentResponse, Part, StreamingCandidate, StreamingConfig, StreamingError,
+    StreamingMetrics, StreamingProcessor, StreamingResponse, Tool, ToolConfig,
 };

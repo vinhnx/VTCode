@@ -6,10 +6,6 @@ mod parsing;
 mod streaming;
 
 impl MergeGatewayProvider {
-    pub fn new(api_key: String) -> Self {
-        Self::with_model(api_key, models::merge_gateway::DEFAULT_MODEL.to_string())
-    }
-
     pub fn with_model(api_key: String, model: String) -> Self {
         let timeouts = TimeoutsConfig::default();
         let http_client = HttpClientFactory::for_llm(&timeouts);

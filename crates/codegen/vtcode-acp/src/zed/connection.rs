@@ -19,7 +19,7 @@
 //! the call in `cx.spawn`.
 //!
 //! In practice, the agent bridge funnels its work through a `cx.spawn`
-//! task and reaches the handle through the global [`crate::acp_connection`]
+//! task and reaches the handle through the global ACP connection
 //! registry, so the deadlock constraint is enforced at the call site.
 
 use std::sync::Arc;

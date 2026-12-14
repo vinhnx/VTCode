@@ -135,16 +135,6 @@ impl ModelsManager {
         }
     }
 
-    /// Enable or disable remote model fetching
-    pub fn set_remote_models_enabled(&mut self, enabled: bool) {
-        self.remote_models_enabled = enabled;
-    }
-
-    /// Set the cache TTL
-    pub fn set_cache_ttl(&mut self, ttl: Duration) {
-        self.cache_ttl = ttl;
-    }
-
     /// Get the default VT Code home directory
     fn default_vtcode_home() -> PathBuf {
         VtCodePaths::resolve()
@@ -417,12 +407,6 @@ impl ModelsManager {
     pub async fn list_models_for_provider(&self, provider: Provider) -> Vec<ModelPreset> {
         let all_models = self.list_models().await;
         all_models.into_iter().filter(|m| m.provider == provider).collect()
-    }
-
-    /// Try to list models without async refresh (uses cache only)
-    pub fn try_list_models(&self) -> Result<Vec<ModelPreset>, tokio::sync::TryLockError> {
-        let remote_models = self.remote_models.try_read()?;
-        Ok(self.build_available_models(remote_models.clone()))
     }
 
     /// Get the model family for a given model slug
@@ -735,11 +719,6 @@ pub type SharedModelsManager = Arc<ModelsManager>;
 /// Create a new shared ModelsManager
 pub fn new_shared_models_manager() -> SharedModelsManager {
     Arc::new(ModelsManager::new())
-}
-
-/// Create a new shared ModelsManager with specific provider
-pub fn new_shared_models_manager_with_provider(provider: Provider) -> SharedModelsManager {
-    Arc::new(ModelsManager::with_provider(provider))
 }
 
 mod legacy_paths;

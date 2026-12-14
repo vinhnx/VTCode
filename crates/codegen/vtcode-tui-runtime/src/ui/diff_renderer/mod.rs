@@ -10,9 +10,7 @@ use std::path::Path;
 use vtcode_commons::styling::DiffColorPalette;
 use vtcode_commons::styling::style_from_color_name;
 use vtcode_config::constants::diff as diff_constants;
-use vtcode_diff::{
-    DiffDocument, DiffLineKind as SharedDiffLineKind, DiffOptions as SharedDiffOptions, format_unified_diff,
-};
+use vtcode_diff::{DiffDocument, DiffLineKind as SharedDiffLineKind, DiffOptions as SharedDiffOptions};
 
 struct GitDiffPalette {
     bullet: Style,
@@ -566,23 +564,6 @@ impl DiffChatRenderer {
         Self { diff_renderer: DiffRenderer::with_options(options) }
     }
 
-    /// Create renderer with colors from Git config
-    pub fn with_git_config(
-        show_line_numbers: bool,
-        context_lines: usize,
-        use_colors: bool,
-        config: &GitColorConfig,
-    ) -> Self {
-        Self::with_git_config_options(DiffRendererOptions { show_line_numbers, context_lines, use_colors }, config)
-    }
-
-    /// Create renderer with colors from Git config and named options.
-    pub fn with_git_config_options(options: DiffRendererOptions, config: &GitColorConfig) -> Self {
-        Self {
-            diff_renderer: DiffRenderer::with_git_config_options(options, config),
-        }
-    }
-
     /// Render a single file change (old vs new content) to an ANSI string.
     pub fn render_file_change(&self, file_path: &Path, old_content: &str, new_content: &str) -> String {
         let diff = self
@@ -830,22 +811,6 @@ impl DiffChatRenderer {
 
         output
     }
-
-    /// Render a brief operation summary line (success or failure indicator).
-    pub fn render_operation_summary(&self, operation: &str, files_affected: usize, success: bool) -> String {
-        let status_indicator = if success { "✓" } else { "✗" };
-        let status_label = if success { "Success" } else { "Failure" };
-        let mut summary = format!("\n{status_indicator} [{status_label}] {operation}\n");
-        let _ = writeln!(summary, "└─ {files_affected} file(s) affected");
-
-        if success {
-            summary.push_str("   Operation completed successfully\n");
-        } else {
-            summary.push_str("   Operation completed with errors\n");
-        }
-
-        summary
-    }
 }
 
 fn bounded_window(total: usize, max_rows: usize) -> (usize, usize, usize) {
@@ -863,20 +828,6 @@ fn trim_line_ending(text: &str) -> &str {
         .or_else(|| text.strip_suffix('\n'))
         .or_else(|| text.strip_suffix('\r'))
         .unwrap_or(text)
-}
-
-/// Generate a standard unified diff string between two file contents.
-pub fn generate_unified_diff(old_content: &str, new_content: &str, filename: &str) -> String {
-    let old_label = format!("a/{filename}");
-    let new_label = format!("b/{filename}");
-    let options = SharedDiffOptions {
-        context_lines: 3,
-        old_label: Some(&old_label),
-        new_label: Some(&new_label),
-        missing_newline_hint: false,
-        ..SharedDiffOptions::default()
-    };
-    format_unified_diff(old_content, new_content, options)
 }
 
 #[cfg(test)]

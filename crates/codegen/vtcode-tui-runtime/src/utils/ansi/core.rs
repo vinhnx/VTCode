@@ -89,14 +89,6 @@ impl AnsiRenderer {
         self.sink.as_ref().map(|sink| sink.handle.program_status_wait(kind))
     }
 
-    /// Override the syntax highlighting configuration.
-    pub fn set_highlight_config(&mut self, config: SyntaxHighlightingConfig) {
-        if let Some(sink) = &mut self.sink {
-            sink.set_highlight_config(config.clone());
-        }
-        self.highlight_config = config;
-    }
-
     /// Start buffering transcript lines for one batched UI append.
     ///
     /// Used by transcript reloads (resume, rewind) so the viewport paints the

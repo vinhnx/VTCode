@@ -77,24 +77,15 @@ impl RuleMatch {
 #[derive(Debug, Clone)]
 pub struct PolicyEvaluation {
     /// The overall decision.
+    #[allow(dead_code, reason = "evaluation result retained for downstream consumers and tests")]
     decision: Decision,
 
     /// All rules that matched.
+    #[allow(dead_code, reason = "evaluation result retained for downstream consumers and tests")]
     matched_rules: Vec<RuleMatch>,
 }
 
-impl PolicyEvaluation {
-    /// The most restrictive decision across every evaluated command.
-    pub fn decision(&self) -> Decision {
-        self.decision
-    }
-
-    /// The rule match for each evaluated command, in input order.
-    #[must_use]
-    pub fn matched_rules(&self) -> &[RuleMatch] {
-        &self.matched_rules
-    }
-}
+impl PolicyEvaluation {}
 
 /// Execution policy containing rules for command authorization.
 #[derive(Debug, Clone, Default)]
@@ -191,11 +182,6 @@ impl Policy {
         }
 
         PolicyEvaluation { decision: overall_decision, matched_rules }
-    }
-
-    /// Get all prefix rules.
-    pub fn prefix_rules(&self) -> &[PrefixRule] {
-        &self.prefix_rules
     }
 }
 

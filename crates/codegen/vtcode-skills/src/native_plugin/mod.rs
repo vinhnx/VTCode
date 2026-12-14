@@ -427,11 +427,6 @@ impl PluginLoader {
         self
     }
 
-    /// Get trusted plugin directories
-    pub fn trusted_dirs(&self) -> &[PathBuf] {
-        &self.trusted_dirs
-    }
-
     /// Load a plugin from a specific path.
     ///
     /// # Security
@@ -470,30 +465,6 @@ impl PluginLoader {
         );
 
         Ok(Box::new(plugin))
-    }
-
-    /// Discover and load all plugins in trusted directories.
-    ///
-    /// Loading occurs during discovery, so callers must establish provenance
-    /// and explicit user consent before invoking this method.
-    pub fn discover_plugins(&self) -> Result<Vec<Box<dyn NativePluginTrait>>> {
-        let mut plugins = Vec::new();
-
-        for dir in &self.trusted_dirs {
-            warn_if_insecure_trusted_dir(dir);
-            if !dir.exists() {
-                continue;
-            }
-
-            match self.discover_plugins_in_dir(dir) {
-                Ok(mut dir_plugins) => plugins.append(&mut dir_plugins),
-                Err(e) => {
-                    warn!("Failed to discover plugins in {:?}: {}", dir, e);
-                }
-            }
-        }
-
-        Ok(plugins)
     }
 
     /// Check if a path is in a trusted directory
@@ -588,27 +559,6 @@ impl PluginLoader {
     }
 
     /// Discover plugins in a directory
-    fn discover_plugins_in_dir(&self, dir: &Path) -> Result<Vec<Box<dyn NativePluginTrait>>> {
-        let mut plugins = Vec::new();
-
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-
-            // Trust the dirent type; only real plugin dirs get the manifest probe.
-            if vtcode_commons::walk::entry_is_dir(&entry) && path.join("plugin.json").exists() {
-                match self.load_plugin(&path) {
-                    Ok(plugin) => plugins.push(plugin),
-                    Err(e) => {
-                        warn!("Failed to load plugin at {:?}: {}", path, e);
-                    }
-                }
-            }
-        }
-
-        Ok(plugins)
-    }
-
     /// Convert a plugin name to a library filename for the current platform
     pub fn library_filename(&self, name: &str) -> String {
         #[cfg(target_os = "macos")]

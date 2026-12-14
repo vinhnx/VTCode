@@ -366,10 +366,6 @@ impl InlineSink {
         self.write_multiline_with_transcript(style, indent, &footer, InlineMessageKind::Agent, false, None)
     }
 
-    pub(super) fn set_highlight_config(&mut self, highlight_config: SyntaxHighlightingConfig) {
-        self.highlight_config = highlight_config;
-    }
-
     pub(super) fn show_list_modal(
         &self,
         title: String,

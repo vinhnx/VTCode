@@ -44,16 +44,6 @@ impl MemoryPool {
         }
     }
 
-    /// Create a new memory pool with custom sizes
-    pub fn with_capacities(string_capacity: usize, value_capacity: usize, vec_capacity: usize) -> Self {
-        Self {
-            string_pool: Mutex::new(VecDeque::with_capacity(string_capacity)),
-            value_pool: Mutex::new(VecDeque::with_capacity(value_capacity)),
-            vec_pool: Mutex::new(VecDeque::with_capacity(vec_capacity)),
-            stats: Mutex::new(MemoryPoolStats::default()),
-        }
-    }
-
     /// Create a memory pool from configuration
     pub fn from_config(config: &MemoryPoolConfig) -> Self {
         Self {
@@ -108,25 +98,6 @@ impl MemoryPool {
         }
     }
 
-    /// Return a Value to the pool
-    /// Optimization: Only pool simple values to avoid memory bloat from large objects
-    pub fn return_value(&self, v: Value) {
-        // Optimization: Only pool null/simple values, skip large objects/arrays
-        let should_pool = match &v {
-            Value::Null | Value::Bool(_) | Value::Number(_) => true,
-            Value::String(s) => s.len() < 1024,
-            Value::Array(arr) => arr.is_empty(),
-            Value::Object(obj) => obj.is_empty(),
-        };
-
-        if should_pool {
-            let mut pool = self.value_pool.lock();
-            if pool.len() < pool.capacity() {
-                pool.push_back(v);
-            }
-        }
-    }
-
     /// Get a reusable `Vec<String>`
     pub fn get_vec(&self) -> Vec<String> {
         let mut stats = self.stats.lock();
@@ -142,30 +113,9 @@ impl MemoryPool {
         }
     }
 
-    /// Return a `Vec<String>` to the pool after clearing it
-    /// Optimization: Preserve capacity for vectors with reasonable size
-    pub fn return_vec(&self, mut v: Vec<String>) {
-        // Optimization: Shrink large vectors to avoid memory bloat
-        if v.capacity() > 128 {
-            v = Vec::with_capacity(32);
-        } else {
-            v.clear();
-        }
-        let mut pool = self.vec_pool.lock();
-        // Use capacity as the limit to respect configuration
-        if pool.len() < pool.capacity() {
-            pool.push_back(v);
-        }
-    }
-
     /// Get memory pool statistics
     pub fn get_stats(&self) -> MemoryPoolStats {
         self.stats.lock().clone()
-    }
-
-    /// Reset statistics
-    pub fn reset_stats(&self) {
-        *self.stats.lock() = MemoryPoolStats::default();
     }
 
     /// Auto-tune pool sizes based on usage patterns
@@ -317,53 +267,6 @@ impl From<MemoryPoolStats> for crate::telemetry::MemoryPoolTelemetry {
 impl Default for MemoryPool {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-impl MemoryPool {
-    /// Pre-warm the pool with initial allocations
-    /// Call this during startup to avoid allocation latency during hot paths
-    pub fn pre_warm(&self, string_count: usize, value_count: usize, vec_count: usize) {
-        {
-            let mut pool = self.string_pool.lock();
-            let to_add = string_count.min(pool.capacity().saturating_sub(pool.len()));
-            for _ in 0..to_add {
-                pool.push_back(String::with_capacity(256));
-            }
-        }
-        {
-            let mut pool = self.value_pool.lock();
-            let to_add = value_count.min(pool.capacity().saturating_sub(pool.len()));
-            for _ in 0..to_add {
-                pool.push_back(Value::Null);
-            }
-        }
-        {
-            let mut pool = self.vec_pool.lock();
-            let to_add = vec_count.min(pool.capacity().saturating_sub(pool.len()));
-            for _ in 0..to_add {
-                pool.push_back(Vec::with_capacity(16));
-            }
-        }
-    }
-
-    /// Get a string with pre-allocated capacity for better performance
-    pub fn get_string_with_capacity(&self, capacity: usize) -> String {
-        let mut stats = self.stats.lock();
-        let result = self.string_pool.lock().pop_front();
-        if let Some(mut s) = result {
-            stats.string_hits += 1;
-            stats.allocations_avoided += 1;
-            s.clear();
-            // Reserve additional capacity if needed
-            if s.capacity() < capacity {
-                s.reserve(capacity - s.capacity());
-            }
-            s
-        } else {
-            stats.string_misses += 1;
-            String::with_capacity(capacity)
-        }
     }
 }
 

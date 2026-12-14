@@ -164,25 +164,6 @@ fn generate_placeholder_openrouter_constants() -> Result<String> {
     }
     output.push_str("];\n");
 
-    // Vendor modules
-    let mut vendor_map: IndexMap<String, Vec<&str>> = IndexMap::new();
-    for (const_name, _, _, _, vendor) in &entries {
-        vendor_map.entry(vendor.clone()).or_default().push(const_name);
-    }
-
-    output.push_str("pub mod vendor {\n");
-    for (vendor, constants) in &vendor_map {
-        let mod_name = to_module_name(vendor);
-        output.push_str(&format!("    pub mod {mod_name} {{\n"));
-        output.push_str("        pub const MODELS: &[&str] = &[");
-        for c in constants {
-            output.push_str(&format!("super::super::{c}, "));
-        }
-        output.push_str("];\n");
-        output.push_str("    }\n");
-    }
-    output.push_str("}\n");
-
     Ok(output)
 }
 
@@ -479,25 +460,6 @@ fn write_model_capabilities(out_dir: &Path, entries: &[CapabilityEntry]) -> Resu
     let content = build_codegen::generate_model_capabilities(entries);
     fs::write(out_dir.join("model_capabilities.rs"), content)
         .context("Failed to write generated model capability metadata")
-}
-
-fn to_module_name(vendor: &str) -> String {
-    let mut output = String::with_capacity(vendor.len());
-    for ch in vendor.chars() {
-        if ch.is_ascii_alphanumeric() {
-            output.push(ch.to_ascii_lowercase());
-        } else {
-            output.push('_');
-        }
-    }
-    if output.is_empty() {
-        return "vendor".to_string();
-    }
-    if output.chars().next().is_some_and(|ch| ch.is_ascii_digit()) {
-        format!("vendor_{output}")
-    } else {
-        output
-    }
 }
 
 fn canonical_provider_key(provider: &str) -> &str {

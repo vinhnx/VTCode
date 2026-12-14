@@ -76,9 +76,6 @@ const ENV_END_MARKER: &str = "__VTCODE_ENV_END__";
 /// Default snapshot TTL (24 hours).
 const DEFAULT_SNAPSHOT_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Maximum age before considering refresh (5 minutes for development).
-const REFRESH_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
-
 /// Detected shell kind for platform-specific behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellKind {
@@ -198,11 +195,6 @@ impl ShellSnapshot {
 
         true
     }
-
-    /// Get the PATH from the snapshot.
-    pub fn path(&self) -> Option<&str> {
-        self.env.get("PATH").map(|s| s.as_str())
-    }
 }
 
 /// Manager for shell environment snapshots.
@@ -213,8 +205,6 @@ pub struct ShellSnapshotManager {
     capture_lock: TokioMutex<()>,
     /// Snapshot TTL.
     ttl: Duration,
-    /// Last time we checked for refresh.
-    last_refresh_check: RwLock<Instant>,
 }
 
 impl Default for ShellSnapshotManager {
@@ -230,17 +220,6 @@ impl ShellSnapshotManager {
             snapshot: RwLock::new(None),
             capture_lock: TokioMutex::new(()),
             ttl: DEFAULT_SNAPSHOT_TTL,
-            last_refresh_check: RwLock::new(Instant::now()),
-        }
-    }
-
-    /// Create a snapshot manager with a custom TTL.
-    pub fn with_ttl(ttl: Duration) -> Self {
-        Self {
-            snapshot: RwLock::new(None),
-            capture_lock: TokioMutex::new(()),
-            ttl,
-            last_refresh_check: RwLock::new(Instant::now()),
         }
     }
 
@@ -273,42 +252,6 @@ impl ShellSnapshotManager {
 
         info!("Captured shell environment snapshot ({} variables)", new_snapshot.env.len());
         Ok(new_snapshot)
-    }
-
-    /// Get the current snapshot if valid, without capturing.
-    pub fn get_if_valid(&self) -> Option<Arc<ShellSnapshot>> {
-        let shell_path = resolve_fallback_shell();
-        let snapshot = self.snapshot.read();
-        snapshot.as_ref().and_then(|snap| {
-            if snap.is_valid(&shell_path, self.ttl) {
-                Some(Arc::clone(snap))
-            } else {
-                None
-            }
-        })
-    }
-
-    /// Invalidate the current snapshot.
-    pub fn invalidate(&self) {
-        let mut snapshot = self.snapshot.write();
-        *snapshot = None;
-        debug!("Shell snapshot invalidated");
-    }
-
-    /// Check if refresh is needed (rate-limited).
-    pub fn should_refresh(&self) -> bool {
-        let mut last_check = self.last_refresh_check.write();
-        if last_check.elapsed() < REFRESH_CHECK_INTERVAL {
-            return false;
-        }
-        *last_check = Instant::now();
-
-        let shell_path = resolve_fallback_shell();
-        let snapshot = self.snapshot.read();
-        match &*snapshot {
-            Some(snap) => !snap.is_valid(&shell_path, self.ttl),
-            None => true,
-        }
     }
 
     /// Get snapshot statistics for diagnostics.

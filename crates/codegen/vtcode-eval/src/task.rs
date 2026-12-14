@@ -15,9 +15,6 @@ impl EvalCategory {
             Self::Regression => "Regression",
         }
     }
-    pub fn as_str(&self) -> &'static str {
-        self.label()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

@@ -121,30 +121,6 @@ impl AgentCard {
 
         self
     }
-
-    /// Set the URL
-    pub fn with_url(mut self, url: impl Into<String>) -> Self {
-        self.url = url.into();
-        self
-    }
-
-    /// Set the provider
-    pub fn with_provider(mut self, provider: AgentProvider) -> Self {
-        self.provider = Some(provider);
-        self
-    }
-
-    /// Set the capabilities
-    pub fn with_capabilities(mut self, capabilities: AgentCapabilities) -> Self {
-        self.capabilities = Some(capabilities);
-        self
-    }
-
-    /// Add a skill
-    pub fn add_skill(mut self, skill: AgentSkill) -> Self {
-        self.skills.push(skill);
-        self
-    }
 }
 
 /// Agent provider/organization details
@@ -173,13 +149,6 @@ pub struct AgentCapabilities {
     /// List of supported extensions
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub extensions: Vec<String>,
-}
-
-impl AgentCapabilities {
-    /// Create capabilities with streaming enabled
-    pub fn with_streaming() -> Self {
-        Self { streaming: true, ..Default::default() }
-    }
 }
 
 /// A specific capability/skill of an agent

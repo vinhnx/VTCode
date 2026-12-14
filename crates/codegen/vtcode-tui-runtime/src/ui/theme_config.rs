@@ -43,11 +43,6 @@ impl ThemeConfig {
         Ok(config)
     }
 
-    /// Create default theme configuration
-    pub fn new() -> Self {
-        Self::default_config()
-    }
-
     /// Returns a default configuration
     fn default_config() -> Self {
         Self {

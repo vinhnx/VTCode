@@ -79,33 +79,6 @@ pub fn generate_openrouter_constants(entries: &[EntryData], provider: &Provider)
         })
         .collect();
 
-    // Vendor modules
-    let mut vendor_map: IndexMap<String, Vec<&EntryData>> = IndexMap::new();
-    for entry in entries {
-        vendor_map.entry(entry.vendor.clone()).or_default().push(entry);
-    }
-
-    let vendor_modules: TokenStream = vendor_map
-        .iter()
-        .map(|(vendor, vendor_entries)| {
-            let mod_name = ident(&super::to_module_name(vendor));
-            let model_refs: TokenStream = vendor_entries
-                .iter()
-                .map(|entry| {
-                    let name = ident(&entry.const_name);
-                    quote! { super::super::#name, }
-                })
-                .collect();
-            quote! {
-                pub mod #mod_name {
-                    pub const MODELS: &[&str] = &[
-                        #model_refs
-                    ];
-                }
-            }
-        })
-        .collect();
-
     let output = quote! {
         #const_defs
 
@@ -122,10 +95,6 @@ pub fn generate_openrouter_constants(entries: &[EntryData], provider: &Provider)
         pub const TOOL_UNAVAILABLE_MODELS: &[&str] = &[
             #tool_unavailable_models
         ];
-
-        pub mod vendor {
-            #vendor_modules
-        }
     };
 
     Ok(output.to_string())

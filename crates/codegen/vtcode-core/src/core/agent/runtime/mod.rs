@@ -278,16 +278,6 @@ impl AgentRuntime {
         }
     }
 
-    /// Replace the structured event sink used for lifecycle event emission.
-    pub fn set_event_handler(&mut self, sink: Option<EventSink>) {
-        self.event_sink = sink;
-    }
-
-    /// Replace the steering message receiver channel for this runtime.
-    pub fn set_steering_receiver(&mut self, receiver: Option<UnboundedReceiver<SteeringMessage>>) {
-        self.steering.set_receiver(receiver);
-    }
-
     /// Take ownership of the steering receiver, leaving `None` in its place.
     pub fn take_steering_receiver(&mut self) -> Option<UnboundedReceiver<SteeringMessage>> {
         self.steering.take_receiver()
@@ -341,13 +331,6 @@ impl AgentRuntime {
         Some(DeliveredFollowUp { text: input, client_id })
     }
 
-    /// Queue a follow-up input to be consumed by `run_until_idle` on the next
-    /// iteration, causing the session loop to start a new turn with this input
-    /// without waiting for the user to type anything.
-    pub fn queue_follow_up_input(&mut self, input: String) {
-        let _ = self.steering.queue_follow_up_input(input);
-    }
-
     /// Queue a follow-up input while exposing FIFO overflow to the caller.
     pub fn try_queue_follow_up_input(&mut self, input: String) -> Result<(), FollowUpQueueFull> {
         self.steering.try_queue_follow_up_input(input)
@@ -373,21 +356,6 @@ impl AgentRuntime {
     /// Reopen live-steer admission for a new turn.
     pub fn open_admission(&mut self) {
         self.steering.open_admission();
-    }
-
-    /// Close live-steer admission atomically with the final steering drain.
-    pub fn close_admission(&mut self) {
-        self.steering.close_admission();
-    }
-
-    #[must_use]
-    pub const fn admission_closed(&self) -> bool {
-        self.steering.admission_closed()
-    }
-
-    /// Declare that cancellation outranks pending steers for this turn.
-    pub fn set_cancellation_precedence(&mut self, value: bool) {
-        self.steering.set_cancellation_precedence(value);
     }
 
     /// Restore the durable steering snapshot after loading session history.

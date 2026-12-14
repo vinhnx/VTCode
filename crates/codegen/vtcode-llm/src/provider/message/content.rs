@@ -43,17 +43,6 @@ impl ImageDetail {
     }
 }
 
-/// Strictly typed image source — replaces bare `data`/`mime_type`/`image_url` triple.
-///
-/// This makes the mutual exclusivity explicit (shape-suffix naming) and provides
-/// a single dispatch point for serialization. The underlying `ContentPart::Image`
-/// fields are kept for serde backward compat, but new code should use this enum.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ImageSource<'a> {
-    Base64 { data: &'a str, mime_type: &'a str },
-    Url { url: &'a str },
-}
-
 /// Content type for messages that can include both text and images
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -134,25 +123,6 @@ impl ContentPart {
         })
     }
 
-    /// Strictly typed view of the image source (Base64 vs URL).
-    ///
-    /// This isolates the `data`/`mime_type`/`image_url` triple behind a single
-    /// dispatch point (KISS/DRY guard rail for the next generation phase).
-    pub fn image_source(&self) -> Option<ImageSource<'_>> {
-        match self {
-            ContentPart::Image { data, mime_type, image_url, .. } => {
-                if let Some(url) = image_url {
-                    Some(ImageSource::Url { url })
-                } else if !data.is_empty() && !mime_type.is_empty() {
-                    Some(ImageSource::Base64 { data, mime_type })
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
-    }
-
     /// Validate image part invariants (MIME allowlist, size, URL limits).
     ///
     /// DeepSeek supports JPEG/PNG/GIF/WebP; other types are warned but not rejected
@@ -184,18 +154,6 @@ impl ContentPart {
                 Ok(())
             }
             _ => Ok(()),
-        }
-    }
-
-    /// Ergonomic helper for string-based detail (parses case-insensitively).
-    /// Returns `None` and warns if `detail_str` is invalid.
-    pub fn image_with_detail_str(data: String, mime_type: String, detail_str: &str) -> Option<Self> {
-        match ImageDetail::from_str(detail_str) {
-            Some(d) => Some(Self::image_with_detail(data, mime_type, d)),
-            None => {
-                tracing::warn!(detail = %detail_str, "invalid image detail, expected low|high|original|auto");
-                None
-            }
         }
     }
 

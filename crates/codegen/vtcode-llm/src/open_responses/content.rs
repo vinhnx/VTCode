@@ -43,11 +43,6 @@ impl ContentPart {
         Self::InputText(InputTextContent { text: text.into() })
     }
 
-    /// Create a new refusal content part.
-    pub fn refusal(refusal: impl Into<String>) -> Self {
-        Self::Refusal(RefusalContent { refusal: refusal.into() })
-    }
-
     /// Returns the text content if this is a text-based content part.
     #[cfg(test)]
     fn as_text(&self) -> Option<&str> {

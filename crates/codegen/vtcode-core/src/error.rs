@@ -146,16 +146,6 @@ impl VtCodeError {
         self.retry_after_ms.map(std::time::Duration::from_millis)
     }
 
-    /// Returns whether the error can be retried safely.
-    pub const fn is_retryable(&self) -> bool {
-        self.category.is_retryable()
-    }
-
-    /// Returns the retry strategy for this error category.
-    pub fn retryability(&self) -> Retryability {
-        self.category.retryability()
-    }
-
     /// Convenience method for input errors.
     pub fn input<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::InvalidParameters, code, message)
@@ -171,11 +161,6 @@ impl VtCodeError {
         Self::new(ErrorCategory::Network, code, message)
     }
 
-    /// Convenience method for LLM errors.
-    pub fn llm<S: Into<String>>(code: ErrorCode, message: S) -> Self {
-        Self::new(ErrorCategory::ExecutionError, code, message)
-    }
-
     /// Convenience method for config errors.
     pub fn config<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::InvalidParameters, code, message)
@@ -189,16 +174,6 @@ impl VtCodeError {
     /// Convenience method for system errors.
     pub fn system<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::ExecutionError, code, message)
-    }
-
-    /// Convenience method for internal errors.
-    pub fn internal<S: Into<String>>(code: ErrorCode, message: S) -> Self {
-        Self::new(ErrorCategory::ExecutionError, code, message)
-    }
-
-    /// Create an error from a canonical category using the default error code.
-    pub fn from_category<S: Into<String>>(category: ErrorCategory, message: S) -> Self {
-        Self::new(category, ErrorCode::from_category(category), message)
     }
 
     /// Check settings/config first: return guidance when this failure is

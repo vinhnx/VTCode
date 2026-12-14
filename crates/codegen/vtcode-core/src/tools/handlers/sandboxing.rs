@@ -1,18 +1,15 @@
-//! Shared approvals and sandboxing traits used by tool runtimes (from Codex)
+//! Shared approvals and sandboxing helpers used by tool runtimes (from Codex)
 //!
-//! Consolidates the approval flow primitives (`ApprovalDecision`, `ApprovalStore`,
-//! `ApprovalCtx`, `Approvable`) together with the sandbox orchestration traits
-//! and helpers (`Sandboxable`, `ToolRuntime`, `SandboxAttempt`, etc.).
+//! Consolidates the approval flow primitives (`ReviewDecision`, `ApprovalStore`)
+//! together with the sandbox policy types and helpers (`SandboxConfig`,
+//! `SandboxManager`, `execute_env`, etc.).
 
 use hashbrown::HashMap;
 use std::fmt::Debug;
 use std::future::Future;
-use std::hash::Hash;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use serde::Serialize;
 use tokio::sync::RwLock;
 use vtcode_macros::DebugNoInline;
@@ -20,13 +17,9 @@ use vtcode_macros::DebugNoInline;
 use crate::exec_policy::default_exec_approval_requirement as canonical_default_exec_approval_requirement;
 pub use crate::exec_policy::{AskForApproval, ExecApprovalRequirement, ExecPolicyAmendment, RejectConfig};
 use crate::sandboxing::{
-    CommandSpec as CanonicalCommandSpec, ExecEnv as CanonicalExecEnv, ExecExpiration as CanonicalExecExpiration,
-    LinuxSandboxLauncher, ResourceLimits, SandboxManager as CanonicalSandboxManager,
-    SandboxPolicy as CanonicalSandboxPolicy, SandboxTransformError as CanonicalSandboxTransformError,
+    ResourceLimits, SandboxPolicy as CanonicalSandboxPolicy, SandboxTransformError as CanonicalSandboxTransformError,
     SandboxType as CanonicalSandboxType, SeccompProfile,
 };
-
-use super::tool_handler::{ToolSession, TurnContext};
 
 // ============================================================================
 // Review Decision Types (from Codex protocol)
@@ -110,29 +103,8 @@ where
 }
 
 // ============================================================================
-// Approval Context (from Codex)
-// ============================================================================
-
-/// Context for approval decisions (from Codex)
-pub struct ApprovalCtx<'a> {
-    pub session: &'a dyn ToolSession,
-    pub turn: &'a TurnContext,
-    pub call_id: &'a str,
-    pub retry_reason: Option<String>,
-}
-
-// ============================================================================
 // Sandbox Preferences (from Codex)
 // ============================================================================
-
-/// Sandbox override for first attempt (from Codex)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SandboxOverride {
-    /// Use default sandbox selection
-    NoOverride,
-    /// Bypass sandbox on first attempt
-    BypassSandboxFirstAttempt,
-}
 
 /// Sandbox preference for a tool (from Codex)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,71 +116,6 @@ pub enum SandboxablePreference {
     Require,
     /// Forbid sandbox
     Forbid,
-}
-
-// ============================================================================
-// Sandboxable Trait (from Codex)
-// ============================================================================
-
-/// Trait for tools that can be sandboxed (from Codex)
-pub trait Sandboxable {
-    /// Get the sandbox preference for this tool
-    fn sandbox_preference(&self) -> SandboxablePreference {
-        SandboxablePreference::Auto
-    }
-
-    /// Whether to escalate to unsandboxed execution on failure
-    fn escalate_on_failure(&self) -> bool {
-        true
-    }
-}
-
-// ============================================================================
-// Approvable Trait (from Codex)
-// ============================================================================
-
-/// Type alias for boxed future (from Codex)
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
-/// Trait for tools that require approval (from Codex)
-pub trait Approvable<Req>: Send + Sync {
-    /// The key type used for caching approvals
-    type ApprovalKey: Hash + Eq + Clone + Debug + Serialize + Send + Sync;
-
-    /// Generate an approval key for the request
-    fn approval_key(&self, req: &Req) -> Self::ApprovalKey;
-
-    /// Some tools may request a sandbox policy override on the first attempt
-    fn sandbox_policy_override_for_first_attempt(&self, _req: &Req) -> SandboxOverride {
-        SandboxOverride::NoOverride
-    }
-
-    /// Check if approval should be bypassed
-    fn should_bypass_approval(&self, policy: AskForApproval, already_approved: bool) -> bool {
-        if already_approved {
-            return true;
-        }
-        matches!(policy, AskForApproval::Never)
-    }
-
-    /// Return custom exec approval requirement, or None for default
-    fn exec_approval_requirement(&self, _req: &Req) -> Option<ExecApprovalRequirement> {
-        None
-    }
-
-    /// Decide if we can request approval for no-sandbox execution
-    fn wants_no_sandbox_approval(&self, policy: AskForApproval) -> bool {
-        match policy {
-            AskForApproval::OnFailure => true,
-            AskForApproval::UnlessTrusted => true,
-            AskForApproval::Never => false,
-            AskForApproval::OnRequest => false,
-            AskForApproval::Reject(_) => !policy.rejects_sandbox_prompt(),
-        }
-    }
-
-    /// Start the approval process asynchronously (from Codex)
-    fn start_approval_async<'a>(&'a mut self, req: &'a Req, ctx: ApprovalCtx<'a>) -> BoxFuture<'a, ReviewDecision>;
 }
 
 // ============================================================================
@@ -284,16 +191,6 @@ impl SandboxConfig {
             },
         }
     }
-
-    #[must_use]
-    pub fn to_canonical_policy_for_turn(&self, turn: &TurnContext) -> CanonicalSandboxPolicy {
-        self.to_canonical_policy(&turn.cwd)
-    }
-}
-
-#[must_use]
-pub fn canonical_sandbox_policy(turn: &TurnContext) -> CanonicalSandboxPolicy {
-    turn.sandbox_policy.get().to_canonical_policy_for_turn(turn)
 }
 
 /// Compute default exec approval requirement (from Codex)
@@ -306,18 +203,6 @@ pub fn default_exec_approval_requirement(
 
 fn sandbox_requires_approval_prompt(sandbox_policy: &SandboxConfig) -> bool {
     sandbox_policy.requires_approval_prompt()
-}
-
-// ============================================================================
-// Tool Context (from Codex)
-// ============================================================================
-
-/// Tool execution context for runtimes (from Codex)
-pub struct ToolCtx {
-    pub session: Arc<dyn ToolSession>,
-    pub turn: Arc<TurnContext>,
-    pub call_id: String,
-    pub tool_name: String,
 }
 
 // ============================================================================
@@ -369,35 +254,6 @@ impl From<CanonicalSandboxType> for SandboxType {
     }
 }
 
-/// Sandbox attempt context (from Codex)
-pub struct SandboxAttempt<'a> {
-    pub sandbox: SandboxType,
-    pub policy: &'a SandboxConfig,
-    pub sandbox_cwd: &'a Path,
-    pub linux_sandbox_launcher: Option<&'a LinuxSandboxLauncher>,
-}
-
-impl<'a> SandboxAttempt<'a> {
-    /// Create execution environment for a command spec
-    pub fn env_for(&self, spec: CommandSpec) -> Result<ExecEnv, SandboxTransformError> {
-        let canonical_policy = if self.sandbox == SandboxType::None {
-            CanonicalSandboxPolicy::full_access()
-        } else {
-            self.policy.to_canonical_policy(self.sandbox_cwd)
-        };
-        let canonical_spec = CanonicalCommandSpec::new(spec.program)
-            .with_args(spec.args)
-            .with_cwd(spec.cwd)
-            .with_env(spec.env)
-            .with_expiration(CanonicalExecExpiration::from(spec.timeout_ms));
-        let canonical_env = CanonicalSandboxManager::new()
-            .transform(canonical_spec, &canonical_policy, self.sandbox_cwd, self.linux_sandbox_launcher)
-            .map_err(SandboxTransformError::from)?;
-
-        Ok(ExecEnv::from_canonical(canonical_env))
-    }
-}
-
 /// Command specification for execution
 #[derive(Clone, Debug)]
 pub struct CommandSpec {
@@ -417,19 +273,6 @@ pub struct ExecEnv {
     pub env: HashMap<String, String>,
     pub timeout_ms: Option<u64>,
     pub sandbox: SandboxType,
-}
-
-impl ExecEnv {
-    fn from_canonical(env: CanonicalExecEnv) -> Self {
-        Self {
-            program: env.program.to_string_lossy().into_owned(),
-            args: env.args,
-            cwd: env.cwd,
-            env: env.env,
-            timeout_ms: env.expiration.timeout_ms(),
-            sandbox: SandboxType::from(env.sandbox_type),
-        }
-    }
 }
 
 /// Error during sandbox transformation
@@ -457,24 +300,6 @@ impl From<CanonicalSandboxTransformError> for SandboxTransformError {
 }
 
 // ============================================================================
-// Tool Runtime Trait (from Codex)
-// ============================================================================
-
-/// Trait for tool runtimes (from Codex)
-///
-/// A runtime handles the actual execution of a tool request within
-/// a sandbox attempt context. Combines Approvable and Sandboxable traits.
-#[async_trait]
-pub trait ToolRuntime<Req, Out>: Approvable<Req> + Sandboxable
-where
-    Req: Send + Sync,
-    Out: Send + Sync,
-{
-    /// Execute the tool request
-    async fn run(&mut self, req: &Req, attempt: &SandboxAttempt<'_>, ctx: &ToolCtx) -> Result<Out, ToolError>;
-}
-
-// ============================================================================
 // Sandbox Manager (from Codex)
 // ============================================================================
 
@@ -497,27 +322,6 @@ impl SandboxManager {
                     self.platform_sandbox()
                 } else {
                     SandboxType::None
-                }
-            }
-        }
-    }
-
-    pub fn select_initial_for_canonical(
-        &self,
-        policy: &CanonicalSandboxPolicy,
-        preference: SandboxablePreference,
-    ) -> SandboxType {
-        match preference {
-            SandboxablePreference::Forbid => SandboxType::None,
-            SandboxablePreference::Require => self.platform_sandbox(),
-            SandboxablePreference::Auto => {
-                if matches!(
-                    policy,
-                    CanonicalSandboxPolicy::DangerFullAccess | CanonicalSandboxPolicy::ExternalSandbox { .. }
-                ) {
-                    SandboxType::None
-                } else {
-                    self.platform_sandbox()
                 }
             }
         }

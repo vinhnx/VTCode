@@ -113,20 +113,6 @@ impl ToolEffectiveness {
         // Weight success rate (60%) and result quality (40%)
         (self.success_rate * 0.6) + (self.avg_result_quality * 0.4)
     }
-
-    /// Whether this tool is considered reliable
-    pub fn is_reliable(&self) -> bool {
-        self.usage_count >= 3 && self.success_rate > 0.7
-    }
-
-    /// Time since last use in seconds
-    pub fn time_since_last_use_seconds(&self) -> u64 {
-        if self.last_used_timestamp == 0 {
-            u64::MAX
-        } else {
-            current_timestamp().saturating_sub(self.last_used_timestamp)
-        }
-    }
 }
 
 /// Tool selection context
@@ -226,21 +212,6 @@ impl ToolEffectivenessTracker {
     pub fn record_success(&mut self, tool_name: &str, metadata: &ResultMetadata, execution_time_ms: f32) {
         let quality = metadata.quality_score();
         self.get_or_create(tool_name).record_success(quality, execution_time_ms);
-    }
-
-    /// Record failed tool execution
-    pub fn record_failure(&mut self, tool_name: &str, mode: ToolFailureMode, execution_time_ms: f32) {
-        self.get_or_create(tool_name).record_failure(mode, execution_time_ms);
-    }
-
-    /// Get effectiveness snapshot
-    pub fn snapshot(&self) -> HashMap<CompactStr, ToolEffectiveness> {
-        self.effectiveness.clone()
-    }
-
-    /// Get effectiveness for specific tool
-    pub fn get(&self, tool_name: &str) -> Option<&ToolEffectiveness> {
-        self.effectiveness.get(tool_name)
     }
 
     /// Get tools sorted by effectiveness

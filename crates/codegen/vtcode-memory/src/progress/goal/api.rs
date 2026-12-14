@@ -34,19 +34,6 @@ fn goal_snapshot_path(session_dir: &std::path::Path) -> Result<PathBuf, SessionS
 }
 
 impl GoalStatus {
-    /// Wire value used in persisted snapshots (`"active"`, `"user_paused"`, …).
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Active => "active",
-            Self::UserPaused => "user_paused",
-            Self::NoProgressPaused => "no_progress_paused",
-            Self::Blocked => "blocked",
-            Self::BudgetLimited => "budget_limited",
-            Self::Complete => "complete",
-        }
-    }
-
     /// Short human-readable label for status lines.
     #[must_use]
     pub const fn display_name(self) -> &'static str {

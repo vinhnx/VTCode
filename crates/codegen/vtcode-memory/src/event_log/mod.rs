@@ -504,17 +504,6 @@ impl SessionEventLog {
             .unwrap_or_else(|_| SessionManifest::new(""))
     }
 
-    /// Snapshot of the turn index.
-    #[must_use]
-    pub fn turn_index(&self) -> TurnIndex {
-        self.shared
-            .state
-            .lock()
-            .map_err(poison)
-            .map(|s| s.index.clone())
-            .unwrap_or_default()
-    }
-
     /// Flush metadata for callers that explicitly close a log handle.
     ///
     /// Terminal status is intentionally controlled only by a persisted

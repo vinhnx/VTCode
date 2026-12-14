@@ -33,12 +33,6 @@ pub(crate) const METHOD_TASKS_PUSH_CONFIG_SET: &str = "tasks/pushNotificationCon
 /// Get push notification configuration for a task
 pub(crate) const METHOD_TASKS_PUSH_CONFIG_GET: &str = "tasks/pushNotificationConfig/get";
 
-/// Resubscribe to task updates after connection interruption
-pub const METHOD_TASKS_RESUBSCRIBE: &str = "tasks/resubscribe";
-
-/// Get authenticated extended agent card
-pub const METHOD_AGENT_GET_EXTENDED_CARD: &str = "agent/getAuthenticatedExtendedCard";
-
 // ============================================================================
 // JSON-RPC 2.0 Structures
 // ============================================================================
@@ -74,21 +68,6 @@ impl JsonRpcRequest {
     /// Create a request with a string ID
     pub(crate) fn with_string_id(method: impl Into<String>, params: Option<Value>, id: impl Into<String>) -> Self {
         Self::new(method, params, Value::String(id.into()))
-    }
-
-    /// Create a request with a numeric ID
-    pub fn with_numeric_id(method: impl Into<String>, params: Option<Value>, id: i64) -> Self {
-        Self::new(method, params, Value::Number(id.into()))
-    }
-
-    /// Create a message/send request
-    pub fn message_send(params: MessageSendParams, id: Value) -> Self {
-        Self::new(METHOD_MESSAGE_SEND, Some(serde_json::to_value(params).unwrap_or_default()), id)
-    }
-
-    /// Create a tasks/get request
-    pub fn tasks_get(task_id: impl Into<String>, id: Value) -> Self {
-        Self::new(METHOD_TASKS_GET, Some(serde_json::json!({ "id": task_id.into() })), id)
     }
 }
 
@@ -159,19 +138,9 @@ impl JsonRpcError {
         Self { code, message: message.into(), data: None }
     }
 
-    /// Create an error with additional data
-    pub fn with_data(code: i32, message: impl Into<String>, data: Value) -> Self {
-        Self { code, message: message.into(), data: Some(data) }
-    }
-
     /// Create an error from A2aErrorCode
     fn from_code(code: A2aErrorCode, message: impl Into<String>) -> Self {
         Self::new(code.into(), message)
-    }
-
-    /// Create a parse error
-    pub fn parse_error(message: impl Into<String>) -> Self {
-        Self::from_code(A2aErrorCode::JsonParseError, message)
     }
 
     /// Create an invalid request error
@@ -182,16 +151,6 @@ impl JsonRpcError {
     /// Create a method not found error
     pub(crate) fn method_not_found(method: impl Into<String>) -> Self {
         Self::from_code(A2aErrorCode::MethodNotFound, format!("Method not found: {}", method.into()))
-    }
-
-    /// Create an invalid params error
-    pub fn invalid_params(message: impl Into<String>) -> Self {
-        Self::from_code(A2aErrorCode::InvalidParams, message)
-    }
-
-    /// Create an internal error
-    pub fn internal_error(message: impl Into<String>) -> Self {
-        Self::from_code(A2aErrorCode::InternalError, message)
     }
 
     /// Create a task not found error

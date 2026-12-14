@@ -59,21 +59,6 @@ impl TerminalAppLauncher {
         Self { workspace_root }
     }
 
-    /// Launch user's preferred editor with optional file
-    ///
-    /// If a file is provided, it will be opened in the editor.
-    /// If no file is provided, a temporary file will be created and its
-    /// contents returned after editing.
-    ///
-    /// Uses the configured editor command, then VISUAL/EDITOR, then common editor defaults.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the editor fails to launch or if file operations fail.
-    pub fn launch_editor(&self, file: Option<PathBuf>) -> Result<Option<String>> {
-        self.launch_editor_with_config(file, EditorLaunchConfig::default())
-    }
-
     /// Launch user's preferred editor with explicit launch configuration.
     ///
     /// `preferred_editor`, when set, takes precedence over VISUAL/EDITOR env vars.
@@ -476,35 +461,6 @@ impl TerminalAppLauncher {
                 exit_code: status.code().unwrap_or(-1),
                 success: status.success(),
             })
-        })
-    }
-
-    /// Launch git interface (Lazygit or interactive git)
-    ///
-    /// This will attempt to launch Lazygit if available, otherwise falls back
-    /// to an interactive git command.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the git interface fails to launch.
-    pub fn launch_git_interface(&self) -> Result<()> {
-        self.suspend_terminal_for_command(|| {
-            let git_cmd = if which::which("lazygit").is_ok() {
-                "lazygit"
-            } else {
-                "git"
-            };
-
-            let status = Command::new(git_cmd)
-                .current_dir(&self.workspace_root)
-                .status()
-                .with_context(|| format!("failed to spawn {git_cmd}"))?;
-
-            if !status.success() {
-                return Err(anyhow!("{} exited with non-zero status: {}", git_cmd, status.code().unwrap_or(-1)));
-            }
-
-            Ok(())
         })
     }
 }

@@ -56,10 +56,6 @@ impl Content {
             }],
         }
     }
-
-    pub fn user_parts(parts: Vec<Part>) -> Self {
-        Content { role: "user".into(), parts }
-    }
 }
 
 impl SystemInstruction {
@@ -211,20 +207,6 @@ pub struct ToolConfig {
 }
 
 impl ToolConfig {
-    pub fn auto() -> Self {
-        Self {
-            function_calling_config: Some(super::function_calling::FunctionCallingConfig::auto()),
-            include_server_side_tool_invocations: None,
-        }
-    }
-
-    pub fn validated() -> Self {
-        Self {
-            function_calling_config: Some(super::function_calling::FunctionCallingConfig::validated()),
-            include_server_side_tool_invocations: None,
-        }
-    }
-
     /// Whether the config carries nothing the API does not already assume, so a
     /// request may omit `toolConfig` without changing provider behaviour.
     pub(crate) fn is_default(&self) -> bool {

@@ -96,14 +96,6 @@ fn atomic_temp_path(path: &Path) -> PathBuf {
     dir.join(format!(".{file_name}.tmp-{}-{nanos:x}-{counter:x}", std::process::id()))
 }
 
-/// Write a JSON file
-pub async fn write_json_file<T: Serialize>(path: &Path, data: &T) -> Result<()> {
-    let json = serde_json::to_string_pretty(data)
-        .with_context(|| format!("Failed to serialize data for {}", path.display()))?;
-
-    write_file_with_context(path, &json, "JSON data").await
-}
-
 /// Read a category-owned private file without following symlinks.
 pub async fn read_private_file_no_follow(path: &Path) -> Result<Vec<u8>> {
     let path = path.to_path_buf();
@@ -127,18 +119,6 @@ pub async fn write_private_file_atomic(path: &Path, contents: impl AsRef<[u8]>) 
     tokio::task::spawn_blocking(move || crate::VtCodePaths::write_private_file_atomic(&path, &contents))
         .await
         .context("private file write task panicked")?
-}
-
-/// Atomically create a category-owned private file when the destination is absent.
-///
-/// Returns `true` when this call published the file and `false` when another
-/// writer had already created it.
-pub async fn write_private_file_atomic_if_absent(path: &Path, contents: impl AsRef<[u8]>) -> Result<bool> {
-    let path = path.to_path_buf();
-    let contents = contents.as_ref().to_vec();
-    tokio::task::spawn_blocking(move || crate::VtCodePaths::write_private_file_atomic_if_absent(&path, &contents))
-        .await
-        .context("private file create task panicked")?
 }
 
 /// Run a blocking operation while holding an exclusive private file lock.
@@ -178,27 +158,6 @@ pub fn parse_json_with_context<T: for<'de> Deserialize<'de>>(content: &str, cont
     serde_json::from_str(content).with_context(|| format!("Failed to parse JSON from {context}"))
 }
 
-/// Serialize JSON with context
-pub fn serialize_json_with_context<T: Serialize>(data: &T, context: &str) -> Result<String> {
-    serde_json::to_string(data).with_context(|| format!("Failed to serialize JSON for {context}"))
-}
-
-/// Serialize JSON pretty with context
-pub fn serialize_json_pretty_with_context<T: Serialize>(data: &T, context: &str) -> Result<String> {
-    serde_json::to_string_pretty(data).with_context(|| format!("Failed to pretty-serialize JSON for {context}"))
-}
-
-/// Parse JSON into a typed value, returning `None` on failure.
-///
-/// Intended for non-critical, best-effort parsing where a missing or malformed
-/// value should be silently ignored. Use `parse_json_with_context` when the
-/// caller needs an actionable error.
-#[must_use]
-#[inline]
-pub fn try_parse_json<T: for<'de> Deserialize<'de>>(input: &str) -> Option<T> {
-    serde_json::from_str(input).ok()
-}
-
 /// Parse JSON into an untyped `Value`, returning `None` on failure.
 ///
 /// Same semantics as `try_parse_json` but avoids a type annotation at the call
@@ -207,18 +166,6 @@ pub fn try_parse_json<T: for<'de> Deserialize<'de>>(input: &str) -> Option<T> {
 #[inline]
 pub fn try_parse_json_value(input: &str) -> Option<serde_json::Value> {
     serde_json::from_str(input).ok()
-}
-
-/// Parse JSON into a typed value, falling back to `Default` on failure.
-///
-/// A parse failure is logged at `debug` level with the provided `label` so the
-/// failure is visible in traces without being fatal.
-#[inline]
-pub fn parse_json_or_default<T: for<'de> Deserialize<'de> + Default>(input: &str, label: &str) -> T {
-    serde_json::from_str(input).unwrap_or_else(|err| {
-        tracing::debug!(label, %err, "JSON parse failed, using default");
-        T::default()
-    })
 }
 
 /// Canonicalize path with context.
@@ -241,41 +188,6 @@ pub async fn canonicalize_with_context_async(path: &Path, context: &str) -> Resu
     // `?` coerces JoinError → anyhow::Error via the blanket From impl.
     let result = tokio::task::spawn_blocking(move || crate::paths::canonicalize(&path)).await?;
     result.with_context(|| format!("Failed to canonicalize {context} path: {path_display}"))
-}
-
-/// Read a file to string with contextual error (async)
-pub async fn read_to_string_async(path: &Path) -> Result<String> {
-    fs::read_to_string(path)
-        .await
-        .with_context(|| format!("Failed to read {}", path.display()))
-}
-
-/// Write a file with contextual error (async)
-pub async fn write_async(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
-    fs::write(path, contents)
-        .await
-        .with_context(|| format!("Failed to write {}", path.display()))
-}
-
-/// Create directories recursively with contextual error (async)
-pub async fn create_dir_all_async(path: &Path) -> Result<()> {
-    fs::create_dir_all(path)
-        .await
-        .with_context(|| format!("Failed to create {}", path.display()))
-}
-
-/// Remove a file with contextual error (async)
-pub async fn remove_file_async(path: &Path) -> Result<()> {
-    fs::remove_file(path)
-        .await
-        .with_context(|| format!("Failed to remove {}", path.display()))
-}
-
-/// Rename a file with contextual error (async)
-pub async fn rename_async(from: &Path, to: &Path) -> Result<()> {
-    fs::rename(from, to)
-        .await
-        .with_context(|| format!("Failed to rename {} to {}", from.display(), to.display()))
 }
 
 // --- Sync Versions ---

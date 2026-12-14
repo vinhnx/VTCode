@@ -14,36 +14,6 @@ pub struct MinimaxProvider {
 }
 
 impl MinimaxProvider {
-    pub fn new(api_key: String) -> Self {
-        Self::from_config(Some(api_key), Some(models::minimax::DEFAULT_MODEL.to_string()), None, None, None, None, None)
-    }
-
-    pub fn with_model(api_key: String, model: String) -> Self {
-        Self::from_config(Some(api_key), Some(model), None, None, None, None, None)
-    }
-
-    pub fn new_with_client(
-        api_key: String,
-        model: String,
-        http_client: reqwest::Client,
-        base_url: String,
-        timeouts: TimeoutsConfig,
-    ) -> Self {
-        let resolved_model = resolve_model(Some(model), models::minimax::DEFAULT_MODEL);
-        let resolved_base = resolve_minimax_base_url(Some(base_url));
-
-        Self {
-            inner: AnthropicProvider::new_with_client(
-                api_key,
-                resolved_model.clone(),
-                http_client,
-                resolved_base,
-                timeouts,
-            ),
-            model: resolved_model,
-        }
-    }
-
     pub fn from_config(
         api_key: Option<String>,
         model: Option<String>,

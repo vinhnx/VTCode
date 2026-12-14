@@ -216,6 +216,16 @@ mod tests {
     }
 
     #[test]
+    fn loop_run_state_advance_step_saturates_at_max() {
+        let mut state = LoopRunState::new("saturate");
+        state.step_index = u32::MAX;
+        state.advance_step();
+        assert_eq!(state.step_index, u32::MAX, "step index must saturate, never wrap to replay steps");
+        state.advance_step();
+        assert_eq!(state.step_index, u32::MAX);
+    }
+
+    #[test]
     fn loop_run_state_status_transitions() {
         let mut state = LoopRunState::new("test");
         assert_eq!(state.status, LoopStatus::Running);

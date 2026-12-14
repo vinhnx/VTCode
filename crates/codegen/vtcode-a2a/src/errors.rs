@@ -194,11 +194,6 @@ impl A2aError {
     pub(crate) fn rpc(code: A2aErrorCode, message: impl Into<String>) -> Self {
         A2aError::RpcError { code, message: message.into(), data: None }
     }
-
-    /// Create a new internal error
-    pub fn internal(message: impl Into<String>) -> Self {
-        A2aError::Internal(message.into())
-    }
 }
 
 /// A2A Result type alias

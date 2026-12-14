@@ -21,8 +21,6 @@ use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
 
-pub mod client;
-
 #[derive(Debug, Clone)]
 pub(crate) struct LmStudioModelInfo {
     pub(crate) id: String,
@@ -53,7 +51,8 @@ struct LmStudioNativeModel {
     loaded_instances: Vec<serde_json::Value>,
 }
 
-pub(crate) use client::LMSTUDIO_CONNECTION_ERROR;
+pub(crate) const LMSTUDIO_CONNECTION_ERROR: &str =
+    "LM Studio is not responding. Install from https://lmstudio.ai/download and run 'lms server start'.";
 
 /// Derives the server root URL by stripping the `/v1` suffix from the API base.
 fn server_root_from_api_base(api_base: &str) -> String {
@@ -206,27 +205,6 @@ impl LmStudioProvider {
 
     fn with_model(api_key: String, model: String) -> Self {
         Self::with_model_internal(Some(api_key), Some(model), None, None, None)
-    }
-
-    pub fn new_with_client(
-        model: String,
-        http_client: reqwest::Client,
-        base_url: String,
-        timeouts: TimeoutsConfig,
-    ) -> Self {
-        let inner = OpenAIProvider::new_with_client(
-            "lm-studio".to_string(), // Dummy API key
-            model.clone(),
-            http_client,
-            base_url.clone(),
-            timeouts,
-        );
-        Self {
-            inner,
-            model_id: model,
-            base_url,
-            api_key: Some("lm-studio".to_string()),
-        }
     }
 
     pub fn from_config(

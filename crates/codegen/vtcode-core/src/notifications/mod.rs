@@ -25,10 +25,9 @@ mod macos;
 use global::{GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP, get_global_notification_hook_engine};
 pub use global::{
     apply_global_notification_config, apply_global_notification_config_from_vtcode, get_global_notification_manager,
-    init_global_notification_manager, init_global_notification_manager_with_config, is_global_terminal_focused,
-    notify_command_failure, notify_error, notify_human_in_the_loop, notify_tool_failure, notify_tool_success,
-    send_global_notification, send_global_notification_force, set_global_frontend_notification_ownership,
-    set_global_notification_hook_engine, set_global_terminal_focused,
+    init_global_notification_manager, init_global_notification_manager_with_config, notify_tool_failure,
+    notify_tool_success, send_global_notification, send_global_notification_force,
+    set_global_frontend_notification_ownership, set_global_notification_hook_engine, set_global_terminal_focused,
 };
 
 /// Types of important events that trigger notifications
@@ -629,11 +628,6 @@ impl NotificationManager {
         }
     }
 
-    /// Update the notification configuration
-    pub async fn update_config(&self, new_config: NotificationConfig) {
-        self.update_config_sync(new_config);
-    }
-
     /// Synchronously update notification configuration.
     pub fn update_config_sync(&self, new_config: NotificationConfig) {
         let mut config = self.config.write();
@@ -653,11 +647,6 @@ impl NotificationManager {
     /// Update the terminal focus state - true if terminal is focused/active, false otherwise
     pub fn set_terminal_focused(&self, focused: bool) {
         self.terminal_focused.store(focused, Ordering::Relaxed);
-    }
-
-    /// Get the current terminal focus state
-    pub fn is_terminal_focused(&self) -> bool {
-        self.terminal_focused.load(Ordering::Relaxed)
     }
 
     fn notification_hook_payload(&self, event: &NotificationEvent) -> Option<(NotificationHookType, String, String)> {

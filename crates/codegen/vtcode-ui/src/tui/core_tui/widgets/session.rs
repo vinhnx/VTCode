@@ -93,13 +93,6 @@ impl<'a> SessionWidget<'a> {
         self
     }
 
-    /// Override the footer hint text (useful for app-specific panels).
-    #[must_use]
-    pub fn footer_hint_override(mut self, hint: &'static str) -> Self {
-        self.footer_hint_override = Some(hint);
-        self
-    }
-
     /// Compute the layout regions based on viewport and layout mode
     /// Compute the layout regions based on viewport and layout mode
     fn compute_layout(&mut self, area: Rect, mode: LayoutMode) -> SessionLayout {

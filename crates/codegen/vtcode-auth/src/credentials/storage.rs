@@ -78,11 +78,6 @@ impl CredentialStorage {
         self.store_exact_with_mode(&serialized, mode)
     }
 
-    /// Store a credential using `Auto` mode.
-    pub fn store(&self, value: &str) -> Result<()> {
-        self.store_with_mode(value, AuthCredentialsStoreMode::Auto)
-    }
-
     /// Load a credential using the specified mode.
     pub(crate) fn load_with_mode(&self, mode: AuthCredentialsStoreMode) -> Result<Option<String>> {
         match mode.effective_mode() {
@@ -125,11 +120,6 @@ impl CredentialStorage {
         serde_json::from_str(&serialized)
             .context("failed to deserialize credential")
             .map(Some)
-    }
-
-    /// Load a credential using `Auto` mode.
-    pub fn load(&self) -> Result<Option<String>> {
-        self.load_with_mode(AuthCredentialsStoreMode::Auto)
     }
 
     /// Clear (delete) a credential using the specified mode.
@@ -185,11 +175,6 @@ impl CredentialStorage {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(true),
             Err(e) => Err(anyhow!("Failed to clear keyring entry: {e}")),
         }
-    }
-
-    /// Clear a credential using `Auto` mode.
-    pub fn clear(&self) -> Result<()> {
-        self.clear_with_mode(AuthCredentialsStoreMode::Auto)
     }
 
     // ------------------------------------------------------------------

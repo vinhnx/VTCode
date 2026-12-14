@@ -44,11 +44,6 @@ impl OpenResponseError {
         Self::new(OpenResponseErrorType::ServerError, message)
     }
 
-    /// Creates an invalid request error.
-    pub fn invalid_request(message: impl Into<String>) -> Self {
-        Self::new(OpenResponseErrorType::InvalidRequest, message)
-    }
-
     /// Creates an invalid request error with a parameter reference.
     pub fn invalid_param(param: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
@@ -64,25 +59,9 @@ impl OpenResponseError {
         Self::new(OpenResponseErrorType::ModelError, message)
     }
 
-    /// Creates a not found error.
-    pub fn not_found(message: impl Into<String>) -> Self {
-        Self::new(OpenResponseErrorType::NotFound, message)
-    }
-
-    /// Creates a rate limit error.
-    pub fn rate_limit(message: impl Into<String>) -> Self {
-        Self::new(OpenResponseErrorType::TooManyRequests, message)
-    }
-
     /// Sets the error code.
     pub fn with_code(mut self, code: OpenResponseErrorCode) -> Self {
         self.code = Some(code);
-        self
-    }
-
-    /// Sets the parameter reference.
-    pub fn with_param(mut self, param: impl Into<String>) -> Self {
-        self.param = Some(param.into());
         self
     }
 }

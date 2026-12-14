@@ -189,8 +189,8 @@ async fn negotiated_protocol_version_tracks_last_handshake() {
 
 #[test]
 fn filtered_catalogs_are_sorted_regardless_of_server_order() {
-    use super::{filter_prompts_sorted, filter_resources_sorted, filter_tools_sorted};
-    use rmcp::model::{Prompt, Resource, Tool};
+    use super::{filter_resources_sorted, filter_tools_sorted};
+    use rmcp::model::{Resource, Tool};
     use serde_json::Map;
     use std::sync::Arc;
     use vtcode_config::mcp::McpAllowListConfig;
@@ -217,14 +217,4 @@ fn filtered_catalogs_are_sorted_regardless_of_server_order() {
         .map(|resource| resource.uri)
         .collect();
     assert_eq!(sorted_resources, ["file:///a", "file:///a/z", "file:///b"]);
-
-    let prompts = ["review", "Explain", "review2"]
-        .iter()
-        .map(|name| Prompt::new(*name, None::<String>, None))
-        .collect();
-    let sorted_prompts: Vec<String> = filter_prompts_sorted("p", prompts, &allowlist)
-        .into_iter()
-        .map(|prompt| prompt.name)
-        .collect();
-    assert_eq!(sorted_prompts, ["Explain", "review", "review2"]);
 }

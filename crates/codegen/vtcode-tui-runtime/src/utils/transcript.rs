@@ -241,24 +241,6 @@ pub fn enqueue_message_with_kind(message: &str, kind: InlineMessageKind, text_st
     append(message);
 }
 
-/// Display an error message in the transcript instead of the input field
-#[cold]
-pub fn display_error(message: &str) {
-    enqueue_message(message, MessageStyle::Error);
-}
-
-/// Display an info message in the transcript instead of the input field
-pub fn display_info(message: &str) {
-    enqueue_message(message, MessageStyle::Info);
-}
-
-/// Display a message immediately without queuing (low-level function)
-fn display_message_now(text: &str, kind: InlineMessageKind, style: &InlineTextStyle) {
-    if let Some(handle) = INLINE_HANDLE.read().as_ref() {
-        display_message_to(handle, text, kind, style);
-    }
-}
-
 /// Append one message to a specific handle. Used by drain paths that already
 /// captured the handle so a concurrent detach cannot swallow the message.
 fn display_message_to(handle: &InlineHandle, text: &str, kind: InlineMessageKind, style: &InlineTextStyle) {
@@ -274,11 +256,6 @@ fn display_message_to(handle: &InlineHandle, text: &str, kind: InlineMessageKind
 /// Enqueue a message and display it immediately (defaults to Output/Pty style)
 pub fn enqueue(message: &str) {
     enqueue_message(message, MessageStyle::Output);
-}
-
-/// Display a message immediately without enqueueing or adding to transcript
-pub fn display_immediate(message: &str, style: MessageStyle) {
-    display_message_now(message, message_kind(style), &InlineTextStyle::default());
 }
 
 /// Get all queued messages as plain text
@@ -320,14 +297,6 @@ pub fn drain_queued_messages() -> Vec<String> {
 pub fn drain_queued_messages_with_metadata() -> Vec<(String, InlineMessageKind)> {
     PENDING_QUEUE.write().clear();
     MESSAGE_QUEUE.write().drain(..).map(|m| (m.text, m.kind)).collect()
-}
-
-/// Replay all queued messages to the current inline handle (useful for recovery)
-pub fn replay_queued_messages() {
-    let messages: Vec<QueuedMessage> = MESSAGE_QUEUE.read().iter().cloned().collect();
-    for msg in messages {
-        display_message_now(&msg.text, msg.kind, &msg.style);
-    }
 }
 
 #[cfg(test)]

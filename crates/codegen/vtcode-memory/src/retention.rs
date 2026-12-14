@@ -3,8 +3,6 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use walkdir::WalkDir;
-
 use crate::error::SessionStoreError;
 use crate::query::SessionSummary;
 use crate::sessions_root;
@@ -368,31 +366,6 @@ pub fn mark_abandoned_active_sessions(
     Ok(marked)
 }
 
-/// Remove the legacy `history/` and `logs/` directories after they have been
-/// imported into the unified store by [`crate::migrate_legacy`].
-///
-/// Returns the number of bytes freed. The legacy `checkpoints/` directory is
-/// intentionally left in place until `/revert` is rewired to the unified
-/// store; callers should confirm revert behavior before deleting it manually.
-///
-/// Deprecated: this removes whole directories, including files migration never
-/// imports (unrelated, nested, and symlinked entries). Re-run
-/// [`crate::migrate_legacy`] with `remove_legacy = true` instead: retries reuse
-/// exact imports and remove only verified sources.
-#[deprecated(note = "removes files migration never imports; re-run `migrate_legacy(workspace, true)` instead")]
-pub fn gc_legacy(workspace: &Path) -> Result<u64, SessionStoreError> {
-    let vt = workspace.join(".vtcode");
-    let mut freed = 0u64;
-    for name in ["history", "logs"] {
-        let dir = vt.join(name);
-        if dir.exists() {
-            freed += dir_size(&dir);
-            std::fs::remove_dir_all(&dir).map_err(|e| SessionStoreError::io(dir.clone(), e))?;
-        }
-    }
-    Ok(freed)
-}
-
 fn is_sessions_root(root: &Path) -> Result<bool, SessionStoreError> {
     match std::fs::symlink_metadata(root) {
         Ok(metadata) => Ok(!metadata.file_type().is_symlink() && metadata.is_dir()),
@@ -437,16 +410,6 @@ fn remove_session(root: &Path, dir: &Path) -> Result<(), SessionStoreError> {
     }
     std::fs::remove_dir_all(dir).map_err(|e| SessionStoreError::io(dir.to_path_buf(), e))?;
     Ok(())
-}
-
-fn dir_size(dir: &Path) -> u64 {
-    WalkDir::new(dir)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_file())
-        .filter_map(|e| e.metadata().ok())
-        .map(|m| m.len())
-        .sum()
 }
 
 fn age_cutoff(max_age_days: u64) -> SystemTime {

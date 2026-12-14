@@ -147,12 +147,6 @@ impl PipeSpawnOptions {
         self
     }
 
-    /// Set arg0 override (Unix only).
-    pub fn arg0(mut self, arg0: impl Into<String>) -> Self {
-        self.arg0 = Some(arg0.into());
-        self
-    }
-
     /// Set stdin mode.
     pub fn stdin_mode(mut self, mode: PipeStdinMode) -> Self {
         self.stdin_mode = mode;
@@ -253,7 +247,6 @@ async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess
 
     let (handle, output_rx) = ProcessHandle::new(
         writer_tx,
-        output_tx,
         initial_output_rx,
         Box::new(PipeChildTerminator {
             #[cfg(windows)]

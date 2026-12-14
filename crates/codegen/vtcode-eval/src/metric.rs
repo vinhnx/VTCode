@@ -77,10 +77,6 @@ pub fn aggregate_metrics(metrics: &[EvalMetric]) -> EvalMetric {
     }
 }
 
-pub fn pass_at_k(results: &[EvalRunResult]) -> f64 {
-    pass_at_k_with_k(results, 1).unwrap_or(0.0)
-}
-
 /// Compute combinatorial pass@k from sampled attempts.
 pub fn pass_at_k_with_k(results: &[EvalRunResult], k: u32) -> anyhow::Result<f64> {
     let total = u32::try_from(results.len()).map_err(|_| anyhow::anyhow!("too many evaluation attempts"))?;
@@ -88,14 +84,6 @@ pub fn pass_at_k_with_k(results: &[EvalRunResult], k: u32) -> anyhow::Result<f64
         .map_err(|_| anyhow::anyhow!("too many passed attempts"))?;
     anyhow::ensure!(total > 0 && k > 0 && k <= total, "pass@k requires 1 <= k <= attempts");
     Ok(pass_at_k_counts(total, passed, k))
-}
-
-/// Compute independent reliability pass^k as `(passed / attempts)^k`.
-pub fn pass_power_k(results: &[EvalRunResult], k: u32) -> anyhow::Result<f64> {
-    let total = results.len() as u32;
-    anyhow::ensure!(total > 0 && k > 0, "pass^k requires at least one attempt and k");
-    let passed = results.iter().filter(|result| result.outcome == RunOutcome::Pass).count() as f64;
-    Ok((passed / total as f64).powi(k as i32))
 }
 
 fn pass_at_k_counts(total: u32, passed: u32, k: u32) -> f64 {
@@ -112,17 +100,6 @@ fn combinations(n: u32, k: u32) -> f64 {
         result *= f64::from(n - k + i) / f64::from(i);
     }
     result
-}
-
-pub fn pass_all_k(results: &[EvalRunResult]) -> f64 {
-    if results.is_empty() {
-        return 0.0;
-    }
-    if results.iter().all(|r| r.outcome == RunOutcome::Pass) {
-        1.0
-    } else {
-        0.0
-    }
 }
 
 #[cfg(test)]

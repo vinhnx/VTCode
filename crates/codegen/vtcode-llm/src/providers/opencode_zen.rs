@@ -36,14 +36,6 @@ impl OpenCodeZenProvider {
             .unwrap_or(model.trim())
     }
 
-    pub fn new(api_key: String) -> Self {
-        Self::with_model_internal(api_key, models::opencode_zen::DEFAULT_MODEL.to_string(), None, None, None)
-    }
-
-    pub fn with_model(api_key: String, model: String) -> Self {
-        Self::with_model_internal(api_key, model, None, None, None)
-    }
-
     pub fn new_with_client(
         api_key: String,
         model: String,

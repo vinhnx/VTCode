@@ -55,8 +55,3 @@ pub(crate) fn register_acp_connection(
 ) -> Result<(), Arc<zed::connection::ConnectionHandle>> {
     ACP_CONNECTION.set(connection)
 }
-
-/// Retrieve the registered ACP connection, if available.
-pub fn acp_connection() -> Option<Arc<zed::connection::ConnectionHandle>> {
-    ACP_CONNECTION.get().cloned()
-}

@@ -320,6 +320,7 @@ pub fn formatter(family: ProviderFamily) -> ProviderFormatter {
 /// callers that need a trait object. New code should call [`formatter`]
 /// directly to avoid the heap allocation and vtable lookup.
 #[must_use]
+#[cfg(test)]
 fn formatter_for_family(family: ProviderFamily) -> Box<dyn ProviderToolFormatter> {
     Box::new(formatter(family))
 }
@@ -330,14 +331,6 @@ fn formatter_for_family(family: ProviderFamily) -> Box<dyn ProviderToolFormatter
 #[cfg(test)]
 fn formatter_for_provider(provider_id: &str) -> Box<dyn ProviderToolFormatter> {
     formatter_for_family(ProviderFamily::from_provider_id(provider_id))
-}
-
-/// Convenience: resolve a formatter using the explicit `ProviderFamily`. Useful in
-/// tests or when the runloop already knows the family without parsing the provider
-/// string.
-#[must_use]
-pub fn formatter_for(family: ProviderFamily) -> Box<dyn ProviderToolFormatter> {
-    formatter_for_family(family)
 }
 
 #[cfg(test)]

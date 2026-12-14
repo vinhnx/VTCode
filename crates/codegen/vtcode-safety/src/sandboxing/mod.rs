@@ -62,13 +62,9 @@ mod policy;
 
 pub use child_spawn::{
     FILTERED_ENV_VARS, PRESERVED_ENV_VARS, VTCODE_SANDBOX_ACTIVE, VTCODE_SANDBOX_NETWORK_DISABLED, VTCODE_SANDBOX_TYPE,
-    VTCODE_SANDBOX_WRITABLE_ROOTS, build_sanitized_env, filter_sensitive_env, setup_parent_death_signal,
-    should_filter_env_var,
+    VTCODE_SANDBOX_WRITABLE_ROOTS, build_sanitized_env, filter_sensitive_env, should_filter_env_var,
 };
-pub use debug::{
-    DebugSubcommand, SandboxDebugResult, debug_sandbox, sandbox_capabilities_summary, test_network_blocked,
-    test_path_writable,
-};
+pub use debug::{DebugSubcommand, SandboxDebugResult, debug_sandbox, sandbox_capabilities_summary};
 pub use exec_env::{CommandSpec, ExecEnv, ExecExpiration, LinuxSandboxLauncher, SandboxType};
 #[cfg(target_os = "linux")]
 pub use linux::{apply_sandbox_restrictions, landlock_supported};
@@ -79,7 +75,6 @@ pub use network_proxy::{
 };
 pub use permissions::{AdditionalPermissions, SandboxPermissions, ValidatedSandboxRequest};
 pub use policy::{
-    BLOCKED_SYSCALLS, DEFAULT_SENSITIVE_PATHS, FILTERED_SYSCALLS, NetworkAllowlistEntry,
-    PROTECTED_WRITABLE_ROOT_DIR_NAMES, ResourceLimits, SECCOMP_PROFILE_VERSION, SandboxPolicy, SeccompProfile,
-    SensitivePath, WritableRoot, default_sensitive_paths,
+    BLOCKED_SYSCALLS, DEFAULT_SENSITIVE_PATHS, NetworkAllowlistEntry, PROTECTED_WRITABLE_ROOT_DIR_NAMES,
+    ResourceLimits, SandboxPolicy, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
 };

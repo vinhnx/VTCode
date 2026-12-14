@@ -69,6 +69,10 @@ pub struct CommandInvocation {
         allow(dead_code, reason = "read only by the std-process executor")
     )]
     form: CommandForm,
+    #[cfg_attr(
+        all(not(feature = "dry-run"), not(feature = "pure-rust")),
+        allow(dead_code, reason = "read only by the dry-run and pure-rust executors")
+    )]
     pub(crate) category: CommandCategory,
     pub(crate) working_dir: PathBuf,
     pub(crate) touched_paths: Vec<PathBuf>,
@@ -159,11 +163,6 @@ impl CommandStatus {
     pub fn code(&self) -> Option<i32> {
         self.code
     }
-
-    #[cold]
-    pub fn failure(code: Option<i32>) -> Self {
-        Self { success: false, code }
-    }
 }
 
 impl From<std::process::ExitStatus> for CommandStatus {
@@ -189,26 +188,6 @@ impl CommandOutput {
             stdout: stdout.into(),
             stderr: String::new(),
         }
-    }
-
-    pub fn failure(code: Option<i32>, stdout: impl Into<String>, stderr: impl Into<String>) -> Self {
-        Self {
-            status: CommandStatus::failure(code),
-            stdout: stdout.into(),
-            stderr: stderr.into(),
-        }
-    }
-
-    pub fn status(&self) -> CommandStatus {
-        self.status
-    }
-
-    pub fn stdout(&self) -> &str {
-        &self.stdout
-    }
-
-    pub fn stderr(&self) -> &str {
-        &self.stderr
     }
 }
 
@@ -567,12 +546,6 @@ where
             counter: AtomicU64::new(0),
             id_prefix: "cmd-".to_string(),
         }
-    }
-
-    pub fn with_id_prefix(inner: E, emitter: T, prefix: impl Into<String>) -> Self {
-        let mut executor = Self::new(inner, emitter);
-        executor.id_prefix = prefix.into();
-        executor
     }
 
     fn next_id(&self) -> String {

@@ -219,20 +219,10 @@ impl UnifiedCommandEvaluator {
         self.evaluate(command).await
     }
 
-    /// Get reference to the cache for metrics/debugging
-    pub fn cache(&self) -> &SafetyDecisionCache {
-        &self.cache
-    }
-
     /// Get reference to the audit logger
     #[cfg(test)]
     fn audit_logger(&self) -> &SafetyAuditLogger {
         &self.audit_logger
-    }
-
-    /// Get reference to the registry
-    pub fn registry(&self) -> &SafeCommandRegistry {
-        &self.registry
     }
 }
 

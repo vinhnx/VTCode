@@ -190,15 +190,6 @@ pub fn clear_credential_with_mode(
     Ok(Some(identity))
 }
 
-/// Resolve a credential using the platform-default secure-storage backend.
-pub fn resolve_credential(
-    provider: &str,
-    key_name: &str,
-    workspace: Option<&Path>,
-) -> Result<Option<ResolvedCredential>> {
-    resolve_credential_with_mode(provider, key_name, workspace, crate::auth::AuthCredentialsStoreMode::default())
-}
-
 /// Resolve a provider/key credential with explicit storage mode.
 ///
 /// Precedence is process environment, workspace `.env`, provider OAuth, and

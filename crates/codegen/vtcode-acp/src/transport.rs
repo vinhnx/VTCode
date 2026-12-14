@@ -87,20 +87,6 @@ pub struct StdioTransport {
 }
 
 impl StdioTransport {
-    /// Wire up transport from a spawned subprocess's stdin/stdout/stderr.
-    ///
-    /// Spawns background tasks for the writer (stdin), stderr logger, and the
-    /// reader (stdout) that dispatches JSON-RPC messages.
-    pub fn from_child(
-        child: Child,
-        stdin: ChildStdin,
-        stdout: ChildStdout,
-        stderr: ChildStderr,
-        rpc_timeout: Duration,
-    ) -> Self {
-        Self::from_child_with_options(child, stdin, stdout, stderr, rpc_timeout, StdioTransportOptions::default())
-    }
-
     pub fn from_child_with_options(
         child: Child,
         stdin: ChildStdin,

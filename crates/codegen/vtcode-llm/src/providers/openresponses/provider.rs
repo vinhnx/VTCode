@@ -31,14 +31,6 @@ pub struct OpenResponsesProvider {
 }
 
 impl OpenResponsesProvider {
-    pub fn new(api_key: String) -> Self {
-        Self::with_model(api_key, models::openresponses::DEFAULT_MODEL.to_string())
-    }
-
-    pub fn with_model(api_key: String, model: String) -> Self {
-        Self::with_model_internal(model, None, api_key, TimeoutsConfig::default(), None)
-    }
-
     #[cfg(test)]
     fn new_with_client(
         api_key: String,

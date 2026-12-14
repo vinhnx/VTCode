@@ -309,6 +309,8 @@ impl<V: Send + Sync> LruCache<V> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     #[tokio::test]
@@ -513,5 +515,110 @@ mod tests {
             .await
             .expect("prune callbacks must not deadlock");
         assert_eq!(prune_observer.expirations_seen.load(Ordering::SeqCst), 2, "prune on_evict sees the increment");
+    }
+
+    #[derive(Debug, Clone)]
+    enum CacheOp {
+        Insert(u8, u32),
+        Get(u8),
+        Remove(u8),
+    }
+
+    fn cache_op_strategy() -> impl Strategy<Value = CacheOp> {
+        prop_oneof![
+            (0u8..6, any::<u32>()).prop_map(|(key, value)| CacheOp::Insert(key, value)),
+            (0u8..6).prop_map(CacheOp::Get),
+            (0u8..6).prop_map(CacheOp::Remove),
+        ]
+    }
+
+    fn cache_key(index: u8) -> String {
+        format!("k{index}")
+    }
+
+    /// Per-operation observable trace: (op result, len, hits, misses, evictions).
+    type CacheTrace = Vec<(Option<u32>, usize, u64, u64, u64)>;
+
+    fn oracle_trace(capacity: usize, ops: &[CacheOp]) -> (CacheTrace, Vec<String>) {
+        let mut entries: Vec<(String, u32)> = Vec::new();
+        let (mut hits, mut misses, mut evictions) = (0u64, 0u64, 0u64);
+        let mut trace = Vec::new();
+        for op in ops {
+            let result = match *op {
+                CacheOp::Insert(index, value) => {
+                    let key = cache_key(index);
+                    if let Some(pos) = entries.iter().position(|(k, _)| *k == key) {
+                        entries.remove(pos);
+                    }
+                    entries.push((key, value));
+                    if entries.len() > capacity {
+                        entries.remove(0);
+                        evictions += 1;
+                    }
+                    None
+                }
+                CacheOp::Get(index) => {
+                    let key = cache_key(index);
+                    match entries.iter().position(|(k, _)| *k == key) {
+                        Some(pos) => {
+                            let (k, v) = entries.remove(pos);
+                            entries.push((k, v));
+                            hits += 1;
+                            Some(v)
+                        }
+                        None => {
+                            misses += 1;
+                            None
+                        }
+                    }
+                }
+                CacheOp::Remove(index) => {
+                    let key = cache_key(index);
+                    entries.iter().position(|(k, _)| *k == key).map(|pos| entries.remove(pos).1)
+                }
+            };
+            trace.push((result, entries.len(), hits, misses, evictions));
+        }
+        let mut keys: Vec<String> = entries.into_iter().map(|(k, _)| k).collect();
+        keys.sort();
+        (trace, keys)
+    }
+
+    proptest! {
+        /// Model-based invariant: the async LRU facade must match a plain
+        /// recency-ordered oracle on results, length, and stats after every
+        /// operation (the long TTL keeps expiry out of the model).
+        #[test]
+        fn prop_lru_cache_matches_oracle(
+            capacity in 1usize..=4,
+            ops in proptest::collection::vec(cache_op_strategy(), 0..48),
+        ) {
+            let (expected_trace, expected_keys) = oracle_trace(capacity, &ops);
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("current-thread runtime");
+            let (actual_trace, actual_keys) = runtime.block_on(async {
+                let cache: LruCache<u32> = LruCache::new(capacity, Duration::from_secs(3600));
+                let mut trace = Vec::new();
+                for op in &ops {
+                    let result = match *op {
+                        CacheOp::Insert(index, value) => {
+                            cache.insert(cache_key(index), value).await;
+                            None
+                        }
+                        CacheOp::Get(index) => cache.get(&cache_key(index)).await.map(|v| *v),
+                        CacheOp::Remove(index) => cache.remove(&cache_key(index)).await.map(|v| *v),
+                    };
+                    let stats = cache.stats().await;
+                    trace.push((result, cache.len().await, stats.hits, stats.misses, stats.evictions));
+                }
+                let mut keys = cache.keys().await;
+                keys.sort();
+                (trace, keys)
+            });
+            prop_assert_eq!(actual_trace, expected_trace);
+            prop_assert_eq!(actual_keys, expected_keys);
+        }
     }
 }

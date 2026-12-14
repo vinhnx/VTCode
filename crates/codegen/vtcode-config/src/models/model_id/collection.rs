@@ -9,11 +9,6 @@ use hashbrown::HashSet;
 use super::ModelId;
 
 impl ModelId {
-    /// Return the OpenRouter vendor slug when this identifier maps to a marketplace listing
-    pub fn openrouter_vendor(&self) -> Option<&'static str> {
-        self.openrouter_metadata().map(|meta| meta.vendor)
-    }
-
     /// Get all available models as a vector
     pub fn all_models() -> Vec<ModelId> {
         let mut models = vec![
@@ -221,17 +216,6 @@ impl ModelId {
             }
         }
         models
-    }
-
-    /// Get all models for a specific provider, including user-defined overrides.
-    pub fn models_for_provider_with_overrides(
-        provider: Provider,
-        overrides: &BTreeMap<String, ProviderOverrideConfig>,
-    ) -> Vec<ModelId> {
-        Self::all_models_with_overrides(overrides)
-            .into_iter()
-            .filter(|model| model.provider() == provider)
-            .collect()
     }
 
     /// Resolve a model identifier against a configuration, falling back to

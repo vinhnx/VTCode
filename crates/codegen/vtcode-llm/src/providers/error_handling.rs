@@ -41,19 +41,6 @@ const RATE_LIMIT_PATTERNS: &[&str] = &[
     "package has expired",
 ];
 
-/// Handle HTTP response errors for Gemini provider
-#[cold]
-pub async fn handle_gemini_http_error(response: Response) -> Result<Response, LLMError> {
-    if response.status().is_success() {
-        return Ok(response);
-    }
-
-    let status = response.status();
-    let metadata = extract_response_metadata(&response);
-    let error_text = read_provider_error_body(response).await;
-    Err(parse_api_error_with_metadata("Gemini", status, &error_text, metadata))
-}
-
 /// Handle HTTP response errors for Anthropic provider
 #[cold]
 pub(crate) async fn handle_anthropic_http_error(response: Response) -> Result<Response, LLMError> {
@@ -119,12 +106,6 @@ pub(crate) fn format_network_error(provider: &str, error: &impl std::fmt::Displa
 pub(crate) fn format_parse_error(provider: &str, error: &impl std::fmt::Display) -> LLMError {
     let formatted_error = error_display::format_llm_error(provider, &format!("failed to parse response: {error}"));
     LLMError::Provider { message: formatted_error, metadata: None }
-}
-
-/// Format HTTP error with status code and message
-#[cold]
-pub fn format_http_error(provider: &str, status: reqwest::StatusCode, error_text: &str) -> String {
-    error_display::format_llm_error(provider, &format!("http {status}: {error_text}"))
 }
 
 /// Parse standard API error response body into LLMError.

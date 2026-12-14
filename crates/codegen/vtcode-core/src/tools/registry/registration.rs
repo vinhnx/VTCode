@@ -326,16 +326,6 @@ impl ToolRegistration {
         self
     }
 
-    pub fn with_deprecated(mut self, deprecated: bool) -> Self {
-        self.deprecated = deprecated;
-        self
-    }
-
-    pub fn with_deprecation_message(mut self, message: impl Into<String>) -> Self {
-        self.deprecation_message = Some(message.into());
-        self
-    }
-
     pub fn with_cgp_wrapped(mut self, wrapped: bool) -> Self {
         self.cgp_wrapped = wrapped;
         self
@@ -430,21 +420,9 @@ impl ToolRegistration {
         self.metadata.default_permission()
     }
 
-    /// Replaces the tool registration metadata.
-    pub fn with_metadata(mut self, metadata: ToolRegistrationSpec) -> Self {
-        self.metadata = metadata;
-        self
-    }
-
     /// Sets the tool description (delegates to metadata).
     pub fn with_description(mut self, description: impl Into<String>) -> Self {
         self.metadata = self.metadata.with_description(description);
-        self
-    }
-
-    /// Sets the prompt file path (delegates to metadata).
-    pub fn with_prompt_path(mut self, path: impl Into<String>) -> Self {
-        self.metadata = self.metadata.with_prompt_path(path);
         self
     }
 
@@ -454,45 +432,15 @@ impl ToolRegistration {
         self
     }
 
-    /// Sets the configuration JSON schema (delegates to metadata).
-    pub fn with_config_schema(mut self, schema: Value) -> Self {
-        self.metadata = self.metadata.with_config_schema(schema);
-        self
-    }
-
-    /// Sets the state JSON schema (delegates to metadata).
-    pub fn with_state_schema(mut self, schema: Value) -> Self {
-        self.metadata = self.metadata.with_state_schema(schema);
-        self
-    }
-
     /// Sets the default permission policy (delegates to metadata).
     pub fn with_permission(mut self, permission: ToolPolicy) -> Self {
         self.metadata = self.metadata.with_permission(permission);
         self
     }
 
-    /// Adds glob patterns to the allowlist (delegates to metadata).
-    pub fn with_allowlist(mut self, patterns: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.metadata = self.metadata.with_allowlist(patterns);
-        self
-    }
-
-    /// Adds glob patterns to the denylist (delegates to metadata).
-    pub fn with_denylist(mut self, patterns: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.metadata = self.metadata.with_denylist(patterns);
-        self
-    }
-
     /// Adds alternative names for the tool (delegates to metadata).
     pub fn with_aliases(mut self, aliases: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.metadata = self.metadata.with_aliases(aliases);
-        self
-    }
-
-    /// Sets the MCP server hint (delegates to metadata).
-    pub fn with_server_hint(mut self, hint: impl Into<String>) -> Self {
-        self.metadata = self.metadata.with_server_hint(hint);
         self
     }
 

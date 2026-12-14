@@ -17,7 +17,7 @@ pub use acp_client::{
     PendingTerminalWaitForExitRequest, PendingToolCallRequest, PromptCompletion, PromptSession,
     PromptSessionCancelHandle, PromptUpdate,
 };
-pub use auth::{login, login_with_events, logout, logout_with_events, probe_auth_status};
+pub use auth::{login_with_events, logout_with_events, probe_auth_status};
 pub use server_client::list_available_models;
 pub use types::{
     COPILOT_AUTH_DOC_PATH, COPILOT_MODEL_ID, COPILOT_PROVIDER_KEY, CopilotAcpCompatibilityState, CopilotAuthEvent,

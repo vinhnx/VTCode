@@ -9,29 +9,18 @@
 
 pub mod caching;
 pub mod components;
-pub mod directory;
-pub mod loader;
-pub mod manager;
 pub mod manifest;
-pub mod runtime;
 pub mod validation;
 
 pub use caching::*;
 pub use components::*;
-pub use directory::*;
-pub use loader::*;
-pub use manager::*;
 pub use manifest::*;
-pub use runtime::*;
 pub use validation::*;
 
 crate::id_newtype::define_id_newtype! {
     /// Identifier for a plugin.
     pub struct PluginId
 }
-
-/// Type alias for plugin names
-pub type PluginName = String;
 
 /// Plugin loading result
 pub type PluginResult<T> = Result<T, PluginError>;

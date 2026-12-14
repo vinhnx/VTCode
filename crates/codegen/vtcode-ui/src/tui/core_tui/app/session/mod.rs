@@ -44,9 +44,6 @@ mod tool_output_viewer;
 mod transient;
 mod transient_ops;
 mod transient_show;
-/// Workspace trust state management.
-pub mod trust;
-
 use self::file_palette::FilePalette;
 use self::history_picker::HistoryPickerState;
 use self::local_agents::LocalAgentsState;
@@ -238,14 +235,6 @@ impl AppSession {
 
     pub fn new(theme: crate::tui::core_tui::types::InlineTheme, placeholder: Option<String>, view_rows: u16) -> Self {
         Self::new_with_logs(theme, placeholder, view_rows, true, None, Vec::new(), "Agent TUI".to_string())
-    }
-
-    pub fn core(&self) -> &CoreSessionState {
-        &self.core
-    }
-
-    pub fn core_mut(&mut self) -> &mut CoreSessionState {
-        &mut self.core
     }
 
     pub(crate) fn record_diff_review(&mut self, anchor: vtcode_commons::ui_protocol::DiffReviewAnchor) {

@@ -85,13 +85,6 @@ impl<'a> FooterWidget<'a> {
         self
     }
 
-    /// Show a top border
-    #[must_use]
-    pub fn show_border(mut self, show: bool) -> Self {
-        self.show_border = show;
-        self
-    }
-
     /// Set spinner text (shown when processing)
     #[must_use]
     pub(crate) fn spinner(mut self, spinner: &'a str) -> Self {

@@ -23,8 +23,7 @@
 /// - Titles are shown in Standard/Wide modes only
 pub mod footer;
 pub mod header;
-pub mod input;
-pub mod layout_mode;
+pub(crate) mod layout_mode;
 pub mod panel;
 pub mod session;
 pub mod sidebar;

@@ -160,12 +160,6 @@ impl<'a, Hooks: AdapterHooksProvider> AdapterHooks<'a, Hooks> {
         Self { hooks }
     }
 
-    /// Convert a [`ProviderConfig`] into the factory configuration while
-    /// applying workspace-aware prompt cache resolution and telemetry hooks.
-    pub fn apply_to(&self, source: &dyn ProviderConfig) -> crate::factory_types::ProviderConfig {
-        HookedConfigProjectionCtx { source, hooks: self }.project_factory_config()
-    }
-
     fn enrich_prompt_cache(&self, prompt_cache: &mut PromptCachingConfig) {
         let resolved = prompt_cache.resolve_cache_dir(Some(self.hooks.workspace_paths().workspace_root()));
         let scope = self.hooks.workspace_paths().scope_for_path(&resolved);
@@ -658,21 +652,6 @@ impl OwnedProviderConfig {
     #[cfg(test)]
     fn new() -> Self {
         Self::default()
-    }
-
-    pub fn with_api_key(mut self, value: impl Into<String>) -> Self {
-        self.api_key = Some(value.into());
-        self
-    }
-
-    pub fn with_base_url(mut self, value: impl Into<String>) -> Self {
-        self.base_url = Some(value.into());
-        self
-    }
-
-    pub fn with_model(mut self, value: impl Into<String>) -> Self {
-        self.model = Some(value.into());
-        self
     }
 
     #[cfg(test)]

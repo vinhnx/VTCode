@@ -7,12 +7,15 @@
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+#[cfg(test)]
+use super::response::generate_item_id;
 use super::{
     ContentPart, CustomItem, FunctionCallItem, ItemStatus, MessageItem, MessageRole, OpenResponseError, OpenUsage,
     OutputItem, ReasoningItem, Response, ResponseStatus, ResponseStreamEvent, StreamEventEmitter,
-    response::{generate_item_id, generate_response_id},
+    response::generate_response_id,
 };
-use crate::provider::{FinishReason, NormalizedStreamEvent, ToolCall};
+#[cfg(test)]
+use crate::provider::{FinishReason, LLMResponse, NormalizedStreamEvent, ReasoningSource, ToolCall};
 use vtcode_exec_events::{
     CommandExecutionStatus, McpToolCallStatus, PatchApplyStatus, ThreadEvent, ThreadItem, ThreadItemDetails,
     ToolOutputItem,
@@ -72,6 +75,7 @@ impl ToolOutputPrefix {
     }
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone)]
 struct NormalizedFunctionCallState {
     item_id: String,
@@ -83,8 +87,11 @@ struct NormalizedFunctionCallState {
 #[derive(Debug, Default)]
 struct NormalizedBridgeState {
     response_started: bool,
+    #[cfg(test)]
     message_item_id: Option<String>,
+    #[cfg(test)]
     reasoning_item_id: Option<String>,
+    #[cfg(test)]
     tool_calls: hashbrown::HashMap<String, NormalizedFunctionCallState>,
 }
 impl ResponseBuilder {
@@ -103,18 +110,9 @@ impl ResponseBuilder {
     }
 
     /// Returns a reference to the current response.
+    #[cfg(test)]
     pub(crate) fn response(&self) -> &Response {
         &self.response
-    }
-
-    /// Returns a mutable reference to the current response.
-    pub fn response_mut(&mut self) -> &mut Response {
-        &mut self.response
-    }
-
-    /// Returns the response ID.
-    pub fn response_id(&self) -> &str {
-        &self.response.id
     }
 
     /// Consumes the builder and returns the final response.
@@ -124,11 +122,9 @@ impl ResponseBuilder {
     }
 }
 
-mod emitter;
 mod items;
+#[cfg(test)]
 mod normalized;
-
-pub use emitter::DualEventEmitter;
 
 #[cfg(test)]
 mod tests;

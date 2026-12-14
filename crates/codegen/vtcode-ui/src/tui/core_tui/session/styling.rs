@@ -57,10 +57,6 @@ impl SessionStyles {
         Self { theme }
     }
 
-    pub fn theme(&self) -> &InlineTheme {
-        &self.theme
-    }
-
     pub(crate) fn set_theme(&mut self, theme: InlineTheme) {
         self.theme = theme;
     }
@@ -73,16 +69,6 @@ impl SessionStyles {
             style = style.fg(ratatui_color_from_ansi(accent));
         }
         style
-    }
-
-    /// Get the inline style for a tool based on its name
-    pub fn tool_inline_style(&self, tool_name: &str) -> InlineTextStyle {
-        tool_inline_style_for(tool_name, &self.theme)
-    }
-
-    /// Get the tool border style
-    pub fn tool_border_style(&self) -> InlineTextStyle {
-        self.border_inline_style()
     }
 
     /// Get the default style with both foreground and background from the theme.

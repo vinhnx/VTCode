@@ -19,18 +19,6 @@ pub enum ThinkingDisplayMode {
     Unknown,
 }
 
-impl ThinkingDisplayMode {
-    /// Returns the string representation for the API wire format.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Summarized => "summarized",
-            Self::Omitted => "omitted",
-            Self::Updates => "updates",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
 /// What the Claude API does with a replayed thinking block whose conversation
 /// prefix (`system`, `tools`, earlier messages) changed since the block was
 /// produced. Sent as `thinking.block_binding.prefix_mismatch_behavior` with

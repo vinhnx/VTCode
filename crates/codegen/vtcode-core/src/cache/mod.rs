@@ -16,7 +16,6 @@
 //! inside a caller predicate must not disable the cache) to allow `&self` methods,
 //! following the pattern from matklad's "Caches in Rust" article.
 
-use anyhow::Result;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroUsize;
@@ -79,10 +78,6 @@ impl<V> CacheEntry<V> {
         }
     }
 
-    pub fn mark_accessed(&mut self) {
-        self.mark_accessed_at(SystemTime::now());
-    }
-
     /// Record an access using an instant the caller already observed.
     ///
     /// A lookup needs the time both to check expiry and to stamp LRU metadata;
@@ -94,10 +89,6 @@ impl<V> CacheEntry<V> {
     pub fn mark_accessed_at(&mut self, now: SystemTime) {
         self.last_accessed = self.last_accessed.max(now);
         self.access_count += 1;
-    }
-
-    pub fn is_expired(&self, ttl: Duration) -> bool {
-        self.is_expired_at(ttl, SystemTime::now())
     }
 
     /// Expiry check against an already-observed instant.
@@ -368,52 +359,6 @@ where
         self.len() == 0
     }
 
-    /// Invalidate cache entries matching a key prefix (selective eviction)
-    /// This replaces the old "clear entire cache" behavior with granular eviction
-    ///
-    /// # Example
-    /// ```ignore
-    /// cache.invalidate_prefix("grep_file:/workspace/src/");
-    /// // Only removes entries for that specific file, not entire cache
-    /// ```
-    pub fn invalidate_prefix(&self, prefix: &str) {
-        self.remove_where(|key| key.to_cache_key().starts_with(prefix));
-    }
-
-    /// Invalidate entries for a specific target path (e.g., file path)
-    /// This is a convenience wrapper for file-based invalidation
-    ///
-    /// # Example
-    /// ```ignore
-    /// cache.invalidate_path("/workspace/src/main.rs");
-    /// // Removes all cache entries related to this file
-    /// ```
-    pub fn invalidate_path(&self, path: &str) {
-        self.invalidate_prefix(&format!("{path}:"));
-    }
-
-    /// Invalidate cache entries matching a key suffix (selective eviction)
-    ///
-    /// # Example
-    /// ```ignore
-    /// cache.invalidate_suffix(":/workspace/src/main.rs");
-    /// // Only removes entries for that specific file
-    /// ```
-    pub fn invalidate_suffix(&self, suffix: &str) {
-        self.remove_where(|key| key.to_cache_key().ends_with(suffix));
-    }
-
-    /// Invalidate cache entries containing a substring (selective eviction)
-    ///
-    /// # Example
-    /// ```ignore
-    /// cache.invalidate_containing("/workspace/src/main.rs");
-    /// // Removes entries where the cache key contains this path
-    /// ```
-    pub fn invalidate_containing(&self, substring: &str) {
-        self.remove_where(|key| key.to_cache_key().contains(substring));
-    }
-
     /// Remove all entries that satisfy a predicate.
     ///
     /// Returns the number of removed entries. Matches are collected first
@@ -554,20 +499,6 @@ pub fn estimate_json_size(value: &serde_json::Value) -> u64 {
     }
 }
 
-/// Helper function to create cache key from serializable data
-pub fn create_cache_key<T: Serialize>(data: &T) -> Result<String> {
-    let json_bytes = serde_json::to_vec(data)?;
-
-    // Use a simple hash function instead of blake3 to avoid dependency
-    let mut hash = 0u64;
-    for (i, byte) in json_bytes.iter().enumerate() {
-        hash = hash.wrapping_mul(31).wrapping_add(*byte as u64);
-        hash = hash.rotate_left((i % 64) as u32);
-    }
-
-    Ok(format!("{hash:016x}"))
-}
-
 /// Context-aware cache that limits results to MAX_CONTEXT_ITEMS
 pub struct ContextAwareCache<K, V> {
     inner: UnifiedCache<K, V>,
@@ -617,6 +548,7 @@ where
         results
     }
 
+    #[cfg(test)]
     pub fn stats(&self) -> CacheStats {
         self.inner.stats()
     }

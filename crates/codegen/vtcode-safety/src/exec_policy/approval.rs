@@ -58,11 +58,6 @@ pub enum AskForApproval {
 }
 
 impl AskForApproval {
-    /// Check if this policy requires asking for unknown commands.
-    pub fn requires_approval_for_unknown(&self) -> bool {
-        matches!(self, Self::UnlessTrusted | Self::OnRequest | Self::Reject(_))
-    }
-
     /// Check whether rule-triggered approval prompts are rejected.
     pub const fn rejects_rule_prompt(self) -> bool {
         match self {
@@ -143,13 +138,8 @@ impl ExecPolicyAmendment {
         Self { pattern }
     }
 
-    /// Create from a single command prefix.
-    #[cfg(test)]
-    pub(crate) fn from_prefix(prefix: impl Into<String>) -> Self {
-        Self { pattern: vec![prefix.into()] }
-    }
-
     /// Check if a command matches this amendment pattern. Zero-token patterns never match.
+    #[cfg(test)]
     pub(crate) fn matches(&self, command: &[String]) -> bool {
         super::policy::matches_prefix(&self.pattern, command)
     }
@@ -159,11 +149,6 @@ impl ExecPolicyAmendment {
     fn to_rule_string(&self) -> String {
         let pattern_json = serde_json::to_string(&self.pattern).unwrap_or_default();
         format!("prefix_rule(pattern={pattern_json}, decision=\"allow\")")
-    }
-
-    /// Get the command pattern for Codex compatibility.
-    pub fn command_pattern(&self) -> &[String] {
-        &self.pattern
     }
 }
 
@@ -206,27 +191,12 @@ impl ExecApprovalRequirement {
         }
     }
 
-    /// Create a skip requirement with sandbox bypass.
-    pub fn skip_with_bypass() -> Self {
-        Self::Skip {
-            bypass_sandbox: true,
-            proposed_execpolicy_amendment: None,
-        }
-    }
-
     /// Create an approval requirement.
+    #[cfg(test)]
     pub(crate) fn needs_approval(reason: impl Into<String>) -> Self {
         Self::NeedsApproval {
             reason: Some(reason.into()),
             proposed_execpolicy_amendment: None,
-        }
-    }
-
-    /// Create a needs approval requirement with an amendment.
-    pub fn needs_approval_with_amendment(reason: Option<String>, amendment: ExecPolicyAmendment) -> Self {
-        Self::NeedsApproval {
-            reason,
-            proposed_execpolicy_amendment: Some(amendment),
         }
     }
 
@@ -236,11 +206,13 @@ impl ExecApprovalRequirement {
     }
 
     /// Check if approval is needed.
+    #[cfg(test)]
     pub(crate) fn requires_approval(&self) -> bool {
         matches!(self, Self::NeedsApproval { .. })
     }
 
     /// Check if the command is forbidden.
+    #[cfg(test)]
     pub(crate) fn is_forbidden(&self) -> bool {
         matches!(self, Self::Forbidden { .. })
     }
@@ -249,20 +221,6 @@ impl ExecApprovalRequirement {
     #[cfg(test)]
     pub(crate) fn can_proceed(&self) -> bool {
         matches!(self, Self::Skip { .. })
-    }
-
-    /// Get the proposed amendment, if any.
-    pub fn get_amendment(&self) -> Option<&ExecPolicyAmendment> {
-        match self {
-            Self::Skip { proposed_execpolicy_amendment, .. } => proposed_execpolicy_amendment.as_ref(),
-            Self::NeedsApproval { proposed_execpolicy_amendment, .. } => proposed_execpolicy_amendment.as_ref(),
-            Self::Forbidden { .. } => None,
-        }
-    }
-
-    /// Get the proposed exec policy amendment if any (Codex-compatible name).
-    pub fn proposed_execpolicy_amendment(&self) -> Option<&ExecPolicyAmendment> {
-        self.get_amendment()
     }
 }
 

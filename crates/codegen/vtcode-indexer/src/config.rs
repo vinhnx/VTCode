@@ -88,30 +88,6 @@ impl SimpleIndexerConfig {
         }
     }
 
-    /// Updates the index directory used for persisted metadata.
-    pub fn with_index_dir(mut self, index_dir: impl Into<PathBuf>) -> Self {
-        let index_dir = index_dir.into();
-        self.index_dir = index_dir.clone();
-        self.push_unique_excluded(index_dir);
-        self
-    }
-
-    /// Adds an allowed directory that should be indexed even if hidden or inside an excluded parent.
-    pub fn add_allowed_dir(mut self, path: impl Into<PathBuf>) -> Self {
-        let path = path.into();
-        if !self.allowed_dirs.iter().any(|existing| existing == &path) {
-            self.allowed_dirs.push(path);
-        }
-        self
-    }
-
-    /// Adds an additional excluded directory to skip during traversal.
-    pub fn add_excluded_dir(mut self, path: impl Into<PathBuf>) -> Self {
-        let path = path.into();
-        self.push_unique_excluded(path);
-        self
-    }
-
     /// Toggles whether hidden directories (prefix `.`) are ignored.
     #[cfg(test)]
     pub(crate) fn ignore_hidden(mut self, ignore_hidden: bool) -> Self {
@@ -127,12 +103,6 @@ impl SimpleIndexerConfig {
     /// Index directory accessor.
     pub(crate) fn index_dir(&self) -> &Path {
         &self.index_dir
-    }
-
-    fn push_unique_excluded(&mut self, path: PathBuf) {
-        if !self.excluded_dirs.iter().any(|existing| existing == &path) {
-            self.excluded_dirs.push(path);
-        }
     }
 }
 

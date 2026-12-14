@@ -230,4 +230,43 @@ mod tests {
         assert_eq!(populated.get(beyond_len), None, "handle past the offset table must miss");
         assert_eq!(populated.get(issued), Some("src"), "live handle must still resolve");
     }
+
+    #[test]
+    fn intern_round_trip_matches_oracle_over_generated_strings() {
+        // Deterministic LCG corpus (the commons crate has no proptest
+        // dependency); the oracle is plain content equality: same content
+        // means same id, every issued handle round-trips, and the first
+        // unissued handle misses.
+        let alphabet: Vec<char> = "abcXYZ019 _-/\u{00e9}\u{4e2d}\u{1f600}".chars().collect();
+        let mut state = 0x853c_49e6usize;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let mut interner = StringInterner::new();
+        let mut oracle: Vec<(String, StringId)> = Vec::new();
+        for _ in 0..500 {
+            let len = next() % 41;
+            let mut s = String::with_capacity(len);
+            for _ in 0..len {
+                s.push(alphabet[next() % alphabet.len()]);
+            }
+            let id = interner.intern(&s);
+            assert_eq!(interner.get(id), Some(s.as_str()), "round trip for {s:?}");
+            assert_eq!(interner.get_id(&s), Some(id), "lookup for {s:?}");
+            match oracle.iter().find(|(known, _)| *known == s) {
+                Some((_, known_id)) => assert_eq!(id, *known_id, "dedup for {s:?}"),
+                None => oracle.push((s, id)),
+            }
+        }
+        assert_eq!(interner.len(), oracle.len());
+        assert!(!oracle.is_empty());
+        for (s, id) in &oracle {
+            assert_eq!(interner.get(*id), Some(s.as_str()));
+        }
+        let next_unissued = StringId::new(bounded_offset(interner.len()));
+        assert_eq!(interner.get(next_unissued), None);
+    }
 }

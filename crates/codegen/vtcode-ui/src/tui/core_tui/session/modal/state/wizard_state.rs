@@ -685,11 +685,6 @@ impl WizardModalState {
             }
         }
     }
-
-    /// Check if all steps are completed
-    pub fn all_steps_completed(&self) -> bool {
-        self.steps.iter().all(|step| step.completed)
-    }
 }
 
 impl WizardStepState {

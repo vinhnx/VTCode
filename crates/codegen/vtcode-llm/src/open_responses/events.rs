@@ -228,31 +228,6 @@ pub enum ResponseStreamEvent {
 }
 
 impl ResponseStreamEvent {
-    /// Returns the response ID associated with this event.
-    #[must_use]
-    pub fn response_id(&self) -> Option<&ResponseId> {
-        match self {
-            Self::ResponseCreated { response, .. }
-            | Self::ResponseInProgress { response, .. }
-            | Self::ResponseCompleted { response, .. }
-            | Self::ResponseFailed { response, .. }
-            | Self::ResponseIncomplete { response, .. } => Some(&response.id),
-
-            Self::OutputItemAdded { response_id, .. }
-            | Self::OutputItemDone { response_id, .. }
-            | Self::ContentPartAdded { response_id, .. }
-            | Self::ContentPartDone { response_id, .. }
-            | Self::OutputTextDelta { response_id, .. }
-            | Self::OutputTextDone { response_id, .. }
-            | Self::FunctionCallArgumentsDelta { response_id, .. }
-            | Self::FunctionCallArgumentsDone { response_id, .. }
-            | Self::ReasoningDelta { response_id, .. }
-            | Self::ReasoningDone { response_id, .. }
-            | Self::CustomEvent { response_id, .. } => Some(response_id),
-            Self::Unknown => None,
-        }
-    }
-
     /// Returns the event type name.
     pub fn event_type(&self) -> &'static str {
         match self {
@@ -276,27 +251,10 @@ impl ResponseStreamEvent {
         }
     }
 
-    /// Returns true if this is a response lifecycle event.
-    pub fn is_response_event(&self) -> bool {
-        matches!(
-            self,
-            Self::ResponseCreated { .. }
-                | Self::ResponseInProgress { .. }
-                | Self::ResponseCompleted { .. }
-                | Self::ResponseFailed { .. }
-                | Self::ResponseIncomplete { .. }
-        )
-    }
-
     /// Returns true if this is a terminal event.
     #[cfg(test)]
     fn is_terminal(&self) -> bool {
         matches!(self, Self::ResponseCompleted { .. } | Self::ResponseFailed { .. } | Self::ResponseIncomplete { .. })
-    }
-
-    /// Returns true if this is an unknown/unsupported event type.
-    pub fn is_unknown(&self) -> bool {
-        matches!(self, Self::Unknown)
     }
 }
 

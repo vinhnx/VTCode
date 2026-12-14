@@ -222,18 +222,6 @@ impl Response {
         self.incomplete_details = Some(IncompleteDetails { reason });
         self.completed_at = Some(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
     }
-
-    /// Sets the usage statistics.
-    pub fn with_usage(mut self, usage: OpenUsage) -> Self {
-        self.usage = Some(usage.into());
-        self
-    }
-
-    /// Sets the available tools.
-    pub fn with_tools(mut self, tools: Vec<ToolDefinition>) -> Self {
-        self.tools = Some(tools);
-        self
-    }
 }
 
 impl Default for Response {

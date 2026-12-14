@@ -1,3 +1,5 @@
+use vtcode_commons::formatting::contains_ignore_ascii_case;
+
 use crate::tui::core_tui::session::list_navigator::ListNavigator;
 
 const PAGE_SIZE: usize = 20;
@@ -17,6 +19,17 @@ pub struct AgentPalette {
     filter_cache: hashbrown::HashMap<String, Vec<AgentEntry>>,
 }
 
+/// Whether `query` (already ASCII-lowercased) matches across the joining
+/// space of the filtered `"{name} {description}"` haystack. Only a query
+/// containing a space can span the join; that rare path lowercases both
+/// sides once instead of building the haystack for every entry.
+fn query_spans_name_description_join(query: &str, name: &str, description: &str) -> bool {
+    query.bytes().enumerate().filter(|(_, byte)| *byte == b' ').any(|(index, _)| {
+        let (head, tail) = query.split_at(index);
+        name.to_ascii_lowercase().ends_with(head) && description.to_ascii_lowercase().starts_with(&tail[1..])
+    })
+}
+
 impl AgentPalette {
     pub fn new() -> Self {
         Self {
@@ -30,7 +43,7 @@ impl AgentPalette {
 
     pub fn load_agents(&mut self, agents: Vec<AgentEntry>) {
         self.all_agents = agents;
-        self.all_agents.sort_by_key(|entry| entry.name.to_lowercase());
+        self.all_agents.sort_by_cached_key(|entry| entry.name.to_lowercase());
         self.apply_filter();
         self.navigator.select_first();
     }
@@ -61,9 +74,10 @@ impl AgentPalette {
             .all_agents
             .iter()
             .filter_map(|entry| {
-                let haystack =
-                    format!("{} {}", entry.name, entry.description.as_deref().unwrap_or_default()).to_ascii_lowercase();
-                if !haystack.contains(&query) {
+                let description = entry.description.as_deref().unwrap_or_default();
+                let in_name = contains_ignore_ascii_case(&entry.name, &query);
+                let in_description = contains_ignore_ascii_case(description, &query);
+                if !in_name && !in_description && !query_spans_name_description_join(&query, &entry.name, description) {
                     return None;
                 }
 
@@ -73,20 +87,15 @@ impl AgentPalette {
                 } else if entry.name.to_ascii_lowercase().starts_with(&query) {
                     score += 500;
                 }
-                if haystack.contains(&query) {
-                    score += 100;
-                }
-                Some((score, entry.clone()))
+                // The filter above already proved the joined haystack contains
+                // the query, so the contains bonus always applies to kept rows.
+                score += 100;
+                Some((score, entry.name.to_lowercase(), entry.clone()))
             })
             .collect::<Vec<_>>();
 
-        matches.sort_unstable_by(|left, right| {
-            right
-                .0
-                .cmp(&left.0)
-                .then_with(|| left.1.name.to_lowercase().cmp(&right.1.name.to_lowercase()))
-        });
-        self.filtered_agents = matches.into_iter().map(|(_, entry)| entry).collect();
+        matches.sort_unstable_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+        self.filtered_agents = matches.into_iter().map(|(_, _, entry)| entry).collect();
         self.navigator.set_item_count(self.filtered_agents.len());
     }
 

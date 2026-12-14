@@ -111,7 +111,8 @@ impl InputManager {
         self.history_draft = None;
     }
 
-    pub fn history(&self) -> &[InputHistoryEntry] {
+    #[cfg(test)]
+    pub(crate) fn history(&self) -> &[InputHistoryEntry] {
         &self.history
     }
 

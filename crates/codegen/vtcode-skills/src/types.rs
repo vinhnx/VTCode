@@ -521,16 +521,6 @@ impl Skill {
         self.instructions.len() / 4
     }
 
-    /// Check if skill has a resource
-    pub fn has_resource(&self, path: &str) -> bool {
-        self.resources.contains_key(path)
-    }
-
-    /// Get resource by path
-    pub fn get_resource(&self, path: &str) -> Option<&SkillResource> {
-        self.resources.get(path)
-    }
-
     /// List all available resources
     pub fn list_resources(&self) -> Vec<&str> {
         self.resources.keys().map(|s| s.as_str()).collect()
@@ -564,15 +554,6 @@ impl SkillContext {
             SkillContext::MetadataOnly(_, p) => p,
             SkillContext::WithInstructions(s) => &s.path,
             SkillContext::Full(s) => &s.path,
-        }
-    }
-
-    /// Get skill (requires Level 2+)
-    pub fn skill(&self) -> Option<&Skill> {
-        match self {
-            SkillContext::MetadataOnly(_, _) => None,
-            SkillContext::WithInstructions(s) => Some(s),
-            SkillContext::Full(s) => Some(s),
         }
     }
 

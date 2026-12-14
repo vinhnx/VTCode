@@ -79,6 +79,7 @@ pub struct InputTextContent {
 }
 
 impl InputTextContent {
+    #[cfg(test)]
     fn new(text: impl Into<String>) -> Self {
         Self {
             content_type: "input_text".to_string(),
@@ -95,16 +96,6 @@ pub struct OutputTextContent {
     text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     annotations: Option<Vec<Annotation>>,
-}
-
-impl OutputTextContent {
-    pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            content_type: "output_text".to_string(),
-            text: text.into(),
-            annotations: None,
-        }
-    }
 }
 
 /// Refusal content for when the model refuses a request.
@@ -231,17 +222,7 @@ pub struct SystemMessageItemParam {
     status: Option<String>,
 }
 
-impl SystemMessageItemParam {
-    pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            item_type: "message".to_string(),
-            role: "system".to_string(),
-            content: vec![InputTextContent::new(text)],
-            id: None,
-            status: None,
-        }
-    }
-}
+impl SystemMessageItemParam {}
 
 /// Developer message item parameter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,17 +250,7 @@ pub struct AssistantMessageItemParam {
     status: Option<String>,
 }
 
-impl AssistantMessageItemParam {
-    pub fn new(text: impl Into<String>) -> Self {
-        Self {
-            item_type: "message".to_string(),
-            role: "assistant".to_string(),
-            content: vec![OutputContent::Text(OutputTextContent::new(text))],
-            id: None,
-            status: None,
-        }
-    }
-}
+impl AssistantMessageItemParam {}
 
 /// Function call item parameter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -416,11 +387,6 @@ impl FunctionToolParam {
     #[cfg(test)]
     fn with_parameters(mut self, parameters: Value) -> Self {
         self.parameters = Some(parameters);
-        self
-    }
-
-    pub fn with_strict(mut self, strict: bool) -> Self {
-        self.strict = Some(strict);
         self
     }
 }

@@ -2,18 +2,11 @@
     missing_docs,
     reason = "Intentional compatibility, platform, test, or API-shape suppression."
 )]
-use vtcode_core::config::PluginRuntimeConfig;
-use vtcode_core::plugins::{PluginManager, PluginManifest, PluginValidator};
+use vtcode_core::plugins::{PluginManifest, PluginValidator};
 
 #[tokio::test]
 async fn test_plugin_system_compilation() {
     // This test just verifies that the plugin system compiles and basic functionality works
-    let plugins_dir = std::path::PathBuf::from("./test_plugins");
-    let config = PluginRuntimeConfig::default();
-
-    // Create a basic plugin manager - this should compile
-    let _manager = PluginManager::new(config, plugins_dir).unwrap();
-
     // Create a basic manifest - this should compile
     let manifest = PluginManifest {
         name: "test-plugin".to_string(),

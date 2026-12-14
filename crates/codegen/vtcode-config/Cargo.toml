@@ -18,7 +18,6 @@ anyhow = { workspace = true }
 hashbrown = { workspace = true }
 dirs = { workspace = true }
 indexmap = { workspace = true }
-notify = "9.0.0"
 regex = { workspace = true }
 semver = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }

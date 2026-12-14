@@ -229,11 +229,7 @@ impl ResponseBuilder {
         }
     }
 
-    fn finalize_normalized_response<E: StreamEventEmitter>(
-        &mut self,
-        response: &crate::provider::LLMResponse,
-        emitter: &mut E,
-    ) {
+    fn finalize_normalized_response<E: StreamEventEmitter>(&mut self, response: &LLMResponse, emitter: &mut E) {
         if let Some(usage) = response.usage.as_ref() {
             self.response.usage = Some(OpenUsage::from_llm_usage(usage).into());
         }

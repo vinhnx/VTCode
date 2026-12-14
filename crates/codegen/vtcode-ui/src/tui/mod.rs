@@ -18,7 +18,6 @@ pub mod utils;
 pub mod app;
 pub mod core;
 pub mod core_tui;
-pub mod host;
 pub mod queue;
 mod session_options;
 

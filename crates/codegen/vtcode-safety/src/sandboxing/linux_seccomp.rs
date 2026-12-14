@@ -37,7 +37,8 @@ use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter, SeccompRule, TargetArch,
 };
 
-use super::policy::{SECCOMP_PROFILE_VERSION, SeccompProfile};
+use super::policy::SeccompProfile;
+use super::policy::seccomp::SECCOMP_PROFILE_VERSION;
 
 // Syscall numbers absent from some supported architectures: legacy `umount`
 // was replaced by `umount2` (`SYS_umount` exists only on 32-bit/legacy

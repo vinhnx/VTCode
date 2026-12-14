@@ -23,36 +23,23 @@ use crate::tui::ui::tui::session::Session;
 /// ```ignore
 /// HeaderWidget::new(session)
 ///     .lines(header_lines)
-///     .custom_style(style)
 ///     .render(area, buf);
 /// ```
 pub struct HeaderWidget<'a> {
     session: &'a mut Session,
     lines: std::sync::Arc<Vec<Line<'static>>>,
-    custom_style: Option<Style>,
 }
 
 impl<'a> HeaderWidget<'a> {
     /// Create a new HeaderWidget with required parameters
     pub(crate) fn new(session: &'a mut Session) -> Self {
-        Self {
-            session,
-            lines: std::sync::Arc::new(Vec::new()),
-            custom_style: None,
-        }
+        Self { session, lines: std::sync::Arc::new(Vec::new()) }
     }
 
     /// Set the header lines to display
     #[must_use]
     pub(crate) fn lines(mut self, lines: std::sync::Arc<Vec<Line<'static>>>) -> Self {
         self.lines = lines;
-        self
-    }
-
-    /// Set a custom style for the header
-    #[must_use]
-    pub fn custom_style(mut self, style: Style) -> Self {
-        self.custom_style = Some(style);
         self
     }
 }

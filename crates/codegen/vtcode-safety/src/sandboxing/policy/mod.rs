@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-mod seccomp;
+pub(super) mod seccomp;
 
-pub use seccomp::{BLOCKED_SYSCALLS, FILTERED_SYSCALLS, SECCOMP_PROFILE_VERSION, SeccompProfile};
+pub use seccomp::{BLOCKED_SYSCALLS, SeccompProfile};
 
 /// A root directory that may be written to under the sandbox policy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -219,20 +219,6 @@ impl ResourceLimits {
         self
     }
 
-    /// Builder: set disk limit.
-    #[must_use]
-    pub fn with_disk_mb(mut self, mb: u64) -> Self {
-        self.max_disk_mb = mb;
-        self
-    }
-
-    /// Builder: set CPU time limit.
-    #[must_use]
-    pub fn with_cpu_time_secs(mut self, secs: u64) -> Self {
-        self.cpu_time_secs = secs;
-        self
-    }
-
     /// Builder: set timeout.
     #[must_use]
     #[cfg(test)]
@@ -346,12 +332,6 @@ impl SandboxPolicy {
             network_access: false,
             network_allowlist: Vec::new(),
         }
-    }
-
-    /// Create a new read-only policy (alias for backwards compatibility).
-    #[must_use]
-    pub fn new_read_only_policy() -> Self {
-        Self::read_only()
     }
 
     /// Create a read-only policy with a network allowlist.

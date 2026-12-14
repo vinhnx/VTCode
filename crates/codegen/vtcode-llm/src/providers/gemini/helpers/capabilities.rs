@@ -15,16 +15,6 @@ impl GeminiProvider {
         major_str == "3" && model.contains("pro") && !model.contains("flash")
     }
 
-    /// Check if model supports context caching
-    pub fn supports_caching(model: &str) -> bool {
-        models::google::CACHING_MODELS.contains(&model)
-    }
-
-    /// Check if model supports code execution
-    pub fn supports_code_execution(model: &str) -> bool {
-        models::google::CODE_EXECUTION_MODELS.contains(&model)
-    }
-
     /// Get maximum input token limit for a model
     pub fn max_input_tokens(model: &str) -> usize {
         if model == models::google::GEMINI_NANO_BANANA_2_1 {
