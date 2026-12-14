@@ -153,7 +153,8 @@ Run a simple request after configuration:
 vtcode ask "Summarize this repository"
 ```
 
-Worked examples: [Atlas Cloud](./atlascloud.md), [OmniRoute](./omniroute.md), and [OpenLLM](./openllm.md). See the
+Worked examples: [Atlas Cloud](./atlascloud.md), [OmniRoute](./omniroute.md), [OpenLLM](./openllm.md), and
+[Hopscotch](./hopscotch.md). See the
 [Configuration guide](../config/models.md#custom_providers) for the complete field reference and precedence rules.
 
 ## Collapsed tool-result disclosure
@@ -547,6 +548,17 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - **Default model:** `plus`. The `ultra`, `plus`, and `lite` aliases are built-in chains that depend on the accounts you
   have connected.
 - **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport.
+
+## Hopscotch
+
+- **Guide:** [Hopscotch Integration](./hopscotch.md)
+- **Official docs:** [Hopscotch documentation](https://docs.hopscotchlabs.ai)
+- **Integration mode:** configure Hopscotch through `[[custom_providers]]` as an OpenAI-compatible router.
+- **Base URL:** `https://api.hopscotchlabs.ai/v1`
+- **Auth:** `HOPSCOTCH_API_KEY`
+- **Default model:** `google-aistudio/gemini-4-neon`. Model IDs name the serving provider (`provider/model`).
+- **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport. No
+  embeddings.
 
 ## Xiaomi MiMo
 
