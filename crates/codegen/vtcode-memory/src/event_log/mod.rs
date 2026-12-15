@@ -734,3 +734,5 @@ mod borrowed_envelope_tests;
 mod cap_eviction_tests;
 #[cfg(test)]
 mod lifecycle_state_machine_tests;
+#[cfg(test)]
+mod scan_tests;

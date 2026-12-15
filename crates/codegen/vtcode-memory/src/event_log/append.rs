@@ -50,10 +50,15 @@ impl SessionEventLog {
         }
 
         if st.write_buf.len() >= MAX_WRITE_BUFFER_BYTES {
-            // Persist metadata with the bounded byte flush so a reopen after
-            // a mid-turn crash does not trust an index that predates these
-            // already-written events.
-            self.persist_meta_locked(&mut st)?;
+            // Flush bytes only. The on-disk manifest intentionally keeps its
+            // previous `persisted_file_len`, so a reopen after a mid-turn
+            // crash detects the length mismatch and rebuilds the derived
+            // index by scanning the canonical log (the same recovery the
+            // `Drop` path relies on). Persisting full metadata here would
+            // rewrite the manifest and turn index — each an atomic write
+            // with its own fsync — on every 64 KiB, which dominated append
+            // throughput on long turns.
+            self.flush_write_buf_locked(&mut st)?;
         }
         drop(st);
         self.enforce_event_cap()

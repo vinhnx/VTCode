@@ -29,7 +29,8 @@ pub(crate) use responses_stream::{
 #[cfg(test)]
 pub(crate) use sse::MAX_SSE_TAIL_BYTES;
 pub(crate) use sse::{
-    check_sse_tail_bound, drain_and_bound_sse_tail, extract_data_payload, find_sse_boundary_bytes, next_sse_event,
+    check_sse_tail_bound, drain_and_bound_sse_tail, drain_consumed_sse, drain_consumed_sse_string,
+    extract_data_payload, find_sse_boundary_bytes, next_sse_event,
 };
 pub use stream::{
     NoopStreamTelemetry, OpenAiDeltaOrder, StreamAssemblyError, StreamDelta, StreamFragment, StreamTelemetry,

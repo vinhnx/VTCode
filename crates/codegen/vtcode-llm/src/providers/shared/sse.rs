@@ -32,23 +32,45 @@ pub(crate) fn next_sse_event<'a>(buf: &'a [u8], offset: &mut usize) -> Result<Op
     Ok(Some(event))
 }
 
-/// Drop the consumed prefix of `buf` so it stays bounded to the unprocessed
-/// tail. Call once per chunk, after the [`next_sse_event`] loop ends.
+/// Compact the consumed prefix of `buf` once it dominates the buffer.
+///
+/// Call once per chunk, after the [`next_sse_event`] loop ends. A prefix
+/// smaller than the retained tail is left in place and `*offset` keeps
+/// pointing past it: the next chunk appends after the tail, and
+/// [`next_sse_event`] resumes from `*offset`, so the retained bytes are
+/// never rescanned. Compacting on every chunk instead moves the whole
+/// retained tail per chunk — quadratic for a long event arriving in small
+/// pieces. The half-buffer threshold keeps total copying linear.
 pub(crate) fn drain_consumed_sse(buf: &mut Vec<u8>, offset: &mut usize) {
-    if *offset > 0 {
+    debug_assert!(*offset <= buf.len(), "SSE cursor past buffer end");
+    if *offset > 0 && *offset * 2 >= buf.len() {
         buf.drain(..*offset);
         *offset = 0;
     }
 }
 
-/// Per-chunk pump epilogue: drain the consumed prefix, then fail closed when
-/// the retained tail tops [`vtcode_commons::http_body::MAX_SSE_TAIL_BYTES`].
+/// [`drain_consumed_sse`] for `String` line pumps (Ollama pull), whose
+/// cursor indexes `&str` slices instead of `&[u8]`. Same amortized-linear
+/// compaction contract; the caller measures the tail bound on
+/// `buf.len() - *offset`.
+pub(crate) fn drain_consumed_sse_string(buf: &mut String, offset: &mut usize) {
+    debug_assert!(*offset <= buf.len(), "SSE cursor past buffer end");
+    if *offset > 0 && *offset * 2 >= buf.len() {
+        buf.drain(..*offset);
+        *offset = 0;
+    }
+}
+
+/// Per-chunk pump epilogue: compact the consumed prefix when it dominates,
+/// then fail closed when the retained tail tops
+/// [`vtcode_commons::http_body::MAX_SSE_TAIL_BYTES`].
 ///
 /// Every SSE pump must call this once per chunk after its
-/// [`next_sse_event`] loop: draining keeps the wire buffer at the
-/// unprocessed tail, and the bound stops a peer that never emits an event
-/// boundary from growing memory for the stream lifetime. Measured after the
-/// drain so one large-but-complete event still parses.
+/// [`next_sse_event`] loop: compaction keeps the wire buffer bounded near
+/// the retained tail, and the bound stops a peer that never emits an event
+/// boundary from growing memory for the stream lifetime. Measured on the
+/// retained tail (`buf[*offset..]`) so one large-but-complete event still
+/// parses even before compaction runs.
 ///
 /// # Errors
 ///
@@ -56,7 +78,7 @@ pub(crate) fn drain_consumed_sse(buf: &mut Vec<u8>, offset: &mut usize) {
 /// [`vtcode_commons::http_body::MAX_SSE_TAIL_BYTES`]; the caller must abort the stream.
 pub(crate) fn drain_and_bound_sse_tail(buf: &mut Vec<u8>, offset: &mut usize) -> Result<(), SseTailOverflow> {
     drain_consumed_sse(buf, offset);
-    check_sse_tail_bound(buf.len())
+    check_sse_tail_bound(buf.len() - *offset)
 }
 
 // The bound lives in `vtcode-commons` so every SSE consumer (this crate, ACP,
@@ -178,8 +200,10 @@ mod tests {
                 drain_consumed_sse(&mut buffer, &mut offset);
             }
             assert_eq!(events, ["data: café", "data: 東京", ""]);
-            assert_eq!(buffer, b"data: tail");
-            assert_eq!(offset, 0);
+            // Deferred compaction may leave the consumed prefix buffered;
+            // the invariant is the retained tail, not the physical layout.
+            assert_eq!(&buffer[offset..], b"data: tail");
+            assert!(offset <= buffer.len());
         }
     }
 
@@ -299,8 +323,11 @@ mod tests {
         let mut offset = 0usize;
         assert_eq!(next_sse_event(&buf, &mut offset).expect("utf-8"), Some("data: one"));
         assert!(drain_and_bound_sse_tail(&mut buf, &mut offset).is_ok());
-        assert_eq!(buf.len(), MAX_SSE_TAIL_BYTES - 11);
-        assert_eq!(offset, 0);
+        // Deferred compaction may leave the consumed prefix buffered; the
+        // invariant is the retained tail, not the physical buffer layout.
+        assert_eq!(buf.len() - offset, MAX_SSE_TAIL_BYTES - 11);
+        assert!(buf[offset..].iter().all(|&b| b == b'x'));
+        assert!(offset <= buf.len());
 
         // Without a boundary the whole tail is retained, so the bound trips:
         // the (MAX - 11)-byte tail plus 12 more tops the cap by one.
@@ -309,6 +336,94 @@ mod tests {
             drain_and_bound_sse_tail(&mut buf, &mut offset),
             Err(SseTailOverflow { retained_bytes: MAX_SSE_TAIL_BYTES + 1 })
         );
-        assert_eq!(offset, 0);
+        assert_eq!(buf.len() - offset, MAX_SSE_TAIL_BYTES + 1);
+    }
+
+    /// Deterministic pseudo-random sweep (no new dependency): an LCG drives
+    /// chunk sizes, event sizes, and drain points. Invariants must hold for
+    /// every generated stream: events round-trip verbatim and in order, the
+    /// retained tail is exactly the unconsumed suffix, and the cursor never
+    /// passes the buffer end.
+    #[test]
+    fn drain_invariants_hold_for_generated_streams() {
+        use super::drain_and_bound_sse_tail;
+
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+
+        for case in 0..256 {
+            let event_count = next() % 9;
+            let mut expected: Vec<String> = Vec::new();
+            let mut stream: Vec<u8> = Vec::new();
+            let mut delim_lens: Vec<usize> = Vec::new();
+            for _ in 0..event_count {
+                let body_len = next() % 40;
+                let body: String = (0..body_len).map(|_| (b'a' + (next() % 26) as u8) as char).collect();
+                let event = format!("data: {body}");
+                let delimiter = if next() % 2 == 0 { "\n\n" } else { "\r\n\r\n" };
+                stream.extend_from_slice(event.as_bytes());
+                stream.extend_from_slice(delimiter.as_bytes());
+                expected.push(event);
+                delim_lens.push(delimiter.len());
+            }
+            let tail: Vec<u8> = (0..next() % 24).map(|_| b'x').collect();
+            stream.extend_from_slice(&tail);
+
+            let mut buf: Vec<u8> = Vec::new();
+            let mut offset = 0usize;
+            let mut seen: Vec<String> = Vec::new();
+            let mut consumed = 0usize;
+            let mut seen_index = 0usize;
+            let mut pos = 0usize;
+            while pos < stream.len() {
+                let take = (next() % 17 + 1).min(stream.len() - pos);
+                buf.extend_from_slice(&stream[pos..pos + take]);
+                pos += take;
+                while let Some(event) = next_sse_event(&buf, &mut offset).expect("generated stream is valid UTF-8") {
+                    seen.push(event.to_owned());
+                    consumed += event.len() + delim_lens[seen_index];
+                    seen_index += 1;
+                }
+                assert!(offset <= buf.len(), "case {case}: cursor past buffer end");
+                drain_and_bound_sse_tail(&mut buf, &mut offset).expect("generated tails stay under the cap");
+                assert!(offset <= buf.len(), "case {case}: cursor past buffer end after drain");
+                assert_eq!(
+                    &buf[offset..],
+                    &stream[consumed..pos],
+                    "case {case}: retained bytes diverge from the unconsumed stream suffix"
+                );
+            }
+            assert_eq!(seen, expected, "case {case}: events must round-trip verbatim and in order");
+        }
+    }
+
+    /// The bound is measured on the retained tail, not the raw buffer: a
+    /// consumed prefix larger than the cap must not trip it while the tail
+    /// itself stays under the cap, even when compaction is deferred.
+    #[test]
+    fn tail_bound_measures_retained_tail_not_consumed_prefix() {
+        use super::{MAX_SSE_TAIL_BYTES, drain_and_bound_sse_tail};
+
+        // Consumed event + tail that together exceed the cap by the event.
+        let mut buf = b"data: one\n\n".to_vec();
+        let pad = vec![b'x'; MAX_SSE_TAIL_BYTES - buf.len()];
+        buf.extend_from_slice(&pad);
+        let mut offset = 0usize;
+        assert_eq!(next_sse_event(&buf, &mut offset).expect("utf-8"), Some("data: one"));
+        assert!(drain_and_bound_sse_tail(&mut buf, &mut offset).is_ok());
+
+        // A retained tail one byte over the cap trips with the tail length,
+        // even with a consumed prefix still buffered ahead of it.
+        let mut buf = b"data: one\n\n".to_vec();
+        buf.extend_from_slice(&vec![b'x'; MAX_SSE_TAIL_BYTES + 1]);
+        let mut offset = 0usize;
+        assert_eq!(next_sse_event(&buf, &mut offset).expect("utf-8"), Some("data: one"));
+        assert_eq!(
+            drain_and_bound_sse_tail(&mut buf, &mut offset),
+            Err(super::SseTailOverflow { retained_bytes: MAX_SSE_TAIL_BYTES + 1 })
+        );
     }
 }

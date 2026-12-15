@@ -79,7 +79,16 @@ pub(super) fn benchmarks(c: &mut Criterion) {
             b.iter(|| {
                 runtime.block_on(async {
                     let results = if parallel {
-                        join_all(args.iter().map(|args| registry.execute_tool_ref(tools::READ_FILE, args))).await
+                        // Production parallel dispatch prevalidates each call
+                        // (`tool_access.rs` -> `execute_tool_ref_prevalidated`),
+                        // which admits parallel-safe siblings past the
+                        // reentrancy guard. The non-prevalidated entry blocks
+                        // same-task siblings by design.
+                        join_all(
+                            args.iter()
+                                .map(|args| registry.execute_tool_ref_prevalidated(tools::READ_FILE, args)),
+                        )
+                        .await
                     } else {
                         let mut results = Vec::new();
                         for args in &args {

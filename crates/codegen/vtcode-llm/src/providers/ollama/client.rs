@@ -102,6 +102,11 @@ impl OllamaClient {
 
         let mut stream = resp.bytes_stream();
         let mut buf = String::new();
+        // Persistent cursor over complete lines, mirroring the shared SSE
+        // pump: resumes past the retained tail instead of rescanning from
+        // 0 after every chunk, and defers compaction so appending stays
+        // amortized linear.
+        let mut offset = 0usize;
 
         let s = async_stream::stream! {
             while let Some(chunk) = stream.next().await {
@@ -109,11 +114,10 @@ impl OllamaClient {
                     Ok(bytes) => {
                         if let Ok(text) = std::str::from_utf8(&bytes) {
                             buf.push_str(text);
-                            // Offset cursor over complete lines, drained once
+                            // Offset cursor over complete lines, compacted once
                             // per chunk after the loop (shared SSE pump pattern).
                             // The parsed `Value` is owned, so no borrow of `buf`
                             // is live across a `yield`.
-                            let mut offset = 0;
                             while let Some(rel_pos) = buf[offset..].find('\n') {
                                 let pos = offset + rel_pos;
                                 let text = buf[offset..pos].trim();
@@ -129,16 +133,16 @@ impl OllamaClient {
                                     }
                                 }
                             }
-                            if offset > 0 {
-                                buf.drain(..offset);
-                            }
+                            crate::providers::shared::drain_consumed_sse_string(&mut buf, &mut offset);
                             // Fail closed when the retained tail tops the shared
                             // SSE bound, so a peer that never emits a newline
                             // cannot grow memory for the pull lifetime. The pull
                             // stream carries no `Result`, so overflow surfaces
                             // as an error event like a server-side failure.
+                            // Measured on the retained tail so a
+                            // not-yet-compacted consumed prefix cannot trip it.
                             if let Err(overflow) =
-                                crate::providers::shared::check_sse_tail_bound(buf.len())
+                                crate::providers::shared::check_sse_tail_bound(buf.len() - offset)
                             {
                                 yield OllamaPullEvent::Error(format!(
                                     "Ollama pull stream error: {overflow}"

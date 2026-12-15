@@ -565,20 +565,24 @@ impl HuggingFaceProvider {
         let mut decoder = Utf8StreamDecoder::new();
         let mut aggregator = crate::providers::shared::StreamAggregator::new(model.clone());
         let telemetry = NoopStreamTelemetry;
+        // Persistent cursor over complete lines, mirroring the shared SSE
+        // pump: resumes past the retained tail instead of rescanning from
+        // 0 after every chunk, and defers compaction so appending stays
+        // amortized linear.
+        let mut offset = 0usize;
 
         let stream = try_stream! {
             'outer: while let Some(chunk_result) = bytes_stream.next().await {
                 let chunk = chunk_result.map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
                 buffer.push_str(&decoder.push(&chunk));
 
-                // Advance an offset cursor over complete lines and drain
+                // Advance the offset cursor over complete lines and compact
                 // the consumed prefix once per chunk, mirroring the shared
                 // SSE pump. Draining per line would memmove the remaining
                 // tail on every event and rescan from position 0. Borrows
                 // (`line`/`data`) are dead once `serde_json::from_str`
                 // produces an owned `Value`, so nothing borrows `buffer`
                 // across a `yield`.
-                let mut offset = 0;
                 while let Some(rel_pos) = buffer[offset..].find('\n') {
                     let newline_pos = offset + rel_pos;
                     let line = buffer[offset..newline_pos].trim();
@@ -716,13 +720,12 @@ impl HuggingFaceProvider {
                     }
                 }
 
-                if offset > 0 {
-                    buffer.drain(..offset);
-                }
+                crate::providers::shared::drain_consumed_sse_string(&mut buffer, &mut offset);
 
-                // Measured after the consumed-prefix drain: a peer that never
-                // sends a newline fails closed at the shared bound.
-                crate::providers::shared::check_sse_tail_bound(buffer.len()).map_err(|overflow| LLMError::Provider {
+                // Measured on the retained tail so a not-yet-compacted
+                // consumed prefix cannot trip it: a peer that never sends a
+                // newline fails closed at the shared bound.
+                crate::providers::shared::check_sse_tail_bound(buffer.len() - offset).map_err(|overflow| LLMError::Provider {
                     message: format_llm_error(PROVIDER_NAME, &overflow.to_string()),
                     metadata: None,
                 })?;

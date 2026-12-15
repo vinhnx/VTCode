@@ -42,7 +42,7 @@ fn event_log_batches_appends_until_turn_boundary() {
 }
 
 #[test]
-fn large_buffer_flush_persists_manifest_progress() {
+fn large_buffer_flush_defers_manifest_until_turn_boundary() {
     let dir = TempDir::new().expect("tempdir");
     let log = open(dir.path(), "sess-large-buffer", DEFAULT_MAX_EVENTS).expect("open");
 
@@ -53,11 +53,18 @@ fn large_buffer_flush_persists_manifest_progress() {
         .expect("append event");
     }
 
+    // The 64 KiB buffer flush persists bytes only; the on-disk manifest
+    // still describes the empty file until a turn boundary or explicit
+    // flush. Reopen must recover the full count by scanning the canonical
+    // log, exactly as it does for bytes flushed without metadata on drop.
     let manifest_path = sessions_root(dir.path()).join("sess-large-buffer").join("manifest.json");
     let manifest: crate::SessionManifest =
         serde_json::from_str(&fs::read_to_string(manifest_path).expect("read manifest")).expect("parse manifest");
-    assert!(manifest.event_count > 0);
-    assert!(manifest.event_count < 1_000);
+    assert_eq!(manifest.event_count, 0);
+    assert_eq!(log.event_count(), 1_000);
+
+    let reopened = open(dir.path(), "sess-large-buffer", DEFAULT_MAX_EVENTS).expect("reopen");
+    assert_eq!(reopened.event_count(), 1_000);
 }
 
 #[test]

@@ -61,6 +61,10 @@ impl OllamaProvider {
             let mut finish_reason: Option<String> = None;
             let mut completed = false;
             let mut saw_stream_chunk = false;
+            // Persistent cursor: resumes past the retained tail instead of
+            // rescanning from 0 after every chunk. Compaction is deferred
+            // (see `drain_consumed_sse`) so appending stays amortized linear.
+            let mut offset = 0usize;
 
             futures::pin_mut!(byte_stream);
             while let Some(chunk_result) = byte_stream.next().await {
@@ -90,13 +94,12 @@ impl OllamaProvider {
                 };
                 buffer.extend_from_slice(&chunk);
 
-                // Advance an offset cursor over complete lines and drain
+                // Advance the offset cursor over complete lines and compact
                 // the consumed prefix once per chunk, mirroring the shared
                 // SSE pump. Draining per line would memmove the remaining
                 // tail on every line and rescan from position 0.
                 // `parse_stream_chunk` returns an owned deserialized value,
                 // so no borrow of `buffer` is live across a `yield`.
-                let mut offset = 0;
                 while let Some(rel_pos) = buffer[offset..].iter().position(|b| *b == b'\n') {
                     let pos = offset + rel_pos;
                     let line = std::str::from_utf8(&buffer[offset..pos])
@@ -168,14 +171,13 @@ impl OllamaProvider {
                     }
                 }
 
-                if offset > 0 {
-                    buffer.drain(..offset);
-                }
+                crate::providers::shared::drain_consumed_sse(&mut buffer, &mut offset);
 
                 // Fail closed when the retained tail tops the shared SSE bound,
                 // so a peer that never emits a newline cannot grow memory for
-                // the stream lifetime. Measured after the consumed prefix drain.
-                crate::providers::shared::check_sse_tail_bound(buffer.len()).map_err(|overflow| {
+                // the stream lifetime. Measured on the retained tail so a
+                // not-yet-compacted consumed prefix cannot trip it.
+                crate::providers::shared::check_sse_tail_bound(buffer.len() - offset).map_err(|overflow| {
                     LLMError::Provider { message: format!("Ollama stream error: {overflow}"), metadata: None }
                 })?;
 
