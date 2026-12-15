@@ -284,6 +284,10 @@ pub const COLOR_SCHEME_REPORT_PREFIX: &str = "\x1b[?997;";
 pub const COLOR_SCHEME_REPORTS_ENABLE: &str = "\x1b[?2031h";
 /// Contour VT extension — disable unsolicited color-scheme reports (`CSI ? 2031 l`).
 pub const COLOR_SCHEME_REPORTS_DISABLE: &str = "\x1b[?2031l";
+/// Terminal visibility report (`CSI ? 999 ; Ps n`), where `Ps` 1 means the
+/// view may be observed and `Ps` 2 means it is not visible. Consumers treat
+/// every other value as visible (fail-visible).
+pub const VISIBILITY_REPORT_PREFIX: &str = "\x1b[?999;";
 /// Terminal visibility reports — enable unsolicited visibility reports
 /// (`CSI ? 2033 h`); the terminal then emits [`VISIBILITY_REPORT_PREFIX`]
 /// DSRs whenever the effective visibility state changes.
