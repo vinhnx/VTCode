@@ -5,6 +5,30 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.191.1 - 2026-12-15
+
+### Highlights
+
+#### Bug Fixes
+
+- Add missing VISIBILITY_REPORT_PREFIX doc target (25794fb2) (@vinhnx)
+- Embed audit data on Windows and drop stale log allowlist rules (f4bd6120) (@vinhnx)
+- Keep the release matrix targets the load tests parse (5246aafc) (@vinhnx)
+
+#### Documentation
+
+- Fix private-item intra-doc links breaking cargo doc (6f7ec16c) (@vinhnx)
+
+### Other Changes
+
+#### Build
+
+- Embed audit data for aarch64 by building it on the arm64 runner (ed68ca16) (@vinhnx)
+
+#### Refactors
+
+- Split skip reporting out of native/mod.rs (358b5d3e) (@vinhnx)
+
 ## 0.191.0 - 2026-12-15
 
 ### Highlights
