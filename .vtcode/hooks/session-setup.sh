@@ -13,7 +13,13 @@ echo "Starting session: $SESSION_ID (source: $SOURCE)"
 
 # Load project-specific environment variables
 if [[ -f ".env" ]]; then
-  export $(grep -v '^#' .env | xargs)
+  # Source under `set -a` so every assignment is exported. Piping through
+  # `xargs` split values on whitespace and exported stray words as empty
+  # variables.
+  set -a
+  # shellcheck source=/dev/null
+  source .env
+  set +a
 fi
 
 # Add any project-specific setup here
