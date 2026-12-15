@@ -74,7 +74,7 @@ fn row_for(status: GoalStatus, snapshot: &GoalSnapshot) -> GoalTrackerRow {
         GoalStatus::NoProgressPaused => ("Stalled", GoalTrackerTone::Paused),
         GoalStatus::Blocked => ("Blocked", GoalTrackerTone::Blocked),
         GoalStatus::BudgetLimited => ("Budget limited", GoalTrackerTone::Finished),
-        GoalStatus::Complete => ("Achieved", GoalTrackerTone::Finished),
+        GoalStatus::Complete => ("Achieved", GoalTrackerTone::Complete),
     };
     let progress = vec![snapshot.elapsed_label()];
     let detail = match (status.is_paused(), snapshot.pause_message.as_deref()) {

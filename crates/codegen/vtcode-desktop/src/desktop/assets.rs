@@ -11,6 +11,7 @@ icon_assets!(
         Activity,
         ALargeSmall,
         AtSign,
+        CircleCheck,
         Clock,
         Computer,
         CopyX,

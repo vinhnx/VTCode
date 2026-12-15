@@ -9,8 +9,10 @@ pub enum GoalTrackerTone {
     Paused,
     /// Waiting on a human, an external system, or a user decision.
     Blocked,
-    /// Achieved or budget-limited: no further automatic turns.
+    /// Budget-limited: no further automatic turns, goal not achieved.
     Finished,
+    /// Achieved: the goal is complete, shown with a checkmark.
+    Complete,
 }
 
 /// Display-only snapshot of the active goal.

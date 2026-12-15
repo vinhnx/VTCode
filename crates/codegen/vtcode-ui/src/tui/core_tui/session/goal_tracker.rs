@@ -22,6 +22,9 @@ const GOAL_TRACKER_TOP_PADDING: u16 = 1;
 const GOAL_TRACKER_MIN_VIEWPORT_ROWS: u16 = 12;
 const SEPARATOR: &str = " · ";
 const ELLIPSIS: &str = "…";
+/// Checkmark marking an achieved goal, mirroring the desktop circle-check
+/// icon; single-width, so the row geometry below stays exact.
+const COMPLETE_CHECKMARK: &str = "✓ ";
 
 impl Session {
     /// Replace the tracked goal row; redraws only when it changed.
@@ -84,6 +87,8 @@ impl GoalTrackerStyles {
                 )
             }
             GoalTrackerTone::Finished => styles.muted_text_style(),
+            // Success tone, matching the modal renderer's InlineTone::Success.
+            GoalTrackerTone::Complete => styles.accent_style().add_modifier(Modifier::BOLD),
         };
         let tone = session.goal_tracker.as_ref().map_or(GoalTrackerTone::Active, |row| row.tone);
         Self {
@@ -95,11 +100,17 @@ impl GoalTrackerStyles {
     }
 }
 
-/// Fit the row into `width` columns: `Goal <status> · <progress…> · <detail>`.
+/// Fit the row into `width` columns: `Goal <status> · <progress…> · <detail>`,
+/// with a `✓` before the status of an achieved goal.
 /// The detail shrinks first, then trailing progress segments drop.
 fn goal_tracker_line(row: &GoalTrackerRow, width: u16, styles: &GoalTrackerStyles) -> Line<'static> {
     let width = usize::from(width);
-    let head = format!("Goal {}", row.status);
+    let checkmark = if row.tone == GoalTrackerTone::Complete {
+        COMPLETE_CHECKMARK
+    } else {
+        ""
+    };
+    let head = format!("Goal {checkmark}{}", row.status);
     let mut progress: Vec<&str> = row.progress.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
     let progress_width = |segments: &[&str]| segments.iter().map(|s| SEPARATOR.width() + s.width()).sum::<usize>();
     while !progress.is_empty() && head.width() + progress_width(&progress) > width {
@@ -108,7 +119,11 @@ fn goal_tracker_line(row: &GoalTrackerRow, width: u16, styles: &GoalTrackerStyle
     let used = head.width() + progress_width(&progress);
     let mut spans = vec![
         Span::styled("Goal ", styles.label),
-        Span::styled(truncate_to_width(&row.status, width.saturating_sub("Goal ".len())), styles.status),
+        Span::styled(checkmark.to_string(), styles.status),
+        Span::styled(
+            truncate_to_width(&row.status, width.saturating_sub("Goal ".len() + checkmark.width())),
+            styles.status,
+        ),
     ];
     for segment in progress {
         spans.push(Span::styled(SEPARATOR, styles.progress));
@@ -174,6 +189,28 @@ mod tests {
     fn wide_row_shows_every_segment_and_the_objective() {
         let line = goal_tracker_line(&row("Ship the release"), 120, &plain_styles());
         assert_eq!(text(&line), "Goal Pursuing · 17m 11s · Ship the release");
+    }
+
+    #[test]
+    fn achieved_row_marks_the_status_with_a_checkmark() {
+        let mut achieved = row("Ship the release");
+        achieved.tone = GoalTrackerTone::Complete;
+        achieved.status = "Achieved".into();
+        let line = goal_tracker_line(&achieved, 120, &plain_styles());
+        assert_eq!(text(&line), "Goal ✓ Achieved · 17m 11s · Ship the release");
+
+        // The checkmark costs 2 columns; a tight row drops the objective
+        // before it ever drops the check.
+        let tiny = text(&goal_tracker_line(&achieved, 16, &plain_styles()));
+        assert_eq!(tiny, "Goal ✓ Achieved");
+        assert!(tiny.width() <= 16, "{tiny}");
+
+        // Budget-limited stays checkmark-free: the goal was not achieved.
+        let mut limited = row("Ship the release");
+        limited.tone = GoalTrackerTone::Finished;
+        limited.status = "Budget limited".into();
+        let line = goal_tracker_line(&limited, 120, &plain_styles());
+        assert!(!text(&line).contains('✓'), "{}", text(&line));
     }
 
     #[test]

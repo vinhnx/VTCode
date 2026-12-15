@@ -323,8 +323,20 @@ fn goal_execute_sends_rpc_and_applies_response(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn goal_state_labels_cover_every_wire_state() {
-    use super::super::goal::goal_state_label;
+fn goal_state_icons_mark_completion_with_a_check() {
+    use super::super::goal::{goal_state_icon_name, goal_state_label};
+    use gpui_kit::assets::IconName;
+
+    assert_eq!(goal_state_icon_name(GoalState::Complete), IconName::CircleCheck);
+    for state in [
+        GoalState::Active,
+        GoalState::Paused,
+        GoalState::Blocked,
+        GoalState::BudgetLimited,
+        GoalState::Unknown,
+    ] {
+        assert_eq!(goal_state_icon_name(state), IconName::Target, "{state:?} keeps the bullseye");
+    }
 
     assert_eq!(goal_state_label(GoalState::Active), "Pursuing goal");
     assert_eq!(goal_state_label(GoalState::Paused), "Paused goal");

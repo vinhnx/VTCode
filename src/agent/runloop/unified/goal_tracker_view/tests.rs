@@ -53,7 +53,7 @@ fn finished_goal_reads_achieved_without_a_resume_hint() {
     let mut tracker = tracker_with_goal(&dir, None);
     assert!(tracker.complete());
     let row = goal_tracker_row(&tracker).unwrap();
-    assert_eq!((row.tone, row.status.as_str()), (GoalTrackerTone::Finished, "Achieved"));
+    assert_eq!((row.tone, row.status.as_str()), (GoalTrackerTone::Complete, "Achieved"));
     assert_eq!(row.detail, "Ship the release");
 }
 

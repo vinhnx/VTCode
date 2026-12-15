@@ -123,8 +123,9 @@ arrives, including cached input once. A response arriving after a pause or repla
 according to the goal state at that point. Accumulated usage carries over when the session is reopened.
 The CLI shows a goal tracker row directly above the input while a goal exists, refreshed every
 second including mid-turn: `Goal Pursuing · 17m 11s · <objective>`. Paused,
-stalled, and blocked goals show the reason with a `/goal resume` hint; achieved and budget-limited
-goals keep their final readout until cleared. The row hides in terminals shorter than 12 rows.
+stalled, and blocked goals show the reason with a `/goal resume` hint; achieved goals show a
+`✓` before the status (`Goal ✓ Achieved · …`) and budget-limited goals keep their final readout
+until cleared. The row hides in terminals shorter than 12 rows.
 Transitions (achieved, blocked, stalled, allowance spent) also print one transcript line.
 In VT Code Desktop the same commands run through the goal bar above the composer, which
 shows the `Pursuing goal` / `Paused goal` status with pause/resume, clear, and expand actions. The

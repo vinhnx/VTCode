@@ -33,8 +33,10 @@ pub(super) fn goal_live_elapsed_label(snapshot: &GoalSnapshot, arrived_at: Optio
 }
 
 /// Distinctive goal identity mark: a bullseye tinted by goal state, so goal
-/// surfaces scan apart from every other UI. The state label text always
-/// names the state; the tint is supplemental, never the sole meaning.
+/// surfaces scan apart from every other UI. A completed goal swaps the
+/// bullseye for a check inside a circle — the goal achieved, not merely
+/// tinted green. The state label text always names the state; the icon and
+/// tint are supplemental, never the sole meaning.
 pub(super) fn goal_state_icon(
     id: impl Into<gpui_kit::ElementId>,
     state: GoalState,
@@ -51,8 +53,17 @@ pub(super) fn goal_state_icon(
         .id(id)
         .test_support()
         .flex_shrink_0()
-        .child(Icon::new(IconName::Target).size_4().text_color(tint))
+        .child(Icon::new(goal_state_icon_name(state)).size_4().text_color(tint))
         .into_any_element()
+}
+
+/// Icon for a goal state: the bullseye for every in-flight state, and a
+/// check inside a circle once the goal is achieved.
+pub(super) fn goal_state_icon_name(state: GoalState) -> IconName {
+    match state {
+        GoalState::Complete => IconName::CircleCheck,
+        _ => IconName::Target,
+    }
 }
 
 /// Localized state label shared by the goal bar, transition notices, and
