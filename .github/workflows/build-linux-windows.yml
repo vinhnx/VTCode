@@ -122,7 +122,10 @@ jobs:
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
-          tool: cargo-auditable@0.7.7
+          # 0.7.8 fixes MSVC injection: Rust 1.100 passes rustc arguments in
+          # an @argfile, which 0.7.7 could not read, so it silently skipped
+          # embedding the .dep-v0 section (rust-secure-code/cargo-auditable#276).
+          tool: cargo-auditable@0.7.8
 
       - name: Build with cargo (${{ matrix.target }})
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -468,8 +471,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-          $version = "0.7.7"
-          $sha256 = "717ba2d3ed7997c501e9987ee7c94bebf9d7219b18b185a03009420ec7029c7d"
+          $version = "0.7.8"
+          $sha256 = "c6c104a0f9d9ca84d907eff894a07ac8d21072fd30b243b989849548da46904f"
           $asset = "cargo-auditable-x86_64-pc-windows-msvc.zip"
           $url = "https://github.com/rust-secure-code/cargo-auditable/releases/download/v$version/$asset"
           $zipPath = Join-Path $env:RUNNER_TEMP $asset

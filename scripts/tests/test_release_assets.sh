@@ -766,8 +766,8 @@ check_cov "vtcode-9.9.9-x86_64-unknown-linux-musl.tar.gz: MISSING (expected:" \
 check_cov "vtcode-9.9.9-aarch64-unknown-linux-gnu.tar.gz: EMBEDDED (42 dependencies)" \
     "EMBEDDED wins over the cross rule when data is present"
 if [[ "$cov_has_zip" == true ]]; then
-    check_cov "vtcode-9.9.9-x86_64-pc-windows-msvc.zip: MISSING (known limitation:" \
-        "windows MSVC MISSING is a documented toolchain limitation, not a warning"
+    check_cov "vtcode-9.9.9-x86_64-pc-windows-msvc.zip: MISSING (WARNING:" \
+        "windows MSVC MISSING is a warning now that 0.7.8 embeds the data"
     check_cov "vtcode-9.9.9-aarch64-pc-windows-msvc.zip: EMBEDDED (42 dependencies)" \
         "windows zip binary with data is scanned and reported EMBEDDED"
 fi

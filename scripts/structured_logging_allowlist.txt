@@ -1,13 +1,11 @@
 # Scoped exceptions for intentional user-facing terminal output.
 crates/codegen/vtcode-core/src/cli/** | VT Code core CLI adapters intentionally render command output for users.
 crates/codegen/vtcode-core/src/commands/** | Command implementations print human-readable summaries and reports.
-crates/codegen/vtcode-core/src/core/agent/core.rs | Interactive agent session headers and summaries are part of the terminal UX.
 crates/codegen/vtcode-core/src/core/agent/runner.rs | Interactive agent runner status output is user-facing.
 crates/codegen/vtcode-core/src/core/agent/runner/output.rs | Assistant response rendering intentionally writes to stdout.
 crates/codegen/vtcode-core/src/mcp/cli/** | MCP CLI entrypoint prints user-facing status and result output.
 crates/codegen/vtcode-core/src/tool_policy/manager.rs | Tool policy summaries are intentionally rendered for the user.
 crates/codegen/vtcode-tui-runtime/src/ui/user_confirmation.rs | Interactive tool-confirmation prompt intentionally renders user-facing terminal output.
-crates/codegen/vtcode-core/src/tools/cached_executor.rs | ToolExecutor report prints human-readable statistics.
 crates/codegen/vtcode-ui/src/tui/core_tui/mod.rs | TUI startup errors are reported via eprintln! before the UI loop is available.
 crates/codegen/vtcode-ui/src/tui/session_options.rs | TUI startup errors are reported via eprintln! before the UI loop is available.
 crates/codegen/vtcode-ui/src/tui/core_tui/runner/signal.rs | Emergency SIGTERM cleanup notice must reach the terminal after restore_tui(), outside the TUI render loop.
