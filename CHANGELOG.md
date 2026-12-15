@@ -11,55 +11,13 @@ All notable changes to vtcode will be documented in this file.
 
 #### Bug Fixes
 
-- Shrink-wrap model pill and paint pin state (375fc824)
-- Loop-detector, waiver, and skill-execution hardening from adversarial review (3b929f24)
-- Add shared skill-tool registration helper for baseline and unified runners (58ba8dc1)
-- Stop silent truncation in color, progress, and interner casts (03b3f8ce)
-- Route all JSON responses through bounded readers (e699dc9f)
-- Point new-crate warning at architecture crate table (f7129b6c)
-- Clear clippy lints; test resume-hint bound; correct loop invariant doc (41a6d310)
-- Stop warning about workspace-internal symlinks (921b83fb)
+- Add missing VISIBILITY_REPORT_PREFIX doc target (25794fb2)
 
 #### Documentation
 
-- Publish muse-ember eval results and Driver review note (09a82ee2)
-- Publish post-fix eval results and review-fix rationale (25a88187)
-- Document macOS, Windows, and Linux source-build toolchains (6a1190c6)
-- Fix arch badge, tool profile, eval row, desktop update path (1ed80df9)
-
-#### Features
-
-- Sample video frames through read_file (61af896e)
-- Deterministic process grading for eval attempts (04d75a2c)
-- Add splitter assistive actions and disclosure expanded state (949c80f7)
-- Diagnose insecure contexts and warn on LAN hosts (37bd0a7e)
-- Bound MCP discovery text, add output_fields trimming (b2e6dce3)
-- Add output_fields miss hints and wrapper parity (da46b146)
-- Trail remaining wall-clock budget and track referenced skills (fbad076c)
-- Add DeepSeek-V4.1-Flash-1214 across native and gateway routes (0832b828)
+- Fix private-item intra-doc links breaking cargo doc (6f7ec16c)
 
 ### Other Changes
-
-#### Performance
-
-- Order prompts static-first and anchor tool results (361a4f2e)
-- Drain consumed prefixes once per chunk (e9afccdf)
-
-#### Refactors
-
-- Replace terminal origin probe Element with canvas (9a2ffe79)
-- Use OUTPUT_FIELDS_FIELD in Python wrapper (cc616579)
-- Convert prose rules to gates and shrink root instructions (4af2ddae)
-- Delete guide listing sections behind heading gate (0c524d18)
-- Outcome-based delegation and verifier guidance (8f6aac33)
-- Outcome-form prompts with repair-owned verify syntax (18f3bfc1)
-- Delete dead public code proven unused by hawk (2a4c4502)
-- Delete remaining dead public code (phases 32-54) (b0a4bfef)
-
-#### Tests
-
-- Update stable-order test for environment-first layout (d96d881b)
-- Assert view entity releases when its window closes (566ed4de)
 
 ## Unreleased
 
