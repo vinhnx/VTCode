@@ -368,6 +368,13 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         .await,
     )
     .await?;
+    // Interactive CLI only: host sessions (desktop) already render the
+    // tracker in their Tasks panel from the same `TrackerUpdated` event.
+    if stop_slot.is_none() {
+        if let Some(emitter) = harness_emitter.as_ref() {
+            emitter.attach_task_tracker_handle(handle.clone())?;
+        }
+    }
     {
         let tool_documentation_mode = vt_cfg.as_ref().map(|cfg| cfg.agent.tool_documentation_mode).unwrap_or_default();
         let deferred_tool_policy = active_deferred_tool_policy(config, vt_cfg.as_ref(), &*provider_client);

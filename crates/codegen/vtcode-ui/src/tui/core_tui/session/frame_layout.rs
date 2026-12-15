@@ -46,7 +46,8 @@ impl Session {
         let status_height = ui::INLINE_INPUT_STATUS_HEIGHT;
         let input_core_height = block_height
             .saturating_add(status_height)
-            .saturating_add(self.goal_tracker_height(viewport.height));
+            .saturating_add(self.goal_tracker_height(viewport.height))
+            .saturating_add(self.task_tracker_height(viewport.height));
 
         SessionFrameMetrics { header_lines, header_height, input_core_height }
     }

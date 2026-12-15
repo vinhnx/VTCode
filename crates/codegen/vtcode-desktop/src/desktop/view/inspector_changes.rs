@@ -138,6 +138,7 @@ impl DesktopView {
     pub(super) fn render_inspector(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let goal_pin = self.render_inspector_goal_pin(cx);
+        let tasks_pin = inspector_panels::tasks::render_inspector_tasks_pin(self, cx);
         let panel = div()
             .id("inspector-panel")
             .test_support()
@@ -156,6 +157,7 @@ impl DesktopView {
                 |panel| panel.pt_10(),
             )
             .when_some(goal_pin, |panel, pin| panel.child(pin))
+            .when_some(tasks_pin, |panel, pin| panel.child(pin))
             .child(self.render_inspector_tab_bar(cx));
 
         let content = match self.inspector.inspector_tab {

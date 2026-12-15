@@ -159,6 +159,7 @@ impl Session {
             subprocess_entries: Vec::new(),
             subagent_preview: None,
             goal_tracker: None,
+            task_tracker: None,
             queue_overlay_cache: None,
             queue_overlay_version: 0,
             active_overlay: None,

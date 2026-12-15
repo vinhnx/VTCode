@@ -78,6 +78,8 @@ define_inline_message_commands! {
         },
         /// Show, refresh, or hide (`None`) the live `/goal` tracker row.
         SetGoalTracker(Option<super::GoalTrackerRow>),
+        /// Show, refresh, or hide (`None`) the live task-tracker row.
+        SetTaskTracker(Option<super::TaskTrackerRow>),
         SetPrimaryAgent {
             name: Option<String>,
             color: Option<String>,

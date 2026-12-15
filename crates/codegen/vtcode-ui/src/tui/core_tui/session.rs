@@ -23,7 +23,7 @@ use super::{
     },
 };
 use crate::tui::config::constants::ui;
-use crate::tui::core_tui::types::{ActivePlanEntry, GoalTrackerRow, LocalAgentEntry};
+use crate::tui::core_tui::types::{ActivePlanEntry, GoalTrackerRow, LocalAgentEntry, TaskTrackerRow};
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::tui::widgets::SessionWidget;
 
@@ -55,6 +55,7 @@ pub(crate) mod render;
 mod render_state;
 mod scroll;
 pub mod styling;
+mod task_tracker;
 pub(crate) mod text_utils;
 mod textarea_bridge;
 mod transcript;
@@ -340,6 +341,7 @@ pub struct Session {
     subprocess_entries: Vec<String>,
     subagent_preview: Option<String>,
     goal_tracker: Option<GoalTrackerRow>,
+    task_tracker: Option<TaskTrackerRow>,
     queue_overlay_cache: Option<QueueOverlay>,
     queue_overlay_version: u64,
     active_overlay: Option<ActiveOverlay>,

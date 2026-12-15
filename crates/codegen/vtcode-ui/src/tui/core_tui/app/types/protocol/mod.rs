@@ -172,6 +172,8 @@ define_inline_message_commands! {
         },
         /// Show, refresh, or hide (`None`) the live `/goal` tracker row.
         SetGoalTracker(Option<crate::tui::core_tui::types::GoalTrackerRow>),
+        /// Show, refresh, or hide (`None`) the live task-tracker row.
+        SetTaskTracker(Option<crate::tui::core_tui::types::TaskTrackerRow>),
         SetLocalAgents {
             entries: Vec<LocalAgentEntry>,
         },

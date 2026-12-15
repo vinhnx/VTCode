@@ -12,6 +12,7 @@ use vtcode_core::exec::events::{
     AgentMessageItem, ItemCompletedEvent, ReasoningItem, ThreadCompletionSubtype, ThreadEvent, ThreadItem,
     ThreadItemDetails, Usage, VersionedThreadEvent,
 };
+use vtcode_ui::tui::app::InlineHandle;
 #[cfg(test)]
 use vtcode_webmcp::EventHubConfig;
 use vtcode_webmcp::WebmcpEventHub;
@@ -46,6 +47,7 @@ struct HarnessEventEmitterInner {
     atif: Mutex<Option<AtifExporter>>,
     webmcp_event_hub: Mutex<Option<WebmcpEventHub>>,
     live_event_sender: Mutex<Option<vtcode_desktop_protocol::LiveEventSender>>,
+    task_tracker_handle: Mutex<Option<InlineHandle>>,
     dispatch_gate: Mutex<()>,
     finalized: AtomicBool,
     finish_result: OnceCell<std::result::Result<(), String>>,
@@ -154,6 +156,7 @@ impl HarnessEventEmitter {
                 atif: Mutex::new(None),
                 webmcp_event_hub: Mutex::new(None),
                 live_event_sender: Mutex::new(None),
+                task_tracker_handle: Mutex::new(None),
                 dispatch_gate: Mutex::new(()),
                 finalized: AtomicBool::new(false),
                 finish_result: OnceCell::new(),
@@ -194,6 +197,7 @@ impl HarnessEventEmitter {
                 atif: Mutex::new(None),
                 webmcp_event_hub: Mutex::new(None),
                 live_event_sender: Mutex::new(None),
+                task_tracker_handle: Mutex::new(None),
                 dispatch_gate: Mutex::new(()),
                 finalized: AtomicBool::new(false),
                 finish_result: OnceCell::new(),
@@ -215,6 +219,7 @@ impl HarnessEventEmitter {
                 atif: Mutex::new(None),
                 webmcp_event_hub: Mutex::new(None),
                 live_event_sender: Mutex::new(None),
+                task_tracker_handle: Mutex::new(None),
                 dispatch_gate: Mutex::new(()),
                 finalized: AtomicBool::new(false),
                 finish_result: OnceCell::new(),
@@ -469,8 +474,21 @@ impl HarnessEventEmitter {
             // A saturated queue coalesces streaming updates instead of failing
             // the turn; only a disconnected consumer is fatal.
             sender
-                .publish(VersionedThreadEvent::new(event))
+                .publish(VersionedThreadEvent::new(event.clone()))
                 .map_err(|_disconnected| anyhow::anyhow!("desktop runtime event consumer disconnected"))?;
+        }
+
+        if let ThreadEvent::TrackerUpdated(snapshot) = &event {
+            let handle = self
+                .inner
+                .task_tracker_handle
+                .lock()
+                .map_err(|error| anyhow::anyhow!("task tracker handle lock poisoned: {error}"))?
+                .clone();
+            if let Some(handle) = handle {
+                let row = crate::agent::runloop::unified::task_tracker_view::task_tracker_row(snapshot);
+                handle.set_task_tracker(row);
+            }
         }
 
         Ok(())
@@ -487,6 +505,22 @@ impl HarnessEventEmitter {
             return Err(anyhow::anyhow!("a live event stream is already attached"));
         }
         *guard = Some(sender);
+        Ok(())
+    }
+
+    /// Attach the interactive TUI handle that receives pinned task-row
+    /// updates. Mirrors the goal row's push path: the CLI shows progress
+    /// without polling the tracker file.
+    pub(crate) fn attach_task_tracker_handle(&self, handle: InlineHandle) -> Result<()> {
+        let mut guard = self
+            .inner
+            .task_tracker_handle
+            .lock()
+            .map_err(|error| anyhow::anyhow!("task tracker handle lock poisoned: {error}"))?;
+        if guard.is_some() {
+            return Err(anyhow::anyhow!("a task tracker handle is already attached"));
+        }
+        *guard = Some(handle);
         Ok(())
     }
 

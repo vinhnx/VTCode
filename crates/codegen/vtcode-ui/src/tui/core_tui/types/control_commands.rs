@@ -123,6 +123,11 @@ macro_rules! impl_inline_control_methods {
             self.send_command($command::SetGoalTracker(row));
         }
 
+        /// Show, refresh, or hide (`None`) the live task-tracker row.
+        pub fn set_task_tracker(&self, row: Option<$crate::tui::core_tui::types::TaskTrackerRow>) {
+            self.send_command($command::SetTaskTracker(row));
+        }
+
         pub fn set_primary_agent(&self, name: Option<String>, color: Option<String>) {
             self.send_command($command::SetPrimaryAgent { name, color });
         }

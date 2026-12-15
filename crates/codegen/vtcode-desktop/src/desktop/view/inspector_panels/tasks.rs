@@ -82,6 +82,82 @@ fn tracker_panel_title(snapshot: &TrackerSnapshot) -> String {
     )
 }
 
+/// Pinned task-progress strip above the inspector tabs, mirroring the goal
+/// pin: a plain navigation button that reveals the Tasks tab. Absent
+/// without a checklist — matching the CLI row, which shows counts-only
+/// snapshots (`tracker_snapshot_counts` can emit explicit counts with no
+/// items) — since the Tasks tab owns the truly empty state. The accessible
+/// summary carries the current task so screen readers get the same
+/// progress the strip shows visually.
+pub(in super::super) fn render_inspector_tasks_pin(
+    view: &DesktopView,
+    cx: &mut Context<DesktopView>,
+) -> Option<AnyElement> {
+    let snapshot = view.tracker_snapshot.as_ref().filter(|s| !s.items.is_empty() || s.total > 0)?;
+    let colors = cx.theme().colors;
+    let title = tracker_panel_title(snapshot);
+    let progress = format!("{}/{} complete", snapshot.completed, snapshot.total);
+    let current_label = tracker_current_index(&snapshot.items)
+        .and_then(|index| snapshot.items.get(index))
+        .map(|item| item.description.clone());
+    let summary = match &current_label {
+        Some(current) => format!("Tasks: {progress}, {current}"),
+        None => format!("Tasks: {progress}"),
+    };
+    let icon_tint = if snapshot.completed >= snapshot.total && snapshot.total > 0 {
+        colors.success
+    } else {
+        colors.primary
+    };
+    Some(
+        div()
+            .px_3()
+            .pt_3()
+            .child(
+                desktop_ghost_button("inspector-tasks-pin")
+                    .w_full()
+                    .justify_start()
+                    .accessibility_label(summary)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .min_w_0()
+                            .w_full()
+                            .child(
+                                div()
+                                    .id("inspector-tasks-pin-icon")
+                                    .test_support()
+                                    .flex_shrink_0()
+                                    .child(Icon::new(IconName::ListChecks).size_4().text_color(icon_tint)),
+                            )
+                            .child(div().flex_shrink_0().text_sm().text_color(colors.foreground).child(title))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .text_sm()
+                                    .text_color(colors.muted_foreground)
+                                    .child(current_label.unwrap_or_default()),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_sm()
+                                    .text_color(colors.muted_foreground)
+                                    .child(progress),
+                            ),
+                    )
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.set_inspector_tab(InspectorTab::Tasks, cx);
+                    })),
+            )
+            .into_any_element(),
+    )
+}
+
 /// Status text color for one task row, mirroring the CLI tracker block:
 /// completed reads dim, in-progress reads primary (the current row adds
 /// semibold plus the marker), blocked reads warning, pending reads default.

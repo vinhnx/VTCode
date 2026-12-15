@@ -25,6 +25,6 @@ pub use crate::tui::core_tui::types::{
     InlineItemKind, InlineLinkRange, InlineLinkTarget, InlineListItem, InlineListSearchConfig, InlineListSelection,
     InlineMessageKind, InlineSegment, InlineStatus, InlineTextStyle, InlineTheme, InlineTone, LocalAgentEntry,
     LocalAgentKind, LocalAgentStatus, OpenAIServiceTierChoice, OverlayEvent, OverlaySelectionChange, PreviewCallback,
-    RewindAction, SecurePromptConfig, WizardModalMode, WizardStep,
+    RewindAction, SecurePromptConfig, TaskTrackerRow, TaskTrackerTone, WizardModalMode, WizardStep,
 };
 pub use vtcode_commons::ui_protocol::{CompactActivityMetadata, ToolOutputId};

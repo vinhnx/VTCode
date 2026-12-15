@@ -2,7 +2,7 @@
 
 use super::*;
 mod activity;
-mod tasks;
+pub(super) mod tasks;
 
 #[cfg(test)]
 pub(super) use tasks::tracker_current_index;

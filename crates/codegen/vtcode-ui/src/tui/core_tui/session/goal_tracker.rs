@@ -9,6 +9,7 @@
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
+use vtcode_commons::preview;
 
 use super::*;
 use crate::tui::core_tui::types::{GoalTrackerRow, GoalTrackerTone};
@@ -121,7 +122,11 @@ fn goal_tracker_line(row: &GoalTrackerRow, width: u16, styles: &GoalTrackerStyle
         Span::styled("Goal ", styles.label),
         Span::styled(checkmark.to_string(), styles.status),
         Span::styled(
-            truncate_to_width(&row.status, width.saturating_sub("Goal ".len() + checkmark.width())),
+            preview::truncate_with_ellipsis(
+                &row.status,
+                width.saturating_sub("Goal ".len() + checkmark.width()),
+                ELLIPSIS,
+            ),
             styles.status,
         ),
     ];
@@ -133,30 +138,9 @@ fn goal_tracker_line(row: &GoalTrackerRow, width: u16, styles: &GoalTrackerStyle
     let detail = row.detail.split_whitespace().collect::<Vec<_>>().join(" ");
     if !detail.is_empty() && room > ELLIPSIS.width() {
         spans.push(Span::styled(SEPARATOR, styles.progress));
-        spans.push(Span::styled(truncate_to_width(&detail, room), styles.detail));
+        spans.push(Span::styled(preview::truncate_with_ellipsis(&detail, room, ELLIPSIS), styles.detail));
     }
     Line::from(spans)
-}
-
-/// `text` cut to at most `max` display columns, ending in `…` when cut.
-fn truncate_to_width(text: &str, max: usize) -> String {
-    if text.width() <= max {
-        return text.to_string();
-    }
-    let budget = max.saturating_sub(ELLIPSIS.width());
-    let mut out = String::new();
-    let mut used = 0;
-    for ch in text.chars() {
-        let w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-        if used + w > budget {
-            break;
-        }
-        out.push(ch);
-        used += w;
-    }
-    out.truncate(out.trim_end().len());
-    out.push_str(ELLIPSIS);
-    out
 }
 
 #[cfg(test)]
@@ -234,8 +218,8 @@ mod tests {
 
     #[test]
     fn truncation_respects_wide_characters() {
-        assert_eq!(truncate_to_width("目標を達成する", 7), "目標を…");
-        assert_eq!(truncate_to_width("short", 10), "short");
+        assert_eq!(preview::truncate_with_ellipsis("目標を達成する", 7, ELLIPSIS), "目標を…");
+        assert_eq!(preview::truncate_with_ellipsis("short", 10, ELLIPSIS), "short");
     }
 
     fn rendered_rows(session: &mut Session, width: u16, height: u16) -> Vec<String> {

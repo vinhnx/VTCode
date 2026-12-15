@@ -244,6 +244,7 @@ impl Session {
                 self.invalidate_sidebar_cache();
             }
             InlineCommand::SetGoalTracker(row) => self.set_goal_tracker(row),
+            InlineCommand::SetTaskTracker(row) => self.set_task_tracker(row),
             InlineCommand::SetSubagentPreview { text } => {
                 self.subagent_preview = text.filter(|value| !value.trim().is_empty());
                 self.invalidate_sidebar_cache();

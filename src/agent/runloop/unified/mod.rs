@@ -13,6 +13,7 @@ mod goal_tracker_view;
 mod incremental_system_prompt;
 mod inline_events;
 pub(crate) mod instruction_audit;
+mod task_tracker_view;
 pub(crate) use inline_events::QueuedInput;
 pub(crate) use inline_events::harness::{HarnessEventEmitter, resolve_event_log_path};
 mod intent_extractor;

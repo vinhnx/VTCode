@@ -9,6 +9,7 @@ mod program_status;
 mod protocol;
 mod selection;
 mod style;
+mod task_tracker;
 
 pub(crate) use control_commands::impl_inline_control_methods;
 pub(crate) use message_commands::{define_inline_message_commands, impl_inline_message_methods};
@@ -35,3 +36,4 @@ pub use style::{
     InlineLinkRange, InlineLinkTarget, InlineSegment, InlineStatus, InlineTextStyle, InlineTheme, InlineTone,
     InlineTranscriptLine,
 };
+pub use task_tracker::{TaskTrackerRow, TaskTrackerTone};

@@ -363,3 +363,48 @@ fn tracker_current_pick_prefers_leaves_and_live_statuses(cx: &mut TestAppContext
         assert_eq!(tracker_current_index(&[]), None);
     });
 }
+
+#[gpui_kit::test]
+fn inspector_tasks_pin_shows_on_every_tab_and_opens_tasks(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.inspector.inspector_tab = InspectorTab::Utilities;
+            view.tracker_snapshot =
+                Some(snapshot("Ship it", 2, 5, vec![item("1", "Write tests", TrackerItemStatus::InProgress)]));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("inspector-tasks-pin").is_some(), "pin shows above the Utilities rail");
+        assert!(window.try_find("inspector-tasks-pin-icon").is_some(), "pin carries the checklist mark");
+
+        window.click("inspector-tasks-pin", cx);
+        view.update(cx, |view, _| {
+            assert_eq!(view.inspector.inspector_tab, InspectorTab::Tasks, "pin reveals the full checklist in Tasks");
+            view.tracker_snapshot = None;
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("inspector-tasks-pin").is_none(), "no snapshot means no pin");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn inspector_tasks_pin_shows_counts_only_snapshot(cx: &mut TestAppContext) {
+    // `tracker_snapshot_counts` can emit explicit counts with no items; the
+    // CLI row shows those, so the desktop pin must too.
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.tracker_snapshot = Some(snapshot("Counts only", 3, 7, vec![]));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("inspector-tasks-pin").is_some(), "counts-only snapshot still pins");
+
+        view.update(cx, |view, _| {
+            view.tracker_snapshot = Some(snapshot("Empty", 0, 0, vec![]));
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("inspector-tasks-pin").is_none(), "zero-total empty snapshot stays hidden");
+    })
+    .unwrap();
+}
