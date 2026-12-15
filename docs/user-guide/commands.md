@@ -127,6 +127,11 @@ stalled, and blocked goals show the reason with a `/goal resume` hint; achieved 
 `✓` before the status (`Goal ✓ Achieved · …`) and budget-limited goals keep their final readout
 until cleared. The row hides in terminals shorter than 12 rows.
 Transitions (achieved, blocked, stalled, allowance spent) also print one transcript line.
+The task tracker checklist gets the same treatment: while a checklist exists, the CLI pins a
+`Tasks 2/5 done · 3 in progress · <current task>` row directly above the input (below the goal
+row), updated whenever the agent changes the checklist. A finished checklist shows `Tasks ✓ …`.
+In VT Code Desktop the pinned strip sits above the inspector tabs and opens the Tasks tab when
+clicked.
 In VT Code Desktop the same commands run through the goal bar above the composer, which
 shows the `Pursuing goal` / `Paused goal` status with pause/resume, clear, and expand actions. The
 bar's elapsed timer ticks live while the goal is active. Setting or resuming a goal during an
