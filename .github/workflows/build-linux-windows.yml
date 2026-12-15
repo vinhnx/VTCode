@@ -256,6 +256,9 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
+        target:
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-gnu
         include:
           # musl keeps `cross`: its C dependencies (openssl, aws-lc, sqlite)
           # need target sysroots that only the cross images provide.

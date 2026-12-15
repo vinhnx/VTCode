@@ -78,12 +78,22 @@ class CiLoadTests(unittest.TestCase):
         build_line = next(
             line for line in cross.splitlines() if "run: cross build" in line
         )
-        condition = jemalloc_build_condition(build_line)
-        self.assertIsNotNone(condition, "jemalloc must stay opt-in, not unconditional")
-        self.assertEqual(
-            condition.replace(" ", ""),
-            "endsWith(matrix.target,'linux-gnu')",
-            "only gnu targets may enable jemalloc; musl must not be added to this condition",
+        # musl is the only cross target left, and it must stay on mimalloc:
+        # appending the jemalloc feature here would change the shipped musl
+        # allocator without touching the allocator cfg the rest of this test
+        # pins.
+        self.assertNotIn(
+            "allocator-jemalloc",
+            build_line,
+            "musl must not enable jemalloc; it ships mimalloc",
+        )
+        gnu_line = next(
+            line for line in cross.splitlines() if "run: cargo auditable build" in line
+        )
+        self.assertIn(
+            "--features allocator-jemalloc",
+            gnu_line,
+            "the natively built aarch64-gnu target keeps jemalloc",
         )
 
         cfg = global_allocator_cfg(
