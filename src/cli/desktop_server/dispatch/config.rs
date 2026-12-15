@@ -132,7 +132,7 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
             Ok((serde_json::to_value(resources)?, false))
         }
         method::CONFIG_OPTIONS => {
-            let params: protocol::SessionOptionsSelectParams = parse_params(&request.params)?;
+            let mut params: protocol::SessionOptionsSelectParams = parse_params(&request.params)?;
             ensure_no_active_turn(context).await?;
             if params.permission_mode == Some(protocol::PermissionMode::FullAccess)
                 && context.startup.full_auto_requested
@@ -140,6 +140,16 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
                 bail!("Full access cannot be combined with Full auto");
             }
             let agent = active_agent_config(context).await;
+            // A previously selected effort the active model does not support
+            // falls back to the model's highest supported effort instead of
+            // rejecting the whole options change. A downgrade still requires
+            // the workspace config to permit it, matching the CLI mapper.
+            session_options::adjust_unsupported_reasoning_effort(
+                &mut params,
+                &agent.provider,
+                &agent.model,
+                context.startup.config.agent.allow_reasoning_effort_downgrade,
+            );
             let speed_supported =
                 crate::agent::runloop::unified::fast_mode::supports_fast_mode(&agent, &context.startup.config);
             let modes = session_options::discover_modes(context.workspace.clone()).await?;

@@ -44,6 +44,42 @@ pub(super) fn validate(
     Ok(())
 }
 
+/// Adjust a previously selected reasoning effort the (new) model does not
+/// support to the model's default: the highest supported effort (nearest
+/// lower mapping first). A downgrade is only applied when the workspace
+/// config permits it (`allow_reasoning_effort_downgrade`); otherwise the
+/// requested value is left for `validate` to reject. Unknown effort names
+/// are left for `validate` to reject; a model with no catalog efforts keeps
+/// the requested value.
+pub(super) fn adjust_unsupported_reasoning_effort(
+    params: &mut SessionOptionsSelectParams,
+    provider: &str,
+    model: &str,
+    allow_downgrade: bool,
+) {
+    use vtcode_commons::reasoning::ReasoningEffortLevel as Level;
+    let Some(requested_name) = params.reasoning_effort.as_deref() else {
+        return;
+    };
+    let Some(requested) = Level::parse(requested_name) else {
+        return;
+    };
+    let supported_names = supported_efforts(provider, model);
+    if supported_names.iter().any(|supported| supported == requested_name) {
+        return;
+    }
+    if !allow_downgrade {
+        return;
+    }
+    let supported_refs: Vec<&str> = supported_names.iter().map(String::as_str).collect();
+    let supported_levels: Vec<Level> = supported_names.iter().filter_map(|name| Level::parse(name)).collect();
+    let fallback = crate::agent::runloop::unified::best_effort_reasoning(requested, &supported_refs)
+        .or_else(|| crate::agent::runloop::unified::highest_supported_reasoning(&supported_levels));
+    if let Some(effective) = fallback {
+        params.reasoning_effort = Some(effective.as_str().to_owned());
+    }
+}
+
 pub(super) async fn discover_modes(workspace: PathBuf) -> Result<Vec<vtcode_config::SubagentSpec>> {
     tokio::task::spawn_blocking(move || {
         let discovered = vtcode_config::discover_subagents(&vtcode_config::SubagentDiscoveryInput::new(workspace))
@@ -165,6 +201,24 @@ mod tests {
             ..Default::default()
         };
         assert!(validate(&invalid, "openai", "gpt-5.6-sol", false, &vtcode_config::builtin_subagents()).is_err());
+        // A previously selected effort the new model does not support is
+        // adjusted to the model's highest supported effort, not rejected.
+        let mut carried = SessionOptionsSelectParams {
+            reasoning_effort: Some("xhigh".into()),
+            ..Default::default()
+        };
+        adjust_unsupported_reasoning_effort(&mut carried, "google", "gemini-3.8-flash", true);
+        assert_eq!(carried.reasoning_effort.as_deref(), Some("high"));
+        assert!(validate(&carried, "google", "gemini-3.8-flash", false, &vtcode_config::builtin_subagents()).is_ok());
+        // Without downgrade permission the unsupported value is left for
+        // `validate` to reject, matching the CLI mapper's contract.
+        let mut blocked = SessionOptionsSelectParams {
+            reasoning_effort: Some("xhigh".into()),
+            ..Default::default()
+        };
+        adjust_unsupported_reasoning_effort(&mut blocked, "google", "gemini-3.8-flash", false);
+        assert_eq!(blocked.reasoning_effort.as_deref(), Some("xhigh"));
+        assert!(validate(&blocked, "google", "gemini-3.8-flash", false, &vtcode_config::builtin_subagents()).is_err());
         let fast = SessionOptionsSelectParams { fast_mode: Some(true), ..Default::default() };
         assert!(validate(&fast, "openai", "gpt-6.1-sol", false, &vtcode_config::builtin_subagents()).is_err());
         assert!(validate(&fast, "openai", "gpt-6.1-sol", true, &vtcode_config::builtin_subagents()).is_ok());

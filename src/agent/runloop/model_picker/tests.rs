@@ -722,6 +722,39 @@ fn build_result_clears_inherited_reasoning_for_structured_only_route() {
 }
 
 #[test]
+fn build_result_maps_inherited_reasoning_to_supported_level_on_model_switch() {
+    // Inherited XHigh from the previous model; the new route only supports
+    // low/medium/high, so the result must fall back to the highest supported level
+    // instead of carrying the unsupported XHigh into finalization.
+    let mut picker = base_picker_state("openai", "gpt-5.6-sol");
+    picker.settings.current_reasoning = ReasoningEffortLevel::XHigh;
+    picker.selection = Some(SelectionDetail {
+        provider_key: "google".to_string(),
+        provider_label: "Google Gemini".to_string(),
+        provider_enum: Some(Provider::Gemini),
+        model_id: "gemini-3.8-flash".to_string(),
+        model_display: "Gemini 3.8 Flash".to_string(),
+        known_model: true,
+        context_window: None,
+        reasoning_supported: true,
+        reasoning_effort_supported: true,
+        reasoning_optional: false,
+        reasoning_off_model: None,
+        service_tier_supported: false,
+        requires_api_key: false,
+        env_key: "GEMINI_API_KEY".to_string(),
+        mimo_auth_method: None,
+    });
+
+    let result = picker.build_result().expect("result should build");
+
+    let levels = picker.selection.as_ref().expect("selection").reasoning_effort_levels();
+    assert!(!levels.contains(&ReasoningEffortLevel::XHigh), "precondition: XHigh unsupported, got {levels:?}");
+    assert_eq!(result.reasoning, ReasoningEffortLevel::High);
+    assert!(result.reasoning_changed);
+}
+
+#[test]
 fn picker_provider_order_with_whitelist_filters_to_allowed() {
     use crate::agent::runloop::model_picker::options::picker_provider_order_with_whitelist;
 

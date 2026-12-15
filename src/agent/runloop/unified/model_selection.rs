@@ -79,11 +79,14 @@ pub(crate) async fn finalize_model_selection(
             auth_cfg.agent.allow_reasoning_effort_downgrade,
         ) {
             Ok(mapping) => mapping,
-            Err(_) if !selection.reasoning_changed => {
-                // Best-effort for inherited (persisted) effort across route changes:
-                // a stored `medium` must not block switching to routes like
+            Err(_) => {
+                // Best-effort for any effort the new model does not support,
+                // inherited or explicitly picked in the picker: a stored
+                // `medium` must not block switching to routes like
                 // `merge-gateway/zai/glm-5.3-flash` (`low/high/max`) or
-                // `moonshot/kimi-k3`. Downgrade, else upgrade to nearest, else omit.
+                // `moonshot/kimi-k3`, and an unsupported inherited effort
+                // must fall back to the model's highest supported effort
+                // (nearest-lower mapping) instead of failing the switch.
                 let requested = selection.reasoning;
                 let supported = new_client.supported_reasoning_efforts(&selection.model);
                 match best_effort_reasoning(requested, supported) {
@@ -99,14 +102,6 @@ pub(crate) async fn finalize_model_selection(
                         }
                     }
                 }
-            }
-            Err(err) => {
-                return Err(err).with_context(|| {
-                    format!(
-                        "resolve reasoning effort `{}` for provider `{}` model `{}`",
-                        selection.reasoning, provider_name, selection.model
-                    )
-                });
             }
         };
         let rig_payload = selection
@@ -128,6 +123,25 @@ pub(crate) async fn finalize_model_selection(
         });
         (Some(new_client), rig_payload, reasoning_adjustment)
     } else {
+        // No client installed for the new route, so there is no provider
+        // capability list to map against. Fall back to the catalog's
+        // supported efforts so an unsupported inherited effort never
+        // persists into the saved config for the new model.
+        if selection.reasoning != vtcode_core::config::types::ReasoningEffortLevel::None {
+            let supported = vtcode_config::models::model_catalog_entry(&provider_name, &selection.model)
+                .map(|entry| {
+                    entry
+                        .reasoning_efforts
+                        .iter()
+                        .map(|effort| (*effort).to_owned())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let supported_refs: Vec<&str> = supported.iter().map(String::as_str).collect();
+            if let Some(effective) = best_effort_reasoning(selection.reasoning, &supported_refs) {
+                selection.reasoning = effective;
+            }
+        }
         (None, None, None)
     };
 
@@ -547,18 +561,34 @@ fn runtime_provider_label(selection: &ModelSelectionResult) -> String {
 }
 
 fn effort_order(level: vtcode_core::config::types::ReasoningEffortLevel) -> Option<usize> {
+    // Derive the rung from the canonical parseable-level order in
+    // `vtcode-commons` (none, minimal, low, medium, high, xhigh, max,
+    // persistent) so a new rung cannot drift between the two lists.
+    // Persistent is a mode, not an ordered rung: it is only ever kept
+    // verbatim (supported check above), never mapped to or from.
     use vtcode_core::config::types::ReasoningEffortLevel as L;
-    match level {
-        L::Minimal => Some(0),
-        L::Low => Some(1),
-        L::Medium => Some(2),
-        L::High => Some(3),
-        L::XHigh => Some(4),
-        L::Max => Some(5),
-        // Persistent is a mode, not an ordered rung: it is only ever kept
-        // verbatim (supported check above), never mapped to or from.
-        L::None | L::Unknown | L::Persistent => None,
+    let name = level.as_str();
+    let levels = vtcode_commons::reasoning::constants::PARSEABLE_LEVELS;
+    let position = levels.iter().position(|candidate| *candidate == name)?;
+    // `none` is index 0 in the canonical list; ordered rungs start at 1.
+    let rung = position.checked_sub(1)?;
+    // Persistent is the last parseable level and is a mode, not a rung.
+    if name == L::Persistent.as_str() {
+        return None;
     }
+    Some(rung)
+}
+
+/// Ordered reasoning rungs (excluding the `none`/`persistent` modes),
+/// derived from the canonical parseable-level list in `vtcode-commons`.
+fn ordered_efforts() -> Vec<vtcode_core::config::types::ReasoningEffortLevel> {
+    use vtcode_core::config::types::ReasoningEffortLevel as L;
+    vtcode_commons::reasoning::constants::PARSEABLE_LEVELS
+        .iter()
+        .skip(1)
+        .take_while(|name| **name != L::Persistent.as_str())
+        .filter_map(|name| L::parse(name))
+        .collect()
 }
 
 pub(crate) fn best_effort_reasoning(
@@ -569,18 +599,18 @@ pub(crate) fn best_effort_reasoning(
     if requested == L::None || supported.contains(&requested.as_str()) {
         return Some(requested);
     }
-    const ORDERED: [L; 6] = [L::Minimal, L::Low, L::Medium, L::High, L::XHigh, L::Max];
+    let ordered = ordered_efforts();
     let requested_pos = effort_order(requested)?;
     // Prefer nearest lower (downgrade preserves cost/latency expectations),
     // else nearest higher (e.g. inherited `minimal` on a `low/high/max` route).
-    if let Some(lower) = ORDERED[..requested_pos]
+    if let Some(lower) = ordered[..requested_pos]
         .iter()
         .rev()
         .find(|level| supported.contains(&level.as_str()))
     {
         return Some(*lower);
     }
-    if let Some(higher) = ORDERED
+    if let Some(higher) = ordered
         .iter()
         .skip(requested_pos + 1)
         .find(|level| supported.contains(&level.as_str()))
@@ -592,6 +622,15 @@ pub(crate) fn best_effort_reasoning(
         return Some(first);
     }
     None
+}
+
+/// Highest supported reasoning effort for a route, used as the default when
+/// a previously selected effort is not supported by the newly selected model.
+/// `None` and `Persistent` are modes, not ordered rungs, so they never win.
+pub(crate) fn highest_supported_reasoning(
+    supported: &[vtcode_core::config::types::ReasoningEffortLevel],
+) -> Option<vtcode_core::config::types::ReasoningEffortLevel> {
+    ordered_efforts().iter().rev().find(|level| supported.contains(level)).copied()
 }
 
 #[cfg(test)]
