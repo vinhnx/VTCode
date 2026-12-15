@@ -216,10 +216,11 @@ cargo audit bin path/to/vtcode        # RustSec scan of the binary itself
 ```
 
 trivy (v0.31+), grype (v0.83+), and osv-scanner (v2.0.1+) read the same section, so container/distro scanners pick it
-up automatically. Every native channel embeds the data: the GNU Linux, macOS, and Windows MSVC release builds. Only the
-`cross`-built musl/aarch64 artifacts cannot:
-
-- The `cross`-built musl/aarch64 artifacts — cargo runs inside the cross container, so a custom image would be required.
+up automatically. Every channel embeds the data except one: the x86_64 musl build, which `cross` compiles inside a
+container where the host-side `cargo-auditable` wrapper cannot reach the link step. Giving musl the same treatment needs
+a custom cross image, so that artifact stays outside the SBOM coverage and the release report labels it expected.
+`aarch64-unknown-linux-gnu` used to share that gap; it now builds natively on the free arm64 runner, so cargo runs on
+the host and the data is embedded.
 
 Windows MSVC was a documented exception until cargo-auditable 0.7.8: Rust 1.100 began passing rustc arguments through
 an `@argfile`, which 0.7.7 could not parse, so it silently skipped the `.dep-v0` injection

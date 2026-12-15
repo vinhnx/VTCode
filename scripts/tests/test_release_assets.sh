@@ -701,10 +701,14 @@ make_cov_archive "x86_64-unknown-linux-gnu" "tar.gz" "vtcode" "HASDATA"
 make_cov_archive "aarch64-apple-darwin" "tar.gz" "vtcode" "NODATA"
 make_cov_archive "x86_64-unknown-linux-musl" "tar.gz" "vtcode" "NODATA"
 make_cov_archive "aarch64-unknown-linux-gnu" "tar.gz" "vtcode" "HASDATA"
+# aarch64-gnu now builds natively, so a data-less one must warn rather than
+# hide behind the cross exemption (which applies to musl only).
+make_cov_archive "aarch64-unknown-linux-gnu-missing" "tar.gz" "vtcode" "NODATA"
 make_cov_archive "fake-huge-target" "tar.gz" "vtcode" "BIGDATA"
 if command -v zip >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
-    # x86_64 MSVC is the Rust 1.100 known-limitation case (no data survives the
-    # link); aarch64 MSVC still reports EMBEDDED, proving .zip extraction works.
+    # x86_64 MSVC is the historical 0.7.7 gap (no data survives the link) and
+    # must now warn; aarch64 MSVC reports EMBEDDED, proving .zip extraction
+    # works.
     make_cov_archive "x86_64-pc-windows-msvc" "zip" "vtcode.exe" "NODATA"
     make_cov_archive "aarch64-pc-windows-msvc" "zip" "vtcode.exe" "HASDATA"
     cov_has_zip=true
@@ -764,7 +768,9 @@ check_cov "vtcode-9.9.9-aarch64-apple-darwin.tar.gz: MISSING (WARNING:" \
 check_cov "vtcode-9.9.9-x86_64-unknown-linux-musl.tar.gz: MISSING (expected:" \
     "cross-built MISSING is expected, not a warning"
 check_cov "vtcode-9.9.9-aarch64-unknown-linux-gnu.tar.gz: EMBEDDED (42 dependencies)" \
-    "EMBEDDED wins over the cross rule when data is present"
+    "aarch64-gnu is built natively on the arm64 runner and reports EMBEDDED"
+check_cov "vtcode-9.9.9-aarch64-unknown-linux-gnu-missing.tar.gz: MISSING (WARNING:" \
+    "aarch64-gnu without data is a warning, no longer an excused cross artifact"
 if [[ "$cov_has_zip" == true ]]; then
     check_cov "vtcode-9.9.9-x86_64-pc-windows-msvc.zip: MISSING (WARNING:" \
         "windows MSVC MISSING is a warning now that 0.7.8 embeds the data"

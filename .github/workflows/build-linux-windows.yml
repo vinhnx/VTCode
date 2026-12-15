@@ -42,7 +42,8 @@ concurrency:
 # This repo is public, so standard ubuntu-latest and windows-latest runners
 # are free and do not consume any account quota. See:
 # https://docs.github.com/billing/managing-billing-for-github-actions/about-billing-for-github-actions
-# - Linux builds run on ubuntu-latest using Cross
+# - Linux gnu builds natively on ubuntu-latest, musl uses Cross, and
+#   aarch64-gnu uses the free arm64 runner so cargo runs on the host
 # - Windows build is on by default and can be disabled per-run via input
 # - Minimal artifact retention (2 days, already-compressed archives)
 # - Efficient caching
@@ -237,11 +238,11 @@ jobs:
 
   build-linux:
     name: Build (${{ matrix.target }})
-    # Deliberately not dependent on build-linux-gnu: the two cross targets
+    # Deliberately not dependent on build-linux-gnu: the cross/native targets
     # compile immediately instead of idling ~6 min behind it. The only coupling
     # is the shared man-pages artifact, fetched with a bounded wait after these
     # binaries are built — see "Download man pages".
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -255,9 +256,18 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        target:
-          - x86_64-unknown-linux-musl
-          - aarch64-unknown-linux-gnu
+        include:
+          # musl keeps `cross`: its C dependencies (openssl, aws-lc, sqlite)
+          # need target sysroots that only the cross images provide.
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            builder: cross
+          # aarch64-gnu builds natively on the arm64 runner. Running cargo on
+          # the host is what lets cargo-auditable embed the SBOM; `cross` runs
+          # cargo inside its container, so the wrapper never sees the link.
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            builder: native
 
     steps:
       - name: Wait for tag to exist
@@ -300,21 +310,38 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Install Cross
+        if: matrix.builder == 'cross'
         uses: taiki-e/install-action@v2.90.13
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
           tool: cross@0.2.5
 
+      - name: Install cargo-auditable
+        if: matrix.builder == 'native'
+        uses: taiki-e/install-action@v2.90.13
+        with:
+          # Keep in sync with build-linux-gnu and build-windows: 0.7.8 is the
+          # first release that parses Rust 1.100's rustc @argfiles.
+          tool: cargo-auditable@0.7.8
+
       - name: Build with cross (${{ matrix.target }})
+        if: matrix.builder == 'cross'
         # No cargo-auditable here: cross runs cargo inside its container, so
         # the host-side tool cannot inject the audit section (would need
-        # custom cross images). These artifacts are therefore not
-        # self-describing; the GNU/Windows/macOS builds are.
-        run: cross build --locked --profile release-fast --target ${{ matrix.target }} ${{ endsWith(matrix.target, 'linux-gnu') && ' --features allocator-jemalloc' || '' }} --jobs 4
+        # custom cross images). This artifact is therefore not
+        # self-describing; every other channel is.
+        run: cross build --locked --profile release-fast --target ${{ matrix.target }} --jobs 4
         shell: bash
         env:
-          RUSTFLAGS: ${{ startsWith(matrix.target, 'x86_64') && '-C target-cpu=x86-64 -C link-arg=-Wl,--gc-sections' || '-C link-arg=-Wl,--gc-sections' }}
+          RUSTFLAGS: -C target-cpu=x86-64 -C link-arg=-Wl,--gc-sections
+
+      - name: Build with cargo auditable (${{ matrix.target }})
+        if: matrix.builder == 'native'
+        run: cargo auditable build --locked --profile release-fast --target ${{ matrix.target }} --features allocator-jemalloc --jobs 4
+        shell: bash
+        env:
+          RUSTFLAGS: -C link-arg=-Wl,--gc-sections
 
       - name: Check Binary
         shell: bash

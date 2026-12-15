@@ -470,9 +470,10 @@ validate_release_assets() {
 # Presence of archives is validate_release_assets' job; this function only
 # reports on what is already staged, so it owns no target list to keep in sync.
 #
-# Cross-built musl/aarch64-linux-gnu artifacts cannot embed cargo-auditable
-# data (cargo runs inside the cross container), so MISSING is expected for
-# them. Every other channel is built natively with `cargo auditable build` and
+# The cross-built x86_64-musl artifact cannot embed cargo-auditable data
+# (cargo runs inside the cross container), so MISSING is expected for it.
+# Every other channel, including aarch64-linux-gnu on the arm64 runner, is
+# built natively with `cargo auditable build` and
 # must embed the data. Windows MSVC used to be an exception: Rust 1.100 passes
 # rustc arguments in an @argfile that cargo-auditable 0.7.7 could not parse
 # (rust-secure-code/cargo-auditable#276), fixed in 0.7.8, which the workflow
@@ -517,8 +518,8 @@ report_audit_data_coverage() {
             echo "audit-data: $name: TOO-LARGE (exceeds the cargo-audit binary size cap; cannot verify)"
         elif printf '%s\n' "$scan" | grep -q "was not built with 'cargo auditable'"; then
             case "$name" in
-                *musl*|*aarch64-unknown-linux-gnu*)
-                    echo "audit-data: $name: MISSING (expected: cross-built artifacts cannot embed cargo-auditable data)"
+                *musl*)
+                    echo "audit-data: $name: MISSING (expected: the cross-built musl artifact cannot embed cargo-auditable data)"
                     ;;
                 *)
                     echo "audit-data: $name: MISSING (WARNING: expected embedded audit data; check the cargo-auditable build step)"
