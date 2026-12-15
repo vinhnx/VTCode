@@ -134,11 +134,20 @@ pub fn retag_pending_primary_agent(queue: &mut VecDeque<QueuedInput>, previous: 
     changed
 }
 
+/// Whether a prompt is slash-prefixed and therefore keeps its own turn.
+/// Slash detection stays conservative (`/` after leading whitespace): a
+/// text that merely starts with `/` runs alone instead of riding a merged
+/// batch, matching the marking sites' command-intent rule.
+fn is_slash_prefixed(text: &str) -> bool {
+    text.trim_start().starts_with('/')
+}
+
 /// Pop the next submission plus every following batchable text-only
 /// submission for the same agent, joined into ONE combined prompt so several
 /// queued Ctrl+Enter messages reach the model in a single turn instead of one
 /// turn each. Non-batchable items (plain Enter, attachments, agent changes)
-/// stop the batch and dispatch alone on their own turns.
+/// stop the batch and dispatch alone on their own turns; slash-prefixed
+/// prompts always dispatch alone so command intent dequeues FIFO.
 ///
 /// This is the shared drain core behind the run loop's
 /// `InlineQueueState::take_batched_submission` and the desktop service
@@ -167,7 +176,10 @@ pub fn pop_batched_submission_recording(
     // submission carrying attachments — the association between an image
     // and its message must stay intact. A plain Enter that reached the
     // front must also dispatch alone and never absorb following items.
-    if !batch.batchable || promoted_latest || batch.input.has_attachments() {
+    // Slash prompts dispatch alone even when a surface marked them
+    // batchable (desktop Tab/Cmd+Enter parity gap): command intent must
+    // dequeue FIFO, one turn per message, never merged.
+    if !batch.batchable || promoted_latest || batch.input.has_attachments() || is_slash_prefixed(&batch.input.text) {
         tracing::debug!(
             target: "vtcode_ui::queue",
             batched_count = 1,
@@ -186,7 +198,11 @@ pub fn pop_batched_submission_recording(
         let Some(next) = queue.front() else {
             break;
         };
-        if !next.batchable || next.input.has_attachments() || next.primary_agent != primary_agent {
+        if !next.batchable
+            || next.input.has_attachments()
+            || next.primary_agent != primary_agent
+            || is_slash_prefixed(&next.input.text)
+        {
             break;
         }
         // Cap the COMBINED prompt: merging `next` must not exceed the
@@ -251,6 +267,44 @@ mod tests {
         assert_eq!(dropped, 3);
         assert_eq!(queue.front().map(String::as_str), Some("msg 3"));
         assert_eq!(queue.back().map(String::as_str), Some(format!("msg {}", MAX_QUEUED_INPUTS + 2).as_str()));
+    }
+
+    #[test]
+    fn pop_batched_keeps_slash_prompts_on_their_own_turns() {
+        // A slash head must dispatch alone even when a surface marked it
+        // batchable (desktop Tab/Cmd+Enter): absorbing the following plain
+        // message would dequeue the whole queue into the slash turn.
+        let mut queue: VecDeque<QueuedInput> = VecDeque::new();
+        push_capped(
+            &mut queue,
+            QueuedInput::new(SubmittedInput::new("/review check the diff", Vec::new()).batchable(), None),
+        );
+        push_capped(&mut queue, QueuedInput::new(SubmittedInput::new("commit", Vec::new()).batchable(), None));
+        let mut prefer_latest_once = false;
+
+        let first = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("slash head");
+        assert_eq!(first.input.text, "/review check the diff");
+        let second = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("plain follow-up");
+        assert_eq!(second.input.text, "commit");
+        assert!(pop_batched_submission(&mut queue, &mut prefer_latest_once).is_none());
+    }
+
+    #[test]
+    fn pop_batched_stops_before_slash_prompt() {
+        // A batchable plain head must not absorb a following slash prompt:
+        // the slash command keeps its own turn in FIFO position.
+        let mut queue: VecDeque<QueuedInput> = VecDeque::new();
+        for text in ["first", "  /model x", "third"] {
+            push_capped(&mut queue, QueuedInput::new(SubmittedInput::new(text, Vec::new()).batchable(), None));
+        }
+        let mut prefer_latest_once = false;
+
+        let first = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("plain head");
+        assert_eq!(first.input.text, "first");
+        let slash = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("slash item");
+        assert_eq!(slash.input.text, "  /model x", "leading whitespace still counts as slash-prefixed");
+        let third = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("plain tail");
+        assert_eq!(third.input.text, "third");
     }
 
     #[test]

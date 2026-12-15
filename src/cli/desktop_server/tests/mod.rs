@@ -249,5 +249,6 @@ mod storage;
 mod subagents;
 mod terminal_pump;
 mod turn_queue;
+mod turn_queue_drain;
 mod turn_undo;
 mod update_status;

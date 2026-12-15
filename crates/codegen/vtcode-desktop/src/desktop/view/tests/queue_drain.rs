@@ -55,6 +55,43 @@ fn queue_submit_never_steers_even_with_a_live_turn(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn batched_queue_intent_keeps_slash_prompts_standalone(cx: &mut TestAppContext) {
+    // Tab/Cmd+Enter mark busy drafts batchable, but slash commands stay
+    // one-per-turn (TUI parity): a batchable slash head would absorb the
+    // following queued messages into its turn at dequeue time.
+    let (_window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, cx| {
+        view.backend = Some(BackendHandle { commands });
+        view.selected_session_id = Some("session".into());
+        view.running = true;
+        view.turn_lifecycle.active_turn_id = Some("turn-1".into());
+        let draft = SubmissionDraft {
+            prompt: "  /review check the diff".into(),
+            attachments: Vec::new(),
+            echo_id: "echo-slash".into(),
+            delivery_uncertain: false,
+        };
+        assert!(
+            view.enqueue_queued_submission(draft, super::super::QueuedSubmissionIntent::Queue { batchable: true }, cx,)
+                .is_ok()
+        );
+        assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "the slash row waits in FIFO");
+        assert_eq!(
+            view.prompt_queue.queued_submissions[0].intent,
+            super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            "slash prompts mirror as standalone turns",
+        );
+    });
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("submission request") else {
+        panic!("expected a backend request");
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
+    assert_eq!(params["batchable"], false, "slash prompts never ride a merged batch");
+    assert!(requests.try_recv().is_err(), "queue-only submission sends exactly one request");
+}
+
+#[gpui_kit::test]
 fn enter_steers_only_after_ack_and_uses_the_exact_entry_id(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);

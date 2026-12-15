@@ -2,14 +2,14 @@ use super::*;
 use crate::cli::desktop_server::turn_queue::DrainedTurn;
 use vtcode_core::core::agent::steering::SteerOutcome;
 
-type RuntimeStateFixture = (
+pub(super) type RuntimeStateFixture = (
     Mutex<ServerState>,
     mpsc::UnboundedReceiver<InlineEvent>,
     tokio::task::JoinHandle<()>,
     oneshot::Sender<Result<(), String>>,
 );
 
-fn runtime_state(session: &str) -> RuntimeStateFixture {
+pub(super) fn runtime_state(session: &str) -> RuntimeStateFixture {
     let (input, input_receiver) = mpsc::unbounded_channel();
     let (exit_sender, exit) = oneshot::channel();
     let runtime_task = tokio::spawn(std::future::pending::<()>());
@@ -28,7 +28,7 @@ fn runtime_state(session: &str) -> RuntimeStateFixture {
     (state, input_receiver, runtime_task, exit_sender)
 }
 
-fn completed_turn() -> vtcode_core::exec::events::VersionedThreadEvent {
+pub(super) fn completed_turn() -> vtcode_core::exec::events::VersionedThreadEvent {
     use vtcode_core::exec::events::{ThreadEvent, TurnCompletedEvent, Usage, VersionedThreadEvent};
     VersionedThreadEvent::new(ThreadEvent::TurnCompleted(TurnCompletedEvent {
         final_response_item_id: None,

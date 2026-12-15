@@ -119,6 +119,18 @@ impl DesktopView {
             self.set_provider_auth_error();
             return Err(draft);
         }
+        // Slash commands stay one-per-turn (TUI parity): Tab/Cmd+Enter mark
+        // busy drafts batchable, but a batchable slash head would absorb
+        // following queued messages into its turn at dequeue time.
+        let slash_command = draft.prompt.trim_start().starts_with('/');
+        let steerable = draft.attachments.is_empty() && !slash_command;
+        let intent = match intent {
+            QueuedSubmissionIntent::Queue { batchable } => {
+                QueuedSubmissionIntent::Queue { batchable: batchable && !slash_command }
+            }
+            QueuedSubmissionIntent::Steer if steerable => QueuedSubmissionIntent::Steer,
+            QueuedSubmissionIntent::Steer => QueuedSubmissionIntent::Queue { batchable: false },
+        };
         let params = json!({
             keys::SESSION_ID: session_id,
             keys::PROMPT: draft.prompt,
@@ -135,12 +147,6 @@ impl DesktopView {
             return Err(draft);
         }
         self.ensure_session_title(&session_id, &draft.prompt);
-        let steerable = draft.attachments.is_empty() && !draft.prompt.trim_start().starts_with('/');
-        let intent = match intent {
-            QueuedSubmissionIntent::Queue { batchable } => QueuedSubmissionIntent::Queue { batchable },
-            QueuedSubmissionIntent::Steer if steerable => QueuedSubmissionIntent::Steer,
-            QueuedSubmissionIntent::Steer => QueuedSubmissionIntent::Queue { batchable: false },
-        };
         self.prompt_queue
             .queued_submissions
             .push(QueuedSubmission::with_intent(draft, false, intent));
