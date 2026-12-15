@@ -29,11 +29,11 @@ VT Code is an open-source coding agent for the terminal TUI and native macOS app
 sharing one runloop under **MIT OR Apache-2.0** (see [License](#license)).
 
 The model surface stays lean: six default tools (`apply_patch`, `exec_command`,
-`write_stdin`, `search_tools`, `record_decision`, `message_user`; the advanced profile
-adds read/search/web tools such as `code_search`) backed by 33 builtin registrations.
-Skills, MCP servers, subagents, planning,
-and web research load on demand via `search_tools`. See
-[Tool Specifications](./docs/tools/tool_specs.md). Start with [Quick start](#quick-start).
+`write_stdin`, `search_tools`, `record_decision`, `message_user`) backed by 33 builtin
+registrations in 9 packs. The advanced profile adds read/search/web tools such as
+`code_search`; skills, MCP servers, subagents, and planning load on demand via
+`search_tools`. See [Tool Specifications](./docs/tools/tool_specs.md).
+Start with [Quick start](#quick-start).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
@@ -41,16 +41,17 @@ and web research load on demand via `search_tools`. See
 | ----------- | ------------ |
 | **Ship faster** | Agent edits, tests, and reviewable diffs in your repo. |
 | **Stay safe** | Sandboxed runs under an auditable command policy. |
-| **Run long** | Resumable headless exec with snapshots and subagents. |
-| **Extend** | MCP servers, skills, and plugins on demand. |
-| **Pick models** | Per-task hosted or local providers. |
+| **Run long** | Resumable headless `exec` with snapshots and subagents. |
+| **Extend** | MCP servers, skills, and plugins load on demand. |
+| **Pick models** | Hosted or local providers, per task. |
 
 <!-- markdownlint-enable MD060 -->
 
 ## Evaluation results
 
-Live baselines on `meta` / `muse-ember-1.1` (2026-12-13, VT Code 0.190.0). Suites run autonomously in isolated
-worktrees and pass only on environment probes plus process grading — never on the agent's own claim. See
+Live baselines on `meta` / `muse-ember-1.1` (2026-12-13, VT Code 0.190.0; workspace is now
+0.191.1). Suites run autonomously in isolated worktrees and pass only on environment probes
+plus process grading — never on the agent's own claim. See
 [Measured results](./docs/guides/eval.md#measured-results) for per-task numbers and caveats.
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
@@ -62,15 +63,16 @@ worktrees and pass only on environment probes plus process grading — never on 
 
 <!-- markdownlint-enable MD060 -->
 
-Smoke: 12/12 after harness fixes (initially 11/12; remaining timeouts traced to verification thrash evading the
-loop detector, whole-task retries doubling budgets, and repository auto-verification (`cargo check`) running
-inside attempt worktrees). Skill-trigger initially scored 3/9 because three
-stacked harness bugs kept `load_skill` unregistered, policy-denied, or reasoning-blocked on the eval path; after
-fixes it passes 9/9, including the no-skill negative control. See the eval guide for the full diagnosis.
+Both suites pass after harness fixes: smoke went 11/12 → 12/12 (timeouts traced to verification
+thrash evading the loop detector, whole-task retries doubling budgets, and `cargo check`
+running inside attempt worktrees); skill-trigger went 3/9 → 9/9 after three stacked bugs
+keeping `load_skill` unregistered, policy-denied, or reasoning-blocked were fixed, including
+the no-skill negative control. See the eval guide for the full diagnosis.
 
 ## Quick start
 
-Three steps on macOS, Linux, or Windows/WSL. Full options: [installation guide](./docs/installation/README.md).
+Three steps on macOS, Linux, or Windows/WSL. See the
+[installation guide](./docs/installation/README.md) for all options.
 
 ### 1. Install
 
@@ -94,7 +96,7 @@ vtcode init
 vtcode secret add openai
 ```
 
-`init` scaffolds `vtcode.toml`, `.vtcode/`, and `AGENTS.md` (review before committing).
+`init` scaffolds `vtcode.toml`, `.vtcode/README.md`, and `AGENTS.md` (review before committing).
 Replace `openai` with your provider; keys stay in secure storage. Subscription or SSO
 options: [getting started](./docs/user-guide/getting-started.md),
 [provider guides](./docs/providers/provider_guides.md),
@@ -109,6 +111,7 @@ vtcode
 ```
 
 Ask one focused question in the TUI, review the diff and test results, then commit.
+For headless runs, see [Usage](#usage).
 
 ## Usage
 
@@ -147,8 +150,8 @@ sandboxing, sessions, config, and credentials. Configure a provider first
 brew install --cask vinhnx/tap/vtcode-desktop
 ```
 
-Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew, `vtcode update`
-or `vtcode desktop --install` downloads the latest release, then launch with
+Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew,
+`vtcode update --with-desktop` or `vtcode desktop --install` downloads the latest release, then launch with
 `vtcode desktop` or from Finder. The cask ships Apple Silicon builds; Intel Macs install
 from source. See the [installation guide](./docs/installation/README.md).
 
@@ -160,45 +163,45 @@ from source. See the [installation guide](./docs/installation/README.md).
 
 ## Documentation
 
-Start from the canonical [documentation index](./docs/index.md).
+Start from the [documentation index](./docs/index.md).
 
 ### Start
 
 - [Installation](./docs/installation/README.md) and [getting started](./docs/user-guide/getting-started.md)
 - [Providers](./docs/providers/provider_guides.md) and [OAuth login](./docs/guides/oauth-authentication.md)
-- [FAQ](./docs/faq.md) and [compatibility](./docs/compatibility.md)
+- [FAQ](./docs/faq.md) · [Compatibility](./docs/compatibility.md)
 
 ### Use
 
 - [Interactive mode](./docs/user-guide/interactive-mode.md) and [command reference](./docs/user-guide/commands.md)
 - [Configuration](./docs/config/config_field_reference.md) and [security model](./docs/security/security_model.md)
-- [Computer Use](./docs/user-guide/computer-use.md): isolated offline browser preview
-  with per-turn approval
+- [Computer Use](./docs/user-guide/computer-use.md) — isolated offline browser preview, per-turn approval
 
 ### Automate
 
 - [Full automation](./docs/guides/full-automation.md) and [scheduled tasks](./docs/user-guide/scheduled-tasks.md)
-- [Hooks](./docs/guides/hooks-guide.md) and [decisions probe](./docs/guides/decisions-probe.md)
+- [Hooks](./docs/guides/hooks-guide.md) · [Decisions probe](./docs/guides/decisions-probe.md)
 
 ### Extend
 
 - [Skills](./docs/skills/skills_guide.md), [plugins](./docs/guides/agent-plugins.md),
   and [MCP](./docs/guides/mcp-integration.md)
-- [Editors (ACP)](./docs/guides/zed-acp.md), [WebMCP](./docs/user-guide/webmcp.md),
-  [A2A](./docs/a2a/README.md), and [Companion](./docs/user-guide/vtcode-companion.md)
+- [Editors (ACP)](./docs/guides/zed-acp.md) · [WebMCP](./docs/user-guide/webmcp.md) ·
+  [A2A](./docs/a2a/README.md) · [Companion](./docs/user-guide/vtcode-companion.md)
 
 ### Develop
 
 - [Development](./docs/development/README.md), [testing](./docs/development/testing.md),
   and [evals](./docs/guides/eval.md)
-- [Architecture](./docs/architecture.md),
-  [desktop workspace](./docs/development/desktop-workspace.md),
-  [loop engineering](./docs/loop-engineering.md), and
+- [Architecture](./docs/architecture.md) ·
+  [desktop workspace](./docs/development/desktop-workspace.md) ·
+  [loop engineering](./docs/loop-engineering.md) ·
   [protocols](./docs/protocols/open_responses.md)
 
 ## Development
 
-27-crate workspace (full list in the [architecture guide](./docs/architecture.md)).
+28-crate workspace (27 members plus the root `vtcode` binary; full list in the
+[architecture guide](./docs/architecture.md)).
 The default build covers the root binary plus `vtcode-core`, `vtcode-skills`,
 `vtcode-tui-runtime`, and `vtcode-ui`. The sketch shows the core harness path,
 not every crate:
