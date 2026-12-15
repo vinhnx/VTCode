@@ -420,7 +420,7 @@ run_shell_scripts_lint() {
 	# hooks carry the same defects and were previously unlinted.
 	while IFS= read -r script; do
 		shell_scripts+=("$script")
-	done < <(git ls-files -- '*.sh' 'scripts/hooks/pre-commit' 'scripts/hooks/pre-push' 2>/dev/null)
+	done < <(git ls-files -- '*.sh' '*.sh.template' 'scripts/hooks/pre-commit' 'scripts/hooks/pre-push' 2>/dev/null)
 	if ((${#shell_scripts[@]} == 0)); then
 		shell_scripts=(scripts/*.sh scripts/**/*.sh)
 	fi

@@ -88,7 +88,11 @@ if [[ -n "$INPUT_FILE" ]]; then
         if command -v jq >/dev/null 2>&1; then
             # Convert JSON to command-line arguments
             JSON_INPUT=$(cat "$INPUT_FILE")
-            ARGS+=($(echo "$JSON_INPUT" | jq -r 'to_entries[] | "--\(.key) \(.value)"' 2>/dev/null || echo ""))
+            # One token per line keeps values with spaces intact. The old form
+            # relied on unquoted command substitution, which split them (SC2207).
+            while IFS= read -r json_arg; do
+                ARGS+=("$json_arg")
+            done < <(echo "$JSON_INPUT" | jq -r 'to_entries[] | "--\(.key)", (.value | tostring)' 2>/dev/null)
         else
             log "Warning: jq not available, cannot parse JSON input"
         fi
