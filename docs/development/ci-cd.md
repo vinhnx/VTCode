@@ -149,16 +149,19 @@ without assuming an old CI filename. Explicit nightly checks remain separate.
   `man --all-pages --output man/man1`, and uploads its release archive plus the shared `man-pages` artifact.
   This removes the separate `xtask` development-profile build for current tags. Rebuilding older tags
   without `man --all-pages` falls back to `xtask`; generation failures do not trigger that fallback.
-- **Build cross Linux**: Compiles `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-gnu`
-  (`fail-fast: true`, `timeout 45m`). This job has no dependency edge on the GNU job, so both cross
-  targets start compiling immediately instead of idling behind the native build. The only shared input
-  is the `man-pages` artifact: after its own binary is built, the job polls the run's artifact list via
-  `gh api` (40 attempts, 15s apart, ~10 min) and then downloads it. Polling the API rather than parsing
-  `gh run download` output separates "not uploaded yet" from a genuine 404/auth failure, which fails
-  immediately. If the GNU producer job completes unsuccessfully before uploading the artifact, the cross
-  job also fails promptly instead of waiting out the full window. An empty artifact also fails the job,
-  so a release can never ship an archive without man pages. Cross uses its container toolchains; no host
-  Zig installation is needed.
+- **Build Linux (cross + ARM)**: Compiles `x86_64-unknown-linux-musl` with `cross` on `ubuntu-latest`
+  and `aarch64-unknown-linux-gnu` natively on `ubuntu-24.04-arm` (`fail-fast: true`, `timeout 45m`). The
+  matrix carries `os` and `builder` per target: the ARM leg runs cargo on the host, which is what lets
+  `cargo auditable build` inject the dependency section (see Binary Audit Data); `cross` keeps musl
+  because its OpenSSL, aws-lc, and SQLite dependencies need the image sysroots. This job has no
+  dependency edge on the GNU job, so the targets start compiling immediately instead of idling behind
+  the native build. The only shared input is the `man-pages` artifact: after its own binary is built,
+  the job polls the run's artifact list via `gh api` (40 attempts, 15s apart, ~10 min) and then
+  downloads it. Polling the API rather than parsing `gh run download` output separates "not uploaded
+  yet" from a genuine 404/auth failure, which fails immediately. If the GNU producer job completes
+  unsuccessfully before uploading the artifact, this job also fails promptly instead of waiting out the
+  full window. An empty artifact also fails the job, so a release can never ship an archive without man
+  pages. Cross uses its container toolchains; no host Zig installation is needed.
 - **Build Windows**: Compiles `x86_64-pc-windows-msvc` binary (`--jobs 4`, `timeout 45m`)
 - **Upload Artifacts**: Stores compiled binaries + extension-stripped `.sha256` sidecars for release
   (`retention-days: 2`, `compression-level: 0` — archives already compressed)
@@ -843,22 +846,25 @@ no runtime overhead), so shipped artifacts can be scanned directly:
 cargo audit bin target/release/vtcode   # RustSec scan of a shipped binary
 ```
 
-The `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc` jobs in `build-linux-windows.yml` and the
-macOS builds in `scripts/release.sh` use `cargo auditable build`; `scripts/release.sh` falls back to
-a plain build with a warning when the tool is absent. Two channels do not currently carry audit data:
+The `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, and `x86_64-pc-windows-msvc` jobs in
+`build-linux-windows.yml` and the macOS builds in `scripts/release.sh` use `cargo auditable build`;
+`scripts/release.sh` falls back to a plain build with a warning when the tool is absent. One channel
+does not carry audit data:
 
-- `cross`-built musl/aarch64 artifacts: cross runs cargo inside its container, so injecting would
-  require custom cross images (see the comment on the cross build step).
-- Windows MSVC (`x86_64-pc-windows-msvc`): the Windows job is built natively with
-  `cargo auditable build`, but Rust 1.100's Cargo build-dir layout change drops the injected
-  `.dep-v0` object during the MSVC link. This started at v0.182.3 (the 1.99.1 → 1.100.0 toolchain
-  bump); v0.182.1 and earlier embedded the section. No cargo-auditable release fixes it yet. The
-  build stays auditable-enabled so the data returns automatically once upstream is fixed — do not
-  replace the Windows build with a plain `cargo build`.
+- The `cross`-built `x86_64-unknown-linux-musl` artifact: cross runs cargo inside its container, so the
+  host-side wrapper never reaches the link step; fixing it needs a custom cross image (see the comment
+  on the cross build step).
 
-`report_audit_data_coverage` reports these three known gaps as `MISSING (expected/known limitation)`
-rather than a regression `WARNING`. Verify any artifact with `cargo audit bin` after building if the
-data matters for that channel.
+Windows MSVC was a second gap until cargo-auditable 0.7.8. Rust 1.100 passes rustc arguments through
+an `@argfile` that 0.7.7 could not parse
+([#276](https://github.com/rust-secure-code/cargo-auditable/issues/276)), so the injected `.dep-v0`
+object never reached the MSVC link; verified fixed by `cargo audit bin` on a built 0.191.x zip (754
+dependencies) and pinned in both install paths of the workflow. Keep those two pins in sync when
+bumping, and do not replace the Windows build with a plain `cargo build`.
+
+`report_audit_data_coverage` reports the musl gap as `MISSING (expected)`; any other `MISSING` prints a
+regression `WARNING`. Verify any artifact with `cargo audit bin` after building if the data matters for
+that channel.
 
 ### License Compliance
 
