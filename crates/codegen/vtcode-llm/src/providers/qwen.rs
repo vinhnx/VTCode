@@ -4,6 +4,7 @@ use vtcode_config::constants::{env_vars, models, urls};
 use super::extract_reasoning_trace;
 use super::openai_compat::{OpenAiCompatCore, OpenAiCompatSpec, impl_openai_compat_provider};
 use crate::provider::{LLMError, LLMRequest};
+use crate::providers::common::resolve_env_api_key;
 
 pub struct QwenSpec;
 
@@ -29,10 +30,7 @@ impl OpenAiCompatSpec for QwenSpec {
     const RESPONSE_REASONING_EXTRACTOR: Option<super::openai_compat::ReasoningExtractor> = Some(qwen_reasoning);
 
     fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .or_else(|| std::env::var("QWEN_API_KEY").ok().filter(|key| !key.trim().is_empty()))
-            .or_else(|| std::env::var("DASHSCOPE_API_KEY").ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
+        resolve_env_api_key(api_key, &[Self::API_KEY_ENV, "DASHSCOPE_API_KEY"])
     }
 
     fn response_cache_metrics(core: &OpenAiCompatCore<Self>) -> bool {

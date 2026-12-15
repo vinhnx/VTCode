@@ -28,12 +28,6 @@ impl OpenAiCompatSpec for PoolsideSpec {
     // extractor also disables the default reasoning_content fallback.
     const RESPONSE_REASONING_EXTRACTOR: Option<super::openai_compat::ReasoningExtractor> = Some(no_reasoning);
 
-    fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .or_else(|| std::env::var(Self::API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
-    }
-
     fn response_cache_metrics(core: &OpenAiCompatCore<Self>) -> bool {
         core.prompt_cache_enabled
     }

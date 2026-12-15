@@ -9,6 +9,7 @@ use vtcode_config::models::model_catalog_entry;
 
 use super::AnthropicProvider;
 use super::common::{override_base_url, resolve_model};
+use super::openai_compat::OpenAiCompatSpec;
 use super::opencode_shared::{
     OPENCODE_GO_SESSION_HEADER, OpenCodeCompatibleProvider, OpenCodeGoInnerSpec, validate_normalized_request,
 };
@@ -62,7 +63,7 @@ impl OpenCodeGoProvider {
         _anthropic: Option<AnthropicConfig>,
         _model_behavior: Option<ModelConfig>,
     ) -> Self {
-        let api_key_value = api_key.unwrap_or_default();
+        let api_key_value = <OpenCodeGoInnerSpec as OpenAiCompatSpec>::resolve_api_key(api_key);
         let model_value = resolve_model(model, models::opencode_go::DEFAULT_MODEL);
 
         Self::with_model_internal(api_key_value, model_value, base_url, timeouts, _model_behavior)
@@ -466,5 +467,24 @@ mod tests {
         assert_eq!(requests.len(), 1);
         let session = session_header_value(&requests[0]);
         assert!(!session.trim().is_empty(), "x-opencode-session must always be sent");
+    }
+
+    #[test]
+    fn from_config_falls_back_to_the_inner_spec_env_key() {
+        use crate::providers::openai_compat::OpenAiCompatSpec;
+        use crate::providers::opencode_shared::OpenCodeGoInnerSpec;
+
+        let env = vtcode_commons::env_lock::lock();
+        let name = OpenCodeGoInnerSpec::API_KEY_ENV;
+        let previous = std::env::var_os(name);
+        env.set_var(name, "go-env-key");
+
+        let provider = OpenCodeGoProvider::from_config(None, None, None, None, None, None, None);
+        assert_eq!(provider.api_key, "go-env-key");
+
+        let provider = OpenCodeGoProvider::from_config(Some("explicit".into()), None, None, None, None, None, None);
+        assert_eq!(provider.api_key, "explicit");
+
+        env.restore_var(name, previous);
     }
 }

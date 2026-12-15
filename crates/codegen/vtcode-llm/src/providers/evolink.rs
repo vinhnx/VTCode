@@ -56,12 +56,6 @@ impl OpenAiCompatSpec for EvolinkSpec {
     const STREAM_REASONING_FIELDS: &'static [&'static str] = &["reasoning", "reasoning_content"];
     const RESPONSE_REASONING_EXTRACTOR: Option<super::openai_compat::ReasoningExtractor> = Some(evolink_reasoning);
 
-    fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .or_else(|| std::env::var(Self::API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
-    }
-
     /// Evolink's gateway expects bare upstream model names (e.g. `gpt-5.2`).
     /// The curated `ModelId` catalog namespaces entries as `evolink/<model>`, so
     /// strip that prefix before sending the request upstream.

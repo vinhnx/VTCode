@@ -7,7 +7,7 @@ use crate::skills::command_skills::merge_built_in_command_skill_metadata;
 use crate::skills::discovery::{DiscoveryConfig, SkillDiscovery};
 use crate::skills::executor::{ForkSkillExecutor, SkillToolAdapter};
 use crate::skills::file_references::FileReferenceValidator;
-use crate::skills::loader::{EnhancedSkill, EnhancedSkillLoader, SkillLoaderConfig};
+use crate::skills::loader::{EnhancedSkill, EnhancedSkillLoader, SkillLoaderConfig, find_git_root};
 use crate::skills::manager::SkillsManager;
 use crate::skills::model::{SkillErrorInfo, SkillLoadOutcome};
 use crate::skills::types::{Skill, SkillManifestMetadata, SkillVariety};
@@ -281,17 +281,6 @@ fn effective_codex_home(explicit_home: Option<&Path>) -> anyhow::Result<PathBuf>
         .map_or_else(|| crate::skills::system::bundled_skills_home().map_err(anyhow::Error::from), Ok)
 }
 
-fn find_project_root(path: &Path) -> Option<PathBuf> {
-    let mut current = Some(path);
-    while let Some(dir) = current {
-        if dir.join(".git").exists() {
-            return Some(dir.to_path_buf());
-        }
-        current = dir.parent();
-    }
-    None
-}
-
 fn build_skill_loader_config(
     workspace_root: &Path,
     codex_home: &Path,
@@ -300,7 +289,7 @@ fn build_skill_loader_config(
     SkillLoaderConfig {
         codex_home: codex_home.to_path_buf(),
         cwd: workspace_root.to_path_buf(),
-        project_root: find_project_root(workspace_root).or_else(|| Some(workspace_root.to_path_buf())),
+        project_root: find_git_root(workspace_root).or_else(|| Some(workspace_root.to_path_buf())),
         include_bundled_system_skills,
     }
 }

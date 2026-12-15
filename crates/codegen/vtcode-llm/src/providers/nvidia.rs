@@ -32,12 +32,6 @@ impl OpenAiCompatSpec for NvidiaSpec {
     const RESPONSE_REASONING_EXTRACTOR: Option<super::openai_compat::ReasoningExtractor> = Some(nvidia_reasoning);
     const SUPPRESS_SAMPLING_WHEN_REASONING: bool = false;
 
-    fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .or_else(|| std::env::var(Self::API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
-    }
-
     fn insert_reasoning(
         _core: &OpenAiCompatCore<Self>,
         request: &LLMRequest,

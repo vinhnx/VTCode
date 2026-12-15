@@ -1,7 +1,8 @@
 #[cfg(test)]
 use crate::skills::loader::discover_skill_metadata_lightweight_hermetic;
 use crate::skills::loader::{
-    SkillLoaderConfig, clear_lightweight_skill_metadata_cache, discover_skill_metadata_lightweight, load_skills,
+    SkillLoaderConfig, clear_lightweight_skill_metadata_cache, discover_skill_metadata_lightweight, find_git_root,
+    load_skills,
 };
 use crate::skills::model::SkillLoadOutcome;
 use crate::skills::system::install_system_skills;
@@ -244,16 +245,6 @@ impl SkillsManager {
             tracing::warn!("skill instruction cache lock poisoned while reading cache size");
             0
         }
-    }
-}
-
-fn find_git_root(path: &Path) -> Option<PathBuf> {
-    let mut current = path;
-    loop {
-        if current.join(".git").exists() {
-            return Some(current.to_path_buf());
-        }
-        current = current.parent()?;
     }
 }
 

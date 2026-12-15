@@ -12459,7 +12459,6 @@ dependencies = [
  "webbrowser",
  "which",
  "windows-sys 0.101.0",
- "wiremock",
  "xattr",
 ]
 
@@ -12652,7 +12651,6 @@ dependencies = [
  "hashbrown 0.17.2",
  "iana-time-zone",
  "jsonschema",
- "lru 0.19.2",
  "parking_lot 0.13.0",
  "proptest",
  "reqwest 0.13.4",

@@ -7,6 +7,7 @@
 //! - Progressive metadata loading
 
 use crate::skills::cli_bridge::{CliToolConfig, discover_cli_tools};
+use crate::skills::loader::find_git_root;
 use crate::skills::manifest::parse_skill_file;
 use crate::skills::types::SkillContext;
 use anyhow::{Context, Result};
@@ -361,17 +362,6 @@ fn default_skill_paths(workspace_root: &Path) -> Vec<PathBuf> {
         paths.push(crate::skills::system::system_cache_root_dir(&home));
     }
     paths
-}
-
-fn find_git_root(path: &Path) -> Option<PathBuf> {
-    let mut current = Some(path);
-    while let Some(dir) = current {
-        if dir.join(".git").exists() {
-            return Some(dir.to_path_buf());
-        }
-        current = dir.parent();
-    }
-    None
 }
 
 #[cfg(test)]

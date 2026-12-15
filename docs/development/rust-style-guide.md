@@ -164,8 +164,7 @@ Teardown contexts likewise borrow optional owned resources and snapshots. These 
 standalone immutable input helpers. Existing getter/CGP trait return types such as `Option<&PathBuf>` remain compatible;
 this parameter audit does not change the ownership contracts of those return values.
 
-The live binary spool hint formatter already accepts `&str`; it now has `must_use`. The detached
-`src/agent/runloop/tool_output/spool.rs` is not in the module tree and is left unchanged rather than adding an unused API.
+The live binary spool hint formatter already accepts `&str`; it now has `must_use`.
 
 Focused regressions exercise optional/literal strings, array and subslice tool catalogs, ordering,
 absence, empty input, Unix `arg0` borrowing, and optional borrowed working directories. Existing provider, process,

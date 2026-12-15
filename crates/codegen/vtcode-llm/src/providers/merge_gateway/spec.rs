@@ -25,12 +25,6 @@ impl OpenAiCompatSpec for MergeGatewaySpec {
     const RESPONSE_REASONING_EXTRACTOR: Option<crate::providers::openai_compat::ReasoningExtractor> =
         Some(no_reasoning);
 
-    fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .or_else(|| std::env::var(Self::API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
-    }
-
     fn insert_tool_choice(_core: &OpenAiCompatCore<Self>, request: &LLMRequest, payload: &mut Map<String, Value>) {
         // Bedrock-backed routes reject tool_choice=none; omitting only the
         // choice enables tools by default, so remove callable definitions too.

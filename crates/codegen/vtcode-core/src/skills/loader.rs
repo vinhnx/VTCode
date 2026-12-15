@@ -28,7 +28,6 @@ mod resources;
 
 pub use self::enhanced::{EnhancedSkill, EnhancedSkillLoader};
 
-#[cfg(test)]
 pub(crate) use self::discovery::find_git_root;
 use self::discovery::tool_config_to_metadata;
 use self::discovery::{discover_metadata_under_root, discover_skills_under_root, skill_roots_with_home_dir};

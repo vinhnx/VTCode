@@ -21,12 +21,6 @@ impl OpenAiCompatSpec for VercelSpec {
     // The gateway forwards OpenAI-style reasoning payloads in both fields
     // depending on the upstream vendor.
     const STREAM_REASONING_FIELDS: &'static [&'static str] = &["reasoning", "reasoning_content"];
-
-    fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .or_else(|| std::env::var(Self::API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
-    }
 }
 
 impl VercelProvider {

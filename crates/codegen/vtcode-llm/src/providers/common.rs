@@ -1,6 +1,7 @@
 //! Shared provider helpers, grouped by responsibility behind stable imports.
 
 mod chat;
+mod credentials;
 mod http;
 mod prompt_cache;
 mod reasoning;
@@ -14,6 +15,7 @@ pub(crate) use chat::{
     serialize_message_content_openai, serialize_message_content_openai_for_model,
     serialize_message_content_openai_for_role, serialize_messages_openai_format, serialize_tools_openai_format,
 };
+pub(crate) use credentials::resolve_env_api_key;
 #[cfg(test)]
 pub(crate) use http::PROVIDER_ERROR_BODY_MAX_BYTES;
 pub(crate) use http::{

@@ -7,6 +7,7 @@ use vtcode_config::types::ReasoningEffortLevel;
 use super::common::validate_supported_models;
 use super::openai_compat::{OpenAiCompatCore, OpenAiCompatSpec, impl_openai_compat_provider};
 use crate::provider::{LLMError, LLMRequest, ToolChoice};
+use crate::providers::common::resolve_env_api_key;
 
 /// Wire-dialect description for the official Meta AI API.
 pub struct MetaSpec;
@@ -39,12 +40,8 @@ impl OpenAiCompatSpec for MetaSpec {
     const VALIDATE_ON_GENERATE: bool = true;
 
     fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key
-            .filter(|key| !key.trim().is_empty())
-            .or_else(|| std::env::var(Self::API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-            // Meta's documentation calls the official variable MODEL_API_KEY.
-            .or_else(|| std::env::var("MODEL_API_KEY").ok().filter(|key| !key.trim().is_empty()))
-            .unwrap_or_default()
+        // Meta's documentation calls the official variable MODEL_API_KEY.
+        resolve_env_api_key(api_key, &[Self::API_KEY_ENV, "MODEL_API_KEY"])
     }
 
     fn insert_tool_choice(_core: &OpenAiCompatCore<Self>, request: &LLMRequest, payload: &mut Map<String, Value>) {

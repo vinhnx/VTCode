@@ -19,8 +19,8 @@ use crate::provider::{
     MessageContent, MessageRole, ToolChoice, ToolDefinition, Usage,
 };
 use crate::providers::common::{
-    ensure_model, impl_llm_client, override_base_url, parse_json_response, read_provider_error_body, resolve_model,
-    sampling_param_f64, validate_supported_models,
+    ensure_model, impl_llm_client, override_base_url, parse_json_response, read_provider_error_body,
+    resolve_env_api_key, resolve_model, sampling_param_f64, validate_supported_models,
 };
 use crate::providers::error_handling::format_network_error;
 use crate::providers::openai::tool_serialization::sanitize_openai_function_parameters;
@@ -433,10 +433,7 @@ fn content_reasoning_append(reasoning: &mut String, text: &str) {
 }
 
 fn resolve_api_key(api_key: Option<String>) -> String {
-    api_key
-        .or_else(|| std::env::var("STEPFUN_API_KEY").ok().filter(|key| !key.trim().is_empty()))
-        .or_else(|| std::env::var(LEGACY_API_KEY_ENV).ok().filter(|key| !key.trim().is_empty()))
-        .unwrap_or_default()
+    resolve_env_api_key(api_key, &["STEPFUN_API_KEY", LEGACY_API_KEY_ENV])
 }
 
 #[async_trait]

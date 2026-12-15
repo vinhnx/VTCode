@@ -23,7 +23,7 @@ use crate::provider::{LLMError, LLMRequest, LLMResponse, LLMStream, ToolDefiniti
 
 use super::common::{
     chat_completions_url, ensure_model, extract_prompt_cache_settings_default, float_to_json_number, override_base_url,
-    parse_json_response, parse_response_openai_format, resolve_model, send_chat_completions,
+    parse_json_response, parse_response_openai_format, resolve_env_api_key, resolve_model, send_chat_completions,
     serialize_messages_openai_format, serialize_tools_openai_format, spawn_openai_compatible_stream,
     validate_request_common, validate_supported_models,
 };
@@ -87,9 +87,14 @@ pub(crate) trait OpenAiCompatSpec: Sized + Send + Sync + 'static {
     /// Extractor for reasoning text on non-streaming responses.
     const RESPONSE_REASONING_EXTRACTOR: Option<ReasoningExtractor> = None;
 
-    /// Resolves the API key from configuration (env fallbacks live here).
+    /// Resolves the API key from configuration, falling back to the provider's
+    /// declared [`API_KEY_ENV`](Self::API_KEY_ENV) when no key was configured.
+    ///
+    /// Providers that also accept an alternate variable (Meta's `MODEL_API_KEY`,
+    /// Qwen's `DASHSCOPE_API_KEY`) override this with `resolve_env_api_key` and
+    /// list both variables.
     fn resolve_api_key(api_key: Option<String>) -> String {
-        api_key.unwrap_or_default()
+        resolve_env_api_key(api_key, &[Self::API_KEY_ENV])
     }
 
     /// Resolves the effective base URL from configuration. Receives the
@@ -676,5 +681,59 @@ mod tests {
     fn tools_cache_misses_unseen_catalog() {
         let cache = ToolsCache::default();
         assert!(cache.get(&catalog("unseen")).is_none());
+    }
+
+    #[test]
+    fn default_spec_resolution_falls_back_to_declared_env() {
+        // The trait default is the single implementation of the documented
+        // "env fallbacks live here" contract, so a spec without an override
+        // must still resolve its declared variable.
+        use crate::providers::deepseek::DeepSeekSpec;
+
+        let env = vtcode_commons::env_lock::lock();
+        let previous = std::env::var_os(DeepSeekSpec::API_KEY_ENV);
+        env.set_var(DeepSeekSpec::API_KEY_ENV, "deepseek-env");
+
+        assert_eq!(DeepSeekSpec::resolve_api_key(None), "deepseek-env");
+        assert_eq!(DeepSeekSpec::resolve_api_key(Some("explicit".into())), "explicit");
+
+        env.remove_var(DeepSeekSpec::API_KEY_ENV);
+        assert_eq!(DeepSeekSpec::resolve_api_key(None), "");
+        env.restore_var(DeepSeekSpec::API_KEY_ENV, previous);
+    }
+
+    #[test]
+    fn alternate_env_overrides_are_chained_after_the_primary_variable() {
+        use crate::providers::meta::MetaSpec;
+        use crate::providers::qwen::QwenSpec;
+
+        let env = vtcode_commons::env_lock::lock();
+        let previous_meta = std::env::var_os(MetaSpec::API_KEY_ENV);
+        let previous_model = std::env::var_os("MODEL_API_KEY");
+        let previous_qwen = std::env::var_os(QwenSpec::API_KEY_ENV);
+        let previous_dashscope = std::env::var_os("DASHSCOPE_API_KEY");
+
+        // The documented alternate variable resolves when the primary is unset.
+        env.remove_var(MetaSpec::API_KEY_ENV);
+        env.remove_var(QwenSpec::API_KEY_ENV);
+        env.set_var("MODEL_API_KEY", "meta-doc-key");
+        env.set_var("DASHSCOPE_API_KEY", "dashscope-key");
+        assert_eq!(MetaSpec::resolve_api_key(None), "meta-doc-key");
+        assert_eq!(QwenSpec::resolve_api_key(None), "dashscope-key");
+
+        // The declared variable keeps precedence over the alternate.
+        env.set_var(MetaSpec::API_KEY_ENV, "meta-primary");
+        env.set_var(QwenSpec::API_KEY_ENV, "qwen-primary");
+        assert_eq!(MetaSpec::resolve_api_key(None), "meta-primary");
+        assert_eq!(QwenSpec::resolve_api_key(None), "qwen-primary");
+
+        for (name, previous) in [
+            (MetaSpec::API_KEY_ENV, previous_meta),
+            ("MODEL_API_KEY", previous_model),
+            (QwenSpec::API_KEY_ENV, previous_qwen),
+            ("DASHSCOPE_API_KEY", previous_dashscope),
+        ] {
+            env.restore_var(name, previous);
+        }
     }
 }

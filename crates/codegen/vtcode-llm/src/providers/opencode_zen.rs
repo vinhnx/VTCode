@@ -9,6 +9,7 @@ use vtcode_config::models::model_catalog_entry;
 
 use super::AnthropicProvider;
 use super::common::{override_base_url, resolve_model};
+use super::openai_compat::OpenAiCompatSpec;
 use super::opencode_shared::{OpenCodeCompatibleProvider, OpenCodeZenInnerSpec, validate_normalized_request};
 
 const PROVIDER_NAME: &str = "OpenCode Zen";
@@ -60,7 +61,7 @@ impl OpenCodeZenProvider {
         _anthropic: Option<AnthropicConfig>,
         _model_behavior: Option<ModelConfig>,
     ) -> Self {
-        let api_key_value = api_key.unwrap_or_default();
+        let api_key_value = <OpenCodeZenInnerSpec as OpenAiCompatSpec>::resolve_api_key(api_key);
         let model_value = resolve_model(model, models::opencode_zen::DEFAULT_MODEL);
 
         Self::with_model_internal(api_key_value, model_value, base_url, timeouts, _model_behavior)
@@ -238,5 +239,29 @@ impl LLMClient for OpenCodeZenProvider {
 
     fn model_id(&self) -> &str {
         &self.model
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OpenCodeZenProvider;
+
+    #[test]
+    fn from_config_falls_back_to_the_inner_spec_env_key() {
+        use crate::providers::openai_compat::OpenAiCompatSpec;
+        use crate::providers::opencode_shared::OpenCodeZenInnerSpec;
+
+        let env = vtcode_commons::env_lock::lock();
+        let name = OpenCodeZenInnerSpec::API_KEY_ENV;
+        let previous = std::env::var_os(name);
+        env.set_var(name, "zen-env-key");
+
+        let provider = OpenCodeZenProvider::from_config(None, None, None, None, None, None, None);
+        assert_eq!(provider.api_key, "zen-env-key");
+
+        let provider = OpenCodeZenProvider::from_config(Some("explicit".into()), None, None, None, None, None, None);
+        assert_eq!(provider.api_key, "explicit");
+
+        env.restore_var(name, previous);
     }
 }
