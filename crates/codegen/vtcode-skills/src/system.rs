@@ -14,7 +14,7 @@ const SYSTEM_SKILLS_MARKER_FILENAME: &str = ".codex-system-skills.marker";
 /// v2: Updated skills with Codex-compatible patterns (XML wrapping, workflows, scripts).
 const SYSTEM_SKILLS_MARKER_SALT: &str = "v2";
 
-/// Names of the skills embedded in [`SYSTEM_SKILLS_DIR`].
+/// Names of the skills embedded in `SYSTEM_SKILLS_DIR`.
 ///
 /// Kept as an explicit list (pinned against the embedded directory by test)
 /// so decline-path errors can name bundled skills without touching the disk.

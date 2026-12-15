@@ -342,7 +342,7 @@ fn is_output_redirection(text: &str) -> bool {
 /// like a read), so the sandbox preflight uses these destinations to check
 /// writes against the active policy. Descriptor routing (`2>&1`), input and
 /// heredoc redirections carry no file target and are ignored. Dynamic
-/// destinations are skipped because [`validate_redirection_paths`] rejects
+/// destinations are skipped because `validate_redirection_paths` rejects
 /// them before execution — never guess a path from an unresolved expansion.
 /// Malformed scripts yield no destinations; the strict validators fail closed
 /// on them before this function is reached.

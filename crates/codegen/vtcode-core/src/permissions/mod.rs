@@ -255,7 +255,7 @@ impl From<PermissionDefault> for ResolvedPermissionDecision {
 /// Returns the rules that fail to compile and therefore enforce nothing.
 ///
 /// A rule that compiles to nothing (unparseable syntax, empty string) is
-/// silently dropped by [`compile_rules`] with only a warning log. Since a
+/// silently dropped by `compile_rules` with only a warning log. Since a
 /// typo in `deny` usually means a missing denial, surface these at
 /// diagnostics/startup so they cannot weaken policy unnoticed.
 #[must_use = "invalid rules must be surfaced to the user"]

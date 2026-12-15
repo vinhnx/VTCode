@@ -40,7 +40,7 @@ impl Default for TaskManager {
 }
 
 impl TaskManager {
-    /// Create a new task manager holding up to [`DEFAULT_MAX_TASKS`] tasks.
+    /// Create a new task manager holding up to `DEFAULT_MAX_TASKS` tasks.
     pub fn new() -> Self {
         Self::with_capacity(DEFAULT_MAX_TASKS)
     }

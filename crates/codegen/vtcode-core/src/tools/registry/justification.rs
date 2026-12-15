@@ -400,8 +400,8 @@ impl JustificationManager {
     }
 
     /// Forget every learned pattern, in memory and on disk. Unlike
-    /// [`Self::persist_patterns`] this does not merge with the on-disk
-    /// file: an explicit clear must not resurrect merged entries.
+    /// `persist_patterns` this does not merge with the on-disk file: an
+    /// explicit clear must not resurrect merged entries.
     pub fn clear_patterns(&self) -> Result<()> {
         {
             let mut patterns = self
