@@ -33,7 +33,7 @@ google/gemini-4-argon
 google/gemini-4-carbon
 google/gemini-4-neon
 google/gemini-4-hydrogen
-deepseek/deepseek-v4.1-flash-1017
+deepseek/deepseek-v4.1-flash-1214
 xai/grok-4.6
 qwen/qwen3.8-max
 minimax/minimax-h3
@@ -68,7 +68,7 @@ vtcode --provider merge-gateway --model default_routing
 For arbitrary valid Merge routes:
 
 ```bash
-vtcode --provider merge-gateway --model deepseek/deepseek-v4.1-flash-1017
+vtcode --provider merge-gateway --model deepseek/deepseek-v4.1-flash-1214
 ```
 
 Create keys in the [Merge dashboard](https://dashboard.merge.dev/). See the

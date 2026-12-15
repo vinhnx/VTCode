@@ -193,7 +193,9 @@ pub(crate) fn vercel_presets() -> Vec<ModelPreset> {
             upgrade: Some(ModelUpgrade {
                 id: "vercel/deepseek/deepseek-flash".to_string(),
                 migration_config_key: String::new(),
-                upgrade_copy: Some("Upgrade to DeepSeek V4.1 Flash — V4 Flash is now retired.".to_string()),
+                upgrade_copy: Some(
+                    "Upgrade to DeepSeek V4.1 Flash — the older DeepSeek Flash route is retired.".to_string(),
+                ),
                 reasoning_effort_mapping: None,
                 model_link: None,
             }),

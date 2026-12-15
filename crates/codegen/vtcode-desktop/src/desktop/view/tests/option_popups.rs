@@ -405,18 +405,18 @@ fn workspace_permission_choices_persist_after_acknowledgement_and_restore_on_rec
 fn compact_model_picker_wraps_long_model_names_and_labels_the_current_effort(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
-    let model_name = "DeepSeek V4.1 Flash 1017 (Merge Gateway Compatible Route)";
+    let model_name = "DeepSeek V4.1 Flash 1214 (Merge Gateway Compatible Route)";
     settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
             let mut config = runtime_options_config();
             config.provider = "deepseek".into();
-            config.model = "deepseek-v4.1-flash-1017".into();
+            config.model = "deepseek-v4.1-flash-1214".into();
             view.configuration = Some(config);
             view.models = vec![vtcode_desktop_protocol::ModelInfo {
                 provider: "deepseek".into(),
-                id: "deepseek-v4.1-flash-1017".into(),
+                id: "deepseek-v4.1-flash-1214".into(),
                 display_name: model_name.into(),
                 context_window: None,
                 current: true,

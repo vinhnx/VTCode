@@ -1979,12 +1979,13 @@
     "models": {
       "deepseek-flash": {
         "id": "deepseek-flash",
-        "name": "DeepSeek V4.1 Flash",
+        "name": "DeepSeek V4.1 Flash 1214",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -1992,8 +1993,13 @@
         },
         "context": 1000000,
         "max_output_tokens": 384000,
-        "description": "Latest flash model with improved reasoning, efficiency, and agent capabilities",
+        "description": "DeepSeek-V4.1-Flash-1214 served natively as deepseek-flash, with improved reasoning, efficiency, and agent capabilities",
         "efficient": true,
+        "cost": {
+          "input": 1.5e-7,
+          "output": 6e-7,
+          "cache_read": 3e-9
+        },
         "reasoning_efforts": [
           "low",
           "high",
@@ -2644,14 +2650,15 @@
           "doc_comment": "Claude Sonnet 5 - Anthropic Claude Sonnet 5 listing"
         }
       },
-      "deepseek/deepseek-v4.1-flash-1017": {
-        "id": "deepseek/deepseek-v4.1-flash-1017",
-        "name": "DeepSeek: V4.1 Flash 1017",
+      "deepseek/deepseek-v4.1-flash-1214": {
+        "id": "deepseek/deepseek-v4.1-flash-1214",
+        "name": "DeepSeek: V4.1 Flash 1214",
         "reasoning": true,
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -2659,16 +2666,21 @@
         },
         "context": 1000000,
         "max_output_tokens": 384000,
+        "cost": {
+          "input": 1.5e-7,
+          "output": 6e-7,
+          "cache_read": 3e-9
+        },
         "vtcode": {
           "variant": "OpenRouterDeepSeekFlash",
           "constant": "DEEPSEEK_V4_1_FLASH",
           "vendor": "deepseek",
-          "display": "DeepSeek V4.1 Flash 1017",
-          "description": "DeepSeek V4.1 Flash 1017 latest flash model via OpenRouter",
+          "display": "DeepSeek V4.1 Flash 1214",
+          "description": "DeepSeek V4.1 Flash 1214 latest flash model via OpenRouter",
           "efficient": true,
           "top_tier": true,
           "generation": "4.1",
-          "doc_comment": "DeepSeek V4.1 Flash 1017 - Latest flash model via OpenRouter"
+          "doc_comment": "DeepSeek V4.1 Flash 1214 - Latest flash model via OpenRouter"
         }
       },
       "google/gemini-3.8-flash": {
@@ -5480,10 +5492,10 @@
         },
         "is_pro": true
       },
-      "deepseek/deepseek-v4.1-flash-1017": {
-        "id": "deepseek/deepseek-v4.1-flash-1017",
-        "name": "DeepSeek V4.1 Flash 1017 (Merge Gateway)",
-        "description": "DeepSeek V4.1 Flash 1017 served through Merge Gateway's native Responses API.",
+      "deepseek/deepseek-v4.1-flash-1214": {
+        "id": "deepseek/deepseek-v4.1-flash-1214",
+        "name": "DeepSeek V4.1 Flash 1214 (Merge Gateway)",
+        "description": "DeepSeek V4.1 Flash 1214 served through Merge Gateway's native Responses API.",
         "reasoning": true,
         "reasoning_efforts": [
           "minimal",
@@ -5496,7 +5508,8 @@
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -5504,6 +5517,11 @@
         },
         "context": 1000000,
         "output_tokens": 384000,
+        "cost": {
+          "input": 1.5e-7,
+          "output": 6e-7,
+          "cache_read": 3e-9
+        },
         "capabilities": {
           "streaming": true,
           "function_calling": true,
@@ -6210,7 +6228,8 @@
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -6224,8 +6243,8 @@
           "structured_output": true
         },
         "cost": {
-          "input": 1.3e-07,
-          "output": 2.6e-07
+          "input": 4.5e-08,
+          "output": 3e-07
         }
       },
       "moonshotai/kimi-k3": {
@@ -6314,7 +6333,8 @@
         "tool_call": true,
         "modalities": {
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "output": [
             "text"
@@ -6328,8 +6348,8 @@
           "structured_output": true
         },
         "cost": {
-          "input": 1.3e-07,
-          "output": 2.6e-07
+          "input": 4.5e-08,
+          "output": 3e-07
         }
       }
     }

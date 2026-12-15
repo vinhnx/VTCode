@@ -17,8 +17,8 @@ model_id_table! {
     DeepSeekFlash {
         provider: DeepSeek,
         id: models::deepseek::DEEPSEEK_FLASH,
-        display: "DeepSeek V4.1 Flash",
-        description: "Latest flash model with improved reasoning, efficiency, and agent capabilities",
+        display: "DeepSeek V4.1 Flash 1214",
+        description: "DeepSeek-V4.1-Flash-1214 served natively as deepseek-flash, with improved reasoning, efficiency, and agent capabilities",
     },
     // Official Meta AI models
 }

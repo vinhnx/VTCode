@@ -73,7 +73,7 @@ curl https://ai-gateway.vercel.sh/v1/chat/completions \
 | `google/gemini-3.1-pro-preview` | Gemini 3.1 Pro Preview | 1,000,000 |        $2 |        $12 |                                                    |
 | `google/gemini-3.8-flash`       | Gemini 3.8 Flash       | 1,000,000 |     $0.75 |      $3.75 |                                                    |
 | `deepseek/deepseek-v4-pro`      | DeepSeek V4 Pro        | 1,000,000 |     $0.66 |      $1.98 |                                                    |
-| `deepseek/deepseek-v4-flash`    | DeepSeek V4 Flash      | 1,000,000 |     $0.13 |      $0.26 |                                                    |
+| `deepseek/deepseek-v4.1-flash`  | DeepSeek V4.1 Flash    | 1,000,000 |    $0.045 |       $0.3 |                                                    |
 | `moonshotai/kimi-k3`            | Kimi K3                | 1,000,000 |        $3 |        $15 |                                                    |
 | `moonshotai/kimi-k2.7-code`     | Kimi K2.7 Code         |   256,000 |     $0.95 |         $4 |                                                    |
 | `alibaba/qwen3.8-max`           | Qwen3.8 Max            | 1,000,000 |        $2 |         $6 |                                                    |
@@ -99,7 +99,7 @@ api_key_env = "AI_GATEWAY_API_KEY"
 ## Shared model IDs and provider precedence
 
 Some curated IDs (`anthropic/claude-sonnet-5`, `openai/gpt-6-astra`, `google/gemini-3.8-flash`,
-`deepseek/deepseek-v4-pro`, `deepseek/deepseek-v4-flash`, `moonshotai/kimi-k3`, `moonshotai/kimi-k2.7-code`) also exist
+`deepseek/deepseek-v4-pro`, `deepseek/deepseek-v4.1-flash`, `moonshotai/kimi-k3`, `moonshotai/kimi-k2.7-code`) also exist
 in OpenRouter's catalog. When you configure the model string directly, set `provider = "vercel"` explicitly — bare
 model-string auto-detection keeps OpenRouter precedence for shared IDs. Selecting a model from the `/model` picker
 always routes to Vercel.

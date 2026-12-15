@@ -79,6 +79,9 @@ fn parse_aliases_resolve_to_canonical_variants() {
         (models::mistral::MISTRAL_LARGE_4, ModelId::MistralLarge4),
         ("mistral-large-2610", ModelId::MistralLarge4),
         ("mistral-large-4-0", ModelId::MistralLarge4),
+        // Retired 1017 snapshot id resolves to the 1214 variant with the
+        // pre-roll precedence (OpenRouter before the Merge Gateway table).
+        ("deepseek/deepseek-v4.1-flash-1017", ModelId::OpenRouterDeepSeekFlash),
     ];
     for (alias, expected) in cases {
         let parsed = ModelId::from_str(alias).unwrap_or_else(|err| panic!("alias {alias} failed to parse: {err}"));

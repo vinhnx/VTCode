@@ -222,7 +222,7 @@ mod tests {
             (Provider::OpenAI, "gpt-5.1-mini"),
             (Provider::Anthropic, "claude-sonnet-5"),
             (Provider::Gemini, "gemini-3.7-flash"),
-            (Provider::DeepSeek, "deepseek-v4.1-flash"),
+            (Provider::DeepSeek, "deepseek-flash"),
             (Provider::ZAI, "glm-5.3-flash"),
             (Provider::Meta, "muse-spark-1.3"),
             (Provider::OpenRouter, "openrouter/auto"),

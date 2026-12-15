@@ -5,6 +5,12 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## Unreleased
+
+### Features
+
+- Add DeepSeek-V4.1-Flash-1214 as `deepseek-flash` natively and roll the dated Merge Gateway and OpenRouter routes from 1017 to 1214
+
 ## 0.190.0 - 2026-12-12
 
 ### Highlights

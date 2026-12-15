@@ -6,11 +6,10 @@ use crate::config::models::Provider;
 use crate::config::types::ReasoningEffortLevel;
 pub(crate) fn deepseek_presets() -> Vec<ModelPreset> {
     vec![ModelPreset {
-        id: "deepseek-v4.1-flash".to_string(),
-        model: "deepseek-v4.1-flash".to_string(),
-        display_name: "DeepSeek V4.1 Flash".to_string(),
-        description: "Latest DeepSeek flash model with improved reasoning, efficiency, and agent capabilities"
-            .to_string(),
+        id: "deepseek-flash".to_string(),
+        model: "deepseek-flash".to_string(),
+        display_name: "DeepSeek V4.1 Flash 1214".to_string(),
+        description: "DeepSeek-V4.1-Flash-1214 with improved reasoning, efficiency, and agent capabilities".to_string(),
         provider: Provider::DeepSeek,
         default_reasoning_effort: ReasoningEffortLevel::High,
         supported_reasoning_efforts: vec![

@@ -47,6 +47,13 @@ impl FromStr for ModelId {
             };
         }
 
+        // Retired 1017 snapshot: user configs naming it resolve to the
+        // OpenRouter 1214 variant (the pre-roll precedence for this shared
+        // string) so the stored model keeps working after the roll.
+        if trimmed == "deepseek/deepseek-v4.1-flash-1017" {
+            return Ok(ModelId::OpenRouterDeepSeekFlash);
+        }
+
         if let Some(model) = Self::parse_openrouter_model(trimmed) {
             return Ok(model);
         }

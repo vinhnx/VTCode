@@ -439,11 +439,11 @@ fn test_core_capability_helpers() {
 
 #[test]
 fn catalog_reasoning_does_not_imply_configurable_effort() {
-    assert!(Provider::OpenRouter.supports_reasoning("deepseek/deepseek-v4.1-flash-1017"));
-    assert!(!Provider::OpenRouter.supports_reasoning_effort("deepseek/deepseek-v4.1-flash-1017"));
+    assert!(Provider::OpenRouter.supports_reasoning("deepseek/deepseek-v4.1-flash-1214"));
+    assert!(!Provider::OpenRouter.supports_reasoning_effort("deepseek/deepseek-v4.1-flash-1214"));
     assert!(
         Provider::OpenRouter
-            .supported_reasoning_efforts("deepseek/deepseek-v4.1-flash-1017")
+            .supported_reasoning_efforts("deepseek/deepseek-v4.1-flash-1214")
             .is_empty()
     );
 }

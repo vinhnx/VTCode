@@ -25,7 +25,7 @@ Popular curated models:
 - `anthropic/claude-sonnet-5` — default, 1M context
 - `openai/gpt-5.6-sol` — 1.05M context
 - `google/gemini-3.8-flash` — 1M context
-- `deepseek/deepseek-v4-flash` — 1M context
+- `deepseek/deepseek-v4.1-flash` — 1M context
 - `moonshotai/kimi-k3` — 1M context
 
 Note: some IDs (e.g. `anthropic/claude-sonnet-5`, `moonshotai/kimi-k3`) also exist in OpenRouter's catalog — set
