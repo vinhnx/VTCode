@@ -22,6 +22,7 @@ mod raw_paste;
 mod scroll_anchor;
 mod slash_palette;
 mod sticky_prompt;
+mod task_tracker;
 mod thinking_collapse;
 mod thinking_run_index;
 mod transcript_links;
