@@ -501,6 +501,66 @@ async fn oversized_untracked_file_proceeds_with_recorded_exclusions() -> Result<
     Ok(())
 }
 
+#[tokio::test]
+#[cfg(unix)]
+async fn workspace_internal_symlinks_are_not_reported_but_escapes_are() -> Result<()> {
+    let dir = TempDir::new()?;
+    let real = dir.path().join("real");
+    fs::create_dir(&real)?;
+    fs::write(real.join("file.txt"), "content")?;
+    std::os::unix::fs::symlink("real", dir.path().join("bridge"))?;
+    let outside = TempDir::new()?;
+    fs::write(outside.path().join("secret.txt"), "secret")?;
+    std::os::unix::fs::symlink(outside.path().join("secret.txt"), dir.path().join("escape"))?;
+    std::os::unix::fs::symlink("missing-target", dir.path().join("broken"))?;
+    let manager = SnapshotManager::new(SnapshotConfig::new(dir.path().into()))?;
+    let session = uuid::Uuid::new_v4().to_string();
+    let lease = manager.begin_prompt(1, &session, "symlink coverage", &[]).await?;
+    let skipped = lease.skipped_paths().expect("escaping and broken links must stay reported");
+    assert_eq!(skipped.total, 2, "{skipped:?}");
+    assert!(
+        skipped.sample.iter().any(|entry| entry.path.ends_with("escape")),
+        "escaping link must be named: {skipped:?}"
+    );
+    assert!(
+        skipped.sample.iter().any(|entry| entry.path.ends_with("broken")),
+        "broken link must be named: {skipped:?}"
+    );
+    assert!(
+        skipped.sample.iter().all(|entry| !entry.path.ends_with("bridge")),
+        "workspace-internal link must be suppressed: {skipped:?}"
+    );
+    drop(lease);
+    let stored = manager
+        .load_snapshot_for_session(&session, 1)
+        .await?
+        .expect("checkpoint record");
+    let recorded = stored.metadata.skipped_paths.expect("record must carry the exclusions");
+    assert_eq!(recorded.total, 2, "{recorded:?}");
+    assert!(
+        recorded.sample.iter().all(|entry| !entry.path.ends_with("bridge")),
+        "record must not carry the internal link: {recorded:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn covered_symlink_suppression_keeps_unsampled_drops_actionable() {
+    let dir = TempDir::new().expect("tempdir");
+    let workspace = canonicalize(dir.path()).expect("canonical workspace");
+    let link = workspace.join("bridge");
+    std::os::unix::fs::symlink(".", &link).expect("symlink");
+    let mut stats = filesnap::CheckpointStats {
+        dropped: 4,
+        sample: vec![(link, filesnap::DropReason::NotARegularFile)],
+        ..filesnap::CheckpointStats::default()
+    };
+    suppress_covered_symlink_drops(&workspace, &mut stats);
+    assert_eq!(stats.dropped, 4, "unsampled drops must keep the report intact");
+    assert_eq!(stats.sample.len(), 1, "the sampled link must stay named");
+}
+
 #[test]
 fn skipped_paths_summary_names_sample_and_overflow() {
     let full = SnapshotSkippedPaths {

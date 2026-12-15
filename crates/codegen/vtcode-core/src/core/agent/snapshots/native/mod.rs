@@ -85,6 +85,45 @@ fn drop_reason_phrase(reason: filesnap::DropReason) -> String {
     }
 }
 
+/// Whether a dropped path is a symlink whose target resolves inside the
+/// workspace.
+///
+/// Such a link is not a rewind gap: anything inside the workspace is either
+/// captured under its real path or deliberately excluded by the scan policy,
+/// and filesnap never stores the link entry itself, so naming the link every
+/// turn cannot change what /rewind restores. Links that escape the workspace,
+/// broken links, sockets and devices stay reported because the workspace
+/// policy does not cover them.
+fn covered_workspace_symlink(workspace: &Path, path: &Path) -> bool {
+    if !fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return false;
+    }
+    canonicalize(path).is_ok_and(|target| target.starts_with(workspace))
+}
+
+/// Stop reporting workspace-internal symlinks as skipped paths.
+///
+/// filesnap never stores symlinks, so a tracked bridge like `.claude/skills`
+/// (a relative link to `.agents/skills`) lands in the turn-start capture as a
+/// `NotARegularFile` drop. Warning about it every turn points the user at a
+/// gap that does not exist. Only a fully sampled drop set is filtered: when
+/// filesnap's bounded sample cannot account for every drop, suppressing the
+/// links it does show would leave an unnamed residual count the user cannot
+/// act on.
+fn suppress_covered_symlink_drops(workspace: &Path, stats: &mut filesnap::CheckpointStats) {
+    if stats.dropped != stats.sample.len() {
+        return;
+    }
+    let mut suppressed = 0usize;
+    stats.sample.retain(|(path, reason)| {
+        let covered =
+            matches!(reason, filesnap::DropReason::NotARegularFile) && covered_workspace_symlink(workspace, path);
+        suppressed += usize::from(covered);
+        !covered
+    });
+    stats.dropped = stats.dropped.saturating_sub(suppressed);
+}
+
 /// Record what a capture left out: the exact dropped count plus filesnap's
 /// bounded sample, relativized for display. Stored on the snapshot and
 /// carried by the lease so both the turn-start warning and a later rewind
@@ -592,7 +631,11 @@ impl SnapshotManager {
                 .into_iter()
                 .collect();
             store.declare_paths(&engine, &engine, &watched)?;
-            let checkpoint = filesnap::capture_turn(&store, &engine, &engine, &filesnap::TurnScope::at(&workspace))?;
+            let mut checkpoint =
+                filesnap::capture_turn(&store, &engine, &engine, &filesnap::TurnScope::at(&workspace))?;
+            // A symlink inside the workspace is covered by its target's own
+            // capture; reporting it would warn about a gap that is not there.
+            suppress_covered_symlink_drops(&workspace, &mut checkpoint.stats);
             // Skipped paths degrade the checkpoint instead of blocking the
             // turn: the exclusions ride the snapshot record and the lease so
             // the turn-start warning and a later rewind stay honest.

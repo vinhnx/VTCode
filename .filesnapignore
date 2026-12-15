@@ -3,3 +3,9 @@
 # rule the recency scan descends into gigabytes of binaries and every turn's
 # checkpoint warns about oversized drops.
 /target-wt/
+
+# `.claude/skills` is the tracked Claude Code bridge: a relative symlink to
+# `.agents/skills`. filesnap never stores symlinks and the bridge's real files
+# are captured under `.agents/skills`, so keep the link out of the scan
+# entirely rather than relying on the symlink-drop filter for this workspace.
+/.claude/skills
