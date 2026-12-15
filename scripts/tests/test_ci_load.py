@@ -476,14 +476,12 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
                 )
                 archive = root / f"vtcode-1.2.3-{target}.tar.gz"
                 with tarfile.open(archive) as contents:
-                    self.assertEqual(
-                        contents.extractfile("./vtcode").read(),
-                        b"expected-release-binary",
-                    )
-                    self.assertEqual(
-                        contents.extractfile("./man/man1/vtcode.1").read(),
-                        b"expected-release-man-page",
-                    )
+                    binary = contents.extractfile("./vtcode")
+                    assert binary is not None, "archive must ship the vtcode binary"
+                    self.assertEqual(binary.read(), b"expected-release-binary")
+                    man_page = contents.extractfile("./man/man1/vtcode.1")
+                    assert man_page is not None, "archive must ship the man page"
+                    self.assertEqual(man_page.read(), b"expected-release-man-page")
                 self.assertTrue((root / f"vtcode-1.2.3-{target}.sha256").is_file())
 
     def test_release_waits_for_tag_without_hardcoded_repo(self):
@@ -506,8 +504,8 @@ class ZizmorGateTests(unittest.TestCase):
     def test_pin_is_present_and_well_formed(self):
         version = re.search(r"^\s+ZIZMOR_VERSION:\s*(.+)$", self.verify, re.M)
         checksum = re.search(r"^\s+ZIZMOR_SHA256:\s*(.+)$", self.verify, re.M)
-        self.assertIsNotNone(version, "zizmor version must be pinned in CI")
-        self.assertIsNotNone(checksum, "zizmor download must be checksum-pinned")
+        assert version is not None, "zizmor version must be pinned in CI"
+        assert checksum is not None, "zizmor download must be checksum-pinned"
         self.assertRegex(version.group(1).strip(), r"^\d+\.\d+\.\d+$")
         self.assertRegex(checksum.group(1).strip(), r"^[0-9a-f]{64}$")
 
