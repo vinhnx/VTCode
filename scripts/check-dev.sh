@@ -415,7 +415,16 @@ run_agent_legibility_lint() {
 run_shell_scripts_lint() {
 	local failed=0
 	local script
-	for script in scripts/*.sh scripts/**/*.sh; do
+	local -a shell_scripts=()
+	# Every tracked shell script, not just scripts/: the agent hooks and the git
+	# hooks carry the same defects and were previously unlinted.
+	while IFS= read -r script; do
+		shell_scripts+=("$script")
+	done < <(git ls-files -- '*.sh' 'scripts/hooks/pre-commit' 'scripts/hooks/pre-push' 2>/dev/null)
+	if ((${#shell_scripts[@]} == 0)); then
+		shell_scripts=(scripts/*.sh scripts/**/*.sh)
+	fi
+	for script in "${shell_scripts[@]}"; do
 		[ -f "$script" ] || continue
 		if ! bash -n "$script" 2>&1; then
 			print_error "bash -n failed for $script"
@@ -426,11 +435,13 @@ run_shell_scripts_lint() {
 			grep -n '^[[:space:]]*nfo\b' "$script" >&2
 			failed=1
 		fi
+		# A shellcheck finding is a real defect (masked exit status, unquoted
+		# expansion) that survives review because nothing reads the warning, so
+		# it fails the gate. Skipped only when the tool is absent.
 		if command -v shellcheck >/dev/null 2>&1; then
 			if ! shellcheck "$script" >/dev/null 2>&1; then
-				if [ "$QUIET" = false ]; then
-					print_warning "shellcheck warnings in $script (run shellcheck $script for details)"
-				fi
+				print_error "shellcheck findings in $script (run shellcheck $script)"
+				failed=1
 			fi
 		fi
 	done

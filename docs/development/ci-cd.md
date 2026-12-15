@@ -588,6 +588,7 @@ before a release:
 | `run_repo_governance_gates` | file length, docs/AGENTS.md links, top-level docs placement, tracked file sizes, out-of-scope MCP provider docs | `check-dev.sh`, `check.sh` |
 | `run_markdown_lint_gate` | `scripts/check_markdown.py` (needs Bun with `bunx`; run `bun install` so the pinned linter resolves locally) | `check-dev.sh --lints`, `check.sh` |
 | `run_check` / `run_clippy` | compilation plus Cargo's built-in `unused_dependencies` manifest lint (warn-level, configured in root `Cargo.toml`) | `check-dev.sh`, `check.sh` |
+| `run_shell_scripts_lint` | `bash -n` plus `shellcheck` over `scripts/*.sh` and `scripts/**/*.sh`; a finding fails the gate, and the step is skipped only when `shellcheck` is not installed | `check-dev.sh` |
 
 Unused dependencies are reported by Cargo 1.100's built-in `cargo::unused_dependencies` manifest
 lint — no external tool. It is `warn` (not `deny`) because the root binary's mutually exclusive
