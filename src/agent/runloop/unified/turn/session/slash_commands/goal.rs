@@ -14,7 +14,7 @@ use crate::agent::runloop::ui_list::Tone;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use vtcode_core::exec::events::goal::GoalState;
 use vtcode_desktop_protocol::slash_command::{GOAL_SLASH_HELP, GoalSlashCommand};
-use vtcode_memory::{GoalPauseReason, GoalTracker};
+use vtcode_memory::{GoalPauseReason, GoalStatus, GoalTracker};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::InlineListSelection;
 
@@ -293,7 +293,9 @@ fn status_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
     let (Some(status), Some(snapshot)) = (tracker.status(), tracker.goal_snapshot()) else {
         return no_goal_lines();
     };
-    let mut lines = vec![(MessageStyle::Info, format!("Goal [{}]: {}", status.display_name(), snapshot.objective))];
+    let checkmark = if status == GoalStatus::Complete { "✓ " } else { "" };
+    let mut lines =
+        vec![(MessageStyle::Info, format!("Goal {checkmark}[{}]: {}", status.display_name(), snapshot.objective))];
     let mut usage = format!("Elapsed {} · {}", snapshot.elapsed_label(), snapshot.tokens_label());
     if let Some(turns) = snapshot.continuation_label() {
         usage.push_str(&format!(" · automatic {turns}"));
@@ -574,7 +576,7 @@ mod tests {
         let replaced = commit_goal_command(&mut tracker, &replacement, 0, confirmed).unwrap();
         assert!(replaced.mutated);
         assert_eq!(tracker.objective(), Some("Write docs"));
-        assert_eq!(tracker.status(), Some(vtcode_memory::GoalStatus::Active));
+        assert_eq!(tracker.status(), Some(GoalStatus::Active));
 
         // Blocked, complete, and budget-limited goals read as settled to the
         // user and can be replaced without a prompt.
@@ -739,7 +741,7 @@ mod tests {
         let emitter = HarnessEventEmitter::new(events_path.clone()).unwrap();
 
         assert!(pause_goal_at_session_end(&tracker, 73, Some(&emitter)));
-        assert_eq!(tracker.lock().await.status(), Some(vtcode_memory::GoalStatus::UserPaused));
+        assert_eq!(tracker.lock().await.status(), Some(GoalStatus::UserPaused));
         assert_eq!(tracker.lock().await.tokens_used(), 73);
         assert_eq!(tracker.lock().await.pause_message(), Some("Session ended; resume to continue."));
         assert!(dir.path().join("session-1").join("goal").join("goal.json").exists(), "teardown pause must persist");
@@ -785,6 +787,11 @@ mod tests {
         let effect = apply_goal_command(&mut tracker, &GoalSlashCommand::Status, 0);
         assert!(texts(&effect).iter().any(|l| l.contains("Goal [Paused]: Ship it")));
         assert!(texts(&effect).iter().any(|l| l.contains("Note: taking a break")));
+
+        tracker.resume();
+        assert!(tracker.complete());
+        let effect = apply_goal_command(&mut tracker, &GoalSlashCommand::Status, 0);
+        assert!(texts(&effect).iter().any(|l| l.contains("Goal ✓ [Complete]: Ship it")), "{:?}", texts(&effect));
     }
 }
 

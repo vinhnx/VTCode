@@ -890,4 +890,8 @@ async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
     let (input, id) = admitted.expect("quiet boundary must admit the goal");
     assert_eq!(id, activation);
     assert!(input.contains("Ship it"), "prepared prompt must carry the objective");
+
+    let locked = goal_tracker.lock().await;
+    let line = settlement_line(&locked, &GoalSettlement::Completed).expect("completed settles with a line");
+    assert_eq!(line, "[i] ✓ Goal complete: Ship it");
 }

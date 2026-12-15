@@ -204,7 +204,7 @@ fn settlement_line(tracker: &GoalTracker, settlement: &GoalSettlement) -> Option
     match settlement {
         GoalSettlement::Continuing => None,
         GoalSettlement::Stopped => goal_indicator_line(tracker),
-        GoalSettlement::Completed => Some(format!("[i] Goal complete: {}", tracker.objective().unwrap_or_default())),
+        GoalSettlement::Completed => Some(format!("[i] ✓ Goal complete: {}", tracker.objective().unwrap_or_default())),
         GoalSettlement::Blocked => Some(format!("[i] Goal blocked: {} Resolve it, then {RESUME_HINT}", note())),
         GoalSettlement::BudgetLimited => Some(
             "[i] Goal hit its token budget and is now limited. Clear it or set a new goal to continue.".to_string(),
