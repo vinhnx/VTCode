@@ -2,25 +2,25 @@ class Vtcode < Formula
   desc "Rust-based terminal coding agent with semantic code intelligence"
   homepage "https://github.com/vinhnx/vtcode"
   license "MIT"
-  version "0.191.0"
+  version "0.191.1"
 
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/vinhnx/vtcode/releases/download/#{version}/vtcode-#{version}-aarch64-apple-darwin.tar.gz"
-      sha256 "4f6d18ae5d8b0db4e87533fdfad09b9f66b4cfcc412c862d114e32094520b1ab"
+      sha256 "6d324b1f14666fd295b65430e322972226b9deb0c8ad5af8e0d4dca5a1a90349"
     else
       url "https://github.com/vinhnx/vtcode/releases/download/#{version}/vtcode-#{version}-x86_64-apple-darwin.tar.gz"
-      sha256 "f9737e7579824385a9457a1d1f71322a0e3f09433b0e8c7dc9b161d2145ac9df"
+      sha256 "97e0a35cb6e076256824c309df663430ee3f8f3a3ea0ca75446f4e00290af569"
     end
   end
 
   on_linux do
     if Hardware::CPU.intel?
       url "https://github.com/vinhnx/vtcode/releases/download/#{version}/vtcode-#{version}-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "411381f5957d1489229e26995f947aa04e46c83c936feebdd5277a9f477549ab"
+      sha256 "9a4e72f31d42307bd9b9ca66aaae11bcf83784a5dc34955c1d182a9784a421d1"
     elsif Hardware::CPU.arm?
       url "https://github.com/vinhnx/vtcode/releases/download/#{version}/vtcode-#{version}-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "51e89914d27ead25f503f9e68a900b0952da8906ae1ad2386930063f5aa49496"
+      sha256 "edbff7478412990d8a58076f6c6f72920bea3f52d19654ff91825b23a3aeea46"
     else
       odie "VT Code #{version} does not support this Linux architecture"
     end
