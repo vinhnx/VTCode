@@ -736,4 +736,58 @@ mod tests {
             env.restore_var(name, previous);
         }
     }
+
+    #[test]
+    fn spec_api_key_env_matches_the_central_provider_default() {
+        // Two resolution paths read the same env vars: the central config path
+        // keys off `Provider::default_api_key_env`, while each compat spec
+        // declares its own `API_KEY_ENV` fallback. Pin them together so a
+        // rename on either side fails loudly instead of silently disabling
+        // one path. Merge Gateway\'s spec is unreachable from here (its module
+        // is private to the merge_gateway subtree), but it declares its var
+        // through the shared config const asserted below.
+        use std::str::FromStr;
+
+        use vtcode_commons::provider::Provider;
+
+        use crate::providers::deepseek::DeepSeekSpec;
+        use crate::providers::evolink::EvolinkSpec;
+        use crate::providers::meta::MetaSpec;
+        use crate::providers::mimo::MimoSpec;
+        use crate::providers::mistral::MistralSpec;
+        use crate::providers::moonshot::MoonshotSpec;
+        use crate::providers::nvidia::NvidiaSpec;
+        use crate::providers::opencode_shared::{OpenCodeGoInnerSpec, OpenCodeZenInnerSpec};
+        use crate::providers::poolside::PoolsideSpec;
+        use crate::providers::qwen::QwenSpec;
+        use crate::providers::vercel::VercelSpec;
+        use crate::providers::xai::XaiSpec;
+        use crate::providers::zai::ZaiSpec;
+
+        let specs: &[(&str, &str)] = &[
+            (DeepSeekSpec::KEY, DeepSeekSpec::API_KEY_ENV),
+            (EvolinkSpec::KEY, EvolinkSpec::API_KEY_ENV),
+            (MetaSpec::KEY, MetaSpec::API_KEY_ENV),
+            (MimoSpec::KEY, MimoSpec::API_KEY_ENV),
+            (MistralSpec::KEY, MistralSpec::API_KEY_ENV),
+            (MoonshotSpec::KEY, MoonshotSpec::API_KEY_ENV),
+            (NvidiaSpec::KEY, NvidiaSpec::API_KEY_ENV),
+            (OpenCodeGoInnerSpec::KEY, OpenCodeGoInnerSpec::API_KEY_ENV),
+            (OpenCodeZenInnerSpec::KEY, OpenCodeZenInnerSpec::API_KEY_ENV),
+            (PoolsideSpec::KEY, PoolsideSpec::API_KEY_ENV),
+            (QwenSpec::KEY, QwenSpec::API_KEY_ENV),
+            (VercelSpec::KEY, VercelSpec::API_KEY_ENV),
+            (XaiSpec::KEY, XaiSpec::API_KEY_ENV),
+            (ZaiSpec::KEY, ZaiSpec::API_KEY_ENV),
+        ];
+        for (key, env) in specs {
+            let provider = Provider::from_str(key).expect("spec KEY must parse as a central Provider");
+            assert_eq!(provider.default_api_key_env(), *env, "{key}");
+        }
+
+        assert_eq!(
+            Provider::MergeGateway.default_api_key_env(),
+            vtcode_config::constants::env_vars::MERGE_GATEWAY_API_KEY
+        );
+    }
 }
