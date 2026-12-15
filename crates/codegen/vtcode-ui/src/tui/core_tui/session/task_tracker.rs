@@ -168,16 +168,16 @@ mod tests {
 
     #[test]
     fn line_shows_counts_current_and_title() {
-        let line = task_tracker_line(&row("Ship the thing"), 80, &plain_styles());
-        assert_eq!(plain(&line), "Tasks 2/5 done · 3 in progress · Ship the thing");
+        let line = task_tracker_line(&row("Write the tests"), 80, &plain_styles());
+        assert_eq!(plain(&line), "Tasks 2/5 done · 3 in progress · Write the tests");
     }
 
     #[test]
     fn line_marks_complete_with_checkmark() {
-        let mut row = row("Ship the thing");
+        let mut row = row("Write the tests");
         row.tone = TaskTrackerTone::Complete;
         let line = task_tracker_line(&row, 80, &plain_styles());
-        assert_eq!(plain(&line), "Tasks ✓ 2/5 done · 3 in progress · Ship the thing");
+        assert_eq!(plain(&line), "Tasks ✓ 2/5 done · 3 in progress · Write the tests");
     }
 
     #[test]
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn line_drops_progress_segments_when_narrow() {
-        let line = task_tracker_line(&row("Ship the thing"), 18, &plain_styles());
+        let line = task_tracker_line(&row("Write the tests"), 18, &plain_styles());
         let text = plain(&line);
         assert_eq!(text, "Tasks 2/5 done");
     }
@@ -203,10 +203,10 @@ mod tests {
         // its budget. The shared helper returns "" at width 0. (Below the
         // label width the label itself is clipped by the terminal, as with
         // the goal row, so the contract starts at the label width.)
-        let at_label = plain(&task_tracker_line(&row("Ship the thing"), 6, &plain_styles()));
+        let at_label = plain(&task_tracker_line(&row("Write the tests"), 6, &plain_styles()));
         assert_eq!(at_label, "Tasks ", "zero status budget renders no ellipsis");
         for width in [6u16, 7, 10, 13, 18] {
-            let line = task_tracker_line(&row("Ship the thing"), width, &plain_styles());
+            let line = task_tracker_line(&row("Write the tests"), width, &plain_styles());
             let text = plain(&line);
             assert!(text.width() <= usize::from(width), "width {width}: {text:?}");
         }
@@ -234,7 +234,7 @@ mod tests {
             let _ = rendered_rows(&mut session, 100, 20);
             session.input_area().map(|area| area.height)
         };
-        session.handle_command(InlineCommand::SetTaskTracker(Some(row("Ship the thing"))));
+        session.handle_command(InlineCommand::SetTaskTracker(Some(row("Write the tests"))));
         let rows = rendered_rows(&mut session, 100, 20);
         let tracker_y = rows
             .iter()

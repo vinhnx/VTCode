@@ -68,7 +68,7 @@ mod tests {
     }
 
     fn snapshot(items: Vec<TrackerItemState>, completed: usize, total: usize) -> TrackerSnapshot {
-        TrackerSnapshot { title: "Ship it".into(), completed, total, items }
+        TrackerSnapshot { title: "Release checklist".into(), completed, total, items }
     }
 
     #[test]
@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(row.tone, TaskTrackerTone::Complete);
         assert_eq!(row.status, "5/5 done");
         assert!(row.progress.is_empty());
-        assert_eq!(row.detail, "Ship it");
+        assert_eq!(row.detail, "Release checklist");
     }
 
     #[test]

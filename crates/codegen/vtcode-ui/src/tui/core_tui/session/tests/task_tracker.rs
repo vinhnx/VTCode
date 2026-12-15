@@ -13,7 +13,7 @@ fn task_tracker_row_renders_above_input() {
         tone: TaskTrackerTone::Active,
         status: "2/5 done".into(),
         progress: vec!["3 in progress".into()],
-        detail: "Ship the thing".into(),
+        detail: "Write the tests".into(),
     })));
 
     let lines = rendered_app_session_lines(&mut session, VIEW_ROWS);
