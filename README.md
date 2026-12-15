@@ -12,7 +12,7 @@
 [![GitHub release](https://img.shields.io/github/release/vinhnx/vtcode.svg)](https://github.com/vinhnx/vtcode/releases)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask_DeepWiki-007ec6?style=flat-square)](https://deepwiki.com/vinhnx/vtcode)
 [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-383B73?style=flat-square&logo=apple)](#desktop-app)
-[![arm64 and x64](https://img.shields.io/badge/arch-arm64_%7C_x64-30363D?style=flat-square)](#desktop-app)
+[![Apple Silicon](https://img.shields.io/badge/arch-arm64-30363D?style=flat-square)](#desktop-app)
 
 <p>
   <img src="./resources/gif/demo-desktop.gif" width="85%"
@@ -29,8 +29,9 @@ VT Code is an open-source coding agent for the terminal TUI and native macOS app
 sharing one runloop under **MIT OR Apache-2.0** (see [License](#license)).
 
 The model surface stays lean: six default tools (`apply_patch`, `exec_command`,
-`write_stdin`, `search_tools`, `record_decision`, `message_user`; plus `code_search` in
-the advanced profile) backed by 33 builtin registrations. Skills, MCP servers, subagents, planning,
+`write_stdin`, `search_tools`, `record_decision`, `message_user`; the advanced profile
+adds read/search/web tools such as `code_search`) backed by 33 builtin registrations.
+Skills, MCP servers, subagents, planning,
 and web research load on demand via `search_tools`. See
 [Tool Specifications](./docs/tools/tool_specs.md). Start with [Quick start](#quick-start).
 
@@ -122,6 +123,7 @@ Core commands (full list in [command reference](./docs/user-guide/commands.md)):
 | Resume the last session | `vtcode continue` |
 | Roll back a snapshot | `vtcode revert` |
 | Inspect a run log | `vtcode trajectory` |
+| Run an eval suite | `vtcode eval --suite <file>` |
 
 Trust levels:
 
@@ -145,11 +147,10 @@ sandboxing, sessions, config, and credentials. Configure a provider first
 brew install --cask vinhnx/tap/vtcode-desktop
 ```
 
-Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew, use the
-[latest release](https://github.com/vinhnx/vtcode/releases/latest) or
-`vtcode desktop --install`, then launch with `vtcode desktop` or from Finder. The cask
-ships Apple Silicon builds; Intel Macs install from source. See the
-[installation guide](./docs/installation/README.md).
+Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew, `vtcode update`
+or `vtcode desktop --install` downloads the latest release, then launch with
+`vtcode desktop` or from Finder. The cask ships Apple Silicon builds; Intel Macs install
+from source. See the [installation guide](./docs/installation/README.md).
 
 > [!WARNING]
 > **First launch needs one-time approval** for ad hoc-signed builds (Homebrew cask
