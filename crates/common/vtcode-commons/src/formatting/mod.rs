@@ -570,16 +570,21 @@ fn split_shell_operator_chunks(command: &str) -> Vec<String> {
 /// returning the trailing remainder (which fits `width`) as the new
 /// in-progress line. Subsequent chunks use `continuation_width`.
 fn push_split_word(lines: &mut Vec<String>, word: &str, width: usize, continuation_width: usize) -> String {
+    // Single pass: recounting `rest` and re-scanning from its start for every
+    // chunk made hard-splitting an overlong word quadratic in its length.
     let mut width = width.max(1);
-    let mut rest = word;
-    while rest.chars().count() > width {
-        let idx = byte_index_for_char_count(rest, width);
-        let (head, tail) = rest.split_at(idx);
-        lines.push(head.to_string());
-        rest = tail;
-        width = continuation_width.max(1);
+    let mut start = 0usize;
+    let mut count = 0usize;
+    for (idx, _) in word.char_indices() {
+        if count == width {
+            lines.push(word[start..idx].to_string());
+            start = idx;
+            count = 0;
+            width = continuation_width.max(1);
+        }
+        count = count.saturating_add(1);
     }
-    rest.to_string()
+    word[start..].to_string()
 }
 
 /// Format an `f64` float for display, collapsing decimal artifacts.

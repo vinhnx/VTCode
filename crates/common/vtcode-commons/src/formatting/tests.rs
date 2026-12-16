@@ -417,3 +417,17 @@ fn truncate_path_middle_counts_chars_not_bytes() {
     assert!(out.chars().count() <= 6, "{out:?}");
     assert_eq!(truncate_path_middle("日本/日本語/xyz", 8), "日本…xyz");
 }
+
+#[test]
+fn wrap_shell_command_hard_splits_overlong_words_by_char() {
+    assert_eq!(wrap_shell_command("abcdefghij", 3, 3), ["abc", "def", "ghi", "j"]);
+    assert_eq!(wrap_shell_command("ééééé", 2, 2), ["éé", "éé", "é"]);
+    assert_eq!(wrap_shell_command("abcdef", 3, 3), ["abc", "def"]);
+
+    // The single-pass split must partition an overlong word exactly: every
+    // emitted line fits the width and the chunks rejoin to the input.
+    let long = "aé1".repeat(10_000);
+    let lines = wrap_shell_command(&long, 80, 80);
+    assert!(lines.iter().all(|line| line.chars().count() <= 80));
+    assert_eq!(lines.concat(), long);
+}

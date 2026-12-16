@@ -1,7 +1,6 @@
 //! Generic utility functions
 
 use anyhow::{Context, Result};
-use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -56,22 +55,34 @@ fn nibble_to_hex(nibble: u8) -> char {
 /// `[package]` section. Only the lines between the `[package]` header and the
 /// next table header are searched, so `version = "..."` under a later
 /// `[dependencies.x]` or `[workspace.package]` table is never picked up.
+/// Only single-line assignments match, mirroring valid TOML basic strings.
 pub fn extract_toml_str(content: &str, key: &str) -> Option<String> {
-    let pkg_section = match content.lines().position(|line| line.trim() == "[package]") {
-        Some(header) => content
-            .lines()
-            .skip(header + 1)
-            .take_while(|line| !line.trim_start().starts_with('['))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        None => content.to_string(),
-    };
-
-    // Example target: name = "vtcode"
-    let pattern = format!(r#"(?m)^\s*{}\s*=\s*"([^"]+)"\s*$"#, regex::escape(key));
-    let re = Regex::new(&pattern).ok()?;
-    re.captures(&pkg_section)
-        .and_then(|caps| caps.get(1).map(|m| m.as_str().to_owned()))
+    // Example target: name = "vtcode". Only lines inside `[package]` count
+    // when the header exists; without one, the whole content is searched.
+    let header = content.lines().position(|line| line.trim() == "[package]");
+    let stop_at_header = header.is_some();
+    for line in content.lines().skip(header.map_or(0, |index| index + 1)) {
+        if stop_at_header && line.trim_start().starts_with('[') {
+            break;
+        }
+        let Some((lhs, rhs)) = line.split_once('=') else {
+            continue;
+        };
+        if lhs.trim() != key {
+            continue;
+        }
+        // The anchored pattern this replaces required a non-empty quoted
+        // value with nothing but whitespace after the closing quote.
+        let value = rhs.trim();
+        let Some(inner) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
+            continue;
+        };
+        if inner.is_empty() || inner.contains('"') {
+            continue;
+        }
+        return Some(inner.to_string());
+    }
+    None
 }
 
 /// Get the first meaningful section of the README/markdown as an excerpt
@@ -199,6 +210,15 @@ version = "9.9.9"
         let plain = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n";
         assert_eq!(extract_toml_str(plain, "version").as_deref(), Some("0.1.0"));
         assert_eq!(extract_toml_str("name = \"loose\"", "name").as_deref(), Some("loose"));
+
+        // Keys match literally (regex metacharacters carry no meaning), and
+        // empty values or trailing comments never matched the anchored
+        // quoted pattern, so they still do not match.
+        assert_eq!(extract_toml_str("a.b = \"v1\"", "a.b").as_deref(), Some("v1"));
+        assert_eq!(extract_toml_str("aXb = \"v1\"", "a.b"), None);
+        assert_eq!(extract_toml_str("name = \"\"", "name"), None);
+        assert_eq!(extract_toml_str("name = \"x\" # note", "name"), None);
+        assert_eq!(extract_toml_str("names = \"x\"\nname = \"y\"", "name").as_deref(), Some("y"));
     }
 
     #[test]

@@ -17,6 +17,7 @@
 //! result shape identical to ripgrep's `--json` stream, which the tool layer
 //! still consumes.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::result::Result;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -228,23 +229,20 @@ impl SearchRequest {
     /// Returns `Err` when the pattern is not a valid regular expression. A
     /// literal pattern always compiles.
     pub fn compile(&self) -> Result<Regex, regex::Error> {
-        let pattern = match self.mode {
-            MatchMode::Literal => regex::escape(&self.pattern),
-            MatchMode::Regex => self.pattern.clone(),
+        let mut pattern: Cow<'_, str> = match self.mode {
+            MatchMode::Literal => Cow::Owned(regex::escape(&self.pattern)),
+            MatchMode::Regex => Cow::Borrowed(&self.pattern),
         };
-        let pattern = match self.case {
-            CaseSensitivity::Sensitive => pattern,
-            CaseSensitivity::Insensitive => format!("(?i){pattern}"),
-            // Smart case only relaxes the match when the pattern carries no
-            // upper-case character, so an explicit `Foo` still matches `Foo`.
-            CaseSensitivity::Smart => {
-                if self.pattern.chars().any(char::is_uppercase) {
-                    pattern
-                } else {
-                    format!("(?i){pattern}")
-                }
-            }
+        // Smart case only relaxes the match when the pattern carries no
+        // upper-case character, so an explicit `Foo` still matches `Foo`.
+        let insensitive = match self.case {
+            CaseSensitivity::Sensitive => false,
+            CaseSensitivity::Insensitive => true,
+            CaseSensitivity::Smart => !self.pattern.chars().any(char::is_uppercase),
         };
+        if insensitive {
+            pattern = Cow::Owned(format!("(?i){pattern}"));
+        }
         Regex::new(&pattern)
     }
 }
