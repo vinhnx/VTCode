@@ -18,7 +18,12 @@
   <img src="./resources/gif/demo-desktop.gif" width="85%"
     alt="VT Code Desktop app running an agent coding task" loading="lazy" />
   <br />
-  <sub>Desktop app demo — see also the <a href="./resources/screenshots/vtcode-cli-tui.gif">terminal TUI demo</a></sub>
+  <sub>Desktop app</sub>
+  <br />
+  <img src="./resources/screenshots/vtcode-cli-tui.gif" width="85%"
+    alt="VT Code terminal TUI running an agent coding task" loading="lazy" />
+  <br />
+  <sub>Terminal TUI</sub>
 </p>
 
 </div>
@@ -96,7 +101,7 @@ vtcode init
 vtcode secret add openai
 ```
 
-`init` scaffolds `vtcode.toml`, `.vtcode/README.md`, and `AGENTS.md` (review before committing).
+`init` scaffolds `vtcode.toml`, `.vtcodegitignore`, `.vtcode/README.md`, and `AGENTS.md` (review before committing).
 Replace `openai` with your provider; keys stay in secure storage. Subscription or SSO
 options: [getting started](./docs/user-guide/getting-started.md),
 [provider guides](./docs/providers/provider_guides.md),
@@ -262,7 +267,7 @@ Contact: `vinhnguyen2308 [at] gmail [dot] com`.
 ## Thanks to our contributors
 
 <details open> <!-- NOTE: keep open by default. DO NOT CLOSE this -->
-<!-- CONTRIBUTORS-COUNT:START --><summary>View all contributors (31)</summary><!-- CONTRIBUTORS-COUNT:END -->
+<!-- CONTRIBUTORS-COUNT:START --><summary>View all contributors (32)</summary><!-- CONTRIBUTORS-COUNT:END -->
 
 <!-- CONTRIBUTORS:START -->
 
@@ -293,6 +298,7 @@ Contact: `vinhnguyen2308 [at] gmail [dot] com`.
 
 ### Contributors
 
+<a href="https://github.com/robpalumbowow"><img src="https://avatars.githubusercontent.com/u/288336356?v=4&s=60" width="40" height="40" alt="@robpalumbowow" title="@robpalumbowow Contributor (1 commit)" /></a>&nbsp;
 <a href="https://github.com/apewithllm"><img src="https://avatars.githubusercontent.com/u/101594868?v=4&s=60" width="40" height="40" alt="@apewithllm" title="@apewithllm Contributor (1 commit) - OpenLLM provider guide (#804)" /></a>&nbsp;
 <a href="https://github.com/pawurb"><img src="https://avatars.githubusercontent.com/u/1131944?v=4&s=60" width="40" height="40" alt="@pawurb" title="@pawurb Contributor (1 commit)" /></a>&nbsp;
 <a href="https://github.com/f-o-x11"><img src="https://avatars.githubusercontent.com/u/239233855?v=4&s=60" width="40" height="40" alt="@f-o-x11" title="@f-o-x11 Contributor (1 commit)" /></a>&nbsp;
