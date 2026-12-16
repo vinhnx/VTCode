@@ -5,7 +5,7 @@
 use proptest::prelude::*;
 use vtcode_core::command_safety::dangerous_commands::command_might_be_dangerous;
 use vtcode_core::command_safety::shell_parser::parse_shell_commands;
-use vtcode_core::exec_policy::{Decision, Policy, PrefixRule};
+use vtcode_core::exec_policy::{Decision, Policy, PrefixRule, RuleMatch};
 use vtcode_core::tools::validation::paths::{validate_non_root_listing_path, validate_path_safety};
 
 fn to_strings(args: Vec<String>) -> Vec<String> {
@@ -63,23 +63,49 @@ proptest! {
     }
 }
 
+fn token_strategy() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("git".to_string()),
+        Just("push".to_string()),
+        Just("status".to_string()),
+        Just(String::new()),
+    ]
+}
+
+fn decision_strategy() -> impl Strategy<Value = Decision> {
+    prop_oneof![Just(Decision::Allow), Just(Decision::Prompt), Just(Decision::Forbidden)]
+}
+
 proptest! {
-    /// Fuzz: `Policy::check` must never panic
+    /// Oracle: `Policy::check` returns the first matching rule's decision
+    /// (insertion order, first match wins), else heuristics `Prompt`.
+    /// The expected value is derived directly from the documented contract
+    /// over the generated patterns, independent of `PrefixRule::matches`.
+    /// Distinct tokens keep the check order-sensitive: a transposed pattern
+    /// or command must not match, unlike the old identical-`"test"` fixtures.
     #[test]
-    fn fuzz_policy_check_never_panics(
-        rules_count in 0usize..5,
-        commands_count in 0usize..5,
+    fn prop_policy_check_first_match_wins(
+        rules in prop::collection::vec(
+            (prop::collection::vec(token_strategy(), 1..=3), decision_strategy()),
+            0..6,
+        ),
+        command in prop::collection::vec(token_strategy(), 0..6),
     ) {
         let mut policy = Policy::empty();
-        for _ in 0..rules_count {
-            let pat: Vec<String> = (0..3).map(|_| "[a-zA-Z]{0,8}".to_string()).collect();
-            let parsed: Vec<String> = pat.iter().map(|_| "test".to_string()).collect();
-            let _rule_result = policy.add_prefix_rule(&parsed, Decision::Allow);
+        for (pattern, decision) in &rules {
+            policy.add_prefix_rule(pattern, *decision).expect("non-empty pattern inserts");
         }
-        for _ in 0..commands_count {
-            let cmd: Vec<String> = (0..4).map(|_| "test".to_string()).collect();
-            let _decision = policy.check(&cmd);
-        }
+        let expected = rules
+            .iter()
+            .find(|(pattern, _)| command.get(..pattern.len()) == Some(pattern.as_slice()))
+            .map_or((Decision::Prompt, false), |(_, decision)| (*decision, true));
+        let actual = policy.check(&command);
+        prop_assert_eq!(actual.decision(), expected.0);
+        prop_assert_eq!(matches!(actual, RuleMatch::PrefixRuleMatch { .. }), expected.1);
+
+        // Zero-token patterns are rejected without changing the policy.
+        prop_assert!(policy.add_prefix_rule(&[], Decision::Allow).is_err());
+        prop_assert_eq!(policy.check(&command), actual);
     }
 }
 
@@ -206,6 +232,107 @@ proptest! {
         prop_assert_eq!(parsed[0].last().map(String::as_str), Some(left.as_str()));
         prop_assert_eq!(parsed[1].last().map(String::as_str), Some(right.as_str()));
         prop_assert_ne!(parsed, parsed_swapped);
+    }
+}
+
+proptest! {
+    /// Oracle: `echo m0 && echo m1 && ...` parses to exactly
+    /// `[["echo","m0"],["echo","m1"],...]` in order, and reversing the
+    /// script reverses the parse. Markers are distinct by construction,
+    /// so any reordering or token loss changes the expected value.
+    #[test]
+    fn prop_shell_sequence_preserves_order_and_tokens(count in 1usize..=6) {
+        let markers: Vec<String> = (0..count).map(|i| format!("tok{i}")).collect();
+        let join_script = |markers: &[String]| {
+            markers.iter().map(|m| format!("echo {m}")).collect::<Vec<_>>().join(" && ")
+        };
+        let expected: Vec<Vec<String>> =
+            markers.iter().map(|m| vec!["echo".to_string(), m.clone()]).collect();
+
+        let parsed = parse_shell_commands(&join_script(&markers)).expect("structured script parses");
+        prop_assert_eq!(parsed.clone(), expected.clone());
+
+        let mut reversed_markers = markers.clone();
+        reversed_markers.reverse();
+        let parsed_reversed =
+            parse_shell_commands(&join_script(&reversed_markers)).expect("reversed script parses");
+        let mut expected_reversed = expected.clone();
+        expected_reversed.reverse();
+        prop_assert_eq!(parsed_reversed.clone(), expected_reversed);
+        if count > 1 {
+            prop_assert_ne!(parsed, parsed_reversed);
+        }
+    }
+}
+
+proptest! {
+    /// Oracle: `validate_non_root_listing_path` rejects absent/empty/root
+    /// paths and allows `.`, `./`, and any path with a non-empty remainder
+    /// after stripping leading `./` and `/`. Segments are concatenated so
+    /// repeated-prefix boundaries (`././`, `///`, `/.`) are exercised.
+    #[test]
+    fn prop_non_root_listing_path_matches_contract(
+        segments in prop::collection::vec(prop_oneof![
+            Just("".to_string()),
+            Just(".".to_string()),
+            Just("/".to_string()),
+            Just("./".to_string()),
+            Just("src".to_string()),
+            Just("..".to_string()),
+        ], 0..5),
+        present in proptest::bool::ANY,
+    ) {
+        let raw = segments.concat();
+        let path = present.then_some(raw.as_str());
+        let effective = path.unwrap_or_default();
+        let normalized = effective.trim_start_matches("./").trim_start_matches('/');
+        let expected_ok = !(normalized.is_empty() && effective != "." && effective != "./");
+        prop_assert_eq!(validate_non_root_listing_path(path).is_ok(), expected_ok);
+    }
+}
+
+proptest! {
+    /// Oracle: `validate_path_safety` rejects paths containing `..`, shell
+    /// metacharacters, or a component-boundary match against a Unix critical
+    /// prefix (`/etc`, `/var`, ...), with `/var/tmp` and `/var/folders`
+    /// excepted. Segment tokens hit both boundary sides: `varnish` must
+    /// pass where `var` blocks, and a bare `..` substring blocks even inside
+    /// a filename (unlike the component-wise relative-path check).
+    #[test]
+    fn prop_path_safety_matches_contract(
+        rooted in proptest::bool::ANY,
+        segments in prop::collection::vec(prop_oneof![
+            Just("var".to_string()),
+            Just("varnish".to_string()),
+            Just("etc".to_string()),
+            Just("usr".to_string()),
+            Just("tmp".to_string()),
+            Just("folders".to_string()),
+            Just("db".to_string()),
+            Just("file.txt".to_string()),
+            Just("..".to_string()),
+            Just("a..b".to_string()),
+            Just("x;y".to_string()),
+        ], 1..=4),
+    ) {
+        let path = format!("{}{}", if rooted { "/" } else { "" }, segments.join("/"));
+        let critical = path.starts_with('/')
+            && ["/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/root", "/dev"]
+                .iter()
+                .any(|prefix| {
+                    let var_exception = *prefix == "/var"
+                        && (path == "/var/folders"
+                            || path.starts_with("/var/folders/")
+                            || path == "/var/tmp"
+                            || path.starts_with("/var/tmp/"));
+                    !var_exception
+                        && (path == *prefix
+                            || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/')))
+                });
+        let expected_ok = !path.contains("..")
+            && !path.bytes().any(|b| b"$`|;&\n\r><\0".contains(&b))
+            && !critical;
+        prop_assert_eq!(validate_path_safety(&path).is_ok(), expected_ok);
     }
 }
 

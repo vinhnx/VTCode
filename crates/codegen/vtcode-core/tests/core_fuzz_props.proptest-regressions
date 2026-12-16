@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b6a9423b7c3a18355d59ab638258c08665a364cd525eca82e24a96a9bbebe1a7 # shrinks to rules = [([""], Allow), ([""], Prompt)], command = [""]
+cc 368a4ed417812d88e5dff8a4ed4629da932fc50cd7a46738fe7487232ee88c41 # shrinks to count = 2
+cc 4b4dffabe612e2c2d9349310cea8a8b8c4571fa76d9df11e59d4512e454282ec # shrinks to segments = ["./"], present = true
+cc f1bce360d28e3ce5fa4d66f673878444942fd7c9286b9ad3dcd7a5eb44cb0dfe # shrinks to rooted = true, segments = ["etc", "var"]
