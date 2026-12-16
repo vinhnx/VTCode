@@ -23,6 +23,23 @@ pub(crate) enum CommandProcessingResult {
     UpdateInput(String),
 }
 
+/// Assess live owned work and decide one ordinary slash-originated quit.
+async fn run_exit_guard(
+    ctx: &mut InteractionLoopContext<'_>,
+) -> Result<crate::agent::runloop::unified::quit_guard::QuitDecision> {
+    crate::agent::runloop::unified::quit_guard::guarded_quit_decision(
+        ctx.handle,
+        ctx.session,
+        ctx.renderer,
+        ctx.ctrl_c_state,
+        ctx.ctrl_c_notify,
+        Some(ctx.tool_registry),
+        false,
+        ctx.ctrl_c_state.visible_queued_count(),
+    )
+    .await
+}
+
 pub(crate) async fn handle_input_commands(
     input: &str,
     ctx: &mut InteractionLoopContext<'_>,
@@ -30,23 +47,11 @@ pub(crate) async fn handle_input_commands(
 ) -> Result<CommandProcessingResult> {
     match input {
         "" => return Ok(CommandProcessingResult::ContinueLoop),
-        // Exit commands are always the highest priority and cannot be blocked.
-        // They immediately return InteractionOutcome::Exit which is checked
-        // at the top of every interaction loop iteration, ensuring the program
-        // exits without delay. This is a user safety guarantee - users must
-        // always be able to exit the program without being trapped.
+        // Bare exit/quit is a quit *request*: the guard confirms
+        // against live owned work (idle exits immediately) so users
+        // are never trapped, and never silently lose running work.
         "exit" | "quit" => {
-            let decision = crate::agent::runloop::unified::quit_guard::guarded_quit_decision(
-                ctx.handle,
-                ctx.session,
-                ctx.renderer,
-                ctx.ctrl_c_state,
-                ctx.ctrl_c_notify,
-                Some(ctx.tool_registry),
-                false,
-                ctx.ctrl_c_state.visible_queued_count(),
-            )
-            .await?;
+            let decision = run_exit_guard(ctx).await?;
             return Ok(match decision {
                 crate::agent::runloop::unified::quit_guard::QuitDecision::Quit => {
                     ctx.renderer.line(MessageStyle::Info, "✓")?;
@@ -147,17 +152,7 @@ pub(crate) async fn handle_input_commands(
                         if !matches!(reason, SessionEndReason::Exit) {
                             return Ok(CommandProcessingResult::Outcome(InteractionOutcome::Exit { reason }));
                         }
-                        let decision = crate::agent::runloop::unified::quit_guard::guarded_quit_decision(
-                            ctx.handle,
-                            ctx.session,
-                            ctx.renderer,
-                            ctx.ctrl_c_state,
-                            ctx.ctrl_c_notify,
-                            Some(ctx.tool_registry),
-                            false,
-                            ctx.ctrl_c_state.visible_queued_count(),
-                        )
-                        .await?;
+                        let decision = run_exit_guard(ctx).await?;
                         if matches!(decision, crate::agent::runloop::unified::quit_guard::QuitDecision::Quit) {
                             ctx.renderer.line(MessageStyle::Info, "✓")?;
                         }

@@ -226,13 +226,13 @@ fn show_and_dispatch(action: Box<dyn gpui_kit::Action>, cx: &mut App) {
 /// through the main window's quit guard. Falls back to a direct quit
 /// only when no window/view exists to own the confirmation.
 pub(super) fn request_guarded_app_quit(cx: &mut App) {
-    // A hidden menu-bar window must surface before its dialog can be
-    // answered; otherwise the quit would wait on an invisible modal.
-    bootstrap::show_main_window(cx);
     let Some(window) = main_window(cx) else {
         cx.quit();
         return;
     };
+    // A hidden menu-bar window must surface before its dialog can be
+    // answered; otherwise the quit would wait on an invisible modal.
+    bootstrap::show_main_window(cx);
     let updated = window.update(cx, |_, window, cx| {
         let Some(root) = window.root::<gpui_kit::base::Root>().flatten() else {
             return false;
