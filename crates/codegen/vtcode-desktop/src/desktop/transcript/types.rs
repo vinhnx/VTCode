@@ -65,6 +65,7 @@ pub(in crate::desktop) mod status {
 pub(in crate::desktop) enum TranscriptRole {
     User,
     Assistant,
+    Reasoning,
     Tool,
     Diff,
     Notice,
@@ -72,9 +73,10 @@ pub(in crate::desktop) enum TranscriptRole {
 }
 
 impl TranscriptRole {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::User,
         Self::Assistant,
+        Self::Reasoning,
         Self::Tool,
         Self::Diff,
         Self::Notice,
@@ -85,6 +87,7 @@ impl TranscriptRole {
         match self {
             Self::User => "user",
             Self::Assistant => "assistant",
+            Self::Reasoning => "reasoning",
             Self::Tool => "tool",
             Self::Diff => "diff",
             Self::Notice => "notice",
@@ -99,6 +102,8 @@ impl TranscriptRole {
     }
 
     /// Roles whose message text is searchable conversation content.
+    /// Reasoning summaries stay out: palette search surfaces what was said
+    /// and done, not the model's thought summaries.
     pub(in crate::desktop) const fn is_searchable_conversation(self) -> bool {
         matches!(self, Self::User | Self::Assistant | Self::Tool)
     }

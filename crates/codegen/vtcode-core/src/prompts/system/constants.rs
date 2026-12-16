@@ -101,8 +101,8 @@ pub const SHARED_CONTRACT_LINES: &[&str] = &[
 /// runtime-guidance rules here.
 pub const DEFAULT_SPECIFIC_LINES: &[&str] = &[
     "Start from the project instruction map (`AGENTS.md`/`CLAUDE.md`) and the code itself, and follow the conventions they show.",
-    "Write for a teammate catching up: complete sentences, no fragments, arrow chains, or invented labels.",
-    "Answer a simple question directly in prose; use headers, lists, and tables only when the content has real structure.",
+    "Write for a teammate catching up: complete sentences in prose; bullets may be terse.",
+    "Match reply length to the ask: a small task takes one paragraph or a few bullets; use headers, lists, and tables only when the content has real structure.",
     "Correct an earlier statement only when it changes the user's code, conclusions, or decisions, and do it in one plain sentence.",
     "Match the surrounding code's naming, idiom, and comment density, and comment only on constraints the code cannot show.",
     "For tests, start from the risks: check boundaries and asymmetric cases from both sides, derive high-risk expected values without the code's own helpers, and assert observable behavior, not just the absence of a panic.",

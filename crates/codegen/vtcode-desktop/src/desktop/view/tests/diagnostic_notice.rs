@@ -295,7 +295,7 @@ fn expanded_diagnostic_details_render_evidence_as_markdown(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn reasoning_without_diagnostic_stays_assistant_message(cx: &mut TestAppContext) {
+fn reasoning_without_diagnostic_keeps_reasoning_role(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let item = ThreadItem {
         id: "planning-thought".into(),
@@ -319,7 +319,12 @@ fn reasoning_without_diagnostic_stays_assistant_message(cx: &mut TestAppContext)
             .find(|row| row.id == "planning-thought")
             .cloned()
             .expect("reasoning projects a transcript row");
-        assert!(row.is_assistant(), "payload-less reasoning keeps its assistant rendering");
+        assert!(row.is_reasoning(), "payload-less reasoning keeps its subordinate role");
+        assert!(!row.is_assistant(), "reasoning is not assistant prose");
+        assert!(
+            window.try_find("message-body-planning-thought").is_some(),
+            "payload-less reasoning still renders its summary text"
+        );
         assert!(
             window.try_find("notice-details-planning-thought").is_none(),
             "payload-less reasoning offers no details toggle"

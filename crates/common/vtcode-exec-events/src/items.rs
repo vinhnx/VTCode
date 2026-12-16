@@ -67,11 +67,12 @@ pub struct DecisionItem {
     pub evidence_ids: Vec<String>,
 }
 
-/// A message the agent posted to the user's conversation.
+/// An explicit post addressed to the user's conversation.
 ///
-/// Free assistant text is working commentary; this item is the user-facing
-/// conversation layer. A final message closes the turn's conversation and is
-/// referenced by `TurnCompletedEvent::final_response_item_id`.
+/// Plain assistant text is itself user-visible progress and answers; this
+/// item additionally marks a deliberate post. A final message closes the
+/// turn's conversation and is referenced by
+/// `TurnCompletedEvent::final_response_item_id`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema-export", derive(schemars::JsonSchema))]
 pub struct UserMessageItem {

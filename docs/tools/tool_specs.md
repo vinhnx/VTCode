@@ -151,8 +151,9 @@ token tax deferred loading removed.
 
 ### `message_user`
 
-Posts Markdown to the user's conversation. Other assistant text is working commentary; `message_user` marks what the
-user should read. `text` is required (1 to 8,000 characters); `final` is optional and defaults to `false`.
+Posts Markdown to the user's conversation as an explicit post. Plain assistant text is the visible reply channel —
+progress, findings, and answers belong there; `message_user` is optional, and `final: true` marks the closing
+answer. `text` is required (1 to 8,000 characters); `final` is optional and defaults to `false`.
 
 - A non-final post renders as an agent message and records a `user_message` thread item; the turn keeps running.
 - `final: true` is the closing answer. The interactive loop ends the turn after the post, and

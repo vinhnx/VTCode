@@ -391,7 +391,9 @@ impl DesktopView {
                     ));
                 } else {
                     let title = rust_i18n::t!("app.transcript.planning_update").to_string();
-                    self.append_or_update_item(id, TranscriptRole::Assistant.as_str(), &title, &reasoning.text, false);
+                    // Reasoning keeps its own role so it renders (and groups)
+                    // as subordinate thought content, not assistant prose.
+                    self.append_or_update_item(id, TranscriptRole::Reasoning.as_str(), &title, &reasoning.text, true);
                 }
             }
             ThreadItemDetails::Decision(decision) => {

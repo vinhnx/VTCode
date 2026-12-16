@@ -130,6 +130,13 @@ impl LLMProvider for GeminiProvider {
         models::google::CACHING_MODELS.contains(&model)
     }
 
+    fn supports_parallel_tool_config(&self, _model: &str) -> bool {
+        // Gemini emits parallel function calls natively and the wire
+        // builders ignore parallel-tool config payloads, so this surfaces
+        // the batch-independent-calls guidance without changing requests.
+        true
+    }
+
     fn effective_context_size(&self, model: &str) -> usize {
         crate::provider::catalog_context_window("gemini", model, Self::max_input_tokens(model))
     }

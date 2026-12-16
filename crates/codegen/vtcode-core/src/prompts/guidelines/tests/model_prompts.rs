@@ -51,7 +51,7 @@ fn web_fetch_guidance_has_presence_and_budget_in_both_densities_and_planning() {
 fn model_tool_prompt_reuse_matches_rebuild_across_density_and_capabilities() {
     use crate::config::constants::models;
     use crate::llm::provider::LLMProvider;
-    use crate::llm::providers::{AnthropicProvider, HuggingFaceProvider, MetaProvider};
+    use crate::llm::providers::{AnthropicProvider, GeminiProvider, HuggingFaceProvider, MetaProvider, OpenAIProvider};
 
     struct ProviderCase {
         provider: Box<dyn LLMProvider>,
@@ -76,6 +76,22 @@ fn model_tool_prompt_reuse_matches_rebuild_across_density_and_capabilities() {
         ProviderCase {
             provider: Box::new(MetaProvider::new("offline-fixture".into())),
             model: models::meta::DEFAULT_MODEL,
+            parallel: true,
+        },
+        // OpenAI Chat Completions/Responses: parallel_tool_calls is
+        // API-native (builders forward it when set, disable it for custom
+        // tools); no caller sets parallel_tool_config, so the flag gates
+        // guidance only.
+        ProviderCase {
+            provider: Box::new(OpenAIProvider::new("offline-fixture".into())),
+            model: models::openai::DEFAULT_MODEL,
+            parallel: true,
+        },
+        // Gemini emits parallel function calls natively and its builders
+        // ignore parallel-tool config payloads: guidance only.
+        ProviderCase {
+            provider: Box::new(GeminiProvider::new("offline-fixture".into())),
+            model: models::google::DEFAULT_MODEL,
             parallel: true,
         },
     ];

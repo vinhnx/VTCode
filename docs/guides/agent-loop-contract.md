@@ -274,11 +274,11 @@ planning ends mid-turn, because the provider cannot see that expiry. Canonical h
 ### User-facing progress updates
 
 The model-facing runtime contract is intentionally separate from provider native reasoning. The model states in one
-sentence what it will do, updates only on findings, direction changes, or blockers, and ends with the outcome first,
-then what changed, what it checked, and anything the user must do. Structured tool-call events are the authoritative
-status signal. It must not narrate every tool call. When compact UI hides successful output, it should summarize
-material findings in those visible updates or the final reply instead of rerunning commands solely to display output;
-complete evidence remains available through Transcript Review.
+line what it is doing before a group of tool calls, reports findings, direction changes, and blockers as they arise,
+and ends with the outcome first, then what changed, what it checked, and anything the user must do. Routine single
+calls need no narration. Structured tool-call events are the authoritative status signal. When compact UI hides
+successful output, it should summarize material findings in those visible updates or the final reply instead of
+rerunning commands solely to display output; complete evidence remains available through Transcript Review.
 
 ## Terminal Thread Result
 

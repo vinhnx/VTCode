@@ -47,7 +47,7 @@ fn turn_header_summarizes_completed_work_and_opens_changes(cx: &mut TestAppConte
 
         assert_eq!(
             window.find("turn-work-turn").label(),
-            Some("Expand Completed 3 steps in 23m 37s +2 −1"),
+            Some("Collapse Completed 3 steps in 23m 37s +2 −1"),
             "the accessible name carries the whole summary, including counts"
         );
         assert!(window.try_find("turn-work-summary-label-turn").is_some());
@@ -69,7 +69,7 @@ fn turn_header_without_changes_omits_counts_and_disables_the_action(cx: &mut Tes
         view.update(cx, |view, _| seed_turn(view, false));
         window.render_frame(cx);
 
-        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Completed 3 steps in 23m 37s"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 3 steps in 23m 37s"));
         assert!(window.try_find("turn-work-change-counts-turn").is_none());
 
         view.update(cx, |view, _| view.inspector.inspector_open = false);
@@ -105,10 +105,8 @@ fn turn_header_summary_keeps_the_shared_spine_and_one_type_scale(cx: &mut TestAp
             "the Changes action and the disclosure keep one control tier"
         );
 
-        // Expanding the work log reveals the tool group; both disclosures must
-        // stay on one spine and neither control may drift.
-        window.click("turn-work-turn", cx);
-        window.render_frame(cx);
+        // The prose-bearing turn starts expanded, revealing the tool group;
+        // both disclosures must stay on one spine and neither control drifts.
         let group_label = window.find("activity-group-label-read").bounds();
         assert_eq!(header.origin.x, group_label.origin.x, "turn and tool disclosures share the label spine");
         assert_eq!(window.find("turn-work-summary-label-turn").bounds().origin.x, label.origin.x);

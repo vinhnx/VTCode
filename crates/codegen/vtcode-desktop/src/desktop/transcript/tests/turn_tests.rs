@@ -66,6 +66,52 @@ fn complete_turn_group_invalidates_single_row_turn() {
 }
 
 #[test]
+fn interleaved_prose_keeps_completed_turn_group_expanded() {
+    // A turn that narrates between tool groups keeps its work visible:
+    // non-final assistant prose forces the completed group expanded.
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "assistant", "Checking the parser tests."));
+    transcript.set_item_turn("1", "turn-a");
+    transcript.push(item(2, "tool", "running"));
+    transcript.set_item_turn("2", "turn-a");
+    transcript.push(item(3, "assistant", "done"));
+    transcript.set_item_turn("3", "turn-a");
+
+    transcript.complete_turn_group("turn-a", "3");
+
+    let head = transcript.get(0).unwrap();
+    assert!(head.turn_group_head);
+    assert!(head.turn_group_expanded, "prose-bearing turn stays expanded");
+    // Prose is grouped like other work rows; expansion is what reveals it.
+    assert!(head.turn_grouped);
+    assert!(!head.is_reasoning());
+}
+
+#[test]
+fn reasoning_rows_do_not_expand_completed_turn_group() {
+    // Thought summaries are subordinate rows: alone they do not force the
+    // group open, and they never classify as assistant prose.
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "reasoning", "Considering the parser."));
+    transcript.set_item_turn("1", "turn-a");
+    transcript.push(item(2, "tool", "running"));
+    transcript.set_item_turn("2", "turn-a");
+    transcript.push(item(3, "assistant", "done"));
+    transcript.set_item_turn("3", "turn-a");
+
+    let thought = transcript.get(0).unwrap();
+    assert!(thought.is_reasoning());
+    assert!(!thought.is_assistant());
+    assert!(!thought.is_conversation_searchable());
+
+    transcript.complete_turn_group("turn-a", "3");
+
+    let head = transcript.get(0).unwrap();
+    assert!(head.turn_group_head);
+    assert!(!head.turn_group_expanded, "thought-only turn stays collapsed");
+}
+
+#[test]
 fn turn_files_deduplicate_and_exclude_failed_or_other_turns() {
     use super::super::{DiffCard, DiffFile, DiffFileKind};
     let mut transcript = Transcript::default();
@@ -379,8 +425,11 @@ fn missing_or_foreign_final_identity_does_not_hide_work() {
 #[test]
 fn removing_turn_group_head_promotes_remaining_work() {
     let mut transcript = Transcript::default();
+    // Tool rows isolate head promotion from the prose auto-expansion rule;
+    // only the final row is assistant prose.
     for id in 1..=3 {
-        transcript.push(item(id, "assistant", "content"));
+        let role = if id == 3 { "assistant" } else { "tool" };
+        transcript.push(item(id, role, "content"));
         transcript.set_item_turn(&id.to_string(), "turn");
     }
     transcript.complete_turn_group("turn", "3");

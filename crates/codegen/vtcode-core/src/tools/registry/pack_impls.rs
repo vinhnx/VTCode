@@ -80,8 +80,8 @@ impl ToolPack for HitlPack {
                 ToolRegistry::message_user_executor,
             )
             .with_description(
-                "Post Markdown to the user's conversation (max 8000 chars); final: true ends the turn with your \
-                 answer.",
+                "Post Markdown to the user's conversation (max 8000 chars) as an explicit post; final: true ends \
+                 the turn with your answer. Routine progress belongs in plain text, not here.",
             )
             .with_parameter_schema(vtcode_utility_tool_specs::message_user_parameters())
             .with_permission(ToolPolicy::Allow),

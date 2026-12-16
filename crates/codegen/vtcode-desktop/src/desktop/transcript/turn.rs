@@ -222,7 +222,7 @@ impl Transcript {
         self.rebuild_activity_group_flags();
         self.refresh_trailing_tool_group_start();
         self.remeasure();
-        self.complete_turn_group(&turn_id, &final_id);
+        self.complete_turn_group_inner(&turn_id, &final_id, false);
     }
 
     pub(in crate::desktop) fn group_archived_prefix(&mut self, count: usize) {
@@ -233,7 +233,7 @@ impl Transcript {
             .filter_map(|item| Some((item.turn_id.as_ref()?.to_string(), item.id.clone())))
             .collect();
         for (turn_id, final_id) in completed {
-            self.complete_turn_group(&turn_id, &final_id);
+            self.complete_turn_group_inner(&turn_id, &final_id, false);
         }
     }
 
@@ -362,6 +362,12 @@ impl Transcript {
     }
 
     pub(in crate::desktop) fn complete_turn_group(&mut self, turn_id: &str, final_id: &str) {
+        self.complete_turn_group_inner(turn_id, final_id, true);
+    }
+
+    /// `expand_for_prose` is live-only: archived turns keep the compact
+    /// collapsed grouping when a session is restored.
+    fn complete_turn_group_inner(&mut self, turn_id: &str, final_id: &str, expand_for_prose: bool) {
         let Some(final_index) = self.position_by_id(final_id) else {
             return;
         };
@@ -385,14 +391,17 @@ impl Transcript {
             .find(|item| item.turn_group_head && item.turn_id.as_deref() == Some(turn_id))
             .map(|item| item.turn_group_expanded)
             .unwrap_or_else(|| {
+                // Interleaved assistant prose stays visible: a turn that
+                // narrates between tool groups does not collapse its work.
                 self.items.iter().any(|item| {
-                    item.is_tool()
-                        && item.turn_id.as_deref() == Some(turn_id)
-                        && if item.activity_grouped {
-                            item.activity_expanded
-                        } else {
-                            item.expanded
-                        }
+                    item.turn_id.as_deref() == Some(turn_id)
+                        && ((expand_for_prose && item.is_assistant() && item.id != final_id)
+                            || (item.is_tool()
+                                && if item.activity_grouped {
+                                    item.activity_expanded
+                                } else {
+                                    item.expanded
+                                }))
                 })
             });
         let mut first = None;

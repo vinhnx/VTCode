@@ -151,7 +151,7 @@ async fn test_generated_prompts_keep_sparse_execution_contract() {
             "{mode_name} prompt should require partial progress when part of the task is blocked"
         );
         assert!(
-            normalized.contains("update only on findings, direction changes, or blockers")
+            normalized.contains("say what you are doing in one line before a group of tool calls")
                 && normalized.contains("finish with the outcome")
                 && !normalized.contains("before tools: state the next phase in one line"),
             "{mode_name} prompt should define user-facing progress updates"

@@ -480,7 +480,7 @@ fn restored_change_keeps_canonical_turn_identity(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn completed_turn_work_log_expands_without_hiding_final(cx: &mut TestAppContext) {
+fn completed_turn_with_prose_stays_expanded_and_toggles_without_hiding_final(cx: &mut TestAppContext) {
     use vtcode_desktop_protocol::ThreadEventNotification;
     use vtcode_exec_events::{ThreadEvent, TurnCompletedEvent, Usage, VersionedThreadEvent};
     let (window, view) = open_desktop(cx);
@@ -512,11 +512,8 @@ fn completed_turn_work_log_expands_without_hiding_final(cx: &mut TestAppContext)
             });
         });
         window.render_frame(cx);
-        assert!(window.try_find("message-body-progress").is_none());
-        assert!(window.try_find("message-body-final").is_some());
-        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Completed 2 steps"));
-        window.click("turn-work-turn", cx);
-        window.render_frame(cx);
+        // Interleaved prose keeps the completed turn expanded; clicking the
+        // disclosure collapses the work log without hiding the final.
         assert!(window.try_find("message-body-progress").is_some());
         assert!(window.try_find("message-body-final").is_some());
         assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 2 steps"));
@@ -525,6 +522,11 @@ fn completed_turn_work_log_expands_without_hiding_final(cx: &mut TestAppContext)
             window.find("activity-group-label-read").bounds().origin.x,
             "turn and tool activity disclosures share a label spine"
         );
+        window.click("turn-work-turn", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("message-body-progress").is_none());
+        assert!(window.try_find("message-body-final").is_some());
+        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Completed 2 steps"));
     })
     .unwrap();
 }
@@ -804,7 +806,7 @@ fn assistant_bodies_share_the_header_title_spine(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn completed_turn_without_identified_final_still_collapses(cx: &mut TestAppContext) {
+fn completed_turns_with_prose_stay_expanded_with_or_without_identified_final(cx: &mut TestAppContext) {
     use vtcode_desktop_protocol::ThreadEventNotification;
     use vtcode_exec_events::{ThreadEvent, TurnCompletedEvent, Usage, VersionedThreadEvent};
     let completed = |turn: &str, final_id: Option<&str>| ThreadEventNotification {
@@ -822,7 +824,8 @@ fn completed_turn_without_identified_final_still_collapses(cx: &mut TestAppConte
         view.update(cx, |view, _| {
             // Asymmetric turns: the earlier turn exits without an identified
             // final response (plan-approval gate, exit path) while the later
-            // turn reports one. Both turns' work must collapse.
+            // turn reports one. Both turns narrate between tool groups, so
+            // both stay expanded regardless of final identification.
             for (id, role, text, turn) in [
                 ("ask-a", "user", "first", "turn-a"),
                 ("progress-a", "assistant", "Working", "turn-a"),
@@ -844,20 +847,20 @@ fn completed_turn_without_identified_final_still_collapses(cx: &mut TestAppConte
         for turn in ["turn-a", "turn-b"] {
             assert_eq!(
                 window.find(format!("turn-work-{turn}")).label(),
-                Some("Expand Completed 1 step"),
-                "{turn} earns a collapsed work disclosure",
+                Some("Collapse Completed 1 step"),
+                "{turn} stays expanded: prose-bearing turns keep their work visible",
             );
         }
         for id in ["progress-a", "progress-b"] {
             assert!(
-                window.try_find(format!("message-body-{id}")).is_none(),
-                "{id} collapses into its turn group",
+                window.try_find(format!("message-body-{id}")).is_some(),
+                "{id} stays visible as interleaved prose",
             );
         }
         for id in ["work-a", "work-b"] {
             assert!(
-                window.try_find(format!("tool-title-{id}")).is_none(),
-                "{id} collapses into its turn group",
+                window.try_find(format!("tool-title-{id}")).is_some(),
+                "{id} stays visible inside the expanded turn",
             );
         }
         for id in ["final-a", "final-b"] {

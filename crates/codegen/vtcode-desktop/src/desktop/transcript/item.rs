@@ -174,6 +174,10 @@ impl TranscriptItem {
         self.has_role(TranscriptRole::Assistant)
     }
 
+    pub(crate) fn is_reasoning(&self) -> bool {
+        self.has_role(TranscriptRole::Reasoning)
+    }
+
     pub(crate) fn is_tool(&self) -> bool {
         self.has_role(TranscriptRole::Tool)
     }

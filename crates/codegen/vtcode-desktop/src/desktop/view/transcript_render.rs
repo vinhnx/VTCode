@@ -498,7 +498,9 @@ impl DesktopView {
             // (tools tight, diffs/notices grouped) stay tucked beneath them.
             .when(item.is_tool(), |row| row.pb_1())
             .when(item.is_user() || item.is_assistant(), |row| row.pb_6())
-            .when(!item.is_tool() && !item.is_user() && !item.is_assistant(), |row| row.pb_3())
+            // Thought summaries tuck at the metadata tier, not the prose tier.
+            .when(item.is_reasoning(), |row| row.pb_3())
+            .when(!item.is_tool() && !item.is_user() && !item.is_assistant() && !item.is_reasoning(), |row| row.pb_3())
             // Hover tracking covers every row with revealable actions:
             // user/assistant copy plus the group, diff, and tool-row jumps.
             .when(item.is_user() || item.is_assistant() || item.is_tool() || item.is_diff(), |row| {

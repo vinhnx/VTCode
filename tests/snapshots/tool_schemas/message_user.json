@@ -1,6 +1,6 @@
 {
   "name": "message_user",
-  "description": "Post Markdown to the user's conversation (max 8000 chars); final: true ends the turn with your answer.",
+  "description": "Post Markdown to the user's conversation (max 8000 chars) as an explicit post; final: true ends the turn with your answer. Routine progress belongs in plain text, not here.",
   "parameters": {
     "type": "object",
     "additionalProperties": false,
