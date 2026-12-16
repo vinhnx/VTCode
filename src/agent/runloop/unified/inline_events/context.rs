@@ -270,6 +270,9 @@ impl<'a> InlineEventContext<'a> {
                 // session for the confirmation dialog. Host-forced
                 // shutdown already latched exit and resolves to Quit
                 // inside the guard without a dialog.
+                // Record first: queued dispatch holds while pending, so
+                // the assessment below cannot race admission.
+                let _ = self.ctrl_c_state.request_quit_intent();
                 let queued = self
                     .ctrl_c_state
                     .visible_queued_count()
