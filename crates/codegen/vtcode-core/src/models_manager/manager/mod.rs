@@ -474,12 +474,6 @@ impl ModelsManager {
         model.unwrap_or(models::google::DEFAULT_MODEL).to_string()
     }
 
-    /// Construct model family offline for testing
-    #[cfg(test)]
-    pub fn construct_model_family_offline(model: &str) -> ModelFamily {
-        find_family_for_model(model)
-    }
-
     /// Apply remote models (replace cached state)
     #[cfg(test)]
     async fn apply_remote_state_for_provider(

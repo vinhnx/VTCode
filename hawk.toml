@@ -33,13 +33,6 @@ item = "json"
 level = "allow"
 reason = "published serde-json helpers for downstream consumers"
 
-[[override]]
-lint = "hawk::dead_public"
-crate = "vtcode_exec_events"
-item = "schema"
-level = "allow"
-reason = "published JSON Schema export for downstream consumers"
-
 # Published passive schema crate — public API is intentional for downstream consumers
 [[override]]
 lint = "hawk::dead_public"
@@ -263,3 +256,57 @@ crate = "vtcode_safety"
 item = "sandboxing::exec_env::LinuxSandboxLauncher::busybox"
 level = "allow"
 reason = "production Linux sandbox helper dispatch via resolve()"
+
+# vtcode-commons published terminal-protocol constants: the visibility prefix
+# is the parse-side counterpart to the 2033 enable/disable pair above it.
+[[override]]
+lint = "hawk::dead_public"
+crate = "vtcode_commons"
+item = "ansi_codes::VISIBILITY_REPORT_PREFIX"
+level = "allow"
+reason = "published terminal visibility-report prefix for downstream parsers"
+
+# vtcode-commons published StringInterner API surface (len/is_empty pair);
+# the type is consumed by vtcode-indexer, this accessor by downstream users.
+[[override]]
+lint = "hawk::dead_public"
+crate = "vtcode_commons"
+item = "interner::StringInterner::is_empty"
+level = "allow"
+reason = "published interner API completeness alongside len()"
+
+# VTCodeGitignore::new backs the pub initialize_vtcode_gitignore lifecycle
+# entry point (re-exported by vtcode-core); binaries drive the snapshot side.
+[[override]]
+lint = "hawk::dead_public"
+crate = "vtcode_commons"
+item = "vtcodegitignore::VTCodeGitignore::new"
+level = "allow"
+reason = "constructor behind pub initialize_vtcode_gitignore lifecycle API"
+
+# Generated OpenRouter catalog (build_codegen.rs): ENTRIES is exercised by
+# vtcode-config crate tests; metadata_for/parse_model are the prod surface.
+[[override]]
+lint = "hawk::dead_public"
+crate = "vtcode_config"
+item = "models::openrouter::openrouter_generated::ENTRIES"
+level = "allow"
+reason = "generated catalog exercised by vtcode-config tests"
+
+# LruCache::is_empty pairs with len() (clippy len_without_is_empty);
+# no current production caller, kept as coherent cache API surface.
+[[override]]
+lint = "hawk::dead_public"
+crate = "vtcode_core"
+item = "tools::lru_cache::LruCache::<V>::is_empty"
+level = "allow"
+reason = "len/is_empty API pair required by clippy len_without_is_empty"
+
+# Generated OpenRouter constants: TOOL_UNAVAILABLE_MODELS is emitted empty
+# (every OpenRouter entry is tool-capable) for symmetry with other providers.
+[[override]]
+lint = "hawk::dead_public"
+crate = "vtcode_config"
+item = "constants::models::openrouter::TOOL_UNAVAILABLE_MODELS"
+level = "allow"
+reason = "generated per-provider constant, empty for OpenRouter"
