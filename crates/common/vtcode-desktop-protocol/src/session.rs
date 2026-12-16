@@ -342,9 +342,9 @@ pub enum QuitWorkState {
 }
 
 /// Authoritative on-demand quit assessment for the selected session.
-/// Counts are bounded (saturating at the probe cap) and cover only
-/// VT Code-owned work: active turn, nonterminal delegated and managed
-/// background agents, live exec/PTY sessions, and queued inputs.
+/// Exec/PTY counts are bounded by the probe cap; other counts cover the
+/// reported VT Code-owned work: active turn, nonterminal delegated and
+/// managed background agents, and queued inputs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuitAssessmentResult {

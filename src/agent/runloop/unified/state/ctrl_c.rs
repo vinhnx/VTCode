@@ -49,12 +49,12 @@ pub(crate) struct TakenPendingSteer {
     pub(crate) row_retired: bool,
 }
 
-/// Wire identity for one pending-steer row, derived from its registry
-/// sequence so steer rows and queued inputs share one snapshot-id space.
 mod quit_gate;
 use quit_gate::QuitGateState;
 pub(crate) use quit_gate::QuitIntent;
 
+/// Wire identity for one pending-steer row, derived from its registry
+/// sequence so steer rows and queued inputs share one snapshot-id space.
 pub(crate) fn steer_entry_id(seq: u64) -> String {
     format!("steer-{seq}")
 }

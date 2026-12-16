@@ -53,6 +53,21 @@ fn dialog_defaults_to_stay_and_names_every_kind() {
 }
 
 #[test]
+fn dialog_reports_large_non_exec_counts_without_false_cap() {
+    let queued = vtcode_ui::tui::queue::MAX_QUEUED_INPUTS;
+    let assessment = QuitAssessment::Known(QuitWorkSummary {
+        delegated_agents: QUIT_EXEC_PROBE_CAP + 1,
+        background_agents: QUIT_EXEC_PROBE_CAP + 2,
+        queued_inputs: queued,
+        ..Default::default()
+    });
+    let body = list_request(&assessment).lines.join("\n");
+    assert!(body.contains("65 delegated agents"), "{body}");
+    assert!(body.contains("66 background agents"), "{body}");
+    assert!(body.contains(&format!("{queued} queued inputs")), "{body}");
+}
+
+#[test]
 fn unknown_dialog_warns_instead_of_claiming_idle() {
     let request = list_request(&QuitAssessment::Unknown { reason: "boom".into() });
     let body = request.lines.join("\n");

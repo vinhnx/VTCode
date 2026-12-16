@@ -26,7 +26,8 @@ const ASSESS_TIMEOUT: Duration = Duration::from_secs(2);
 /// Bounded exec probe width. Counts beyond the cap read as `cap+`.
 pub(crate) const QUIT_EXEC_PROBE_CAP: usize = 64;
 
-/// Bounded work counts for the confirmation message.
+/// Bounded exec count for the confirmation message. Other work kinds are
+/// already bounded by their own registries and are reported exactly.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct QuitWorkSummary {
     pub active_turn: bool,
@@ -54,14 +55,14 @@ impl QuitWorkSummary {
         if self.delegated_agents > 0 {
             lines.push(format!(
                 "{} delegated agent{} still running.",
-                bounded_count(self.delegated_agents),
+                self.delegated_agents,
                 plural(self.delegated_agents)
             ));
         }
         if self.background_agents > 0 {
             lines.push(format!(
                 "{} background agent{} still running.",
-                bounded_count(self.background_agents),
+                self.background_agents,
                 plural(self.background_agents)
             ));
         }
@@ -69,16 +70,12 @@ impl QuitWorkSummary {
             let suffix = if self.exec_truncated { "+" } else { "" };
             lines.push(format!(
                 "{}{suffix} command session{} still running.",
-                bounded_count(self.exec_sessions),
+                self.exec_sessions.min(QUIT_EXEC_PROBE_CAP),
                 plural(self.exec_sessions)
             ));
         }
         if self.queued_inputs > 0 {
-            lines.push(format!(
-                "{} queued input{} will be discarded.",
-                bounded_count(self.queued_inputs),
-                plural(self.queued_inputs)
-            ));
+            lines.push(format!("{} queued input{} will be discarded.", self.queued_inputs, plural(self.queued_inputs)));
         }
         lines
     }
@@ -109,10 +106,6 @@ impl QuitAssessment {
 pub(crate) enum QuitDecision {
     Stay,
     Quit,
-}
-
-fn bounded_count(count: usize) -> usize {
-    count.min(QUIT_EXEC_PROBE_CAP)
 }
 
 fn plural(count: usize) -> &'static str {
