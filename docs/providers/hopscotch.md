@@ -17,10 +17,11 @@ See the [Hopscotch documentation](https://docs.hopscotchlabs.ai) and its
 
 ## Configuration
 
-Custom providers are trusted configuration, so VT Code rejects them in a workspace `vtcode.toml`. Add the entry to your
-user configuration (`~/.vtcode/vtcode.toml`, `$VTCODE_HOME/vtcode.toml` when `VTCODE_HOME` is set, or the platform
-config directory) or pass a file with `--config path/to/file.toml`. See
-[Configuration precedence](../config/configuration_precedence.md).
+Custom providers are trusted configuration, so VT Code rejects them in a workspace `vtcode.toml`. Add the entry to the
+canonical platform config directory's `vtcode.toml` (for example, `$XDG_CONFIG_HOME/vtcode/vtcode.toml` on Linux/BSD) or
+pass a file with `--config path/to/file.toml`. The legacy `$VTCODE_HOME/vtcode.toml` (default `~/.vtcode/vtcode.toml`)
+has lower precedence: if the canonical file sets `agent.provider` or `custom_providers`, those values replace the legacy
+ones. See [Configuration precedence](../config/configuration_precedence.md).
 
 ```toml
 [agent]
@@ -71,7 +72,6 @@ does not import `/v1/models` for custom providers, so the picker shows only the 
 - Hopscotch does not serve embeddings. Features that need an embedding model must use another provider.
 - Custom providers default to a 128K context window. Set `context_window` in tokens to match your pinned model so context
   reporting, compaction, and preflight checks use the real limit.
-- Request timeouts use VT Code's global `[timeouts]` configuration.
 
 ## Troubleshooting
 
