@@ -646,7 +646,9 @@ fn appearance_accessibility_exposes_current_values_after_adjustment(cx: &mut Tes
             window.find("appearance-code-preview").bounds().size.height > preview_height,
             "changing code size should re-layout the syntax-highlighted preview"
         );
-        assert!(window.find("choose-ui-font").label().unwrap().contains("current:"));
+        // With no saved UI font the row shows the localized system default,
+        // not Kit 1.0's probe-resolved theme family name.
+        assert_eq!(window.find("choose-ui-font").label(), Some("Choose UI font, current: System · SF Pro"));
         assert!(window.find("choose-code-font").label().unwrap().contains("current:"));
     })
     .unwrap();
