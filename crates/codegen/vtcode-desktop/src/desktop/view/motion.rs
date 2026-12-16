@@ -9,7 +9,7 @@
 //! Choice of mechanism follows what owns the changing value (adapted from the
 //! GPUI Kit [animation guide](https://gpui-kit.com/docs/animation/),
 //! [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); checked against
-//! pinned `0.10.0`): a mounted one-shot appearance uses GPUI's
+//! pinned `1.0.0`): a mounted one-shot appearance uses GPUI's
 //! [`Animation`] via [`opacity_fade`], while a destination that can change
 //! before settling uses [`NavigationMotion`]'s sampled clock. The wrapper's
 //! `id` is the playback identity — GPUI continues a mounted wrapper with the

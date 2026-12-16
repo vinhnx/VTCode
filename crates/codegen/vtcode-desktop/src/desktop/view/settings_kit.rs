@@ -80,9 +80,9 @@ impl DesktopView {
     /// Kit-hosted settings content. The remount id carries the selected
     /// page so view-driven selection (tabs, palette, deep links, tab-cycle
     /// actions) pushes into Kit's internal state. Kit-internal sidebar
-    /// clicks navigate Kit only, so the Storage item fetches its summary
-    /// on display; the view/Kit selection indexes still diverge after a
-    /// Kit click until upstream on-select lands, and WebMCP status
+    /// clicks navigate Kit only (VT does not observe Kit's selection
+    /// state), so the Storage item fetches its summary on display and the
+    /// next view-driven push remounts Kit and wins; WebMCP status
     /// refreshes on the view-driven path plus backend events and its
     /// manual refresh.
     ///

@@ -205,8 +205,8 @@ fn forward_reopens_each_panel_with_its_focus(cx: &mut TestAppContext) {
             let (panel, focus_id) = match index {
                 0 => {
                     view.update(cx, |view, cx| view.open_settings(window, cx));
-                    // Wide viewports host the Kit container (click-only
-                    // sidebar), so reopening focuses the panel root.
+                    // Wide viewports host the Kit container, so reopening
+                    // focuses the panel root.
                     ("settings-panel", "settings-panel")
                 }
                 1 => {

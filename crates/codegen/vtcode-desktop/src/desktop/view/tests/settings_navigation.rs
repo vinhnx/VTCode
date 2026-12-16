@@ -54,8 +54,8 @@ fn settings_navigation_selects_tabs_and_config_with_wrapping(cx: &mut TestAppCon
         assert!(!view.read(cx).config_page.config_page_open);
         assert!(window.try_find("storage-settings").is_some());
 
-        // Kit-internal clicks navigate Kit only (pinned gap until upstream
-        // on-select lands): config renders while the view still selects storage.
+        // Kit-internal clicks navigate Kit only (VT does not observe Kit's
+        // selection state): config renders while the view still selects storage.
         window.click("0-9", cx);
         window.render_frame(cx);
         assert!(window.try_find("cli-config-page").is_some());

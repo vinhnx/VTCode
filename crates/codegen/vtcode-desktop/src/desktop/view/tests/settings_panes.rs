@@ -166,7 +166,7 @@ fn settings_sidebar_sits_beside_content_when_wide_and_stacks_when_narrow(cx: &mu
 #[gpui_kit::test]
 fn settings_navigation_groups_desktop_tabs_and_cli_config(cx: &mut TestAppContext) {
     // Tab grouping lives in the legacy navigation: narrow keeps it (the
-    // Kit sidebar stays flat until upstream sidebar sections land).
+    // Kit host sidebar is a single flat section in VT's hosting).
     let (window, view) = open_desktop_sized(cx, 600., 700.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
