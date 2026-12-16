@@ -28,8 +28,8 @@ pub use mcp_oauth::{
     McpOAuthConfig, McpOAuthLoginCompletion, McpOAuthPreparedLogin, McpOAuthService, McpOAuthStatus, McpOAuthToken,
 };
 pub use oauth_server::{
-    AuthCallbackOutcome, AuthCodeCallbackServer, OAuthCallbackPage, OAuthProvider, run_auth_code_callback_server,
-    start_auth_code_callback_server,
+    AuthCallbackOutcome, AuthCodeCallbackServer, OAuthCallbackPage, OAuthProvider, generate_oauth_state,
+    run_auth_code_callback_server, start_auth_code_callback_server,
 };
 pub use openai_legacy_session::{clear_legacy_openai_chatgpt_session, legacy_openai_chatgpt_session_present};
 pub use openrouter_oauth::{

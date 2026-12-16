@@ -105,17 +105,19 @@ impl OpenRouterToken {
 /// # Arguments
 /// * `challenge` - PKCE challenge containing the code_challenge
 /// * `callback_port` - Port for the localhost callback server
+/// * `state` - CSRF token echoed back unchanged on the callback
 ///
 /// # Returns
 /// The full authorization URL to redirect the user to.
-pub fn get_auth_url(challenge: &PkceChallenge, callback_port: u16) -> String {
+pub fn get_auth_url(challenge: &PkceChallenge, callback_port: u16, state: &str) -> String {
     let callback_url = format!("http://localhost:{callback_port}/callback");
     format!(
-        "{}?callback_url={}&code_challenge={}&code_challenge_method={}",
+        "{}?callback_url={}&code_challenge={}&code_challenge_method={}&state={}",
         OPENROUTER_AUTH_URL,
         urlencoding::encode(&callback_url),
         urlencoding::encode(&challenge.code_challenge),
-        challenge.code_challenge_method
+        challenge.code_challenge_method,
+        urlencoding::encode(state)
     )
 }
 
@@ -373,12 +375,13 @@ mod tests {
             code_challenge_method: "S256".to_string(),
         };
 
-        let url = get_auth_url(&challenge, 8484);
+        let url = get_auth_url(&challenge, 8484, "csrf-state");
 
         assert!(url.starts_with("https://openrouter.ai/auth"));
         assert!(url.contains("callback_url="));
         assert!(url.contains("code_challenge=test_challenge"));
         assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains("state=csrf-state"));
     }
 
     #[test]

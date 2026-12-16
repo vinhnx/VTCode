@@ -1,10 +1,13 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use axum::{
     Router,
     extract::{Query, State},
     response::Html,
     routing::get,
 };
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::net::SocketAddr;
@@ -14,6 +17,20 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
 const DEFAULT_CALLBACK_TIMEOUT_SECS: u64 = 300;
+const OAUTH_STATE_BYTES: usize = 32;
+
+/// Generate an unguessable OAuth `state` value for CSRF protection.
+///
+/// The value is sent in the authorization request and must come back
+/// unchanged on the callback. 32 bytes from the OS CSPRNG, base64url without
+/// padding, so it is safe to place directly in a query string.
+pub fn generate_oauth_state() -> Result<String> {
+    let mut state_bytes = [0_u8; OAUTH_STATE_BYTES];
+    SystemRandom::new()
+        .fill(&mut state_bytes)
+        .map_err(|_| anyhow!("failed to generate OAuth state"))?;
+    Ok(URL_SAFE_NO_PAD.encode(state_bytes))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -136,12 +153,7 @@ pub struct AuthCodeCallbackServer {
 }
 
 impl AuthCodeCallbackServer {
-    async fn start(
-        port: u16,
-        timeout_secs: u64,
-        page: OAuthCallbackPage,
-        expected_state: Option<String>,
-    ) -> Result<Self> {
+    async fn start(port: u16, timeout_secs: u64, page: OAuthCallbackPage, expected_state: String) -> Result<Self> {
         let (result_tx, result_rx) = mpsc::channel::<AuthCallbackOutcome>(1);
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
         let state = Arc::new(AuthCallbackState { page, expected_state, result_tx });
@@ -224,24 +236,33 @@ struct AuthCallbackParams {
 
 struct AuthCallbackState {
     page: OAuthCallbackPage,
-    expected_state: Option<String>,
+    expected_state: String,
     result_tx: mpsc::Sender<AuthCallbackOutcome>,
 }
 
+/// Start the localhost callback server.
+///
+/// `expected_state` is required: the caller sends it as the OAuth `state`
+/// parameter and any callback that could yield an authorization code must echo
+/// it back verbatim, which is what stops a third party from injecting their own
+/// code into this flow.
 pub async fn start_auth_code_callback_server(
     port: u16,
     timeout_secs: u64,
     page: OAuthCallbackPage,
-    expected_state: Option<String>,
+    expected_state: String,
 ) -> Result<AuthCodeCallbackServer> {
     AuthCodeCallbackServer::start(port, timeout_secs, page, expected_state).await
 }
 
+/// Start the callback server and wait for the single browser callback.
+///
+/// See [`start_auth_code_callback_server`] for the `expected_state` contract.
 pub async fn run_auth_code_callback_server(
     port: u16,
     timeout_secs: u64,
     page: OAuthCallbackPage,
-    expected_state: Option<String>,
+    expected_state: String,
 ) -> Result<AuthCallbackOutcome> {
     start_auth_code_callback_server(port, timeout_secs, page, expected_state)
         .await?
@@ -259,13 +280,15 @@ async fn handle_callback(
         has_error = params.error.is_some(),
         "received oauth callback"
     );
-    if let Some(expected_state) = state.expected_state.as_deref() {
-        match params.state.as_deref() {
-            Some(actual_state) if actual_state == expected_state => {}
-            _ => {
-                return Html(error_html(state.page, "OAuth error: state mismatch"));
-            }
-        }
+    let state_matches = params.state.as_deref() == Some(state.expected_state.as_str());
+    // Any callback that can yield a code must echo the exact state, otherwise a
+    // third party could inject their own authorization code (login CSRF).
+    // Error callbacks are still surfaced without it: OpenRouter omits `state`
+    // when the user denies access, and no credential can be bound from an
+    // error response.
+    if !state_matches && params.error.is_none() {
+        let message = "OAuth error: state mismatch".to_string();
+        return finish_callback(&state, AuthCallbackOutcome::Error(message.clone()), error_html(state.page, &message));
     }
 
     if let Some(error) = params.error {
@@ -504,7 +527,7 @@ mod tests {
         let (result_tx, mut result_rx) = mpsc::channel(1);
         let state = Arc::new(AuthCallbackState {
             page: OAuthCallbackPage::new(OAuthProvider::OpenRouter),
-            expected_state: Some("expected-state".to_string()),
+            expected_state: "expected-state".to_string(),
             result_tx,
         });
 
@@ -520,7 +543,11 @@ mod tests {
             )
             .await;
             assert!(html.0.contains("Authentication Failed"));
-            assert!(matches!(result_rx.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+            // The flow fails fast instead of waiting out the browser timeout.
+            assert!(matches!(
+                result_rx.try_recv(),
+                Ok(AuthCallbackOutcome::Error(message)) if message.contains("state mismatch")
+            ));
         }
         let valid = handle_callback(
             State(state),
@@ -537,6 +564,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn error_callback_without_state_is_surfaced() {
+        let (result_tx, mut result_rx) = mpsc::channel(1);
+        let state = Arc::new(AuthCallbackState {
+            page: OAuthCallbackPage::new(OAuthProvider::OpenRouter),
+            expected_state: "expected-state".to_string(),
+            result_tx,
+        });
+
+        // OpenRouter omits `state` when the user denies access.
+        let html = handle_callback(
+            State(state),
+            Query(AuthCallbackParams {
+                code: None,
+                error: Some("access_denied".to_string()),
+                error_description: Some("User denied the request".to_string()),
+                state: None,
+            }),
+        )
+        .await;
+        assert!(html.0.contains("Authentication Failed"));
+        assert!(matches!(
+            result_rx.recv().await,
+            Some(AuthCallbackOutcome::Error(message))
+                if message.contains("access_denied") && message.contains("User denied the request")
+        ));
+    }
+
+    #[tokio::test]
     async fn callbacks_do_not_block_when_result_channel_is_full() {
         let (result_tx, mut result_rx) = mpsc::channel(1);
         result_tx
@@ -544,7 +599,7 @@ mod tests {
             .expect("fill channel");
         let state = Arc::new(AuthCallbackState {
             page: OAuthCallbackPage::new(OAuthProvider::OpenRouter),
-            expected_state: Some("expected".into()),
+            expected_state: "expected".into(),
             result_tx,
         });
         let callback = handle_callback(
@@ -600,9 +655,14 @@ mod tests {
         let port = listener.local_addr().expect("local addr").port();
         drop(listener);
 
-        let server = start_auth_code_callback_server(port, 5, OAuthCallbackPage::new(OAuthProvider::OpenRouter), None)
-            .await
-            .expect("start callback server");
+        let server = start_auth_code_callback_server(
+            port,
+            5,
+            OAuthCallbackPage::new(OAuthProvider::OpenRouter),
+            "expected-state".to_string(),
+        )
+        .await
+        .expect("start callback server");
         let client = Client::builder().no_proxy().build().expect("build http client");
 
         let health = client

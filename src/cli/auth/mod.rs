@@ -7,7 +7,7 @@ use tokio::sync::Notify;
 use vtcode_auth::{
     AuthCallbackOutcome, AuthCodeCallbackServer, AuthCredentialsStoreMode, AuthStatus, OAuthCallbackPage,
     OAuthProvider, OpenRouterToken, PkceChallenge, clear_oauth_token_with_mode, exchange_code_for_token,
-    generate_pkce_challenge, get_auth_status_with_mode, get_auth_url, save_oauth_token_with_mode,
+    generate_oauth_state, generate_pkce_challenge, get_auth_status_with_mode, get_auth_url, save_oauth_token_with_mode,
     start_auth_code_callback_server,
 };
 use vtcode_config::VTCodeConfig;
@@ -40,6 +40,7 @@ pub(crate) struct PreparedOpenRouterLogin {
     timeout_secs: u64,
     storage_mode: AuthCredentialsStoreMode,
     pkce: PkceChallenge,
+    state: String,
 }
 
 impl std::fmt::Debug for PreparedOpenRouterLogin {
@@ -50,6 +51,7 @@ impl std::fmt::Debug for PreparedOpenRouterLogin {
             .field("timeout_secs", &self.timeout_secs)
             .field("storage_mode", &self.storage_mode)
             .field("pkce", &self.pkce)
+            .field("state", &"<redacted>")
             .finish()
     }
 }
@@ -79,7 +81,8 @@ pub(crate) fn prepare_openrouter_login(vt_cfg: Option<&VTCodeConfig>) -> Result<
         .unwrap_or(DEFAULT_FLOW_TIMEOUT_SECS);
     let storage_mode = credential_storage_mode(vt_cfg);
     let pkce = generate_pkce_challenge()?;
-    let auth_url = get_auth_url(&pkce, callback_port);
+    let state = generate_oauth_state()?;
+    let auth_url = get_auth_url(&pkce, callback_port, &state);
 
     Ok(PreparedOpenRouterLogin {
         auth_url,
@@ -87,6 +90,7 @@ pub(crate) fn prepare_openrouter_login(vt_cfg: Option<&VTCodeConfig>) -> Result<
         timeout_secs,
         storage_mode,
         pkce,
+        state,
     })
 }
 
@@ -95,7 +99,7 @@ pub(crate) async fn begin_openrouter_login(prepared: PreparedOpenRouterLogin) ->
         prepared.callback_port,
         prepared.timeout_secs,
         OAuthCallbackPage::new(OAuthProvider::OpenRouter),
-        None,
+        prepared.state.clone(),
     )
     .await?;
     Ok(StartedOpenRouterLogin { prepared, callback_server })

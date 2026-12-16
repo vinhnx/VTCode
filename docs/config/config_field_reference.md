@@ -40,7 +40,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.credential_storage_mode` | `string` | no | `"file"` | Preferred storage backend for credentials (OAuth tokens, API keys, etc.) - `keyring`: Use OS-specific secure storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), with encrypted-file fallback when unavailable. - `file`: Use AES-256-GCM encrypted file with machine-derived key - `auto`: Try keyring first, fall back to file if unavailable |
 | `agent.custom_api_keys` | `object` | no | `-` | Provider/key identities captured from interactive configuration flows Note: Actual API keys are stored securely in the configured credential backend (OS keyring when available, otherwise encrypted file storage). Keys use `<provider>/<environment-variable>` identity keys and this field only tracks which identities have keys stored (for UI/migration purposes). The keys themselves are NOT serialized to the config file for security. |
 | `agent.custom_api_keys.*` | `string` | no | `-` | - |
-| `agent.default_model` | `string` | no | `"claude-sonnet-5-5"` | Default model for new conversations. |
+| `agent.default_model` | `string` | no | `"claude-opus-5-5"` | Default model for new conversations. |
 | `agent.enable_self_review` | `boolean` | no | `false` | Enable an extra self-review pass to refine final responses |
 | `agent.enable_split_tool_results` | `boolean` | no | `true` | Enable split tool results for massive token savings (Phase 4) When enabled, tools return dual-channel output: - llm_content: Concise summary sent to LLM (token-optimized, 53-95% reduction) - ui_content: Rich output displayed to user (full details preserved) Applies to: exec_command, code_search, apply_patch, and retained internal helpers Default: true (opt-out for compatibility), recommended for production use |
 | `agent.external_acp.args` | `array \| null` | no | `-` | Arguments that replace the preset's default arguments. Derived flags (sandbox, model, reasoning effort) are still appended unless already present. Repository-controlled configuration cannot set this. |
@@ -155,7 +155,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.prompt_suggestions.show_cost_notice` | `boolean` | no | `true` | Whether VT Code should remind users that LLM-backed suggestions consume tokens. |
 | `agent.prompt_suggestions.temperature` | `number` | no | `0.3` | Temperature for inline prompt suggestion generation (0.0-1.0). |
 | `agent.provider` | `string` | no | `"anthropic"` | Active provider for single-agent runs. External ACP preset ids (`antigravity`, `copilot-cli`, `codex-acp`) select a vendor agent VT Code drives over ACP instead of a native provider. |
-| `agent.reasoning_effort` | `string` | no | `"none"` | Reasoning depth for capable models (none to max), or `"persistent"` for OpenAI persistent reasoning (24h `reasoning.experimental.persistent` deadline with the hosted `clock` tool, no fixed effort). `persistent` is advertised only on native `gpt-6.3-astra`; other models and routes omit it. |
+| `agent.reasoning_effort` | `string` | no | `"none"` | Reasoning depth for capable models (none to max). |
 | `agent.refine_prompts_enabled` | `boolean` | no | `false` | Enable prompt refinement pass before sending to LLM |
 | `agent.refine_prompts_max_passes` | `integer` | no | `1` | Max refinement passes for prompt writing |
 | `agent.refine_prompts_model` | `string` | no | `""` | Optional model override for the refiner (empty = auto pick efficient sibling) |
@@ -170,6 +170,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.small_model.use_for_memory` | `boolean` | no | `true` | Enable small model for persistent memory classification and summary refresh |
 | `agent.small_model.use_for_web_summary` | `boolean` | no | `true` | Enable small model for web content summarization |
 | `agent.system_prompt_budget_warning` | `boolean` | no | `true` | Warn when the composed system prompt exceeds `max_system_prompt_tokens`. |
+| `agent.system_prompt_file` | `null \| string` | no | `-` | Explicit system prompt override file. When set, the file's contents replace the composed base system prompt (highest precedence, above workspace and user `SYSTEM.md` files). Set via `--system-prompt-file`. |
 | `agent.system_prompt_mode` | `string` | no | `"minimal"` | System prompt mode controlling prompt verbosity and token overhead. Options target lean base prompts: minimal (~500 tokens), lightweight (~750 tokens), default and specialized (~900 tokens) before dynamic runtime addenda. |
 | `agent.temperature` | `number` | no | `0.7` | Sampling temperature (0.0 precise to 1.0 creative). |
 | `agent.temporal_context_use_utc` | `boolean` | no | `false` | Use UTC instead of local time for temporal context in system prompts |
@@ -469,14 +470,14 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.providers[].max_concurrent_requests` | `integer` | no | `3` | Maximum number of concurrent requests to this provider |
 | `mcp.providers[].name` | `string` | yes | `-` | Provider name (used for identification) |
 | `mcp.providers[].oauth` | `McpOAuthConfig \| null` | no | `null` | Optional OAuth configuration for providers that issue bearer tokens dynamically. |
-| `mcp.providers[].oauth.audience` | `null \| string` | no | `null` | Optional audience/resource hint sent with the auth and token requests. |
+| `mcp.providers[].oauth.audience` | `null \| string` | no | `null` | Optional audience hint sent with the auth and token requests. The protected endpoint is sent separately as the RFC 8707 `resource`. |
 | `mcp.providers[].oauth.authorization_url` | `string` | no | `""` | OAuth authorization endpoint. Must be an http(s) URL with a host. |
 | `mcp.providers[].oauth.callback_port` | `integer` | no | `8768` | Local callback server port. |
 | `mcp.providers[].oauth.client_id` | `string` | no | `""` | OAuth client identifier. |
 | `mcp.providers[].oauth.credentials_store_mode` | `string` | no | `"file"` | Credential storage backend for this provider's token. |
-| `mcp.providers[].oauth.extra_auth_params` | `object` | no | `{}` | Extra query parameters appended to the authorization URL. |
+| `mcp.providers[].oauth.extra_auth_params` | `object` | no | `{}` | Extra query parameters appended to the authorization URL. Parameters that VT Code sets itself (PKCE, state, resource, client fields) are rejected so the request cannot drift from the stored token binding. |
 | `mcp.providers[].oauth.extra_auth_params.*` | `string` | no | `-` | - |
-| `mcp.providers[].oauth.extra_token_params` | `object` | no | `{}` | Extra form fields appended to token exchanges and refreshes. |
+| `mcp.providers[].oauth.extra_token_params` | `object` | no | `{}` | Extra form fields appended to token exchanges and refreshes. Parameters that VT Code sets itself (grant, code, resource, audience, client fields) are rejected; `scope` stays available for refresh narrowing. |
 | `mcp.providers[].oauth.extra_token_params.*` | `string` | no | `-` | - |
 | `mcp.providers[].oauth.flow_timeout_secs` | `integer` | no | `300` | Browser-flow timeout in seconds. |
 | `mcp.providers[].oauth.scopes` | `array` | no | `[]` | Requested scopes. |
@@ -512,7 +513,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.189.0"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.191.1"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |

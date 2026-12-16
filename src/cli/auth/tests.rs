@@ -1,4 +1,7 @@
-use super::{clear_openrouter_login, cli_browser_open_approved, handle_login_command, wait_for_callback_or_cancel};
+use super::{
+    clear_openrouter_login, cli_browser_open_approved, handle_login_command, prepare_openrouter_login,
+    wait_for_callback_or_cancel,
+};
 use crate::agent::runloop::unified::state::{CtrlCSignal, CtrlCState};
 use serial_test::serial;
 use std::future;
@@ -25,6 +28,15 @@ fn sample_openrouter_token(api_key: &str) -> OpenRouterToken {
         expires_at: None,
         label: Some("test-token".to_string()),
     }
+}
+
+#[test]
+fn openrouter_login_adds_a_redacted_csrf_state() {
+    let prepared = prepare_openrouter_login(None).expect("prepare OpenRouter login");
+    assert!(prepared.auth_url.contains("state="));
+    assert!(!prepared.state.is_empty());
+    let debug = format!("{prepared:?}");
+    assert!(!debug.contains(&prepared.state), "state must not be logged: {debug}");
 }
 
 #[test]

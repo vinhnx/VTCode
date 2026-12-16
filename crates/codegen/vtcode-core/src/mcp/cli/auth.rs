@@ -33,7 +33,7 @@ pub(crate) async fn run_login(login_args: LoginArgs) -> Result<()> {
             "Unable to connect this MCP provider.",
             "You can try again anytime using `vtcode mcp login <name>`.",
         ),
-        Some(prepared.expected_state().to_string()),
+        prepared.expected_state().to_string(),
     )
     .await?;
 
