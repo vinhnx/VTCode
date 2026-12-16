@@ -38,6 +38,14 @@ pub(super) fn resolve_font(saved: Option<&str>, fallback: &str, installed: &[Str
         .to_owned()
 }
 
+/// Display family for the UI font row: the saved preference resolved
+/// against installed fonts, falling back to the system sentinel Kit's
+/// 1.0 deferred font probe would otherwise rewrite on the theme (which
+/// hides the row's localized default label).
+pub(super) fn display_ui_font_family(saved: Option<&str>, cx: &App) -> gpui_kit::SharedString {
+    resolve_font(saved, ".SystemUIFont", &installed_fonts(cx)).into()
+}
+
 pub(super) fn default_code_font(cx: &App) -> gpui_kit::SharedString {
     installed_fonts(cx)
         .into_iter()

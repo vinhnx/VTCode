@@ -18,10 +18,6 @@ pub(super) struct AppearanceSettingsProps {
     pub(super) theme_grid_light: Entity<appearance_theme_picker::ThemeGrid>,
     pub(super) theme_grid_dark: Entity<appearance_theme_picker::ThemeGrid>,
     pub(super) ui_font_size: u8,
-    /// Saved UI font preference (`None` = platform default). The font row
-    /// displays this resolved, not the theme family: Kit 1.0's deferred
-    /// font probe rewrites `.SystemUIFont` on the theme to the resolved
-    /// family name, which would hide the localized default label.
     pub(super) ui_font_family: Option<gpui_kit::SharedString>,
     pub(super) code_font_size: u8,
     pub(super) terminal_font_size: u8,
@@ -836,16 +832,7 @@ impl DesktopView {
                 settings_group_box(typography, colors)
                     .child(Self::render_font_family_content(
                         FontTarget::Ui,
-                        // Resolve the saved preference (falling back to the
-                        // system sentinel when unset or uninstalled) so the
-                        // row keeps its localized default label despite
-                        // Kit's theme font probe; see `ui_font_family`.
-                        typography::resolve_font(
-                            props.ui_font_family.as_deref(),
-                            ".SystemUIFont",
-                            &typography::installed_fonts(cx),
-                        )
-                        .into(),
+                        typography::display_ui_font_family(props.ui_font_family.as_deref(), cx),
                         view.clone(),
                         cx,
                     ))
