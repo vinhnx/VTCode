@@ -360,10 +360,8 @@ impl<'a> InlineEventLoop<'a> {
         }
         let action = context.process_event(event, &mut self.queue).await?;
         self.queue.flush_sync();
-        // Quit-guard resolution needs the live session for the
-        // confirmation dialog; Stay preserves queue and background work.
         if let InlineLoopAction::ConfirmQuit(assessment) = action {
-            let decision = crate::agent::runloop::unified::quit_guard::run_quit_guard(
+            return super::driver_quit::resolve_confirm_quit(
                 self.handle,
                 session,
                 self.renderer,
@@ -371,15 +369,7 @@ impl<'a> InlineEventLoop<'a> {
                 ctrl_c_notify,
                 assessment,
             )
-            .await?;
-            return Ok(match decision {
-                crate::agent::runloop::unified::quit_guard::QuitDecision::Quit => {
-                    self.renderer
-                        .line(vtcode_tui_runtime::utils::ansi::MessageStyle::Info, "\u{2713}")?;
-                    InlineLoopAction::Exit(vtcode_core::hooks::SessionEndReason::Exit)
-                }
-                crate::agent::runloop::unified::quit_guard::QuitDecision::Stay => InlineLoopAction::Continue,
-            });
+            .await;
         }
         if let Some((source, image_count)) = interjection
             && matches!(&action, InlineLoopAction::Submit(_) | InlineLoopAction::SubmitPrompt(_))
@@ -443,27 +433,7 @@ impl<'a> InlineEventLoop<'a> {
     }
 
     fn exit_action(&self) -> Option<InlineLoopAction> {
-        match self.interrupts.action_for_interrupt() {
-            InlineLoopAction::Exit(reason) => Some(InlineLoopAction::Exit(reason)),
-            InlineLoopAction::ConfirmQuit(_) => None,
-            InlineLoopAction::Continue => None,
-            InlineLoopAction::Submit(_) => None,
-            InlineLoopAction::SubmitPrompt(_) => None,
-            InlineLoopAction::SubmitQueued(_) => None,
-            InlineLoopAction::CyclePrimaryAgent => None,
-            InlineLoopAction::CyclePrimaryAgentPrevious => None,
-            InlineLoopAction::SelectPrimaryAgent { .. } => None,
-            InlineLoopAction::RequestInlinePromptSuggestion(_) => None,
-            InlineLoopAction::OpenToolOutputInEditor(_) => None,
-            InlineLoopAction::OpenToolOutputScrollback(_) => None,
-            InlineLoopAction::ResumeSession(_) => None,
-            InlineLoopAction::ForkSession { .. } => None,
-            InlineLoopAction::PlanApproved { .. } => None,
-            InlineLoopAction::PlanEditRequested => None,
-            InlineLoopAction::LaunchEditorWithDraft { .. } => None,
-            InlineLoopAction::DiffApproved => None,
-            InlineLoopAction::DiffRejected => None,
-        }
+        super::driver_quit::committed_exit_action(self.interrupts)
     }
 }
 

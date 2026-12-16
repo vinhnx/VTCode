@@ -2,6 +2,7 @@ mod action;
 mod context;
 mod control;
 mod driver;
+mod driver_quit;
 pub(crate) mod harness;
 mod input;
 mod interrupts;

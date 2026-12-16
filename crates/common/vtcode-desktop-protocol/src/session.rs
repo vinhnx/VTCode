@@ -448,3 +448,39 @@ pub const MAX_SESSION_OUTPUT_PAGE_BYTES: usize = 32 * 1024;
 
 /// Marker appended while more archived tool output is available.
 pub const RESTORED_OUTPUT_TRUNCATION_SUFFIX: &str = "\n[Output truncated in restored history.]";
+
+#[cfg(test)]
+mod quit_assessment_tests {
+    use super::*;
+
+    #[test]
+    fn quit_assessment_round_trips_and_unknown_defaults() {
+        let work = QuitAssessmentResult {
+            session_id: "s1".into(),
+            state: QuitWorkState::Work,
+            reason: None,
+            active_turn: true,
+            delegated_agents: 2,
+            background_agents: 1,
+            exec_sessions: 64,
+            exec_truncated: true,
+            queued_inputs: 3,
+        };
+        let value = serde_json::to_value(&work).unwrap();
+        assert_eq!(value["state"], "work");
+        assert_eq!(value["sessionId"], "s1");
+        assert_eq!(value["execTruncated"], true);
+        let decoded: QuitAssessmentResult = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded, work);
+        assert!(decoded.needs_confirmation());
+
+        let idle = QuitAssessmentResult { state: QuitWorkState::Idle, ..work.clone() };
+        assert!(!idle.needs_confirmation());
+
+        let unknown = QuitAssessmentResult::unknown("s9", "service unavailable");
+        let value = serde_json::to_value(&unknown).unwrap();
+        assert_eq!(value["state"], "unknown");
+        assert_eq!(value["reason"], "service unavailable");
+        assert!(unknown.needs_confirmation());
+    }
+}
