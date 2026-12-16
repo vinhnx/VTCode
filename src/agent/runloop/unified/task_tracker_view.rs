@@ -68,7 +68,12 @@ mod tests {
     }
 
     fn snapshot(items: Vec<TrackerItemState>, completed: usize, total: usize) -> TrackerSnapshot {
-        TrackerSnapshot { title: "Release checklist".into(), completed, total, items }
+        TrackerSnapshot {
+            title: "Release checklist".into(),
+            completed,
+            total,
+            items,
+        }
     }
 
     #[test]
