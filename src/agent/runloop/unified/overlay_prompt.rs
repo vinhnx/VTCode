@@ -228,6 +228,16 @@ where
             close_overlay(handle).await;
             return Ok(OverlayWaitOutcome::Interrupted);
         }
+        // An ordinary quit intent recorded elsewhere (second Ctrl+C /
+        // Ctrl+D callback) interrupts this modal as a cancel — never as
+        // a silent exit — so the deferred Exit event reaches the quit
+        // guard at the next boundary instead of bypassing it. The quit
+        // dialog itself is exempt: it owns the decision.
+        if ctrl_c_state.is_quit_requested() && !ctrl_c_state.is_quit_confirmed() && !ctrl_c_state.is_quit_dialog_open()
+        {
+            close_overlay(handle).await;
+            return Ok(OverlayWaitOutcome::Interrupted);
+        }
 
         let notify = ctrl_c_notify.clone();
         tracing::info!(
@@ -246,7 +256,11 @@ where
 
         let Some(event) = maybe_event else {
             close_overlay(handle).await;
-            if ctrl_c_state.is_cancel_requested() {
+            if ctrl_c_state.is_cancel_requested()
+                || (ctrl_c_state.is_quit_requested()
+                    && !ctrl_c_state.is_quit_confirmed()
+                    && !ctrl_c_state.is_quit_dialog_open())
+            {
                 return Ok(OverlayWaitOutcome::Interrupted);
             }
             return Ok(OverlayWaitOutcome::Exit);
@@ -303,9 +317,20 @@ where
                     target: "vtcode.planning_workflow",
                     "wait_for_overlay_submission: exit event"
                 );
-                ctrl_c_state.reset_handled_cancel();
+                if ctrl_c_state.is_quit_dialog_open() {
+                    // Second quit keypress at the quit dialog: the
+                    // documented emergency escape.
+                    ctrl_c_state.reset_handled_cancel();
+                    close_overlay(handle).await;
+                    return Ok(OverlayWaitOutcome::Exit);
+                }
+                // Unrelated modal: defer the quit intent (no silent
+                // loss) and cancel this prompt safely; the idle guard
+                // confirms or stays once the modal is gone.
+                let deferred = session.defer_event(InlineEvent::Exit);
                 close_overlay(handle).await;
-                return Ok(OverlayWaitOutcome::Exit);
+                deferred?;
+                return Ok(OverlayWaitOutcome::Cancelled);
             }
             InlineEvent::WebmcpSubmit(input) => {
                 let deferral = session.defer_event(InlineEvent::WebmcpSubmit(input));

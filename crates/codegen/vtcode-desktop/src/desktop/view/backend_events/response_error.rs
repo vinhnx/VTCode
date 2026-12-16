@@ -18,6 +18,10 @@ impl DesktopView {
         gate_freed: bool,
         cx: &mut Context<Self>,
     ) {
+        if method == protocol::method::SESSION_QUIT_ASSESSMENT {
+            self.fail_quit_assessment(cx);
+            return;
+        }
         if method == protocol::method::SESSION_HISTORY {
             self.fail_history_page(error, cx);
             return;

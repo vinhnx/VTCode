@@ -143,6 +143,11 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             }
             Ok((json!({ "cancelRequested": true, "queueStatus": queue_status }), false))
         }
+        method::SESSION_QUIT_ASSESSMENT => {
+            let params: protocol::SessionIdParams = parse_params(&request.params)?;
+            let result = quit_assessment(context, &params.session_id).await;
+            Ok((serde_json::to_value(result)?, false))
+        }
         method::EXEC_FORCE_CANCEL | method::EXEC_BACKGROUND => {
             let params: protocol::SessionIdParams = parse_params(&request.params)?;
             let (input, stop, turn_active) = {
@@ -197,5 +202,52 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             Ok((json!({ "accepted": true }), false))
         }
         _ => bail!("unknown desktop method"),
+    }
+}
+
+/// Authoritative quit assessment from lifecycle ownership (never the
+/// cached `session/subagents` UI notification). A missing runtime or
+/// unpublished registry is `Unknown`, not idle; a session mismatch is
+/// also `Unknown` echoing the requested id so the client can reject it
+/// as stale instead of mistaking it for the selected session's state.
+async fn quit_assessment(context: &ServiceContext, session_id: &str) -> protocol::QuitAssessmentResult {
+    use protocol::QuitWorkState;
+
+    let (stop, active_turn, queued_inputs) = {
+        let state = context.state.lock().await;
+        if state.session_id.as_deref() != Some(session_id) {
+            return protocol::QuitAssessmentResult::unknown(session_id, "session is not selected");
+        }
+        let Some(runtime) = state.runtime.as_ref() else {
+            return protocol::QuitAssessmentResult::unknown(session_id, "selected session is not running");
+        };
+        (runtime.stop.clone(), state.active_turn_id.is_some(), state.queue.len())
+    };
+    // No published registry means startup has not created the tool
+    // surface yet, so exec/agent work cannot exist; the assessment
+    // still counts the active turn and queue authoritatively.
+    let registry = stop_requests::host_exec_registry(&stop);
+    let assessment =
+        crate::agent::runloop::unified::quit_guard::assess_quit_work(registry.as_ref(), active_turn, queued_inputs)
+            .await;
+    match assessment {
+        crate::agent::runloop::unified::quit_guard::QuitAssessment::Known(summary) => protocol::QuitAssessmentResult {
+            session_id: session_id.to_string(),
+            state: if summary.has_work() {
+                QuitWorkState::Work
+            } else {
+                QuitWorkState::Idle
+            },
+            reason: None,
+            active_turn: summary.active_turn,
+            delegated_agents: summary.delegated_agents.min(u32::MAX as usize) as u32,
+            background_agents: summary.background_agents.min(u32::MAX as usize) as u32,
+            exec_sessions: summary.exec_sessions.min(u32::MAX as usize) as u32,
+            exec_truncated: summary.exec_truncated,
+            queued_inputs: summary.queued_inputs.min(u32::MAX as usize) as u32,
+        },
+        crate::agent::runloop::unified::quit_guard::QuitAssessment::Unknown { reason } => {
+            protocol::QuitAssessmentResult::unknown(session_id, reason)
+        }
     }
 }

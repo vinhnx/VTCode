@@ -19,9 +19,9 @@ fn pushes_drain_in_fifo_order() {
     queue.push("third".into(), Some("review".to_string()));
 
     // The queue is strict FIFO: first queued runs first.
-    assert_eq!(queue.take_batched_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_batched_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
-    assert_eq!(queue.take_batched_submission().map(|queued| queued.input.text).as_deref(), Some("third"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("third"));
 }
 
 #[test]
@@ -40,13 +40,13 @@ fn prefer_latest_next_promotes_existing_queue_without_reordering_it() {
 
     queue.prefer_latest_next();
 
-    assert_eq!(queue.take_batched_submission().map(|queued| queued.input.text).as_deref(), Some("third"));
-    assert_eq!(queue.take_batched_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_batched_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("third"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
 }
 
 #[test]
-fn take_batched_submission_joins_consecutive_batchable_items() {
+fn take_next_submission_drains_batchable_items_individually() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -59,14 +59,16 @@ fn take_batched_submission_joins_consecutive_batchable_items() {
         queue.push(SubmittedInput::new(text, Vec::new()).batchable(), None);
     }
 
-    // The queue is strict FIFO: queued order is preserved inside the batch.
-    let batched = queue.take_batched_submission().expect("batched submission");
-    assert_eq!(batched.input.text, "first\n\nsecond\n\nthird");
-    assert!(queue.take_batched_submission().is_none());
+    // Strict FIFO, one item per turn: batchable markers never merge messages.
+    for expected in ["first", "second", "third"] {
+        let queued = queue.take_next_submission().expect("single queued submission");
+        assert_eq!(queued.input.text, expected);
+    }
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
-fn take_batched_submission_stops_at_plain_enter_attachments_or_agent_change() {
+fn take_next_submission_preserves_fifo_across_agent_attachment_and_batchable_items() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -85,20 +87,20 @@ fn take_batched_submission_stops_at_plain_enter_attachments_or_agent_change() {
     // Strict FIFO: the planner-tagged plain-Enter item runs first alone,
     // then the attachment item alone (it stops batching), then the
     // batchable item alone because the queue behind it is already empty.
-    let planner_item = queue.take_batched_submission().expect("planner submission");
+    let planner_item = queue.take_next_submission().expect("planner submission");
     assert_eq!(planner_item.input.text, "text one");
 
-    let with_image = queue.take_batched_submission().expect("attachment submission");
+    let with_image = queue.take_next_submission().expect("attachment submission");
     assert_eq!(with_image.input.text, "with image");
 
-    let batched = queue.take_batched_submission().expect("last submission");
+    let batched = queue.take_next_submission().expect("last submission");
     assert_eq!(batched.input.text, "text two");
 
-    assert!(queue.take_batched_submission().is_none());
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
-fn take_batched_submission_runs_plain_enter_items_as_their_own_turns() {
+fn take_next_submission_runs_plain_enter_items_as_their_own_turns() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -111,23 +113,22 @@ fn take_batched_submission_runs_plain_enter_items_as_their_own_turns() {
     queue.push("plain enter one".into(), None);
     queue.push("plain enter two".into(), None);
 
-    // Strict FIFO: the batchable item runs alone because the plain-Enter
-    // item behind it stops the batch, then each plain-Enter item runs as
-    // its own turn.
-    let first = queue.take_batched_submission().expect("first submission");
+    // Strict FIFO: the batchable item and each plain-Enter item all run
+    // as their own turns.
+    let first = queue.take_next_submission().expect("first submission");
     assert_eq!(first.input.text, "batch me");
 
-    let second = queue.take_batched_submission().expect("second submission");
+    let second = queue.take_next_submission().expect("second submission");
     assert_eq!(second.input.text, "plain enter one");
 
-    let third = queue.take_batched_submission().expect("third submission");
+    let third = queue.take_next_submission().expect("third submission");
     assert_eq!(third.input.text, "plain enter two");
 
-    assert!(queue.take_batched_submission().is_none());
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
-fn take_batched_submission_keeps_attachment_head_single() {
+fn take_next_submission_keeps_attachment_head_single() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -142,20 +143,20 @@ fn take_batched_submission_keeps_attachment_head_single() {
     );
     queue.push(SubmittedInput::new("follow-up", Vec::new()).batchable(), None);
 
-    // The attachment-carrying head must dispatch alone so the image stays
-    // associated with its message; the following batchable item may then
-    // run alone (nothing else behind it).
-    let first = queue.take_batched_submission().expect("attachment head");
+    // The attachment-carrying head dispatches alone so the image stays
+    // associated with its message; the following batchable item then runs
+    // alone on its own turn.
+    let first = queue.take_next_submission().expect("attachment head");
     assert_eq!(first.input.text, "see image");
     assert!(first.input.has_attachments());
 
-    let second = queue.take_batched_submission().expect("follow-up");
+    let second = queue.take_next_submission().expect("follow-up");
     assert_eq!(second.input.text, "follow-up");
-    assert!(queue.take_batched_submission().is_none());
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
-fn take_batched_submission_does_not_merge_after_prefer_latest_promotion() {
+fn take_next_submission_keeps_fifo_after_prefer_latest_promotion() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -169,19 +170,19 @@ fn take_batched_submission_does_not_merge_after_prefer_latest_promotion() {
     queue.push(SubmittedInput::new("third", Vec::new()).batchable(), None);
 
     // Ctrl+Enter with empty input while idle promotes the newest item to
-    // run alone NOW; it must not absorb the older items into one batch.
+    // run alone NOW; it must not absorb or reorder the older items.
     queue.prefer_latest_next();
-    let promoted = queue.take_batched_submission().expect("promoted submission");
+    let promoted = queue.take_next_submission().expect("promoted submission");
     assert_eq!(promoted.input.text, "third");
 
-    // Remaining queue drains in strict FIFO inside one batch.
-    let batch = queue.take_batched_submission().expect("remaining batch");
-    assert_eq!(batch.input.text, "first\n\nsecond");
-    assert!(queue.take_batched_submission().is_none());
+    // Remaining queue drains one message per turn in strict FIFO order.
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
+    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
-fn take_batched_submission_skips_separator_for_whitespace_items() {
+fn take_next_submission_keeps_slash_and_whitespace_items_distinct() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -190,18 +191,19 @@ fn take_batched_submission_skips_separator_for_whitespace_items() {
     let mut queue =
         InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
-    queue.push(SubmittedInput::new("first", Vec::new()).batchable(), None);
-    queue.push(SubmittedInput::new("   ", Vec::new()).batchable(), None);
-    queue.push(SubmittedInput::new("third", Vec::new()).batchable(), None);
+    for text in ["first", "   ", "/review check the diff", "third"] {
+        queue.push(SubmittedInput::new(text, Vec::new()).batchable(), None);
+    }
 
-    let batch = queue.take_batched_submission().expect("batch");
-    // The whitespace-only item is still its own message: no separator is
-    // injected for it, but it must remain distinct from "third".
-    assert_eq!(batch.input.text, "first   \n\nthird");
+    for expected in ["first", "   ", "/review check the diff", "third"] {
+        let queued = queue.take_next_submission().expect("single queued submission");
+        assert_eq!(queued.input.text, expected);
+    }
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
-fn take_batched_submission_caps_batch_size() {
+fn take_next_submission_never_merges_many_batchable_items() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(tx);
     let mut queued_inputs = VecDeque::new();
@@ -210,15 +212,15 @@ fn take_batched_submission_caps_batch_size() {
     let mut queue =
         InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
-    // 100 batchable items must not become one unbounded prompt.
     for i in 0..100 {
         queue.push(SubmittedInput::new(format!("msg {i}"), Vec::new()).batchable(), None);
     }
 
-    let batch = queue.take_batched_submission().expect("batch");
-    let item_count = batch.input.text.split("\n\n").count();
-    assert!(item_count <= 32, "batch must be capped, got {item_count} items");
-    assert!(queue.take_batched_submission().is_some(), "leftover items must still drain");
+    for i in 0..100 {
+        let queued = queue.take_next_submission().expect("single queued item");
+        assert_eq!(queued.input.text, format!("msg {i}"));
+    }
+    assert!(queue.take_next_submission().is_none());
 }
 
 #[test]
@@ -234,11 +236,11 @@ fn queued_input_keeps_primary_agent_captured_at_queue_time() {
     queue.push("first".into(), Some("planner".to_string()));
     queue.push("second".into(), Some("builder".to_string()));
 
-    let first = queue.take_batched_submission().expect("first queued input");
+    let first = queue.take_next_submission().expect("first queued input");
     assert_eq!(first.input.text, "first");
     assert_eq!(first.primary_agent.as_deref(), Some("planner"));
 
-    let latest = queue.take_batched_submission().expect("second queued input");
+    let latest = queue.take_next_submission().expect("second queued input");
     assert_eq!(latest.input.text, "second");
     assert_eq!(latest.primary_agent.as_deref(), Some("builder"));
 }
@@ -258,11 +260,14 @@ fn retag_pending_primary_agent_moves_only_previous_agent_tags() {
     // Nothing is left under the previous agent, so a repeat is a no-op.
     assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "Build"));
 
-    // Uniform tags let the formerly split entries batch as one turn.
+    // Tag normalization still leaves each entry to drain in FIFO order.
     let mut prefer_latest_once = false;
-    let batch = pop_batched_submission(&mut queued_inputs, &mut prefer_latest_once).expect("batch");
-    assert_eq!(batch.input.text, "first\n\nsecond");
-    assert_eq!(batch.primary_agent.as_deref(), Some("Build"));
+    let first = pop_next_submission(&mut queued_inputs, &mut prefer_latest_once).expect("first");
+    assert_eq!(first.input.text, "first");
+    assert_eq!(first.primary_agent.as_deref(), Some("Build"));
+    let second = pop_next_submission(&mut queued_inputs, &mut prefer_latest_once).expect("second");
+    assert_eq!(second.input.text, "second");
+    assert_eq!(second.primary_agent.as_deref(), Some("Build"));
 }
 
 #[test]
@@ -289,7 +294,7 @@ fn queued_input_preserves_attachments_in_order() {
     let second = vtcode_ui::tui::app::ContentPart::image("second", "image/jpeg");
     queue.push(SubmittedInput::new("see images", vec![first.clone(), second.clone()]), None);
 
-    let queued = queue.take_batched_submission().expect("queued input");
+    let queued = queue.take_next_submission().expect("queued input");
     assert_eq!(queued.input.text, "see images");
     assert_eq!(queued.input.attachments, vec![first, second]);
 }
@@ -314,9 +319,9 @@ fn preserve_on_interrupt_keeps_fifo_and_resets_promotion() {
 
     // Promotion reset: oldest dispatches first, not the newest.
     // FIFO order intact after interrupt preservation.
-    assert_eq!(queue.take_batched_submission().map(|q| q.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_batched_submission().map(|q| q.input.text).as_deref(), Some("second"));
-    assert!(queue.take_batched_submission().is_none());
+    assert_eq!(queue.take_next_submission().map(|q| q.input.text).as_deref(), Some("first"));
+    assert_eq!(queue.take_next_submission().map(|q| q.input.text).as_deref(), Some("second"));
+    assert!(queue.take_next_submission().is_none());
 
     queue.resume();
     assert!(!queue.is_paused());

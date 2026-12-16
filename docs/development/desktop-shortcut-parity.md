@@ -52,7 +52,7 @@ difference; **oos** = out of scope (terminal-only).
 | CLI | Desktop | Status |
 | --- | --- | --- |
 | `Enter` submit, queue while running; scrolled + draft jumps to latest first | `handle_composer_enter` → `submit_or_jump_to_latest` + `enqueue_queued_submission` | done (`enter_with_draft_while_scrolled…` test) |
-| `Ctrl+Enter` batchable queue | `cmd-enter` → `QueueBatched` | done (fixed secondary-Enter fallthrough; `cmd_enter_keypress…` test) |
+| `Ctrl+Enter` queue submit | `cmd-enter` → `QueueBatched` | done (fixed secondary-Enter fallthrough; `cmd_enter_keypress…` test) |
 | `Tab` accept suggestion first | `IndentInline` capture → suggestion accept, else focus-next | done |
 | `Shift+Enter` newline | Kit `Enter{shift}` inserts newline | native |
 | `Alt+Enter`, `Ctrl+J` newline | composer-context bindings → `Enter{shift}` | done (`composer_keys` test) |
@@ -130,7 +130,7 @@ difference; **oos** = out of scope (terminal-only).
 
 ## Shipped in this increment
 
-1. Fixed: `cmd-enter` while running queued standalone (`batchable=false`).
+1. Fixed: `cmd-enter` while running queues one turn (legacy `batchable` marker ignored by the FIFO drain).
 2. New commands: `prompt_history` (`ctrl-r`), `edit_queue` (`alt-up`) — 33 total, localized ×20.
 3. New key contexts: `VTCodeComposer` (editing + recall + `ctrl-m`), `VTCodeTranscript` (row nav).
 4. Fixed: palette first-select clobbered filtered selections (`focus_palette_state` guard).

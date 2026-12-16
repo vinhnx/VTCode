@@ -194,3 +194,37 @@ async fn exec_commands_on_dead_runtime_bail() {
         .await
         .expect_err("dead runtime bails");
 }
+
+#[tokio::test]
+async fn quit_assessment_unknown_for_unselected_session() {
+    let harness = ExecHarness::new().await;
+    let request = harness.request(protocol::method::SESSION_QUIT_ASSESSMENT, "other-session");
+    let (result, shutdown) = handle_request(&harness.context, &request).await.expect("assessed");
+    assert!(!shutdown);
+    let assessment: protocol::QuitAssessmentResult = serde_json::from_value(result).expect("assessment payload");
+    assert_eq!(assessment.session_id, "other-session");
+    assert_eq!(assessment.state, protocol::QuitWorkState::Unknown);
+    assert!(assessment.needs_confirmation());
+}
+
+#[tokio::test]
+async fn quit_assessment_idle_without_turn_or_registry() {
+    let harness = ExecHarness::new().await;
+    let request = harness.request(protocol::method::SESSION_QUIT_ASSESSMENT, "session");
+    let (result, _shutdown) = handle_request(&harness.context, &request).await.expect("assessed");
+    let assessment: protocol::QuitAssessmentResult = serde_json::from_value(result).expect("assessment payload");
+    assert_eq!(assessment.state, protocol::QuitWorkState::Idle);
+    assert!(!assessment.needs_confirmation());
+}
+
+#[tokio::test]
+async fn quit_assessment_reports_active_turn_as_work() {
+    let mut harness = ExecHarness::new().await;
+    let _ctrl_c = harness.publish_active_turn().await;
+    let request = harness.request(protocol::method::SESSION_QUIT_ASSESSMENT, "session");
+    let (result, _shutdown) = handle_request(&harness.context, &request).await.expect("assessed");
+    let assessment: protocol::QuitAssessmentResult = serde_json::from_value(result).expect("assessment payload");
+    assert_eq!(assessment.state, protocol::QuitWorkState::Work);
+    assert!(assessment.active_turn);
+    assert!(assessment.needs_confirmation());
+}

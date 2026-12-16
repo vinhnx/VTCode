@@ -205,7 +205,7 @@ impl<'a> InlineEventLoop<'a> {
         const BUFFERED_EVENTS_PER_YIELD: usize = 32;
         let mut drained_since_yield = 0usize;
         while let Ok(event) = session.events.try_recv() {
-            match self.process_buffered_event(event).await {
+            match self.process_buffered_event(event, session, ctrl_c_notify).await {
                 Ok(InlineLoopAction::Continue) => {}
                 Ok(action) => {
                     if let Some(err) = drain_error {
@@ -293,7 +293,7 @@ impl<'a> InlineEventLoop<'a> {
         if let Some(event) = maybe_event {
             // The event has already left the channel. Process it before a
             // newly arrived stop notice so a submitted turn is not lost.
-            return self.process_buffered_event(event).await;
+            return self.process_buffered_event(event, session, ctrl_c_notify).await;
         }
         if let Some(action) = self.ensure_interrupt_notice()? {
             return Ok(action);
@@ -301,7 +301,12 @@ impl<'a> InlineEventLoop<'a> {
         Ok(InlineLoopAction::Continue)
     }
 
-    async fn process_buffered_event(&mut self, event: InlineEvent) -> Result<InlineLoopAction> {
+    async fn process_buffered_event(
+        &mut self,
+        event: InlineEvent,
+        session: &mut InlineSession,
+        ctrl_c_notify: &Arc<Notify>,
+    ) -> Result<InlineLoopAction> {
         let interjection = interjection_for_event(&event, self.model_picker_state.is_some());
 
         let interrupts = self.interrupts;
@@ -355,6 +360,27 @@ impl<'a> InlineEventLoop<'a> {
         }
         let action = context.process_event(event, &mut self.queue).await?;
         self.queue.flush_sync();
+        // Quit-guard resolution needs the live session for the
+        // confirmation dialog; Stay preserves queue and background work.
+        if let InlineLoopAction::ConfirmQuit(assessment) = action {
+            let decision = crate::agent::runloop::unified::quit_guard::run_quit_guard(
+                self.handle,
+                session,
+                self.renderer,
+                self.ctrl_c_state,
+                ctrl_c_notify,
+                assessment,
+            )
+            .await?;
+            return Ok(match decision {
+                crate::agent::runloop::unified::quit_guard::QuitDecision::Quit => {
+                    self.renderer
+                        .line(vtcode_tui_runtime::utils::ansi::MessageStyle::Info, "\u{2713}")?;
+                    InlineLoopAction::Exit(vtcode_core::hooks::SessionEndReason::Exit)
+                }
+                crate::agent::runloop::unified::quit_guard::QuitDecision::Stay => InlineLoopAction::Continue,
+            });
+        }
         if let Some((source, image_count)) = interjection
             && matches!(&action, InlineLoopAction::Submit(_) | InlineLoopAction::SubmitPrompt(_))
         {
@@ -390,7 +416,12 @@ impl<'a> InlineEventLoop<'a> {
     fn take_queued_submission(&mut self) -> Option<InlineLoopAction> {
         // A queue preserved across an interrupt stays paused (visible in
         // the overlay, never auto-dispatched) until a fresh submission
-        // resumes it in `process_event`.
+        // resumes it in `process_event`. A pending quit confirmation
+        // likewise holds dispatch: work started during the dialog must
+        // not escape the warning, and Stay resumes it untouched.
+        if self.ctrl_c_state.is_quit_pending() {
+            return None;
+        }
         if self.queue.is_paused()
             || self.ctrl_c_state.is_cancel_requested()
             || self.ctrl_c_state.is_cancel_handled()
@@ -398,7 +429,7 @@ impl<'a> InlineEventLoop<'a> {
         {
             return None;
         }
-        let queued = self.queue.take_batched_submission()?;
+        let queued = self.queue.take_next_submission()?;
         self.queue.flush_sync();
         if queued.input.is_empty() {
             return Some(InlineLoopAction::Continue);
@@ -414,6 +445,7 @@ impl<'a> InlineEventLoop<'a> {
     fn exit_action(&self) -> Option<InlineLoopAction> {
         match self.interrupts.action_for_interrupt() {
             InlineLoopAction::Exit(reason) => Some(InlineLoopAction::Exit(reason)),
+            InlineLoopAction::ConfirmQuit(_) => None,
             InlineLoopAction::Continue => None,
             InlineLoopAction::Submit(_) => None,
             InlineLoopAction::SubmitPrompt(_) => None,

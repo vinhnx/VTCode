@@ -166,6 +166,7 @@ mod pinned;
 mod project_tags;
 mod prompt_confirm;
 mod queue;
+mod quit_confirm;
 mod resize;
 mod root_render;
 mod running_confirm;

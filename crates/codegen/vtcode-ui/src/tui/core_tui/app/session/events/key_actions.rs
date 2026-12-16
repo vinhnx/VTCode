@@ -153,11 +153,10 @@ pub(super) fn handle_enter_key(
                     // visible queue, so the message hangs above the
                     // composer, renders as the user's own bubble when
                     // dispatched, and can be edited via Shift+← before
-                    // it sends. Plain messages are marked batchable so
-                    // several queued messages coalesce into ONE turn;
-                    // slash commands stay one per turn so command
-                    // intent is preserved. Busy plain Enter queues as
-                    // its own non-batchable turn instead of steering.
+                    // it sends. Every queued message dispatches on its
+                    // own FIFO turn; slash commands keep one-per-turn
+                    // routing so command intent is preserved. Busy plain
+                    // Enter queues instead of steering.
                     if let Some(command_name) = other {
                         tracing::debug!(target: "vtcode_ui::keys", %command_name, "ctrl+enter queued slash command");
                         session.push_queued_input(submitted.text.clone());
@@ -196,11 +195,11 @@ pub(super) fn handle_enter_key(
     // mid-turn steer against the tool-batch boundary and the
     // steering-channel latch: the MPSC FIFO plus the runloop's
     // drain-then-flush_sync keeps UI-optimistic and authoritative
-    // queue snapshots in order. Each plain-Enter stays its own
-    // non-batchable turn (only Ctrl+Enter merges). Unblocked slash
-    // keeps the existing queue path (blockable slash is rejected
-    // earlier), except `/goal` which executes live; Ctrl+Enter keeps
-    // the queue role for other commands. In steer mode,
+    // queue snapshots in order. Every queued message dispatches on its
+    // own FIFO turn. Unblocked slash keeps the existing queue path
+    // (blockable slash is rejected earlier), except `/goal` which
+    // executes live; Ctrl+Enter keeps the queue role for other commands.
+    // In steer mode,
     // plain-text input instead injects into the live turn via `Steer`.
     if session.is_running_activity() {
         if submitted.slash_command_name() == Some("goal") {

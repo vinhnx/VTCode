@@ -80,9 +80,14 @@ async fn session_tui_exit_callback_wakes_waiters_and_survives_a_fresh_submission
     callback(&InlineEvent::Interrupt);
     state.mark_cancel_handled();
     callback(&InlineEvent::Exit);
+    // Ordinary quit records the reversible gate intent; the terminal
+    // latch commits only on confirmation (or host-forced exit).
+    assert!(state.is_quit_requested());
+    assert!(!state.is_exit_requested());
     callback(&InlineEvent::Submit("a fresh request".into()));
     state.reset();
-    assert!(state.is_exit_requested());
+    assert!(!state.is_exit_requested());
+    assert!(state.is_quit_pending(), "quit intent survives stop resets until Stay/confirm");
     tokio::time::timeout(Duration::from_millis(100), notify.notified())
         .await
         .expect("stored stop notification");

@@ -36,8 +36,24 @@ pub(crate) async fn handle_input_commands(
         // exits without delay. This is a user safety guarantee - users must
         // always be able to exit the program without being trapped.
         "exit" | "quit" => {
-            ctx.renderer.line(MessageStyle::Info, "✓")?;
-            return Ok(CommandProcessingResult::Outcome(InteractionOutcome::Exit { reason: SessionEndReason::Exit }));
+            let decision = crate::agent::runloop::unified::quit_guard::guarded_quit_decision(
+                ctx.handle,
+                ctx.session,
+                ctx.renderer,
+                ctx.ctrl_c_state,
+                ctx.ctrl_c_notify,
+                Some(ctx.tool_registry),
+                false,
+                ctx.ctrl_c_state.visible_queued_count(),
+            )
+            .await?;
+            return Ok(match decision {
+                crate::agent::runloop::unified::quit_guard::QuitDecision::Quit => {
+                    ctx.renderer.line(MessageStyle::Info, "✓")?;
+                    CommandProcessingResult::Outcome(InteractionOutcome::Exit { reason: SessionEndReason::Exit })
+                }
+                crate::agent::runloop::unified::quit_guard::QuitDecision::Stay => CommandProcessingResult::ContinueLoop,
+            });
         }
         "help" => {
             ctx.renderer.line(MessageStyle::Info, "Commands: exit, help")?;
@@ -125,7 +141,34 @@ pub(crate) async fn handle_input_commands(
                         }));
                     }
                     SlashCommandControl::BreakWithReason(reason) => {
-                        return Ok(CommandProcessingResult::Outcome(InteractionOutcome::Exit { reason }));
+                        // Every slash-originated exit funnel (including
+                        // overlay Exit outcomes mapped to BreakWithReason)
+                        // passes the same guard; only Exit reasons quit.
+                        if !matches!(reason, SessionEndReason::Exit) {
+                            return Ok(CommandProcessingResult::Outcome(InteractionOutcome::Exit { reason }));
+                        }
+                        let decision = crate::agent::runloop::unified::quit_guard::guarded_quit_decision(
+                            ctx.handle,
+                            ctx.session,
+                            ctx.renderer,
+                            ctx.ctrl_c_state,
+                            ctx.ctrl_c_notify,
+                            Some(ctx.tool_registry),
+                            false,
+                            ctx.ctrl_c_state.visible_queued_count(),
+                        )
+                        .await?;
+                        if matches!(decision, crate::agent::runloop::unified::quit_guard::QuitDecision::Quit) {
+                            ctx.renderer.line(MessageStyle::Info, "✓")?;
+                        }
+                        return Ok(match decision {
+                            crate::agent::runloop::unified::quit_guard::QuitDecision::Quit => {
+                                CommandProcessingResult::Outcome(InteractionOutcome::Exit { reason })
+                            }
+                            crate::agent::runloop::unified::quit_guard::QuitDecision::Stay => {
+                                CommandProcessingResult::ContinueLoop
+                            }
+                        });
                     }
                     SlashCommandControl::SelectAgent(name) => {
                         super::interaction_loop_runner::handle_select_primary_agent(ctx, state, Some(name)).await?;

@@ -352,9 +352,10 @@ VT Code supports an optional Vim-style prompt editor.
 
 When a task is already running, VT Code keeps the active turn alive and queues follow-up input to run after it:
 
-- `Enter` queues the draft for the next turn as its own non-batchable turn: the composer clears immediately and the
-  message appears in the queue overlay above the input (`↳ [i/n] …`) until it dispatches after the current task
-  completes. Queued attachments stay with their message and dispatch alone. If the turn ends before the queue drains,
+- `Enter` queues the draft for the next turn: the composer clears immediately and the message appears in the queue
+  overlay above the input (`↳ [i/n] …`) until it dispatches after the current task completes. Every queued message
+  dispatches as its own turn in FIFO order; queued messages are never merged. Queued attachments stay with their
+  message and dispatch alone. If the turn ends before the queue drains,
   the message simply runs at the next turn boundary — nothing is lost. Because queueing goes through the MPSC FIFO plus
   the runloop's drain-then-`flush_sync`, rapid Enters keep FIFO order with one consistent overlay snapshot and avoids racing
   a mid-turn injection. Queued text queued before a question picker opens does not answer the picker — the
@@ -369,10 +370,10 @@ When a task is already running, VT Code keeps the active turn alive and queues f
   a rejected steer, a closing turn, or an unavailable steering channel falls through to the ordinary queue instead of
   vanishing or being delivered twice. Slash commands and attachments always queue, even in steer mode, and
   `Ctrl+Enter`/`Tab` keep their explicit queue role. The default is `"queue"`.
-- `Ctrl+Enter` queues the current draft as a _batchable_ message. Consecutive text-only Ctrl+Enter messages queued while
-  a turn runs are joined into a single combined prompt for the next turn. Slash commands other than `/stop`, `/pause`,
-  `/resume`, and `/model` are queued non-batchable so their intent is preserved; `/stop`, `/pause`, and `/resume` take
-  effect immediately instead of being queued.
+- `Ctrl+Enter` queues the current draft for its own turn, the same FIFO drain as `Enter` and `Tab`. Every queued
+  message — plain text, slash command, or attachment-bearing — dispatches alone on its own turn; queued messages are
+  never merged. Slash commands other than `/stop`, `/pause`, `/resume`, and `/model` are queued so their intent is
+  preserved; `/stop`, `/pause`, and `/resume` take effect immediately instead of being queued.
 - `/model` (including the `Ctrl+M` model picker and `Tab`/`Ctrl+Enter` drafts) is accepted while a turn is running, with
   reasoning-effort selection built into the picker. The selection is shown immediately as pending the next request, and
   it applies at the next model-request boundary: the in-flight request finishes with its original provider, model, and

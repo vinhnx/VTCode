@@ -33,6 +33,8 @@
 - `goal/execute` carries `overrideConfirmed` bound to `overrideGoalId`; the service rechecks both at commit.
 - `session/recent_prompts` returns newest-first prompts bounded by `MAX_RECENT_PROMPTS`,
   echoing the scope so clients discard stale responses.
+- `session/quit-assessment` echoes `sessionId` and reports `unknown` (never idle) when the service
+  cannot read lifecycle state; counts are probe-capped and cover owned work only.
 - The live event channel (`live_event_channel`) coalesces under saturation: snapshots replace per item,
   plan deltas merge, ordered events are only dropped when nothing coalescable remains. A slow consumer
   must never fail the producing turn; only a dropped consumer half is fatal.

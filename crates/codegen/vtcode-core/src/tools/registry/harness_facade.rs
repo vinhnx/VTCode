@@ -158,6 +158,15 @@ impl ToolRegistry {
         self.exec_sessions.in_progress_exec_sessions(cap).await
     }
 
+    /// Fallible bounded snapshot for quit decisions; probe failures are
+    /// errors, never an empty list masquerading as idle.
+    pub async fn in_progress_exec_sessions_checked(
+        &self,
+        cap: usize,
+    ) -> Result<(Vec<crate::tools::types::VTCodeExecSession>, bool)> {
+        self.exec_sessions.in_progress_exec_sessions_checked(cap).await
+    }
+
     pub async fn in_progress_foreground_exec_sessions(
         &self,
         cap: usize,

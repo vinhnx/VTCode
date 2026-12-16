@@ -4,8 +4,9 @@ use super::*;
 
 /// Shared Tab-to-queue path mirroring `Ctrl+Enter` for the app session.
 ///
-/// Plain text becomes batchable when queued during a running turn; slash
-/// commands stay non-batchable so command intent is preserved.
+/// Every queued draft dispatches as its own FIFO turn; the legacy batchable
+/// marker is ignored by the shared drain, and slash commands keep their own
+/// routing so command intent is preserved.
 pub(crate) fn enqueue_tab_draft(session: &mut Session) -> Option<InlineEvent> {
     let Some(submitted) = take_submitted_input(session) else {
         session.mark_dirty();

@@ -94,6 +94,7 @@ fn repeated_control_c_exits_without_double_escape() {
 
     let second = session.process_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert!(matches!(second, Some(InlineEvent::Exit)));
+    assert!(!session.should_exit(), "second Ctrl+C must not latch UI exit before the quit guard decides");
 }
 #[test]
 fn double_idle_escape_submits_rewind() {

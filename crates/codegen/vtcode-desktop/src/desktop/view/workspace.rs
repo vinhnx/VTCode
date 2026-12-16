@@ -535,6 +535,7 @@ impl DesktopView {
         // Explicit though reset_session_state above already interrupts: the
         // armed wait must never survive a workspace start by ordering luck.
         self.interrupt_armed_running_switch();
+        self.interrupt_quit_confirm();
         self.running = false;
         self.error = None;
         self.status = rust_i18n::t!("app.workspace.starting_service").to_string();

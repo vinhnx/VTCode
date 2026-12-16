@@ -1521,7 +1521,8 @@ below based on the topic area.
 
 - **File**: `docs/development/maintainer-notes/vtcode-binary.md`
   - **Content**: vtcode-binary maintainer notes
-  - **Topics**: Modules (active bridge: `agent/runloop/unified/webmcp.rs`), Rules, Gotchas, External ACP agents
+  - **Topics**: Modules (active bridge: `agent/runloop/unified/webmcp.rs`), Rules, Gotchas, External ACP agents, Quit
+    guard (unfinished-work confirmation)
   - **User Questions**: "What can you tell me about vtcode-binary maintainer notes?", "How does Modules (active bridge:
     `agent/runloop/unified/webmcp.rs`) work?", "How does Rules work?"
 

@@ -1,7 +1,7 @@
 //! Run-loop adapter over the shared queue core in
 //! `vtcode_ui::tui::queue`.
 //!
-//! The queue implementation itself (entry type, cap, batching) lives in
+//! The queue implementation itself (entry type, cap, FIFO drain) lives in
 //! `vtcode-ui` so the TUI mirror, this run loop, and the desktop service
 //! share one implementation. This file keeps only the run-loop-specific
 //! state: pause-after-interrupt, latest-promotion, dropped-input notices,
@@ -16,7 +16,7 @@ use vtcode_ui::tui::app::{InlineHandle, InlineMessageKind, InlineSegment, Inline
 use crate::agent::runloop::unified::state::CtrlCState;
 
 pub(crate) use vtcode_ui::tui::queue::{
-    MAX_QUEUED_INPUTS, QueuedInput, pop_batched_submission, push_capped, retag_pending_primary_agent,
+    MAX_QUEUED_INPUTS, QueuedInput, pop_next_submission, push_capped, retag_pending_primary_agent,
 };
 
 pub(crate) struct InlineQueueState<'a> {
@@ -68,11 +68,10 @@ impl<'a> InlineQueueState<'a> {
         self.mark_sync_dirty();
     }
 
-    /// Pop the next submission plus every following batchable item, joined
-    /// into ONE combined prompt. See the shared queue core's
-    /// `pop_batched_submission` for the batching contract.
-    pub(crate) fn take_batched_submission(&mut self) -> Option<QueuedInput> {
-        let result = pop_batched_submission(self.queued_inputs, self.prefer_latest_once);
+    /// Pop the next queued submission for its own turn in FIFO order. See
+    /// the shared queue core's `pop_next_submission` for the drain contract.
+    pub(crate) fn take_next_submission(&mut self) -> Option<QueuedInput> {
+        let result = pop_next_submission(self.queued_inputs, self.prefer_latest_once);
         self.mark_sync_dirty();
         result
     }
@@ -143,6 +142,10 @@ impl<'a> InlineQueueState<'a> {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.queued_inputs.is_empty()
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.queued_inputs.len()
     }
 
     /// Preserve queued inputs across an interrupt and pause auto-dispatch:

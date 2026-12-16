@@ -99,7 +99,10 @@ fn busy_control_enter_queues_batchable_submission() {
     match &event {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "keep searching in docs/");
-            assert!(value.batchable, "busy Ctrl+Enter plain text must coalesce like the app path");
+            assert!(
+                value.batchable,
+                "legacy batchable marker set for busy Ctrl+Enter; drain still queues one per turn"
+            );
         }
         other => panic!("expected batchable QueueSubmit, got: {other:?}"),
     }
@@ -108,8 +111,8 @@ fn busy_control_enter_queues_batchable_submission() {
 }
 #[test]
 fn busy_control_enter_slash_stays_non_batchable() {
-    // Asymmetric counterpart: slash commands keep one-per-turn dispatch and
-    // must not merge with a batchable batch.
+    // Asymmetric counterpart: slash commands clear the legacy batchable
+    // marker; the shared drain dispatches every entry on its own turn.
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     set_busy_status(&mut session);
     session.set_input("/model gpt-4o".to_string());
@@ -118,7 +121,7 @@ fn busy_control_enter_slash_stays_non_batchable() {
     match &event {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "/model gpt-4o");
-            assert!(!value.batchable, "slash commands must stay one per turn");
+            assert!(!value.batchable, "slash commands clear the legacy batchable marker");
         }
         other => panic!("expected non-batchable QueueSubmit, got: {other:?}"),
     }
@@ -133,7 +136,7 @@ fn busy_tab_queues_batchable_submission() {
     match &event {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "tabbed follow-up");
-            assert!(value.batchable, "busy Tab plain text must coalesce like Ctrl+Enter");
+            assert!(value.batchable, "legacy batchable marker set for busy Tab; drain still queues one per turn");
         }
         other => panic!("expected batchable QueueSubmit, got: {other:?}"),
     }

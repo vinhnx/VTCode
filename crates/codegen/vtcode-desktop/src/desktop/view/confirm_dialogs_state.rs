@@ -5,6 +5,7 @@
 //! must drain or drop it.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
+use super::quit_confirm::{QuitAssessmentPending, QuitConfirmState};
 use super::*;
 
 /// Retained per-view state owned by `DesktopView` as `confirm_dialogs`; field
@@ -23,6 +24,12 @@ pub(crate) struct ConfirmDialogsState {
     /// Session change requested during a running turn, awaiting confirmation.
     pub(super) running_confirm: Option<RunningSwitch>,
     pub(super) running_confirm_focus: FocusHandle,
+    /// Application-quit confirmation awaiting the user's choice.
+    pub(super) quit_confirm: Option<QuitConfirmState>,
+    pub(super) quit_confirm_focus: FocusHandle,
+    /// Quit whose backend assessment is still in flight; coalesces
+    /// repeated quit requests onto the one pending read.
+    pub(super) quit_assessment_pending: Option<QuitAssessmentPending>,
     /// New sidebar section draft: name plus one of the existing filters.
     pub(super) custom_section_dialog: Option<CustomSectionDraft>,
     pub(super) custom_section_focus: FocusHandle,
@@ -39,6 +46,9 @@ impl ConfirmDialogsState {
             skills_consent_focus: cx.focus_handle(),
             running_confirm: None,
             running_confirm_focus: cx.focus_handle(),
+            quit_confirm: None,
+            quit_confirm_focus: cx.focus_handle(),
+            quit_assessment_pending: None,
             custom_section_dialog: None,
             custom_section_focus: cx.focus_handle(),
             custom_section_return_focus: None,

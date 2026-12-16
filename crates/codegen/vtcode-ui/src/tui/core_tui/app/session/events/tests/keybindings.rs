@@ -187,6 +187,9 @@ fn repeated_tui_ctrl_c_exits_through_the_event_path() {
 
     assert!(matches!(received.try_recv(), Ok(InlineEvent::Interrupt)));
     assert!(matches!(received.try_recv(), Ok(InlineEvent::Exit)));
+    // The UI must survive a Stay answer: Exit travels as an event for
+    // the runloop's quit guard, never as a latched session exit.
+    assert!(!session.should_exit());
 }
 #[test]
 fn double_idle_escape_submits_rewind_in_the_app_session() {

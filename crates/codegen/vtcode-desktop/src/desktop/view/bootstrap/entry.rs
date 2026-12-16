@@ -152,12 +152,20 @@ pub(crate) fn open_or_activate_main_window(
             cx.update(|cx| -> anyhow::Result<gpui_kit::AnyWindowHandle> {
                 window.update(cx, |_, window, cx| {
                     DesktopView::apply_sidebar_background(view.read(cx).effective_translucent_sidebar(), window, cx);
-                    window.on_window_should_close(cx, |_, cx| {
+                    let quit_view = view.clone();
+                    window.on_window_should_close(cx, move |window, cx| {
                         if menu_bar::should_hide(cx) {
+                            // Hide-to-menu-bar is not a quit: never guarded.
                             menu_bar::hide(cx);
                             false
                         } else {
-                            true
+                            // Veto the close; the quit guard owns the
+                            // assessment and removes the window only on
+                            // an idle answer or explicit confirmation.
+                            quit_view.update(cx, |view, cx| {
+                                view.request_app_quit(quit_confirm::QuitOrigin::Window, window, cx);
+                            });
+                            false
                         }
                     });
                 })?;

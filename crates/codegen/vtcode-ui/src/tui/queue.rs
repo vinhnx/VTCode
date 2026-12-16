@@ -4,7 +4,7 @@
 //! TUI session mirror (`core_tui::session`), the inline run loop
 //! (`InlineQueueState` in the binary crate), and the desktop service
 //! (`ServerState` in the binary crate). They must never reimplement cap,
-//! batching, or identity semantics separately, because drift between copies
+//! FIFO drain, or identity semantics separately, because drift between copies
 //! is exactly how a visible row and the dispatched message desync. This
 //! module is the single implementation; each surface keeps only its own
 //! instance and its own publication channel.
@@ -45,9 +45,6 @@ pub fn mint_entry_id() -> String {
 pub struct QueuedInput {
     pub input: SubmittedInput,
     pub primary_agent: Option<String>,
-    /// Only Ctrl+Enter submissions are batchable; plain-Enter submissions
-    /// queued while busy must dispatch as their own turn.
-    pub batchable: bool,
     /// Service-minted bounded token addressing this entry on the wire.
     /// Generated lazily by the desktop service (via [`Self::entry_id`]) so the
     /// TUI's shared queue stays wire-agnostic.
@@ -59,7 +56,6 @@ pub struct QueuedInput {
 impl QueuedInput {
     pub fn new(input: SubmittedInput, primary_agent: Option<String>) -> Self {
         Self {
-            batchable: input.batchable,
             input,
             primary_agent: primary_agent.filter(|name| !name.trim().is_empty()),
             // Mint eagerly so the identity is stable from construction:
@@ -134,101 +130,30 @@ pub fn retag_pending_primary_agent(queue: &mut VecDeque<QueuedInput>, previous: 
     changed
 }
 
-/// Whether a prompt is slash-prefixed and therefore keeps its own turn.
-/// Slash detection stays conservative (`/` after leading whitespace): a
-/// text that merely starts with `/` runs alone instead of riding a merged
-/// batch, matching the marking sites' command-intent rule.
-fn is_slash_prefixed(text: &str) -> bool {
-    text.trim_start().starts_with('/')
-}
-
-/// Pop the next submission plus every following batchable text-only
-/// submission for the same agent, joined into ONE combined prompt so several
-/// queued Ctrl+Enter messages reach the model in a single turn instead of one
-/// turn each. Non-batchable items (plain Enter, attachments, agent changes)
-/// stop the batch and dispatch alone on their own turns; slash-prefixed
-/// prompts always dispatch alone so command intent dequeues FIFO.
+/// Pop the next queued submission for its own turn, in strict FIFO order.
+///
+/// A one-shot `prefer_latest_once` promotion pops the newest entry instead
+/// ("run latest now") without coalescing it with older entries; remaining
+/// items keep their FIFO order. Every queued message dispatches as a single
+/// turn regardless of any legacy `SubmittedInput::batchable` marker.
 ///
 /// This is the shared drain core behind the run loop's
-/// `InlineQueueState::take_batched_submission` and the desktop service
-/// queue; both surfaces dispatch identical batches.
-pub fn pop_batched_submission(queue: &mut VecDeque<QueuedInput>, prefer_latest_once: &mut bool) -> Option<QueuedInput> {
-    pop_batched_submission_recording(queue, prefer_latest_once, |_| {})
-}
-
-pub fn pop_batched_submission_recording(
-    queue: &mut VecDeque<QueuedInput>,
-    prefer_latest_once: &mut bool,
-    mut record: impl FnMut(&QueuedInput),
-) -> Option<QueuedInput> {
-    // A Ctrl+Enter "run the latest now" promotion must stay a single-turn
-    // dispatch: merging the newest item with older FIFO items would batch
-    // turns the user asked to run individually.
-    let promoted_latest = *prefer_latest_once;
-    let mut batch = if promoted_latest {
-        *prefer_latest_once = false;
+/// `InlineQueueState::take_next_submission` and the desktop service queue;
+/// both surfaces dispatch identical single-item turns.
+pub fn pop_next_submission(queue: &mut VecDeque<QueuedInput>, prefer_latest_once: &mut bool) -> Option<QueuedInput> {
+    let promoted = std::mem::take(prefer_latest_once);
+    let queued = if promoted {
         queue.pop_back()?
     } else {
         queue.pop_front()?
     };
-    record(&batch);
-    // Only batchable (Ctrl+Enter) submissions coalesce, and never a
-    // submission carrying attachments — the association between an image
-    // and its message must stay intact. A plain Enter that reached the
-    // front must also dispatch alone and never absorb following items.
-    // Slash prompts dispatch alone even when a surface marked them
-    // batchable (desktop Tab/Cmd+Enter parity gap): command intent must
-    // dequeue FIFO, one turn per message, never merged.
-    if !batch.batchable || promoted_latest || batch.input.has_attachments() || is_slash_prefixed(&batch.input.text) {
-        tracing::debug!(
-            target: "vtcode_ui::queue",
-            batched_count = 1,
-            text_bytes = batch.input.text.len(),
-            "queue submission drained (single, non-batchable)"
-        );
-        return Some(batch);
-    }
-    let primary_agent = batch.primary_agent.clone();
-    let mut batched_count = 1usize;
-    const MAX_BATCH_ITEMS: usize = 32;
-    // Cap the combined prompt so a user hammering Ctrl+Enter hundreds of
-    // times cannot build one unbounded message.
-    const MAX_BATCH_BYTES: usize = 64 * 1024;
-    while batched_count < MAX_BATCH_ITEMS {
-        let Some(next) = queue.front() else {
-            break;
-        };
-        if !next.batchable
-            || next.input.has_attachments()
-            || next.primary_agent != primary_agent
-            || is_slash_prefixed(&next.input.text)
-        {
-            break;
-        }
-        // Cap the COMBINED prompt: merging `next` must not exceed the
-        // budget, otherwise one large queued message could overshoot it.
-        let needs_separator = !batch.input.text.trim().is_empty() && !next.input.text.trim().is_empty();
-        let merged_len = batch.input.text.len() + usize::from(needs_separator) * 2 + next.input.text.len();
-        if merged_len > MAX_BATCH_BYTES {
-            break;
-        }
-        let Some(next) = queue.pop_front() else {
-            break;
-        };
-        record(&next);
-        batched_count += 1;
-        if needs_separator {
-            batch.input.text.push_str("\n\n");
-        }
-        batch.input.text.push_str(&next.input.text);
-    }
     tracing::debug!(
         target: "vtcode_ui::queue",
-        batched_count,
-        text_bytes = batch.input.text.len(),
+        promoted,
+        text_bytes = queued.input.text.len(),
         "queue submission drained"
     );
-    Some(batch)
+    Some(queued)
 }
 
 /// Enqueue-ordered `(queued_at, snapshot)` rows for one authoritative
@@ -270,41 +195,48 @@ mod tests {
     }
 
     #[test]
-    fn pop_batched_keeps_slash_prompts_on_their_own_turns() {
-        // A slash head must dispatch alone even when a surface marked it
-        // batchable (desktop Tab/Cmd+Enter): absorbing the following plain
-        // message would dequeue the whole queue into the slash turn.
+    fn pop_next_submission_returns_each_item_on_its_own_turn() {
+        // Even when a surface marked messages batchable, every queued
+        // submission drains as its own FIFO turn: slash prompts must not
+        // absorb following text, and consecutive plain prompts must not
+        // merge into one combined message.
         let mut queue: VecDeque<QueuedInput> = VecDeque::new();
-        push_capped(
-            &mut queue,
-            QueuedInput::new(SubmittedInput::new("/review check the diff", Vec::new()).batchable(), None),
-        );
-        push_capped(&mut queue, QueuedInput::new(SubmittedInput::new("commit", Vec::new()).batchable(), None));
-        let mut prefer_latest_once = false;
-
-        let first = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("slash head");
-        assert_eq!(first.input.text, "/review check the diff");
-        let second = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("plain follow-up");
-        assert_eq!(second.input.text, "commit");
-        assert!(pop_batched_submission(&mut queue, &mut prefer_latest_once).is_none());
-    }
-
-    #[test]
-    fn pop_batched_stops_before_slash_prompt() {
-        // A batchable plain head must not absorb a following slash prompt:
-        // the slash command keeps its own turn in FIFO position.
-        let mut queue: VecDeque<QueuedInput> = VecDeque::new();
-        for text in ["first", "  /model x", "third"] {
+        for text in ["/review check the diff", "commit", "  /model x", "third"] {
             push_capped(&mut queue, QueuedInput::new(SubmittedInput::new(text, Vec::new()).batchable(), None));
         }
         let mut prefer_latest_once = false;
+        let mut drained = Vec::new();
+        while let Some(queued) = pop_next_submission(&mut queue, &mut prefer_latest_once) {
+            drained.push(queued.input.text);
+        }
+        assert_eq!(drained, ["/review check the diff", "commit", "  /model x", "third"]);
+        assert!(queue.is_empty());
+    }
 
-        let first = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("plain head");
-        assert_eq!(first.input.text, "first");
-        let slash = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("slash item");
-        assert_eq!(slash.input.text, "  /model x", "leading whitespace still counts as slash-prefixed");
-        let third = pop_batched_submission(&mut queue, &mut prefer_latest_once).expect("plain tail");
-        assert_eq!(third.input.text, "third");
+    #[test]
+    fn pop_next_submission_honors_one_shot_latest_promotion_without_merging() {
+        let mut queue: VecDeque<QueuedInput> = VecDeque::new();
+        for text in ["first", "second", "third"] {
+            push_capped(&mut queue, QueuedInput::new(SubmittedInput::new(text, Vec::new()).batchable(), None));
+        }
+        let mut prefer_latest_once = true;
+
+        let promoted = pop_next_submission(&mut queue, &mut prefer_latest_once).expect("promoted item");
+        assert_eq!(promoted.input.text, "third");
+        assert!(!prefer_latest_once, "promotion is one-shot");
+        assert_eq!(
+            pop_next_submission(&mut queue, &mut prefer_latest_once)
+                .map(|queued| queued.input.text)
+                .as_deref(),
+            Some("first")
+        );
+        assert_eq!(
+            pop_next_submission(&mut queue, &mut prefer_latest_once)
+                .map(|queued| queued.input.text)
+                .as_deref(),
+            Some("second")
+        );
+        assert!(pop_next_submission(&mut queue, &mut prefer_latest_once).is_none());
     }
 
     #[test]

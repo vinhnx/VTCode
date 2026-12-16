@@ -11,7 +11,7 @@
 - Build `LifecycleHookEngine` with `new_with_session_gated` so workspace-controlled hooks stay gated behind the approval overlay.
 - Verification gates completion only, never editing; verifier responses require a terminal exit code before clearing the gate, and verification credit is never derived from request-only projections.
 - Request context is persisted once per user turn and never rewritten; the tool-free recovery directive never touches the system prompt (persisted `clear_at` on turn-scoped routes).
-- Exit is session-terminal: check stop state before recovery, tool admission, and autonomous follow-ups.
+- Exit latch is session-terminal, but ordinary interactive quit starts as a reversible gate intent (`quit_guard`): confirm against live owned work before committing; check stop state before recovery, tool admission, and autonomous follow-ups.
 - Updater asset URLs stay on HTTPS GitHub release paths, downloads never use API credentials, and missing or invalid checksums abort installation.
 - Companion setup preserves operator CLI/config policy, never grants trust or inherits proxy credentials, and keeps raw stderr private.
 - Internal harness follow-ups use `try_queue_synthetic_follow_up_input` and preserve recovery budgets; never classify them as fresh user requests.

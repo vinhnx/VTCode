@@ -593,6 +593,7 @@ impl DesktopView {
         self.session_load.session_request = None;
         self.session_load.pending_new_thread = false;
         self.interrupt_armed_running_switch();
+        self.interrupt_quit_confirm();
         self.submissions.retained_submission = None;
         self.prune_attachment_thumbnails();
         self.resource_previews.mcp_app_pending.clear();

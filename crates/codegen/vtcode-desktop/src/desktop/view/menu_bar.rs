@@ -205,7 +205,7 @@ fn dock_menu_items() -> Vec<MenuItem> {
 pub(super) fn dispatch_status_action(action: MenuBarAction, cx: &mut App) {
     match action {
         MenuBarAction::Show => bootstrap::show_main_window(cx),
-        MenuBarAction::Quit => cx.quit(),
+        MenuBarAction::Quit => request_guarded_app_quit(cx),
         MenuBarAction::OpenHelp => cx.open_url(bootstrap::HELP_URL),
         MenuBarAction::NewSession => show_and_dispatch(Box::new(NewSession), cx),
         MenuBarAction::OpenWorkspace => show_and_dispatch(Box::new(ChooseWorkspace), cx),
@@ -219,6 +219,34 @@ fn show_and_dispatch(action: Box<dyn gpui_kit::Action>, cx: &mut App) {
     if let Some(window) = main_window(cx) {
         // The window can close between lookup and dispatch; a failed update has no landing spot left.
         if window.update(cx, |_, window, cx| window.dispatch_action(action, cx)).is_err() {}
+    }
+}
+
+/// Route an application quit (app menu, Cmd+Q, Dock/status menu)
+/// through the main window's quit guard. Falls back to a direct quit
+/// only when no window/view exists to own the confirmation.
+pub(super) fn request_guarded_app_quit(cx: &mut App) {
+    // A hidden menu-bar window must surface before its dialog can be
+    // answered; otherwise the quit would wait on an invisible modal.
+    bootstrap::show_main_window(cx);
+    let Some(window) = main_window(cx) else {
+        cx.quit();
+        return;
+    };
+    let updated = window.update(cx, |_, window, cx| {
+        let Some(root) = window.root::<gpui_kit::base::Root>().flatten() else {
+            return false;
+        };
+        let Ok(view) = root.read(cx).view().clone().downcast::<DesktopView>() else {
+            return false;
+        };
+        view.update(cx, |view, cx| {
+            view.request_app_quit(quit_confirm::QuitOrigin::App, window, cx);
+        });
+        true
+    });
+    if !matches!(updated, Ok(true)) {
+        cx.quit();
     }
 }
 
@@ -451,7 +479,7 @@ pub(super) fn init_native_menus(cx: &mut App) {
 /// at startup: `on_action` handlers accumulate, so re-registering on every
 /// menu rebuild would run actions (OpenHelp, ShowMainWindow) N+1 times.
 fn register_global_actions(cx: &mut App) {
-    let _app = cx.on_action(|_: &QuitApplication, cx| cx.quit());
+    let _app = cx.on_action(|_: &QuitApplication, cx| request_guarded_app_quit(cx));
     let _app = cx.on_action(|_: &HideApplication, cx| cx.hide());
     let _app = cx.on_action(|_: &HideOtherApplications, cx| cx.hide_other_apps());
     let _app = cx.on_action(|_: &ShowAllApplications, cx| cx.unhide_other_apps());

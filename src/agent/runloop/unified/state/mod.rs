@@ -5,7 +5,7 @@ pub(crate) use preflight_recovery::{PREFLIGHT_CORRECTIVE_FOLLOW_UP_PREFIX, Prefl
 mod ctrl_c;
 #[cfg(test)]
 pub(crate) use ctrl_c::steer_entry_id;
-pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState, steer_seq_from_entry_id};
+pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState, QuitIntent, steer_seq_from_entry_id};
 mod follow_up;
 #[cfg(test)]
 pub(crate) use follow_up::FollowUpPromptAction;

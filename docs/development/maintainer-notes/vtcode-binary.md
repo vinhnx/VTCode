@@ -81,3 +81,16 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
   `AgentSession::launch_notices`, and permission questions go through `PermissionPrompter` (console or host). Inline
   `InlineEvent::Interrupt` is ignored by the host because the shell callback already recorded it in `CtrlCState`;
   handling both would count one Ctrl+C twice and abandon the turn.
+
+## Quit guard (unfinished-work confirmation)
+
+- Ordinary interactive quits (bare/`/exit`, second Ctrl+C, Ctrl+D) record a reversible intent on the
+  `CtrlCState` quit gate (`quit_guard.rs`); only confirmation commits the `ExitRequested` latch. The UI
+  funnels must not call `request_exit()` for ordinary quits — host Shutdown/disconnect still do.
+- Assessment reads lifecycle ownership only (checked exec probe, subagent controller, active turn, visible
+  queue), is timeout-bounded, and reports `Unknown` on any failure instead of defaulting to idle.
+  Managed background subprocesses owning an exec session count once, under exec.
+- While a quit is pending, queued dispatch holds; Stay clears the intent and resumes untouched. In
+  unrelated overlays the modal cancels and the Exit event defers to the guard — never a silent exit.
+- Escapes stay distinct: second quit keypress at the dialog (keyboard), repeated OS signals (hard exit,
+  no popup). Initialization-time quit intents exit init directly: no admission exists there yet.

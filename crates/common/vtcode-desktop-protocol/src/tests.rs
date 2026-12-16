@@ -989,3 +989,38 @@ fn protocol_error_messages_are_stable() {
     );
     assert_eq!(ProtocolError::UnknownInteraction.to_string(), "interaction is no longer pending");
 }
+
+#[test]
+fn quit_assessment_round_trips_and_unknown_defaults() {
+    let work = QuitAssessmentResult {
+        session_id: "s1".into(),
+        state: QuitWorkState::Work,
+        reason: None,
+        active_turn: true,
+        delegated_agents: 2,
+        background_agents: 1,
+        exec_sessions: 64,
+        exec_truncated: true,
+        queued_inputs: 3,
+    };
+    let value = serde_json::to_value(&work).unwrap();
+    assert_eq!(value["state"], "work");
+    assert_eq!(value["sessionId"], "s1");
+    assert_eq!(value["execTruncated"], true);
+    let decoded: QuitAssessmentResult = serde_json::from_value(value).unwrap();
+    assert_eq!(decoded, work);
+    assert!(decoded.needs_confirmation());
+
+    let idle = QuitAssessmentResult { state: QuitWorkState::Idle, ..work.clone() };
+    assert!(!idle.needs_confirmation());
+
+    let unknown = QuitAssessmentResult::unknown("s9", "service unavailable");
+    let value = serde_json::to_value(&unknown).unwrap();
+    assert_eq!(value["state"], "unknown");
+    assert_eq!(value["reason"], "service unavailable");
+    assert!(unknown.needs_confirmation());
+    // Legacy payloads without the assessment fields still decode.
+    let legacy: QuitAssessmentResult =
+        serde_json::from_value(serde_json::json!({"sessionId":"s","state":"idle","activeTurn":false,"delegatedAgents":0,"backgroundAgents":0,"execSessions":0,"execTruncated":false,"queuedInputs":0})).unwrap();
+    assert_eq!(legacy.state, QuitWorkState::Idle);
+}

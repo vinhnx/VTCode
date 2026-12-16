@@ -220,6 +220,40 @@ impl ExecSessionManager {
         self.collect_in_progress_exec_sessions(cap, false).await
     }
 
+    /// Fallible variant of [`Self::in_progress_exec_sessions`] for quit
+    /// decisions: a failed backend snapshot is reported, never silently
+    /// skipped, so a zero count cannot be mistaken for proven idle.
+    /// Returns `(sessions, truncated)` where `truncated` means more live
+    /// sessions exist beyond `cap`.
+    pub async fn in_progress_exec_sessions_checked(&self, cap: usize) -> Result<(Vec<VTCodeExecSession>, bool)> {
+        if cap == 0 {
+            return Ok((Vec::new(), false));
+        }
+        let ids = {
+            let sessions = self.sessions.read().await;
+            sessions.keys().cloned().collect::<Vec<_>>()
+        };
+        let mut in_progress = Vec::new();
+        for id in ids {
+            let session = self
+                .snapshot_session(id.as_str())
+                .await
+                .map_err(|error| anyhow::anyhow!("exec session {id} snapshot failed: {error:#}"))?;
+            if session.exit_code.is_none() {
+                in_progress.push(session);
+            }
+        }
+        in_progress.sort_by(|left, right| match (left.started_at, right.started_at) {
+            (Some(left), Some(right)) => right.cmp(&left),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => right.id.cmp(&left.id),
+        });
+        let truncated = in_progress.len() > cap;
+        in_progress.truncate(cap);
+        Ok((in_progress, truncated))
+    }
+
     async fn collect_in_progress_exec_sessions(&self, cap: usize, include_background: bool) -> Vec<VTCodeExecSession> {
         if cap == 0 {
             return Vec::new();

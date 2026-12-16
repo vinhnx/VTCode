@@ -520,6 +520,9 @@ impl DesktopView {
         } else if self.confirm_dialogs.custom_section_dialog.is_some() {
             self.disarm_double_escape();
             self.cancel_custom_section_dialog(window, cx);
+        } else if self.confirm_dialogs.quit_confirm.is_some() {
+            self.disarm_double_escape();
+            self.cancel_quit_confirm(window, cx);
         } else if self.confirm_dialogs.running_confirm.is_some() {
             self.disarm_double_escape();
             self.cancel_running_confirm(window, cx);

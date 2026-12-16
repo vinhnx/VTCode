@@ -38,11 +38,10 @@ impl ContentPart {
 pub struct SubmittedInput {
     pub text: String,
     pub attachments: Vec<ContentPart>,
-    /// Whether this submission may be merged with other queued text-only
-    /// submissions of the same agent into a single model turn. Ctrl+Enter and
-    /// Tab set this when they queue plain text while busy; busy plain-Enter
-    /// queues as its own non-batchable turn and slash commands stay a
-    /// one-per-turn dispatch.
+    /// Legacy queue marker retained for wire compatibility. Ctrl+Enter and
+    /// Tab set this when they queue plain text while busy; the shared FIFO
+    /// drain ignores it and dispatches every queued submission on its own
+    /// turn.
     pub batchable: bool,
 }
 
@@ -62,7 +61,8 @@ impl SubmittedInput {
         Self::new(text, Vec::new())
     }
 
-    /// Mark this submission as eligible for queue batching (Ctrl+Enter).
+    /// Mark this submission with the legacy queue-batching flag (Ctrl+Enter).
+    /// Retained for wire compatibility; the FIFO drain ignores it.
     pub fn batchable(mut self) -> Self {
         self.batchable = true;
         self

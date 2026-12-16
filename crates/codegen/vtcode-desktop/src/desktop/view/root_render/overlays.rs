@@ -64,6 +64,9 @@ impl DesktopView {
         if self.confirm_dialogs.running_confirm.is_some() {
             body = body.child(self.render_running_confirm(cx));
         }
+        if self.confirm_dialogs.quit_confirm.is_some() {
+            body = body.child(self.render_quit_confirm(cx));
+        }
         if self.confirm_dialogs.custom_section_dialog.is_some() {
             body = body.child(self.render_custom_section_dialog(cx));
         }

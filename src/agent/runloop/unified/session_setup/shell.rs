@@ -306,7 +306,12 @@ pub(crate) fn build_session_event_callback(
             subagent_watch.send_replace(id.clone());
         }
         InlineEvent::Exit => {
-            crate::agent::runloop::unified::stop_requests::request_local_exit(&state, &notify);
+            // Ordinary interactive quit: record the reversible intent
+            // and wake waiters; the runloop confirms against live work
+            // before committing the terminal exit latch. Host-forced
+            // shutdown uses `fire_exit_signal` and still latches.
+            let _ = state.request_quit_intent();
+            notify.notify_one();
         }
         InlineEvent::Submit(_) | InlineEvent::QueueSubmit(_) if state.reset_handled_cancel() => {
             notify.notify_one();

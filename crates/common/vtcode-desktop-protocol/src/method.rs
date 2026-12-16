@@ -21,6 +21,8 @@ pub const MCP_APP_READ: &str = "mcp/app/read";
 pub const COMPUTER_PREVIEW_READ: &str = "computer/preview/read";
 /// Close the selected session after cleanup.
 pub const SESSION_CLOSE: &str = "session/close";
+/// Assess VT Code-owned unfinished work before an application quit.
+pub const SESSION_QUIT_ASSESSMENT: &str = "session/quit-assessment";
 /// Delete one session archive by identifier.
 pub const SESSION_DELETE: &str = "session/delete";
 /// Read on-disk usage broken down by owning store.

@@ -4,7 +4,6 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::action::InlineLoopAction;
 use super::state::InlineEventState;
-use vtcode_core::hooks::SessionEndReason;
 
 pub(crate) struct InlineControlProcessor<'a, 'state> {
     state: &'a mut InlineEventState<'state>,
@@ -21,10 +20,5 @@ impl<'a, 'state> InlineControlProcessor<'a, 'state> {
             .renderer()
             .line(MessageStyle::Info, "Cancellation request noted. No active run to stop.")?;
         Ok(InlineLoopAction::Continue)
-    }
-
-    pub(crate) fn exit(self) -> Result<InlineLoopAction> {
-        self.state.renderer().line(MessageStyle::Info, "✓")?;
-        Ok(InlineLoopAction::Exit(SessionEndReason::Exit))
     }
 }

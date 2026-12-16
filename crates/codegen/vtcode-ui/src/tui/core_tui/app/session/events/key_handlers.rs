@@ -32,7 +32,8 @@ pub(super) fn handle_char_class_key(
                 .is_some_and(|last| now.duration_since(last).as_millis() < 1_000)
             {
                 session.core.last_interrupt_press = None;
-                session.request_exit();
+                // No `request_exit()`: the runloop confirms ordinary
+                // quits against live work; Stay keeps this UI alive.
                 session.mark_dirty();
                 return Some(Some(InlineEvent::Exit));
             }
@@ -56,7 +57,8 @@ pub(super) fn handle_char_class_key(
                 .is_some_and(|last| now.duration_since(last).as_millis() < 1_000)
             {
                 session.core.last_interrupt_press = None;
-                session.request_exit();
+                // No `request_exit()`: the runloop confirms ordinary
+                // quits against live work; Stay keeps this UI alive.
                 session.mark_dirty();
                 return Some(Some(InlineEvent::Exit));
             }

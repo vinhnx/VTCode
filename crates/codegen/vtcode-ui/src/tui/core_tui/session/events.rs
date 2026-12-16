@@ -24,8 +24,8 @@ use crate::tui::ui::tui::session::modal::{ModalKeyModifiers, ModalListKeyResult}
 /// Tab accepts ghost suggestions first (caller handles that), then enqueues
 /// the draft: running turns get `QueueSubmit`, idle turns get `Submit`, and
 /// empty drafts get `ProcessLatestQueued` (idle) or nothing (busy).
-/// Plain text queued while busy is batchable so it coalesces like
-/// `Ctrl+Enter`; slash stays one per turn.
+/// Every queued draft drains as its own FIFO turn; the legacy batchable
+/// marker is ignored by the shared drain, and slash keeps one-per-turn routing.
 fn enqueue_tab_draft(session: &mut Session) -> Option<InlineEvent> {
     let Some(submitted) = take_submitted_input(session) else {
         session.mark_dirty();

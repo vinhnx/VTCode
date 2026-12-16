@@ -286,10 +286,9 @@ pub(super) fn handle_enter_key(
         session.mark_dirty();
 
         // Ctrl+Enter while a turn is running joins the queue so the
-        // message dispatches after the current turn completes.
-        // Plain text is batchable so consecutive queued messages
-        // coalesce into one turn; slash stays one per turn.
-        // Mirrors the app session's Ctrl+Enter path.
+        // message dispatches on its own FIFO turn after the current turn
+        // completes. Slash keeps one-per-turn routing. Mirrors the app
+        // session's Ctrl+Enter path.
         return if session.is_running_activity() {
             if submitted.slash_command_name() == Some("goal") {
                 Some(InlineEvent::GoalCommand(submitted))

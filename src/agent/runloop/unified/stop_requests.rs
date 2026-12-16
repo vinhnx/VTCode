@@ -328,7 +328,10 @@ pub(crate) async fn await_initialization<T>(
     let mut paused = state.is_cancel_handled();
     let mut prepared = None;
     loop {
-        if state.is_exit_requested() {
+        // Initialization admits no turns yet, so no owned exec/agent
+        // work can exist; an ordinary quit intent here is proven-idle
+        // and exits exactly like the committed latch did.
+        if state.is_exit_requested() || state.is_quit_requested() {
             return None;
         }
         if state.is_cancel_requested() {

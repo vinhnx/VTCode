@@ -112,12 +112,14 @@ impl CtrlCPhase {
 /// 5. **Atomic operations**: All state transitions use lock-free atomic operations,
 ///    ensuring no mutex contention can block signal handling
 ///
-/// # Exit Command Priority
+/// # Ordinary quit requests
 ///
-/// The `/exit`, `/quit`, `exit`, and `quit` commands are processed immediately
-/// and cannot be blocked by any other operation. They return
-/// `InteractionOutcome::Exit { reason: SessionEndReason::Exit }` which is checked
-/// at the top of every interaction loop iteration.
+/// Interactive `/exit`, `/quit`, `exit`, and `quit` commands (and second
+/// Ctrl+C / Ctrl+D in the raw-mode UI) record a reversible pending
+/// intent on the quit gate below; the runloop confirms against live
+/// owned work before committing this latch. Only confirmation,
+/// host-forced exit, or the OS-signal emergency path latches
+/// `ExitRequested`. See `quit_guard`.
 ///
 /// # State Machine
 ///
@@ -170,6 +172,46 @@ pub(crate) struct CtrlCState {
     /// including background ones — when this is set. Cleared by both reset
     /// paths so a later cooperative stop never inherits stale force.
     force_kill: AtomicBool,
+    /// Reversible ordinary-quit gate, deliberately separate from the
+    /// terminal `ExitRequested` latch above: an interactive exit intent
+    /// (bare/slash command, second Ctrl+C, Ctrl+D) records a pending
+    /// request first so the runloop can confirm against live work and
+    /// Stay can undo it without touching background jobs. Only an
+    /// explicit confirmation (or the emergency force path) commits the
+    /// latch via [`Self::confirm_quit`]/[`Self::force_quit`].
+    quit_gate: std::sync::Mutex<QuitGateState>,
+    /// Set together with a pending gate; wakes overlay/init waits that
+    /// poll stop state so a queued quit intent is never trapped behind
+    /// a modal. Cleared only by Stay ([`Self::cancel_quit`]).
+    quit_requested: AtomicBool,
+    /// Monotonic generation source; never reused across Stay/requit.
+    next_quit_generation: AtomicU64,
+    /// True only while the quit-confirmation overlay owns input; lets
+    /// overlay waits tell the quit dialog apart from unrelated modals.
+    quit_dialog_open: AtomicBool,
+    /// Generation already warned about in no-inline-UI text mode, so a
+    /// callback-recorded intent cannot commit without the warning.
+    quit_text_warned_generation: AtomicU64,
+}
+
+/// Reversible quit-confirmation state. `Pending` is dismissible;
+/// `Confirmed` is the one-way commit that also latches exit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuitGateState {
+    Idle,
+    Pending { generation: u64 },
+    Confirmed { generation: u64 },
+}
+
+/// Outcome of recording an ordinary interactive quit intent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QuitIntent {
+    /// New pending request; caller assesses work and asks.
+    Requested { generation: u64 },
+    /// A confirmation is already on screen; coalesce, never stack dialogs.
+    AlreadyPending { generation: u64 },
+    /// Exit already committed (confirmed or emergency latch).
+    AlreadyConfirmed,
 }
 
 const DOUBLE_CTRL_C_WINDOW: Duration = Duration::from_millis(1000);
@@ -187,6 +229,11 @@ impl Default for CtrlCState {
             last_queue_entries: std::sync::Mutex::new(Vec::new()),
             publish_lock: std::sync::Mutex::new(()),
             force_kill: AtomicBool::default(),
+            quit_gate: std::sync::Mutex::new(QuitGateState::Idle),
+            quit_requested: AtomicBool::default(),
+            next_quit_generation: AtomicU64::new(1),
+            quit_dialog_open: AtomicBool::default(),
+            quit_text_warned_generation: AtomicU64::default(),
         }
     }
 }
@@ -218,8 +265,8 @@ impl CtrlCState {
     /// This method is called from the signal handler and is guaranteed to:
     /// 1. Always process the signal immediately (no blocking)
     /// 2. Never be blocked by any other operation
-    /// 3. Return `CtrlCSignal::Exit` on double Ctrl+C, which triggers
-    ///    `emergency_terminal_cleanup()` → `emergency_exit(130)`
+    /// 3. Return `CtrlCSignal::Exit` on double Ctrl+C; the OS-signal
+    ///    handler then takes the emergency path (see `session_setup::signal`)
     ///
     /// # Debounce Behavior
     ///
@@ -537,6 +584,19 @@ impl CtrlCState {
             .collect()
     }
 
+    /// Visible queued-work count for quit assessment: authoritative
+    /// runloop queue rows plus visible pending-steer rows. Bounded by
+    /// the queue caps; used only for the confirmation message.
+    pub(crate) fn visible_queued_count(&self) -> usize {
+        let queued = self
+            .last_queue_entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len();
+        let steers = self.pending_steers_lock().iter().filter(|entry| !entry.row_retired).count();
+        queued.saturating_add(steers)
+    }
+
     /// Backstop retirement: drop rows whose admitted intent is no longer
     /// pending (applied and acknowledged, or dropped by the runtime).
     /// Rows with no known intent yet are kept — their watcher or the
@@ -690,6 +750,126 @@ impl CtrlCState {
 
     pub(crate) fn is_cancel_handled(&self) -> bool {
         matches!(self.phase(), CtrlCPhase::ExitArmed)
+    }
+
+    fn quit_gate_lock(&self) -> std::sync::MutexGuard<'_, QuitGateState> {
+        self.quit_gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Record an ordinary interactive quit intent without latching exit.
+    /// Repeated intents coalesce onto the pending generation.
+    pub(crate) fn request_quit_intent(&self) -> QuitIntent {
+        if self.is_exit_requested() {
+            return QuitIntent::AlreadyConfirmed;
+        }
+        let mut gate = self.quit_gate_lock();
+        match *gate {
+            QuitGateState::Confirmed { .. } => QuitIntent::AlreadyConfirmed,
+            QuitGateState::Pending { generation } => {
+                self.quit_requested.store(true, Ordering::SeqCst);
+                QuitIntent::AlreadyPending { generation }
+            }
+            QuitGateState::Idle => {
+                // Generation 0 is never valid (mirrors steer seqs), so a
+                // stale dialog answer can never match a fresh request.
+                let generation = self.next_quit_generation.fetch_add(1, Ordering::SeqCst);
+                *gate = QuitGateState::Pending { generation };
+                self.quit_requested.store(true, Ordering::SeqCst);
+                QuitIntent::Requested { generation }
+            }
+        }
+    }
+
+    fn next_quit_generation(&self, gate: &QuitGateState) -> u64 {
+        match *gate {
+            QuitGateState::Idle => self.next_quit_generation.fetch_add(1, Ordering::SeqCst),
+            QuitGateState::Pending { generation } | QuitGateState::Confirmed { generation } => generation,
+        }
+    }
+
+    /// Commit a pending quit: close admission and latch the terminal exit
+    /// phase. Only the generation the dialog was shown for may commit, so
+    /// a Stay-then-requit race cannot resurrect a stale confirmation.
+    pub(crate) fn confirm_quit(&self, generation: u64) -> bool {
+        {
+            let mut gate = self.quit_gate_lock();
+            match *gate {
+                QuitGateState::Pending { generation: pending } if pending == generation => {
+                    *gate = QuitGateState::Confirmed { generation };
+                }
+                QuitGateState::Confirmed { generation: confirmed } if confirmed == generation => {}
+                _ => return false,
+            }
+        }
+        self.request_exit();
+        true
+    }
+
+    /// Emergency escape: commit exit immediately, bypassing any pending
+    /// confirmation. Reserved for a second quit intent while the dialog
+    /// is open and the OS-signal emergency path; never for ordinary quit.
+    pub(crate) fn force_quit(&self) {
+        let generation = {
+            let mut gate = self.quit_gate_lock();
+            let generation = self.next_quit_generation(&gate);
+            *gate = QuitGateState::Confirmed { generation };
+            generation
+        };
+        let _ = generation;
+        self.quit_requested.store(true, Ordering::SeqCst);
+        self.request_exit();
+    }
+
+    /// Stay: release the pending intent. Background work, queued input,
+    /// and the stop phase are untouched — only the gate reopens.
+    pub(crate) fn cancel_quit(&self, generation: u64) -> bool {
+        let mut gate = self.quit_gate_lock();
+        match *gate {
+            QuitGateState::Pending { generation: pending } if pending == generation => {
+                *gate = QuitGateState::Idle;
+                self.quit_requested.store(false, Ordering::SeqCst);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn is_quit_pending(&self) -> bool {
+        matches!(*self.quit_gate_lock(), QuitGateState::Pending { .. })
+    }
+
+    pub(crate) fn is_quit_confirmed(&self) -> bool {
+        matches!(*self.quit_gate_lock(), QuitGateState::Confirmed { .. }) || self.is_exit_requested()
+    }
+
+    /// Whether an ordinary quit intent is awaiting its decision.
+    pub(crate) fn is_quit_requested(&self) -> bool {
+        self.quit_requested.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_quit_dialog_open(&self, open: bool) {
+        self.quit_dialog_open.store(open, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_quit_dialog_open(&self) -> bool {
+        self.quit_dialog_open.load(Ordering::SeqCst)
+    }
+
+    /// Whether a text-mode quit warning was already shown this session.
+    /// Sticky on purpose: the warning clears the pending intent (so
+    /// queued work keeps flowing), and the next quit intent commits.
+    pub(crate) fn quit_text_ever_warned(&self) -> bool {
+        self.quit_text_warned_generation.load(Ordering::SeqCst) != 0
+    }
+
+    /// Clear the text-mode warning memory once an idle assessment
+    /// passes, so a later work episode warns again before committing.
+    pub(crate) fn clear_quit_text_warned(&self) {
+        self.quit_text_warned_generation.store(0, Ordering::SeqCst);
+    }
+
+    pub(crate) fn mark_quit_text_warned(&self, generation: u64) {
+        self.quit_text_warned_generation.store(generation, Ordering::SeqCst);
     }
 
     /// Check if cancellation or exit has been requested and return an error if so

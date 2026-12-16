@@ -284,6 +284,7 @@ impl DesktopView {
                 self.interrupt_cli_config_write();
                 self.interrupt_secret_save();
                 self.interrupt_armed_running_switch();
+                self.interrupt_quit_confirm();
                 self.interrupt_output_requests(cx);
                 self.reset_webmcp_state(Some(webmcp::WebmcpNotice::Disconnected));
                 self.reset_update_state_on_disconnect();
@@ -356,6 +357,7 @@ impl DesktopView {
                 self.report_service_launch_failure(error);
                 self.interrupt_cli_config_write();
                 self.interrupt_armed_running_switch();
+                self.interrupt_quit_confirm();
                 self.backend = None;
                 self.running = false;
                 self.ui_progress_active = false;

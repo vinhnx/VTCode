@@ -17,8 +17,8 @@ async fn terminal_event_drains_slash_prompt_alone_in_fifo_order() {
     let _ = input_receiver.recv().await;
     let _ = received.recv().await;
     // A stale desktop client can mark a slash prompt batchable (Tab/Cmd+Enter
-    // parity gap); the service drain must still dequeue it alone so the
-    // following plain prompt keeps its own FIFO turn instead of merging.
+    // legacy field); the shared drain ignores the marker and dequeues every
+    // prompt alone in FIFO order.
     let mut entry_ids = Vec::new();
     for prompt in ["/review check the diff", "commit"] {
         let accepted = enqueue_turn(
@@ -38,10 +38,10 @@ async fn terminal_event_drains_slash_prompt_alone_in_fifo_order() {
     publish_thread_event("session", completed_turn(), &state, &notifications, &finished)
         .await
         .expect("terminal publish drains");
-    let Some(InlineEvent::Submit(batch)) = input_receiver.recv().await else {
-        panic!("drained batch crosses the runtime boundary");
+    let Some(InlineEvent::Submit(dispatched)) = input_receiver.recv().await else {
+        panic!("drained entry crosses the runtime boundary");
     };
-    assert_eq!(batch.text, "/review check the diff", "slash prompt dispatches alone");
+    assert_eq!(dispatched.text, "/review check the diff", "slash prompt dispatches alone");
     assert_eq!(state.lock().await.queue.len(), 1, "plain prompt waits for the next drain");
     let _ = received.recv().await.expect("thread event");
     let _ = received.recv().await.expect("completed status");

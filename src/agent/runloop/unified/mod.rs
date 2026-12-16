@@ -19,6 +19,7 @@ pub(crate) use inline_events::harness::{HarnessEventEmitter, resolve_event_log_p
 mod intent_extractor;
 pub(crate) mod interactive_features;
 pub(crate) mod overlay_prompt;
+pub(crate) mod quit_guard;
 pub(crate) mod url_guard;
 
 mod mcp_support;

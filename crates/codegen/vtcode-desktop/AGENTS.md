@@ -16,6 +16,7 @@
 - No I/O or unbounded loops in render; memoize projections per revision, page long lists, run blocking work via `background_spawn`.
 - External launches stay behind the fixed-argv boundary in `files/launch.rs`, and the app bundle must never declare `NSIsTouchNative`.
 - Session changes during a running turn route through running-confirm; every `running = false` writer must drain or drop the armed wait.
+- App quit (menu/Cmd+Q/Dock) and terminating window close route through quit-confirm (`session/quit-assessment`); hide-to-menu-bar close is never a quit, and cached subagent notifications never answer the check.
 
 ## Gotchas
 

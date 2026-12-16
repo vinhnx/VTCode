@@ -317,6 +317,30 @@ pub(super) async fn resolve_inline_loop_action(
             InlineLoopActionResolution::ContinueLoop
         }
         InlineLoopAction::Exit(reason) => InlineLoopActionResolution::Outcome(InteractionOutcome::Exit { reason }),
+        InlineLoopAction::ConfirmQuit(assessment) => {
+            // The driver resolves quit intents with the live session;
+            // reaching here means a non-driver producer emitted one.
+            // Guard identically rather than exiting unconfirmed.
+            let decision = crate::agent::runloop::unified::quit_guard::run_quit_guard(
+                ctx.handle,
+                ctx.session,
+                ctx.renderer,
+                ctx.ctrl_c_state,
+                ctx.ctrl_c_notify,
+                assessment,
+            )
+            .await?;
+            match decision {
+                crate::agent::runloop::unified::quit_guard::QuitDecision::Quit => {
+                    InlineLoopActionResolution::Outcome(InteractionOutcome::Exit {
+                        reason: vtcode_core::hooks::SessionEndReason::Exit,
+                    })
+                }
+                crate::agent::runloop::unified::quit_guard::QuitDecision::Stay => {
+                    InlineLoopActionResolution::ContinueLoop
+                }
+            }
+        }
         InlineLoopAction::PlanApproved { target } => {
             // The approval overlay is answered inside the turn loop. A plan
             // selection reaching the idle loop is only valid while a published

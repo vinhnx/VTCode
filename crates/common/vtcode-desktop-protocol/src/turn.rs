@@ -50,9 +50,9 @@ pub struct TurnSubmitParams {
     /// Inline text attachments read by the client, applied as content parts.
     #[serde(default)]
     pub attachments: Vec<TurnAttachment>,
-    /// Whether a busy-time submission may merge with adjacent queued text-only
-    /// submissions into one turn. Mirrors the CLI Ctrl+Enter batchable flag;
-    /// submissions carrying attachments always dispatch alone.
+    /// Legacy busy-time queue marker retained for wire compatibility.
+    /// Mirrors the CLI Ctrl+Enter flag; the shared FIFO drain ignores it and
+    /// dispatches every queued submission on its own turn.
     #[serde(default)]
     pub batchable: bool,
 }
@@ -75,7 +75,7 @@ pub struct TurnAccepted {
     /// Session identifier.
     pub session_id: String,
     /// Runtime turn identifier. Empty when `queued` is set: a queued prompt
-    /// owns no turn until its batch dispatches.
+    /// owns no turn until its entry dispatches.
     pub turn_id: String,
     /// Whether the prompt was queued behind a running turn instead of
     /// starting immediately. Absent (legacy services) means immediate.

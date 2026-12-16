@@ -264,7 +264,24 @@ impl<'a> InlineEventContext<'a> {
             },
             InlineEvent::Cancel => self.control_processor().cancel()?,
             InlineEvent::ForceCancelPtySession => self.handle_force_cancel_pty_session().await?,
-            InlineEvent::Exit => self.control_processor().exit()?,
+            InlineEvent::Exit => {
+                // Ordinary quit funnel: assess from lifecycle state and
+                // hand the decision to the driver, which owns the live
+                // session for the confirmation dialog. Host-forced
+                // shutdown already latched exit and resolves to Quit
+                // inside the guard without a dialog.
+                let queued = self
+                    .ctrl_c_state
+                    .visible_queued_count()
+                    .max(queue.len());
+                let assessment = crate::agent::runloop::unified::quit_guard::assess_quit_work(
+                    self.tool_registry.as_ref(),
+                    false,
+                    queued,
+                )
+                .await;
+                InlineLoopAction::ConfirmQuit(assessment)
+            }
             InlineEvent::Interrupt => self.handle_interrupt(),
             InlineEvent::BackgroundOperation => {
                 // Host adapters (desktop) queue this event without the TUI

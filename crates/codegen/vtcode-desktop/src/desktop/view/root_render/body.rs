@@ -269,7 +269,7 @@ impl DesktopView {
                         cx.listener(|view, _: &OpenEffortPicker, window, cx| view.open_model_options(window, cx)),
                     )
             })
-            .on_action(cx.listener(|_, _: &CloseWindow, window, cx| menu_bar::close_or_hide(window, cx)))
+            .on_action(cx.listener(|view, _: &CloseWindow, window, cx| view.request_close_window(window, cx)))
             .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
             .on_action(cx.listener(|_, _: &ToggleFullScreen, window, _| window.toggle_fullscreen()))

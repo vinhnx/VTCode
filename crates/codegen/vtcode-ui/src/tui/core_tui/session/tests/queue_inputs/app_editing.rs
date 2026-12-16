@@ -16,7 +16,10 @@ fn busy_plain_enter_with_attachments_queues_single_turn() {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "see image");
             assert!(value.has_attachments(), "attachment must stay queued with its message");
-            assert!(!value.batchable, "attachment queue entries must dispatch alone");
+            assert!(
+                !value.batchable,
+                "attachments clear the legacy batchable marker; the drain dispatches every entry alone"
+            );
         }
         other => panic!("expected QueueSubmit with attachment, got: {other:?}"),
     }

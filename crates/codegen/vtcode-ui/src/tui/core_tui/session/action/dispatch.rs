@@ -17,7 +17,9 @@ fn handle_interrupt(session: &mut Session) -> Option<InlineEvent> {
         .is_some_and(|last| now.duration_since(last).as_millis() < 1_000)
     {
         session.last_interrupt_press = None;
-        session.request_exit();
+        // Deliberately no `request_exit()`: the runloop confirms
+        // ordinary quits against live work and Stay must keep this UI
+        // alive. Host shutdown/disconnect paths still latch directly.
         session.mark_dirty();
         return Some(InlineEvent::Exit);
     }

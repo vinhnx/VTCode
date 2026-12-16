@@ -28,6 +28,7 @@
 - `AgentSessionState.messages` is `Arc<Vec<Message>>`; mutate via `messages_mut()`/`Arc::make_mut` so request and continuation histories stay shared.
 - Async setup paths must use Tokio filesystem APIs or `spawn_blocking` for synchronous scans, persistence, or Git work.
 - Force-cancel retains a session when direct-child termination is unconfirmed, because direct-child exit does not prove descendant cleanup.
+- Quit decisions use fallible `in_progress_exec_sessions_checked`: probe failures are errors, never an empty list masquerading as idle (the plain collector still skips failures for diagnostics).
 - Read-only intent skips the approval gate, so an allow-listed program name must never be able to write or execute.
 - Classifiers recognize `bun x` (repo) plus `npx`/`npm` (foreign tolerance); never drop foreign forms.
 

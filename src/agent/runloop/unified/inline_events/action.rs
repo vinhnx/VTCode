@@ -16,6 +16,9 @@ pub(crate) enum InlineLoopAction {
     OpenToolOutputInEditor(String),
     OpenToolOutputScrollback(String),
     Exit(SessionEndReason),
+    /// Ordinary interactive quit awaiting the quit-guard decision
+    /// (driver-resolved with the live session before returning).
+    ConfirmQuit(crate::agent::runloop::unified::quit_guard::QuitAssessment),
     ResumeSession(String), // Session identifier to resume
     ForkSession {
         session_id: String,

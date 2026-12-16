@@ -328,6 +328,70 @@ pub struct SessionIdParams {
     pub session_id: String,
 }
 
+/// Quit-time classification of VT Code-owned work in one session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuitWorkState {
+    /// No unfinished owned work; quit may proceed immediately.
+    Idle,
+    /// Unfinished owned work exists; counts identify it by kind.
+    Work,
+    /// The service could not establish the state; the client must warn
+    /// rather than assume idle.
+    Unknown,
+}
+
+/// Authoritative on-demand quit assessment for the selected session.
+/// Counts are bounded (saturating at the probe cap) and cover only
+/// VT Code-owned work: active turn, nonterminal delegated and managed
+/// background agents, live exec/PTY sessions, and queued inputs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuitAssessmentResult {
+    /// Session the assessment was computed for; clients reject stale
+    /// answers whose id no longer matches the selected session.
+    pub session_id: String,
+    /// Classification of the session's owned work.
+    pub state: QuitWorkState,
+    /// Why the state is `Unknown`; `None` for `Idle`/`Work`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Whether a turn is currently running.
+    pub active_turn: bool,
+    /// Nonterminal delegated agents (queued, running, or waiting).
+    pub delegated_agents: u32,
+    /// Active managed background agents not already counted as exec.
+    pub background_agents: u32,
+    /// Live owned exec/PTY sessions, bounded by the probe cap.
+    pub exec_sessions: u32,
+    /// More live exec sessions exist beyond `exec_sessions`.
+    pub exec_truncated: bool,
+    /// Queued inputs that quitting would discard.
+    pub queued_inputs: u32,
+}
+
+impl QuitAssessmentResult {
+    /// `Unknown` assessment for a session whose state cannot be read.
+    pub fn unknown(session_id: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self {
+            session_id: session_id.into(),
+            state: QuitWorkState::Unknown,
+            reason: Some(reason.into()),
+            active_turn: false,
+            delegated_agents: 0,
+            background_agents: 0,
+            exec_sessions: 0,
+            exec_truncated: false,
+            queued_inputs: 0,
+        }
+    }
+
+    /// Whether quitting needs an explicit destructive confirmation.
+    pub fn needs_confirmation(&self) -> bool {
+        !matches!(self.state, QuitWorkState::Idle)
+    }
+}
+
 /// Parameters for listing recent sessions. The limit is a soft page size:
 /// omitted values keep the historical full-list behavior.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

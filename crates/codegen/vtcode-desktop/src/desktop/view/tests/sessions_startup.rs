@@ -412,7 +412,21 @@ fn native_close_uses_menu_bar_mode_only_when_enabled(cx: &mut TestAppContext) {
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     assert!(!visual.simulate_close(), "enabled mode retains the window");
     cx.update(|cx| assert!(super::super::menu_bar::set_enabled(false, cx)));
-    assert!(visual.simulate_close(), "disabled mode allows the window to close");
+    // Disabled mode no longer closes directly: the close is vetoed into
+    // the quit guard (unknown work here, so the confirmation opens).
+    assert!(!visual.simulate_close(), "disabled mode routes close through the quit guard");
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        let root = window.root::<gpui_kit::base::Root>().flatten().unwrap();
+        let view = root.read(cx).view().clone().downcast::<DesktopView>().ok().unwrap();
+        view.update(cx, |view, cx| {
+            assert!(view.confirm_dialogs.quit_confirm.is_some(), "quit confirmation must open");
+            view.confirm_quit(window, cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| assert!(cx.windows().is_empty(), "confirmed quit closes the window"));
 }
 
 #[gpui_kit::test]

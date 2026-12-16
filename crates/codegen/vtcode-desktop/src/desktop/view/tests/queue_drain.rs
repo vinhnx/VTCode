@@ -55,10 +55,10 @@ fn queue_submit_never_steers_even_with_a_live_turn(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn batched_queue_intent_keeps_slash_prompts_standalone(cx: &mut TestAppContext) {
-    // Tab/Cmd+Enter mark busy drafts batchable, but slash commands stay
-    // one-per-turn (TUI parity): a batchable slash head would absorb the
-    // following queued messages into its turn at dequeue time.
+fn queued_slash_intent_clears_the_legacy_batchable_marker(cx: &mut TestAppContext) {
+    // Tab/Cmd+Enter set the legacy batchable wire marker for busy drafts, but
+    // slash commands clear it (TUI parity). Every queued draft dispatches on
+    // its own FIFO turn at dequeue time regardless of the marker.
     let (_window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, cx| {
@@ -87,7 +87,7 @@ fn batched_queue_intent_keeps_slash_prompts_standalone(cx: &mut TestAppContext) 
         panic!("expected a backend request");
     };
     assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
-    assert_eq!(params["batchable"], false, "slash prompts never ride a merged batch");
+    assert_eq!(params["batchable"], false, "slash prompts clear the legacy batchable marker");
     assert!(requests.try_recv().is_err(), "queue-only submission sends exactly one request");
 }
 

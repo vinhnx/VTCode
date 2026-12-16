@@ -40,7 +40,7 @@ fn steer_mode_busy_slash_stays_queued() {
     match &event {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "/model gpt-4o");
-            assert!(!value.batchable, "slash commands must stay one per turn");
+            assert!(!value.batchable, "slash commands clear the legacy batchable marker");
         }
         other => panic!("expected QueueSubmit for slash in steer mode, got: {other:?}"),
     }
@@ -98,7 +98,10 @@ fn steer_mode_busy_control_enter_still_queues() {
     match &event {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "batch me");
-            assert!(value.batchable, "busy Ctrl+Enter plain text must coalesce");
+            assert!(
+                value.batchable,
+                "legacy batchable marker set for busy Ctrl+Enter; drain still queues one per turn"
+            );
         }
         other => panic!("expected batchable QueueSubmit for Ctrl+Enter in steer mode, got: {other:?}"),
     }
@@ -116,7 +119,7 @@ fn steer_mode_busy_tab_still_queues() {
     match &event {
         Some(InlineEvent::QueueSubmit(value)) => {
             assert_eq!(value.text, "tabbed follow-up");
-            assert!(value.batchable, "busy Tab plain text must coalesce");
+            assert!(value.batchable, "legacy batchable marker set for busy Tab; drain still queues one per turn");
         }
         other => panic!("expected batchable QueueSubmit for Tab in steer mode, got: {other:?}"),
     }

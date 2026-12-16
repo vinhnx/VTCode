@@ -1,13 +1,13 @@
 //! Turn lifecycle: submit, queue, drain, and take-latest.
 //!
-//! Busy-time submissions queue behind the running turn and drain FIFO on
-//! terminal events through the same batching core as the TUI
-//! (`vtcode_ui::tui::queue::{push_capped, pop_batched_submission_recording}`).
+//! Busy-time submissions queue behind the running turn and drain FIFO one
+//! entry per turn on terminal events through the same queue core as the TUI
+//! (`vtcode_ui::tui::queue::{push_capped, pop_next_submission}`).
 
 use super::*;
 use crate::agent::runloop::unified::stop_requests;
 use vtcode_ui::tui::app::SubmittedInput;
-use vtcode_ui::tui::queue::{MAX_QUEUED_INPUTS, pop_batched_submission_recording, push_capped};
+use vtcode_ui::tui::queue::{MAX_QUEUED_INPUTS, pop_next_submission, push_capped};
 
 /// How a turn submission behaves when another turn is already running.
 #[derive(Debug, Clone, Copy)]
@@ -15,11 +15,10 @@ pub(super) enum EnqueueMode {
     /// Reject a busy session. WebMCP turns carry a runtime turn id the
     /// browser tracks, so they cannot wait in the queue.
     Immediate,
-    /// Queue behind the running turn. `batchable` marks Ctrl+Enter-style
-    /// submissions eligible for single-turn coalescing on drain.
+    /// Queue behind the running turn. `batchable` is retained for wire
+    /// compatibility only; every queued submission drains as its own turn.
     Queueable {
-        /// Whether the queued submission may merge with adjacent text-only
-        /// submissions into one turn.
+        /// Legacy Ctrl+Enter-style marker ignored by the FIFO drain.
         batchable: bool,
     },
 }
@@ -43,12 +42,11 @@ enum EnqueuePlan {
     },
 }
 
-/// A queued batch popped for dispatch, with its recorded turn id and the live
+/// A queued entry popped for dispatch, with its recorded turn id and the live
 /// runtime input it must cross.
 pub(super) struct DrainedTurn {
     pub(super) turn_id: String,
     pub(super) batch: QueuedInput,
-    pub(super) original_entries: Vec<QueuedInput>,
     pub(super) input: mpsc::UnboundedSender<InlineEvent>,
 }
 
@@ -84,10 +82,10 @@ impl ServerState {
         Some(turn_id)
     }
 
-    /// Pop the next batch for dispatch after a terminal event, recording its
-    /// fresh turn id. Returns the dispatch or `None` when there is nothing to
-    /// dispatch or the session is busy again. Callers send `Submit` after
-    /// releasing the lock.
+    /// Pop the next queued entry for dispatch after a terminal event,
+    /// recording its fresh turn id. Returns the dispatch or `None` when there
+    /// is nothing to dispatch or the session is busy again. Callers send
+    /// `Submit` after releasing the lock.
     pub(super) fn pop_next_queued_turn(&mut self) -> Option<DrainedTurn> {
         let input = self
             .runtime
@@ -97,18 +95,11 @@ impl ServerState {
         if self.session_transitioning || self.active_turn_id.is_some() || self.queued_steer_entry_id.is_some() {
             return None;
         }
-        let mut original_entries = Vec::new();
-        let batch = pop_batched_submission_recording(&mut self.queue, &mut false, |entry| {
-            // A text batch can consume several identities. Retain its
-            // original rows so a failed handoff can restore each one.
-            if entry.batchable && !entry.input.has_attachments() {
-                original_entries.push(entry.clone());
-            }
-        })?;
+        let batch = pop_next_submission(&mut self.queue, &mut false)?;
         let turn_id = uuid::Uuid::new_v4().to_string();
         self.cancel_requested_turn = None;
         self.active_turn_id = Some(turn_id.clone());
-        Some(DrainedTurn { turn_id, batch, original_entries, input })
+        Some(DrainedTurn { turn_id, batch, input })
     }
 }
 
@@ -126,6 +117,8 @@ pub(super) async fn enqueue_turn(
     let turn_id = uuid::Uuid::new_v4().to_string();
     let mut submission = SubmittedInput::new(prompt, attachment_parts);
     if matches!(mode, EnqueueMode::Queueable { batchable: true }) {
+        // Preserve the legacy marker on the submission for wire
+        // compatibility; the drain ignores it and dispatches one per turn.
         submission = submission.batchable();
     }
     // The busy/idle decision and its mutation share one lock acquisition so a
@@ -165,7 +158,7 @@ pub(super) async fn enqueue_turn(
             state.active_turn_id = Some(turn_id.clone());
             EnqueuePlan::Immediate { turn_id }
         } else if mode.queueable() {
-            // A turn is running: queue behind it with CLI batching semantics
+            // A turn is running: queue behind it with CLI FIFO semantics
             // instead of rejecting. Pending interactions do not block
             // queueing; the prompt dispatches once the turn ends (CLI parity:
             // the TUI queues regardless of overlays).
@@ -202,7 +195,7 @@ pub(super) async fn enqueue_turn(
             Ok(protocol::TurnAccepted {
                 session_id: session_id.to_string(),
                 // A queued prompt owns no turn yet; the dispatch turn id is
-                // minted when its batch leaves the queue. Clients branch on
+                // minted when its entry leaves the queue. Clients branch on
                 // `queued` before reading `turn_id`.
                 turn_id: String::new(),
                 queued: true,
@@ -256,11 +249,11 @@ pub(super) fn publish_queue_status_sync(
 /// Persistent FIFO driver for a runtime's queued turns.
 ///
 /// One task owns queue advancement for the lifetime of the runtime. It wakes
-/// on every `turn_finished` notification and drains as many batches as the
-/// idle turn slot allows. It must never exit on an empty queue: a batch can be
-/// restored to the front after a failed handoff, or stranded by a session
-/// transition that has since completed, and losing the watcher would leave
-/// those prompts displayed but never executed.
+/// on every `turn_finished` notification and drains as many queued turns as
+/// the idle turn slot allows. It must never exit on an empty queue: a queued
+/// prompt can be restored to the front after a failed handoff, or stranded by
+/// a session transition that has since completed, and losing the watcher would
+/// leave those prompts displayed but never executed.
 pub(super) fn spawn_resume_queue(
     session_id: String,
     generation: uuid::Uuid,
@@ -306,7 +299,7 @@ pub(super) fn spawn_resume_queue(
                     dispatch_drained_turn(&state, &notifications, &turn_finished, &session_id, drained).await
                 {
                     tracing::warn!(target: "vtcode.desktop", %error, "failed to resume queued turn");
-                    // The batch was restored to the front. Wait for the next
+                    // The queued entry was restored to the front. Wait for the next
                     // wake rather than spinning against a closed runtime.
                     break;
                 }
@@ -320,16 +313,17 @@ pub(super) fn spawn_resume_queue(
     });
 }
 
-/// Submit the batch drained after a terminal event. The turn id is already
-/// recorded under the state lock; this only crosses the runtime boundary and
-/// publishes the new turn plus the updated queue state. On delivery failure
-/// the batch is restored at the front so no queued prompt is lost.
+/// Submit the queued entry drained after a terminal event. The turn id is
+/// already recorded under the state lock; this only crosses the runtime
+/// boundary and publishes the new turn plus the updated queue state. On
+/// delivery failure the entry is restored at the front so no queued prompt is
+/// lost.
 pub(super) async fn dispatch_drained_turn(
     state: &Mutex<ServerState>,
     notifications: &mpsc::Sender<protocol::Notification>,
     turn_finished: &Notify,
     session_id: &str,
-    DrainedTurn { turn_id, batch, original_entries, input }: DrainedTurn,
+    DrainedTurn { turn_id, batch, input }: DrainedTurn,
 ) -> Result<()> {
     // Recheck ownership and deliver while holding the turn lock. A session
     // transition may have started while the terminal notification was queued.
@@ -346,17 +340,11 @@ pub(super) async fn dispatch_drained_turn(
         // Restore unless the session moved on: teardown intentionally drops
         // ephemeral queue state with the session, but a changed turn slot
         // (e.g. a duplicate terminal event cleared it) must not lose the
-        // batch. The batch left from the front; restoring it there preserves
+        // prompt. The entry left from the front; restoring it there preserves
         // order. A concurrent refill can temporarily exceed the soft cap;
         // the next accept trims from the front with exact accounting.
         if guard.session_id.as_deref() == Some(session_id) {
-            if original_entries.is_empty() {
-                guard.queue.push_front(batch);
-            } else {
-                for original in original_entries.into_iter().rev() {
-                    guard.queue.push_front(original);
-                }
-            }
+            guard.queue.push_front(batch);
             let status = guard.queue_status(session_id);
             drop(guard);
             publish_queue_status_sync(notifications, &status);
@@ -366,16 +354,12 @@ pub(super) async fn dispatch_drained_turn(
     }
     let generation = guard.runtime_generation;
     let mut status = guard.queue_status(session_id);
-    status.dispatched_entry_ids = Some(if original_entries.is_empty() {
-        vec![batch.entry_id()]
-    } else {
-        original_entries.iter().map(QueuedInput::entry_id).collect()
-    });
+    status.dispatched_entry_ids = Some(vec![batch.entry_id()]);
     drop(guard);
-    // The batch has already crossed the runtime boundary. A notification
+    // The entry has already crossed the runtime boundary. A notification
     // failure here means the client disconnected or the runtime was replaced;
     // it must not be reported as a dispatch failure, or a caller could restore
-    // the batch and execute it twice. The client reconciles on reconnect.
+    // the entry and execute it twice. The client reconciles on reconnect.
     if let Err(error) = send_runtime_notification(
         notifications,
         protocol::method::TURN_STATUS,
@@ -403,7 +387,7 @@ pub(super) async fn dispatch_drained_turn(
 
 pub(super) async fn edit_queued_turn(context: &ServiceContext, params: protocol::TurnQueueEditParams) -> Result<Value> {
     // Keep the wire bounded: a queued prompt uses the same per-message
-    // budget as the batch drain so one edit cannot grow the queue
+    // budget as the queued drain so one edit cannot grow the queue
     // without limit.
     const MAX_EDIT_BYTES: usize = 64 * 1024;
     if params.entry_id.is_empty() || params.entry_id.len() > protocol::MAX_QUEUE_ENTRY_ID_LEN {

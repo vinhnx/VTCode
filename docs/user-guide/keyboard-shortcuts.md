@@ -23,8 +23,8 @@ running to open the in-app shortcut overlay (mirrors this guide).
 
 | Shortcut                                             | Idle                                                       | Active turn / busy                                                                                                                                |
 | :--------------------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Enter`                                              | Submit draft.                                              | Queue draft for the next turn (`QueueSubmit`); each Enter stays its own non-batchable turn, slash keeps queue routing (but see steer mode below). |
-| `Ctrl+Enter` or `Tab`                                | Submit draft; empty draft processes newest queued message. | Queue draft (`QueueSubmit`); plain text is batchable, slash stays one-per-turn. App handles `/stop`, `/pause`, `/resume` immediately.             |
+| `Enter`                                              | Submit draft.                                              | Queue draft for the next turn (`QueueSubmit`); each queued draft dispatches as its own FIFO turn, slash keeps queue routing (but see steer mode below). |
+| `Ctrl+Enter` or `Tab`                                | Submit draft; empty draft processes newest queued message. | Queue draft (`QueueSubmit`) for its own turn; every queued draft dispatches alone in FIFO order (never merged). App handles `/stop`, `/pause`, `/resume` immediately. |
 | `Tab` (first)                                        | Accept visible ghost suggestion.                           | Same accept-first priority.                                                                                                                       |
 | `Shift+Enter` / `Alt+Enter` / `\`+`Enter` / `Ctrl+J` | Insert newline.                                            | Same.                                                                                                                                             |
 | `Enter` on empty draft with active jobs              | Submit `/config jobs`.                                     | Same.                                                                                                                                             |
@@ -149,6 +149,6 @@ remaining setup work until a fresh submission. See [response progress](../develo
 The macOS desktop app ports this surface with native adaptations; the full CLI↔desktop matrix (Kit-native keys,
 dispatch rules, deliberate deltas, remaining gaps) lives in
 [desktop-shortcut-parity](../development/desktop-shortcut-parity.md). Key adaptations: `Cmd+.` replaces `Ctrl+C`
-interrupt, `Cmd+Enter` replaces `Ctrl+Enter` batchable queue, `?` maps to Settings→Shortcuts, and terminal-only
+interrupt, `Cmd+Enter` replaces `Ctrl+Enter` queue submit, `?` maps to Settings→Shortcuts, and terminal-only
 bindings (`Ctrl+D` exit, Kitty/legacy encoding folds) have no desktop equivalent. CLI `interrupt`, `open_model_picker`,
 and `edit_queue` rebindings import into the desktop Shortcuts page.

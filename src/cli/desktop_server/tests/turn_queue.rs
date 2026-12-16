@@ -93,9 +93,9 @@ async fn busy_desktop_submits_queue_behind_the_running_turn() {
 }
 
 #[tokio::test]
-async fn terminal_event_drains_one_batch_and_keeps_fifo_order() {
+async fn terminal_event_drains_one_entry_per_turn_in_fifo_order() {
     let (state, mut input_receiver, runtime_task, exit_sender) = runtime_state("session");
-    let (notifications, mut received) = mpsc::channel(16);
+    let (notifications, mut received) = mpsc::channel(32);
     let finished = Notify::new();
 
     enqueue_turn(&state, &notifications, "session", "running".into(), Vec::new(), EnqueueMode::Immediate)
@@ -103,8 +103,9 @@ async fn terminal_event_drains_one_batch_and_keeps_fifo_order() {
         .expect("idle submit");
     let _ = input_receiver.recv().await;
     let _ = received.recv().await;
+    const PROMPTS: [&str; 3] = ["a", "b", "c"];
     let mut entry_ids = Vec::new();
-    for (prompt, batchable) in [("a", true), ("b", true), ("c", false)] {
+    for (prompt, batchable) in [(PROMPTS[0], true), (PROMPTS[1], true), (PROMPTS[2], false)] {
         let accepted = enqueue_turn(
             &state,
             &notifications,
@@ -119,34 +120,28 @@ async fn terminal_event_drains_one_batch_and_keeps_fifo_order() {
         let _ = received.recv().await;
     }
 
-    publish_thread_event("session", completed_turn(), &state, &notifications, &finished)
-        .await
-        .expect("terminal publish drains");
-    let Some(InlineEvent::Submit(batch)) = input_receiver.recv().await else {
-        panic!("drained batch crosses the runtime boundary");
-    };
-    assert_eq!(batch.text, "a\n\nb", "batchable run coalesces into one turn");
-    assert_eq!(state.lock().await.queue.len(), 1, "plain prompt waits for the next drain");
-    assert_eq!(received.recv().await.expect("thread event").method, protocol::method::THREAD_EVENT);
-    let completed = received.recv().await.expect("completed status");
-    assert_eq!(completed.params["status"], "completed");
-    let running = received.recv().await.expect("running status");
-    assert_eq!(running.params["status"], "running");
-    assert!(!running.params["turnId"].as_str().unwrap_or_default().is_empty());
-    let status = received.recv().await.expect("queue status");
-    assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
-    assert_eq!(status.params["queueDepth"], 1);
-    assert_eq!(status.params["previews"], serde_json::json!(["c"]));
-    assert_eq!(status.params["dispatchedEntryIds"], serde_json::json!(&entry_ids[..2]));
-    assert_eq!(status.params["entryIds"], serde_json::json!(&entry_ids[2..]));
-
-    publish_thread_event("session", completed_turn(), &state, &notifications, &finished)
-        .await
-        .expect("second terminal publish drains");
-    let Some(InlineEvent::Submit(solo)) = input_receiver.recv().await else {
-        panic!("plain prompt dispatches on its own turn");
-    };
-    assert_eq!(solo.text, "c");
+    for (index, prompt) in PROMPTS.iter().enumerate() {
+        publish_thread_event("session", completed_turn(), &state, &notifications, &finished)
+            .await
+            .expect("terminal publish drains");
+        let Some(InlineEvent::Submit(dispatched)) = input_receiver.recv().await else {
+            panic!("drained entry crosses the runtime boundary");
+        };
+        assert_eq!(dispatched.text, *prompt, "each queued entry dispatches alone in FIFO order");
+        assert_eq!(received.recv().await.expect("thread event").method, protocol::method::THREAD_EVENT);
+        let completed = received.recv().await.expect("completed status");
+        assert_eq!(completed.params["status"], "completed");
+        let running = received.recv().await.expect("running status");
+        assert_eq!(running.params["status"], "running");
+        assert!(!running.params["turnId"].as_str().unwrap_or_default().is_empty());
+        let status = received.recv().await.expect("queue status");
+        assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
+        let remaining = &entry_ids[index + 1..];
+        assert_eq!(status.params["queueDepth"], serde_json::json!(remaining.len()));
+        assert_eq!(status.params["previews"], serde_json::json!(&PROMPTS[index + 1..]));
+        assert_eq!(status.params["dispatchedEntryIds"], serde_json::json!(&entry_ids[index..=index]));
+        assert_eq!(status.params["entryIds"], serde_json::json!(remaining));
+    }
     assert!(state.lock().await.queue.is_empty());
 
     drop(exit_sender);
@@ -154,7 +149,7 @@ async fn terminal_event_drains_one_batch_and_keeps_fifo_order() {
 }
 
 #[tokio::test]
-async fn terminal_event_dispatches_queued_batch_when_client_disconnects() {
+async fn terminal_event_dispatches_queued_entry_when_client_disconnects() {
     let (state, mut input_receiver, runtime_task, exit_sender) = runtime_state("session");
     let (notifications, mut received) = mpsc::channel(8);
 
@@ -179,17 +174,17 @@ async fn terminal_event_dispatches_queued_batch_when_client_disconnects() {
 
     // Simulate a disconnected client: every notification send now fails.
     // The terminal path used to propagate that failure and drop the popped
-    // batch, leaving the prompt displayed but never executed.
+    // entry, leaving the prompt displayed but never executed.
     drop(received);
     publish_thread_event("session", completed_turn(), &state, &notifications, &Notify::new())
         .await
         .expect("notification failure must not fail terminal publication");
 
     let Some(InlineEvent::Submit(batch)) = input_receiver.recv().await else {
-        panic!("the queued batch must still cross the runtime boundary");
+        panic!("the queued entry must still cross the runtime boundary");
     };
     assert_eq!(batch.text, "queued");
-    assert!(state.lock().await.queue.is_empty(), "the batch must leave the queue exactly once");
+    assert!(state.lock().await.queue.is_empty(), "the queued entry must leave the queue exactly once");
 
     drop(exit_sender);
     runtime_task.abort();
@@ -536,7 +531,7 @@ async fn dead_runtime_keeps_queued_prompts_instead_of_dispatching() {
         .expect("terminal publish with dead runtime");
     let state = state.lock().await;
     assert!(state.active_turn_id.is_none());
-    assert_eq!(state.queue.len(), 1, "undispatchable batch stays queued");
+    assert_eq!(state.queue.len(), 1, "undispatchable entry stays queued");
     assert_eq!(state.queue.front().expect("kept prompt").input.text, "waiting");
     assert_eq!(received.recv().await.expect("thread event").method, protocol::method::THREAD_EVENT);
     let completed = received.recv().await.expect("completed status");
@@ -548,7 +543,7 @@ async fn dead_runtime_keeps_queued_prompts_instead_of_dispatching() {
 }
 
 #[tokio::test]
-async fn failed_drain_dispatch_restores_the_batch_at_the_front() {
+async fn failed_drain_dispatch_restores_the_entry_at_the_front() {
     let (input, input_receiver) = mpsc::unbounded_channel::<InlineEvent>();
     drop(input_receiver);
     let (notifications, mut received) = mpsc::channel(4);
@@ -565,19 +560,14 @@ async fn failed_drain_dispatch_restores_the_batch_at_the_front() {
         &notifications,
         &Notify::new(),
         "session",
-        DrainedTurn {
-            turn_id: "turn".into(),
-            batch,
-            original_entries: Vec::new(),
-            input,
-        },
+        DrainedTurn { turn_id: "turn".into(), batch, input },
     )
     .await
     .expect_err("closed runtime fails delivery");
     let state = state.lock().await;
     assert!(state.active_turn_id.is_none());
     assert_eq!(state.queue.len(), 2);
-    assert_eq!(state.queue.front().expect("restored batch").input.text, "drained");
+    assert_eq!(state.queue.front().expect("restored entry").input.text, "drained");
     assert_eq!(state.queue.back().expect("untouched rest").input.text, "rest");
     let status = received.try_recv().expect("queue status resync");
     assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
@@ -601,19 +591,14 @@ async fn failed_drain_dispatch_restores_without_touching_a_newer_turn() {
         &notifications,
         &Notify::new(),
         "session",
-        DrainedTurn {
-            turn_id: "stale-turn".into(),
-            batch,
-            original_entries: Vec::new(),
-            input,
-        },
+        DrainedTurn { turn_id: "stale-turn".into(), batch, input },
     )
     .await
     .expect_err("closed runtime fails delivery");
     let state = state.lock().await;
     assert_eq!(state.active_turn_id.as_deref(), Some("newer-turn"), "newer turn slot is untouched");
     assert_eq!(state.queue.len(), 1);
-    assert_eq!(state.queue.front().expect("restored batch").input.text, "drained");
+    assert_eq!(state.queue.front().expect("restored entry").input.text, "drained");
     let status = received.try_recv().expect("queue status resync");
     assert_eq!(status.params["queueDepth"], 1);
 }
@@ -633,7 +618,6 @@ async fn stale_open_runtime_cannot_receive_a_drained_prompt() {
         DrainedTurn {
             turn_id: "old-turn".into(),
             batch: QueuedInput::new("preserved prompt".into(), None),
-            original_entries: Vec::new(),
             input: old_input,
         },
     )

@@ -217,6 +217,12 @@ impl DesktopView {
             protocol::method::EXEC_FORCE_CANCEL | protocol::method::EXEC_BACKGROUND => {
                 self.apply_exec_command_response(method);
             }
+            protocol::method::SESSION_QUIT_ASSESSMENT => {
+                match serde_json::from_value::<protocol::QuitAssessmentResult>(result.clone()) {
+                    Ok(assessment) => self.apply_quit_assessment(assessment, cx),
+                    Err(_) => self.fail_quit_assessment(cx),
+                }
+            }
             _ => return false,
         }
         true

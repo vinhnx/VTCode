@@ -20,8 +20,8 @@ impl DesktopView {
         self.submit_prompt_with_intent(window, cx, QueuedSubmissionIntent::Queue { batchable: false });
     }
 
-    /// Submit from Tab or Cmd+Enter. Busy drafts may coalesce with adjacent
-    /// text-only queued prompts (CLI Ctrl+Enter parity).
+    /// Submit from Tab or Cmd+Enter. Busy drafts queue as their own FIFO turns
+    /// (CLI Ctrl+Enter parity); the legacy batchable marker rides the wire.
     pub(super) fn submit_batched_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.submit_prompt_with_intent(window, cx, QueuedSubmissionIntent::Queue { batchable: true });
     }

@@ -231,7 +231,7 @@ impl DesktopView {
                         // file-mention and slash suggestions keep the
                         // accept-on-Tab convention. With no suggestion
                         // to take, a submittable draft enqueues behind
-                        // the turn (TUI Tab-to-queue parity: batchable
+                        // the turn (TUI Tab-to-queue parity: queued
                         // while running, immediate while idle) instead
                         // of moving focus. Anything else keeps native
                         // Tab navigation so keyboard focus never wedges.

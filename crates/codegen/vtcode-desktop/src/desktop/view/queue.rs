@@ -1,10 +1,10 @@
 //! Queued-message state: submit-behind-turn, ack reconciliation, take-latest.
 //!
-//! The service owns the queue (FIFO, CLI batching semantics); the client
-//! mirrors it. Entries are added optimistically on submit, confirmed by
+//! The service owns the queue (FIFO, one entry per turn); the client mirrors
+//! it. Entries are added optimistically on submit, confirmed by
 //! `TurnAccepted { queued: true }` (FIFO: the service responds in request
 //! order), and reconciled against authoritative `turn/queue-status`
-//! snapshots. A queued prompt owns no turn id until its batch dispatches; the
+//! snapshots. A queued prompt owns no turn id until its entry dispatches; the
 //! two boundary races (client thought immediate but service queued, and vice
 //! versa) fold back into the immediate/queued paths in the ack handler.
 
@@ -23,9 +23,10 @@ const MAX_UNMATCHED_DISPATCH_IDS: usize = 256;
 /// What the composer wants to do with a busy-time submission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum QueuedSubmissionIntent {
-    /// Keep the prompt in the service FIFO until its batch dispatches.
+    /// Keep the prompt in the service FIFO until its entry dispatches.
     Queue {
-        /// Whether adjacent text-only prompts may share the next turn.
+        /// Legacy wire marker retained for compatibility; the service drain
+        /// dispatches every queued entry alone.
         batchable: bool,
     },
     /// After the service assigns an entry id, offer the prompt to live steering.
@@ -119,9 +120,8 @@ impl DesktopView {
             self.set_provider_auth_error();
             return Err(draft);
         }
-        // Slash commands stay one-per-turn (TUI parity): Tab/Cmd+Enter mark
-        // busy drafts batchable, but a batchable slash head would absorb
-        // following queued messages into its turn at dequeue time.
+        // Every queued draft dispatches on its own FIFO turn. Slash drafts
+        // also clear the legacy batchable wire marker (TUI parity).
         let slash_command = draft.prompt.trim_start().starts_with('/');
         let steerable = draft.attachments.is_empty() && !slash_command;
         let intent = match intent {
