@@ -17,11 +17,12 @@ See the [Hopscotch documentation](https://docs.hopscotchlabs.ai) and its
 
 ## Configuration
 
-Custom providers are trusted configuration, so VT Code rejects them in a workspace `vtcode.toml`. Add the entry to the
-canonical platform config directory's `vtcode.toml` (for example, `$XDG_CONFIG_HOME/vtcode/vtcode.toml` on Linux/BSD) or
-pass a file with `--config path/to/file.toml`. The legacy `$VTCODE_HOME/vtcode.toml` (default `~/.vtcode/vtcode.toml`)
-has lower precedence: if the canonical file sets `agent.provider` or `custom_providers`, those values replace the legacy
-ones. See [Configuration precedence](../config/configuration_precedence.md).
+Custom providers are trusted configuration, so they do not belong in a workspace `vtcode.toml`: on startup VT Code
+removes `custom_providers` from that file and loads without them. Add the entry to the canonical platform config
+directory's `vtcode.toml` (for example, `$XDG_CONFIG_HOME/vtcode/vtcode.toml` on Linux/BSD) or pass a file with
+`--config path/to/file.toml`. The legacy `$VTCODE_HOME/vtcode.toml` (default `~/.vtcode/vtcode.toml`) has lower
+precedence: if the canonical file sets `agent.provider` or `custom_providers`, those values replace the legacy ones. See
+[Configuration precedence](../config/configuration_precedence.md).
 
 ```toml
 [agent]
@@ -42,6 +43,12 @@ Then run VT Code normally:
 
 ```bash
 vtcode ask "Summarize this repository"
+```
+
+If the entry is in a separate file, pass it with `--config` (or set `VTCODE_CONFIG_PATH` to its path):
+
+```bash
+vtcode --config path/to/file.toml ask "Summarize this repository"
 ```
 
 `base_url` must include `/v1`. VT Code appends `/chat/completions` to that value.
