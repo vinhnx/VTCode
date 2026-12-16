@@ -2,6 +2,8 @@
 
 use std::borrow::Cow;
 
+use crate::ascii::from_ascii_bytes;
+
 /// Incrementally decodes a byte stream into UTF-8 text.
 ///
 /// Chunks can split a multibyte code point (CJK, emoji, accented characters,
@@ -35,8 +37,11 @@ impl Utf8StreamDecoder {
     /// nothing is pending and the chunk is valid UTF-8 (the common case for
     /// process output), so hot read loops avoid a per-chunk allocation.
     pub fn push_cow<'a>(&mut self, bytes: &'a [u8]) -> Cow<'a, str> {
+        // ASCII fast path first: pipe/PTY chunks are usually pure ASCII and
+        // the branchless fold auto-vectorizes where `from_utf8` is
+        // word-at-a-time. Non-ASCII chunks fall back to full validation.
         if self.pending.is_empty()
-            && let Ok(text) = std::str::from_utf8(bytes)
+            && let Some(text) = from_ascii_bytes(bytes).or_else(|| std::str::from_utf8(bytes).ok())
         {
             return Cow::Borrowed(text);
         }
@@ -151,6 +156,20 @@ mod tests {
         let completed = dec.push_cow(&[0x8C, b'!']);
         assert!(matches!(completed, Cow::Owned(_)));
         assert_eq!(completed, "界!");
+        assert!(dec.finish().is_empty());
+    }
+
+    #[test]
+    fn push_cow_borrows_pure_ascii_chunks_via_fast_path() {
+        let mut dec = Utf8StreamDecoder::new();
+        let chunk = vec![b'x'; 8192];
+        match dec.push_cow(&chunk) {
+            Cow::Borrowed(text) => {
+                assert_eq!(text.as_bytes(), chunk.as_slice(), "borrowed text must be the chunk itself")
+            }
+            Cow::Owned(_) => panic!("pure-ASCII chunk must borrow, not copy"),
+        }
+        assert_eq!(dec.push_cow(b"tail"), "tail");
         assert!(dec.finish().is_empty());
     }
 

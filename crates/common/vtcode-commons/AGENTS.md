@@ -16,6 +16,7 @@
 - `content_search` owns native content search and `lexical` owns comment/string classification; both report one-based **byte** columns, so results match `rg --column`.
 - `validation::validate_secure_http_url` is the shared boundary for credentialed/payload-bearing HTTP endpoints: HTTPS off-loopback, HTTP loopback-only, no URL userinfo.
 - `Utf8StreamDecoder` (`utf8_stream`) is the single chunked UTF-8 decoder: never `from_utf8_lossy` one read chunk, since a character split across reads becomes U+FFFD; use `push_cow` in hot loops and `finish()` at EOF.
+- `ascii::from_ascii_bytes` is the single branchless ASCII-validation home (OR-fold + unchecked conversion): `&[u8]` validation fast paths go fold-first with `from_utf8` fallback; never hand-roll `all(is_ascii)` loops, scalar byte scans, or call-site unchecked conversions. For `&str`, delegate to `str::is_ascii` (already SIMD on SSE2/NEON).
 - Keep `ui_protocol::tool_summary` and `ui_protocol::progress` out of `ThreadEvent` and independent of TUI/runtime types.
 - `HistoryScope` (`history_scope`) is the single prompt-history scope model (labels, Ctrl+S cycle order, wire values) for the CLI picker, desktop palette, and desktop service; never fork per-surface copies.
 - `tool_headlines` (headlines, detail lines, session labels, harness visibility) and `tool_intent` (session/pure-diff probes) are the single display homes for the CLI, desktop, and core re-exports; surfaces compose locally and never mirror them.

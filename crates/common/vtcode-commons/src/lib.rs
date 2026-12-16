@@ -18,6 +18,7 @@
 pub mod ansi;
 pub mod ansi_capabilities;
 pub mod ansi_codes;
+pub mod ascii;
 pub mod async_utils;
 pub mod at_pattern;
 pub mod cached_style_parser;

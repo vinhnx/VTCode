@@ -545,6 +545,36 @@ is recorded here so that when a _future_ profiler trace points at a genuine 50%-
 obvious — and so the `memchr`-vs-branchless and value-speculation-vs-branchless distinctions are not re-derived. Full
 candidate-by-candidate reasoning lives in `.vtcode/memory/branchless-2026-08-06.md`.
 
+### Branchless validation folds: ASCII checks that auto-vectorize
+
+A different branchless shape removes an _early-exit validation loop_ instead of a filter branch. For byte
+validation, OR-folding every byte and testing the accumulated high bit once at the end is branchless, so LLVM
+auto-vectorizes it — unlike the filter audit above (mispredicted per-element branches), which correctly found no
+candidate there. The trade is the mirror image: invalid input now costs a full scan instead of an early exit, so
+the technique earns its keep only when the valid case dominates.
+
+What the pinned stdlib (1.100.1) already does bounds the opportunity:
+
+- `str::is_ascii()` on SSE2/NEON targets is a chunked SIMD early-exit test (`core/src/slice/ascii.rs`). Never
+  hand-roll a fold or scalar loop for an existing `&str` — delegate (this is how `vtcode-commons`
+  `ansi::contains_unicode` is implemented).
+- `str::from_utf8`'s ASCII fast path is word-at-a-time only (16 bytes per iteration; `core/src/str/validations.rs`),
+  no SIMD. For ASCII-dominant buffers of 512 bytes and up, the fold measures 2–3× faster on aarch64 (hot-cache
+  microbenchmark, 1.100.1); below ~512 bytes the two are at parity, and on valid non-ASCII UTF-8 the hybrid (fold,
+  then `from_utf8` fallback) is within a few percent of `from_utf8` alone because full validation is the slower scan
+  either way. Invalid-late input loses ~20–30% (two full scans) — acceptable only on an error path.
+
+The reusable form is one shared helper with `from_utf8` as the fallback, so success, split-sequence, and error
+semantics stay exactly the stdlib's: `vtcode_commons::ascii::from_ascii_bytes` (the single home for the unchecked
+conversion), adopted by `Utf8StreamDecoder::push_cow` and the PTY scrollback decoder. Do not copy the fold +
+unchecked pattern to call sites.
+
+Skip it when the buffer is network- or disk-paced (HTTP bodies, whole-file reads: the scan is inaudible next to
+I/O), when inputs are short logical strings (10–100 bytes: parity), or when invalid-early is the common case (early
+exit wins). Explicit `std::simd` adds nothing over the fold here and is still unstable on the pinned stable
+toolchain; per-call multithreading only pays above ~1 MiB of hot in-memory data and loses below 32 KiB to wake-up
+overhead.
+
 ## Enum Footprint in Bulk Collections
 
 Rust lays out an enum as discriminant + payload of the largest variant, with alignment padding. A "small" enum can
@@ -771,6 +801,9 @@ When reviewing or writing a hot path in vtcode:
 - [ ] If a hot loop branches on per-element data, is the predicate unpredictable (~50% selectivity, no pattern)? If so,
       consider [branchless](#branchless-programming-removing-unpredictable-branches) — but run the sorted-vs-shuffled
       diagnostic first, and prefer `memchr` for delimiter scans.
+- [ ] Does a hot `&[u8]` → `&str` validation re-scan ASCII-dominant buffers ≥512 bytes with `from_utf8` alone? Consider
+      the fold-first hybrid via `vtcode_commons::ascii::from_ascii_bytes` with `from_utf8` fallback — but not for
+      `&str` checks (`str::is_ascii` is already SIMD), short strings, or network/disk-paced buffers.
 - [ ] Does the code use `Arc<RwLock<T>>` when `&mut T` or `Box<T>` would suffice?
 - [ ] Does a traversal loop acquire a `RwLock` per element? Each acquisition pays an atomic read-modify-write
       even without contention — hoist to one coarse lock around the whole container, or swap the whole value
@@ -833,6 +866,9 @@ When reviewing or writing a hot path in vtcode:
   — Stack Overflow, 27K upvotes (the classic misprediction demo).
 - [Mispredicted branches can multiply your running times](https://lemire.me/blog/2019/10/15/mispredicted-branches-can-multiply-your-running-times/)
   — Daniel Lemire.
+- [UTF-8 vs. ASCII validation in Rust](https://gendx.dev/blog/2026/12/14/ascii-validation.html) —
+  Guillaume Endignoux, 2026 (source of the validation-fold subsection: naive `all(is_ascii)` vs branchless OR-fold vs
+  explicit `std::simd` vs threads, measured against `str::from_utf8` on Rust 1.100.x).
 - [Replacing a Rust Enum with a 64-bit Word](https://pointersgonewild.com/2026-08-25-replacing-a-rust-enum-with-a-64-bit-word/)
   — 2026 (source of the Enum Footprint section: discriminant/alignment padding, boxing sparse payloads, and the measured
   17% speedup / 37% peak-RSS reduction from shrinking a bulk-stored value type).

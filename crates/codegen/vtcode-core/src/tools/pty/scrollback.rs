@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use vtcode_commons::ascii::from_ascii_bytes;
+
 use crate::utils::unicode_monitor::UnicodeValidationContext;
 
 pub(super) struct PtyScrollback {
@@ -204,6 +206,17 @@ impl PtyScrollback {
         // Only the incomplete suffix needs retention (at most three bytes).
         // Advance a slice instead of repeatedly draining and moving the input.
         let mut remaining = buffer.as_slice();
+        // ASCII fast path, tried once before the validation loop: most PTY
+        // chunks are pure ASCII, where the branchless fold auto-vectorizes
+        // and `from_utf8` only manages word-at-a-time. It must not be retried
+        // inside the loop — after an invalid byte the loop advances by as
+        // little as one byte, so re-folding the unconsumed suffix every
+        // iteration would be quadratic on invalid-heavy chunks. `from_utf8`'s
+        // own ASCII fast path covers valid runs from there on.
+        if let Some(valid) = from_ascii_bytes(remaining) {
+            self.push_text(valid);
+            remaining = &[];
+        }
         while !remaining.is_empty() {
             match std::str::from_utf8(remaining) {
                 Ok(valid) => {

@@ -97,6 +97,7 @@ use crate::tools::types::VTCodePtySession;
 use crate::utils::gatekeeper;
 use crate::utils::path::ensure_path_within_workspace;
 use crate::utils::unicode_monitor::UNICODE_MONITOR;
+use vtcode_commons::ascii::from_ascii_bytes;
 use vtcode_commons::canonicalize;
 use vtcode_commons::tokens::CHARS_PER_TOKEN;
 
@@ -726,8 +727,10 @@ Ok(0) => {
                                 output_spool_tx_for_reader = None;
                             }
 
-    // Quick unicode detection heuristic
-    let likely_unicode = chunk.iter().any(|&b| b >= 0x80);
+    // Quick unicode detection heuristic. The branchless fold scans the whole
+    // chunk vectorized; a scalar `any` re-reads every byte of the common
+    // pure-ASCII case one at a time.
+    let likely_unicode = from_ascii_bytes(chunk).is_none();
     if likely_unicode {
         unicode_detection_hits += 1;
     }
