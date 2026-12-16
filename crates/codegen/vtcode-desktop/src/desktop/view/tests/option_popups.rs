@@ -695,7 +695,7 @@ fn compact_model_picker_shows_current_options_and_full_search_selects_the_real_r
             model: "not-recommended".into(),
         });
         assert!(window.try_find(uncatalogued_id).is_none(), "uncurated catalog entries stay in full search");
-        assert_eq!(window.find("fast-mode-toggle").label(), Some("Disable Ultrafast processing"));
+        assert_eq!(window.find("fast-mode-toggle").label(), Some("Ultrafast"));
         window.click("model-search-all", cx);
         window.render_frame(cx);
         assert!(

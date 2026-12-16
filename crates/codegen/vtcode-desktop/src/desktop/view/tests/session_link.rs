@@ -35,19 +35,16 @@ fn invalid_startup_handoff_does_not_restore_a_recent_workspace(cx: &mut TestAppC
     let recent = tempfile::tempdir().unwrap();
     let (window, _view) = open_desktop(cx);
     cx.update_window(window, |_, window, _| window.remove_window()).unwrap();
-    let reopened = cx.update(|cx| {
-        let mut preferences = crate::desktop::preferences::Preferences::default();
-        preferences.recent_workspaces.push(recent.path().display().to_string());
-        super::super::open_or_activate_main_window(
-            cx,
-            Some(preferences),
-            Some(HandoffLink {
-                workspace: recent.path().join("missing"),
-                session_id: "linked".into(),
-            }),
-        )
-        .unwrap()
-    });
+    let mut preferences = crate::desktop::preferences::Preferences::default();
+    preferences.recent_workspaces.push(recent.path().display().to_string());
+    let reopened = open_main_window_sync(
+        cx,
+        Some(preferences),
+        Some(HandoffLink {
+            workspace: recent.path().join("missing"),
+            session_id: "linked".into(),
+        }),
+    );
     cx.run_until_parked();
     cx.update_window(reopened, |_, window, cx| {
         let root = window.root::<gpui_kit::base::Root>().flatten().unwrap();
@@ -516,7 +513,7 @@ fn windowless_handoff_reopens_a_window_instead_of_dropping(cx: &mut TestAppConte
     let (window, _view) = open_desktop(cx);
     cx.update_window(window, |_, window, _| window.remove_window()).unwrap();
     cx.update(|cx| assert!(cx.windows().is_empty(), "precondition: no live window"));
-    let reopened = cx.update(|cx| {
+    cx.update(|cx| {
         super::super::dispatch_handoff_links(
             cx,
             vec![HandoffLink {
@@ -524,6 +521,11 @@ fn windowless_handoff_reopens_a_window_instead_of_dropping(cx: &mut TestAppConte
                 workspace: PathBuf::from("/missing/workspace"),
             }],
         );
+    });
+    // Kit 1.0 opens windows asynchronously; park the executor so the
+    // cold-open task creates the window and delivery lands before asserting.
+    cx.run_until_parked();
+    let reopened = cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1, "handoff must reopen a window to land on");
         cx.windows().first().copied().unwrap()
     });

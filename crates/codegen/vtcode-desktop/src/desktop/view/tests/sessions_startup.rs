@@ -290,8 +290,8 @@ fn reopening_preserves_the_existing_window_and_draft(cx: &mut TestAppContext) {
         });
     })
     .unwrap();
+    let reopened = open_main_window_sync(cx, None, None);
     cx.update(|cx| {
-        let reopened = super::super::open_or_activate_main_window(cx, None, None).unwrap();
         assert_eq!(reopened, window);
         assert_eq!(cx.windows().len(), 1);
         assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Keep this unsent draft");
@@ -308,9 +308,10 @@ fn reopening_activates_the_focused_window_when_multiple_are_open(cx: &mut TestAp
 
     cx.update_window(second_window, |_, window, _| window.activate_window())
         .unwrap();
+    let reopened = open_main_window_sync(cx, None, None);
     cx.update(|cx| {
         assert_eq!(cx.active_window(), Some(second_window));
-        assert_eq!(super::super::open_or_activate_main_window(cx, None, None).unwrap(), second_window);
+        assert_eq!(reopened, second_window);
         assert_eq!(cx.windows().len(), 2, "reopening activates a window instead of duplicating it");
     });
 
@@ -364,14 +365,41 @@ fn reopening_after_last_window_closes_creates_one_new_window(cx: &mut TestAppCon
     let (closed, view) = open_desktop(cx);
     drop(view);
     cx.update_window(closed, |_, window, _| window.remove_window()).unwrap();
+    cx.update(|cx| assert!(cx.windows().is_empty()));
+    let reopened = open_main_window_sync(cx, None, None);
+    let reopened_again = open_main_window_sync(cx, None, None);
     cx.update(|cx| {
-        assert!(cx.windows().is_empty());
-        let reopened = super::super::open_or_activate_main_window(cx, None, None).unwrap();
         assert_ne!(reopened, closed);
         assert_eq!(cx.windows(), vec![reopened]);
-        assert_eq!(super::super::open_or_activate_main_window(cx, None, None).unwrap(), reopened);
+        assert_eq!(reopened_again, reopened);
         assert_eq!(cx.windows().len(), 1);
     });
+}
+
+#[gpui_kit::test]
+fn concurrent_cold_opens_share_one_window(cx: &mut TestAppContext) {
+    let (closed, view) = open_desktop(cx);
+    drop(view);
+    cx.update_window(closed, |_, window, _| window.remove_window()).unwrap();
+    cx.update(|cx| assert!(cx.windows().is_empty()));
+    // Two cold opens before the async creation lands (dock reopen racing a
+    // handoff on cold launch) must queue behind one window, not spawn two.
+    let handles: std::rc::Rc<std::cell::RefCell<Vec<AnyWindowHandle>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    for _ in 0..2 {
+        let handles = handles.clone();
+        cx.update(|cx| {
+            super::super::open_or_activate_main_window(cx, None, None, move |opened, _cx| {
+                handles.borrow_mut().push(opened.expect("cold open succeeds"));
+            });
+        });
+    }
+    cx.run_until_parked();
+    let handles = handles.borrow();
+    assert_eq!(handles.len(), 2, "both cold-open callers must be answered");
+    assert_eq!(handles[0], handles[1], "both callers must share the one window");
+    assert_ne!(handles[0], closed);
+    cx.update(|cx| assert_eq!(cx.windows(), vec![handles[0]]));
 }
 
 #[gpui_kit::test]
@@ -379,10 +407,8 @@ fn native_close_uses_menu_bar_mode_only_when_enabled(cx: &mut TestAppContext) {
     let (initial, view) = open_desktop(cx);
     drop(view);
     cx.update_window(initial, |_, window, _| window.remove_window()).unwrap();
-    let window = cx.update(|cx| {
-        assert!(super::super::menu_bar::set_enabled(true, cx));
-        super::super::open_or_activate_main_window(cx, None, None).unwrap()
-    });
+    cx.update(|cx| assert!(super::super::menu_bar::set_enabled(true, cx)));
+    let window = open_main_window_sync(cx, None, None);
     let mut visual = gpui_kit::VisualTestContext::from_window(window, cx);
     assert!(!visual.simulate_close(), "enabled mode retains the window");
     cx.update(|cx| assert!(super::super::menu_bar::set_enabled(false, cx)));
@@ -412,7 +438,7 @@ fn reopening_restores_translucent_sidebar_root(cx: &mut TestAppContext) {
     })
     .unwrap();
     drop(view);
-    let reopened = cx.update(|cx| super::super::open_or_activate_main_window(cx, None, None).unwrap());
+    let reopened = open_main_window_sync(cx, None, None);
     cx.update_window(reopened, |_, window, cx| {
         let root = window.root::<gpui_kit::base::Root>().flatten().unwrap();
         assert!(root.update(cx, |root, _| root.style().background.is_some()));

@@ -1,11 +1,15 @@
 # GPUI-Kit vendored component patch
 
-Vendored `gpui-component` 0.12.0 (Apache-2.0), re-exported through
-`gpui-kit` 0.12.0 (`gpui_kit::component`). Original copyright notices and
-`LICENSE-APACHE` are retained. The 0.12.0 re-vendor carries forward all
-0.11.0 deltas; `tab_bar.rs` was hand-ported (upstream 0.12 restructured
-the render path, so two hunks rejected under fuzz and were applied
-manually). `Editor::into_input` forwards `gutter_style` (since 0.11.0).
+Vendored `gpui-component` 1.0.0 (Apache-2.0), re-exported through
+`gpui-kit` 1.0.0 (`gpui_kit::component`). Original copyright notices and
+`LICENSE-APACHE` are retained. The 1.0.0 re-vendor carries forward all
+0.12.0 deltas; `tab.rs`/`tab_bar.rs`/`select.rs`/`sidebar/menu.rs`/
+`radio.rs`/`message_scroller.rs` had rejects under fuzz and were applied
+manually (1.0 tab metrics are `Rems`, so the capsule px scale factor is
+retired; 1.0 splits `SelectState` from `SelectOptions`, so
+`trigger_bounds` lives on `SelectState`). Two deltas are new in 1.0.0:
+the command first-row height seed and the sidebar leaf-row key rule
+(below). `Editor::into_input` forwards `gutter_style` (since 0.11.0).
 
 Changes are in `src/message_scroller.rs`:
 
@@ -19,6 +23,11 @@ And in `src/sidebar/menu.rs`:
   keep the default arrow when disabled. Kit's Settings sidebar renders
   its selectable section rows as `SidebarMenuItem`s, which previously
   showed the arrow cursor on hover unlike the app's `Button`-based rows.
+- `navigate_menu` leaves Left/Right unconsumed on rows with no submenu to
+  open (and, for Left, no parent to ascend to): a flat leaf has nothing to
+  open, so the keys fall through to the host's own bindings (VT Code's
+  settings panel cycles pages on Right/Left). Rows with submenus keep
+  Kit's tree keyboard behavior. New in the 1.0.0 re-vendor.
 
 And in `src/tab/tab.rs`:
 
@@ -60,11 +69,11 @@ And in `src/tab/tab_bar.rs` (application-owned keyboard contract):
   flip the shared builders to it.
 - `TabBar::segmented_capsule(bool)` opts into a capsule-shaped segmented
   track and foreground-leaning selected fill. It propagates the same fill
-  and radius to `Tab`'s initial, disabled, and animated indicator paths;
-  capsule heights and spacing also scale with the window rem size, preserving
-  label clearance and indicator alignment at UI font zoom. The default leaves
-  upstream styling unchanged. VT Code supplies the recessed track through
-  the bar's normal styled background.
+  and radius to `Tab`'s initial, disabled, and animated indicator paths.
+  Pre-1.0 px metrics needed a rem scale factor to track UI font zoom; 1.0
+  metrics are `Rems`, so the factor is retired and spacing scales
+  automatically. The default leaves upstream styling unchanged. VT Code
+  supplies the recessed track through the bar's normal styled background.
 
 And in `src/input/editor.rs` (composer input framing):
 
@@ -105,6 +114,11 @@ And in `src/command/state.rs` (palette selection timing):
   it in `install_model` once rows exist. GPUI runs host `on_next_frame`
   callbacks before the first draw, when `matched` is still empty; without
   this a palette that selects its current item on open loses the request.
+- `seed_row_sizes` seeds item heights from the first row's measured
+  height instead of the single-line template height. Hosts with taller
+  custom rows (VT Code's two-line palette rows) otherwise paint frame
+  one at template offsets — overlapping rows and a popup that jumps when
+  prepaint refinement lands a frame later. New in the 1.0.0 re-vendor.
 
 And in `src/radio.rs` (content column sizing):
 
@@ -122,18 +136,20 @@ And in `src/highlighter/language_name.rs` / `src/highlighter/mod.rs`
   the highlighter uses, so the tag and the highlighted grammar cannot
   disagree. Re-exported through `highlighter::language_name`.
 
-Re-vendor procedure (per `=0.12.0` bump): copy the new registry source
+Re-vendor procedure (per `=1.0.0` bump): copy the new registry source
 over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
 and `.cargo_vcs_info.json`, remove the `[package.metadata.cargo-machete]`
 stanza from `Cargo.toml` (unused-dep checks moved to Cargo's built-in
-lint), re-apply the `pause_following_tail` addition, the
-`SidebarMenuItem` / `Tab` cursor changes, the `Select` trigger
+lint), re-apply the `pause_following_tail` addition and `reset`
+tail-preserve, the
+`SidebarMenuItem` / `Tab` cursor changes, the sidebar leaf-row key rule, the `Select` trigger
 anchoring/width/outline contract, the `Button` open/selected paint
 separation, the `TabBar::keyboard_navigation` opt-out, the
 `segmented_capsule` tab/bar styling opt-in, the `Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
 the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
-the `CommandState::pending_selection_index` timing fix, and the
+the `CommandState::pending_selection_index` timing fix, the
+first-row height seed, the `Radio` content-column flex fix, and the
 `language_name` visibility lift; then diff
 `src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,
 `src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,

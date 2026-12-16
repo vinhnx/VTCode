@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Verify the manual third-party notice header against the vendored GPUI snapshot.
+"""Verify the manual third-party notice header against the vendored crate.
 
-GPUI Kit's FAQ (https://gpui-kit.com/docs/faq, CC BY 4.0) explains that the
-`gpui-pre-*` packages are versioned snapshots of Zed's GPUI, published with
-Zed's license and notices intact. The manual header in THIRD-PARTY-NOTICES
-therefore has to name the exact snapshot VT Code vendored. It is written by
-hand, while the vendored crate already carries that identity in its metadata,
-so the two can drift silently (they did: 0.3.11 was recorded for a 0.3.12
-snapshot). This gate compares them and also checks that the generated notices
+VT Code vendors longbridge's `gpui-component` under `patches/gpui-component`
+(Apache-2.0, notices retained in-tree). The manual header in
+THIRD-PARTY-NOTICES names that vendored version by hand, while the vendored
+crate already carries its identity in its manifest, so the two can drift
+silently. This gate compares them and also checks that the generated notices
 still begin with the current header.
+
+The earlier `gpui-pre-macos` snapshot vendoring retired with the gpui-kit
+1.0.0 migration: GPUI 0.3.0 proper now comes from crates.io, so its license
+flows through the generated notices like every other dependency.
 
 Usage:
     python3 scripts/check_third_party_notices.py          # check this checkout
@@ -24,30 +26,29 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST_REL = Path("patches/gpui-pre-macos/Cargo.toml")
+MANIFEST_REL = Path("patches/gpui-component/Cargo.toml")
 HEADER_REL = Path("scripts/templates/third-party-header.txt")
 NOTICES_REL = Path("THIRD-PARTY-NOTICES")
-CRATE = "gpui-pre-macos"
+CRATE = "gpui-component"
 SNAPSHOT_LINE = re.compile(
-    r"^[ \t]*Snapshot:[ \t]*(\S+)[ \t]+(\S+),[ \t]*zed@([0-9a-f]{7,40})[ \t]*$",
+    r"^[ \t]*Snapshot:[ \t]*(\S+)[ \t]+(\S+)[ \t]*$",
     re.MULTILINE,
 )
 
 
-def vendored_snapshot(root: Path) -> tuple[str, str]:
-    """Return (version, zed revision) from the vendored crate, one source of truth."""
+def vendored_version(root: Path) -> str:
+    """Return the vendored crate version from its manifest, one source of truth."""
     data = tomllib.loads((root / MANIFEST_REL).read_text(encoding="utf-8"))
-    package = data["package"]
-    return package["version"], package["metadata"]["gpui-pre"]["zed-rev"]
+    return data["package"]["version"]
 
 
 def check(root: Path) -> list[str]:
     """Return human-readable findings; an empty list means the notices agree."""
     try:
-        version, revision = vendored_snapshot(root)
+        version = vendored_version(root)
         header = (root / HEADER_REL).read_text(encoding="utf-8")
     except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError) as exc:
-        return [f"cannot read vendored snapshot metadata or notice header: {exc}"]
+        return [f"cannot read vendored crate metadata or notice header: {exc}"]
 
     findings: list[str] = []
     matches = [m for m in SNAPSHOT_LINE.findall(header) if m[0] == CRATE]
@@ -57,16 +58,11 @@ def check(root: Path) -> list[str]:
             f"found {len(matches)}"
         )
     else:
-        _, header_version, header_revision = matches[0]
+        _, header_version = matches[0]
         if header_version != version:
             findings.append(
                 f"{HEADER_REL}: snapshot version {header_version} "
                 f"but vendored crate is {version}"
-            )
-        if header_revision != revision:
-            findings.append(
-                f"{HEADER_REL}: zed revision {header_revision} "
-                f"but vendored crate is {revision}"
             )
 
     try:
@@ -96,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    print("Third-party GPUI snapshot attribution matches the vendored crate.")
+    print("Third-party vendored-crate attribution matches the vendored crate.")
     return 0
 
 

@@ -75,20 +75,14 @@ impl Render for SettingsRowSpacingProbe {
 
 fn open_spacing_probe(cx: &mut TestAppContext) -> AnyWindowHandle {
     cx.update(gpui_kit::init);
-    let (window, _probe) = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(640.), px(480.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| cx.new(|_| SettingsRowSpacingProbe),
-        )
-        .expect("open spacing probe window")
-    });
+    let (window, _probe) = open_window_sync(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(640.), px(480.))))),
+            ..Default::default()
+        },
+        |_, cx| cx.new(|_| SettingsRowSpacingProbe),
+    );
     window
 }
 

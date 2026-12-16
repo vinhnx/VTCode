@@ -17,28 +17,30 @@ pub(in crate::desktop::view) fn dispatch_handoff_links(cx: &mut App, links: Vec<
     if links.is_empty() {
         return;
     }
-    let window = match open_or_activate_main_window(cx, None, None) {
-        Ok(window) => window,
-        Err(error) => {
-            vtcode_commons::diagnostics::stderr(format_args!("handoff delivery missed its window: {error}"));
+    open_or_activate_main_window(cx, None, None, move |result, cx| {
+        let window = match result {
+            Ok(window) => window,
+            Err(error) => {
+                vtcode_commons::diagnostics::stderr(format_args!("handoff delivery missed its window: {error}"));
+                return;
+            }
+        };
+        let Some(view) = desktop_view_for_window(cx, window, "handoff delivery") else {
             return;
+        };
+        if window
+            .update(cx, |_, window, cx| {
+                view.update(cx, |view, cx| {
+                    for link in links {
+                        view.handle_handoff_link(link, window, cx);
+                    }
+                });
+            })
+            .is_err()
+        {
+            vtcode_commons::diagnostics::stderr(format_args!("handoff delivery missed its window"));
         }
-    };
-    let Some(view) = desktop_view_for_window(cx, window, "handoff delivery") else {
-        return;
-    };
-    if window
-        .update(cx, |_, window, cx| {
-            view.update(cx, |view, cx| {
-                for link in links {
-                    view.handle_handoff_link(link, window, cx);
-                }
-            });
-        })
-        .is_err()
-    {
-        vtcode_commons::diagnostics::stderr(format_args!("handoff delivery missed its window"));
-    }
+    });
 }
 
 /// Route settings links (CLI `/local guide`) to a live window. These carry
@@ -51,45 +53,53 @@ pub(in crate::desktop::view) fn dispatch_settings_links(
     cx: &mut App,
     links: Vec<protocol::handoff_url::DesktopSettingsLink>,
 ) {
+    // Links with a live workspace-matching window deliver synchronously.
+    // The rest wait for the main window, which the async cold-open creates;
+    // tab content is app-global, so the fallback window is correct for all.
+    let mut pending: Vec<(settings::SettingsTab, String)> = Vec::new();
     for link in links {
         let Some(tab) = settings::SettingsTab::from_name(&link.tab) else {
             vtcode_commons::diagnostics::stderr(format_args!("unknown settings tab: {}", link.tab));
             continue;
         };
-        let Some((window, view)) = settings_destination(cx, &link.workspace) else {
-            continue;
-        };
-        match window.update(cx, |_, window, cx| {
-            view.update(cx, |view, cx| view.open_deeplink(deeplinks::DeepLink::SettingsTab(tab), window, cx))
-        }) {
-            Ok(true) => {}
-            Ok(false) => {
-                vtcode_commons::diagnostics::stderr(format_args!("settings link could not open tab: {}", link.tab));
-            }
-            Err(_) => {
-                vtcode_commons::diagnostics::stderr(format_args!("settings link delivery missed its window"));
-            }
+        if let Some(window) = workspace_matching_window(cx, &link.workspace) {
+            deliver_settings_link(cx, window, tab, &link.tab);
+        } else {
+            pending.push((tab, link.tab));
         }
     }
+    if pending.is_empty() {
+        return;
+    }
+    open_or_activate_main_window(cx, None, None, move |result, cx| {
+        let window = match result {
+            Ok(window) => window,
+            Err(error) => {
+                vtcode_commons::diagnostics::stderr(format_args!("settings link delivery missed its window: {error}"));
+                return;
+            }
+        };
+        for (tab, tab_name) in pending {
+            deliver_settings_link(cx, window, tab, &tab_name);
+        }
+    });
 }
 
-/// Resolve the window a settings link should land in: the live window whose
-/// workspace matches the link's (activated best-effort), otherwise the
-/// activated main window, creating one when the app is windowless.
-fn settings_destination(cx: &mut App, workspace: &Path) -> Option<(gpui_kit::AnyWindowHandle, Entity<DesktopView>)> {
-    if let Some(window) = workspace_matching_window(cx, workspace) {
-        let view = desktop_view_for_window(cx, window, "settings link delivery")?;
-        return Some((window, view));
-    }
-    let window = match open_or_activate_main_window(cx, None, None) {
-        Ok(window) => window,
-        Err(error) => {
-            vtcode_commons::diagnostics::stderr(format_args!("settings link delivery missed its window: {error}"));
-            return None;
-        }
+fn deliver_settings_link(cx: &mut App, window: gpui_kit::AnyWindowHandle, tab: settings::SettingsTab, tab_name: &str) {
+    let Some(view) = desktop_view_for_window(cx, window, "settings link delivery") else {
+        return;
     };
-    let view = desktop_view_for_window(cx, window, "settings link delivery")?;
-    Some((window, view))
+    match window.update(cx, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_deeplink(deeplinks::DeepLink::SettingsTab(tab), window, cx))
+    }) {
+        Ok(true) => {}
+        Ok(false) => {
+            vtcode_commons::diagnostics::stderr(format_args!("settings link could not open tab: {tab_name}"));
+        }
+        Err(_) => {
+            vtcode_commons::diagnostics::stderr(format_args!("settings link delivery missed its window"));
+        }
+    }
 }
 
 /// Find the open window already showing `workspace`, canonicalizing the
@@ -146,7 +156,9 @@ fn read_desktop_view(cx: &mut App, window: gpui_kit::AnyWindowHandle) -> anyhow:
 }
 
 pub(in crate::desktop::view) fn show_main_window(cx: &mut App) {
-    if let Err(error) = open_or_activate_main_window(cx, None, None) {
-        vtcode_commons::diagnostics::stderr(format_args!("failed to open VT Code Desktop window: {error}"));
-    }
+    open_or_activate_main_window(cx, None, None, |result, _| {
+        if let Err(error) = result {
+            vtcode_commons::diagnostics::stderr(format_args!("failed to open VT Code Desktop window: {error}"));
+        }
+    });
 }

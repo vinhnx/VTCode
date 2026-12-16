@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-component"
-version = "0.12.0"
+version = "1.0.0"
 build = "build.rs"
 publish = true
 autolib = false
@@ -103,6 +103,7 @@ tree-sitter-cmake = [
 tree-sitter-cpp = [
     "tree-sitter",
     "dep:tree-sitter-cpp",
+    "tree-sitter-c",
 ]
 tree-sitter-csharp = [
     "tree-sitter",
@@ -249,6 +250,7 @@ tree-sitter-toml = [
 tree-sitter-tsx = [
     "tree-sitter",
     "dep:tree-sitter-typescript",
+    "dep:tree-sitter-javascript",
 ]
 tree-sitter-typescript = [
     "tree-sitter",
@@ -269,8 +271,16 @@ path = "src/lib.rs"
 doctest = false
 
 [[test]]
+name = "alert_a11y"
+path = "tests/alert_a11y.rs"
+
+[[test]]
 name = "candlestick_bench"
 path = "tests/candlestick_bench.rs"
+
+[[test]]
+name = "command_bench"
+path = "tests/command_bench.rs"
 
 [[test]]
 name = "integration"
@@ -287,34 +297,28 @@ version = "1"
 version = "2.1.0"
 
 [dependencies.gpui]
-version = "=0.3.15"
+version = "=0.3.0"
 optional = true
-package = "gpui-pre"
 
 [dependencies.gpui-base]
-version = "0.12.0"
+version = "1.0.0"
 default-features = false
 
 [dependencies.gpui-component-macros]
-version = "0.12.0"
+version = "1.0.0"
 
 [dependencies.gpui-fast]
-version = "0.1.20"
-features = ["windows-manifest-provided-by-host"]
+version = "0.1.23"
 optional = true
 package = "gpui-fast"
 
 [dependencies.gpui-kit-assets]
-version = "0.12.0"
+version = "1.0.0"
 default-features = false
 
 [dependencies.gpui_macros]
-version = "=0.3.15"
+version = "=0.3.16"
 package = "gpui-pre-macros"
-
-[dependencies.instant]
-version = "0.1"
-features = ["wasm-bindgen"]
 
 [dependencies.itertools]
 version = "0.14.0"
@@ -380,8 +384,8 @@ features = ["unicode"]
 version = "1"
 
 [dependencies.sum-tree]
-version = "=0.3.15"
-package = "gpui-pre-sum-tree"
+version = "=0.3.0"
+package = "gpui_sum_tree"
 
 [dependencies.syntect]
 version = "5.3.0"
@@ -396,11 +400,122 @@ default-features = false
 [dependencies.tracing]
 version = "0.1.41"
 
+[dependencies.tree-sitter]
+version = "0.27.2"
+optional = true
+
+[dependencies.tree-sitter-astro-next]
+version = "0.1.1"
+optional = true
+
+[dependencies.tree-sitter-css]
+version = "0.23.2"
+optional = true
+
+[dependencies.tree-sitter-diff]
+version = "0.1.0"
+optional = true
+
+[dependencies.tree-sitter-elixir]
+version = "0.3"
+optional = true
+
+[dependencies.tree-sitter-embedded-template]
+version = "0.23.0"
+optional = true
+
+[dependencies.tree-sitter-go]
+version = "0.23.4"
+optional = true
+
+[dependencies.tree-sitter-graphql]
+version = "0.1.0"
+optional = true
+
+[dependencies.tree-sitter-html]
+version = "0.23.2"
+optional = true
+
+[dependencies.tree-sitter-java]
+version = "0.23.5"
+optional = true
+
+[dependencies.tree-sitter-javascript]
+version = "0.23.1"
+optional = true
+
+[dependencies.tree-sitter-jsdoc]
+version = "0.23.2"
+optional = true
+
+[dependencies.tree-sitter-json]
+version = "0.24.8"
+optional = true
+
+[dependencies.tree-sitter-kotlin-sg]
+version = "0.4.0"
+optional = true
+
+[dependencies.tree-sitter-make]
+version = "1.1.1"
+optional = true
+
+[dependencies.tree-sitter-md]
+version = "0.5.4"
+optional = true
+
+[dependencies.tree-sitter-php]
+version = "0.24.2"
+optional = true
+
+[dependencies.tree-sitter-proto]
+version = "0.2.0"
+optional = true
+
+[dependencies.tree-sitter-python]
+version = "0.23.6"
+optional = true
+
+[dependencies.tree-sitter-ruby]
+version = "0.23.1"
+optional = true
+
+[dependencies.tree-sitter-rust]
+version = "0.24.0"
+optional = true
+
+[dependencies.tree-sitter-scala]
+version = "0.23.4"
+optional = true
+
+[dependencies.tree-sitter-svelte-next]
+version = "0.1.1"
+optional = true
+
+[dependencies.tree-sitter-toml-ng]
+version = "0.7.0"
+optional = true
+
+[dependencies.tree-sitter-typescript]
+version = "0.23.2"
+optional = true
+
+[dependencies.tree-sitter-yaml]
+version = "0.7.1"
+optional = true
+
+[dependencies.tree-sitter-zig]
+version = "1.1.2"
+optional = true
+
 [dependencies.two-face]
 version = "0.4.5"
 features = ["syntect-fancy"]
 optional = true
 default-features = false
+
+[dependencies.unicode-bidi]
+version = "0.3.18"
 
 [dependencies.unicode-segmentation]
 version = "1"
@@ -411,21 +526,42 @@ version = "0.2"
 [dependencies.uuid]
 version = "1.10"
 
+[dependencies.web-time]
+version = "1"
+
 [dev-dependencies.gpui]
-version = "=0.3.15"
-features = ["test-support"]
-package = "gpui-pre"
+version = "=0.3.0"
+features = [
+    "test-support",
+    "bench-support",
+]
 
 [dev-dependencies.gpui-fast]
-version = "0.1.20"
+version = "0.1.23"
 features = [
-    "windows-manifest-provided-by-host",
     "test-support",
+    "bench-support",
 ]
 package = "gpui-fast"
 
+[dev-dependencies.gpui-kit-assets]
+version = "1.0.0"
+features = ["bundled"]
+default-features = false
+
 [dev-dependencies.indoc]
 version = "2"
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dev-dependencies.gpui_platform]
+version = "=0.3.0"
+features = [
+    "font-kit",
+    "wayland",
+    "runtime_shaders",
+    "x11",
+]
+default-features = false
+package = "gpui_platform"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.cpal]
 version = "0.15.3"
@@ -433,14 +569,6 @@ optional = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.smol]
 version = "2"
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter]
-version = "0.26.13"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-astro-next]
-version = "0.1.1"
-optional = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-bash]
 version = "0.23.3"
@@ -451,127 +579,27 @@ version = "0.24.1"
 optional = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-c-sharp]
-version = "0.23.1"
+version = "0.23.5"
 optional = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-cmake]
-version = "0.7.1"
+version = "0.7.4"
 optional = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-cpp]
 version = "0.23.4"
 optional = true
 
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-css]
-version = "0.23.2"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-diff]
-version = "0.1.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-elixir]
-version = "0.3"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-embedded-template]
-version = "0.23.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-go]
-version = "0.23.4"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-graphql]
-version = "0.1.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-html]
-version = "0.23.2"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-java]
-version = "0.23.5"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-javascript]
-version = "0.23.1"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-jsdoc]
-version = "0.23.2"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-json]
-version = "0.24.8"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-kotlin-sg]
-version = "0.4.0"
-optional = true
-
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-lua]
 version = "0.4.1"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-make]
-version = "1.1.1"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-md]
-version = "0.5.1"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-php]
-version = "0.24.2"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-proto]
-version = "0.2.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-python]
-version = "0.23.6"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-ruby]
-version = "0.23.1"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-rust]
-version = "0.24.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-scala]
-version = "0.23.4"
 optional = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-sequel]
 version = "0.3.8"
 optional = true
 
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-svelte-next]
-version = "0.1.1"
-optional = true
-
 [target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-swift]
 version = "0.7.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-toml-ng]
-version = "0.7.0"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-typescript]
-version = "0.23.2"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-yaml]
-version = "0.7.1"
-optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.tree-sitter-zig]
-version = "1.1.2"
 optional = true
 
 [target.'cfg(target_os = "macos")'.dependencies.block2]
@@ -643,6 +671,14 @@ default-features = false
 
 [target.'cfg(target_os = "macos")'.dependencies.raw-window-handle]
 version = "0.6.2"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies.gpui_apple]
+version = "=0.3.0"
+features = [
+    "font-kit",
+    "runtime_shaders",
+]
+package = "gpui_platform_apple"
 
 [target.'cfg(target_os = "windows")'.dependencies.raw-window-handle]
 version = "0.6.2"

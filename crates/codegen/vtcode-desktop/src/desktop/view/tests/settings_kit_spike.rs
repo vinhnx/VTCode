@@ -205,26 +205,23 @@ impl Render for SpikeState {
 
 fn open_spike(cx: &mut TestAppContext, width: f32, height: f32, many: bool) -> (AnyWindowHandle, Entity<SpikeState>) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(width), px(height)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                if many {
-                    cx.new(SpikeState::many)
-                } else {
-                    cx.new(SpikeState::new)
-                }
-            },
-        )
-        .expect("open spike window")
-    })
+    open_window_sync(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(width), px(height)),
+            ))),
+            ..Default::default()
+        },
+        move |_, cx| {
+            if many {
+                cx.new(SpikeState::many)
+            } else {
+                cx.new(SpikeState::new)
+            }
+        },
+    )
 }
 
 /// Entity-bridged mutation: a real click inside a render closure updates

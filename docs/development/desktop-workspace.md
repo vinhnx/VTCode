@@ -424,10 +424,10 @@ when one is already running.
 
 ### Cursor and contrast reliability
 
-The patched, pinned macOS backend immediately applies hover cursors for the key content view, without holding its
-window-state lock across AppKit cursor-rectangle callbacks. This covers buttons, text fields, resize handles, and
-returns from native menus. Disabled controls keep the arrow. See [the backend patch
-notes](../../patches/gpui-pre-macos/PATCH.md).
+The desktop builds on official GPUI 0.3.0's platform backend (the gpui-kit 1.0.0 default; the earlier locally
+patched `gpui-pre-macos` snapshot retired with that migration, including its immediate cursor-refresh fix, which
+has not been ported). Hover cursors resolve per element for buttons, text fields, and resize handles; disabled
+controls keep the arrow.
 
 The composer renders borderless on the page background. Muted text is tested at WCAG AA 4.5:1 on the page, composer,
 popover, and chrome surfaces for every built-in palette, rather than only against the page background. Conversation

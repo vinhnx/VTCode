@@ -207,17 +207,11 @@ exclude = [
 ]
 
 [patch.crates-io]
-# Refresh macOS cursors immediately after hit-test changes; see patch notes.
-gpui-pre-macos = { path = "patches/gpui-pre-macos" }
 crossterm = { path = "patches/crossterm" }
 # Patched mac-notification-sys 0.6.15: retryable set_application (see
 # patches/mac-notification-sys/PATCH.md).
 mac-notification-sys = { path = "patches/mac-notification-sys" }
-# Patched block 0.1.6: inhabited `c_void` extern static instead of uninhabited
-# `enum Class {}` (fixes `static_of_uninhabited_type` future-compat warning;
-# see patches/block/PATCH.md). Upstream is abandoned with no fixed release.
-block = { path = "patches/block" }
-# Patched gpui-component 0.12.0: tail-follow pause, trigger contract, cursors
+# Patched gpui-component 1.0.0: tail-follow pause, trigger contract, cursors
 # (see patches/gpui-component/PATCH.md). Drop when upstream publishes them.
 gpui-component = { path = "patches/gpui-component" }
 vtcode-diff = { path = "crates/common/vtcode-diff" }
@@ -540,15 +534,15 @@ codegen-units = 16
 # preview while application code stays debuggable. Every other dependency
 # keeps the wildcard level below; proc macros run only inside the compiler and
 # are handled by build-override above. Adapted from the GPUI Kit installation
-# guide (https://gpui-kit.com/docs/installation/, CC BY 4.0) for the pinned
-# 0.10.0 graph, where `gpui-base` and the macOS platform backends are still
-# separate crates. `gpui-fast` is present in the lockfile but not enabled, so
-# it needs no override.
+# guide (https://gpui-kit.com/docs/installation/, CC BY 4.0). Kit 1.0's
+# default backend is official GPUI 0.3.0 (`gpui` + `gpui_platform*` crates);
+# `gpui-fast` is present in the lockfile but not enabled, so it needs no
+# override.
 [profile.dev.package]
-gpui-pre = { opt-level = 3 }
-gpui-pre-platform = { opt-level = 3 }
-gpui-pre-apple = { opt-level = 3 }
-gpui-pre-macos = { opt-level = 3 }
+gpui = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui_platform_apple = { opt-level = 3 }
+gpui_platform_macos = { opt-level = 3 }
 gpui-component = { opt-level = 3 }
 gpui-base = { opt-level = 3 }
 gpui-kit = { opt-level = 3 }

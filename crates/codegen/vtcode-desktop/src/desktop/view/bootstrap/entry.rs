@@ -44,39 +44,77 @@ pub(crate) fn run(startup_link: Option<protocol::handoff_url::HandoffLink>) {
         vtcode_commons::startup_trace::record_phase("desktop_chrome", chrome_phase);
         inbox.borrow_mut().set_app(cx.to_async());
         let window_phase = vtcode_commons::startup_trace::phase_started();
-        if let Err(error) = open_or_activate_main_window(cx, Some(preferences), startup_link) {
-            vtcode_commons::diagnostics::stderr(format_args!("failed to open VT Code Desktop window: {error}"));
-        } else {
-            // The window (and its global) exists now: drain URLs that
-            // arrived before init finished on a cold launch.
-            let (links, settings_links) = inbox.borrow_mut().take_pending();
-            if !links.is_empty() {
-                dispatch_handoff_links(cx, links);
+        let inbox_drain = inbox.clone();
+        open_or_activate_main_window(cx, Some(preferences), startup_link, move |result, cx| {
+            match result {
+                Ok(_) => {
+                    // The window (and its global) exists now: drain URLs that
+                    // arrived before init finished on a cold launch.
+                    let (links, settings_links) = inbox_drain.borrow_mut().take_pending();
+                    if !links.is_empty() {
+                        dispatch_handoff_links(cx, links);
+                    }
+                    if !settings_links.is_empty() {
+                        dispatch_settings_links(cx, settings_links);
+                    }
+                }
+                Err(error) => {
+                    vtcode_commons::diagnostics::stderr(format_args!("failed to open VT Code Desktop window: {error}"));
+                }
             }
-            if !settings_links.is_empty() {
-                dispatch_settings_links(cx, settings_links);
-            }
-        }
+        });
         vtcode_commons::startup_trace::record_phase("desktop_window_open", window_phase);
         // Async milestones print individually; welcome launches may never reach session-ready.
         vtcode_commons::startup_trace::emit_summary();
     });
 }
 
+/// In-flight cold-open coordination. Kit 1.0 window creation is async, so
+/// two calls before the first lands (a dock reopen racing a `vtcode://`
+/// handoff on cold launch) would otherwise open duplicate windows; later
+/// callers queue here and share the first open's outcome.
+type OpenCallback = Box<dyn FnOnce(anyhow::Result<gpui_kit::AnyWindowHandle>, &mut App)>;
+
+struct MainWindowOpening {
+    opening: bool,
+    waiters: Vec<OpenCallback>,
+}
+
+impl gpui_kit::Global for MainWindowOpening {}
+
 /// Reopening must preserve an existing window's draft, session, and backend.
+///
+/// Kit 1.0's `open_window` is asynchronous, so the cold path completes in a
+/// spawned task; `on_opened` receives the outcome either way (synchronously
+/// when a window already exists).
 pub(crate) fn open_or_activate_main_window(
     cx: &mut App,
     preferences: Option<preferences::Preferences>,
     startup_link: Option<protocol::handoff_url::HandoffLink>,
-) -> anyhow::Result<gpui_kit::AnyWindowHandle> {
+    on_opened: impl FnOnce(anyhow::Result<gpui_kit::AnyWindowHandle>, &mut App) + 'static,
+) {
     // A dock/Finder reopen should return to the user's focused workspace when
     // multiple windows exist; keep the first-window fallback for the current
     // single-window lifecycle when the platform has no active window.
     if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
-        window.update(cx, |_, window, _| window.activate_window())?;
-        cx.activate(true);
-        return Ok(window);
+        let result = window.update(cx, |_, window, _| window.activate_window()).map(|_| window);
+        if result.is_ok() {
+            cx.activate(true);
+        }
+        on_opened(result, cx);
+        return;
     }
+    // A cold open is already in flight: queue behind it instead of opening
+    // a duplicate window; the completing task answers every waiter.
+    if !cx.has_global::<MainWindowOpening>() {
+        cx.set_global(MainWindowOpening { opening: false, waiters: Vec::new() });
+    }
+    let opening = cx.global_mut::<MainWindowOpening>();
+    if opening.opening {
+        opening.waiters.push(Box::new(on_opened));
+        return;
+    }
+    opening.opening = true;
     // A saved preference wins; otherwise follow the OS appearance so a fresh
     // launch opens Noir in dark mode and Vitesse Light in light mode.
     let preferences = preferences.unwrap_or_else(preferences::Preferences::load);
@@ -102,51 +140,80 @@ pub(crate) fn open_or_activate_main_window(
             zoom_after_open = true;
         }
     }
-    let (window, view) = gpui_kit::open_window(options, cx, move |window, cx| {
+    let open = gpui_kit::open_window(options, cx, move |window, cx| {
         window.set_window_title(app::NAME);
         let (theme_mode, start_theme) = prefs::apply_initial_theme(&preferences, &start_theme, window, cx);
         let view = cx.new(|cx| DesktopView::new_with_preferences(window, cx, theme_mode, start_theme, preferences));
         view.update(cx, |view, cx| view.apply_loaded_preferences(cx));
         view
-    })?;
-    window.update(cx, |_, window, cx| {
-        DesktopView::apply_sidebar_background(view.read(cx).effective_translucent_sidebar(), window, cx);
-        window.on_window_should_close(cx, |_, cx| {
-            if menu_bar::should_hide(cx) {
-                menu_bar::hide(cx);
-                false
-            } else {
-                true
+    });
+    cx.spawn(async move |cx| {
+        let result = open.await.and_then(|(window, view)| {
+            cx.update(|cx| -> anyhow::Result<gpui_kit::AnyWindowHandle> {
+                window.update(cx, |_, window, cx| {
+                    DesktopView::apply_sidebar_background(view.read(cx).effective_translucent_sidebar(), window, cx);
+                    window.on_window_should_close(cx, |_, cx| {
+                        if menu_bar::should_hide(cx) {
+                            menu_bar::hide(cx);
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                })?;
+                if zoom_after_open {
+                    // Fallback when the visible-frame probe failed: macOS ignores
+                    // WindowBounds::Maximized at creation, so zoom after opening to
+                    // reach the native zoomed state the Zoom menu toggles. The
+                    // headless test platform leaves zoom unimplemented.
+                    #[cfg(not(test))]
+                    window.update(cx, |_, window, _| window.zoom_window())?;
+                }
+                // A CLI handoff (`/desktop`) selects its workspace and loads its thread
+                // through pending navigation; otherwise reopen the most recent workspace.
+                // An unreadable handoff workspace stays on welcome with the standard
+                // notice instead of falling back: opening a different directory than the
+                // requested one would silently land the user in the wrong workspace.
+                if let Some(link) = startup_link {
+                    view.update(cx, |view, cx| view.select_startup_handoff(link, cx));
+                } else {
+                    let last_workspace = view.read(cx).preferences.recent_workspaces.first().map(PathBuf::from);
+                    if let Some(path) = last_workspace {
+                        view.update(cx, |view, cx| view.select_workspace_on_startup(path, cx));
+                    }
+                }
+                view.update(cx, |view, cx| {
+                    view.start_event_drain(cx);
+                    view.start_goal_ticker(cx);
+                    view.start_shimmer_ticker(cx);
+                    view.start_login_item_reconciliation(cx);
+                });
+                cx.activate(true);
+                Ok(window)
+            })
+        });
+        cx.update(|cx| {
+            let waiters = {
+                let opening = cx.global_mut::<MainWindowOpening>();
+                opening.opening = false;
+                std::mem::take(&mut opening.waiters)
+            };
+            match result {
+                Ok(window) => {
+                    on_opened(Ok(window), cx);
+                    for waiter in waiters {
+                        waiter(Ok(window), cx);
+                    }
+                }
+                Err(error) => {
+                    let message = format!("{error:#}");
+                    on_opened(Err(error), cx);
+                    for waiter in waiters {
+                        waiter(Err(anyhow::anyhow!(message.clone())), cx);
+                    }
+                }
             }
         });
-    })?;
-    if zoom_after_open {
-        // Fallback when the visible-frame probe failed: macOS ignores
-        // WindowBounds::Maximized at creation, so zoom after opening to
-        // reach the native zoomed state the Zoom menu toggles. The
-        // headless test platform leaves zoom unimplemented.
-        #[cfg(not(test))]
-        window.update(cx, |_, window, _| window.zoom_window())?;
-    }
-    // A CLI handoff (`/desktop`) selects its workspace and loads its thread
-    // through pending navigation; otherwise reopen the most recent workspace.
-    // An unreadable handoff workspace stays on welcome with the standard
-    // notice instead of falling back: opening a different directory than the
-    // requested one would silently land the user in the wrong workspace.
-    if let Some(link) = startup_link {
-        view.update(cx, |view, cx| view.select_startup_handoff(link, cx));
-    } else {
-        let last_workspace = view.read(cx).preferences.recent_workspaces.first().map(PathBuf::from);
-        if let Some(path) = last_workspace {
-            view.update(cx, |view, cx| view.select_workspace_on_startup(path, cx));
-        }
-    }
-    view.update(cx, |view, cx| {
-        view.start_event_drain(cx);
-        view.start_goal_ticker(cx);
-        view.start_shimmer_ticker(cx);
-        view.start_login_item_reconciliation(cx);
-    });
-    cx.activate(true);
-    Ok(window)
+    })
+    .detach();
 }

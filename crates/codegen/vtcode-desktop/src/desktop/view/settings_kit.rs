@@ -319,21 +319,17 @@ mod tests {
 
     fn open_kit_glyph_probe(cx: &mut TestAppContext) -> AnyWindowHandle {
         cx.update(gpui_kit::init);
-        let (window, _probe) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            point(px(0.), px(0.)),
-                            size(px(640.), px(480.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |_, cx| cx.new(|_| KitGlyphProbe),
-                )
-            })
-            .expect("open Kit glyph probe window");
+        let (window, _probe) = super::super::tests::open_window_sync(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(640.), px(480.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| KitGlyphProbe),
+        );
         window
     }
 

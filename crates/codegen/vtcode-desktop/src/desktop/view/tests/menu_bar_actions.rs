@@ -98,6 +98,9 @@ fn status_menu_show_opens_the_main_window(cx: &mut TestAppContext) {
     init_without_window(cx);
     cx.update(|cx| assert!(cx.windows().is_empty()));
     cx.update(|cx| dispatch_status_action(MenuBarAction::Show, cx));
+    // Kit 1.0 opens windows asynchronously; park the executor so the
+    // cold-open task creates the window before asserting.
+    cx.run_until_parked();
     cx.update(|cx| assert_eq!(cx.windows().len(), 1));
     cx.update(|cx| dispatch_status_action(MenuBarAction::Show, cx));
     cx.update(|cx| assert_eq!(cx.windows().len(), 1, "showing again must reuse the window"));

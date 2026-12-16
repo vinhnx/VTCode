@@ -35,13 +35,13 @@ Kepano (MIT-licensed network allowlist)
   License: MIT
   Component: vtcode-config/data/network_allowlist.toml
 
-Zed GPUI macOS backend
-  Source: https://github.com/zed-industries/zed
-  Snapshot: gpui-pre-macos 0.3.15, zed@a36d4850f3c087bfef8a3552e2e15d72d97efdf4
+longbridge GPUI Component (vendored)
+  Source: https://github.com/longbridge/gpui-kit
+  Snapshot: gpui-component 1.0.0
   License: Apache License, Version 2.0
-  Vendored path: patches/gpui-pre-macos
-  VT Code modifications: immediate native cursor refresh, state-lock release
-  before AppKit callbacks, content-boundary guard and regression coverage,
-  two-finger swipe removal.
-  See patches/gpui-pre-macos/PATCH.md and LICENSE-APACHE.
+  Vendored path: patches/gpui-component
+  VT Code modifications: see patches/gpui-component/PATCH.md and the
+  retained LICENSE-APACHE. GPUI itself (Zed, Apache-2.0) is a crates.io
+  dependency since the gpui-kit 1.0.0 migration and is covered by the
+  generated notices below.
 

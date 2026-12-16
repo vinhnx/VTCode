@@ -540,7 +540,20 @@ fn font_pickers_confirm_defaults_and_cancel_back_to_appearance(cx: &mut TestAppC
         window.render_frame(cx);
         assert!(view.read(cx).palette_panel.palette.is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(cx.theme().font_family.as_str(), ".SystemUIFont");
+        // Confirming Default clears the saved family. Kit 1.0's deferred
+        // font probe then rewrites `.SystemUIFont` to the family the stub
+        // text system resolved it to, so accept either spelling of the
+        // system default.
+        assert_eq!(
+            view.read(cx).preferences.typography_for(ThemeMode::Light).ui_font_family,
+            None,
+            "confirming Default must clear the saved UI font"
+        );
+        assert!(
+            matches!(cx.theme().font_family.as_str(), ".SystemUIFont" | "gpui-kit-font-that-is-not-installed"),
+            "theme font must be the system default, got {}",
+            cx.theme().font_family.as_str()
+        );
         assert_eq!(cx.theme().font_size, px(16.));
         assert_eq!(cx.theme().mono_font_size, px(14.));
         scroll_settings_into_view(window, "choose-code-font", cx);

@@ -160,6 +160,30 @@ impl DesktopView {
                                 view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx)
                             })
                         }))
+                        // Bailout for Kit-sidebar focus: Kit 1.0 moves focus
+                        // to its menu on sidebar clicks, which the action
+                        // gate above refuses. Arrow/Home/End keys no deeper
+                        // handler consumed (Kit leaves flat-row Left/Right
+                        // unconsumed; sliders, segmented choices and text
+                        // inputs stop their own arrows) cycle pages here, so
+                        // the keyboard contract survives sidebar focus
+                        // without hijacking editing controls.
+                        .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                            if view.settings_page.settings_focus.is_focused(window) || window.default_prevented() {
+                                return;
+                            }
+                            match event.keystroke.key.as_str() {
+                                "right" | "down" => view.cycle_settings_tab(true, window, cx),
+                                "left" | "up" => view.cycle_settings_tab(false, window, cx),
+                                "home" => view.select_settings_page_from_keyboard(0, window, cx),
+                                "end" => {
+                                    view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx)
+                                }
+                                _ => return,
+                            }
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }))
                 })
                 .child(panel_header(
                     div()
@@ -464,8 +488,7 @@ impl DesktopView {
     }
 
     /// Focus the settings selection chrome: the legacy navigation in
-    /// narrow stacked mode, the panel root under the Kit host (whose
-    /// sidebar is click-only until upstream keyboard navigation lands).
+    /// narrow stacked mode, the panel root under the Kit host.
     pub(super) fn focus_settings_selection(&self, window: &mut Window, cx: &mut App) {
         if Self::settings_use_legacy_layout(window) {
             self.settings_page.settings_navigation_focus.focus(window, cx);
@@ -479,7 +502,9 @@ impl DesktopView {
     /// replacement covers the hosted content too, so without this gate
     /// tab-cycle arrows would hijack sliders, inputs, and lists while a
     /// control holds focus. Matched actions stop propagation by default,
-    /// so the gate re-propagates for focused controls.
+    /// so the gate re-propagates for focused controls. Kit-sidebar focus
+    /// (Kit 1.0 focuses its menu on sidebar clicks, and VT cannot name
+    /// that handle) is covered by the panel's key-down bailout instead.
     fn run_settings_panel_action(
         &mut self,
         window: &mut Window,

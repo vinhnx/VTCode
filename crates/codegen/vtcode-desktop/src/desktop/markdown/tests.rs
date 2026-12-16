@@ -32,9 +32,35 @@ fn prepared_markdown_is_content_keyed_and_bounded() {
 use gpui_kit::component::theme::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, Styled, TestAppContext,
-    TestSupportExt, Window, WindowOptions,
+    AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    TestAppContext, TestSupportExt, Window, WindowOptions,
 };
+
+/// Drive Kit 1.0's asynchronous `open_window` to completion on the test
+/// platform: spawn it, then park the executor until the window exists.
+type OpenWindowResult<V> = std::rc::Rc<std::cell::RefCell<Option<(AnyWindowHandle, Entity<V>)>>>;
+
+fn open_window_sync<V>(
+    cx: &mut TestAppContext,
+    options: WindowOptions,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> (AnyWindowHandle, Entity<V>)
+where
+    V: Render + 'static,
+{
+    let result: OpenWindowResult<V> = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let captured = result.clone();
+    cx.update(|cx| {
+        let task = gpui_kit::open_window(options, cx, build);
+        cx.spawn(async move |cx| {
+            let opened = task.await.expect("open test window");
+            cx.update(|_| *captured.borrow_mut() = Some(opened));
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    result.borrow_mut().take().expect("open window task completed")
+}
 
 #[test]
 fn code_preview_fence_preserves_long_backtick_runs() {
@@ -109,8 +135,7 @@ fn transcript_body_leading_renders_roomier_than_baseline(cx: &mut TestAppContext
             theme.font_size = gpui_kit::px(16.);
         });
     });
-    let (window, _) = cx
-        .update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| LeadingFixture)).unwrap());
+    let (window, _) = open_window_sync(cx, WindowOptions::default(), |_, cx| cx.new(|_| LeadingFixture));
     let (probe, baseline) = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
@@ -140,8 +165,7 @@ fn transcript_body_leading_renders_roomier_than_baseline(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn retained_markdown_repaints_inline_code_and_tables_in_both_theme_directions(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    let (window, _) =
-        cx.update(|cx| gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| ThemeFixture)).unwrap());
+    let (window, _) = open_window_sync(cx, WindowOptions::default(), |_, cx| cx.new(|_| ThemeFixture));
     let mut previous = None;
     for (mode, accent, header) in [
         (ThemeMode::Light, 0xc8d6e4, 0xe4d6c8),
@@ -433,11 +457,9 @@ fn code_fences_carry_copy_action_only(cx: &mut TestAppContext) {
         "```\nplain\n```",
     ] {
         let source: SharedString = source.into();
-        let (window, _) = cx.update(|cx| {
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| FenceFixture { source: source.clone() })
-            })
-            .unwrap()
+        let fixture_source = source.clone();
+        let (window, _) = open_window_sync(cx, WindowOptions::default(), move |_, cx| {
+            cx.new(move |_| FenceFixture { source: fixture_source })
         });
         let (copy, view) = cx
             .update_window(window, |_, window, cx| {
@@ -462,11 +484,9 @@ fn fenced_header_shows_language_beside_copy(cx: &mut TestAppContext) {
     // below against the same fences the header renders above.
     for source in ["```rust\nfn main() {}\n```", "```bash\nls\n```", "```\nplain\n```"] {
         let source: SharedString = source.into();
-        let (window, _) = cx.update(|cx| {
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| FenceFixture { source: source.clone() })
-            })
-            .unwrap()
+        let fixture_source = source.clone();
+        let (window, _) = open_window_sync(cx, WindowOptions::default(), move |_, cx| {
+            cx.new(move |_| FenceFixture { source: fixture_source })
         });
         let found = cx
             .update_window(window, |_, window, cx| {
@@ -530,16 +550,14 @@ fn captured_output_text_selects_and_copies_from_a_drag(cx: &mut TestAppContext) 
     use gpui_kit::base::TextSelection;
 
     cx.update(gpui_kit::init);
-    let (window, _) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| OutputSelectionFixture)).unwrap()
-    });
+    let (window, _) = open_window_sync(cx, WindowOptions::default(), |_, cx| cx.new(|_| OutputSelectionFixture));
     cx.update_window(window, |_, window, cx| {
         use gpui_kit::{InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, point, px};
 
         window.render_frame(cx);
         assert!(!TextSelection::has_selection(window, cx), "no selection before the drag");
 
-        let dispatch = |event: gpui_kit::PlatformInput, window: &mut Window, cx: &mut gpui_kit::App| {
+        let dispatch = |event: gpui_kit::PlatformInput, window: &mut Window, cx: &mut App| {
             let _ = window.dispatch_event(event, cx);
         };
         dispatch(
@@ -617,9 +635,7 @@ fn long_fenced_code_is_height_capped_and_scrollable(cx: &mut TestAppContext) {
 
     let code = (0..200).map(|index| format!("line {index}\n")).collect::<String>();
     let source: SharedString = format!("```rust\n{code}```\n\nAfter the code.\n").into();
-    let (window, _) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| CappedCodeFixture { source })).unwrap()
-    });
+    let (window, _) = open_window_sync(cx, WindowOptions::default(), |_, cx| cx.new(|_| CappedCodeFixture { source }));
     let height = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);

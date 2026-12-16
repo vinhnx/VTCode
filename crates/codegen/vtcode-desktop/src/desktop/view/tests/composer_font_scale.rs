@@ -326,7 +326,7 @@ fn saved_scale_is_applied_on_the_first_launch_frame(cx: &mut TestAppContext) {
     let preferences = Preferences::load();
     cx.update(|cx| super::super::init_keybindings(cx, &preferences));
     cx.update(super::super::menu_bar::init_native_menus);
-    let window = cx.update(|cx| super::super::open_or_activate_main_window(cx, Some(preferences), None).unwrap());
+    let window = open_main_window_sync(cx, Some(preferences), None);
     assert_eq!(
         super::super::bootstrap::view_construction_theme_scale(),
         Some(24.),

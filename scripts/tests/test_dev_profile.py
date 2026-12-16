@@ -84,15 +84,15 @@ class SyntheticTests(unittest.TestCase):
 
     def test_dropped_override_is_reported_for_that_package_only(self):
         levels = matching_levels()
-        del levels["gpui-pre"]
+        del levels["gpui_platform"]
         findings = gate.check(self.make(levels=levels).root)
         self.assertTrue(
-            any("profile.dev.package.gpui-pre must" in finding for finding in findings),
+            any("profile.dev.package.gpui_platform must" in finding for finding in findings),
             findings,
         )
-        # gpui-pre-platform shares the prefix; only the dropped entry is named.
+        # gpui_platform_apple shares the prefix; only the dropped entry is named.
         self.assertFalse(
-            any("gpui-pre-platform" in finding for finding in findings), findings
+            any("gpui_platform_apple" in finding for finding in findings), findings
         )
         self.assertFalse(any("Cargo.lock" in finding for finding in findings), findings)
 

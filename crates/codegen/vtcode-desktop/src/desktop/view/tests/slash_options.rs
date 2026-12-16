@@ -28,7 +28,7 @@ fn composer_model_summary_refreshes_effort_and_processing_tier_after_cli_acknowl
         );
         window.click("composer-effort", cx);
         window.render_frame(cx);
-        assert_eq!(window.find("fast-mode-toggle").label(), Some("Disable Ultrafast processing"));
+        assert_eq!(window.find("fast-mode-toggle").label(), Some("Ultrafast"));
 
         let mut configuration = runtime_options_config();
         let options = configuration.session_options.as_mut().unwrap();
@@ -85,7 +85,9 @@ fn fast_mode_toggle_sends_cli_option_and_is_exposed_as_a_toggle(cx: &mut TestApp
         window.click("composer-effort", cx);
         window.render_frame(cx);
         let toggle = window.find("fast-mode-toggle");
-        assert_eq!(toggle.label(), Some("Disable Ultrafast processing"));
+        // Kit 1.0 names the toggle by its visible label; the checked state
+        // (asserted below) carries the enabled/disabled meaning.
+        assert_eq!(toggle.label(), Some("Ultrafast"));
         assert_eq!(toggle.checked(), Some(true));
         assert_eq!(toggle.role(), Some(gpui_kit::Role::Button));
         window.click("fast-mode-toggle", cx);

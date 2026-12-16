@@ -183,14 +183,11 @@ fn saved_preferences_restore_theme_widths_and_inspector_state(cx: &mut TestAppCo
     .expect("seed prefs");
 
     cx.update(gpui_kit::init);
-    let (window, view) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let theme_mode = ThemeMode::Light;
-            let entity = cx.new(|cx| DesktopView::new(window, cx, theme_mode));
-            entity.update(cx, |view, cx| view.load_preferences(window, cx));
-            entity
-        })
-        .unwrap()
+    let (window, view) = open_window_sync(cx, WindowOptions::default(), |window, cx| {
+        let theme_mode = ThemeMode::Light;
+        let entity = cx.new(|cx| DesktopView::new(window, cx, theme_mode));
+        entity.update(cx, |view, cx| view.load_preferences(window, cx));
+        entity
     });
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {

@@ -370,8 +370,12 @@ fn inspector_tasks_pin_shows_on_every_tab_and_opens_tasks(cx: &mut TestAppContex
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.inspector.inspector_tab = InspectorTab::Utilities;
-            view.tracker_snapshot =
-                Some(snapshot("Release checklist", 2, 5, vec![item("1", "Write tests", TrackerItemStatus::InProgress)]));
+            view.tracker_snapshot = Some(snapshot(
+                "Release checklist",
+                2,
+                5,
+                vec![item("1", "Write tests", TrackerItemStatus::InProgress)],
+            ));
         });
         window.render_frame(cx);
         assert!(window.try_find("inspector-tasks-pin").is_some(), "pin shows above the Utilities rail");
