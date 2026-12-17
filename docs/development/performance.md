@@ -619,6 +619,16 @@ macOS release scripts and `.cargo/config.toml` also apply
 `-Wl,-dead_strip`. Verify the effective profile and the measured binary size before attributing a result to Rust startup
 code; a debug binary is not a valid proxy for the shipped launch path.
 
+Dependency debug info is disabled in both local and distribution profiles: `[profile.dev.package."*"]` and
+`[profile.release-dist.package."*"]` set `debug = false`. Dependency DWARF is the largest driver of linker peak RAM,
+`target/` size, and debug sidecar size, while workspace crates keep what they need (dev builds none; `release-dist`
+keeps line tables for `.debug`/`.dSYM` extraction, and `release`, `bench`, and `ci` are already debug-free). The Cargo
+wildcard excludes workspace members, so stack frames in dependency code keep symbol names but lose file:line.
+`scripts/check_link_profile.py` enforces both guards in the shared governance gates; keep new dev/distribution
+profiles on the same split. For workspace file:line backtraces in a local debug build, opt in for one build with
+`CARGO_PROFILE_DEV_DEBUG=line-tables-only`; the wildcard keeps dependencies debug-free, so link memory is not inflated
+by dependency DWARF.
+
 Cold and warm results answer different questions. Warm results isolate process and loader overhead after the binary is
 resident. Fresh-copy results expose the size and relocation cost paid by a newly spawned process, which is the relevant
 signal for subprocess-heavy workflows. Interactive results additionally include configuration, authentication, terminal

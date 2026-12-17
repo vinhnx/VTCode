@@ -175,6 +175,10 @@ run_repo_governance_gates() {
 	run_python_gate "Dev profile optimizes the pinned GPUI framework crates." \
 		"Dev-profile framework overrides drifted from the locked Kit graph." \
 		scripts/check_dev_profile.py || failed=1
+	print_status "Checking dependency debug-info guards in build profiles..."
+	run_python_gate "Build profiles keep dependency debug info disabled." \
+		"Dependency debug info is enabled in a guarded profile (see scripts/check_link_profile.py)." \
+		scripts/check_link_profile.py || failed=1
 	print_status "Checking workspace version unity..."
 	run_python_gate "All vtcode crates share one workspace version." \
 		"Version drift detected across vtcode crates." \

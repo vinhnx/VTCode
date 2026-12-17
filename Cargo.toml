@@ -657,8 +657,11 @@ strip = false
 #
 # Hardening: thin LTO for cross-crate optimization with reasonable link times,
 # codegen-units=1 maximizes optimization (whole-program analysis, no CGU boundaries).
-# debug=1 emits line-tables DWARF; strip=false keeps symbols so CI can extract
-# .debug sidecars (Linux) or .dSYM bundles (macOS) before stripping post-build.
+# debug=1 emits line-tables DWARF for workspace crates; strip=false keeps symbols
+# so CI can extract .debug sidecars (Linux) or .dSYM bundles (macOS) before
+# stripping post-build. Dependency debug info dominates linker peak RAM and
+# sidecar size, so dependencies stay debug-free (dev disables it there too);
+# their frames keep symbol names but no file:line.
 [profile.release-dist]
 inherits = "release"
 lto = "thin"
@@ -666,6 +669,9 @@ codegen-units = 1
 strip = false
 debug = 1
 split-debuginfo = "off"
+
+[profile.release-dist.package."*"]
+debug = false
 
 # Desktop release profile. Functionally identical to release-dist — kept as a
 # named alias so the desktop workflow can reference it without coupling to the
