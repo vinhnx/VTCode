@@ -258,3 +258,78 @@ fn question_step_freeform_default_and_placeholder_reach_answer_field(cx: &mut Te
     })
     .unwrap();
 }
+
+/// Long command-confirmation details own no nested scroll: the capped
+/// interaction body scrolls the whole command block at its natural height. A
+/// transcript-style 24rem code-block cap (384px) is taller than the 360px body
+/// cap, so the body mask sliced the command mid-line, hid its bottom border and
+/// padding, and trapped wheel input in a scroll region offset from the body's.
+#[gpui_kit::test]
+fn long_command_detail_scrolls_with_the_interaction_body(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1600., 1000.);
+    let mut interaction = tool_loop_interaction(Some("grant-20"));
+    interaction.title = "Would you like to run the following command?".into();
+    let command = (0..24)
+        .map(|index| {
+            format!("rg -n 'token-{index}' crates/codegen/vtcode-desktop/src/desktop/view/interaction_render.rs")
+        })
+        .collect::<Vec<_>>()
+        .join(" && ");
+    interaction.details = vec![
+        "Environment: default policy".into(),
+        format!("`$ {command}`"),
+        "Choose how to handle this run:".into(),
+    ];
+    deliver(&view, interaction, cx);
+    let (body_bottom, detail_bottom) = cx
+        .update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let body = window.find("interaction-body").bounds();
+            assert!(body.size.height <= px(361.), "body stays capped: {body:?}");
+            let command_detail = window.find("interaction-detail-1").bounds();
+            assert!(
+                command_detail.size.height > px(400.),
+                "the command block grows to its natural height instead of the transcript 24rem cap: {command_detail:?}"
+            );
+            let body_bottom = body.bottom();
+            let hint = window.find("interaction-keyboard-hint").bounds();
+            let cancel = window.find("cancel-interaction").bounds();
+            let confirm = window.find("confirm-interaction").bounds();
+            assert!(
+                hint.top() >= body_bottom && cancel.top() >= body_bottom && confirm.top() >= body_bottom,
+                "the pinned footer stays below the scroll body: body={body:?} hint={hint:?} cancel={cancel:?} confirm={confirm:?}"
+            );
+            let detail_bottom = command_detail.bottom();
+            let gap = detail_bottom - body_bottom;
+            assert!(gap > px(0.), "precondition: the long command extends past the body at rest");
+            let max_offset = view.read(cx).interaction_panel.interaction_scroll.max_offset();
+            assert!(
+                max_offset.y >= gap,
+                "the body scroller can reveal the command's bottom edge: max_offset={max_offset:?} gap={gap:?}"
+            );
+            (body_bottom, detail_bottom)
+        })
+        .unwrap();
+    // Scroll the body just enough to bring the command's own bottom border and
+    // padding inside the viewport; the detail must end within the body mask
+    // instead of extending past it.
+    view.update(cx, |view, _| {
+        view.interaction_panel
+            .interaction_scroll
+            .set_offset(point(px(0.), -(detail_bottom - body_bottom)));
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let body = window.find("interaction-body").bounds();
+        let detail = window.find("interaction-detail-1").bounds();
+        assert!(
+            detail.bottom() <= body.bottom() + px(1.),
+            "scrolling the body reveals the command's bottom edge: detail={detail:?} body={body:?}"
+        );
+        assert!(
+            detail.bottom() >= body.top(),
+            "the command's bottom edge stays within the body viewport: detail={detail:?} body={body:?}"
+        );
+    })
+    .unwrap();
+}

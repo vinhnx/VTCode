@@ -228,26 +228,29 @@ fn append_separator(output: &mut String, separator: char) {
     }
 }
 
-/// Maximum height of one fenced code block. Agent output can emit a whole file
-/// in a single fence; without a cap that block becomes an unbounded row inside
-/// the virtualized transcript, inflating measured list geometry and burying the
-/// rest of the conversation. Kit's scroll mode gives the block its own
-/// scrollbar and consumes wheel input until its edge, so the enclosing list
-/// only scrolls once the code has reached the end.
+/// Maximum height of one fenced code block inside the shared transcript
+/// surfaces. Agent output can emit a whole file in a single fence; without a
+/// cap that block becomes an unbounded row inside the virtualized transcript,
+/// inflating measured list geometry and burying the rest of the conversation.
+/// Kit's scroll mode gives the block its own scrollbar and consumes wheel input
+/// until its edge, so the enclosing list only scrolls once the code has reached
+/// the end. Surfaces whose enclosing region already owns vertical scrolling use
+/// [`interaction_markdown_style`]'s unbounded blocks instead.
 const CODE_BLOCK_MAX_HEIGHT_REMS: f32 = 24.0;
 
-/// The single source of truth for code-block box styling across every
-/// transcript Markdown/HTML surface. Callers needing extra refinements (e.g.
-/// wrapping a long shell command) must refine on top of this; replacing the
-/// `code_block` style wholesale silently drops the height cap and scroll mode.
-pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement {
+/// Code-block box styling shared by every Markdown/HTML surface. A `Some`
+/// height caps the block (the caller decides whether Kit's vertical scroll
+/// mode applies); `None` leaves the block at its natural height for hosts whose
+/// enclosing region already owns vertical scrolling.
+///
+/// Code-viewer treatment: a distinct inset surface with a defined edge,
+/// comfortable reading rhythm, and a tabular mono face so columns of output
+/// stay aligned. The radius/border/shadow match the transcript card language;
+/// the background is one step below the panel fill so fences read as embedded
+/// viewers rather than bare text.
+fn code_block_style_with_limit(cx: &gpui_kit::App, max_height_rems: Option<f32>) -> gpui_kit::StyleRefinement {
     let colors = cx.theme().colors;
     let code_background = code_background_color(cx);
-    // Code-viewer treatment: a distinct inset surface with a defined edge,
-    // comfortable reading rhythm, and a tabular mono face so columns of
-    // output stay aligned. The radius/border/shadow match the transcript
-    // card language; the background is one step below the panel fill so
-    // fences read as embedded viewers rather than bare text.
     let mut style = div()
         .font_family(cx.theme().mono_font_family.clone())
         .text_size(cx.theme().mono_font_size)
@@ -257,7 +260,7 @@ pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement 
         .border_color(colors.border)
         .rounded(cx.theme().radius_lg)
         .shadow_xs()
-        .max_h(gpui_kit::rems(CODE_BLOCK_MAX_HEIGHT_REMS))
+        .when_some(max_height_rems, |this, height| this.max_h(gpui_kit::rems(height)))
         // Reserve room for the faded icon-only copy action in the top-right
         // corner. Uniform padding grows the measured block height and breaks
         // the crowded-approval regression test; right-only padding keeps the
@@ -265,13 +268,24 @@ pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement 
         .pr_8()
         .style()
         .clone();
+    // Long shell lines (e.g. approval `awk` commands) clip at the block edge
+    // instead of painting under the top-right copy action.
+    style.overflow.x = Some(gpui_kit::Overflow::Scroll);
+    style
+}
+
+/// The single source of truth for code-block box styling across every
+/// transcript Markdown/HTML surface. Callers needing extra refinements (e.g.
+/// wrapping a long shell command) must refine on top of this; replacing the
+/// `code_block` style wholesale silently drops the height cap and scroll mode.
+/// A host that owns its own vertical scroller (the interaction body) uses
+/// [`interaction_markdown_style`] instead.
+pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement {
+    let mut style = code_block_style_with_limit(cx, Some(CODE_BLOCK_MAX_HEIGHT_REMS));
     // Kit opts a code block into its own scroll region when `overflow.y` is
     // Scroll: the block gains a scrollbar and consumes the wheel until its
     // edge, so it cannot inflate a row inside the virtualized transcript.
     style.overflow.y = Some(gpui_kit::Overflow::Scroll);
-    // Long shell lines (e.g. approval `awk` commands) scroll horizontally
-    // instead of painting under the top-right copy action.
-    style.overflow.x = Some(gpui_kit::Overflow::Scroll);
     style
 }
 
@@ -322,7 +336,7 @@ pub(super) fn code_copy_button(
         )
 }
 
-pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
+fn markdown_style_with_code_block(cx: &gpui_kit::App, code_block: gpui_kit::StyleRefinement) -> TextViewStyle {
     let colors = cx.theme().colors;
     let mut table_head = div()
         .bg(colors.table_head)
@@ -333,7 +347,7 @@ pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
     // spans stay distinct from full blocks.
     let code_background = code_background_color(cx);
     TextViewStyle::from_theme(&gpui_kit::base::Theme::global(cx))
-        .with_code_block(code_block_style(cx))
+        .with_code_block(code_block)
         .with_code_background(code_background)
         .with_link(colors.link)
         .with_muted_foreground(super::themes::muted_text(&colors))
@@ -344,6 +358,20 @@ pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
             ..Default::default()
         })
         .with_table_head(table_head.style().clone())
+}
+
+pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
+    markdown_style_with_code_block(cx, code_block_style(cx))
+}
+
+/// Markdown style for interaction details, where the capped interaction body
+/// is the single vertical scroll region. Fenced code blocks keep the shared
+/// viewer look but grow to their natural height: a nested 24rem cap can exceed
+/// the body cap, so the body mask sliced the command mid-line and hid its
+/// bottom border, and wheel input stayed trapped in a second scroll region
+/// offset from the body's scrollbar.
+pub(super) fn interaction_markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
+    markdown_style_with_code_block(cx, code_block_style_with_limit(cx, None))
 }
 
 pub(super) fn render_markdown(id: String, source: SharedString, streaming: bool, cx: &gpui_kit::App) -> TextView {

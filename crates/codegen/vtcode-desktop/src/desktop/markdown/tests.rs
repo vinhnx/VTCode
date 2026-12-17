@@ -632,6 +632,17 @@ fn long_fenced_code_is_height_capped_and_scrollable(cx: &mut TestAppContext) {
         Some(gpui_kit::Overflow::Scroll),
         "long shell lines must scroll sideways instead of painting under the copy action",
     );
+    let interaction_style = cx.update(|cx| super::interaction_markdown_style(cx));
+    assert_eq!(
+        interaction_style.code_block().overflow.y,
+        None,
+        "interaction details must let the capped interaction body own vertical scrolling",
+    );
+    assert_eq!(
+        interaction_style.code_block().overflow.x,
+        Some(gpui_kit::Overflow::Scroll),
+        "long shell lines still clip at the code block edge in interaction details",
+    );
 
     let code = (0..200).map(|index| format!("line {index}\n")).collect::<String>();
     let source: SharedString = format!("```rust\n{code}```\n\nAfter the code.\n").into();

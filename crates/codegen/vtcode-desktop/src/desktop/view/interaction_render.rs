@@ -67,6 +67,10 @@ fn shell_command_span(detail: &str) -> Option<&str> {
 /// interaction body, so wrapped prose (and whole details on a crowded panel)
 /// got sliced off at the top. `flex_shrink_0` keeps every detail at its
 /// natural height; overflow scrolls the body instead of hiding the message.
+/// Markdown details use [`interaction_markdown_style`], whose code blocks grow
+/// to their natural height as well: the body owns the only vertical scroll, so
+/// a long command never nests a second scroll region taller than the body's
+/// cap, which the body mask would slice mid-line above its bottom border.
 fn render_interaction_detail(detail: &str, detail_index: usize, first: bool, cx: &App) -> AnyElement {
     let colors = cx.theme().colors;
     let wrapper = div()
@@ -90,7 +94,7 @@ fn render_interaction_detail(detail: &str, detail_index: usize, first: bool, cx:
                 format!("interaction-detail-code-{detail_index}"),
                 prepared.markdown,
                 false,
-                markdown_style(cx),
+                interaction_markdown_style(cx),
             ))
             .into_any_element();
     }
@@ -103,7 +107,7 @@ fn render_interaction_detail(detail: &str, detail_index: usize, first: bool, cx:
                 format!("interaction-detail-md-{detail_index}"),
                 prepared.markdown,
                 false,
-                markdown_style(cx),
+                interaction_markdown_style(cx),
             ))
             .into_any_element();
     }
@@ -216,7 +220,8 @@ impl DesktopView {
         // and choice rows all live in one scroll region capped below the
         // palette list height: a long interaction scrolls inside its frame
         // instead of stretching the composer, while the header and the
-        // decision row stay pinned.
+        // decision row stay pinned. Details nest no vertical scroll of their
+        // own, so wheel input and the only scrollbar belong to this region.
         let mut body = div()
             .id("interaction-body")
             .w_full()
