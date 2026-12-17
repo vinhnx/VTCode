@@ -77,7 +77,7 @@ In your project directory, scaffold config and authenticate:
 
 ```bash
 cd path/to/your/project
-vtcode init    # scaffolds vtcode.toml, .vtcode/, and AGENTS.md
+vtcode init    # scaffolds vtcode.toml, .vtcodegitignore, .vtcode/README.md, and AGENTS.md
 vtcode secret add openai
 ```
 
@@ -352,8 +352,6 @@ If you like VT Code, please star the repo and share it. Thank you for growing th
     <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=vinhnx/vtcode&type=Date" />
   </picture>
 </a>
-
-</div>
 
 ## License
 
