@@ -572,6 +572,13 @@ async fn run_post_tool_hooks<'a>(
         {
             Ok(outcome) => {
                 crate::agent::runloop::unified::turn::utils::render_hook_messages(ctx.renderer, &outcome.messages)?;
+                // A PostToolUse block (exit code 2 or JSON decision=block)
+                // must reach the model, same as its additional_context.
+                if let Some(reason) = outcome.block_reason.as_deref()
+                    && !reason.trim().is_empty()
+                {
+                    ctx.push_system_message(reason.to_owned());
+                }
                 for context in outcome.additional_context {
                     if !context.trim().is_empty() {
                         ctx.push_system_message(context);

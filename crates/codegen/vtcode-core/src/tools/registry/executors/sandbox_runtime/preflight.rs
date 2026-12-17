@@ -138,6 +138,7 @@ async fn canonical_validation_policy(policy: &SandboxPolicy, working_dir: &Path)
     let SandboxPolicy::WorkspaceWrite {
         network_allowlist,
         sensitive_paths,
+        sensitive_path_exceptions,
         resource_limits,
         seccomp_profile,
         exclude_tmpdir_env_var,
@@ -159,6 +160,7 @@ async fn canonical_validation_policy(policy: &SandboxPolicy, working_dir: &Path)
         roots,
         network_allowlist.clone(),
         sensitive_paths.clone(),
+        sensitive_path_exceptions.clone(),
         resource_limits.clone(),
         seccomp_profile.clone(),
     );

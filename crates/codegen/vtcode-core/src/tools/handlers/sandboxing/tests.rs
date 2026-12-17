@@ -106,6 +106,7 @@ fn workspace_write_full_maps_to_canonical_workspace_write_with_network() {
             vec![root],
             Vec::new(),
             None,
+            Vec::new(),
             ResourceLimits::default(),
             SeccompProfile::strict().with_network(),
         )

@@ -40,6 +40,20 @@ pub(crate) fn trimmed_non_empty(text: &str) -> Option<String> {
     }
 }
 
+/// Upper bound for a block reason fed back to the model. Hook stderr is
+/// captured unbounded; without a cap a verbose failing hook would inject
+/// megabytes into history after every tool call (or turn).
+pub(crate) const MAX_BLOCK_REASON_CHARS: usize = 8_000;
+
+pub(crate) fn cap_block_reason(reason: &str) -> String {
+    if reason.chars().count() <= MAX_BLOCK_REASON_CHARS {
+        return reason.to_owned();
+    }
+    let mut capped: String = reason.chars().take(MAX_BLOCK_REASON_CHARS).collect();
+    capped.push_str("\n...(truncated)");
+    capped
+}
+
 pub(crate) fn allow_plain_success_stdout(result: &HookCommandResult, quiet_success_output: bool) -> bool {
     if !quiet_success_output {
         return true;

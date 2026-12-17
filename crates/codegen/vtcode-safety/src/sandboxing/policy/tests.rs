@@ -424,6 +424,71 @@ fn test_seccomp_profile_json() {
 }
 
 #[test]
+fn workspace_env_files_are_sensitive_except_templates() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for name in [
+        ".env",
+        ".env.local",
+        ".env.production",
+        ".env.example",
+        ".env.sample",
+        ".ENV",
+        "notes.txt",
+    ] {
+        std::fs::write(dir.path().join(name), "K=V").expect("write fixture");
+    }
+    std::fs::create_dir(dir.path().join(".env.d")).expect("env dir fixture");
+
+    let policy = SandboxPolicy::workspace_write(vec![dir.path().to_path_buf()]);
+    let paths = policy.sensitive_paths_for_execution(dir.path());
+    let hits = |name: &str| paths.iter().any(|sp| sp.matches(&dir.path().join(name)));
+
+    assert!(hits(".env"), "plain .env must be sensitive");
+    assert!(hits(".env.production"), "suffixed .env must be sensitive");
+    assert!(hits(".env.local"), "suffixed .env must be sensitive");
+    assert!(hits(".ENV"), "uppercase .ENV must be sensitive on case-insensitive filesystems");
+    assert!(!hits(".env.example"), "placeholder templates must stay readable");
+    assert!(!hits(".env.sample"), "placeholder templates must stay readable");
+    assert!(!hits("notes.txt"), "unrelated files must stay readable");
+    assert!(policy.is_path_write_blocked(&dir.path().join(".env"), dir.path()));
+    assert!(policy.is_path_readable(&dir.path().join("notes.txt")));
+}
+
+#[test]
+fn workspace_env_sensitive_paths_respect_exceptions_and_opt_out() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join(".env"), "K=V").expect("write fixture");
+    let root = dir.path().to_path_buf();
+
+    // Exception root covering the workspace keeps .env readable.
+    let excepted = SandboxPolicy::workspace_write_full(
+        vec![root.clone()],
+        Vec::new(),
+        None,
+        vec![root.clone()],
+        ResourceLimits::default(),
+        SeccompProfile::strict(),
+    );
+    let paths = excepted.sensitive_paths_for_execution(dir.path());
+    assert!(!paths.iter().any(|sp| sp.matches(&root.join(".env"))), "excepted .env must stay readable");
+
+    // Explicitly empty configured list (defaults opted out) skips additions.
+    let opted_out = SandboxPolicy::workspace_write_full(
+        vec![root.clone()],
+        Vec::new(),
+        Some(Vec::new()),
+        Vec::new(),
+        ResourceLimits::default(),
+        SeccompProfile::strict(),
+    );
+    let paths = opted_out.sensitive_paths_for_execution(dir.path());
+    assert!(
+        !paths.iter().any(|sp| sp.matches(&root.join(".env"))),
+        "opted-out defaults must not gain .env additions"
+    );
+}
+
+#[test]
 fn test_blocked_syscalls_constant() {
     // Verify key dangerous syscalls are in the list, including the
     // sandboxing-basics additions (ptrace-adjacent inspection, io_uring,

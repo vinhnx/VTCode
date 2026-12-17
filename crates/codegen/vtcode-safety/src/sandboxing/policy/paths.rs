@@ -231,6 +231,49 @@ pub const PROTECTED_WRITABLE_ROOT_DIR_NAMES: &[&str] = &[
     ".idea",
 ];
 
+/// Workspace env files that ship with placeholder values; never sensitive.
+const WORKSPACE_ENV_EXEMPT_NAMES: &[&str] = &[".env.example", ".env.sample", ".env.template"];
+
+/// Existing top-level `.env*` files in each root (minus the placeholder templates above)
+/// as sensitive paths, so sandboxed descendants — a test runner's
+/// dependencies included — cannot read the workspace's own secrets even
+/// though the root itself is readable. Existence-based: roots are scanned
+/// (non-recursively) at profile-build time, so any `.env.<suffix>` at a root
+/// or the working directory is covered without a deny list of suffixes.
+pub fn workspace_env_sensitive_paths(roots: &[PathBuf]) -> Vec<SensitivePath> {
+    let mut paths = Vec::new();
+    let mut scanned: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        // Callers pass writable roots plus cwd, which usually coincide;
+        // scanning the same directory twice per execution wastes syscalls.
+        if scanned.contains(root) {
+            continue;
+        }
+        scanned.push(root.clone());
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            // Case-insensitive: `.ENV` is the same file on the default
+            // macOS/Windows filesystems, and SensitivePath matching is too.
+            let lowered = name.to_ascii_lowercase();
+            let is_env_file = lowered == ".env" || lowered.starts_with(".env.");
+            let is_exempt = WORKSPACE_ENV_EXEMPT_NAMES.contains(&lowered.as_str());
+            if !is_env_file || is_exempt || !entry.path().is_file() {
+                continue;
+            }
+            let path = entry.path().display().to_string();
+            if !paths.iter().any(|existing: &SensitivePath| existing.path == path) {
+                paths.push(SensitivePath::new(path));
+            }
+        }
+    }
+    paths
+}
+
 pub(super) fn protected_writable_root_sensitive_paths(writable_roots: &[WritableRoot]) -> Vec<SensitivePath> {
     let mut paths = Vec::new();
 

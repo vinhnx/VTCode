@@ -111,7 +111,10 @@ use paths::USERPROFILE_READ_ROOT_EXCLUSIONS;
 #[cfg(target_os = "linux")]
 pub(crate) use paths::path_starts_with_case_insensitive;
 use paths::protected_writable_root_sensitive_paths;
-pub use paths::{DEFAULT_SENSITIVE_PATHS, PROTECTED_WRITABLE_ROOT_DIR_NAMES, SensitivePath, default_sensitive_paths};
+pub use paths::{
+    DEFAULT_SENSITIVE_PATHS, PROTECTED_WRITABLE_ROOT_DIR_NAMES, SensitivePath, default_sensitive_paths,
+    workspace_env_sensitive_paths,
+};
 
 /// Resource limits for sandboxed execution.
 ///
@@ -294,6 +297,12 @@ pub enum SandboxPolicy {
         #[serde(default)]
         sensitive_paths: Option<Vec<SensitivePath>>,
 
+        /// Expanded exception roots from configuration. Execution-time
+        /// sensitive additions (workspace `.env` files) under these roots
+        /// stay readable; the configured list itself is already filtered.
+        #[serde(default)]
+        sensitive_path_exceptions: Vec<PathBuf>,
+
         /// Resource limits (memory, PIDs, disk, CPU).
         /// Following field guide: prevents fork bombs, memory exhaustion.
         #[serde(default)]
@@ -361,6 +370,7 @@ impl SandboxPolicy {
             network_access: false,
             network_allowlist: Vec::new(),
             sensitive_paths: None,
+            sensitive_path_exceptions: Vec::new(),
             resource_limits: ResourceLimits::default(),
             seccomp_profile: SeccompProfile::strict(),
             exclude_tmpdir_env_var: true,
@@ -380,6 +390,7 @@ impl SandboxPolicy {
             network_access: !network_allowlist.is_empty(),
             network_allowlist,
             sensitive_paths: None,
+            sensitive_path_exceptions: Vec::new(),
             resource_limits: ResourceLimits::default(),
             seccomp_profile: SeccompProfile::strict().with_network(),
             exclude_tmpdir_env_var: true,
@@ -398,6 +409,7 @@ impl SandboxPolicy {
             network_access: false,
             network_allowlist: Vec::new(),
             sensitive_paths: Some(sensitive_paths),
+            sensitive_path_exceptions: Vec::new(),
             resource_limits: ResourceLimits::default(),
             seccomp_profile: SeccompProfile::strict(),
             exclude_tmpdir_env_var: true,
@@ -414,6 +426,7 @@ impl SandboxPolicy {
             network_access: false,
             network_allowlist: Vec::new(),
             sensitive_paths: Some(Vec::new()),
+            sensitive_path_exceptions: Vec::new(),
             resource_limits: ResourceLimits::default(),
             seccomp_profile: SeccompProfile::strict(),
             exclude_tmpdir_env_var: true,
@@ -431,6 +444,7 @@ impl SandboxPolicy {
             network_access: false,
             network_allowlist: Vec::new(),
             sensitive_paths: None,
+            sensitive_path_exceptions: Vec::new(),
             resource_limits,
             seccomp_profile: SeccompProfile::strict(),
             exclude_tmpdir_env_var: true,
@@ -444,6 +458,7 @@ impl SandboxPolicy {
         writable_roots: Vec<PathBuf>,
         network_allowlist: Vec<NetworkAllowlistEntry>,
         sensitive_paths: Option<Vec<SensitivePath>>,
+        sensitive_path_exceptions: Vec<PathBuf>,
         resource_limits: ResourceLimits,
         seccomp_profile: SeccompProfile,
     ) -> Self {
@@ -452,6 +467,7 @@ impl SandboxPolicy {
             network_access: !network_allowlist.is_empty(),
             network_allowlist,
             sensitive_paths,
+            sensitive_path_exceptions,
             resource_limits,
             seccomp_profile,
             exclude_tmpdir_env_var: true,
@@ -536,12 +552,42 @@ impl SandboxPolicy {
     #[must_use]
     pub(crate) fn sensitive_paths_for_execution(&self, cwd: &Path) -> Vec<SensitivePath> {
         match self {
-            Self::WorkspaceWrite { .. } => {
+            Self::WorkspaceWrite {
+                sensitive_paths: configured,
+                sensitive_path_exceptions,
+                ..
+            } => {
+                let writable_roots = self.get_writable_roots_with_cwd(cwd);
+                let mut scan_roots: Vec<PathBuf> = writable_roots.iter().map(|root| root.root.clone()).collect();
+                scan_roots.push(cwd.to_path_buf());
                 let mut sensitive_paths = self.sensitive_paths();
-                sensitive_paths.extend(protected_writable_root_sensitive_paths(&self.get_writable_roots_with_cwd(cwd)));
+                sensitive_paths.extend(protected_writable_root_sensitive_paths(&writable_roots));
+                // Workspace `.env` additions respect configuration: an
+                // explicitly empty configured list means defaults were
+                // opted out of, and exception roots stay readable.
+                let defaults_opted_out = matches!(configured, Some(paths) if paths.is_empty());
+                if !defaults_opted_out {
+                    let additions: Vec<SensitivePath> = workspace_env_sensitive_paths(&scan_roots)
+                        .into_iter()
+                        .filter(|entry| {
+                            let expanded = entry.expand_path();
+                            !sensitive_paths.iter().any(|existing| existing.path == entry.path)
+                                && !sensitive_path_exceptions
+                                    .iter()
+                                    .any(|exception| expanded.starts_with(exception))
+                        })
+                        .collect();
+                    sensitive_paths.extend(additions);
+                }
                 sensitive_paths
             }
-            _ => self.sensitive_paths(),
+            Self::DangerFullAccess | Self::ExternalSandbox { .. } => self.sensitive_paths(),
+            _ => {
+                let scan_roots = [cwd.to_path_buf()];
+                let mut sensitive_paths = self.sensitive_paths();
+                sensitive_paths.extend(workspace_env_sensitive_paths(&scan_roots));
+                sensitive_paths
+            }
         }
     }
 

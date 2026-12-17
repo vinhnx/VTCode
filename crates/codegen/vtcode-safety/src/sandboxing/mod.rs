@@ -77,4 +77,5 @@ pub use permissions::{AdditionalPermissions, SandboxPermissions, ValidatedSandbo
 pub use policy::{
     BLOCKED_SYSCALLS, DEFAULT_SENSITIVE_PATHS, NetworkAllowlistEntry, PROTECTED_WRITABLE_ROOT_DIR_NAMES,
     ResourceLimits, SandboxPolicy, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
+    workspace_env_sensitive_paths,
 };

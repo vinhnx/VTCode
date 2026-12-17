@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.production)",
+      "Read(.env.development)",
+      "Read(.env.test)",
+      "Read(.env.staging)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(git clean *)",
+      "Bash(gh pr merge *)",
+      "Bash(cargo publish *)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r \".tool_input.file_path // empty\"); case \"$f\" in *.rs) [ -f \"$f\" ] && rustfmt --edition 2024 \"$f\" 2>/dev/null ;; esac; true",
+            "timeout": 10,
+            "statusMessage": "Formatting Rust code..."
+          }
+        ]
+      }
+    ]
+  }
+}

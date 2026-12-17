@@ -140,13 +140,32 @@ pub(crate) fn interpret_post_tool(
 ) {
     let capture_failed = report_capture_failure(command, result, &mut outcome.messages);
 
-    if let Some(code) = result.exit_code
-        && code != 0
-    {
-        handle_non_zero_exit(command, result, code, &mut outcome.messages, true);
+    // Exit code 2 is the check-failed signal shared with PreToolUse and
+    // UserPromptSubmit: stderr becomes a fallback block reason fed back to
+    // the model. JSON on stdout is still interpreted below (as for every
+    // other exit code); a JSON block reason, when present, replaces it.
+    let mut blocked_by_exit_code_two = false;
+    if let Some(code) = result.exit_code {
+        if code == 2 {
+            match trimmed_non_empty(&result.stderr) {
+                Some(reason) => {
+                    outcome.block_reason = Some(reason.clone());
+                    outcome.messages.push(HookMessage::error(reason));
+                    blocked_by_exit_code_two = true;
+                }
+                None => {
+                    outcome.messages.push(HookMessage::error(format!(
+                        "PostToolUse hook `{}` exited with code 2 without stderr feedback",
+                        command.command
+                    )));
+                }
+            }
+        } else if code != 0 {
+            handle_non_zero_exit(command, result, code, &mut outcome.messages, true);
+        }
     }
 
-    if !result.stderr.trim().is_empty() {
+    if !blocked_by_exit_code_two && !result.stderr.trim().is_empty() {
         outcome.messages.push(HookMessage::warning(format!(
             "PostToolUse hook `{}` stderr: {}",
             command.command,

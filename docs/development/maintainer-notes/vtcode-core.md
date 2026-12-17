@@ -23,7 +23,8 @@ Detailed contracts and gotchas for `crates/codegen/vtcode-core/`, moved verbatim
 
 ## Gotchas
 
-- Lifecycle hook I/O belongs in `hooks/lifecycle/engine/process_io.rs`. Bound pipe reads on exit, require complete stdout for structured decisions, and preserve independent exit-code and stderr feedback.
+- Lifecycle hook I/O belongs in `hooks/lifecycle/engine/process_io.rs`. Bound pipe reads on exit, require complete stdout for structured decisions, and preserve independent exit-code and stderr feedback. Exit code 2 blocks on PreToolUse/PostToolUse/
+UserPromptSubmit/Stop with stderr as the block reason; other non-zero exits only warn and their stdout is never trusted.
 
 - Keep steering targets eager: client-local deferral omits deferred definitions from the wire payload, so
   steering (routing text, guards) to a deferred tool aims the model at an uncallable tool. The

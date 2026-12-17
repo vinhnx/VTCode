@@ -764,7 +764,7 @@ python3 scripts/generate_config_field_reference.py
 | `sandbox.sensitive_paths.additional[]` | `string` | no | `-` | - |
 | `sandbox.sensitive_paths.exceptions` | `array` | no | `[]` | Paths to explicitly allow (overrides defaults) |
 | `sandbox.sensitive_paths.exceptions[]` | `string` | no | `-` | - |
-| `sandbox.sensitive_paths.use_defaults` | `boolean` | no | `true` | Use default sensitive paths (SSH, AWS, etc.) |
+| `sandbox.sensitive_paths.use_defaults` | `boolean` | no | `true` | Use default sensitive paths (SSH, AWS, workspace `.env` files except `.env.example`/`.env.sample`/`.env.template`, etc.) |
 | `security.auto_apply_detected_patches` | `boolean` | no | `false` | Automatically apply detected patch blocks in assistant replies when no write tool was executed. Defaults to false for safety. |
 | `security.encrypt_payloads` | `boolean` | no | `true` | Encrypt payloads passed across executors. |
 | `security.gatekeeper.auto_clear_paths` | `array` | no | `[".vtcode/bin", "~/.local/bin", "~/.vtcode/bin"]` | Paths eligible for quarantine auto-clear |

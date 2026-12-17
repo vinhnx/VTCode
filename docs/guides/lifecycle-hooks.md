@@ -276,6 +276,15 @@ If stdout parses as JSON, VT Code interprets fields compatible with Claude Code 
 `Stop` hooks support either `{"decision":"block","reason":"..."}` or `{"continue":false,"stopReason":"..."}`. User
 prompt hooks can block prompt processing and include a custom reason.
 
+Exit code `2` is the check-failed signal for `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, and `Stop` hooks:
+stderr becomes a fallback block reason shown to the model, and the turn continues instead of finishing. For
+`PostToolUse`, `UserPromptSubmit`, and `Stop`, JSON on stdout is still interpreted; a JSON block reason, when
+present, replaces the stderr fallback. Exit `2` without
+stderr is an error diagnostic and does not block by itself. Any other non-zero exit only warns. Block reasons fed
+back to the model are capped at 8,000 characters. For `Stop`, only the first block in a stop sequence is honored:
+when `stop_hook_active` is already true in the payload, a further block is reported but does not continue the turn,
+so a deterministic failing check cannot loop full model calls forever.
+
 ### Additional Context
 
 Hooks can append strings to the model context in two ways:

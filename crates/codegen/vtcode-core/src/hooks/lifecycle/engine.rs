@@ -14,8 +14,8 @@ use crate::utils::dot_config::load_lifecycle_hook_approval;
 
 use crate::hooks::lifecycle::compiled::CompiledLifecycleHooks;
 use crate::hooks::lifecycle::interpret::{
-    HookCommandResult, interpret_permission_request, interpret_post_tool, interpret_pre_tool, interpret_session_end,
-    interpret_session_start, interpret_stop, interpret_user_prompt,
+    HookCommandResult, cap_block_reason, interpret_permission_request, interpret_post_tool, interpret_pre_tool,
+    interpret_session_end, interpret_session_start, interpret_stop, interpret_user_prompt,
 };
 use crate::hooks::lifecycle::types::{
     HookMessage, NotificationHookType, PermissionRequestHookOutcome, PostToolHookOutcome, PreCompactHookOutcome,
@@ -27,6 +27,21 @@ use crate::hooks::lifecycle::utils::generate_session_id;
 use crate::hooks::lifecycle::utils::path_to_string;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
+
+/// Cap a Stop block reason and honor only the first block in a stop
+/// sequence. `stop_hook_active` means a previous hook already blocked this
+/// sequence and the turn continued; honoring a second block would loop
+/// full model calls indefinitely on a deterministic failing hook. Hooks
+/// still run and report messages; only the continuation is suppressed.
+fn finalize_stop_outcome(outcome: &mut StopHookOutcome, stop_hook_active: bool) {
+    if stop_hook_active {
+        outcome.block_reason = None;
+        return;
+    }
+    if let Some(reason) = outcome.block_reason.take() {
+        outcome.block_reason = Some(cap_block_reason(&reason));
+    }
+}
 
 mod process_guard;
 mod process_io;
@@ -430,6 +445,9 @@ impl LifecycleHookEngine {
             }
         }
 
+        if let Some(reason) = outcome.block_reason.take() {
+            outcome.block_reason = Some(cap_block_reason(&reason));
+        }
         Ok(outcome)
     }
 
@@ -539,6 +557,7 @@ impl LifecycleHookEngine {
                     Ok(result) => {
                         interpret_stop(command, &result, &mut outcome, self.inner.hooks.quiet_success_output);
                         if outcome.block_reason.is_some() {
+                            finalize_stop_outcome(&mut outcome, stop_hook_active);
                             return Ok(outcome);
                         }
                     }
@@ -549,6 +568,7 @@ impl LifecycleHookEngine {
             }
         }
 
+        finalize_stop_outcome(&mut outcome, stop_hook_active);
         Ok(outcome)
     }
 

@@ -212,6 +212,35 @@ pub(crate) async fn run_instruction_audit(
     }
 
     renderer.line(MessageStyle::Info, "")?;
+    renderer.line(MessageStyle::Status, "[Emphasis]")?;
+    let pressure = pressure_lines(&docs);
+    if pressure.is_empty() {
+        renderer.line(MessageStyle::Status, "  ✓  No shouted caps or effort filler in always-loaded guidance")?;
+        counts.passed += 1;
+    } else {
+        renderer.line(
+            MessageStyle::Warning,
+            &format!(
+                "  !  {} line(s) use shouted caps (MUST/NEVER/ALWAYS/CRITICAL/IMPORTANT) or effort filler",
+                pressure.len()
+            ),
+        )?;
+        for (path, line) in pressure.iter().take(3) {
+            renderer
+                .line(MessageStyle::Output, &format!("      {} ({})", truncate_line(line, 96), display_path(path)))?;
+        }
+        renderer.line(
+            MessageStyle::Info,
+            "   -> Keep the rule as a normal sentence with its why; set effort with agent.reasoning_effort instead of prose.",
+        )?;
+        renderer.line(
+            MessageStyle::Info,
+            "   -> A rule that must never break belongs in a deny rule, hook, or CI check, not emphasis.",
+        )?;
+        counts.warnings += 1;
+    }
+
+    renderer.line(MessageStyle::Info, "")?;
     renderer.line(MessageStyle::Status, "[Derivable Detail]")?;
     let (total_lines, fenced_lines) = fenced_code_stats(&docs);
     let fenced_pct = fenced_lines.saturating_mul(100).checked_div(total_lines).unwrap_or(0);
@@ -378,19 +407,98 @@ fn is_shared_line_candidate(line: &str) -> bool {
         && !line.starts_with('|')
 }
 
+/// Whole-word caps the shipped runtime guidance bans outright
+/// (`runtime_guidance` presence test). The audit applies the same list to
+/// user instruction files, where emphasis tends to widen past its intent.
+const SHOUTED_PRESSURE_WORDS: [&str; 5] = ["MUST", "NEVER", "ALWAYS", "CRITICAL", "IMPORTANT"];
+/// Effort filler belongs in `agent.reasoning_effort`, not always-loaded prose.
+const EFFORT_FILLER_PHRASES: [&str; 4] = ["think hard", "think carefully", "be thorough", "be very careful"];
+
+/// Tracks fenced-code state across lines. A fence opens on a run of at
+/// least three backticks or tildes and closes only on a run of the same
+/// character at least as long, so a ```` ```` ```` example quoting ``` stays
+/// inside the outer fence instead of inverting the state.
+#[derive(Default)]
+struct FenceTracker {
+    open: Option<(char, usize)>,
+}
+
+impl FenceTracker {
+    /// Advance past `line`; returns true when it is a fence delimiter.
+    fn advance(&mut self, line: &str) -> bool {
+        let marker = fence_marker(line);
+        match self.open {
+            None => {
+                self.open = marker;
+                marker.is_some()
+            }
+            Some((ch, len)) => {
+                let closes = marker.is_some_and(|(close_ch, close_len)| close_ch == ch && close_len >= len);
+                if closes {
+                    self.open = None;
+                }
+                closes
+            }
+        }
+    }
+
+    fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+}
+
+fn fence_marker(line: &str) -> Option<(char, usize)> {
+    let trimmed = line.trim_start();
+    let ch = trimmed.chars().next()?;
+    if ch != '`' && ch != '~' {
+        return None;
+    }
+    let len = trimmed.chars().take_while(|&c| c == ch).count();
+    (len >= 3).then_some((ch, len))
+}
+
+/// Find lines pressuring the model with shouted caps or effort filler.
+/// Fenced code is skipped: examples legitimately quote other people's text.
+fn pressure_lines(docs: &[(PathBuf, String)]) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for (path, contents) in docs {
+        let mut tracker = FenceTracker::default();
+        let mut seen_in_doc = std::collections::BTreeSet::new();
+        for line in contents.lines() {
+            let delimiter = tracker.advance(line);
+            let trimmed = line.trim();
+            if delimiter || tracker.is_open() || trimmed.is_empty() || !seen_in_doc.insert(trimmed.to_string()) {
+                continue;
+            }
+            if line_has_pressure(trimmed) {
+                found.push((path.clone(), trimmed.to_string()));
+            }
+        }
+    }
+    found
+}
+
+fn line_has_pressure(line: &str) -> bool {
+    let shouted = line
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .any(|token| SHOUTED_PRESSURE_WORDS.contains(&token));
+    if shouted {
+        return true;
+    }
+    let lowered = line.to_ascii_lowercase();
+    EFFORT_FILLER_PHRASES.iter().any(|phrase| lowered.contains(phrase))
+}
+
 /// Return `(total lines, fenced code lines)` across every instruction document.
 fn fenced_code_stats(docs: &[(PathBuf, String)]) -> (usize, usize) {
     let mut total = 0;
     let mut fenced = 0;
     for (_, contents) in docs {
-        let mut in_fence = false;
+        let mut tracker = FenceTracker::default();
         for line in contents.lines() {
             total += 1;
-            let trimmed = line.trim_start();
-            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-                in_fence.toggle();
-                fenced += 1;
-            } else if in_fence {
+            let delimiter = tracker.advance(line);
+            if delimiter || tracker.is_open() {
                 fenced += 1;
             }
         }
@@ -441,6 +549,49 @@ mod tests {
         let shared = shared_long_lines(&docs);
         assert_eq!(shared.len(), 1);
         assert_eq!(shared[0].1.len(), 2);
+    }
+
+    #[test]
+    fn pressure_lines_flag_caps_and_effort_filler_only_outside_fences() {
+        let docs = vec![
+            doc(
+                "AGENTS.md",
+                "IMPORTANT: always use the auth helper.\n\
+                 You must refresh expired tokens.\n\
+                 Think hard about edge cases.\n\
+                 The MUSTARD file is fine to mention.\n\
+                 ```\n\
+                 NEVER quote this example.\n\
+                 ```",
+            ),
+            doc("nested/AGENTS.md", "IMPORTANT: always use the auth helper."),
+        ];
+        let found = pressure_lines(&docs);
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0].0, PathBuf::from("AGENTS.md"));
+        assert!(found[0].1.starts_with("IMPORTANT"));
+        assert_eq!(found[1].1, "Think hard about edge cases.");
+        assert_eq!(found[2].0, PathBuf::from("nested/AGENTS.md"));
+    }
+
+    #[test]
+    fn pressure_lines_respect_nested_fence_lengths() {
+        let docs = vec![doc(
+            "AGENTS.md",
+            "````markdown\n```\nNEVER inside the outer fence.\n```\n````\nALWAYS after the fence.",
+        )];
+        let found = pressure_lines(&docs);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1, "ALWAYS after the fence.");
+        // Delimiter + body + delimiter lines are fenced; prose is not.
+        assert_eq!(fenced_code_stats(&docs), (6, 5));
+    }
+
+    #[test]
+    fn pressure_lines_dedupe_within_one_file() {
+        let repeated = "ALWAYS run the verifier before claiming done.";
+        let docs = vec![doc("AGENTS.md", &format!("{repeated}\n{repeated}"))];
+        assert_eq!(pressure_lines(&docs).len(), 1);
     }
 
     #[test]

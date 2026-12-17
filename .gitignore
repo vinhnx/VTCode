@@ -869,6 +869,7 @@ TODO2.md
 
 .claude/*
 !.claude/skills
+!.claude/settings.json
 .agent/
 .pi/
 resources/vhs/.vtcode/

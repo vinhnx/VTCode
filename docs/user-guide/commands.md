@@ -412,8 +412,9 @@ into it; the runtime-owned sections (`reset`, `clear`, `checkup`, `doctor`, `mem
   `/config checkup`, `/config doctor`, and `/checkup` remain compatibility aliases. `/config` also has a
   "Diagnose & fix setup" action that jumps here, and desktop Settings has a Setup health group with the same repairs.
 - `/doctor prompt-audit` audits always-loaded guidance instead of the installation. It reports instruction-file sizes
-  and budget usage, full-content duplicates and shared long lines across `AGENTS.md`/`CLAUDE.md` files, fenced
-  example content that is usually derivable from the codebase, skill description cost, and configured MCP providers.
+  and budget usage, full-content duplicates and shared long lines across `AGENTS.md`/`CLAUDE.md` files, shouted caps
+  (`MUST`/`NEVER`/`ALWAYS`/`CRITICAL`/`IMPORTANT`) and effort filler that widen past their intent, fenced example
+  content that is usually derivable from the codebase, skill description cost, and configured MCP providers.
   The audit is read-only; apply fixes yourself.
 - `/model` works while a turn is running, including reasoning-effort selection in the model picker. The selection is
   shown immediately as pending the next request; the in-flight request keeps its original settings and the next model

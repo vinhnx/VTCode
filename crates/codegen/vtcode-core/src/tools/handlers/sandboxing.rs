@@ -155,6 +155,7 @@ impl SandboxConfig {
                 vec![sandbox_cwd.to_path_buf()],
                 Vec::new(),
                 None,
+                Vec::new(),
                 ResourceLimits::default(),
                 SeccompProfile::strict().with_network(),
             ),

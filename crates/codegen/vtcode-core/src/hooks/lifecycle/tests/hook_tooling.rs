@@ -376,6 +376,74 @@ async fn test_post_tool_use_block_requires_reason() {
 }
 
 #[tokio::test]
+async fn test_post_tool_use_hook_blocks_with_exit_code_2() {
+    let temp_dir = create_test_workspace();
+    let workspace = temp_dir.path();
+
+    let hooks_config = LifecycleHooksConfig {
+        post_tool_use: vec![HookGroupConfig {
+            matcher: Some("TestTool".into()),
+            hooks: vec![HookCommandConfig {
+                kind: Default::default(),
+                command: "printf 'Lint failed' >&2; exit 2".into(),
+                timeout_seconds: None,
+            }],
+        }],
+        ..Default::default()
+    };
+
+    let config = HooksConfig { lifecycle: hooks_config };
+
+    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
+        .expect("Failed to create hook engine")
+        .unwrap();
+
+    let outcome = engine
+        .run_post_tool_use("TestTool", Some(&json!({"param": "value"})), &json!({"result": "success"}), None)
+        .await
+        .expect("Failed to run post-tool use hook");
+
+    assert_eq!(outcome.block_reason.as_deref(), Some("Lint failed"));
+}
+
+#[tokio::test]
+async fn test_post_tool_use_hook_exit_code_2_requires_feedback() {
+    let temp_dir = create_test_workspace();
+    let workspace = temp_dir.path();
+
+    let hooks_config = LifecycleHooksConfig {
+        post_tool_use: vec![HookGroupConfig {
+            matcher: Some("TestTool".into()),
+            hooks: vec![HookCommandConfig {
+                kind: Default::default(),
+                command: "exit 2".into(),
+                timeout_seconds: None,
+            }],
+        }],
+        ..Default::default()
+    };
+
+    let config = HooksConfig { lifecycle: hooks_config };
+
+    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
+        .expect("Failed to create hook engine")
+        .unwrap();
+
+    let outcome = engine
+        .run_post_tool_use("TestTool", Some(&json!({"param": "value"})), &json!({"result": "success"}), None)
+        .await
+        .expect("Failed to run post-tool use hook");
+
+    assert!(outcome.block_reason.is_none());
+    assert!(
+        outcome
+            .messages
+            .iter()
+            .any(|m| { m.text.contains("exited with code 2 without stderr feedback") })
+    );
+}
+
+#[tokio::test]
 async fn test_quiet_success_output_suppresses_plain_stdout() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
@@ -642,6 +710,141 @@ async fn test_stop_hook_blocks_completion() {
     let outcome = engine.run_stop("final answer", false).await.expect("stop hook");
 
     assert_eq!(outcome.block_reason.as_deref(), Some("keep going"));
+}
+
+#[tokio::test]
+async fn test_stop_hook_blocks_with_exit_code_2() {
+    let temp_dir = create_test_workspace();
+    let workspace = temp_dir.path();
+
+    let hooks_config = LifecycleHooksConfig {
+        stop: vec![HookGroupConfig {
+            matcher: None,
+            hooks: vec![HookCommandConfig {
+                kind: Default::default(),
+                command: "printf 'Tests failed' >&2; exit 2".into(),
+                timeout_seconds: None,
+            }],
+        }],
+        ..Default::default()
+    };
+
+    let config = HooksConfig { lifecycle: hooks_config };
+
+    let engine = LifecycleHookEngine::new_with_session(
+        workspace.to_path_buf(),
+        &config,
+        SessionStartTrigger::Startup,
+        "session-123",
+    )
+    .expect("Failed to create hook engine")
+    .unwrap();
+
+    let outcome = engine.run_stop("final answer", false).await.expect("stop hook");
+
+    assert_eq!(outcome.block_reason.as_deref(), Some("Tests failed"));
+}
+
+fn stop_engine(command: &str, workspace: &std::path::Path) -> LifecycleHookEngine {
+    let hooks_config = LifecycleHooksConfig {
+        stop: vec![HookGroupConfig {
+            matcher: None,
+            hooks: vec![HookCommandConfig {
+                kind: Default::default(),
+                command: command.into(),
+                timeout_seconds: None,
+            }],
+        }],
+        ..Default::default()
+    };
+    let config = HooksConfig { lifecycle: hooks_config };
+    LifecycleHookEngine::new_with_session(workspace.to_path_buf(), &config, SessionStartTrigger::Startup, "session-123")
+        .expect("Failed to create hook engine")
+        .unwrap()
+}
+
+#[tokio::test]
+async fn test_stop_hook_json_reason_wins_over_exit_code_2() {
+    let temp_dir = create_test_workspace();
+    let engine = stop_engine(
+        r#"printf '{"decision":"block","reason":"json reason"}'; printf 'stderr reason' >&2; exit 2"#,
+        temp_dir.path(),
+    );
+
+    let outcome = engine.run_stop("final answer", false).await.expect("stop hook");
+
+    assert_eq!(outcome.block_reason.as_deref(), Some("json reason"));
+}
+
+#[tokio::test]
+async fn test_stop_hook_json_block_without_reason_keeps_exit_code_2_reason() {
+    let temp_dir = create_test_workspace();
+    let engine = stop_engine(r#"printf '{"decision":"block"}'; printf 'stderr reason' >&2; exit 2"#, temp_dir.path());
+
+    let outcome = engine.run_stop("final answer", false).await.expect("stop hook");
+
+    assert_eq!(outcome.block_reason.as_deref(), Some("stderr reason"));
+}
+
+#[tokio::test]
+async fn test_stop_hook_second_block_in_sequence_is_suppressed() {
+    let temp_dir = create_test_workspace();
+    let engine = stop_engine("printf 'Tests failed' >&2; exit 2", temp_dir.path());
+
+    let outcome = engine.run_stop("final answer", true).await.expect("stop hook");
+
+    assert!(outcome.block_reason.is_none(), "already-blocked sequence must not loop");
+}
+
+#[tokio::test]
+async fn test_stop_hook_block_reason_is_capped() {
+    let temp_dir = create_test_workspace();
+    let engine = stop_engine("head -c 9000 /dev/zero | tr '\\0' 'x' >&2; exit 2", temp_dir.path());
+
+    let outcome = engine.run_stop("final answer", false).await.expect("stop hook");
+
+    let reason = outcome.block_reason.expect("exit 2 blocks");
+    assert!(reason.chars().count() <= 8_020, "got {} chars", reason.chars().count());
+    assert!(reason.ends_with("...(truncated)"), "tail: {}", &reason[reason.len() - 32..]);
+}
+
+#[tokio::test]
+async fn test_stop_hook_exit_code_2_requires_feedback() {
+    let temp_dir = create_test_workspace();
+    let workspace = temp_dir.path();
+
+    let hooks_config = LifecycleHooksConfig {
+        stop: vec![HookGroupConfig {
+            matcher: None,
+            hooks: vec![HookCommandConfig {
+                kind: Default::default(),
+                command: "exit 2".into(),
+                timeout_seconds: None,
+            }],
+        }],
+        ..Default::default()
+    };
+
+    let config = HooksConfig { lifecycle: hooks_config };
+
+    let engine = LifecycleHookEngine::new_with_session(
+        workspace.to_path_buf(),
+        &config,
+        SessionStartTrigger::Startup,
+        "session-123",
+    )
+    .expect("Failed to create hook engine")
+    .unwrap();
+
+    let outcome = engine.run_stop("final answer", false).await.expect("stop hook");
+
+    assert!(outcome.block_reason.is_none());
+    assert!(
+        outcome
+            .messages
+            .iter()
+            .any(|m| { m.text.contains("exited with code 2 without stderr feedback") })
+    );
 }
 
 #[tokio::test]

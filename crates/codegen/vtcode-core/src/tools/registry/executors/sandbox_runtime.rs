@@ -13,7 +13,7 @@ use crate::sandboxing::{
     AdditionalPermissions, CommandSpec as SandboxCommandSpec, DomainPolicy, LinuxSandboxLauncher,
     NetworkAllowlistEntry, NetworkProxy, ProxyEndpoints, ResourceLimits, SandboxManager, SandboxPermissions,
     SandboxPolicy, SandboxTransformError, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
-    proxy_enforcement_available, start_proxy,
+    proxy_enforcement_available, start_proxy, workspace_env_sensitive_paths,
 };
 use crate::tools::tool_intent;
 
@@ -180,7 +180,8 @@ fn workspace_write_policy_from_runtime_config(
 ) -> SandboxPolicy {
     let (network_allow_all, network_allowlist) = runtime_network_policy(sandbox_config);
     let network_enabled = network_allow_all || !network_allowlist.is_empty();
-    let sensitive_paths = sensitive_paths_from_runtime_config(&sandbox_config.sensitive_paths);
+    let (sensitive_paths, sensitive_path_exceptions) =
+        sensitive_paths_from_runtime_config(&sandbox_config.sensitive_paths, workspace_root);
     let resource_limits = resource_limits_from_runtime_config(&sandbox_config.resource_limits);
     let seccomp_profile = seccomp_profile_from_runtime_config(sandbox_config, network_enabled);
 
@@ -188,6 +189,7 @@ fn workspace_write_policy_from_runtime_config(
         vec![workspace_root.to_path_buf()],
         network_allowlist,
         Some(sensitive_paths),
+        sensitive_path_exceptions,
         resource_limits,
         seccomp_profile,
     );
@@ -281,12 +283,19 @@ fn seccomp_profile_from_runtime_config(
 
 fn sensitive_paths_from_runtime_config(
     sensitive_paths_config: &vtcode_config::SensitivePathsConfig,
-) -> Vec<SensitivePath> {
+    workspace_root: &Path,
+) -> (Vec<SensitivePath>, Vec<PathBuf>) {
     let mut sensitive_paths = if sensitive_paths_config.use_defaults {
         default_sensitive_paths()
     } else {
         Vec::new()
     };
+
+    // Seed workspace `.env` files so validation and execution agree;
+    // exceptions below filter them like every other default.
+    if sensitive_paths_config.use_defaults {
+        sensitive_paths.extend(workspace_env_sensitive_paths(&[workspace_root.to_path_buf()]));
+    }
 
     for path in &sensitive_paths_config.additional {
         let path = path.trim();
@@ -295,22 +304,23 @@ fn sensitive_paths_from_runtime_config(
         }
     }
 
-    if !sensitive_paths_config.exceptions.is_empty() {
-        let exception_paths = sensitive_paths_config
-            .exceptions
-            .iter()
-            .filter_map(|path| {
-                let path = path.trim();
-                (!path.is_empty()).then(|| vtcode_commons::paths::expand_tilde(path))
-            })
-            .collect::<Vec<_>>();
+    // Exceptions also return: execution-time `.env` additions filter by them.
+    let exception_paths = sensitive_paths_config
+        .exceptions
+        .iter()
+        .filter_map(|path| {
+            let path = path.trim();
+            (!path.is_empty()).then(|| vtcode_commons::paths::expand_tilde(path))
+        })
+        .collect::<Vec<PathBuf>>();
+    if !exception_paths.is_empty() {
         sensitive_paths.retain(|entry| {
             let expanded = entry.expand_path();
             !exception_paths.iter().any(|allowed| expanded.starts_with(allowed))
         });
     }
 
-    sensitive_paths
+    (sensitive_paths, exception_paths)
 }
 
 pub(super) async fn parse_requested_sandbox_permissions(
@@ -428,11 +438,16 @@ fn ensure_permission_path_no_traversal(path: &Path, permission_kind: &str) -> Re
     Ok(())
 }
 
-fn permission_validation_policy(allowed_roots: &[PathBuf], sensitive_paths: Vec<SensitivePath>) -> SandboxPolicy {
+fn permission_validation_policy(
+    allowed_roots: &[PathBuf],
+    sensitive_paths: Vec<SensitivePath>,
+    sensitive_path_exceptions: Vec<PathBuf>,
+) -> SandboxPolicy {
     SandboxPolicy::workspace_write_full(
         allowed_roots.to_vec(),
         Vec::new(),
         Some(sensitive_paths),
+        sensitive_path_exceptions,
         ResourceLimits::conservative(),
         SeccompProfile::strict(),
     )
@@ -517,14 +532,16 @@ async fn normalize_additional_permissions(
 ) -> Result<AdditionalPermissions> {
     let allowed_roots = build_additional_permission_allowed_roots(workspace_root);
     let canonical_allowed_roots = canonicalize_permission_roots(&allowed_roots).await?;
-    let sensitive_paths = sensitive_paths_from_runtime_config(&sandbox_config.sensitive_paths);
+    let (sensitive_paths, sensitive_path_exceptions) =
+        sensitive_paths_from_runtime_config(&sandbox_config.sensitive_paths, workspace_root);
     let canonical_sensitive_roots =
         canonicalize_permission_roots(&sensitive_paths.iter().map(SensitivePath::expand_path).collect::<Vec<_>>())
             .await?;
     // Validation runs on canonical candidate paths, so its writable roots must
     // use the same representation (notably `/private/var` versus `/var` on
     // macOS) or valid temporary-directory grants are rejected.
-    let validation_policy = permission_validation_policy(&canonical_allowed_roots, sensitive_paths);
+    let validation_policy =
+        permission_validation_policy(&canonical_allowed_roots, sensitive_paths, sensitive_path_exceptions);
 
     let fs_read = normalize_permission_paths(
         additional_permissions.fs_read,
@@ -581,6 +598,7 @@ pub(super) fn sandbox_policy_with_additional_permissions(
             network_access,
             network_allowlist,
             sensitive_paths,
+            sensitive_path_exceptions,
             resource_limits,
             seccomp_profile,
             exclude_tmpdir_env_var,
@@ -593,6 +611,7 @@ pub(super) fn sandbox_policy_with_additional_permissions(
                 network_access,
                 network_allowlist,
                 sensitive_paths,
+                sensitive_path_exceptions,
                 resource_limits,
                 seccomp_profile,
                 exclude_tmpdir_env_var,
@@ -611,6 +630,7 @@ pub(super) fn sandbox_policy_with_additional_permissions(
                     network_access,
                     network_allowlist,
                     sensitive_paths: None,
+                    sensitive_path_exceptions: Vec::new(),
                     resource_limits: ResourceLimits::conservative(),
                     seccomp_profile: if network_enabled {
                         SeccompProfile::strict().with_network()
