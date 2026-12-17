@@ -86,12 +86,11 @@ impl StreamingLifecycleBridge {
 
         let len = self.lifecycle.assistant_len();
         let now = Instant::now();
-        if self
-            .output
-            .should_emit(len, self.output.is_first(), MIN_OUTPUT_UPDATE_BYTES, None, now)
+        let eager = self.output.is_first();
+        if self.output.should_emit(len, eager, MIN_OUTPUT_UPDATE_BYTES, None, now)
             && self.lifecycle.emit_assistant_snapshot(Some(self.assistant_item_id.clone()))
         {
-            self.output.record_at(len, now);
+            self.output.record_at(len, now, eager);
             self.emit_pending_events();
         }
     }
@@ -116,7 +115,7 @@ impl StreamingLifecycleBridge {
             .should_emit(len, false, MIN_REASONING_UPDATE_BYTES, Some(MAX_REASONING_UPDATE_EVENTS), now)
             && self.lifecycle.emit_reasoning_snapshot(Some(self.reasoning_item_id.clone()))
         {
-            self.reasoning.record_at(len, now);
+            self.reasoning.record_at(len, now, false);
             self.emit_pending_events();
         }
     }
@@ -140,7 +139,7 @@ impl StreamingLifecycleBridge {
             .should_emit(len, true, MIN_REASONING_UPDATE_BYTES, Some(MAX_REASONING_UPDATE_EVENTS), now)
             && self.lifecycle.emit_reasoning_stage_update()
         {
-            self.reasoning.record_at(len, now);
+            self.reasoning.record_at(len, now, true);
             self.emit_pending_events();
         }
     }

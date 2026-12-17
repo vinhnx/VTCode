@@ -510,12 +510,11 @@ impl AgentRuntime {
                 if self.lifecycle.append_assistant_delta(&delta) {
                     let len = self.lifecycle.assistant_len();
                     let now = Instant::now();
-                    if self
-                        .output
-                        .should_emit(len, self.output.is_first(), MIN_OUTPUT_UPDATE_BYTES, None, now)
+                    let eager = self.output.is_first();
+                    if self.output.should_emit(len, eager, MIN_OUTPUT_UPDATE_BYTES, None, now)
                         && self.lifecycle.emit_assistant_snapshot(None)
                     {
-                        self.output.record_at(len, now);
+                        self.output.record_at(len, now, eager);
                         self.emit_pending_lifecycle_events();
                     }
                 }
@@ -525,15 +524,16 @@ impl AgentRuntime {
                 if self.lifecycle.append_reasoning_delta(&delta) {
                     let len = self.lifecycle.reasoning_len();
                     let now = Instant::now();
+                    let eager = self.reasoning.is_first();
                     if self.reasoning.should_emit(
                         len,
-                        self.reasoning.is_first(),
+                        eager,
                         MIN_REASONING_UPDATE_BYTES,
                         Some(MAX_REASONING_UPDATE_EVENTS),
                         now,
                     ) && self.lifecycle.emit_reasoning_snapshot(None)
                     {
-                        self.reasoning.record_at(len, now);
+                        self.reasoning.record_at(len, now, eager);
                         self.emit_pending_lifecycle_events();
                     }
                 }

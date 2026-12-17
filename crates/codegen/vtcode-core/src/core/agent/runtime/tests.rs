@@ -723,7 +723,7 @@ fn update_throttle_first_update_is_eager() {
     assert!(throttle.is_first());
     // No new bytes, but eager (first update) should still emit.
     assert!(throttle.should_emit(0, throttle.is_first(), 1024, None, now));
-    throttle.record_at(0, now);
+    throttle.record_at(0, now, true);
     assert!(!throttle.is_first());
 }
 
@@ -731,7 +731,7 @@ fn update_throttle_first_update_is_eager() {
 fn update_throttle_requires_min_bytes_after_first() {
     let mut throttle = UpdateThrottle::new();
     let now = Instant::now();
-    throttle.record_at(0, now);
+    throttle.record_at(0, now, true);
     // 500 bytes is below the 1024 threshold and not eager -> no emit.
     assert!(!throttle.should_emit(500, false, 1024, None, now));
     // 1024 bytes meets the absolute threshold.
@@ -742,7 +742,7 @@ fn update_throttle_requires_min_bytes_after_first() {
 fn update_throttle_requires_proportional_growth_after_large_snapshots() {
     let mut throttle = UpdateThrottle::new();
     let now = Instant::now();
-    throttle.record_at(80_000, now);
+    throttle.record_at(80_000, now, true);
     // A fixed 1 KiB threshold would emit a nearly complete 80 KiB body again
     // for almost every small delta.
     assert!(!throttle.should_emit(80_999, false, 1024, None, now));
@@ -753,33 +753,45 @@ fn update_throttle_requires_proportional_growth_after_large_snapshots() {
 fn update_throttle_heartbeat_keeps_slow_content_moving_without_duplicate_snapshots() {
     let mut throttle = UpdateThrottle::new();
     let start = Instant::now();
-    throttle.record_at(0, start);
+    throttle.record_at(10_000, start, true);
 
-    assert!(!throttle.should_emit(100, false, 1024, None, start + Duration::from_secs(2)));
-    assert!(throttle.should_emit(1024, false, 1024, None, start + Duration::from_secs(2)));
-    throttle.record_at(1024, start + Duration::from_secs(2));
+    assert!(!throttle.should_emit(11_024, false, 1024, None, start + Duration::from_millis(499)));
+    assert!(throttle.should_emit(11_024, false, 1024, None, start + Duration::from_millis(500)));
+    throttle.record_at(11_024, start + Duration::from_millis(500), false);
 
     // Once the heartbeat snapshot is recorded, an unchanged body must not emit
     // again just because another interval elapsed.
-    assert!(!throttle.should_emit(1024, false, 1024, None, start + Duration::from_secs(4)));
-    assert!(throttle.should_emit(2048, false, 1024, None, start + Duration::from_secs(4)));
+    assert!(!throttle.should_emit(11_024, false, 1024, None, start + Duration::from_secs(1)));
+    assert!(throttle.should_emit(12_048, false, 1024, None, start + Duration::from_secs(1)));
 }
 
 #[test]
-fn update_throttle_disables_heartbeat_for_large_snapshots() {
+fn update_throttle_heartbeat_has_a_per_turn_budget() {
     let mut throttle = UpdateThrottle::new();
     let start = Instant::now();
-    throttle.record_at(64 * 1024, start);
+    throttle.record_at(10_000, start, true);
+    let mut now = start;
+    let mut len = 10_000usize;
+    for _ in 0..16 {
+        now += Duration::from_millis(500);
+        len += 1024;
+        assert!(throttle.should_emit(len, false, 1024, None, now));
+        throttle.record_at(len, now, false);
+    }
 
-    assert!(!throttle.should_emit(64 * 1024 + 1024, false, 1024, None, start + Duration::from_secs(2)));
-    assert!(throttle.should_emit(64 * 1024 + 8 * 1024, false, 1024, None, start + Duration::from_secs(2)));
+    now += Duration::from_millis(500);
+    len += 1024;
+    assert!(!throttle.should_emit(len, false, 1024, None, now), "heartbeats must stop at the per-turn budget");
+    // Proportional growth still advances after the heartbeat budget is gone.
+    len += 8 * 1024;
+    assert!(throttle.should_emit(len, false, 1024, None, now));
 }
 
 #[test]
 fn update_throttle_sparse_large_deltas_keep_snapshot_bytes_bounded() {
     let mut throttle = UpdateThrottle::new();
     let start = Instant::now();
-    throttle.record_at(0, start);
+    throttle.record_at(0, start, true);
 
     let final_len = 1024 * 1024;
     let mut now = start;
@@ -789,7 +801,7 @@ fn update_throttle_sparse_large_deltas_keep_snapshot_bytes_bounded() {
         now += Duration::from_millis(2100);
         let len = index * 1024;
         if throttle.should_emit(len, false, 1024, None, now) {
-            throttle.record_at(len, now);
+            throttle.record_at(len, now, false);
             last_emitted_len = len;
             snapshot_bytes += len;
         }
@@ -814,7 +826,7 @@ fn update_throttle_sparse_large_deltas_keep_snapshot_bytes_bounded() {
 fn update_throttle_slow_stream_stays_live_without_snapshot_blowup() {
     let mut throttle = UpdateThrottle::new();
     let start = Instant::now();
-    throttle.record_at(0, start);
+    throttle.record_at(0, start, true);
 
     let step = Duration::from_millis(100);
     let final_len = 320_000usize;
@@ -830,7 +842,7 @@ fn update_throttle_slow_stream_stays_live_without_snapshot_blowup() {
         let len = step_index * 800;
         if throttle.should_emit(len, false, 1024, None, now) {
             max_gap = max_gap.max(now.saturating_duration_since(last_emit_at));
-            throttle.record_at(len, now);
+            throttle.record_at(len, now, false);
             snapshot_bytes += len;
             last_emit_len = len;
             last_emit_at = now;
@@ -859,7 +871,7 @@ fn update_throttle_stops_at_max_events() {
     let now = Instant::now();
     for _ in 0..2 {
         assert!(throttle.should_emit(0, true, 256, Some(2), now));
-        throttle.record_at(0, now);
+        throttle.record_at(0, now, true);
     }
     // Cap reached; even an eager signal cannot emit.
     assert!(!throttle.should_emit(0, true, 256, Some(2), now));
@@ -870,7 +882,7 @@ fn update_throttle_without_budget_keeps_emitting_after_64kb_with_bounded_snapsho
     let mut throttle = UpdateThrottle::new();
     let mut now = Instant::now();
     assert!(throttle.should_emit(0, true, 1024, None, now));
-    throttle.record_at(0, now);
+    throttle.record_at(0, now, true);
 
     let final_len = 128 * 1024;
     let mut emitted = 1;
@@ -881,7 +893,7 @@ fn update_throttle_without_budget_keeps_emitting_after_64kb_with_bounded_snapsho
         len += 1024;
         now += Duration::from_millis(50);
         if throttle.should_emit(len, false, 1024, None, now) {
-            throttle.record_at(len, now);
+            throttle.record_at(len, now, false);
             emitted += 1;
             last_emitted_len = len;
             snapshot_bytes += len;
@@ -1063,7 +1075,7 @@ async fn distinct_steers_are_admitted_in_fifo_order_with_distinct_ids() {
 #[test]
 fn update_throttle_reset_restores_initial_state() {
     let mut throttle = UpdateThrottle::new();
-    throttle.record_at(500, Instant::now());
+    throttle.record_at(500, Instant::now(), true);
     assert!(!throttle.is_first());
     throttle.reset();
     assert!(throttle.is_first());

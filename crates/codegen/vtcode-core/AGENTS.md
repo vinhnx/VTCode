@@ -21,7 +21,7 @@
 
 ## Gotchas
 
-- Output streaming uses proportional-growth throttling plus a two-second heartbeat for snapshots below 64 KiB, not a fixed event cap; large responses bound backlog rather than wall-clock refresh. Preserve the lossless completion snapshot and the reasoning cap. See [maintainer notes](../../../docs/development/maintainer-notes/vtcode-core.md).
+- Output streaming uses proportional-growth throttling plus a 500 ms heartbeat capped at 16 events per turn, not a fixed output event cap; large responses bound backlog rather than wall-clock refresh. Preserve the lossless completion snapshot and the reasoning cap. See [maintainer notes](../../../docs/development/maintainer-notes/vtcode-core.md).
 - Rendering and the inline-session runtime live in `vtcode-tui-runtime`; `vtcode-core` is UI-free and has no `tui` feature. keep new UI code out of core and put shared protocol types in `vtcode-commons::ui_protocol`.
 - Funnel stages in `execution_facade/`; guards stay in orchestrator.
 - Headless fallible work must run inside an awaited async block; an ordinary block does not contain `?` propagation, or errors skip terminal recording.
