@@ -4,23 +4,23 @@
 <img src="./resources/logo/vt_code_adaptive.svg" alt="VT Code" width="600" />
 
 <p>
-  <sub>VT Code is an open-source coding agent for everyone.</sub>
+  <sub>Open-source coding agent for the terminal and macOS desktop. One runloop, MIT OR Apache-2.0.</sub>
 </p>
 
 [![Rust](https://img.shields.io/badge/rust-1.100.1%2B-D99A4E?style=flat-square&logo=rust&logoColor=white)](https://github.com/vinhnx/vtcode)
 [![License](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-BFB38F?style=flat-square)](#license)
 [![GitHub release](https://img.shields.io/github/release/vinhnx/vtcode.svg)](https://github.com/vinhnx/vtcode/releases)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask_DeepWiki-007ec6?style=flat-square)](https://deepwiki.com/vinhnx/vtcode)
-[![macOS 15+](https://img.shields.io/badge/macOS-15%2B-383B73?style=flat-square&logo=apple)](#desktop-app)
-[![Apple Silicon](https://img.shields.io/badge/arch-arm64-30363D?style=flat-square)](#desktop-app)
+[![Desktop: macOS 15+](https://img.shields.io/badge/Desktop-macOS_15%2B-383B73?style=flat-square&logo=apple)](#desktop-app)
+[![Desktop: Apple Silicon](https://img.shields.io/badge/Desktop-arm64-30363D?style=flat-square)](#desktop-app)
 
 <p>
-  <img src="./resources/gif/demo-desktop.gif" width="85%"
+  <img src="./resources/gif/demo-desktop.gif" width="640"
     alt="VT Code Desktop app running an agent coding task" loading="lazy" />
   <br />
   <sub>Desktop app</sub>
   <br />
-  <img src="./resources/screenshots/vtcode-cli-tui.gif" width="85%"
+  <img src="./resources/screenshots/vtcode-cli-tui.gif" width="640"
     alt="VT Code terminal TUI running an agent coding task" loading="lazy" />
   <br />
   <sub>Terminal TUI</sub>
@@ -44,52 +44,32 @@ Start with [Quick start](#quick-start).
 
 | At a glance | What you get |
 | ----------- | ------------ |
-| **Ship faster** | Agent edits, tests, and reviewable diffs in your repo. |
-| **Stay safe** | Sandboxed runs under an auditable command policy. |
-| **Run long** | Resumable headless `exec` with snapshots and subagents. |
-| **Extend** | MCP servers, skills, and plugins load on demand. |
-| **Pick models** | Hosted or local providers, per task. |
+| **Edit safely** | `apply_patch` diffs you review before committing; sandbox and approval policy gate shell runs. |
+| **Run headlessly** | `vtcode exec` runs the full tool loop non-interactively; `vtcode ask` never runs tools. |
+| **Resume and revert** | `vtcode continue` resumes the last session; `vtcode revert --turn <N>` rolls back to a snapshot. |
+| **Extend on demand** | MCP servers, skills, and plugins load via `search_tools` — 6 default tools, 33 registrations in 9 packs. |
+| **Any provider** | Hosted or local providers via `vtcode secret add <provider>`; keys stay in secure storage, not `vtcode.toml`. |
 
 <!-- markdownlint-enable MD060 -->
-
-## Evaluation results
-
-Live baselines on `meta` / `muse-ember-1.1` (2026-12-13, VT Code 0.190.0; workspace is now
-0.191.1). Suites run autonomously in isolated worktrees and pass only on environment probes
-plus process grading — never on the agent's own claim. See
-[Measured results](./docs/guides/eval.md#measured-results) for per-task numbers and caveats.
-
-<!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
-
-| Suite | pass@3 | pass^3 | Passed | Known cost |
-| ----- | ------ | ------ | ------ | ---------- |
-| `smoke-workspace-basics` | 1.000 | 1.000 | 12/12 | $0.0755 |
-| `skill-trigger-basics` | 1.000 | 1.000 | 9/9 | $0.0725 |
-
-<!-- markdownlint-enable MD060 -->
-
-Both suites pass after harness fixes: smoke went 11/12 → 12/12 (timeouts traced to verification
-thrash evading the loop detector, whole-task retries doubling budgets, and `cargo check`
-running inside attempt worktrees); skill-trigger went 3/9 → 9/9 after three stacked bugs
-keeping `load_skill` unregistered, policy-denied, or reasoning-blocked were fixed, including
-the no-skill negative control. See the eval guide for the full diagnosis.
 
 ## Quick start
 
-Three steps on macOS, Linux, or Windows/WSL. See the
-[installation guide](./docs/installation/README.md) for all options.
+Three steps on macOS, Linux, or Windows/WSL. Full options: [installation guide](./docs/installation/README.md).
 
 ### 1. Install
 
-```bash
-# Review the installer script before running it: https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh
-curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash
-vtcode --version
-```
+Pick one:
 
-Alternatives: `brew install vinhnx/tap/vtcode`, `cargo install vtcode`,
-[Desktop app](#desktop-app), or the Windows `install.ps1` script.
-If `vtcode` is not found, reopen your shell to refresh `PATH`.
+| Method | Command |
+| ------ | ------- |
+| Installer script (macOS/Linux/WSL) | `curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh \| bash` |
+| Homebrew (macOS/Linux) | `brew install vinhnx/tap/vtcode` |
+| Cargo (any platform) | `cargo install vtcode` |
+| Windows PowerShell | `irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 \| iex` |
+
+Review the installer first: [scripts/install.sh](https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh).
+Then verify with `vtcode --version`. If `vtcode` is not found, reopen your shell to refresh `PATH`.
+Desktop app: see [Desktop app](#desktop-app).
 
 ### 2. Configure
 
@@ -97,11 +77,10 @@ In your project directory, scaffold config and authenticate:
 
 ```bash
 cd path/to/your/project
-vtcode init
+vtcode init    # scaffolds vtcode.toml, .vtcode/, and AGENTS.md
 vtcode secret add openai
 ```
 
-`init` scaffolds `vtcode.toml`, `.vtcodegitignore`, `.vtcode/README.md`, and `AGENTS.md` (review before committing).
 Replace `openai` with your provider; keys stay in secure storage. Subscription or SSO
 options: [getting started](./docs/user-guide/getting-started.md),
 [provider guides](./docs/providers/provider_guides.md),
@@ -129,21 +108,42 @@ Core commands (full list in [command reference](./docs/user-guide/commands.md)):
 | Run a task headlessly | `vtcode exec "refactor main.rs"` |
 | Review pending changes | `vtcode review` |
 | Resume the last session | `vtcode continue` |
-| Roll back a snapshot | `vtcode revert` |
+| Roll back a snapshot | `vtcode revert --turn <N>` |
 | Inspect a run log | `vtcode trajectory` |
 | Run an eval suite | `vtcode eval --suite <file>` |
 
-Trust levels:
+### Trust levels
 
 - `ask` never runs tools.
 - `review` inspects uncommitted changes without the agent loop.
-- `exec` runs the full tool loop and needs workspace trust: approve the TTY prompt,
-  or set `VTCODE_TRUST_WORKSPACE=full-auto` for non-TTY runs (`deny` refuses instead).
+- `exec` runs the full tool loop and needs workspace trust. Resolution order:
+  already-trusted → `VTCODE_TRUST_WORKSPACE=full-auto` (grants and persists;
+  aliases `1`/`yes`/`on`/`trust`/`trusted`) → interactive TTY prompt → hard error.
+  `VTCODE_TRUST_WORKSPACE=deny` (aliases `0`/`no`/`off`/`denied`) refuses and aborts
+  instead of prompting — use it in CI to fail closed.
 
 For larger tasks, start read-only and review the turn diff. See
 [interactive mode](./docs/user-guide/interactive-mode.md),
 [exec mode](./docs/user-guide/exec-mode.md), and
 [full automation](./docs/guides/full-automation.md).
+
+## Evaluation results
+
+Dated baseline — 2026-12-13, VT Code 0.190.0, `meta` / `muse-ember-1.1` (debug build, repo full-auto
+config). Suites run autonomously in isolated worktrees and pass only on environment probes plus
+process grading — never on the agent's own claim.
+
+<!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
+
+| Suite | pass@3 | pass^3 | Passed | Known cost |
+| ----- | ------ | ------ | ------ | ---------- |
+| `smoke-workspace-basics` (post-fix) | 1.000 | 1.000 | 12/12 | $0.0755 |
+| `skill-trigger-basics` (post-fix) | 1.000 | 1.000 | 9/9 | $0.0725 |
+
+<!-- markdownlint-enable MD060 -->
+
+Smoke went 11/12 → 12/12 and skill-trigger 3/9 → 9/9 after harness fixes (see the eval guide for
+the diagnosis). Per-task numbers and caveats: [Measured results](./docs/guides/eval.md#measured-results).
 
 ## Desktop app
 
@@ -161,10 +161,9 @@ Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew,
 from source. See the [installation guide](./docs/installation/README.md).
 
 > [!WARNING]
-> **First launch needs one-time approval** for ad hoc-signed builds (Homebrew cask
-> included): open the app from Applications, click **Open Anyway** in
-> **System Settings › Privacy & Security**, then reopen it. Notarized releases skip
-> this. See [desktop workspace](./docs/development/desktop-workspace.md).
+> **One-time approval on first launch** (ad hoc-signed builds, cask included): open the app from
+> Applications, then **System Settings › Privacy & Security › Open Anyway**, then reopen it.
+> Notarized releases skip this. Details: [desktop workspace](./docs/development/desktop-workspace.md).
 
 ## Documentation
 
@@ -214,13 +213,13 @@ not every crate:
 ```mermaid
 graph LR
     BIN["vtcode binary"] --> CORE["vtcode-core harness"]
+    BIN --> TUI["vtcode-tui-runtime"]
+    BIN --> UI["vtcode-ui"]
     CORE --> LLM["vtcode-llm"]
     CORE --> SAFETY["vtcode-safety"]
     CORE --> EVENTS["vtcode-exec-events (crates/common)"]
     CORE --> MEMORY["vtcode-memory"]
     CORE --> SKILLS["vtcode-skills"]
-    CORE --> TUI["vtcode-tui-runtime"]
-    CORE --> UI["vtcode-ui"]
 ```
 
 Build with Rust 1.100.1+ (edition 2024); CI pins dependencies with `--locked`:
@@ -339,6 +338,8 @@ Contact: `vinhnguyen2308 [at] gmail [dot] com`.
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/vinhnx?style=for-the-badge&label=Click%20to%20sponsor&labelColor=BFB38F&color=000000&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fvinhnx)](https://github.com/sponsors/vinhnx)
 
 If you like VT Code, please star the repo and share it. Thank you for growing the community.
+
+</div>
 
 ## Star History
 
