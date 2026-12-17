@@ -243,7 +243,6 @@ pub struct TurnExecution {
 const MIN_REASONING_UPDATE_BYTES: usize = 256;
 const MAX_REASONING_UPDATE_EVENTS: usize = 2;
 const MIN_OUTPUT_UPDATE_BYTES: usize = 1024;
-const MAX_OUTPUT_UPDATE_EVENTS: usize = 64;
 
 mod throttle;
 use throttle::UpdateThrottle;
@@ -510,14 +509,13 @@ impl AgentRuntime {
                 full_text.push_str(&delta);
                 if self.lifecycle.append_assistant_delta(&delta) {
                     let len = self.lifecycle.assistant_len();
-                    if self.output.should_emit(
-                        len,
-                        self.output.is_first(),
-                        MIN_OUTPUT_UPDATE_BYTES,
-                        MAX_OUTPUT_UPDATE_EVENTS,
-                    ) && self.lifecycle.emit_assistant_snapshot(None)
+                    let now = Instant::now();
+                    if self
+                        .output
+                        .should_emit(len, self.output.is_first(), MIN_OUTPUT_UPDATE_BYTES, None, now)
+                        && self.lifecycle.emit_assistant_snapshot(None)
                     {
-                        self.output.record(len);
+                        self.output.record_at(len, now);
                         self.emit_pending_lifecycle_events();
                     }
                 }
@@ -526,14 +524,16 @@ impl AgentRuntime {
                 full_reasoning.push_str(&delta);
                 if self.lifecycle.append_reasoning_delta(&delta) {
                     let len = self.lifecycle.reasoning_len();
+                    let now = Instant::now();
                     if self.reasoning.should_emit(
                         len,
                         self.reasoning.is_first(),
                         MIN_REASONING_UPDATE_BYTES,
-                        MAX_REASONING_UPDATE_EVENTS,
+                        Some(MAX_REASONING_UPDATE_EVENTS),
+                        now,
                     ) && self.lifecycle.emit_reasoning_snapshot(None)
                     {
-                        self.reasoning.record(len);
+                        self.reasoning.record_at(len, now);
                         self.emit_pending_lifecycle_events();
                     }
                 }

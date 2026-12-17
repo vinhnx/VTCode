@@ -454,6 +454,7 @@ fn line_function_no_trailing_empty_line() {
         buffer: String::new(),
         color: false,
         sink: None,
+        silent: false,
         last_line_was_empty: false,
         highlight_config: SyntaxHighlightingConfig::default(),
         capabilities: AnsiCapabilities::detect(),
@@ -703,18 +704,25 @@ fn transcript_batch_flushes_when_render_fails() {
 }
 
 #[test]
-fn capture_transcript_returns_batch_rows_without_delivering_them() {
+#[serial_test::serial(transcript_state)]
+fn capture_transcript_returns_batch_rows_without_delivering_or_logging_them() {
+    use crate::utils::transcript;
+
+    transcript::clear();
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
 
     let lines = renderer
         .capture_transcript(|renderer| {
             renderer.line(MessageStyle::User, "child task")?;
-            renderer.line(MessageStyle::Response, "child **answer**")
+            renderer.line(MessageStyle::Response, "child **answer**")?;
+            assert!(transcript::snapshot().is_empty(), "captured rows must not enter the parent log");
+            Ok(())
         })
         .unwrap();
 
     assert!(receiver.try_recv().is_err(), "captured rows must never reach the main transcript");
+    assert!(transcript::snapshot().is_empty(), "capture must leave the parent log unchanged");
     let texts = lines
         .iter()
         .map(|line| line.segments.iter().map(|segment| segment.text.as_str()).collect::<String>())
@@ -726,10 +734,12 @@ fn capture_transcript_returns_batch_rows_without_delivering_them() {
     );
 
     renderer.line(MessageStyle::Info, "after capture").unwrap();
+    assert_eq!(transcript::snapshot(), vec!["after capture".to_string()]);
     assert!(
         matches!(receiver.try_recv(), Ok(crate::ui::InlineCommand::AppendLine { .. })),
         "a capture leaves no open batch behind"
     );
+    transcript::clear();
 }
 
 #[test]
@@ -908,3 +918,5 @@ pub(super) fn is_timestamp_footer(text: &str) -> bool {
 }
 
 mod turn_footer;
+
+mod silent_host;

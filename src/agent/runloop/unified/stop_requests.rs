@@ -361,6 +361,7 @@ pub(crate) struct InitializationExitContext<'a> {
     pub session_id: &'a str,
     pub config: &'a vtcode_core::config::types::AgentConfig,
     pub full_auto: bool,
+    pub terminal_enabled: bool,
     pub started: std::time::Instant,
 }
 
@@ -370,7 +371,14 @@ pub(crate) async fn finish_initialization_exit(
     state: &CtrlCState,
     context: InitializationExitContext<'_>,
 ) {
-    let InitializationExitContext { emitter, session_id, config, full_auto, started } = context;
+    let InitializationExitContext {
+        emitter,
+        session_id,
+        config,
+        full_auto,
+        terminal_enabled,
+        started,
+    } = context;
 
     tracing::debug!(target: "vtcode.shutdown", boundary = "initialization_exit", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
     handle.shutdown();
@@ -394,42 +402,109 @@ pub(crate) async fn finish_initialization_exit(
     session
         .wait_for_exit(deadline.saturating_duration_since(tokio::time::Instant::now()))
         .await;
-    let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
-    vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+    if terminal_enabled {
+        let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
+        vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+    }
     vtcode_tui_runtime::utils::transcript::clear_inline_handle();
     vtcode_tui_runtime::ui::set_tui_mode(false);
-    tracing::debug!(target: "vtcode.shutdown", boundary = "terminal_restored", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
-    crate::agent::runloop::unified::postamble::print_exit_summary(
-        crate::agent::runloop::unified::postamble::ExitData {
-            app_name: vtcode_core::config::constants::app::DISPLAY_NAME,
-            version: env!("CARGO_PKG_VERSION"),
-            model: &config.model,
-            provider: &config.provider,
-            trust_label: if full_auto { "full auto" } else { "tools policy" },
-            reasoning: config.reasoning_effort.as_str(),
-            session_duration: started.elapsed(),
-            prompt_tokens: 0,
-            completion_tokens: 0,
-            cached_tokens: 0,
-            cache_creation_tokens: 0,
-            cache_hit_rate_percent: None,
-            code_additions: 0,
-            code_deletions: 0,
-            final_response: None,
-            resume_identifier: None,
-            budget_limit: None,
-            total_cost_usd: None,
-            end_reason_label: "exit",
-            first_call_composition: None,
-            session_end_reason: vtcode_core::hooks::SessionEndReason::Exit,
-        },
-    );
+    if terminal_enabled {
+        tracing::debug!(target: "vtcode.shutdown", boundary = "terminal_restored", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
+        crate::agent::runloop::unified::postamble::print_exit_summary(
+            crate::agent::runloop::unified::postamble::ExitData {
+                app_name: vtcode_core::config::constants::app::DISPLAY_NAME,
+                version: env!("CARGO_PKG_VERSION"),
+                model: &config.model,
+                provider: &config.provider,
+                trust_label: if full_auto { "full auto" } else { "tools policy" },
+                reasoning: config.reasoning_effort.as_str(),
+                session_duration: started.elapsed(),
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                cache_creation_tokens: 0,
+                cache_hit_rate_percent: None,
+                code_additions: 0,
+                code_deletions: 0,
+                final_response: None,
+                resume_identifier: None,
+                budget_limit: None,
+                total_cost_usd: None,
+                end_reason_label: "exit",
+                first_call_composition: None,
+                session_end_reason: vtcode_core::hooks::SessionEndReason::Exit,
+            },
+        );
+    }
     tracing::debug!(target: "vtcode.shutdown", boundary = "postamble_finished", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HOST_INIT_EXIT_CHILD_ENV: &str = "VTCODE_TEST_HOST_INIT_EXIT_CHILD";
+
+    #[tokio::test]
+    async fn host_initialization_exit_keeps_stdout_protocol_clean() {
+        const CHILD_TEST: &str = concat!(module_path!(), "::host_initialization_exit_keeps_stdout_protocol_clean");
+        let child_test = CHILD_TEST.split_once("::").map_or(CHILD_TEST, |(_, rest)| rest);
+        if std::env::var_os(HOST_INIT_EXIT_CHILD_ENV).is_some() {
+            let (command_sender, _command_receiver) = tokio::sync::mpsc::unbounded_channel();
+            let handle = vtcode_ui::tui::app::InlineHandle::new_for_tests(command_sender);
+            let (_event_sender, events) = tokio::sync::mpsc::unbounded_channel();
+            let mut session = vtcode_ui::tui::app::InlineSession { handle: handle.clone(), events, worker: None };
+            let config = vtcode_core::config::types::AgentConfig {
+                model: "test-model".to_string(),
+                api_key: String::new(),
+                provider: "openai".to_string(),
+                api_key_env: "OPENAI_API_KEY".to_string(),
+                workspace: std::env::temp_dir(),
+                verbose: false,
+                quiet: false,
+                theme: vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
+                reasoning_effort: vtcode_core::config::types::ReasoningEffortLevel::default(),
+                ui_surface: vtcode_core::config::types::UiSurfacePreference::default(),
+                prompt_cache: vtcode_core::config::core::PromptCachingConfig::default(),
+                model_source: vtcode_core::config::types::ModelSelectionSource::WorkspaceConfig,
+                custom_api_keys: std::collections::BTreeMap::new(),
+                checkpointing_enabled: false,
+                checkpointing_storage_dir: None,
+                checkpointing_max_snapshots: 1,
+                checkpointing_max_age_days: None,
+                max_conversation_turns: 1000,
+                model_behavior: None,
+            };
+            let state = CtrlCState::new();
+            finish_initialization_exit(
+                &handle,
+                &mut session,
+                &state,
+                InitializationExitContext {
+                    emitter: None,
+                    session_id: "host-init-exit",
+                    config: &config,
+                    full_auto: false,
+                    terminal_enabled: false,
+                    started: std::time::Instant::now(),
+                },
+            )
+            .await;
+            return;
+        }
+
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args(["--exact", child_test, "--nocapture"])
+            .env(HOST_INIT_EXIT_CHILD_ENV, "1")
+            .output()
+            .expect("host initialization exit child");
+        assert!(output.status.success(), "child failed: {output:?}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            !stdout.contains("Session ") && !stdout.contains("Resume "),
+            "host initialization exit leaked the plain-text postamble into protocol stdout: {stdout}"
+        );
+    }
 
     #[tokio::test]
     async fn resume_wake_requires_authoritative_stop_before_cancelling() {

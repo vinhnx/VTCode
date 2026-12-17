@@ -3,6 +3,7 @@
 use super::*;
 
 use crate::ui::tui::{InlineHandle, InlineMessageKind, InlineTranscriptLine};
+use crate::utils::transcript;
 use anstream::{AutoStream, ColorChoice};
 use std::io;
 use vtcode_commons::ansi_capabilities::AnsiCapabilities;
@@ -44,6 +45,7 @@ impl AnsiRenderer {
             buffer: String::with_capacity(1024),
             color,
             sink: None,
+            silent: false,
             last_line_was_empty: false,
             highlight_config: SyntaxHighlightingConfig::default(),
             capabilities,
@@ -74,11 +76,36 @@ impl AnsiRenderer {
 
     /// Create a renderer that forwards output to the inline UI session handle
     pub fn with_inline_ui(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig) -> Self {
+        Self::with_inline_ui_mode(handle, highlight_config, false)
+    }
+
+    /// Create a renderer for a host-driven session whose transcript is rendered
+    /// from lifecycle events by the host.
+    ///
+    /// Interaction commands (modals, transient prompts, program status) still
+    /// reach the inline handle, and canonical diagnostic persistence is
+    /// retained, while line/markdown rendering, transcript line commands, and
+    /// direct stdout writes are suppressed. Markdown streaming is disabled so
+    /// callers batch deltas and emit at most one final body instead of
+    /// re-rendering every accumulated snapshot on each chunk.
+    pub fn with_inline_ui_silent(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig) -> Self {
+        Self::with_inline_ui_mode(handle, highlight_config, true)
+    }
+
+    fn with_inline_ui_mode(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig, silent: bool) -> Self {
         let mut renderer = Self::stdout();
         renderer.highlight_config = highlight_config.clone();
         renderer.sink = Some(InlineSink::new(handle, highlight_config));
+        renderer.silent = silent;
         renderer.last_line_was_empty = false;
         renderer
+    }
+
+    /// Record a raw entry in the bounded transcript log without parsing or
+    /// rendering markdown. Used only by silent host-driven renderers.
+    pub(super) fn record_silent_transcript(&self, text: &str) {
+        let text = vtcode_commons::ansi::strip_ansi(text);
+        transcript::append(&text);
     }
 
     /// Own a presentation-only authentication wait on the interactive terminal.
@@ -94,6 +121,9 @@ impl AnsiRenderer {
     /// Used by transcript reloads (resume, rewind) so the viewport paints the
     /// final state once instead of scrolling through intermediate frames.
     pub fn begin_transcript_batch(&mut self) {
+        if self.silent {
+            return;
+        }
         if let Some(sink) = &mut self.sink {
             sink.begin_transcript_batch();
         }
@@ -101,6 +131,9 @@ impl AnsiRenderer {
 
     /// Flush buffered transcript lines as a single UI command.
     pub fn end_transcript_batch(&mut self) {
+        if self.silent {
+            return;
+        }
         if let Some(sink) = &mut self.sink {
             sink.end_transcript_batch();
         }
@@ -128,6 +161,8 @@ impl AnsiRenderer {
     /// reaches the terminal, and the result is empty. Only transcript rows are
     /// captured: error, warning, and tool-error lines are diagnostics and still
     /// reach the session, so capture callers must not render those styles.
+    /// Captured rows are also excluded from the process-wide transcript log so
+    /// a child history cannot leak into its parent's archive or `/export` output.
     pub fn capture_transcript(
         &mut self,
         render: impl FnOnce(&mut Self) -> anyhow::Result<()>,
@@ -136,7 +171,7 @@ impl AnsiRenderer {
             return Ok(Vec::new());
         };
         let outer = sink.swap_transcript_batch(Some(Vec::new()));
-        let result = render(self);
+        let result = transcript::with_suppressed(|| render(self));
         let lines = self
             .sink
             .as_mut()
@@ -198,7 +233,7 @@ impl AnsiRenderer {
     }
 
     pub fn supports_streaming_markdown(&self) -> bool {
-        self.sink.is_some()
+        self.sink.is_some() && !self.silent
     }
 
     /// Determine whether the renderer is connected to the inline UI.
@@ -333,6 +368,9 @@ impl AnsiRenderer {
 
     /// Attach a completed-edit review payload so the TUI can expand on demand.
     pub fn record_diff_review(&self, anchor: vtcode_commons::ui_protocol::DiffReviewAnchor) {
+        if self.silent {
+            return;
+        }
         if let Some(sink) = &self.sink {
             sink.handle.record_diff_review(anchor);
         }

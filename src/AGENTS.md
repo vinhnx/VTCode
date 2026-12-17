@@ -23,6 +23,7 @@
 - Settings → Secrets owns pending credential ops; raw inputs stay in the wizard and shared stores.
 - `history.persistence = "none"` is ephemeral; trajectory/ATIF/Open Responses off; workspace MCP needs trusted config.
 - Desktop-server startup is auth-tolerant: missing credentials are recorded in `provider_auth_error`, never fatal.
+- Initialization exit must carry `terminal_enabled`; host sessions keep stdout protocol-only, so terminal restoration and the plain-text postamble are terminal-only. See [maintainer notes](../docs/development/maintainer-notes/vtcode-binary.md).
 - Async checkpointing acknowledges consumed steering intents only after a `Persisted` history result, never after a throttled checkpoint.
 - The stop signal carries a force bit: a forced stop widens exec-session teardown to every session where the stop is observed, while the idle escape hatch queues only (an unhandled stop signal belongs to the next submitted turn).
 - A turn still active 5s after cancel — or immediately on a forced repeat — escalates to force-stop and restart from history, and unconfirmed termination holds `session_transitioning` instead of reporting a stop.

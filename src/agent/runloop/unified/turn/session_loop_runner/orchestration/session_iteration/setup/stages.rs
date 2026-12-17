@@ -165,6 +165,7 @@ pub(super) async fn launch_shell_and_critical(
                 session_id: thread_id,
                 config,
                 full_auto,
+                terminal_enabled: shell.terminal_enabled,
                 started: session_started_at,
             },
         )
@@ -222,6 +223,7 @@ pub(super) async fn initialize_ui_and_registry(
     persist_primary_agent(&mut session_archive, &session_state.active_primary_agent);
     let harness_config = vt_cfg.map(|cfg| cfg.agent.harness.clone()).unwrap_or_default();
     let turn_run_id = TurnRunId(thread_handle.thread_id().to_string());
+    let terminal_enabled = shell.terminal_enabled;
     let harness_emitter =
         harness::initialize_harness(&config.workspace, vt_cfg, &config.model, &turn_run_id, event_sender).await?;
 
@@ -242,6 +244,7 @@ pub(super) async fn initialize_ui_and_registry(
             session_id: thread_handle.thread_id().as_str(),
             config,
             full_auto,
+            terminal_enabled,
             started: session_started_at,
         },
         crate::agent::runloop::unified::session_setup::SessionUiLaunchOptions {
@@ -278,6 +281,7 @@ pub(super) async fn initialize_ui_and_registry(
                 session_primary_agent_override,
                 session_trigger,
                 harness_emitter: harness_emitter.as_ref(),
+                terminal_enabled,
                 session_started_at,
             },
         )

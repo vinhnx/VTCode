@@ -122,7 +122,7 @@ impl AnsiRenderer {
         // A command row is never a session follow-up: it ends any poll run.
         self.end_session_poll_run();
         let command = command.into();
-        if !self.supports_inline_ui() {
+        if !self.silent && !self.supports_inline_ui() {
             // Plain-text fallback (no inline UI): wrap long commands with
             // explicit `\` continuations and `│` gutters so a chained
             // `git add … && git commit …` stays readable instead of terminal
@@ -145,7 +145,13 @@ impl AnsiRenderer {
         let (activity, replaces_previous) =
             self.next_compact_activity(command, hidden_line_count, suffix, review_anchor);
         let text = activity.display_text();
-        if let Some(sink) = &self.sink {
+        if self.silent {
+            if replaces_previous {
+                transcript::replace_last(1, std::slice::from_ref(&text));
+            } else {
+                transcript::append(&text);
+            }
+        } else if let Some(sink) = &self.sink {
             if replaces_previous {
                 sink.handle.replace_compact_activity(activity);
                 transcript::replace_last(1, std::slice::from_ref(&text));
@@ -169,14 +175,20 @@ impl AnsiRenderer {
     ) -> Result<()> {
         // A command row is never a session follow-up: it ends any poll run.
         self.end_session_poll_run();
-        if !self.supports_inline_ui() {
+        if !self.silent && !self.supports_inline_ui() {
             return Ok(());
         }
 
         let (activity, replaces_previous) =
             self.next_compact_activity(command.into(), hidden_line_count, suffix, review_anchor);
         let text = activity.display_text();
-        if let Some(sink) = &self.sink {
+        if self.silent {
+            if replaces_previous {
+                transcript::replace_last(1, std::slice::from_ref(&text));
+            } else {
+                transcript::append(&text);
+            }
+        } else if let Some(sink) = &self.sink {
             sink.handle.collapse_pty_block(activity);
             if replaces_previous {
                 transcript::replace_last(1, std::slice::from_ref(&text));

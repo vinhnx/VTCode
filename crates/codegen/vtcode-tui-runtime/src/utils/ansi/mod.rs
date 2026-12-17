@@ -36,6 +36,11 @@ pub struct AnsiRenderer {
     buffer: String,
     color: bool,
     sink: Option<InlineSink>,
+    /// Host-driven session output is rendered from lifecycle events by the
+    /// remote host. Keep interaction commands and diagnostic persistence, but
+    /// suppress transcript line/markdown rendering and direct stdout writes so
+    /// the host JSON-RPC stdout transport stays clean and streaming stays O(n).
+    silent: bool,
     last_line_was_empty: bool,
     highlight_config: SyntaxHighlightingConfig,
     capabilities: AnsiCapabilities,

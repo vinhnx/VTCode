@@ -25,6 +25,11 @@ impl AnsiRenderer {
         if !self.should_render_style(style) {
             return Ok(());
         }
+        if self.silent {
+            self.record_silent_transcript(text);
+            self.last_line_was_empty = text.trim().is_empty();
+            return Ok(());
+        }
         let styles = theme::active_styles();
         let base_style = style.style();
         let indent = self.indent_for_style(style);
@@ -131,6 +136,10 @@ impl AnsiRenderer {
         indent: &str,
         elapsed: Option<std::time::Duration>,
     ) -> Result<()> {
+        if self.silent {
+            self.buffer.clear();
+            return Ok(());
+        }
         let footer = vtcode_commons::message_timestamp::current_message_timestamp_footer_with_elapsed(elapsed);
         self.buffer.clear();
         if !indent.is_empty() {
@@ -155,6 +164,9 @@ impl AnsiRenderer {
         indent: &str,
         mut line: MarkdownLine,
     ) -> Result<()> {
+        if self.silent {
+            return Ok(());
+        }
         if !indent.is_empty() && !line.segments.is_empty() {
             line.segments.insert(
                 0,

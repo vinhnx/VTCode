@@ -42,6 +42,7 @@ impl<'a> UiWaiter<'a> {
                     session_id: self.exit_context.session_id,
                     config: self.exit_context.config,
                     full_auto: self.exit_context.full_auto,
+                    terminal_enabled: self.exit_context.terminal_enabled,
                     started: self.exit_context.started,
                 };
                 crate::agent::runloop::unified::stop_requests::finish_initialization_exit(
@@ -239,7 +240,11 @@ pub(super) async fn configure_terminal_and_tasks(
     let highlight_config = vt_cfg.as_ref().map(|cfg| cfg.syntax_highlighting.clone()).unwrap_or_default();
 
     transcript::set_inline_handle(Arc::new(handle.clone()));
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), highlight_config);
+    let mut renderer = if terminal_enabled {
+        AnsiRenderer::with_inline_ui(handle.clone(), highlight_config)
+    } else {
+        AnsiRenderer::with_inline_ui_silent(handle.clone(), highlight_config)
+    };
     if let Some(emitter) = waiter.exit_context.emitter {
         renderer.set_diagnostic_sink(emitter.diagnostic_sink());
     }
