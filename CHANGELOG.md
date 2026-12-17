@@ -5,6 +5,72 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.192.0 - 2026-12-17
+
+### Highlights
+
+#### Bug Fixes
+
+- Keep spaces in generated cli-tool arguments (ff062573) (@vinhnx)
+- Fall back to supported effort on model switch (232351a9)
+- Keep slash prompts on their own FIFO turns (6b176725)
+- Show localized default for unset UI font (a396b635)
+- Drain queued inputs FIFO and guard quit on active work (b080246a)
+- Latch quit intent before queued-work assessment (39052279)
+- Share slash exit guard and guard desktop app quit (91b6ef61)
+- Route quit assessment without hijacking session methods (dfa2d14b)
+- Report exact non-exec quit work counts (35b1a37b)
+
+#### Documentation
+
+- Correct the audit-data gaps and the ARM build leg (b863e3be) (@vinhnx)
+- Document Hopscotch custom provider setup (9d002b29) (@robpalumbowow)
+- Refresh workspace and tool counts, tighten prose (eecf48d8)
+- Document the pinned task progress row (c8bbda3b)
+- Embed CLI TUI demo and sync contributors (bfabf863)
+
+#### Features
+
+- Show checkmark on completed goals (158279b7)
+- Show checkmark in settlement notice and /goal status (0016f9f4)
+- Pin task progress line in CLI and desktop (70f7b63d)
+- Interleave progress text and demote message_user (8c4ccadf)
+- Migrate gpui-kit to 1.0.0 (d324a172)
+
+### Other Changes
+
+#### CI
+
+- Make the shell lint gate fail and cover every tracked script (86308c66) (@vinhnx)
+
+#### Other
+
+- Format task_tracker_view snapshot helper (75501006)
+
+#### Performance
+
+- Defer manifest persistence to turn boundaries (d79ce9d0)
+- Avoid needless clones and rescans in hot helpers (f70241ec)
+- Branchless ASCII fast path for chunked UTF-8 decoding (1eaa20b7)
+
+#### Refactors
+
+- Unify provider API key resolution, drop dead code (d3eb8846)
+- Move sync window helpers to window_helpers module (4aaa677b)
+- Resolve UI font display in typography helper (55046be5)
+
+#### Security
+
+- Bind MCP OAuth credentials to one resource (6f0085be)
+
+#### Tests
+
+- Narrow optional tarfile and regex results for ty (9f713e06) (@vinhnx)
+- Snapshot the pinned task row frame (5b2e9ea3)
+- Use neutral fixture text in task row tests (505a3e9c)
+- Pin spec API key envs to the central provider defaults (4eaf79ba)
+- Oracle properties for policy check, shell sequence, and path contracts (aae580f2)
+
 ## 0.191.1 - 2026-12-15
 
 ### Highlights
