@@ -88,6 +88,10 @@ prompted, exercise typing/scrolling/resizing during the stream, then quit the ap
 It prints per-second process counters and a final `desktop_frame_metrics` JSON
 array containing cumulative draw, dirty-to-present, frame-interval, and
 input-to-present p50/p95/p99/max histograms plus late/missed-refresh counts.
+Each second emits both `window_kind=interval` deltas and
+`window_kind=cumulative` totals. For a controlled comparison, wait for session
+load to finish, then submit and perform the same fixed-duration interaction in
+both runs; compare only the interval rows from that post-load window.
 
 The automated CLI driver submits one prompt to a loopback fixture, injects
 typing, navigation, scroll and resize input during the assistant stream, and

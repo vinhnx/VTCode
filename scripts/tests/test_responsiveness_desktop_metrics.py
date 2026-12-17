@@ -17,10 +17,10 @@ class DesktopFrameMetricsTests(unittest.TestCase):
             root = Path(directory)
             (root / "desktop.stderr.log").write_text(
                 "unrelated stderr line\n"
-                "desktop frame metrics window draw_count=12 draw_p50_us=7 "
+                "desktop frame metrics window window_kind=interval draw_count=12 draw_p50_us=7 "
                 "draw_p95_us=11 draw_p99_us=19 draw_max_us=23 "
                 "input_to_present_p99_us=31 mid_draw_events_dropped=2\n"
-                "desktop frame metrics window draw_count=18 draw_p50_us=9 "
+                "desktop frame metrics window window_kind=cumulative draw_count=18 draw_p50_us=9 "
                 "draw_p95_us=13 draw_p99_us=29 draw_max_us=37 "
                 "input_to_present_p99_us=41 mid_draw_events_dropped=3\n",
                 encoding="utf-8",
@@ -32,6 +32,7 @@ class DesktopFrameMetricsTests(unittest.TestCase):
         self.assertEqual(
             metrics[0],
             {
+                "window_kind": "interval",
                 "draw_count": 12,
                 "draw_p50_us": 7,
                 "draw_p95_us": 11,
@@ -41,6 +42,7 @@ class DesktopFrameMetricsTests(unittest.TestCase):
                 "mid_draw_events_dropped": 2,
             },
         )
+        self.assertEqual(metrics[1]["window_kind"], "cumulative")
         self.assertEqual(metrics[1]["draw_count"], 18)
         self.assertEqual(metrics[1]["input_to_present_p99_us"], 41)
 

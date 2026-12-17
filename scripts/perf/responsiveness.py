@@ -251,11 +251,15 @@ def desktop_frame_metrics(root):
     path = root / "desktop.stderr.log"
     if not path.is_file():
         return []
-    return [
-        {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", line)}
-        for line in path.read_text(errors="replace").splitlines()
-        if "desktop frame metrics window" in line
-    ]
+    metrics = []
+    for line in path.read_text(errors="replace").splitlines():
+        if "desktop frame metrics window" not in line:
+            continue
+        metric = {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", line)}
+        if match := re.search(r"window_kind=(\w+)", line):
+            metric["window_kind"] = match.group(1)
+        metrics.append(metric)
+    return metrics
 
 
 @contextmanager
