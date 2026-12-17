@@ -31,6 +31,8 @@ pub(crate) fn run(startup_link: Option<protocol::handoff_url::HandoffLink>) {
         }
     });
     application.run(move |cx: &mut App| {
+        #[cfg(feature = "frame-metrics")]
+        crate::desktop::frame_metrics::initialize();
         let kit_phase = vtcode_commons::startup_trace::phase_started();
         gpui_kit::init(cx);
         vtcode_commons::startup_trace::record_phase("desktop_kit_init", kit_phase);
@@ -150,6 +152,8 @@ pub(crate) fn open_or_activate_main_window(
     cx.spawn(async move |cx| {
         let result = open.await.and_then(|(window, view)| {
             cx.update(|cx| -> anyhow::Result<gpui_kit::AnyWindowHandle> {
+                #[cfg(feature = "frame-metrics")]
+                crate::desktop::frame_metrics::start_window_logger(window, cx);
                 window.update(cx, |_, window, cx| {
                     DesktopView::apply_sidebar_background(view.read(cx).effective_translucent_sidebar(), window, cx);
                     let quit_view = view.clone();

@@ -25,6 +25,7 @@
 - Keep the window interactive during startup. The `INITIALIZE` request gates backend actions and drives inline connection status.
 - `app_owns_titlebar_drag` disables all native drag (zen needs its own drag strip); headless `start_window_move` is unimplemented (guard `#[cfg(not(test))]`).
 - `.test_support()` must precede `.track_focus()` or headless `focused()` panics; `on_next_frame` never runs headless.
+- Native frame/input latency uses the default-off `frame-metrics` feature plus `VTCODE_DESKTOP_FRAME_METRICS=1`; GPUI owns the histograms and the desktop workflow logs `desktop frame metrics window` snapshots. Keep the profiler feature out of default builds.
 - `process_drained_event` runs `notify_*` hooks before `handle_backend_event`; hooks read state the handler clears, so never reorder them.
 - Never rebuild rio-vt palettes per frame (uncached regex); tables are statics, rows virtualize, custom buttons fix height.
 - Transcript rows share one title spine (`themes/layout.rs` tokens); never retier one row alone. Plan rail, themes, dismiss guards, login, handoff, ceilings: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-desktop.md#gotchas).

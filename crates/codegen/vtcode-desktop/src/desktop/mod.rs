@@ -3,6 +3,8 @@ mod assets;
 mod build_info;
 mod diff_preferences;
 mod files;
+#[cfg(feature = "frame-metrics")]
+mod frame_metrics;
 mod inspector;
 mod localization;
 mod markdown;

@@ -19,7 +19,7 @@ import tempfile
 import termios
 import threading
 import time
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -247,6 +247,17 @@ def frame_metrics(root):
     ]
 
 
+def desktop_frame_metrics(root):
+    path = root / "desktop.stderr.log"
+    if not path.is_file():
+        return []
+    return [
+        {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", line)}
+        for line in path.read_text(errors="replace").splitlines()
+        if "desktop frame metrics window" in line
+    ]
+
+
 @contextmanager
 def launch_pty(command, workspace, env):
     master, slave = os.openpty()
@@ -463,7 +474,8 @@ def run(binary, root, base_url, server, args):
             "p99_ms": percentile_ms(99),
             "max_ms": round(lateness_ms[-1], 3),
             "share_over_2ms_pct": round(
-                100.0 * sum(1 for value in lateness_ms if value > 2.0)
+                100.0
+                * sum(1 for value in lateness_ms if value > 2.0)
                 / len(lateness_ms),
                 3,
             ),
@@ -500,6 +512,8 @@ def run_native(binary, root, base_url, server, args):
         else:
             print(f"In the composer, run {COMMAND_PROMPT}", flush=True)
     if desktop:
+        if args.desktop_frame_metrics:
+            env["VTCODE_DESKTOP_FRAME_METRICS"] = "1"
         backend = (
             binary.parent.parent / "Helpers/vtcode"
             if binary.parent.name == "MacOS"
@@ -531,7 +545,16 @@ def run_native(binary, root, base_url, server, args):
         else:
             command = chat_command(binary)
     if desktop and sys.platform == "darwin":
-        with subprocess.Popen(command, cwd=workspace, env=env) as app:
+        stderr_log = root / "desktop.stderr.log"
+        stderr_context = (
+            stderr_log.open("w", encoding="utf-8")
+            if args.desktop_frame_metrics
+            else nullcontext()
+        )
+        with (
+            stderr_context as stderr,
+            subprocess.Popen(command, cwd=workspace, env=env, stderr=stderr) as app,
+        ):
             started = time.monotonic()
             while app.poll() is None:
                 processes = {}
@@ -554,6 +577,8 @@ def run_native(binary, root, base_url, server, args):
                     continue
             if app.returncode:
                 raise subprocess.CalledProcessError(app.returncode, command)
+        if args.desktop_frame_metrics:
+            print(json.dumps({"desktop_frame_metrics": desktop_frame_metrics(root)}))
     else:
         subprocess.run(command, cwd=workspace, env=env, check=True)
     if not desktop:
@@ -610,6 +635,11 @@ def main():
         help="populate the workspace for file search",
     )
     parser.add_argument(
+        "--desktop-frame-metrics",
+        action="store_true",
+        help="collect opt-in GPUI frame and input-latency histograms",
+    )
+    parser.add_argument(
         "--native",
         choices=("desktop", "terminal"),
         help="launch one fixture for native interaction",
@@ -617,6 +647,8 @@ def main():
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
+    if args.desktop_frame_metrics and args.native != "desktop":
+        parser.error("--desktop-frame-metrics requires --native desktop")
     if args.native and (
         len(args.binary) != 1
         or args.rounds != 1

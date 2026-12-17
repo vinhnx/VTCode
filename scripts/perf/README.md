@@ -75,6 +75,20 @@ python3 scripts/perf/responsiveness.py --native desktop target/release/vtcode-de
 python3 scripts/perf/responsiveness.py --native terminal target/release/vtcode
 ```
 
+For GPUI frame-time and input-to-present distributions, build the default-off
+profiler feature and keep the matching `vtcode` backend beside the Desktop binary:
+
+```bash
+cargo build --locked --release -p vtcode-desktop --features frame-metrics
+python3 scripts/perf/responsiveness.py --native desktop --desktop-frame-metrics --restored target/release/vtcode-desktop
+```
+
+The native Desktop run is interactive: open the printed fixture workspace when
+prompted, exercise typing/scrolling/resizing during the stream, then quit the app.
+It prints per-second process counters and a final `desktop_frame_metrics` JSON
+array containing cumulative draw, dirty-to-present, frame-interval, and
+input-to-present p50/p95/p99/max histograms plus late/missed-refresh counts.
+
 The automated CLI driver submits one prompt to a loopback fixture, injects
 typing, navigation, scroll and resize input during the assistant stream, and
 reports PTY bytes for idle, streaming and recovery plus the existing frame
