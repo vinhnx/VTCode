@@ -13,6 +13,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RELEASE = (ROOT / ".github/workflows/build-linux-windows.yml").read_text()
+DESKTOP = (ROOT / ".github/workflows/desktop-macos.yml").read_text()
+
+
+def trigger_paths(text, event):
+    """Return the `on.<event>.paths` entries of a workflow."""
+    event_block = re.search(
+        rf"^  {re.escape(event)}:\n(.*?)(?=^  [\w-]+:|^\S|\Z)", text, re.M | re.S
+    )
+    if event_block is None:
+        raise AssertionError(f"missing trigger: {event}")
+    paths_block = re.search(
+        r"^    paths:\n(.*?)(?=^    [\w-]+:|^\S|\Z)", event_block.group(1), re.M | re.S
+    )
+    if paths_block is None:
+        raise AssertionError(f"missing paths filter: {event}")
+    return re.findall(r'^      - "([^"]+)"\s*$', paths_block.group(1), re.M)
 
 
 def job(text, name):
@@ -491,6 +507,22 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
             RELEASE.count("https://github.com/${GITHUB_REPOSITORY}.git"), 3
         )
         self.assertNotIn("vinhnx/VTCode.git", RELEASE)
+
+    def test_desktop_workflow_watches_the_same_paths_on_pr_and_main(self):
+        """The PR validation and the main-only bundle build cover the same inputs."""
+        pull_request = trigger_paths(DESKTOP, "pull_request")
+        push = trigger_paths(DESKTOP, "push")
+        self.assertEqual(pull_request, push)
+        for path in (
+            "crates/codegen/vtcode-desktop/**",
+            "crates/codegen/vtcode-core/src/cli/**",
+            "crates/codegen/vtcode-ui/src/tui/**",
+            "crates/common/vtcode-desktop-protocol/**",
+            "src/cli/desktop_server/**",
+            "tests/desktop_server.rs",
+            ".github/workflows/desktop-macos.yml",
+        ):
+            self.assertIn(path, pull_request)
 
 
 class ZizmorGateTests(unittest.TestCase):

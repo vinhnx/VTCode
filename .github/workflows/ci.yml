@@ -313,17 +313,18 @@ jobs:
           # Pinned like the Linux job (binstall fallback: TLS only, no checksum).
           tool: ripgrep@15.2.0
 
-      - name: Sandbox path policy
+      # One nextest invocation for every smoke target so they share a build
+      # graph: separate per-package calls re-unify features per root and
+      # recompile the workspace chain (about 7 minutes on macOS).
+      - name: Smoke tests (sandbox policy, TUI baselines, macOS PTY harness)
         shell: bash
-        run: cargo nextest run --locked --profile ci-partition -p vtcode-safety -E 'test(/sandboxing::policy/)'
-
-      - name: TUI rendering and tool-schema baselines
-        shell: bash
+        env:
+          RUN_PTY: ${{ matrix.run_pty }}
         run: |
-          cargo nextest run --locked --profile ci-partition -p vtcode \
-            -E 'binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)'
-
-      - name: Unix PTY harness (macOS only)
-        if: matrix.run_pty
-        shell: bash
-        run: cargo nextest run --locked --profile ci-partition -p vtcode-core -E 'binary(/pty_tests/)'
+          packages=(-p vtcode-safety -p vtcode)
+          filter='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)))'
+          if [ "$RUN_PTY" = "true" ]; then
+            packages+=(-p vtcode-core)
+            filter="$filter | (package(vtcode-core) & binary(/pty_tests/))"
+          fi
+          cargo nextest run --locked --profile ci-partition "${packages[@]}" -E "$filter"
