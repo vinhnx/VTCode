@@ -25,6 +25,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Work at the intended scope; decide routine details yourself, and ask only about materially different work, authorization, or risk.
 - Read code before claims; do not guess. Cite `path:line`, and label inference as inference.
 - Never claim a check passed unless you ran it; report unverified work as command, evidence, and blocker.
+- Before claiming behavior or tests are unchanged, compare output and assertions against the pre-change version; report changed output or edited existing tests in the summary.
 - Fix root causes; never stash changes or trust piped success.
 - For a bug, name the invariant it breaks and prove the break with a failing test or concrete input before fixing.
 - Finish the whole task; state plainly what is missing when blocked, including harness limits and any tooling problem that impeded the work.
@@ -82,7 +83,8 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 /// Raised 640 → 680 for the invariant-first bug-hunting rule (measured 641).
 /// Lowered 680 → 600 when UI enumeration became two outcome bullets and the
 /// bug/`/local` rules shortened (measured 573).
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 600;
+/// Raised 600 → 640 for the preservation-claim disclosure rule (measured 617).
+pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 640;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.
@@ -146,6 +148,16 @@ mod tests {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Verify once per change"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains(VERIFICATION_OUTCOME_LINE));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("report unverified work as command, evidence, and blocker"));
+    }
+
+    #[test]
+    fn preservation_claims_require_evidence_and_disclose_changes() {
+        // Issue 831: the agent said existing output was intact while changing
+        // `done`/`stats` output and editing an existing assertion.
+        let bullet = "- Before claiming behavior or tests are unchanged, compare output and assertions against the pre-change version; report changed output or edited existing tests in the summary.";
+        assert!(RUNTIME_GUIDANCE_SECTION.contains(bullet));
+        assert_eq!(RUNTIME_GUIDANCE_SECTION.matches(bullet).count(), 1);
+        assert!(bullet.len() <= 220);
     }
 
     #[test]

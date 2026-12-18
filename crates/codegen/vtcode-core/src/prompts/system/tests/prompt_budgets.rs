@@ -30,7 +30,8 @@
 // Raised for the invariant-first bug-hunting rule (measured 1002).
 // Lowered when UI-building enumeration became two outcome bullets, the
 // bug rule became outcome-form, and the `/local` bullet shortened (measured 934).
-pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 980;
+// Raised for the preservation-claim disclosure rule (measured 985).
+pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_020;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 502).
@@ -38,7 +39,8 @@ pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 980;
 // Raised for the badge and container UI rules (measured 674).
 // Raised for the invariant-first bug-hunting rule (measured 725).
 // Lowered with the outcome-condensed universal guidance (measured 657).
-pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 690;
+// Raised for the preservation-claim disclosure rule (measured 701).
+pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 730;
 
 // Default live prompt plus the instruction appendix (`# INSTRUCTIONS`).
 // Measured after the schema-dedup rewrite: Default 1009.
@@ -47,7 +49,8 @@ pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 690;
 // Raised for the badge and container UI rules (measured 1223).
 // Raised for the invariant-first bug-hunting rule (measured 1274).
 // Lowered with the outcome-condensed universal guidance (measured 1206).
-pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_250;
+// Raised for the preservation-claim disclosure rule (measured 1257).
+pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_300;
 
 // --- Composed prompts (`estimate_tokens`, usize) ---
 
@@ -75,7 +78,8 @@ pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_550;
 // Raised for the badge and container UI rules (measured 942).
 // Raised for the invariant-first bug-hunting rule (measured 993).
 // Lowered with the outcome-condensed universal guidance (measured 931).
-pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 960;
+// Raised for the preservation-claim disclosure rule (measured 975).
+pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 1_010;
 
 // Non-minimal coordinator prompt. Measured after the schema-dedup rewrite:
 // Default 1002.
@@ -83,7 +87,8 @@ pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 960;
 // Raised for the badge and container UI rules (measured 1219).
 // Raised for the harness-limits blocker phrase (measured 1274).
 // Lowered with the outcome-condensed universal guidance (measured 1208).
-pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_250;
+// Raised for the preservation-claim disclosure rule (measured 1259).
+pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_300;
 
 // Planning fixture with fixed tool catalog and runtime sections.
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.

@@ -7,7 +7,7 @@ VT Code has two distinct prompt sources:
 | Compiled runtime guidance | `crates/codegen/vtcode-core/src/prompts/runtime_guidance.rs`  | Small, universal user-facing behavior included in Default, Minimal, Lightweight, and Specialized profiles | Part of the application runtime                    |
 | Project instruction map   | User/workspace `AGENTS.md`, `CLAUDE.md`, and `.vtcode/rules/` | Project conventions, local architecture, and maintainer workflows                                         | User-controlled context, never a security boundary |
 
-The compiled section is deterministic, cached with the static profile, and kept below its 600-token cap
+The compiled section is deterministic, cached with the static profile, and kept within its token cap
 (`RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS`). It
 must not read, embed, or generate content from repository instruction files. Profile-specific operating details remain
 in the prompt builder; correctness-critical behavior belongs in runtime policy, schemas, tests, or lints.
@@ -131,6 +131,11 @@ These are user-facing updates, not a transcript of every call.
 Small tasks normally need one paragraph or up to four bullets. Empty categories are omitted; requested detail and
 necessary evidence take precedence over this default. Optional structure requests conclusions and supporting evidence,
 not private chain-of-thought.
+
+The compiled guidance also forbids unverified preservation claims: before saying existing behavior or tests are
+unchanged, the agent must compare observable output and assertions with the pre-change version, and it must report
+changed output or edited existing test assertions in the summary. A passing suite alone is not evidence that existing
+behavior is preserved when the agent also rewrote the assertions.
 
 The UI reports runtime phases automatically. Compiled guidance keeps routine single calls unnarrated instead of
 echoing those labels or inventing percentages, leaving its updates for intent, findings, and decisions. The runtime
