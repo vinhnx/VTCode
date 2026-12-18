@@ -5,6 +5,42 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.192.1 - 2026-12-18
+
+### Highlights
+
+#### Bug Fixes
+
+- Update vet exemptions and logging allowlist for gpui-kit 1.0 (0eb4e322) (@vinhnx)
+- Scroll long interaction commands with the body (bf8b946d)
+- Disclose changed behavior and edited tests (66e51a4e)
+
+#### Documentation
+
+- Tighten quick start and fix architecture edges (f5d93e87)
+- Fix stray div and init scaffold list (21b07b45)
+
+#### Features
+
+- Align hook exit-2 blocks and sandbox workspace .env files (f3665abf)
+
+### Other Changes
+
+#### Build
+
+- Drop dependency debug info from release-dist (c3faee66)
+
+#### Performance
+
+- Bound streaming snapshots and silence host rendering (74a43765)
+- Restore slow-stream latency with budgeted heartbeat (d06b2532)
+- Add opt-in GPUI frame and input latency metrics (3b03d438)
+- Log interval frame metrics for controlled runs (42a05929)
+
+#### Tests
+
+- Split throttle regressions into focused module (21351692)
+
 ## 0.192.0 - 2026-12-17
 
 ### Highlights
