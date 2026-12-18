@@ -40,7 +40,6 @@ ratatui-cheese   = { workspace = true }
 ratatui-textarea = { version = "0.9", default-features = false, features = ["crossterm"] }
 regex            = { workspace = true }
 serde            = { workspace = true }
-signal-hook      = "0.4"
 syntect          = { version = "5.2", default-features = false, features = ["default-fancy"] }
 terminal_size    = "0.4.4"
 thiserror        = { workspace = true }
@@ -72,6 +71,11 @@ hotpath-callgrind = ["profiling", "hotpath/hotpath-callgrind"]
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 arboard          = { workspace = true }
+
+# SignalCleanupGuard is Unix-only (`cfg(unix)`); a Windows build never uses
+# this crate, and cargo's unused_dependencies lint warns on a global entry.
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.4"
 
 [dev-dependencies]
 criterion = { workspace = true }
