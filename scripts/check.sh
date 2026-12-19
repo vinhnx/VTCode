@@ -303,6 +303,12 @@ run_release_contract_tests() {
 		print_error "Installer checksum contract tests failed."
 		failed=1
 	fi
+	if bash scripts/tests/test_yank_stale_crates.sh; then
+		print_success "Yank-stale-crates contract tests passed."
+	else
+		print_error "Yank-stale-crates contract tests failed."
+		failed=1
+	fi
 	if [ "$failed" -eq 0 ]; then
 		print_success "Release contract tests passed."
 		return 0

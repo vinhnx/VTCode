@@ -6,6 +6,11 @@ set -euo pipefail
 # consolidated into vtcode-ui and should no longer be resolvable by new
 # consumers.
 #
+# Version lists come from the sparse index (one NDJSON file per crate with
+# per-version yanked status) instead of the crates.io API: the index has no
+# rate limits and no pagination to follow. See
+# https://blog.rust-lang.org/2026/12/18/crates-io-api-crate-versions/
+#
 # Prerequisites:
 #   - Authenticated with crates.io: run `cargo login` first
 #   - curl and python3 available
@@ -13,43 +18,59 @@ set -euo pipefail
 # Usage:
 #   ./scripts/yank-stale-crates.sh [--dry-run]
 
-DRY_RUN=0
-if [[ "${1:-}" == "--dry-run" ]]; then
-    DRY_RUN=1
-    echo "DRY RUN — will print commands without executing them"
-fi
-
-UA="vtcode-release-script"
+UA="vtcode-release-script (+https://github.com/vinhnx/vtcode)"
 CRATES=(vtcode-design vtcode-theme vtcode-tui)
 TOTAL_YANKED=0
 TOTAL_FAILED=0
 
-for crate in "${CRATES[@]}"; do
-    echo "=== Processing $crate ==="
-    page=1
-    seek=""
-    crate_yanked=0
+# Sparse-index path for a crate name (names are matched case-insensitively):
+# 1 char: "1/<name>", 2: "2/<name>", 3: "3/<c0>/<name>", 4+: "<c0c1>/<c2c3>/<name>".
+sparse_index_path() {
+    local crate
+    crate=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    case "${#crate}" in
+        1) printf '1/%s' "$crate" ;;
+        2) printf '2/%s' "$crate" ;;
+        3) printf '3/%s/%s' "${crate:0:1}" "$crate" ;;
+        *) printf '%s/%s/%s' "${crate:0:2}" "${crate:2:2}" "$crate" ;;
+    esac
+}
 
-    while true; do
-        if [[ -z "$seek" ]]; then
-            url="https://crates.io/api/v1/crates/${crate}/versions?per_page=100&page=${page}"
-        else
-            url="https://crates.io/api/v1/crates/${crate}/versions${seek}"
-        fi
-
-        resp=$(curl -s -H "User-Agent: $UA" "$url")
-
-        # Extract non-yanked versions
-        versions=$(echo "$resp" | python3 -c "
+# Print the unyanked version of each NDJSON index entry read from stdin.
+unyanked_versions() {
+    python3 -c "
 import sys, json
-data = json.load(sys.stdin)
-for v in data.get('versions', []):
-    if not v.get('yanked'):
-        print(v['num'])
-" 2>/dev/null)
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    entry = json.loads(line)
+    if not entry.get('yanked'):
+        print(entry['vers'])
+"
+}
+
+# BASH_SOURCE is unset under stdin execution (bash -s); treat that as executed
+# and keep the expansion set -u-safe, mirroring install.sh.
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]:-}" == "${0}" ]]; then
+    DRY_RUN=0
+    if [[ "${1:-}" == "--dry-run" ]]; then
+        DRY_RUN=1
+        echo "DRY RUN — will print commands without executing them"
+    fi
+
+    for crate in "${CRATES[@]}"; do
+        echo "=== Processing $crate ==="
+        crate_yanked=0
+
+        url="https://index.crates.io/$(sparse_index_path "$crate")"
+        # --fail: an HTTP error must abort loudly, never masquerade as "no versions".
+        resp=$(curl --fail --silent --show-error -H "User-Agent: $UA" "$url")
+        versions=$(printf '%s\n' "$resp" | unyanked_versions)
 
         if [[ -z "$versions" ]]; then
-            break
+            echo "  $crate: no unyanked versions"
+            continue
         fi
 
         while IFS= read -r ver; do
@@ -68,31 +89,17 @@ for v in data.get('versions', []):
             fi
         done <<< "$versions"
 
-        # Check for next page via seek token
-        seek=$(echo "$resp" | python3 -c "
-import sys, json
-data = json.load(sys.stdin)
-next_page = data.get('meta', {}).get('next_page', '')
-if next_page:
-    print(next_page)
-" 2>/dev/null)
-
-        if [[ -z "$seek" ]]; then
-            break
-        fi
-        page=$((page + 1))
+        echo "  $crate: yanked $crate_yanked versions"
+        TOTAL_YANKED=$((TOTAL_YANKED + crate_yanked))
     done
 
-    echo "  $crate: yanked $crate_yanked versions"
-    TOTAL_YANKED=$((TOTAL_YANKED + crate_yanked))
-done
+    echo ""
+    echo "=== Summary ==="
+    echo "Total yanked: $TOTAL_YANKED"
+    echo "Total failed: $TOTAL_FAILED"
 
-echo ""
-echo "=== Summary ==="
-echo "Total yanked: $TOTAL_YANKED"
-echo "Total failed: $TOTAL_FAILED"
-
-if [[ "$DRY_RUN" -eq 0 && "$TOTAL_FAILED" -gt 0 ]]; then
-    echo "WARNING: Some yanks failed. Check output above and retry if needed."
-    exit 1
+    if [[ "$DRY_RUN" -eq 0 && "$TOTAL_FAILED" -gt 0 ]]; then
+        echo "WARNING: Some yanks failed. Check output above and retry if needed."
+        exit 1
+    fi
 fi
