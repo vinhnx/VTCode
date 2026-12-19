@@ -13,7 +13,8 @@
       },
       "yield_time_ms": {
         "type": "integer",
-        "description": "Wait before returning output (ms). If the command is still running, the response includes a session_id for write_stdin. Values above 10000 turn this into a single-call long run: no outer timeout applies and the response returns after the yield window or command exit, whichever is first.",
+        "maximum": 600000,
+        "description": "Wait before returning output (ms). If the command is still running, the response includes a session_id for write_stdin. Values above 10000 turn this into a single-call long run: the long-run ceiling applies instead of the default timeout and the response returns after the yield window or command exit, whichever is first. Maximum 600000 ms; for longer waits use write_stdin action wait.",
         "default": 10000
       },
       "background": {

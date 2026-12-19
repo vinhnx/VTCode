@@ -29,7 +29,8 @@
       },
       "yield_time_ms": {
         "type": "integer",
-        "description": "Wait before returning fresh session output (ms).",
+        "maximum": 30000,
+        "description": "Wait before returning fresh session output (ms). Peek actions cap at 30000 ms; use action wait to block until exit.",
         "default": 1000
       },
       "wait_timeout_seconds": {
