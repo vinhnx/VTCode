@@ -86,7 +86,7 @@ options: [getting started](./docs/user-guide/getting-started.md),
 [provider guides](./docs/providers/provider_guides.md),
 [OAuth](./docs/guides/oauth-authentication.md).
 
-> **Caution:** Keep API keys out of Git and `vtcode.toml`, and never commit a workspace `.env` file.
+> **Caution:** Keep API keys out of git and `vtcode.toml`, and never commit a workspace `.env` file.
 
 ### 3. Run
 
