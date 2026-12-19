@@ -109,6 +109,61 @@ fn tokenize(text: &str) -> impl Iterator<Item = String> + '_ {
     })
 }
 
+/// Upper bound on parameter-derived index text per tool, so one huge schema
+/// cannot bloat the index or skew BM25 length normalization.
+const MAX_PARAMETER_INDEX_CHARS: usize = 1024;
+/// Schema nesting depth walked for parameter terms (`properties` inside
+/// `items`/`allOf` etc.). Deeper nesting is schema boilerplate, not signal.
+const MAX_PARAMETER_DEPTH: usize = 4;
+
+/// Collect searchable terms from a JSON Schema: every `properties` key plus
+/// every `description`/`title` string, space-joined and char-capped. Pure
+/// and allocation-bounded; non-object/array roots yield an empty string.
+fn parameter_search_text(schema: &serde_json::Value) -> String {
+    fn push_term(text: &mut String, term: &str) {
+        if text.len() >= MAX_PARAMETER_INDEX_CHARS {
+            return;
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        let room = MAX_PARAMETER_INDEX_CHARS - text.len();
+        text.extend(term.chars().take(room));
+    }
+
+    let mut text = String::new();
+    let mut stack: Vec<(&serde_json::Value, usize)> = vec![(schema, 0)];
+    while let Some((value, depth)) = stack.pop() {
+        if text.len() >= MAX_PARAMETER_INDEX_CHARS || depth > MAX_PARAMETER_DEPTH {
+            continue;
+        }
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, val) in map {
+                    if key == "properties"
+                        && let serde_json::Value::Object(props) = val
+                    {
+                        for prop in props.keys() {
+                            push_term(&mut text, prop);
+                        }
+                    }
+                    if matches!(key.as_str(), "description" | "title")
+                        && let serde_json::Value::String(s) = val
+                    {
+                        push_term(&mut text, s);
+                    }
+                    stack.push((val, depth + 1));
+                }
+            }
+            serde_json::Value::Array(items) => {
+                stack.extend(items.iter().map(|item| (item, depth + 1)));
+            }
+            _ => {}
+        }
+    }
+    text
+}
+
 impl ToolEmbeddingIndex {
     /// Build an index from a set of tool definitions.
     #[must_use]
@@ -120,14 +175,19 @@ impl ToolEmbeddingIndex {
                 let func = tool.function.as_ref()?;
                 let name = func.name.clone();
                 let description = func.description.clone();
-                // Fold the tool's namespace name/description into the indexed
-                // terms (but not the returned `description`) so a query for
-                // a server name ranks that server's tools higher.
+                // Fold the tool's namespace name/description and its parameter
+                // names/descriptions into the indexed terms (but not the
+                // returned `description`) so a query for a server name — or
+                // for an argument only the schema mentions, e.g. "recipient
+                // email" for a `to_email` parameter — ranks the tool higher.
+                // MiniMax Code (arXiv:2612.13801, Sec. 3.2) likewise ranks
+                // BM25 over names, descriptions, and parameters together.
+                let param_text = parameter_search_text(&func.parameters);
                 let combined = match tool.namespace.as_ref() {
                     Some(namespace) => {
-                        format!("{name} {description} {} {}", namespace.name, namespace.description)
+                        format!("{name} {description} {param_text} {} {}", namespace.name, namespace.description)
                     }
-                    None => format!("{name} {description}"),
+                    None => format!("{name} {description} {param_text}"),
                 };
                 let mut term_freq: HashMap<String, u32> = HashMap::new();
                 let mut term_count = 0usize;
@@ -371,6 +431,43 @@ mod tests {
         assert!(index.search("a", 5).is_empty(), "single-char query tokenizes to nothing");
         let accented = ToolEmbeddingIndex::build(&[tool_with_desc("é_menu", "Boissons")], 0);
         assert_eq!(accented.search("é", 5)[0].name, "é_menu");
+    }
+
+    #[test]
+    fn parameter_names_and_descriptions_are_indexed() {
+        // The query terms live only in the schema (parameter name and its
+        // description), never in the tool name/description: indexing must
+        // still surface the tool, and the returned description stays the
+        // tool's own text (parameter terms are index-only).
+        let send = ToolDefinition::function(
+            "send_message".to_string(),
+            "Deliver a note to a person".to_string(),
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "to_email": {
+                        "type": "string",
+                        "description": "recipient email address"
+                    }
+                }
+            }),
+        );
+        let index = ToolEmbeddingIndex::build(&[send, tool_with_desc("fetch_weather", "Forecast for a city")], 0);
+
+        let by_description = index.search("recipient email", 5);
+        assert_eq!(by_description.len(), 1, "{by_description:?}");
+        assert_eq!(by_description[0].name, "send_message");
+        assert_eq!(by_description[0].description, "Deliver a note to a person");
+
+        let by_param_name = index.search("to_email", 5);
+        assert_eq!(by_param_name.len(), 1, "{by_param_name:?}");
+        assert_eq!(by_param_name[0].name, "send_message");
+
+        // Empty/absent schemas contribute nothing and cannot panic.
+        let bare = ToolEmbeddingIndex::build(&[tool_with_desc("bare_tool", "Does things")], 0);
+        assert!(bare.search("recipient", 5).is_empty());
+        assert_eq!(parameter_search_text(&serde_json::json!("not a schema")), "");
+        assert_eq!(parameter_search_text(&serde_json::json!({})), "");
     }
 
     #[test]

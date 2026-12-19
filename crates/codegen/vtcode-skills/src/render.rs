@@ -1,26 +1,36 @@
 use crate::command_skills::is_model_catalog_eligible;
 use crate::model::SkillMetadata;
 
-/// Suffix for skill overflow count messages — kept as shared constant so
-/// all rendering paths stay in sync.
-pub(crate) const SKILL_OVERFLOW_SUFFIX: &str = " — call `list_skills` to see the full catalog";
+/// Char budget for full skill catalog lines (~5k tokens at 4 chars/token,
+/// matching MiniMax Code's `min(2% of window, 5,000)` description budget,
+/// arXiv:2612.13801 Sec. 3.4/5.2; no window is known at render time, so the
+/// fixed cap stands in for the percentage term). Every skill is always
+/// listed by name; past the budget a skill contributes only its name line,
+/// bounding the per-request holding cost of installed-but-unused skills.
+pub(crate) const SKILL_CATALOG_CHAR_BUDGET: usize = 20_000;
 
-/// XML comment variant of [`SKILL_OVERFLOW_SUFFIX`] (semicolon, no backticks).
-pub(crate) const SKILL_OVERFLOW_SUFFIX_XML: &str = "; call list_skills to see the full catalog";
+/// Push the full catalog `line` while the running total stays within
+/// [`SKILL_CATALOG_CHAR_BUDGET`]; past it, push a name-only line instead.
+/// Alphabetical order is kept (deterministic, prefix-stable within a
+/// segment); no usage-ranking since VT Code records none at render time.
+fn push_catalog_line(lines: &mut Vec<String>, used_chars: &mut usize, line: String, name: &str) {
+    if *used_chars + line.len() <= SKILL_CATALOG_CHAR_BUDGET {
+        *used_chars += line.len() + 1;
+        lines.push(line);
+    } else {
+        lines.push(format!("- {name}"));
+    }
+}
 
 pub fn render_skills_section(skills: &[SkillMetadata]) -> Option<String> {
     if skills.is_empty() {
         return None;
     }
 
-    let (mut lines, overflow) = render_skill_index(
+    let mut lines = render_skill_index(
         skills,
         "These skills are discovered at startup from multiple local sources. Each entry includes a description and file path so you can open the source for full instructions.",
     );
-
-    if overflow > 0 {
-        lines.push(format!("(+{overflow} more skills available{SKILL_OVERFLOW_SUFFIX})"));
-    }
 
     lines.push(render_skills_usage_rules().to_string());
 
@@ -44,17 +54,12 @@ pub fn render_prompt_skills_section(skills: &[SkillMetadata]) -> Option<String> 
 
     let mut sorted_skills = visible_skills;
     sorted_skills.sort_by(|left, right| left.name.cmp(&right.name));
-    let overflow = sorted_skills.len().saturating_sub(5);
-    if overflow > 0 {
-        sorted_skills.truncate(5);
-    }
 
+    // Every visible skill is named (discoverability bounds reuse); full
+    // summaries only fill the char budget, then degrade to name-only lines.
+    let mut used_chars = 0usize;
     for skill in sorted_skills {
-        lines.push(render_prompt_skill_line(skill));
-    }
-
-    if overflow > 0 {
-        lines.push(format!("(+{overflow} more skills available{SKILL_OVERFLOW_SUFFIX})"));
+        push_catalog_line(&mut lines, &mut used_chars, render_prompt_skill_line(skill), &skill.name);
     }
 
     Some(lines.join("\n"))
@@ -82,23 +87,20 @@ fn render_skills_usage_rules() -> &'static str {
 - Safety and fallback: If a skill can't be applied cleanly (missing files, unclear instructions), state the issue, pick the next-best approach, and continue."###
 }
 
-fn render_skill_index(skills: &[SkillMetadata], intro: &str) -> (Vec<String>, usize) {
+fn render_skill_index(skills: &[SkillMetadata], intro: &str) -> Vec<String> {
     let mut lines = Vec::new();
     lines.push("## Skills".to_string());
     lines.push(intro.to_string());
 
     let mut sorted_skills = skills.iter().collect::<Vec<_>>();
     sorted_skills.sort_by(|left, right| left.name.cmp(&right.name));
-    let overflow = sorted_skills.len().saturating_sub(10);
-    if overflow > 0 {
-        sorted_skills.truncate(10);
-    }
 
+    let mut used_chars = 0usize;
     for skill in sorted_skills {
-        lines.push(render_skill_line(skill));
+        push_catalog_line(&mut lines, &mut used_chars, render_skill_line(skill), &skill.name);
     }
 
-    (lines, overflow)
+    lines
 }
 
 fn render_skill_line(skill: &SkillMetadata) -> String {
@@ -287,8 +289,39 @@ mod tests {
 
         assert!(approx_tokens < 110, "got ~{approx_tokens} tokens");
         assert!(!output.contains("/path/to/skill"));
-        assert!(output.contains("(+3 more skills available"));
-        assert!(output.contains("call `list_skills`"));
+        // No skill is hidden behind an overflow count: every name is listed
+        // (arXiv:2612.13801 Sec. 3.4), summaries just fit the char budget.
+        for index in 0..8 {
+            assert!(output.contains(&format!("skill-{index}")), "missing skill-{index}");
+        }
+        assert!(!output.contains("more skills available"));
+    }
+
+    #[test]
+    fn test_render_prompt_skills_section_names_every_skill_past_budget() {
+        // 600 skills with long summaries blow the full-line budget: every
+        // name must still appear, later ones as name-only lines, and the
+        // section stays bounded by budget + name lines.
+        let skills = (0..600)
+            .map(|index| SkillMetadata {
+                name: format!("skill-{index:03}"),
+                description: "A fairly long skill description that fills budget quickly".to_string(),
+                short_description: None,
+                path: PathBuf::from(format!("/path/to/skill-{index}")),
+                scope: crate::model::SkillScope::Repo,
+                manifest: None,
+            })
+            .collect::<Vec<_>>();
+
+        let output = render_prompt_skills_section(&skills).expect("prompt skills section");
+
+        for index in 0..600 {
+            assert!(output.contains(&format!("skill-{index:03}")), "missing skill-{index:03}");
+        }
+        assert!(output.contains("- skill-000:"));
+        assert!(output.contains("\n- skill-599\n") || output.ends_with("- skill-599"));
+        assert!(!output.contains("more skills available"));
+        assert!(output.len() <= SKILL_CATALOG_CHAR_BUDGET + 600 * 16, "section unbounded: {} chars", output.len());
     }
 
     #[test]

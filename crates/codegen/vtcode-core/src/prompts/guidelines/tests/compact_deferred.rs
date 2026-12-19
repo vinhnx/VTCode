@@ -54,7 +54,7 @@ fn test_guidelines_stay_compact() {
     assert!(approx_tokens < 640, "got ~{approx_tokens} tokens");
 }
 #[test]
-fn deferred_tools_section_caps_groups_and_truncates_descriptions() {
+fn deferred_tools_section_names_all_groups_and_truncates_descriptions() {
     use crate::llm::provider::ToolNamespace;
 
     fn deferred_mcp_tool(server: &str, tool: &str, description: &str) -> ToolDefinition {
@@ -82,14 +82,13 @@ fn deferred_tools_section_caps_groups_and_truncates_descriptions() {
     append_deferred_tools_prompt_section(&mut prompt, &tools);
 
     assert!(prompt.contains("[Deferred Tools]"));
-    assert!(prompt.contains("server-00 (1 tools)"));
-    assert!(prompt.contains("server-07 (1 tools)"));
-    assert!(!prompt.contains("server-08 (1 tools)"), "groups past the cap must collapse into overflow");
-    assert!(!prompt.contains("server-09 (1 tools)"));
-    assert!(
-        prompt.contains("(+3 more deferred groups available"),
-        "10 named groups + 1 long group over the 8-group cap overflows by 3"
-    );
+    // Every group is named within the char budget (arXiv:2612.13801
+    // Sec. 3.2): no group hides behind an overflow count.
+    for index in 0..10 {
+        assert!(prompt.contains(&format!("server-{index:02} (1 tools)")), "missing server-{index:02}");
+    }
+    assert!(prompt.contains("server-long (1 tools)"));
+    assert!(!prompt.contains("more deferred groups available"));
     assert!(!prompt.contains(&"d".repeat(121)), "group descriptions must stay truncated");
     assert!(prompt.contains("Use `search_tools` to find a deferred capability"));
 
@@ -97,6 +96,43 @@ fn deferred_tools_section_caps_groups_and_truncates_descriptions() {
     append_deferred_tools_prompt_section(&mut prompt, &tools);
     assert_eq!(prompt.matches("[Deferred Tools]").count(), 1);
 }
+#[test]
+fn deferred_tools_section_names_every_group_past_budget() {
+    use crate::llm::provider::ToolNamespace;
+
+    // 200 groups blow the full-line budget: every group must still be
+    // named, later ones as name/count lines, and the section stays bounded.
+    let mut tools = Vec::new();
+    for index in 0..200 {
+        let server = format!("server-{index:03}");
+        let mut definition = ToolDefinition::function(
+            format!("mcp__{server}__search"),
+            "deferred".to_string(),
+            serde_json::json!({"type": "object"}),
+        );
+        definition.namespace = Some(ToolNamespace {
+            name: server,
+            description: "Tools provided by MCP server".to_string(),
+        });
+        definition.defer_loading = Some(true);
+        tools.push(definition);
+    }
+
+    let mut prompt = "Base prompt".to_string();
+    append_deferred_tools_prompt_section(&mut prompt, &tools);
+
+    for index in 0..200 {
+        assert!(prompt.contains(&format!("server-{index:03} (1 tools)")), "missing server-{index:03}");
+    }
+    assert!(prompt.contains("server-000 (1 tools):"), "early groups keep full descriptions");
+    assert!(!prompt.contains("more deferred groups available"));
+    assert!(
+        prompt.len() <= "Base prompt".len() + DEFERRED_TOOLS_CHAR_BUDGET + 200 * 32,
+        "section unbounded: {} chars",
+        prompt.len()
+    );
+}
+
 #[test]
 fn deferred_tools_section_omits_empty_and_fully_loaded_groups() {
     let mut prompt = "Base prompt".to_string();

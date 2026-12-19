@@ -524,11 +524,14 @@ fn append_minimal_planning_addendum(guidance: &mut String, presence: &ToolPresen
 
 /// Append a compact summary of tools omitted from a client-local wire payload.
 ///
-/// The listing is bounded like the `## Skills` routing section: at most
-/// `DEFERRED_TOOLS_MAX_GROUPS` groups are named and the rest collapse into one
-/// overflow line, so MCP-heavy sessions cannot bloat every request. Group
-/// descriptions are server-provided and unbounded, so each line is truncated
-/// to `DEFERRED_TOOLS_MAX_DESC_CHARS` characters.
+/// The listing is bounded like the `## Skills` routing section: every group
+/// is named, while full description lines only fill
+/// `DEFERRED_TOOLS_CHAR_BUDGET` and then degrade to name/count lines, so
+/// MCP-heavy sessions cannot bloat every request and a partial listing
+/// never implies a missing server (MiniMax Code's deferred catalog,
+/// arXiv:2612.13801 Sec. 3.2). Group descriptions are server-provided and
+/// unbounded, so each line is truncated to
+/// `DEFERRED_TOOLS_MAX_DESC_CHARS` characters.
 pub fn append_deferred_tools_prompt_section(prompt: &mut String, tools: &[ToolDefinition]) {
     remove_prompt_section(prompt, "[Deferred Tools]", SectionBoundaryMode::BracketOrMarkdown);
     append_fresh_deferred_tools_prompt_section(prompt, tools);
@@ -537,22 +540,22 @@ pub fn append_deferred_tools_prompt_section(prompt: &mut String, tools: &[ToolDe
 /// Append deferred-tool guidance to a fresh runtime prompt without removing
 /// user-authored sections with the same heading.
 pub fn append_fresh_deferred_tools_prompt_section(prompt: &mut String, tools: &[ToolDefinition]) {
-    let mut groups: Vec<_> = tool_groups(tools)
+    let groups: Vec<_> = tool_groups(tools)
         .into_iter()
         .filter(|group| group.deferred_count > 0)
         .collect();
-    let overflow = groups.len().saturating_sub(DEFERRED_TOOLS_MAX_GROUPS);
-    groups.truncate(DEFERRED_TOOLS_MAX_GROUPS);
 
-    let mut lines: Vec<String> = groups
-        .into_iter()
-        .map(|group| {
-            let description = truncate_deferred_description(group.description.as_deref().unwrap_or_default());
-            format!("- {} ({} tools): {}", group.name, group.deferred_count, description)
-        })
-        .collect();
-    if overflow > 0 {
-        lines.push(format!("(+{overflow} more deferred groups available — use `search_tools` to find them)"));
+    let mut lines: Vec<String> = Vec::with_capacity(groups.len());
+    let mut used_chars = 0usize;
+    for group in groups {
+        let description = truncate_deferred_description(group.description.as_deref().unwrap_or_default());
+        let full = format!("- {} ({} tools): {}", group.name, group.deferred_count, description);
+        if used_chars + full.len() <= DEFERRED_TOOLS_CHAR_BUDGET {
+            used_chars += full.len() + 1;
+            lines.push(full);
+        } else {
+            lines.push(format!("- {} ({} tools)", group.name, group.deferred_count));
+        }
     }
 
     let unnamespaced_deferred = tools
@@ -574,9 +577,11 @@ pub fn append_fresh_deferred_tools_prompt_section(prompt: &mut String, tools: &[
     append_prompt_block(prompt, &section);
 }
 
-/// Maximum deferred-tool groups named in the `[Deferred Tools]` prompt
-/// section before the rest collapse into one overflow line.
-const DEFERRED_TOOLS_MAX_GROUPS: usize = 8;
+/// Char budget for full-description lines in the `[Deferred Tools]` prompt
+/// section (~2k tokens at 4 chars/token, matching MiniMax Code's deferred
+/// catalog cap, arXiv:2612.13801 Sec. 3.2). Groups past the budget still
+/// appear as name/count lines.
+const DEFERRED_TOOLS_CHAR_BUDGET: usize = 8_000;
 /// Maximum characters of a group description in the section. Mirrors the
 /// `## Skills` line truncation: server-provided text must not bloat the prompt.
 const DEFERRED_TOOLS_MAX_DESC_CHARS: usize = 120;

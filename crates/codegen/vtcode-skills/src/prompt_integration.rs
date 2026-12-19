@@ -4,7 +4,7 @@
 //! similar to OpenAI Codex's approach.
 
 use crate::model::{SkillMetadata, SkillScope};
-use crate::render::{SKILL_OVERFLOW_SUFFIX, SKILL_OVERFLOW_SUFFIX_XML};
+use crate::render::SKILL_CATALOG_CHAR_BUDGET;
 use std::fmt::Write;
 
 // Re-export PromptFormat from config for consistency
@@ -70,8 +70,10 @@ fn render_skills_lean(skills: &[SkillMetadata]) -> String {
 ///
 /// `include_optional` controls whether Full-mode spec metadata
 /// (`compatibility`, `allowed-tools`) is appended when present.
-/// Sorting, 10-item cap, overflow suffix, and usage rules stay identical
-/// across modes so the two cannot drift.
+/// Sorting, the shared char budget, and usage rules stay identical
+/// across modes so the two cannot drift. Every skill is named; full
+/// lines only fill [`SKILL_CATALOG_CHAR_BUDGET`], then degrade to
+/// name-only lines (arXiv:2612.13801 Sec. 3.4).
 fn render_skills_markdown(skills: &[SkillMetadata], include_optional: bool) -> String {
     let mut prompt = String::from("\n\n## Skills\n");
     prompt.push_str(
@@ -82,12 +84,7 @@ fn render_skills_markdown(skills: &[SkillMetadata], include_optional: bool) -> S
     let mut skill_list: Vec<_> = skills.iter().collect();
     skill_list.sort_by_key(|skill| &skill.name);
 
-    // Show up to 10 skills to keep prompt lean
-    let overflow = skill_list.len().saturating_sub(10);
-    if overflow > 0 {
-        skill_list.truncate(10);
-    }
-
+    let mut used_chars = 0usize;
     for skill in skill_list {
         let location = skill.path.display().to_string();
         let scope = match skill.scope {
@@ -107,11 +104,12 @@ fn render_skills_markdown(skills: &[SkillMetadata], include_optional: bool) -> S
             }
         }
 
-        let _ = writeln!(prompt, "{line}");
-    }
-
-    if overflow > 0 {
-        let _ = write!(prompt, "\n(+{overflow} more skills available{SKILL_OVERFLOW_SUFFIX})");
+        if used_chars + line.len() <= SKILL_CATALOG_CHAR_BUDGET {
+            used_chars += line.len() + 1;
+            let _ = writeln!(prompt, "{line}");
+        } else {
+            let _ = writeln!(prompt, "- {}", skill.name);
+        }
     }
 
     // Append usage rules (Codex pattern)
@@ -131,26 +129,24 @@ pub fn generate_skills_prompt_xml(skills: &[SkillMetadata]) -> String {
 
     let mut xml = String::from("\n<available_skills>\n");
 
-    // Sort skills by name for stable ordering
+    // Sort skills by name for stable ordering. Every skill is named;
+    // full entries only fill the shared char budget (measured on the
+    // entry's rendered size), then degrade to name-only entries.
     let mut skill_list: Vec<_> = skills.iter().collect();
     skill_list.sort_by_key(|skill| &skill.name);
 
-    // Show up to 10 skills to keep prompt lean
-    let overflow = skill_list.len().saturating_sub(10);
-    if overflow > 0 {
-        skill_list.truncate(10);
-    }
-
+    let mut used_chars = 0usize;
     for skill in skill_list {
-        xml.push_str("  <skill>\n");
-        let _ = writeln!(xml, "    <name>{}</name>", vtcode_commons::untrusted_xml::escape_xml(&skill.name));
+        // Build the full entry first so the budget measures rendered size.
+        let mut entry = String::from("  <skill>\n");
+        let _ = writeln!(entry, "    <name>{}</name>", vtcode_commons::untrusted_xml::escape_xml(&skill.name));
         let _ = writeln!(
-            xml,
+            entry,
             "    <description>{}</description>",
             vtcode_commons::untrusted_xml::escape_xml(&skill.description)
         );
         let _ = writeln!(
-            xml,
+            entry,
             "    <location>{}</location>",
             vtcode_commons::untrusted_xml::escape_xml(&skill.path.display().to_string())
         );
@@ -159,7 +155,7 @@ pub fn generate_skills_prompt_xml(skills: &[SkillMetadata]) -> String {
         if let Some(manifest) = &skill.manifest {
             if let Some(ref compatibility) = manifest.compatibility {
                 let _ = writeln!(
-                    xml,
+                    entry,
                     "    <compatibility>{}</compatibility>",
                     vtcode_commons::untrusted_xml::escape_xml(compatibility)
                 );
@@ -167,18 +163,26 @@ pub fn generate_skills_prompt_xml(skills: &[SkillMetadata]) -> String {
 
             if let Some(ref allowed_tools) = manifest.allowed_tools {
                 let _ = writeln!(
-                    xml,
+                    entry,
                     "    <allowed-tools>{}</allowed-tools>",
                     vtcode_commons::untrusted_xml::escape_xml(allowed_tools)
                 );
             }
         }
 
-        xml.push_str("  </skill>\n");
-    }
-
-    if overflow > 0 {
-        let _ = writeln!(xml, "  <!-- +{overflow} more skills available{SKILL_OVERFLOW_SUFFIX_XML} -->");
+        entry.push_str("  </skill>\n");
+        if used_chars + entry.len() <= SKILL_CATALOG_CHAR_BUDGET {
+            used_chars += entry.len();
+            xml.push_str(&entry);
+        } else {
+            // Name-only entry: the skill stays discoverable, its
+            // description/location stop costing per-request tokens.
+            let _ = writeln!(
+                xml,
+                "  <skill>\n    <name>{}</name>\n  </skill>",
+                vtcode_commons::untrusted_xml::escape_xml(&skill.name)
+            );
+        }
     }
 
     xml.push_str("</available_skills>\n");
@@ -445,5 +449,48 @@ mod tests {
         // Markdown format should have markdown headers
         assert!(markdown_output.contains("## Skills"));
         assert!(!xml_output.contains("## Skills"));
+    }
+
+    fn many_skills(count: usize) -> Vec<SkillMetadata> {
+        (0..count)
+            .map(|index| SkillMetadata {
+                name: format!("skill-{index:03}"),
+                description: "A fairly long skill description that fills the catalog budget quickly".to_string(),
+                short_description: None,
+                path: PathBuf::from(format!("/path/to/skill-{index}")),
+                scope: SkillScope::Repo,
+                manifest: None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn markdown_catalog_names_every_skill_past_budget() {
+        let prompt = generate_skills_prompt_with_mode(&many_skills(250), SkillsRenderMode::Lean);
+
+        for index in 0..250 {
+            assert!(prompt.contains(&format!("skill-{index:03}")), "missing skill-{index:03}");
+        }
+        assert!(prompt.contains("(file:"), "early skills keep full lines");
+        assert!(prompt.contains("\n- skill-249\n"), "last skill degrades to a name-only line");
+        assert!(!prompt.contains("more skills available"));
+        assert!(
+            prompt.len() <= SKILL_CATALOG_CHAR_BUDGET + 250 * 20 + 2_000,
+            "markdown catalog unbounded: {} chars",
+            prompt.len()
+        );
+    }
+
+    #[test]
+    fn xml_catalog_names_every_skill_past_budget() {
+        let xml = generate_skills_prompt_xml(&many_skills(250));
+
+        for index in 0..250 {
+            assert!(xml.contains(&format!("<name>skill-{index:03}</name>")), "missing skill-{index:03}");
+        }
+        let descriptions = xml.matches("<description>").count();
+        assert!(descriptions > 0 && descriptions < 250, "later entries must degrade, got {descriptions}");
+        assert!(!xml.contains("more skills available"));
+        assert!(xml.len() <= SKILL_CATALOG_CHAR_BUDGET + 250 * 64, "xml catalog unbounded: {} chars", xml.len());
     }
 }
