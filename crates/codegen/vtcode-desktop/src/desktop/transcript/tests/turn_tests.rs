@@ -475,8 +475,6 @@ fn completed_turn_projects_work_summary_onto_the_head() {
     assert_eq!(work.steps, 3, "every tool row in the turn is a step");
     assert_eq!(work.elapsed, None, "elapsed lands after grouping");
     assert_eq!(work.change_totals, Some((2, 1)), "counts come from the final row's diff projection");
-    assert!(work.has_changes);
-    assert_eq!(work.first_change_path.as_deref(), Some("main.rs"));
 
     transcript.set_completion_time("turn", "6", "10:15".into(), Some("23m 37s".into()));
     let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
@@ -489,8 +487,6 @@ fn partial_turn_diff_leaves_change_counts_unset() {
     let transcript = turn_with_diff(false);
     let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
     assert!(work.change_totals.is_none(), "partial diffs must not claim final line counts");
-    assert!(work.has_changes, "the Changes action still applies to partial diffs");
-    assert_eq!(work.first_change_path.as_deref(), Some("main.rs"));
 }
 
 #[test]
@@ -519,7 +515,6 @@ fn archived_completion_and_files_refresh_the_work_snapshot() {
     transcript.restore_archived_turn_files("6", "canonical-final", "canonical-turn", true);
     let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
     assert!(work.change_totals.is_none(), "an incomplete archive diff carries no totals");
-    assert_eq!(work.first_change_path.as_deref(), Some("main.rs"));
 }
 
 #[test]

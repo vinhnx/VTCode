@@ -53,20 +53,12 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         InlineCommand::ProgramResume(update) => CoreCommand::ProgramResume(update.clone()),
         InlineCommand::SetActivityState(state) => CoreCommand::SetActivityState(*state),
         InlineCommand::UpdateProgress(update) => CoreCommand::UpdateProgress(*update),
-        InlineCommand::SetTerminalTitleItems { items } => CoreCommand::SetTerminalTitleItems { items: items.clone() },
-        InlineCommand::SetTerminalTitleThreadLabel { label } => {
-            CoreCommand::SetTerminalTitleThreadLabel { label: label.clone() }
-        }
-        InlineCommand::SetTerminalTitleGitBranch { branch } => {
-            CoreCommand::SetTerminalTitleGitBranch { branch: branch.clone() }
-        }
         InlineCommand::SetTheme { theme } => CoreCommand::SetTheme { theme: theme.clone() },
         InlineCommand::SetColorSchemeAuto { enabled } => CoreCommand::SetColorSchemeAuto { enabled: *enabled },
         InlineCommand::SetAppearance { appearance } => CoreCommand::SetAppearance { appearance: appearance.clone() },
         InlineCommand::SetFullscreenInteraction { interaction } => {
             CoreCommand::SetFullscreenInteraction { interaction: *interaction }
         }
-        InlineCommand::SetVimModeEnabled(enabled) => CoreCommand::SetVimModeEnabled(*enabled),
         InlineCommand::SetQueuedInputs { entries } => CoreCommand::SetQueuedInputs { entries: entries.clone() },
         InlineCommand::SetSubprocessEntries { entries } => {
             CoreCommand::SetSubprocessEntries { entries: entries.clone() }

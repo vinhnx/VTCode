@@ -71,14 +71,12 @@ pub trait TuiSessionDriver {
     fn should_exit(&self) -> bool;
     fn request_exit(&mut self);
     fn mark_dirty(&mut self);
-    fn update_terminal_title(&mut self);
     fn attach_program_status_terminal(&mut self);
     fn flush_program_status(&mut self);
     fn shutdown_program_status(&mut self);
     fn attach_program_resume_terminal(&mut self);
     fn flush_program_resume(&mut self);
     fn reannounce_program_resume(&mut self);
-    fn clear_terminal_title(&mut self);
     fn is_running_activity(&self) -> bool;
     fn has_status_spinner(&self) -> bool;
     fn thinking_spinner_active(&self) -> bool;
@@ -330,9 +328,6 @@ where
         state.push_keyboard_enhancement_flags(&mut stderr, keyboard_flags);
     }
 
-    session.update_terminal_title();
-    super::session::terminal_title::apply_iterm2_profile_once();
-
     let backend = CrosstermBackend::new(stderr);
     let mut terminal = Terminal::new(backend).context("failed to initialize inline terminal")?;
     prepare_terminal(&mut terminal)?;
@@ -414,9 +409,6 @@ where
     if let Err(error) = mode_restore_guard.restore() {
         tracing::warn!(%error, "failed to restore terminal modes");
     }
-
-    // Clear terminal title on exit.
-    session.clear_terminal_title();
 
     drive_result?;
     finalize_result?;

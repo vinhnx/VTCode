@@ -184,7 +184,6 @@ impl DesktopView {
             return;
         }
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
-        self.close_attachment_picker(window, cx);
         self.about_panel.about_open = true;
         self.about_panel.about_focus.focus(window, cx);
         cx.notify();

@@ -15,22 +15,22 @@ fn accessible_shortcut_labels_use_the_platform_formatted_key() {
 #[gpui_kit::test]
 fn rejects_conflicting_reserved_typing_and_unknown_shortcuts(cx: &mut TestAppContext) {
     cx.update(|cx| {
-        assert_eq!(bindings(&BTreeMap::new(), cx).unwrap().len(), 38);
+        assert_eq!(bindings(&BTreeMap::new(), cx).unwrap().len(), 35);
         assert!(bindings(&BTreeMap::from([("commands".into(), "ctrl-shift-k".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("settings_search".into(), "ctrl-alt-f".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("zen_mode".into(), "ctrl-alt-z".into())]), cx).is_ok());
-        assert_eq!(bindings(&BTreeMap::from([("model".into(), String::new())]), cx).unwrap().len(), 37);
+        assert_eq!(bindings(&BTreeMap::from([("model".into(), String::new())]), cx).unwrap().len(), 34);
         assert_eq!(
             bindings(&BTreeMap::from([("settings_search".into(), String::new())]), cx)
                 .unwrap()
                 .len(),
-            36
+            33
         );
         assert_eq!(
             bindings(&BTreeMap::from([("settings".into(), String::new())]), cx)
                 .unwrap()
                 .len(),
-            36,
+            33,
             "unbinding Settings removes both its desktop and in-settings bindings"
         );
         assert!(bindings(&BTreeMap::from([("dismiss".into(), "x".into())]), cx).is_err());
@@ -238,7 +238,6 @@ fn command_ids_round_trip_and_pin_the_persisted_table() {
         "workspace",
         "composer",
         "sidebar",
-        "inspector",
         "zen_mode",
         "cancel",
         "background_operation",
@@ -252,8 +251,6 @@ fn command_ids_round_trip_and_pin_the_persisted_table() {
         "status_bar",
         "reload_cli_settings",
         "sync_cli_theme",
-        "utilities",
-        "workspace_files",
         "workspace_review",
         "refresh_workspace",
         "navigate_back",
@@ -382,7 +379,7 @@ fn secondary_alias_resolves_to_the_host_modifier(cx: &mut TestAppContext) {
         // Cmd+S preview save, `j` with the fixed Ctrl+J composer chord).
         let loaded = bindings(&BTreeMap::from([("model".into(), "secondary-y".into())]), cx)
             .expect("secondary- resolves on the host OS");
-        assert_eq!(loaded.len(), 38, "full table builds with the secondary override");
+        assert_eq!(loaded.len(), 35, "full table builds with the secondary override");
         #[cfg(target_os = "macos")]
         let expected = "cmd-y";
         #[cfg(not(target_os = "macos"))]
@@ -512,12 +509,12 @@ fn navigation_chords_reach_browse_threads_and_home(cx: &mut TestAppContext) {
 fn saved_override_suppresses_a_new_default_without_reverting_the_table(cx: &mut TestAppContext) {
     cx.update(|cx| {
         // A chord that became Browse Threads' default was already assigned to
-        // Workspace Files by the user. The override must win and the rest of
-        // the saved table must stay valid.
-        let overrides = BTreeMap::from([("workspace_files".into(), "cmd-t".into())]);
+        // the Sidebar toggle by the user. The override must win and the rest
+        // of the saved table must stay valid.
+        let overrides = BTreeMap::from([("sidebar".into(), "cmd-t".into())]);
         let bound = bindings(&overrides, cx).expect("override/default collision must not reject the table");
         cx.bind_keys(bound);
-        assert_chord_resolves_to(cx, "cmd-t", key_context::DESKTOP, &OpenWorkspaceFiles);
+        assert_chord_resolves_to(cx, "cmd-t", key_context::DESKTOP, &ToggleSidebar);
         assert_eq!(staged_value(&overrides, lookup(CommandId::BrowseThreads)), "");
         assert!(draft_from(&overrides)["browse_threads"].is_empty());
         assert!(

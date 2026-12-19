@@ -392,7 +392,6 @@ fn narrow_large_text_composer_keeps_long_labels_inside_the_column(cx: &mut TestA
     view.update(cx, |view, cx| {
         view.preferences.ui_font_size = Some(24);
         view.pane_layout.sidebar_open = false;
-        view.inspector.inspector_open = false;
         view.configuration = Some(
             serde_json::from_value(json!({
                 "provider": "openai", "model": "gpt-5.6-sol", "authenticated": true, "credentialSetupCommand": "",

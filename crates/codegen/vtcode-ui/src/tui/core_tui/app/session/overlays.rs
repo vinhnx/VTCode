@@ -53,13 +53,6 @@ impl AppSession {
         true
     }
 
-    pub(super) fn finish_history_picker_interaction(&mut self, was_active: bool) {
-        if was_active && !self.history_picker_state.active {
-            self.close_transient_surface(TransientSurface::HistoryPicker);
-            self.update_input_triggers();
-        }
-    }
-
     pub(crate) fn set_task_panel_visible(&mut self, visible: bool) {
         if self.show_task_panel != visible {
             self.show_task_panel = visible;
@@ -83,10 +76,6 @@ impl AppSession {
 
     pub(super) fn visible_bottom_docked_surface(&self) -> Option<TransientSurface> {
         self.transient_host.visible_bottom_docked()
-    }
-
-    pub(super) fn history_picker_visible(&self) -> bool {
-        self.history_picker_state.active && self.transient_host.is_visible(TransientSurface::HistoryPicker)
     }
 
     pub(crate) fn local_agents_visible(&self) -> bool {

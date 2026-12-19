@@ -16,11 +16,13 @@ use serde_json::json;
 use vtcode_desktop_protocol::{self as protocol, WorkspaceReviewResult};
 
 use super::{
-    DesktopButtonExt, DesktopView, NextReviewFile, PaletteAction, PaletteKind, PreviousReviewFile, RefreshWorkspace,
-    Route, command, components::DesktopTagExt, desktop_ghost_button, desktop_secondary_button, desktop_trigger_pill,
-    empty_state, shimmer_label, uuid_like_id, warning_alert,
+    DesktopButtonExt, DesktopView, NextReviewChange, NextReviewFile, PaletteAction, PaletteKind, PreviousReviewChange,
+    PreviousReviewFile, RefreshWorkspace, Route, command, components::DesktopTagExt, desktop_dismiss_button,
+    desktop_ghost_button, desktop_secondary_button, desktop_trigger_pill, dismissable_route_page, empty_state,
+    panel_title, shimmer_label, uuid_like_id, warning_alert,
 };
 use crate::desktop::strings::{i18n, key_context, keys};
+use gpui_kit::MouseButton;
 
 pub(super) struct WorkspaceReviewState {
     pub(super) request_id: String,
@@ -656,6 +658,81 @@ impl DesktopView {
                     .into_any_element()
                 }
             }
+        }
+    }
+}
+
+impl DesktopView {
+    pub(super) fn render_change_review(&mut self, _window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors;
+        let content = self.render_workspace_review_content(cx);
+        let title = rust_i18n::t!("app.workspace_review.title").to_string();
+        let description = rust_i18n::t!("app.workspace_review.description").to_string();
+        dismissable_route_page(
+            div()
+                .id("diff-review-panel")
+                .test_support()
+                .track_focus(&self.review_screen.review_focus)
+                .role(gpui_kit::Role::Dialog)
+                .aria_label(title.clone())
+                .key_context(key_context::DIFF_REVIEW)
+                .size_full()
+                .flex()
+                .flex_col()
+                .rounded_xl()
+                .bg(colors.secondary)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_action(cx.listener(|view, _: &NextReviewChange, _, cx| view.navigate_review_change(true, cx)))
+                .on_action(cx.listener(|view, _: &PreviousReviewChange, _, cx| view.navigate_review_change(false, cx)))
+                .on_action(cx.listener(|view, _: &NextReviewFile, _, cx| view.navigate_workspace_review_file(true, cx)))
+                .on_action(
+                    cx.listener(|view, _: &PreviousReviewFile, _, cx| view.navigate_workspace_review_file(false, cx)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_4()
+                        .py_3()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(panel_title(title, &colors))
+                                .child(div().text_xs().text_color(colors.muted_foreground).child(description)),
+                        )
+                        .child(
+                            desktop_dismiss_button(
+                                "close-diff-review",
+                                rust_i18n::t!("app.workspace_review.close_review").to_string(),
+                            )
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.request_panel_dismiss(window, cx);
+                            })),
+                        ),
+                )
+                .child(content),
+            cx,
+        )
+        .into_any_element()
+    }
+
+    fn navigate_review_change(&self, next: bool, cx: &mut Context<Self>) {
+        if let Some(viewer) = self
+            .review_screen
+            .workspace_review
+            .as_ref()
+            .and_then(|review| review.viewer.as_ref())
+        {
+            viewer.update(cx, |viewer, cx| {
+                if next {
+                    viewer.next_change(cx);
+                } else {
+                    viewer.previous_change(cx);
+                }
+            });
         }
     }
 }

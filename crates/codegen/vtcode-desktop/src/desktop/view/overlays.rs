@@ -41,21 +41,17 @@ impl DesktopView {
     }
 
     pub(super) fn activate_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.inspector.output_viewer.is_some() {
+        if self.output_viewer.is_some() {
             self.close_output_viewer(window, cx);
         }
         self.close_active_route(window, cx);
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.workspace_files.file_preview.is_some() {
-            self.close_file_preview(window, cx);
-        }
         if self.about_panel.license_viewer.is_some() {
             self.discard_license_viewer();
             cx.notify();
         }
-        self.close_attachment_picker(window, cx);
         self.focus_composer(window, cx);
         cx.notify();
     }
@@ -91,7 +87,7 @@ impl DesktopView {
             Route::Settings => self.teardown_settings(),
             Route::Review => self.review_screen.workspace_review = None,
             Route::Workspace => {
-                self.inspector.output_viewer = None;
+                self.output_viewer = None;
             }
             Route::Browser => {}
         }
@@ -229,9 +225,6 @@ impl DesktopView {
             DiscardIntent::CloseConfigEditor(path) => {
                 self.discard_config_editor_after_confirm(&path, window, cx);
             }
-            DiscardIntent::CancelRename(rel_path) => {
-                self.discard_rename_after_confirm(&rel_path, window, cx);
-            }
             _ => {}
         }
     }
@@ -258,11 +251,7 @@ impl DesktopView {
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.workspace_files.file_preview.is_some() {
-            self.close_file_preview(window, cx);
-        }
-        self.close_attachment_picker(window, cx);
-        // Entries can reach Settings while the viewer is open (deeplinks, the
+        // Entries can reach Settings while the viewer is open (settings links, the
         // slash command); the viewer would layer over the page it came from.
         self.discard_license_viewer();
         self.routes.route_history.open(Route::Settings);
@@ -375,34 +364,8 @@ impl DesktopView {
         cx.notify();
     }
 
-    pub(super) fn toggle_inspector(&mut self, cx: &mut Context<Self>) {
-        // The inspector hides while a panel owns the content slot; flipping
-        // invisible state would surprise on return, so the toggle waits.
-        if self.workspace.is_some() && self.current_route() == Route::Workspace {
-            if self.pane_layout.zen_mode {
-                // Zen hides the dock until it is explicitly revealed. Once
-                // revealed it renders, so the toggle closes it in place
-                // instead of flipping hidden state or leaving Zen.
-                if self.pane_layout.zen_inspector_revealed {
-                    self.pane_layout.zen_inspector_revealed = false;
-                    self.inspector.inspector_open = false;
-                } else {
-                    self.reveal_inspector_tab(self.inspector.inspector_tab, cx);
-                }
-            } else {
-                self.inspector.inspector_open.toggle();
-            }
-            self.save_preferences();
-            cx.notify();
-        }
-    }
-
     pub(super) fn toggle_zen_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pane_layout.zen_mode.toggle();
-        // A reveal is scoped to one Zen session: entering must not surface a
-        // dock left open in normal mode, and leaving restores it from the
-        // persisted `inspector_open` preference.
-        self.pane_layout.zen_inspector_revealed = false;
         self.pane_layout.navigation_peek = false;
         if self.pane_layout.zen_mode {
             self.activate_composer(window, cx);
@@ -445,16 +408,6 @@ impl DesktopView {
             preferences::ChatWidth::Wide => Self::WIDE_CONTENT_WIDTH,
             preferences::ChatWidth::FullExtend => Self::FULL_EXTEND_CONTENT_WIDTH,
         }
-    }
-
-    pub(super) fn close_file_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.disarm_double_escape();
-        self.workspace_files.preview_task = None;
-        self.workspace_files.file_preview = None;
-        self.workspace_files.preview_editor_error = None;
-        let return_focus = self.workspace_files.preview_return_focus.take();
-        self.restore_overlay_focus(return_focus, window, cx);
-        cx.notify();
     }
 
     pub(super) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -536,9 +489,6 @@ impl DesktopView {
         } else if self.confirm_dialogs.skills_consent_open {
             self.disarm_double_escape();
             self.dismiss_skills_consent(window, cx);
-        } else if self.workspace_files.file_rename.is_some() {
-            self.disarm_double_escape();
-            self.cancel_file_rename(window, cx);
         } else if self.about_panel.changelog_open {
             // Painted above the license viewer, so Escape reaches it first.
             self.disarm_double_escape();
@@ -546,10 +496,7 @@ impl DesktopView {
         } else if self.about_panel.license_viewer.is_some() {
             self.disarm_double_escape();
             self.close_license_viewer(window, cx);
-        } else if self.attachment_panel.attachment_picker.is_some() {
-            self.disarm_double_escape();
-            self.close_attachment_picker(window, cx);
-        } else if self.current_route() == Route::Workspace && self.inspector.output_viewer.is_some() {
+        } else if self.current_route() == Route::Workspace && self.output_viewer.is_some() {
             self.disarm_double_escape();
             self.close_output_viewer(window, cx);
         } else if self.go_route_back(window, cx) {
@@ -563,9 +510,6 @@ impl DesktopView {
         } else if self.palette_panel.palette.is_some() {
             self.disarm_double_escape();
             self.close_palette(window, cx);
-        } else if self.workspace_files.file_preview.is_some() {
-            self.disarm_double_escape();
-            self.close_file_preview(window, cx);
         } else if self.interaction_panel.interaction.is_some() {
             // A pending approval is the active surface even without focus:
             // Escape from anywhere cancels it, matching the panel's own
@@ -610,27 +554,11 @@ impl DesktopView {
         }
     }
 
-    pub(super) fn open_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.current_route() == Route::Review {
-            self.close_review(window, cx);
-            return;
-        }
-        if self.inspector.change_viewer.is_none() {
-            return;
-        }
-        self.review_screen.workspace_review = None;
-        self.show_review(window, cx);
-    }
-
     pub(super) fn show_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.teardown_current_route();
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.workspace_files.file_preview.is_some() {
-            self.close_file_preview(window, cx);
-        }
-        self.close_attachment_picker(window, cx);
         self.routes.route_history.open(Route::Review);
         self.focus_route(Route::Review, window, cx);
         cx.notify();
@@ -653,10 +581,6 @@ impl DesktopView {
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
-        if self.workspace_files.file_preview.is_some() {
-            self.close_file_preview(window, cx);
-        }
-        self.close_attachment_picker(window, cx);
         self.routes.route_history.open(Route::Browser);
         self.focus_route(Route::Browser, window, cx);
         cx.notify();
@@ -688,8 +612,6 @@ pub(super) enum DiscardIntent {
     CloseRoute(Route),
     /// Close the CLI config editor, dropping the typed value.
     CloseConfigEditor(String),
-    /// Cancel the rename dialog, dropping the typed name.
-    CancelRename(String),
 }
 
 /// Localized title/detail for one discard intent. Pure so unit tests pin
@@ -703,10 +625,6 @@ fn discard_prompt_text(intent: &DiscardIntent) -> (String, String) {
         DiscardIntent::CloseConfigEditor(path) => (
             rust_i18n::t!("app.configuration.discard_title").to_string(),
             rust_i18n::t!("app.configuration.discard_detail", path = path).to_string(),
-        ),
-        DiscardIntent::CancelRename(_) => (
-            rust_i18n::t!("app.files.discard_title").to_string(),
-            rust_i18n::t!("app.files.discard_detail").to_string(),
         ),
     }
 }
@@ -737,6 +655,106 @@ pub(super) fn dismissable_route_page_with_layout(
         .on_mouse_down(MouseButton::Left, cx.listener(|view, _, window, cx| view.request_panel_dismiss(window, cx)))
         .child(route_page_with_layout(panel, layout))
 }
+
+/// Where a notification click lands. Stale targets degrade to the workspace.
+#[derive(Clone)]
+pub(super) enum NotificationTarget {
+    Thread { session_id: String },
+    Interaction { session_id: String, interaction_id: String },
+    Workspace,
+    UpdateSettings,
+}
+
+/// Click handler routing a notification activation to `open_notification_target`.
+pub(super) fn notification_click_handler(
+    target: NotificationTarget,
+    view: WeakEntity<DesktopView>,
+) -> impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static {
+    move |_, window, cx| {
+        let _updated = view.update(cx, |view, cx| {
+            view.open_notification_target(target.clone(), window, cx);
+        });
+    }
+}
+
+impl DesktopView {
+    fn open_route_link(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        match route {
+            Route::Workspace => self.close_active_route(window, cx),
+            Route::Settings => self.open_settings(window, cx),
+            Route::Browser => self.open_thread_browser(window, cx),
+            Route::Review => self.show_review(window, cx),
+        }
+    }
+
+    pub(super) fn open_notification_target(
+        &mut self,
+        target: NotificationTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match target {
+            NotificationTarget::Thread { session_id } => {
+                self.ensure_notification_session(&session_id, window, cx);
+                self.open_route_link(Route::Workspace, window, cx);
+            }
+            NotificationTarget::Interaction { session_id, interaction_id } => {
+                self.ensure_notification_session(&session_id, window, cx);
+                self.open_route_link(Route::Workspace, window, cx);
+                if self
+                    .interaction_panel
+                    .interaction
+                    .as_ref()
+                    .is_some_and(|current| current.interaction_id == interaction_id)
+                {
+                    self.interaction_panel.interaction_focus.focus(window, cx);
+                }
+            }
+            NotificationTarget::Workspace => self.open_route_link(Route::Workspace, window, cx),
+            NotificationTarget::UpdateSettings => {
+                self.run_palette_action(PaletteAction::SelectSettingsTab(settings::SettingsTab::About), window, cx);
+            }
+        }
+    }
+
+    fn ensure_notification_session(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_session_id.as_deref() != Some(session_id) {
+            let _loaded = self.load_session_from_ui(session_id.to_string(), window, cx);
+        }
+    }
+
+    pub(super) fn open_goto_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.toggle_palette_kind(PaletteKind::GoTo, window, cx) {
+            return;
+        }
+        let settings_entry = command(
+            rust_i18n::t!(i18n::SETTINGS_TITLE).to_string(),
+            PaletteAction::SelectSettingsTab(settings::SettingsTab::Appearance),
+        );
+        let browser_entry =
+            command(rust_i18n::t!(i18n::BROWSER_BROWSE_THREADS).to_string(), PaletteAction::BrowseThreads);
+        self.show_palette(
+            PaletteKind::GoTo,
+            vec![(rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string(), vec![settings_entry, browser_entry])],
+            window,
+            cx,
+        );
+    }
+
+    /// Configuration page with an optional deep target. Shared by the
+    /// `/config` slash command so both land identically.
+    pub(super) fn open_config_link(&mut self, target: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.current_route() == Route::Settings {
+            self.close_settings(window, cx);
+        }
+        self.config_page.config_page_open = true;
+        if let Some(target) = target {
+            self.resolve_config_deep_link(&target, window, cx);
+        }
+        self.open_settings(window, cx);
+    }
+}
+
 #[cfg(test)]
 #[path = "overlays_tests.rs"]
 mod tests;

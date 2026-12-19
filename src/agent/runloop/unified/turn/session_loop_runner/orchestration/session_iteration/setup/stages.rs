@@ -529,7 +529,6 @@ pub(super) async fn build_runtime_parts(
             .and_then(|metadata| metadata.budget_limit_continuation())
             .map(|_| vtcode_core::llm::provider::PromptCacheProfile::BudgetContinuation),
     );
-    session_stats.vim_mode_enabled = vt_cfg.is_some_and(|cfg| cfg.ui.vim_mode);
     Ok(RuntimeParts {
         renderer,
         session,

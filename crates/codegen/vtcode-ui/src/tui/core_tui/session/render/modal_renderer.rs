@@ -439,7 +439,6 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
                     Binding::new("Alt+F/B", "word move"),
                     Binding::new("Alt+←/→", "word move"),
                     Binding::new("Ctrl+P/N", "history"),
-                    Binding::new("Ctrl+R/S", "history search"),
                     Binding::new("Ctrl+W", "delete prev word"),
                     Binding::new("Alt+D", "delete next word"),
                     Binding::new("Ctrl+U/K", "clear line/delete end"),

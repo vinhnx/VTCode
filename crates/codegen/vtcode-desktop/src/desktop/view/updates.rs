@@ -270,7 +270,7 @@ impl DesktopView {
             // The toast announces an *offer*, so clicking it lands on the
             // About page's Update status row (Check / Install) rather than
             // opening notes for a release that is not installed yet.
-            deeplinks::click_handler(deeplinks::NotificationTarget::UpdateSettings, weak),
+            notification_click_handler(NotificationTarget::UpdateSettings, weak),
             cx,
         );
         self.preferences.notifications.last_notified_update = Some(latest.to_string());
@@ -296,12 +296,6 @@ impl DesktopView {
             .is_some_and(|status| !status.current_release_highlights.is_empty())
     }
 
-    /// Alias used by the `/go changelog` reachability gate: the only readable
-    /// notes are the installed binary's.
-    pub(super) fn can_view_any_changelog(&self) -> bool {
-        self.can_view_current_changelog()
-    }
-
     /// Open the viewer for the installed binary's release notes. Reads
     /// `update_status` live at render time instead of snapshotting it, so a
     /// refresh that lands while the viewer is open updates the notes rather
@@ -312,7 +306,6 @@ impl DesktopView {
         }
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
-        self.close_attachment_picker(window, cx);
         // One modal at a time: the viewer would otherwise stack scrims.
         self.discard_license_viewer();
         if !self.about_panel.changelog_open {

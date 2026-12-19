@@ -93,10 +93,6 @@ pub struct AppearanceConfig {
     #[serde(default)]
     pub communication_style: CommunicationStyle,
 
-    /// Enable Vim-style input editing for the prompt.
-    #[serde(default)]
-    pub vim_mode: bool,
-
     /// Enable Readline-style input editing for the prompt.
     /// This adds Emacs-style keybindings like Ctrl+F/B for navigation,
     /// Ctrl+P/N for history, Alt+D for kill word forward, etc.
@@ -177,7 +173,6 @@ impl Default for AppearanceConfig {
             reasoning_visible_default: crate::tui::config::constants::ui::DEFAULT_REASONING_VISIBLE,
             thinking_display: ThinkingBlockState::Collapsed,
             communication_style: CommunicationStyle::Balanced,
-            vim_mode: false,
             readline_mode: false,
             busy_enter_behavior: BusyEnterBehavior::Queue,
             screen_reader_mode: false,

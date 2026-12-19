@@ -20,6 +20,7 @@ pub(super) use activity_verbs::{
     ToolCategory, ToolCategoryCounts, describe_activity_verbs, split_tool_title_verb, tool_row_gist,
 };
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
+pub(super) use output::{ToolTailCacheEntry, resolve_tool_tail};
 pub(super) use session_poll::{SessionPollKey, session_poll_key, title_with_poll_count};
 pub(super) use tool_summary::{activity_details_summary, activity_output_text, activity_payload, activity_text};
 pub(super) use turn::{TurnWorkSummary, humanize_elapsed};
@@ -78,8 +79,7 @@ impl Transcript {
         self.revision
     }
 
-    /// Generation for projections that depend on row identity/status but not
-    /// on captured output text (notably the Activity tab).
+    #[cfg(test)]
     pub(super) fn activity_revision(&self) -> u64 {
         self.activity_revision
     }

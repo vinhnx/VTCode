@@ -555,6 +555,19 @@ impl DesktopView {
             return;
         };
         self.select_settings_tab(tab);
+        self.on_settings_tab_selected(tab, cx);
+        if reveal {
+            self.settings_page.settings_nav_scroll.scroll_to_item(index);
+        }
+        self.focus_settings_selection(window, cx);
+        cx.notify();
+    }
+
+    /// Per-tab first-open work shared by every path that lands on a tab
+    /// (nav selection, palette, settings links): login-item state, the
+    /// storage summary, and the About update check. Each request is
+    /// pending/snapshot-gated, so repeat selection costs nothing.
+    fn on_settings_tab_selected(&mut self, tab: SettingsTab, cx: &mut Context<Self>) {
         if tab == SettingsTab::VtCode {
             self.refresh_login_item_status(cx);
         }
@@ -562,22 +575,19 @@ impl DesktopView {
             self.maybe_request_storage_summary(cx);
         }
         // The About page reads the cached release notes; ask for a status
-        // only when launch never delivered one. Pending-gated and
-        // snapshot-gated, so a repeat selection costs nothing.
+        // only when launch never delivered one.
         if tab == SettingsTab::About {
             self.maybe_request_update_status();
         }
-        // Live connection state, like the storage summary: passive
-        // selection refreshes only when a service exists to answer, so a
-        // backend-less page never marks status dirty or posts a queue
-        // notice. The request itself is pending-gated, so re-selecting
-        // refreshes only after the previous round-trip settles.
-        if tab == SettingsTab::Connections && self.backend.is_some() {
-            self.request_webmcp_status();
-        }
-        if reveal {
-            self.settings_page.settings_nav_scroll.scroll_to_item(index);
-        }
+    }
+
+    /// Land on `tab` from outside the settings surface (palette command,
+    /// settings link): select it, run its first-open work, open the page,
+    /// and focus the selection.
+    pub(super) fn open_settings_tab(&mut self, tab: SettingsTab, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_settings_tab(tab);
+        self.on_settings_tab_selected(tab, cx);
+        self.open_settings(window, cx);
         self.focus_settings_selection(window, cx);
         cx.notify();
     }

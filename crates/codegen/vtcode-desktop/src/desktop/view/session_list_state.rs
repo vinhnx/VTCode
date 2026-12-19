@@ -3,6 +3,29 @@
 
 use super::*;
 
+/// Memoized fixed row sizes for virtualized session lists.
+pub(super) struct FixedRowSizeCache {
+    row_height_bits: u32,
+    sizes: Rc<Vec<Size<Pixels>>>,
+}
+
+impl Default for FixedRowSizeCache {
+    fn default() -> Self {
+        Self { row_height_bits: 0, sizes: Rc::new(Vec::new()) }
+    }
+}
+
+impl FixedRowSizeCache {
+    pub(super) fn get(&mut self, row_count: usize, row_height: f32) -> Rc<Vec<Size<Pixels>>> {
+        let row_height_bits = row_height.to_bits();
+        if self.sizes.len() != row_count || self.row_height_bits != row_height_bits {
+            self.sizes = Rc::new(vec![size(px(0.), px(row_height)); row_count]);
+            self.row_height_bits = row_height_bits;
+        }
+        Rc::clone(&self.sizes)
+    }
+}
+
 /// Retained per-view state owned by `DesktopView` as `session_list`; field
 /// doc comments carry the invariants.
 pub(crate) struct SessionListState {

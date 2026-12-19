@@ -23,17 +23,12 @@ use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
 
 use super::diff_preferences;
-use super::files::ExternalEditor;
+
 use super::localization::UiLanguage;
 use super::themes;
 
 const MAX_RECENT_WORKSPACES: usize = 8;
 const DEFAULT_SIDEBAR_WIDTH: f32 = 270.0;
-/// Fits the five-tab inspector rail plus its trailing close control without
-/// scrolling at the default UI size (the rail needs ~407px plus its insets,
-/// the rail gap, and the close button); narrower widths stay usable through
-/// the tab scroller.
-pub(super) const DEFAULT_INSPECTOR_WIDTH: f32 = 474.0;
 pub(super) const MIN_PANE_WIDTH: f32 = 180.0;
 pub(super) const MAX_PANE_WIDTH: f32 = 560.0;
 /// Smallest UI base size: keeps the tiniest labels (`text_xs` = 0.75rem) at
@@ -604,8 +599,6 @@ pub(super) struct Preferences {
     /// Reasoning effort levels shown in model controls. Missing means every
     /// allowed level; unknown entries are ignored on read.
     pub available_efforts: Option<Vec<String>>,
-    /// Last inspector state, retained for compatibility; launch always starts collapsed.
-    pub inspector_open: Option<bool>,
     /// Last zen layout choice. Missing values keep fresh installs in zen.
     pub zen_mode: Option<bool>,
     /// Main chat column width preset. Missing values keep the comfortable column.
@@ -631,22 +624,6 @@ pub(super) struct Preferences {
     pub contrast_before_high_contrast: Option<u8>,
     /// Sidebar width in logical pixels.
     pub sidebar_width: Option<f32>,
-    pub terminal_panel_height: Option<f32>,
-    /// Terminal ANSI palette (`auto`/`dark`/`light`).
-    pub terminal_ansi_theme: Option<String>,
-    /// Terminal dock position (`bottom`/`left`/`right`).
-    pub terminal_position: Option<String>,
-    /// Terminal side-panel width in logical pixels.
-    pub terminal_panel_width: Option<f32>,
-    /// Terminal font family override. `None` follows the Code font.
-    pub terminal_font_family: Option<String>,
-    /// Terminal font size override in logical pixels. `None` uses the
-    /// larger dedicated default so embedded text stays readable.
-    pub terminal_font_size: Option<u8>,
-    /// macOS CoreGraphics font smoothing. `None` means the on default.
-    pub font_smoothing: Option<bool>,
-    /// Inspector width in logical pixels.
-    pub inspector_width: Option<f32>,
     /// Open the main window maximized (zoomed). Missing values launch
     /// maximized so fresh installs start full-size.
     pub window_maximized: Option<bool>,
@@ -842,10 +819,6 @@ impl Preferences {
         clamp_width(self.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH))
     }
 
-    pub(super) fn inspector_width(&self) -> f32 {
-        clamp_width(self.inspector_width.unwrap_or(DEFAULT_INSPECTOR_WIDTH))
-    }
-
     pub(super) fn window_maximized(&self) -> bool {
         self.window_maximized.unwrap_or(true)
     }
@@ -892,12 +865,6 @@ impl Preferences {
             || self.workspace_permissions.len() != permission_count
             || self.workspace_onboarding.len() != onboarding_count
             || self.workspace_trust_ui.len() != trust_ui_count
-    }
-
-    /// The saved pane widths, applied without clamping surprises.
-    pub(super) fn set_widths(&mut self, sidebar: f32, inspector: f32) {
-        self.sidebar_width = Some(clamp_width(sidebar));
-        self.inspector_width = Some(clamp_width(inspector));
     }
 
     fn preferences_path() -> Option<PathBuf> {
@@ -949,13 +916,8 @@ impl Preferences {
     }
 }
 
-mod terminal;
-pub(super) use terminal::{
-    DEFAULT_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE, MAX_TERMINAL_PANEL_HEIGHT, MAX_TERMINAL_PANEL_WIDTH,
-    MIN_TERMINAL_FONT_SIZE, MIN_TERMINAL_PANEL_HEIGHT, MIN_TERMINAL_PANEL_WIDTH, TerminalAnsiTheme, TerminalPosition,
-    TerminalPositionOption, TerminalPositionSelectState, apply_font_smoothing,
-};
-
+mod external_editor;
+pub(super) use external_editor::ExternalEditor;
 mod chat_width;
 pub(super) use chat_width::{ChatWidth, ChatWidthOption, ChatWidthSelectState};
 mod notifications;

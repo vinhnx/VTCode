@@ -398,14 +398,6 @@ leaving it unset keeps the input empty by default.
 
 ### Terminal parity extras
 
-- Enable Vim-style prompt editing persistently with:
-
-```toml
-[ui]
-vim_mode = true
-```
-
-- Use `/vim` to toggle Vim mode for the current session only.
 - Use `/statusline` to generate a custom status-line command in either your user config or the current workspace.
 - Use `hooks.lifecycle.notification` if you want shell hooks for `permission_prompt` or `idle_prompt` notifications.
 

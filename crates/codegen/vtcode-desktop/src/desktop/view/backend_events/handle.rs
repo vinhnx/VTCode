@@ -24,9 +24,7 @@ impl DesktopView {
                     | protocol::method::CONFIG_SECRET_STORE
                     | protocol::method::TURN_SUBMIT
             )
-        {
-            self.invalidate_webmcp_status();
-        }
+        {}
         match event {
             BackendEvent::TurnBlockedByStartupInteraction { session_id } => {
                 if self.selected_session_id.as_deref() != Some(session_id.as_str())
@@ -34,7 +32,6 @@ impl DesktopView {
                 {
                     return false;
                 }
-                self.invalidate_webmcp_status();
                 let retry = self.submissions.pending_first_submission && !self.turn_lifecycle.cancel_requested;
                 self.submissions.pending_first_submission = false;
                 self.running = false;
@@ -78,7 +75,6 @@ impl DesktopView {
                 } else {
                     self.interaction_panel.pending_interaction_response = None;
                     self.clear_pending_interaction();
-                    self.invalidate_webmcp_status();
                     self.clear_error();
                     self.status = if identity.cancelled {
                         rust_i18n::t!("app.service.interaction_cancelled").to_string()
@@ -161,50 +157,19 @@ impl DesktopView {
                     self.fail_output_page(cx);
                 }
             }
-            BackendEvent::McpAppResponse { request_id, result, error } => {
-                if !self.resource_previews.mcp_app_pending.contains_key(request_id.as_str()) {
-                    return false;
-                }
-                if error.is_some() {
-                    self.fail_mcp_app_preview(request_id.as_str(), cx);
-                } else if let Some(result) = result {
-                    self.begin_mcp_app_preview(result, cx);
-                } else {
-                    self.fail_mcp_app_preview(request_id.as_str(), cx);
-                }
-            }
-            BackendEvent::ComputerPreviewResponse { request_id, result, error } => {
-                if !self
-                    .resource_previews
-                    .computer_preview_pending
-                    .contains_key(request_id.as_str())
-                {
-                    return false;
-                }
-                if error.is_some() {
-                    self.fail_computer_preview(request_id.as_str(), cx);
-                } else if let Some(result) = result {
-                    self.begin_computer_preview(result, cx);
-                } else {
-                    self.fail_computer_preview(request_id.as_str(), cx);
-                }
-            }
             BackendEvent::ThreadEvent(notification) => {
                 if !self.notification_matches(&notification.session_id, notification.turn_id.as_deref()) {
                     return false;
                 }
-                // Deliberately falls through to the conservative `true`: a
-                // tool-output delta also feeds the read-only terminal monitor,
-                // whose grid has no shell pump and relies on this repaint.
+                // Deliberately falls through to the conservative `true`:
+                // turn lifecycle and tracker state can change without a
+                // dedicated repaint signal.
                 let was_running = self.running;
                 self.handle_thread_event(notification);
-                if was_running != self.running {
-                    self.invalidate_webmcp_status();
-                }
+
                 if was_running && !self.running {
                     self.drain_armed_running_switch(cx);
                 }
-                self.refresh_selected_change(cx);
                 self.handle_cancel_state_after_turn_event();
             }
             BackendEvent::PrimaryAgentChanged(notification) => {
@@ -250,12 +215,12 @@ impl DesktopView {
                 self.interaction_panel.pending_interaction_response = None;
                 self.interaction_panel.interaction_edit_pending = false;
                 self.interaction_panel.interaction = Some(interaction);
-                self.reset_hidden_inspector_tab_if_stranded();
-                self.invalidate_webmcp_status();
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();
             }
             BackendEvent::UiProgress(progress) => return self.handle_ui_progress(progress, cx),
-            BackendEvent::Subagents(changed) => return self.handle_subagents_changed(changed, cx),
+            // No subagent surface remains; the retained protocol variant
+            // is accepted and ignored.
+            BackendEvent::Subagents(_) => return false,
             BackendEvent::UpdateInstallProgress(state) => {
                 // Download ticks are frequent and often identical; only a real
                 // phase change may dirty the whole window (FPS/INV lesson).
@@ -286,7 +251,6 @@ impl DesktopView {
                 self.interrupt_armed_running_switch();
                 self.interrupt_quit_confirm();
                 self.interrupt_output_requests(cx);
-                self.reset_webmcp_state(Some(webmcp::WebmcpNotice::Disconnected));
                 self.reset_update_state_on_disconnect();
                 self.fail_workspace_review(rust_i18n::t!("app.service.review_exited").to_string());
                 self.clear_pending_interaction();
@@ -304,7 +268,6 @@ impl DesktopView {
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;
-                self.reset_hidden_inspector_tab_if_stranded();
                 self.turn_lifecycle.active_turn_id = None;
                 self.turn_lifecycle.cancel_requested = false;
                 self.turn_lifecycle.cancel_request_sent = false;
@@ -341,10 +304,14 @@ impl DesktopView {
                     });
                 }
             }
+            // MCP-app/computer previews removed with the WebMCP surface; the
+            // protocol variants remain for the published crate's compat.
+            BackendEvent::McpAppResponse { .. } | BackendEvent::ComputerPreviewResponse { .. } => {
+                return false;
+            }
             BackendEvent::LaunchFailed(error) => {
                 self.cancel_session_load_task();
                 self.interrupt_output_requests(cx);
-                self.reset_webmcp_state(Some(webmcp::WebmcpNotice::Disconnected));
                 self.reset_update_state_on_disconnect();
                 self.fail_workspace_review(rust_i18n::t!("app.service.review_no_start").to_string());
                 self.clear_pending_interaction();
@@ -366,7 +333,6 @@ impl DesktopView {
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;
-                self.reset_hidden_inspector_tab_if_stranded();
                 self.turn_lifecycle.cancel_requested = false;
                 self.turn_lifecycle.cancel_request_sent = false;
                 self.clear_queue_state();

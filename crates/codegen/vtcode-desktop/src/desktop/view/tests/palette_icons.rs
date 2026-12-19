@@ -56,7 +56,7 @@ fn clicking_outside_dismisses_the_command_palette(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.open_command_palette(window, cx));
         window.render_frame(cx);
         assert!(window.try_find("command-palette").is_some(), "palette renders open");
-        window.click("message-composer-frame", cx);
+        window.click("title-bar", cx);
         window.render_frame(cx);
         assert!(window.try_find("command-palette").is_none(), "clicking away closes the palette");
     })

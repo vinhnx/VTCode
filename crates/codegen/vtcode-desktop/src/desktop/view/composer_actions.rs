@@ -153,8 +153,12 @@ impl DesktopView {
                 self.composer_panel
                     .composer
                     .update(cx, |input, cx| input.set_value(format!("@{filter}"), window, cx));
-                if self.workspace_files.files.is_empty() {
-                    self.refresh_files(cx);
+                if self.mention_files.is_empty()
+                    && !self.mention_files_scanned
+                    && let Some(workspace) = self.workspace.clone()
+                {
+                    self.mention_files = suggestions::scan_mention_files(&workspace);
+                    self.mention_files_scanned = true;
                 }
                 self.update_composer_suggestions(window, cx);
                 true
@@ -208,7 +212,7 @@ impl DesktopView {
             }
             DesktopSlashAction::Splash => {
                 self.clear_submitted_command(window, cx);
-                self.open_webmcp_settings(window, cx);
+                self.open_settings(window, cx);
                 true
             }
             DesktopSlashAction::Cli => {
@@ -234,15 +238,10 @@ impl DesktopView {
                     self.open_goto_palette(window, cx);
                     return true;
                 }
-                let Some(link) = deeplinks::parse(&target) else {
-                    self.clear_submitted_command(window, cx);
-                    self.error =
-                        Some(rust_i18n::t!(i18n::ERRORS_UNKNOWN_DESTINATION, target = target.trim()).to_string());
-                    cx.notify();
-                    return true;
-                };
                 self.clear_submitted_command(window, cx);
-                self.open_deeplink(link, window, cx)
+                self.error = Some(rust_i18n::t!(i18n::ERRORS_UNKNOWN_DESTINATION, target = target.trim()).to_string());
+                cx.notify();
+                true
             }
         }
     }

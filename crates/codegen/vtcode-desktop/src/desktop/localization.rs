@@ -211,12 +211,9 @@ mod tests_session;
 #[cfg(test)]
 mod tests_shortcuts;
 #[cfg(test)]
-mod tests_subagents;
-#[cfg(test)]
 mod tests_transcript;
 #[cfg(test)]
 mod tests_untranslated;
 #[cfg(test)]
-mod tests_webmcp;
 #[cfg(test)]
 mod tests_workspace;

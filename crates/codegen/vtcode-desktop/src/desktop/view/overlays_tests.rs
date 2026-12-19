@@ -10,9 +10,6 @@ fn discard_prompt_text_names_each_surface() {
     let (title, detail) = discard_prompt_text(&DiscardIntent::CloseConfigEditor("agent.default_model".into()));
     assert_eq!(title, "Discard unsaved value?");
     assert_eq!(detail, "Changes to agent.default_model will be lost.");
-    let (title, detail) = discard_prompt_text(&DiscardIntent::CancelRename("README.md".into()));
-    assert_eq!(title, "Discard rename?");
-    assert_eq!(detail, "The name change will be lost.");
 }
 
 #[test]

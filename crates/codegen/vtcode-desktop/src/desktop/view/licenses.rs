@@ -190,7 +190,6 @@ impl DesktopView {
     ) {
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
-        self.close_attachment_picker(window, cx);
         // The About dialog unmounts its buttons as it closes, so it must not
         // become the restore target; fall back to the composer instead.
         let return_focus = if self.about_panel.about_open {
@@ -261,7 +260,15 @@ impl DesktopView {
                     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
                     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
                     let directory = resource_directory(&executable, &workspace);
-                    files::open_in_editor(&directory, document.file_name(), files::ExternalEditor::System)
+                    let path = directory.join(document.file_name());
+                    std::process::Command::new("/usr/bin/open")
+                        .arg("-t")
+                        .arg(&path)
+                        .status()
+                        .map_err(|error| error.to_string())?
+                        .success()
+                        .then_some(())
+                        .ok_or_else(|| "open failed".to_string())
                 })
                 .await;
             let _updated = view.update_in(cx, |view, _, cx| {

@@ -53,17 +53,6 @@ impl Transcript {
         }
     }
 
-    /// Record the child agent ids an `agent`-family call addressed.
-    pub fn set_agent_targets(&mut self, id: &str, targets: Vec<SharedString>) {
-        if let Some(index) = self.position_by_id(id)
-            && let Some(item) = self.items.get_mut(index)
-            && item.agent_targets != targets
-        {
-            item.agent_targets = targets;
-            self.bump_revision();
-        }
-    }
-
     pub fn set_edit_path(&mut self, id: &str, path: Option<&str>) {
         if let Some(index) = self.position_by_id(id)
             && let Some(item) = self.items.get_mut(index)

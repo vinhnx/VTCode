@@ -162,17 +162,6 @@ pub(crate) fn is_alternate_screen_active() -> bool {
     ALTERNATE_SCREEN_ACTIVE.load(Ordering::SeqCst)
 }
 
-/// Record the original iTerm2 profile to revert to on teardown.
-///
-/// Also marks the terminal modified so the canonical restore path cannot
-/// early-return before emitting the profile switch-back.
-pub(crate) fn mark_iterm2_profile_switched(original: String) {
-    *ITERM2_PROFILE_TO_RESTORE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(original);
-    mark_terminal_modified();
-}
-
 /// Take the pending iTerm2 profile restore, clearing it so it is emitted once.
 pub(crate) fn take_iterm2_profile_to_restore() -> Option<String> {
     ITERM2_PROFILE_TO_RESTORE
@@ -291,19 +280,5 @@ mod tests {
 
         RESTORE_DONE.store(false, Ordering::SeqCst);
         RAW_MODE_RESTORE_DONE.store(false, Ordering::SeqCst);
-    }
-
-    #[test]
-    fn iterm2_profile_restore_is_stored_and_taken_once() {
-        // Clear any residue from other tests.
-        let _ = take_iterm2_profile_to_restore();
-
-        mark_iterm2_profile_switched("Solarized Dark".to_string());
-        assert!(is_terminal_modified(), "switching the profile must mark the terminal modified");
-
-        assert_eq!(take_iterm2_profile_to_restore().as_deref(), Some("Solarized Dark"));
-        assert_eq!(take_iterm2_profile_to_restore(), None, "restore must be emitted only once");
-
-        mark_terminal_restored();
     }
 }

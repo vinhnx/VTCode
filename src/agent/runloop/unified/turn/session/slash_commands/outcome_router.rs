@@ -15,16 +15,13 @@ pub(super) async fn route_outcome(
         SlashCommandOutcome::ThemeChanged(_)
         | SlashCommandOutcome::StartThemePalette { .. }
         | SlashCommandOutcome::StartSessionPalette { .. }
-        | SlashCommandOutcome::StartHistoryPicker
         | SlashCommandOutcome::StartFileBrowser { .. }
         | SlashCommandOutcome::StartStatuslineSetup { .. }
-        | SlashCommandOutcome::StartTerminalTitleSetup
         | SlashCommandOutcome::StartModelSelection
         | SlashCommandOutcome::ToggleFastMode { .. }
         | SlashCommandOutcome::TogglePersistentMode { .. }
         | SlashCommandOutcome::StartModePalette
         | SlashCommandOutcome::SelectPrimaryAgent { .. }
-        | SlashCommandOutcome::ToggleVimMode { .. }
         | SlashCommandOutcome::InitializeWorkspace { .. }
         | SlashCommandOutcome::ShowSettings
         | SlashCommandOutcome::ShowSettingsReset
@@ -93,14 +90,12 @@ async fn route_ui_and_settings_outcome(
         SlashCommandOutcome::StartSessionPalette { mode, limit, show_all } => {
             handlers::handle_start_session_palette(ctx, mode, limit, show_all).await
         }
-        SlashCommandOutcome::StartHistoryPicker => handlers::handle_start_history_picker(ctx).await,
         SlashCommandOutcome::StartFileBrowser { initial_filter } => {
             handlers::handle_start_file_browser(ctx, initial_filter).await
         }
         SlashCommandOutcome::StartStatuslineSetup { instructions } => {
             handlers::handle_start_statusline_setup(ctx, instructions).await
         }
-        SlashCommandOutcome::StartTerminalTitleSetup => handlers::handle_start_terminal_title_setup(ctx).await,
         SlashCommandOutcome::StartModelSelection => handlers::handle_start_model_selection(ctx).await,
         SlashCommandOutcome::ToggleFastMode { enable } => handlers::handle_toggle_fast_mode(ctx, enable).await,
         SlashCommandOutcome::TogglePersistentMode { enable } => {
@@ -110,7 +105,6 @@ async fn route_ui_and_settings_outcome(
         SlashCommandOutcome::SelectPrimaryAgent { name } => {
             handlers::handle_select_primary_agent_from_slash(ctx, &name).await
         }
-        SlashCommandOutcome::ToggleVimMode { enable } => handlers::handle_toggle_vim_mode(ctx, enable).await,
         SlashCommandOutcome::InitializeWorkspace { force } => handlers::handle_initialize_workspace(ctx, force).await,
         SlashCommandOutcome::ShowSettings => handlers::handle_show_settings(ctx).await,
         SlashCommandOutcome::ShowSettingsReset => handlers::handle_show_settings_reset(ctx).await,

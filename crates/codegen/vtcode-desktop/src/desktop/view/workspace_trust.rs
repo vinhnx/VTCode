@@ -503,7 +503,6 @@ impl DesktopView {
             || self.confirm_dialogs.full_access_confirm.is_some()
             || self.confirm_dialogs.running_confirm.is_some()
             || self.tag_panel.tag_manager_open
-            || self.workspace_files.file_rename.is_some()
             || self.about_panel.about_open
         {
             return;
@@ -551,7 +550,6 @@ impl DesktopView {
             return;
         }
         self.disarm_double_escape();
-        self.close_attachment_picker(window, cx);
         self.trust_panel.workspace_trust_confirm = Some(WorkspaceTrustConfirmState {
             workspace: self.workspace.clone(),
             acknowledged: false,

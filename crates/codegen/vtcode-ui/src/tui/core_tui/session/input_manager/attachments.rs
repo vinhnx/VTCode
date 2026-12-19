@@ -1,7 +1,3 @@
-pub(super) fn image_attachment_placeholder(number: usize) -> String {
-    format!("[Image #{number}]")
-}
-
 pub(super) fn image_attachment_placeholders(content: &str) -> Vec<(usize, String)> {
     let marker = "[Image #";
     let mut placeholders = Vec::new();

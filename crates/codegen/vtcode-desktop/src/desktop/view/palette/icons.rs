@@ -12,9 +12,7 @@ pub(in crate::desktop::view) fn palette_action_icon(action: &PaletteAction) -> O
     let icon = match action {
         PaletteAction::NewSession => IconName::Plus.into(),
         PaletteAction::CloseSession => IconName::X.into(),
-        PaletteAction::CopyThreadTitle | PaletteAction::CopyLatestMessage | PaletteAction::CopyFilePath => {
-            IconName::Copy.into()
-        }
+        PaletteAction::CopyThreadTitle | PaletteAction::CopyLatestMessage => IconName::Copy.into(),
         PaletteAction::CloseOtherTabs => IconName::CopyX.into(),
         PaletteAction::OpenInCli | PaletteAction::ShowActivityOutput { .. } => IconName::Terminal.into(),
         PaletteAction::OpenConversationSearch { .. } | PaletteAction::OpenGoTo | PaletteAction::OpenOptionsSearch => {
@@ -27,13 +25,11 @@ pub(in crate::desktop::view) fn palette_action_icon(action: &PaletteAction) -> O
         // The AI model wears the VT Code brand V, not a robot.
         PaletteAction::ChooseModel | PaletteAction::SelectModel { .. } => UiIcon::BrandV,
         PaletteAction::ChooseWorkspace => IconName::FolderOpen.into(),
-        PaletteAction::RefreshSessions | PaletteAction::RefreshFiles => IconName::RefreshCw.into(),
-        PaletteAction::ToggleInspector => IconName::PanelRight.into(),
+        PaletteAction::RefreshSessions => IconName::RefreshCw.into(),
         PaletteAction::ToggleTheme => IconName::SunMoon.into(),
         PaletteAction::SelectFont { .. } => IconName::ALargeSmall.into(),
         PaletteAction::SelectSettingsTab(tab) => return tab.icon().map(UiIcon::Named),
         PaletteAction::EditConfigSetting(_) => IconName::Wrench.into(),
-        PaletteAction::PreviewFile(_) => files_panel::file_tree_row_icon(false, false).into(),
         PaletteAction::SelectSessionOptions(_) => return None,
         PaletteAction::ToggleZenMode => IconName::Leaf.into(),
         PaletteAction::ToggleComputerUse => return settings::SettingsTab::ComputerUse.icon().map(UiIcon::Named),
@@ -42,7 +38,7 @@ pub(in crate::desktop::view) fn palette_action_icon(action: &PaletteAction) -> O
         PaletteAction::CompleteSlashCommand(_) | PaletteAction::InsertDraft(_) => IconName::Slash.into(),
         PaletteAction::InsertHistoryPrompt(_) => IconName::Clock.into(),
         PaletteAction::SelectWorkspaceReviewFile(_) => IconName::GitCompare.into(),
-        PaletteAction::OpenDeepLink(_) => IconName::ExternalLink.into(),
+        PaletteAction::RunCommand(_) => IconName::SquareTerminal.into(),
     };
     Some(icon)
 }
@@ -60,7 +56,6 @@ mod tests {
             (PaletteAction::NewSession, Some(IconName::Plus)),
             (PaletteAction::CloseSession, Some(IconName::X)),
             (PaletteAction::CopyThreadTitle, Some(IconName::Copy)),
-            (PaletteAction::CopyFilePath, Some(IconName::Copy)),
             (PaletteAction::CloseOtherTabs, Some(IconName::CopyX)),
             (PaletteAction::OpenInCli, Some(IconName::Terminal)),
             (
@@ -85,9 +80,7 @@ mod tests {
             ),
             (PaletteAction::ChooseWorkspace, Some(IconName::FolderOpen)),
             (PaletteAction::RefreshSessions, Some(IconName::RefreshCw)),
-            (PaletteAction::RefreshFiles, Some(IconName::RefreshCw)),
             (PaletteAction::BrowseThreads, Some(IconName::ListTree)),
-            (PaletteAction::ToggleInspector, Some(IconName::PanelRight)),
             (PaletteAction::ToggleTheme, Some(IconName::SunMoon)),
             (PaletteAction::SelectFont { target: FontTarget::Ui, family: None }, Some(IconName::ALargeSmall)),
             (
@@ -102,7 +95,7 @@ mod tests {
             (PaletteAction::SelectSettingsTab(settings::SettingsTab::VtCode), None),
             (PaletteAction::EditConfigSetting("tab".to_string()), Some(IconName::Wrench)),
             (PaletteAction::LoadSession("session-1".to_string()), Some(IconName::MessagesSquare)),
-            (PaletteAction::PreviewFile("src/main.rs".to_string()), Some(IconName::FileText)),
+            (PaletteAction::AttachFile("src/main.rs".to_string()), Some(IconName::Paperclip)),
             (PaletteAction::SelectSessionOptions(protocol::SessionOptionsSelectParams::default()), None),
             (PaletteAction::ToggleZenMode, Some(IconName::Leaf)),
             (PaletteAction::ToggleComputerUse, Some(IconName::Computer)),
@@ -113,7 +106,7 @@ mod tests {
             (PaletteAction::InsertHistoryPrompt("old prompt".to_string()), Some(IconName::Clock)),
             (PaletteAction::InsertDraft("/plan ".to_string()), Some(IconName::Slash)),
             (PaletteAction::SelectWorkspaceReviewFile("x.rs".to_string()), Some(IconName::GitCompare)),
-            (PaletteAction::OpenDeepLink(Box::new(deeplinks::DeepLink::ConfigPage)), Some(IconName::ExternalLink)),
+            (PaletteAction::RunCommand(shortcuts::CommandId::GoHome), Some(IconName::SquareTerminal)),
             (PaletteAction::OpenGoTo, Some(IconName::Search)),
         ]
     }
@@ -132,11 +125,7 @@ mod tests {
             }),
             Some(UiIcon::BrandV)
         );
-        // Same-verb rows share one glyph; close/new verbs stay distinct.
-        assert_eq!(
-            palette_action_icon(&PaletteAction::RefreshSessions),
-            palette_action_icon(&PaletteAction::RefreshFiles)
-        );
+        // Close/new verbs stay distinct.
         assert_ne!(palette_action_icon(&PaletteAction::NewSession), palette_action_icon(&PaletteAction::CloseSession));
         assert_ne!(
             palette_action_icon(&PaletteAction::CloseSession),
@@ -153,15 +142,12 @@ mod tests {
             PaletteAction::NewSession,
             PaletteAction::CloseSession,
             PaletteAction::CopyThreadTitle,
-            PaletteAction::CopyFilePath,
             PaletteAction::CloseOtherTabs,
             PaletteAction::OpenInCli,
             PaletteAction::ChooseWorkspace,
             PaletteAction::RefreshSessions,
-            PaletteAction::RefreshFiles,
             PaletteAction::ChooseModel,
             PaletteAction::BrowseThreads,
-            PaletteAction::ToggleInspector,
             PaletteAction::ToggleZenMode,
             PaletteAction::ToggleTheme,
             PaletteAction::ToggleComputerUse,
@@ -171,7 +157,7 @@ mod tests {
             PaletteAction::CopyLatestMessage,
             PaletteAction::InsertDraft("/plan ".to_string()),
             PaletteAction::LoadSession("session-1".to_string()),
-            PaletteAction::PreviewFile("src/main.rs".to_string()),
+            PaletteAction::AttachFile("src/main.rs".to_string()),
         ];
         for action in actions {
             assert!(palette_action_icon(&action).is_some(), "{action:?} must map to an icon");

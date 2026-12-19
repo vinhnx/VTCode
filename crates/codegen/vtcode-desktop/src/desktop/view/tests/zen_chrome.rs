@@ -1,7 +1,6 @@
 //! Zen floating chrome: a compact top-right action band whose toggle never jumps.
 
 use super::*;
-use crate::desktop::view::InspectorTab;
 
 #[gpui_kit::test]
 fn zen_floating_chrome_keeps_the_toggle_slot_and_exposes_navigation(cx: &mut TestAppContext) {
@@ -27,11 +26,9 @@ fn zen_floating_chrome_keeps_the_toggle_slot_and_exposes_navigation(cx: &mut Tes
         );
 
         let new_thread = window.find("nav-new-thread").bounds();
-        let utilities = window.find("nav-utilities").bounds();
         let back = window.find("navigate-back").bounds();
         let forward = window.find("navigate-forward").bounds();
-        assert!(new_thread.right() <= utilities.origin.x, "New thread leads Utilities: {new_thread:?} {utilities:?}");
-        assert!(utilities.right() <= back.origin.x, "Utilities precedes Back: {utilities:?} {back:?}");
+        assert!(new_thread.right() <= back.origin.x, "New thread precedes Back: {new_thread:?} {back:?}");
         assert!(back.right() <= forward.origin.x, "Back precedes Forward left-to-right: {back:?} {forward:?}");
         assert!(
             forward.right() <= floating.origin.x,
@@ -136,63 +133,6 @@ fn fullscreen_zen_browser_keeps_the_browser_header_reachable(cx: &mut TestAppCon
         window.click("browser-dismiss", cx);
         window.render_frame(cx);
         assert_eq!(view.read(cx).current_route(), Route::Workspace);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn zen_utilities_button_opens_the_utilities_without_exiting_zen(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(std::env::temp_dir());
-            view.toggle_zen_mode(window, cx);
-        });
-        window.render_frame(cx);
-        let button = window.find("nav-utilities");
-        assert_eq!(button.role(), Some(gpui_kit::Role::Button));
-        assert_eq!(button.label(), Some("Workspace utilities"));
-        window.click("nav-utilities", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).inspector.inspector_open, "Zen Utilities opens the inspector");
-        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Utilities);
-        assert!(view.read(cx).pane_layout.zen_mode, "opening Utilities keeps the user's Zen choice");
-        assert!(window.try_find("utilities-pane").is_some(), "the dock renders beside the Zen conversation");
-
-        // Closing the revealed dock stays in Zen: the panel is an explicit
-        // reveal, not a mode switch.
-        window.click("close-inspector", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).pane_layout.zen_mode);
-        assert!(!view.read(cx).inspector.inspector_open);
-        assert!(window.try_find("utilities-pane").is_none());
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn fullscreen_zen_utilities_dock_clears_the_floating_chrome(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop_sized(cx, 900., 700.);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(std::env::temp_dir());
-            view.toggle_zen_mode(window, cx);
-        });
-        window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.open_utilities(cx));
-        window.render_frame(cx);
-        assert!(window.is_fullscreen());
-        assert!(view.read(cx).pane_layout.zen_mode);
-        let chrome = window.find("zen-mode-toggle").bounds();
-        let utilities = window.find("utilities-pane").bounds();
-        assert!(
-            utilities.top() >= chrome.bottom(),
-            "a revealed dock clears the fullscreen floating chrome: chrome={chrome:?} utilities={utilities:?}"
-        );
     })
     .unwrap();
 }

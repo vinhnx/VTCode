@@ -356,21 +356,6 @@ fn activity_status_copy_is_localized_for_every_language() {
 }
 
 #[test]
-fn webmcp_notice_copy_is_translated_for_every_language() {
-    assert_localized(
-        &[
-            "app.webmcp_notice.commands_help",
-            "app.webmcp_notice.disconnected",
-            "app.webmcp_notice.invalid_status",
-            "app.webmcp_notice.pairing_created",
-            "app.webmcp_notice.invalid_pairing",
-            "app.webmcp_notice.stopped",
-        ],
-        &[],
-    );
-}
-
-#[test]
 fn terminal_handoff_copy_is_translated_for_every_language() {
     assert_eq!(
         rust_i18n::t!("app.settings.connections.terminal", locale = "en").to_string(),

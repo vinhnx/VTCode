@@ -1,6 +1,5 @@
 use super::{InlinePromptSuggestionSource, Session};
 use crate::tui::config::constants::ui;
-use crate::vim::{next_char_boundary, prev_char_boundary};
 /// Text editing and cursor movement operations for Session
 ///
 /// This module handles all text manipulation and cursor navigation including:
@@ -10,6 +9,28 @@ use crate::vim::{next_char_boundary, prev_char_boundary};
 /// - Input history navigation
 /// - Newline handling with capacity limits
 use unicode_segmentation::UnicodeSegmentation;
+
+fn prev_char_boundary(content: &str, pos: usize) -> usize {
+    let mut i = pos.min(content.len());
+    while i > 0 && !content.is_char_boundary(i) {
+        i -= 1;
+    }
+    if i == 0 {
+        return 0;
+    }
+    let mut j = i - 1;
+    while j > 0 && !content.is_char_boundary(j) {
+        j -= 1;
+    }
+    j
+}
+fn next_char_boundary(content: &str, pos: usize) -> usize {
+    let mut i = (pos + 1).min(content.len());
+    while i < content.len() && !content.is_char_boundary(i) {
+        i += 1;
+    }
+    i
+}
 
 const WORD_SEPARATORS: &str = "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?";
 

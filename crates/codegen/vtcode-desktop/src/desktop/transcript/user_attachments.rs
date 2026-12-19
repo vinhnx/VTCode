@@ -20,7 +20,7 @@ pub struct UserAttachment {
     /// Byte length of the bounded attachment content (`0` for images, whose
     /// card shows the image label instead of a byte count).
     pub byte_len: usize,
-    /// Whether the path is a renderable image (`files::is_image_path`).
+    /// Whether the path is a renderable image (`attachment_picker::is_image_path`).
     pub is_image: bool,
 }
 

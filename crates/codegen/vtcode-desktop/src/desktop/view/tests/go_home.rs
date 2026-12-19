@@ -116,9 +116,7 @@ fn command_palette_suggests_home_threads_and_zen(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| view.focus_palette_state(window, cx));
         window.render_frame(cx);
 
-        let home = super::super::PaletteAction::OpenDeepLink(Box::new(super::super::deeplinks::DeepLink::Command(
-            super::super::shortcuts::CommandId::GoHome,
-        )));
+        let home = super::super::PaletteAction::RunCommand(super::super::shortcuts::CommandId::GoHome);
         let entries: Vec<_> = view
             .read(cx)
             .palette_panel

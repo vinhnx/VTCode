@@ -526,7 +526,6 @@ pub(super) fn set_native_menus(cx: &mut App, full_screen: bool) {
             MenuItem::action(rust_i18n::t!("app.menus.command_palette").to_string(), OpenCommandPalette),
             MenuItem::action(rust_i18n::t!("app.menus.find_conversation").to_string(), OpenConversationSearch),
             MenuItem::action(rust_i18n::t!("app.menus.focus_composer").to_string(), FocusComposer),
-            MenuItem::action(rust_i18n::t!("app.menus.toggle_inspector").to_string(), ToggleInspector),
             MenuItem::action(rust_i18n::t!("app.menus.toggle_sidebar").to_string(), ToggleSidebar),
             MenuItem::action(rust_i18n::t!("app.menus.toggle_zen").to_string(), ToggleZenMode),
             MenuItem::separator(),

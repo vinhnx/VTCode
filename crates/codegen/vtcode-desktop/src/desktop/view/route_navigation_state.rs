@@ -14,7 +14,4 @@ pub(crate) struct RouteNavigationState {
     pub(super) route_motion: NavigationMotion<Route>,
     /// Fade keyed by the visible conversation and whether it is empty.
     pub(super) chat_motion: NavigationMotion<(Option<String>, bool)>,
-    /// Fade for the inspector tab; reset when the inspector hides or the
-    /// route changes.
-    pub(super) inspector_motion: NavigationMotion<InspectorTab>,
 }

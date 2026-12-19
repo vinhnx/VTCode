@@ -21,11 +21,10 @@ use vtcode_commons::ui_protocol::TaskItemStatus;
 mod agent_palette;
 /// Diff preview overlay for file changes.
 pub(crate) mod diff_preview;
-mod events;
+pub(crate) mod events;
 /// File palette for workspace file selection.
 pub mod file_palette;
 /// Command history picker state and rendering.
-pub mod history_picker;
 mod impl_events;
 mod impl_render;
 mod layout;
@@ -45,7 +44,6 @@ mod transient;
 mod transient_ops;
 mod transient_show;
 use self::file_palette::FilePalette;
-use self::history_picker::HistoryPickerState;
 use self::local_agents::LocalAgentsState;
 use self::slash_palette::SlashPalette;
 use self::subagent_viewer::SubagentViewerState;
@@ -98,7 +96,6 @@ pub struct AppSession {
     pub(crate) file_palette_active: bool,
     inline_lists_visible: bool,
     pub(crate) slash_palette: SlashPalette,
-    pub(crate) history_picker_state: HistoryPickerState,
     local_agents_state: LocalAgentsState,
     local_agents_auto_opened: bool,
     /// A new delegated child arrived while another surface blocked the
@@ -154,7 +151,6 @@ impl AppSession {
             file_palette_active: false,
             inline_lists_visible: true,
             slash_palette: SlashPalette::with_commands(slash_commands),
-            history_picker_state: HistoryPickerState::new(),
             local_agents_state: LocalAgentsState::default(),
             local_agents_auto_opened: false,
             local_agents_auto_open_pending: false,
@@ -208,7 +204,6 @@ impl AppSession {
             file_palette_active: false,
             inline_lists_visible: true,
             slash_palette: SlashPalette::with_commands(slash_commands),
-            history_picker_state: HistoryPickerState::new(),
             local_agents_state: LocalAgentsState::default(),
             local_agents_auto_opened: false,
             local_agents_auto_open_pending: false,
@@ -319,16 +314,6 @@ impl AppSession {
         true
     }
 
-    fn close_history_picker(&mut self) {
-        if !self.history_picker_state.active {
-            return;
-        }
-        self.history_picker_state.cancel(&mut self.core.input_manager);
-        self.close_transient_surface(TransientSurface::HistoryPicker);
-        self.update_input_triggers();
-        self.mark_dirty();
-    }
-
     pub(super) fn sync_transient_activity_signal(&self) {
         let Some(signal) = self.transient_active_signal.as_ref() else {
             return;
@@ -402,24 +387,14 @@ impl AppSession {
                 self.core.set_active_plan(entry);
             }
             InlineCommand::SetArchivedHistory { entries } => {
-                let mut input_entries = Vec::new();
-                let archived = entries
+                let input_entries = entries
                     .into_iter()
-                    .map(|e| {
-                        input_entries.push(
-                            crate::tui::core_tui::session::input_manager::InputHistoryEntry::from_content_and_timestamp(
-                                e.content.clone(),
-                                e.created_at,
-                            ),
-                        );
-                        history_picker::ArchivedPrompt {
-                            content: e.content,
-                            created_at: e.created_at,
-                            in_workspace: e.in_workspace,
-                        }
+                    .map(|entry| {
+                        crate::tui::core_tui::session::input_manager::InputHistoryEntry::from_archived_content(
+                            entry.content,
+                        )
                     })
                     .collect();
-                self.history_picker_state.set_archived_prompts(archived);
                 self.core.input_manager.prepend_archived_history(input_entries);
                 self.core.mark_dirty();
             }
@@ -643,10 +618,6 @@ impl TuiSessionDriver for AppSession {
         self.core.mark_dirty();
     }
 
-    fn update_terminal_title(&mut self) {
-        self.core.update_terminal_title();
-    }
-
     fn attach_program_status_terminal(&mut self) {
         self.core.program_status.attach_terminal();
     }
@@ -669,10 +640,6 @@ impl TuiSessionDriver for AppSession {
 
     fn reannounce_program_resume(&mut self) {
         self.core.program_resume.reannounce();
-    }
-
-    fn clear_terminal_title(&mut self) {
-        self.core.clear_terminal_title();
     }
 
     fn is_running_activity(&self) -> bool {

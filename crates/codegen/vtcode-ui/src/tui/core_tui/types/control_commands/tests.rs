@@ -48,13 +48,11 @@ macro_rules! protocol_control_tests {
                     handle.set_cursor_visible(enabled);
                     handle.set_input_enabled(enabled);
                     handle.set_image_input_enabled(enabled);
-                    handle.set_vim_mode_enabled(enabled);
                     handle.set_skip_confirmations(enabled);
                     handle.set_color_scheme_auto(enabled);
                     assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetCursorVisible(value) if value == enabled));
                     assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetInputEnabled(value) if value == enabled));
                     assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetImageInputEnabled(value) if value == enabled));
-                    assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetVimModeEnabled(value) if value == enabled));
                     assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetSkipConfirmations(value) if value == enabled));
                     assert!(matches!(receiver.try_recv().unwrap(), protocol::InlineCommand::SetColorSchemeAuto { enabled: value } if value == enabled));
                 }

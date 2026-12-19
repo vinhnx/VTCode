@@ -135,15 +135,6 @@ define_inline_message_commands! {
         ProgramResume(vtcode_commons::program_resume::ProgramResumeUpdate),
         SetActivityState(ActivityState),
         UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate),
-        SetTerminalTitleItems {
-            items: Option<Vec<String>>,
-        },
-        SetTerminalTitleThreadLabel {
-            label: Option<String>,
-        },
-        SetTerminalTitleGitBranch {
-            branch: Option<String>,
-        },
         SetTheme {
             theme: InlineTheme,
         },
@@ -160,7 +151,6 @@ define_inline_message_commands! {
         SetKeyBindings {
             bindings: HashMap<String, Vec<String>>,
         },
-        SetVimModeEnabled(bool),
         SetQueuedInputs {
             entries: Vec<QueueEntrySnapshot>,
         },
@@ -428,7 +418,6 @@ fn transient_input_state(request: &TransientRequest) -> Option<bool> {
         | TransientRequest::List(_)
         | TransientRequest::Wizard(_)
         | TransientRequest::Diff(_)
-        | TransientRequest::HistoryPicker
         | TransientRequest::SlashPalette => Some(true),
         TransientRequest::FilePalette(request) => request.visible,
         TransientRequest::AgentPalette(request) => request.visible,

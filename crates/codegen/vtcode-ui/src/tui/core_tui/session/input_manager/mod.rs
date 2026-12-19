@@ -9,7 +9,7 @@ mod attachments;
 mod history;
 mod history_ops;
 
-use attachments::{attachment_placeholders_for_content, image_attachment_placeholder, image_attachment_placeholders};
+use attachments::attachment_placeholders_for_content;
 pub use history::InputHistoryEntry;
 
 /// Exclusive destination for composer input in the core session.
@@ -782,35 +782,6 @@ impl InputManager {
         self.attachments = attachments.into_iter().filter(ContentPart::is_image).collect();
         let content = self.content().to_owned();
         self.attachment_placeholders = attachment_placeholders_for_content(&content, self.attachments.len());
-    }
-
-    pub fn push_attachment(&mut self, attachment: ContentPart) -> Option<usize> {
-        if attachment.is_image() {
-            let placeholder_number = self.next_image_attachment_placeholder_number();
-            let placeholder = image_attachment_placeholder(placeholder_number);
-            self.attachments.push(attachment);
-            self.attachment_placeholders.push(Some(placeholder));
-            return Some(placeholder_number);
-        }
-        None
-    }
-
-    fn next_image_attachment_placeholder_number(&self) -> usize {
-        let visible_max = image_attachment_placeholders(self.content())
-            .into_iter()
-            .map(|(number, _)| number)
-            .max()
-            .unwrap_or(0);
-        let tracked_max = self
-            .attachment_placeholders
-            .iter()
-            .filter_map(|placeholder| placeholder.as_deref())
-            .flat_map(image_attachment_placeholders)
-            .map(|(number, _)| number)
-            .max()
-            .unwrap_or(0);
-
-        visible_max.max(tracked_max).max(self.attachments.len()).saturating_add(1)
     }
 
     pub fn current_history_entry(&self) -> InputHistoryEntry {

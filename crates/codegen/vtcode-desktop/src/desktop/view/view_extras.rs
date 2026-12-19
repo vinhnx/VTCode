@@ -2,35 +2,6 @@
 
 use super::*;
 
-/// A recorded external-editor launch request, captured only under test interception.
-#[cfg(test)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::desktop) struct ExternalLaunchCall {
-    pub rel_path: String,
-    pub editor: files::ExternalEditor,
-}
-
-/// A recorded CLI handoff script launch: the exact script content that would
-/// have been written and opened, so GUI tests assert routing without spawning
-/// `/usr/bin/open`.
-#[cfg(test)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::desktop) struct HandoffScriptCall {
-    pub content: String,
-    pub editor: files::ExternalEditor,
-}
-
-/// Test-only interception of external-editor launches so GUI tests never shell
-/// out to `/usr/bin/open`. The completion path stays shared with production.
-#[cfg(test)]
-#[derive(Debug, Default)]
-pub(in crate::desktop) struct TestLaunchIntercept {
-    pub calls: Vec<ExternalLaunchCall>,
-    pub handoff_scripts: Vec<HandoffScriptCall>,
-    /// Simulated failure for every intercepted launch; `None` means success.
-    pub fail_with: Option<String>,
-}
-
 pub(in crate::desktop) fn send_request(commands: &mpsc::Sender<BackendCommand>, method: &str, params: Value) -> bool {
     commands
         .try_send(BackendCommand::Request { method: method.to_string(), params })

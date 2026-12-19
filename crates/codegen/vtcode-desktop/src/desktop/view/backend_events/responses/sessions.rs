@@ -83,7 +83,6 @@ impl DesktopView {
                 self.begin_session_load(result.clone(), cx);
             }
             protocol::method::SESSION_HISTORY => self.begin_session_history_page(result.clone(), cx),
-            protocol::method::SUBAGENT_HISTORY => self.apply_subagent_history(result.clone(), cx),
             _ => return false,
         }
         true

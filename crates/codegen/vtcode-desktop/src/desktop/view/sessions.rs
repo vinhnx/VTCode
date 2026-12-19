@@ -75,7 +75,7 @@ pub(super) fn append_restored_output_page(
     // boundary only completes in the join). Cursor offsets are service bytes
     // and never derive from this display text. Idempotent.
     let joined: gpui_kit::SharedString = human_output_text(&next_preview).into();
-    let mut next_preview = inspector::output_tail(&joined).to_string();
+    let mut next_preview = crate::desktop::output_tail::output_tail(&joined).to_string();
     if page.has_more {
         next_preview.push_str(protocol::RESTORED_OUTPUT_TRUNCATION_SUFFIX);
     }
@@ -84,6 +84,7 @@ pub(super) fn append_restored_output_page(
     true
 }
 
+#[cfg(test)]
 pub(super) fn restored_output_for_copy(
     item_id: &str,
     preview: &gpui_kit::SharedString,
@@ -520,7 +521,6 @@ impl DesktopView {
     /// are `toggle_zen_mode` and the inspector CTAs, never this reset.
     pub(super) fn reset_session_state(&mut self) {
         let zen_mode = self.pane_layout.zen_mode;
-        let zen_inspector_revealed = self.pane_layout.zen_inspector_revealed;
         self.ui_progress_active = false;
         self.cancel_session_load_task();
         self.active_primary_agent_display = None;
@@ -534,28 +534,17 @@ impl DesktopView {
         self.transcript_view.transcript_layout_settled = false;
         self.transcript_view.filter_matches = None;
         self.transcript.clear();
-        // A monitor is bound to a transcript row that no longer exists.
-        self.terminal_panel.terminal_monitor = None;
-        self.terminal_panel.terminal_monitor_row = None;
         self.clear_restored_activity();
         self.session_load.history_start_index = 0;
         self.session_load.history_has_earlier = false;
         self.session_load.restored_output_cursors.clear();
         self.session_load.restored_output_pages.clear();
         self.session_load.live_output_spools.clear();
-        self.inspector.output_viewer = None;
-        self.inspector.output_viewer_trigger_focus.borrow_mut().clear();
-        self.inspector.subagents.reset();
+        self.output_viewer = None;
+        self.output_viewer_trigger_focus.borrow_mut().clear();
         self.session_load.output_page_pending = None;
         self.session_load.output_page_task = None;
         self.session_load.output_page_error = None;
-        self.inspector.selected_output_id = None;
-        self.inspector.activity_scroll = VirtualListScrollHandle::new();
-        self.inspector.activity_filter = None;
-        self.inspector.activity_follow_filter = None;
-        self.inspector.activity_seen_head = None;
-        self.inspector.change_list_scroll = VirtualListScrollHandle::new();
-        self.inspector.tasks_scroll = VirtualListScrollHandle::new();
         self.restored_history.restored_review_history_incomplete = false;
         self.restored_history.restored_activity_history_incomplete = false;
         self.restored_history.restored_timeline = Arc::new(Vec::new());
@@ -563,13 +552,6 @@ impl DesktopView {
         self.set_goal_snapshot(None);
         self.goal_bar.goal_expanded = false;
         self.goal_bar.goal_notified = None;
-        self.reset_hidden_inspector_tab_if_stranded();
-        self.inspector.changes = ChangesProjection::default();
-        self.inspector.selected_change = None;
-        self.inspector.selected_change_source = None;
-        self.inspector.change_kind_filter = None;
-        self.inspector.change_viewer = None;
-        self.inspector.change_viewer_dirty = false;
         if self.current_route() == Route::Review {
             self.teardown_current_route();
             self.routes.route_history.dismiss_to_workspace();
@@ -596,18 +578,10 @@ impl DesktopView {
         self.interrupt_quit_confirm();
         self.submissions.retained_submission = None;
         self.prune_attachment_thumbnails();
-        self.resource_previews.mcp_app_pending.clear();
-        self.resource_previews.mcp_app_bodies.clear();
-        self.resource_previews.mcp_app_errors.clear();
-        self.resource_previews.computer_preview_pending.clear();
-        self.resource_previews.computer_preview_bodies.clear();
-        self.resource_previews.computer_preview_errors.clear();
-        self.resource_previews.computer_preview_expired.clear();
         // Guard the invariant at the one reset every session transition shares:
-        // no step above may silently change the user's Zen choice or a
-        // Zen-scoped inspector reveal while swapping thread-owned state.
+        // no step above may silently change the user's Zen choice while
+        // swapping thread-owned state.
         self.pane_layout.zen_mode = zen_mode;
-        self.pane_layout.zen_inspector_revealed = zen_inspector_revealed;
     }
 
     /// Reset session state while preserving the composer's attached sources

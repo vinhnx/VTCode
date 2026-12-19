@@ -46,7 +46,6 @@ impl DesktopView {
                             discovery_queued = false;
                         }
                         if discovery_queued {
-                            self.request_webmcp_status();
                             self.request_update_status();
                         }
                     }
@@ -82,9 +81,6 @@ impl DesktopView {
             }
             protocol::method::CONFIG_SECRET_STORE => {
                 self.handle_secret_store_response(result.clone(), cx);
-            }
-            protocol::method::WEBMCP_STATUS | protocol::method::WEBMCP_PAIR | protocol::method::WEBMCP_STOP => {
-                let _handled = self.handle_webmcp_response(method, result.clone(), cx);
             }
             protocol::method::UPDATE_STATUS => {
                 self.handle_update_status_response(result.clone());

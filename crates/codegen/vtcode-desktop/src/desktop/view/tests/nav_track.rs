@@ -64,7 +64,7 @@ fn overflow_menus_pin_their_items(cx: &mut TestAppContext) {
         window.click("nav-overflow", cx);
         window.render_frame(cx);
         let rail = window.within("dropdown-menu:Name(\"nav-overflow\")");
-        for (index, label) in ["Workspace utilities", "Terminal", "Settings…"].into_iter().enumerate() {
+        for (index, label) in ["Settings…"].into_iter().enumerate() {
             assert_eq!(rail.find(index).label(), Some(label), "rail overflow item {index}");
         }
         window.press("escape", cx);
@@ -77,12 +77,10 @@ fn overflow_menus_pin_their_items(cx: &mut TestAppContext) {
             "New thread",
             "Close thread",
             "Toggle navigation",
-            "Toggle inspector",
             "Toggle Zen mode",
             "Search commands",
             "Toggle status bar",
             "Settings…",
-            "Workspace utilities",
         ];
         for (index, label) in items.into_iter().enumerate() {
             assert_eq!(header.find(index).label(), Some(label), "header overflow item {index}");
@@ -97,9 +95,6 @@ fn overflow_labels_carry_control_state(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.workspace = Some(std::env::temp_dir());
         view.pane_layout.sidebar_open = false;
-        view.terminal_panel.terminal_visible = true;
-        view.inspector.inspector_open = true;
-        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Utilities;
     });
 
     cx.update_window(window, |_, window, cx| {
@@ -108,8 +103,7 @@ fn overflow_labels_carry_control_state(cx: &mut TestAppContext) {
         window.click("nav-overflow", cx);
         window.render_frame(cx);
         let rail = window.within("dropdown-menu:Name(\"nav-overflow\")");
-        assert_eq!(rail.find(0usize).label(), Some("Workspace utilities (selected)"));
-        assert_eq!(rail.find(1usize).label(), Some("Hide terminal"));
+        assert_eq!(rail.find(0usize).label(), Some("Settings…"));
         window.press("escape", cx);
         window.render_frame(cx);
 

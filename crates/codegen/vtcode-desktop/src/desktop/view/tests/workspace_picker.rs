@@ -201,34 +201,6 @@ fn a_new_thread_transition_retires_the_welcome_picker(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn welcome_chip_cap_accounts_for_a_side_terminal(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop_sized(cx, 1280., 900.);
-    let long_name = "A workspace with a deliberately long name for responsive welcome typography".repeat(3);
-    view.update(cx, |view, cx| {
-        view.workspace = Some(PathBuf::from("/projects").join(long_name));
-        view.preferences
-            .set_chat_width(crate::desktop::preferences::ChatWidth::FullExtend);
-        view.preferences
-            .set_terminal_position(crate::desktop::preferences::TerminalPosition::Left);
-        view.terminal_panel.terminal_visible = true;
-        cx.notify();
-    });
-
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let composer = window.find("message-composer-frame").bounds();
-        let chip = window.find("welcome-workspace").bounds();
-        assert!(
-            chip.right() <= composer.right(),
-            "chip {:?} must stay inside the column narrowed by the terminal {:?}",
-            chip,
-            composer
-        );
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn a_picker_whose_trigger_unmounts_does_not_reopen_later(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view) = open_desktop(cx);

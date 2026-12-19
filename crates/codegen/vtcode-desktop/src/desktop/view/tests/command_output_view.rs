@@ -84,11 +84,19 @@ fn truncated_finished_output_reports_unavailable_earlier_capture(cx: &mut TestAp
         view.update(cx, |view, _| {
             view.project_runtime_item(&command_item("tail", CommandExecutionStatus::Completed), false);
             view.transcript.set_output_truncated("live-command", true);
-            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
+            let _previous = view
+                .session_load
+                .restored_output_pages
+                .insert("live-command".into(), vec!["tail".into()]);
         });
         window.render_frame(cx);
-        assert!(window.find("output-unavailable-notice").visible());
-        assert!(window.find("output-body").label().unwrap().contains("tail"));
+        view.update(cx, |view, cx| view.open_output_viewer_for("live-command".into(), window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("output-viewer-body").label().unwrap().contains("tail"));
     })
     .unwrap();
 }
@@ -127,27 +135,6 @@ fn output_viewer_pages_loaded_capture_and_escape_restores_focus(cx: &mut TestApp
         window.render_frame(cx);
         assert!(window.try_find("output-viewer").is_none());
         assert_eq!(window.find("tool-open-output-viewer-live-command").focused(), Some(true));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn output_viewer_returns_focus_to_inspector_trigger(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop_sized(cx, 1000., 1200.);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            view.project_runtime_item(&command_item("output", CommandExecutionStatus::Completed), false);
-            view.inspector.inspector_open = true;
-            view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Output;
-        });
-        window.render_frame(cx);
-        focus_element_by_tab(window, "open-output-viewer", cx);
-        window.press("enter", cx);
-        window.render_frame(cx);
-        assert!(window.find("output-viewer").visible());
-        window.press("escape", cx);
-        window.render_frame(cx);
-        assert_eq!(window.find("open-output-viewer").focused(), Some(true));
     })
     .unwrap();
 }

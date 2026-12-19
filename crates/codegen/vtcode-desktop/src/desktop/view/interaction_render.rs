@@ -250,7 +250,7 @@ impl DesktopView {
             } else {
                 rust_i18n::t!("app.interaction.show_full_plan").to_string()
             };
-            let open_label = rust_i18n::t!("app.interaction.open_in_inspector").to_string();
+            let _open_label = rust_i18n::t!("app.interaction.open_in_inspector").to_string();
             let edit_label = rust_i18n::t!("app.interaction.edit_plan").to_string();
             body = body.child(
                 div()
@@ -281,15 +281,6 @@ impl DesktopView {
                             .small()
                             .desktop_disabled(submitting)
                             .on_click(cx.listener(|view, _, _, cx| view.submit_interaction_hotkey(cx))),
-                    )
-                    .child(
-                        desktop_ghost_button("interaction-plan-open-inspector")
-                            .icon(IconName::PanelRight)
-                            .accessibility_label(open_label.clone())
-                            .tooltip(open_label)
-                            .small()
-                            .desktop_disabled(submitting)
-                            .on_click(cx.listener(|view, _, _, cx| view.open_inspector_tab(InspectorTab::Plan, cx))),
                     ),
             );
             if expanded && let Some(markdown) = interaction.plan_markdown.as_deref() {

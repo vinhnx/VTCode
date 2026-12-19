@@ -9,7 +9,6 @@ fn composer_model_summary_refreshes_effort_and_processing_tier_after_cli_acknowl
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
             view.pane_layout.sidebar_open = false;
-            view.inspector.inspector_open = false;
             let mut configuration = runtime_options_config();
             let options = configuration.session_options.as_mut().unwrap();
             options.speed = Some("ULTRAFAST".into());
@@ -207,23 +206,10 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
             view.selected_session_id = Some("composer-session".into());
-            view.workspace_files.files = vec![
-                FileEntry {
-                    rel_path: "src/main.rs".into(),
-                    depth: 1,
-                    is_dir: false,
-                },
-                FileEntry {
-                    rel_path: "docs/guide.md".into(),
-                    depth: 1,
-                    is_dir: false,
-                },
-                FileEntry {
-                    rel_path: "docs/guide notes.md".into(),
-                    depth: 1,
-                    is_dir: false,
-                },
-                FileEntry { rel_path: "src".into(), depth: 1, is_dir: true },
+            view.mention_files = vec![
+                "src/main.rs".into(),
+                "docs/guide.md".into(),
+                "docs/guide notes.md".into(),
             ];
             view.composer_panel.slash_commands = vec![
                 vtcode_desktop_protocol::SlashCommandInfo {
@@ -422,11 +408,11 @@ fn slash_files_opens_native_file_mentions_without_submitting_a_turn(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.workspace_files.files = vec![FileEntry {
-                rel_path: "src/main.rs".into(),
-                depth: 1,
-                is_dir: false,
-            }];
+            view.mention_files = vec![
+                "src/main.rs".into(),
+                "docs/guide.md".into(),
+                "docs/guide notes.md".into(),
+            ];
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("/files src/", window, cx));
@@ -461,7 +447,7 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
                 .composer
                 .update(cx, |input, cx| input.set_value("/files src/", window, cx));
             view.submit_prompt(window, cx);
-            assert!(view.workspace_files.files.is_empty(), "workspace scan stays off the UI callback");
+            assert!(view.mention_files.iter().any(|entry| entry == "src/main.rs"), "workspace scan populates mentions");
             assert_eq!(view.composer_panel.composer.read(cx).value(), "@src/");
         });
         window.render_frame(cx);
@@ -471,13 +457,7 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(
-            view.read(cx)
-                .workspace_files
-                .files
-                .iter()
-                .any(|entry| entry.rel_path == "src/main.rs")
-        );
+        assert!(view.read(cx).mention_files.iter().any(|entry| entry == "src/main.rs"));
         assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::FileMentions));
         assert!(
             window
@@ -614,7 +594,7 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.focus_palette_state(window, cx);
             view.palette_panel.palette.as_ref().unwrap().update(cx, |state, cx| {
-                state.set_selected_index(Some(gpui_kit::component::IndexPath::new(2).section(4)), window, cx)
+                state.set_selected_index(Some(gpui_kit::component::IndexPath::new(0).section(4)), window, cx)
             });
             view.handle_backend_event(
                 BackendEvent::Response {
@@ -641,16 +621,15 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
         );
         assert_eq!(
             window
-                .find(palette_action_id(&super::super::PaletteAction::ToggleInspector))
+                .find(palette_action_id(&super::super::PaletteAction::ChooseModel))
                 .label(),
-            Some("Toggle inspector panel")
+            Some("Choose a model…")
         );
         window.within("command-palette").press("enter", cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert!(!view.read(cx).inspector.inspector_open);
         assert!(view.read(cx).composer_panel.composer.read(cx).value().is_empty());
     });
 }

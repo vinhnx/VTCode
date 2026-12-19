@@ -65,7 +65,7 @@ impl DesktopView {
         let workspace_padding = 2. * rem; // workspace-surface `p_4`
         let pane_padding = if self.pane_layout.zen_mode { 0. } else { 1.5 * rem }; // pane-root `p_3` (Zen uses `p_0`)
         let content_padding = 1.5 * rem; // centering wrapper `px_3`
-        let gap = 0.75 * rem; // root row `gap_3` and terminal dock's content-side `px_3`
+        let _gap = 0.75 * rem; // root row `gap_3` and terminal dock's content-side `px_3`
 
         let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_footprint = if !navigation_visible {
@@ -75,28 +75,7 @@ impl DesktopView {
         } else {
             NAVIGATION_RAIL_WIDTH
         };
-        let inspector_visible = self.inspector.inspector_open
-            && self.workspace.is_some()
-            && (!self.pane_layout.zen_mode || self.pane_layout.zen_inspector_revealed);
-        let inspector_footprint = if inspector_visible {
-            self.pane_layout.inspector_width + gap
-        } else {
-            0.
-        };
-        let terminal_position = self.preferences.terminal_position();
-        let side_terminal = self.terminal_panel.terminal_visible
-            && matches!(terminal_position, preferences::TerminalPosition::Left | preferences::TerminalPosition::Right);
-        let terminal_footprint = if side_terminal {
-            self.preferences.terminal_panel_width() + if self.pane_layout.zen_mode { 0. } else { gap }
-        } else {
-            0.
-        };
-        let pane = window.viewport_size().width
-            - px(navigation_footprint)
-            - px(inspector_footprint)
-            - px(terminal_footprint)
-            - px(workspace_padding)
-            - px(pane_padding);
+        let pane = window.viewport_size().width - px(navigation_footprint) - px(workspace_padding) - px(pane_padding);
         (pane - px(content_padding)).min(px(self.content_width())).as_f32()
     }
 
@@ -104,7 +83,6 @@ impl DesktopView {
         &mut self,
         window: &mut Window,
         route_changed: bool,
-        inspector_visible: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors;
@@ -150,17 +128,6 @@ impl DesktopView {
             // so square corners meet the title bar and window sides flush.
             .when(self.pane_layout.zen_mode, |card| card.rounded_none())
             .child(conversation);
-        // The inspector is a separated card beside the workspace surface,
-        // not nested in it: the row gap matches the pane padding so the
-        // two cards float on the chrome with one even rhythm.
-        let inspector = inspector_visible.then(|| {
-            div()
-                .relative()
-                .h_full()
-                .flex_shrink_0()
-                .child(self.render_inspector(window, cx))
-                .child(self.render_resize_handle(ResizeEdge::Inspector, cx))
-        });
         div()
             .flex_1()
             .min_w_0()
@@ -169,61 +136,7 @@ impl DesktopView {
             .flex()
             .gap_3()
             .child(workspace)
-            .children(inspector)
             .into_any_element()
-    }
-
-    /// Chrome dock framing the terminal card. The relative wrapper anchors
-    /// the absolute drag handle (kit `inside()` edges hug the wrapper, like
-    /// the sidebar/inspector docks), and the pads float the card on the
-    /// chrome with the workspace rhythm: the bottom dock leaves its top pad
-    /// to the pane-root, side docks leave the content-side pad to it, so the
-    /// card keeps 12px chrome on every side. Zen drops the pads for a flush
-    /// band. Only one dock mounts at a time, so the shared id stays unique.
-    fn render_terminal_dock(
-        &mut self,
-        position: preferences::TerminalPosition,
-        navigation_visible: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let colors = cx.theme().colors;
-        let zen = self.pane_layout.zen_mode;
-        let dock = div()
-            .id("terminal-dock")
-            .test_support()
-            .relative()
-            .when(!self.effective_translucent_sidebar() || !navigation_visible, |dock| {
-                dock.bg(chrome_background(&colors))
-            });
-        match position {
-            preferences::TerminalPosition::Bottom => dock
-                .px_3()
-                .pb_3()
-                .flex_shrink_0()
-                // Handle last in every arm: the absolute edge paints and
-                // hit-tests above the opaque panel, like the other docks.
-                .child(self.render_terminal_panel(cx))
-                .child(self.render_resize_handle(ResizeEdge::Terminal, cx)),
-            preferences::TerminalPosition::Left => dock
-                .pl_3()
-                .py_3()
-                .h_full()
-                .flex_shrink_0()
-                .child(self.render_terminal_panel(cx))
-                .child(self.render_resize_handle(ResizeEdge::TerminalLeft, cx)),
-            preferences::TerminalPosition::Right => dock
-                .pr_3()
-                .py_3()
-                .h_full()
-                .flex_shrink_0()
-                .child(self.render_terminal_panel(cx))
-                .child(self.render_resize_handle(ResizeEdge::TerminalRight, cx)),
-        }
-        .when(zen, |dock| dock.p_0())
-        // The dock mounts through ToggleTerminal (and remounts when the
-        // position preference moves it between slots), so a stable id
-        // replays the fade exactly on those appearances.
-        .navigation_fade("terminal-dock-fade", true, false, cx.theme())
     }
 }
 

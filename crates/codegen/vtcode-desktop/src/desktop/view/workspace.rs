@@ -121,7 +121,6 @@ impl DesktopView {
             && self.palette_panel.palette.is_none()
             && !self.config_page.config_page_open
             && self.config_page.config_editor.is_none()
-            && self.workspace_files.file_preview.is_none()
     }
 
     /// History navigation deliberately stays on the idle-only gate: routing it
@@ -189,7 +188,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(workspace) = files::canonicalize_workspace_folder(&link.workspace) else {
+        let Some(workspace) = vtcode_commons::paths::canonicalize(&link.workspace).ok() else {
             self.error = Some(rust_i18n::t!("app.workspace.invalid_folder").to_string());
             cx.notify();
             return;
@@ -217,7 +216,7 @@ impl DesktopView {
             window,
             session_id,
             system,
-            deeplinks::click_handler(deeplinks::NotificationTarget::Thread { session_id: session_id.to_owned() }, weak),
+            notification_click_handler(NotificationTarget::Thread { session_id: session_id.to_owned() }, weak),
             cx,
         );
     }
@@ -410,7 +409,7 @@ impl DesktopView {
         self.error = None;
         self.workspace_selection.workspace_selection_task = Some(cx.spawn(async move |view, cx| {
             let canonical = cx
-                .background_spawn(async move { files::canonicalize_workspace_folder(&path) })
+                .background_spawn(async move { vtcode_commons::paths::canonicalize(&path).ok() })
                 .await;
             let _updated = view.update(cx, |view, cx| {
                 view.workspace_selection.workspace_selection_pending = false;
@@ -480,22 +479,13 @@ impl DesktopView {
             Some(format!("{error}\n\n{}", service_reconnect_guidance(self.submissions.retained_submission.is_some())));
     }
 
-    pub(super) fn prepare_workspace(&mut self, workspace: &Path, cx: &mut Context<Self>) {
+    pub(super) fn prepare_workspace(&mut self, workspace: &Path, _cx: &mut Context<Self>) {
         // A same-workspace restart reloads CLI configuration without losing draft sources.
         let same_workspace = self.workspace.as_deref() == Some(workspace);
-        // Real switches close the terminal for cwd scope, but the first
-        // workspace after a workspaceless terminal keeps the running shell:
-        // killing a command on an unrelated navigation would be data loss.
-        if !same_workspace && self.workspace.is_some() {
-            self.terminal_panel.terminal = None;
-            self.terminal_panel.terminal_visible = false;
-            self.terminal_panel.terminal_monitor_row = None;
-            self.terminal_panel.terminal_pump_task = None;
-            self.terminal_panel.terminal_pump_wake = None;
-        }
-        self.reset_webmcp_state(None);
         let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachment_panel.attachments));
         self.workspace = Some(workspace.to_path_buf());
+        self.mention_files.clear();
+        self.mention_files_scanned = false;
         self.remember_workspace(workspace);
         self.pending_workspace = None;
         self.session_list.sessions.clear();
@@ -540,31 +530,10 @@ impl DesktopView {
         self.error = None;
         self.status = rust_i18n::t!("app.workspace.starting_service").to_string();
         if !same_workspace {
-            self.workspace_files.files.clear();
-            self.workspace_files.files_truncated = false;
-            self.workspace_files.file_directory_paths = Arc::new(HashSet::new());
-            self.workspace_files.expanded_file_directories.clear();
-            self.attachment_panel.expanded_picker_directories.clear();
-            self.workspace_files
-                .file_tree
-                .update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
-            // The rescan rebuilds both trees; until it lands, rows, queries,
-            // and counts must read empty rather than stale. Filter text
-            // survives: it needs no window to keep, and the rebuild applies
-            // it to the new workspace.
-            self.workspace_files.file_search_hit_count = None;
-            self.attachment_panel
-                .picker_tree
-                .update(cx, |tree, cx| tree.set_items(Vec::new(), cx));
-            self.attachment_panel.picker_search_hit_count = None;
+            self.mention_files.clear();
+            self.mention_files_scanned = false;
         }
         self.git_branch = None;
-        self.workspace_files.preview_task = None;
-        self.workspace_files.external_launch_task = None;
-        self.refresh_files(cx);
-        self.workspace_files.file_preview = None;
-        self.workspace_files.file_rename = None;
-        self.workspace_files.rename_return_focus = None;
         self.models.clear();
     }
 

@@ -6,15 +6,11 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{
-    Disableable, FocusTrapElement, FocusableExt, InteractiveElementExt, ResizeHandleContext, ResizeHandleRenderer,
-    ResizeHandleState, StyledExt, TextViewStyle,
-};
+use gpui_kit::base::{Disableable, FocusTrapElement, FocusableExt, InteractiveElementExt, StyledExt, TextViewStyle};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::attachment::{
     Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle,
@@ -24,7 +20,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants, Toggle,
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::description_list::DescriptionList;
 use gpui_kit::component::dialog::{DialogDescription, DialogHeader, DialogTitle};
-use gpui_kit::component::diff::{Diff, DiffMode, DiffState};
+use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::empty::{
     Empty as EmptyState, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle,
 };
@@ -35,7 +31,6 @@ use gpui_kit::component::input::{
     InputState, MoveDown, MoveLeft, MoveRight, MoveToEnd, MoveUp, OutdentInline, Paste, Position, Redo, SelectAll,
     Textarea, TextareaState, Undo,
 };
-use gpui_kit::component::list::ListItem;
 use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant};
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::message::{Message, MessageAlignment, MessageContent, MessageFooter};
@@ -43,7 +38,7 @@ use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerStat
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::radio::Radio;
-use gpui_kit::component::resizable::{HandleEdge, resize_handle, resize_handle_appearance};
+use gpui_kit::component::resizable::{HandleEdge, resize_handle};
 use gpui_kit::component::scroll::{ScrollableElement, ScrollableMask, Scrollbar};
 use gpui_kit::component::select::{Select, SelectEvent};
 use gpui_kit::component::shimmer::{ShimmerStyle, ShimmerText};
@@ -54,7 +49,6 @@ use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::theme::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
-use gpui_kit::component::tree::{Tree, TreeEvent, TreeItem, TreeState};
 use gpui_kit::component::{
     Icon, Selectable, Sizable, TitleBar, VirtualListScrollHandle, h_virtual_list, v_virtual_list,
 };
@@ -63,8 +57,8 @@ use gpui_kit::{
     Anchor, Animation, AnimationExt, AnyElement, App, Axis, Context, CursorStyle, DragMoveEvent, Entity, ExternalPaths,
     FocusHandle, Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, Menu, MenuItem, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, NavigationDirection, NoAction, OsAction, PathPromptOptions, Pixels, Render,
-    ScrollEvent, ScrollHandle, Size, Subscription, SystemMenuType, Task, TestSupportExt, WeakEntity, Window, anchored,
-    deferred, div, img, point, px, size,
+    ScrollHandle, Size, Subscription, SystemMenuType, Task, TestSupportExt, WeakEntity, Window, anchored, deferred,
+    div, img, point, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -72,13 +66,11 @@ use vtcode_commons::history_scope::HistoryScope;
 use vtcode_commons::ui_protocol::AppIconPreference;
 use vtcode_desktop_protocol as protocol;
 use vtcode_desktop_protocol::{
-    ComputerPreviewReadResult, ConfigurationSnapshot, InteractionChoice, InteractionRequest, InteractionResponse,
-    InteractionStep, McpAppReadResult, SessionHistoryMessage, SessionHistoryPage, SessionLoadResult,
-    SessionOutputCursor, SessionOutputPage, SessionSummary, ThreadEventNotification,
+    ConfigurationSnapshot, InteractionChoice, InteractionRequest, InteractionResponse, InteractionStep,
+    SessionHistoryMessage, SessionHistoryPage, SessionLoadResult, SessionOutputCursor, SessionOutputPage,
+    SessionSummary, ThreadEventNotification,
 };
 
-use super::files::{self, FileEntry, FilePreview};
-use super::inspector::{self, ActivityCounts, ActivityRow, ActivityState, ChangesProjection, InspectorTab};
 use super::markdown::{
     MarkdownViewHeight, code_block_style, has_viewable_plan_markdown, interaction_markdown_style, markdown_style,
     prepared_markdown, render_code_preview, render_markdown, render_markdown_view, render_markdown_with_style,
@@ -90,23 +82,26 @@ use super::sidebar_organization::{
 };
 use super::strings::{app, bundle, display, i18n, key, key_context, keys};
 use super::transcript::{
-    DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey, SessionPollRun,
-    ToolCategory, ToolCategoryCounts, Transcript, TranscriptItem, TranscriptRole, TurnWorkSummary, UserAttachment,
-    activity_details_summary, activity_output_text, activity_payload, activity_text, describe_activity_verbs,
-    harness_is_user_visible, humanize_elapsed, session_poll_key, split_tool_title_verb, status as tool_status,
-    title_with_poll_count, tool_row_gist,
+    ActivityState, DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey,
+    SessionPollRun, ToolCategory, ToolCategoryCounts, ToolTailCacheEntry, Transcript, TranscriptItem, TranscriptRole,
+    TurnWorkSummary, UserAttachment, activity_details_summary, activity_output_text, activity_payload, activity_text,
+    describe_activity_verbs, harness_is_user_visible, humanize_elapsed, resolve_tool_tail, session_poll_key,
+    split_tool_title_verb, status as tool_status, title_with_poll_count, tool_row_gist,
 };
 use super::transport::{
-    BackendCommand, BackendEvent, BackendEventSender, BackendHandle, UI_EVENT_CAPACITY, handoff_vtcode_binary,
-    launch_backend, request_fits_frame,
+    BackendCommand, BackendEvent, BackendEventSender, BackendHandle, UI_EVENT_CAPACITY, launch_backend,
+    request_fits_frame,
 };
-use super::{app_icon, build_info, diff_preferences, preferences, themes};
+use super::{app_icon, build_info, preferences, themes};
 use cli_handoff::CliHandoff;
 use custom_section_dialog::{CustomSectionDraft, SidebarRemoveSection};
 use full_access_confirm::FullAccessConfirmState;
 use ids::{opaque_path_element_id, uuid_like_id};
 use navigation_history::{NavigationHistory, NavigationLocation, PendingNavigation};
-use overlays::{DiscardIntent, Route, RouteHistory, dismissable_route_page, dismissable_route_page_with_layout};
+use overlays::{
+    DiscardIntent, NotificationTarget, Route, RouteHistory, dismissable_route_page, dismissable_route_page_with_layout,
+    notification_click_handler,
+};
 
 mod about;
 mod app_icon_settings;
@@ -128,7 +123,6 @@ mod composer_controls;
 mod composer_highlight;
 mod composer_history;
 mod composer_render;
-mod computer_preview;
 mod config_editor_copy;
 mod config_search;
 mod configuration;
@@ -136,28 +130,20 @@ mod configuration_render;
 mod context_format;
 mod curated;
 mod custom_section_dialog;
-mod deeplinks;
 mod diagnostics;
 mod exec_controls;
-mod file_rename;
-mod file_tree;
-mod files_panel;
 mod full_access_confirm;
 mod goal;
 mod ids;
-mod inspector_changes;
-mod inspector_panels;
 mod interaction_render;
 mod launch_bounds;
 mod licenses;
 mod login_items;
-mod mcp_app;
 mod menu_bar;
 mod motion;
 mod navigation;
 mod navigation_history;
 use motion::{NavigationFadeExt as _, NavigationMotion};
-mod inspector_state;
 mod output_viewer;
 mod overlays;
 mod palette;
@@ -173,6 +159,7 @@ mod running_confirm;
 mod runtime_items;
 mod runtime_tool_output;
 mod secret_store;
+mod session_list_state;
 mod session_nav;
 mod session_options;
 mod sessions;
@@ -188,16 +175,14 @@ mod settings_vtcode;
 mod shared_preferences;
 mod shortcuts;
 mod shortcuts_render;
-mod skills_consent;
-mod storage;
-mod subagents;
-mod submit;
-mod tabs;
-mod terminal_panel;
-use inspector_state::InspectorState;
-mod session_list_state;
 mod sidebar;
 mod sidebar_organization_ui;
+mod skills_consent;
+mod storage;
+mod submit;
+mod tabs;
+#[cfg(test)]
+use session_list_state::FixedRowSizeCache;
 use session_list_state::SessionListState;
 mod interaction_panel_state;
 use interaction_panel_state::InteractionPanelState;
@@ -209,16 +194,12 @@ mod session_load_state;
 use session_load_state::SessionLoadState;
 mod app_update_state;
 use app_update_state::AppUpdateState;
-mod webmcp_panel_state;
-use webmcp_panel_state::WebmcpPanelState;
 mod tag_panel_state;
 use tag_panel_state::TagPanelState;
 mod attachment_panel_state;
 use attachment_panel_state::AttachmentPanelState;
 mod shortcut_editor_state;
 use shortcut_editor_state::ShortcutEditorState;
-mod resource_preview_state;
-use resource_preview_state::ResourcePreviewState;
 mod goal_bar_state;
 use goal_bar_state::GoalBarState;
 mod trust_panel_state;
@@ -255,12 +236,8 @@ mod transcript_view_state;
 use transcript_view_state::TranscriptViewState;
 mod review_screen_state;
 use review_screen_state::ReviewScreenState;
-mod terminal_panel_state;
-use terminal_panel_state::TerminalPanelState;
 mod composer_panel_state;
 use composer_panel_state::ComposerPanelState;
-mod workspace_files_state;
-use workspace_files_state::WorkspaceFilesState;
 mod transcript_activity;
 mod transcript_changes_card;
 mod transcript_command;
@@ -271,8 +248,6 @@ mod transcript_render;
 mod turn_undo;
 mod typography;
 mod updates;
-mod utilities;
-mod webmcp;
 mod workspace;
 mod workspace_picker;
 use workspace_picker::{
@@ -288,13 +263,7 @@ pub(crate) use bootstrap::run;
 use bootstrap::{dispatch_handoff_links, init_keybindings, open_or_activate_main_window};
 pub(super) use components::desktop_ghost_button;
 use components::*;
-use computer_preview::{
-    ComputerPreviewBody, ComputerPreviewBodyKey, PendingComputerPreviewRead, is_computer_preview_uri,
-};
-use file_tree::{file_tree_items, find_file_tree_item};
-use inspector_changes::*;
 use launch_bounds::{desktop_window_options, main_screen_visible_bounds, reduced_transparency_requested};
-use mcp_app::{McpAppBodyKey, PendingMcpAppRead};
 use palette::*;
 use queue::*;
 use resize::{PaneResize, ResizeEdge};
@@ -311,9 +280,7 @@ use workspace_trust::WorkspaceTrustConfirmState;
 const MAX_UI_EVENTS_PER_TICK: usize = 64;
 const DEFAULT_UI_FONT_SIZE: f32 = 16.;
 
-const ACTIVITY_ROW_HEIGHT: f32 = 44.;
 const SESSION_ROW_HEIGHT: f32 = 36.;
-const CHANGE_ROW_HEIGHT: f32 = 28.;
 /// Palette panel id; the focus trap targets the same element.
 const COMMAND_PALETTE_ELEMENT_ID: &str = "command-palette";
 /// The single zen toggle slot: one title-bar trailing id shared by the
@@ -334,12 +301,6 @@ use auth_guidance::*;
 /// Pane-width drag bounds, shared with the preferences clamp.
 const MIN_PANE_WIDTH: f32 = preferences::MIN_PANE_WIDTH;
 const MAX_PANE_WIDTH: f32 = preferences::MAX_PANE_WIDTH;
-/// Terminal-height drag bounds, shared with the preferences clamp.
-const MIN_TERMINAL_PANEL_HEIGHT: f32 = preferences::MIN_TERMINAL_PANEL_HEIGHT;
-const MAX_TERMINAL_PANEL_HEIGHT: f32 = preferences::MAX_TERMINAL_PANEL_HEIGHT;
-/// Terminal-width drag bounds, shared with the preferences clamp.
-const MIN_TERMINAL_PANEL_WIDTH: f32 = preferences::MIN_TERMINAL_PANEL_WIDTH;
-const MAX_TERMINAL_PANEL_WIDTH: f32 = preferences::MAX_TERMINAL_PANEL_WIDTH;
 
 /// Window toolbar height. Left-side navigation content starts below this
 /// line so it clears the macOS traffic lights while the sidebar surface
@@ -406,14 +367,8 @@ struct DesktopView {
     _home_focus_out_subscription: Subscription,
     _window_bounds_subscription: Subscription,
     workspace: Option<PathBuf>,
-    /// Terminal bottom-panel state (grids, pump, geometry, selection).
-    pub(super) terminal_panel: TerminalPanelState,
     /// Composer state (editor, history recall, pill bounds, suggestion catalogs).
     pub(super) composer_panel: ComposerPanelState,
-    /// Workspace files state (snapshot, tree, filter, preview, rename).
-    pub(super) workspace_files: WorkspaceFilesState,
-    /// Inspector pane state: open/tab/focus, Changes, Output, Activity, and Tasks list state.
-    pub(super) inspector: InspectorState,
     /// Thread list state: loaded sessions and paging, open tabs, keyboard highlight, and threads-panel/browser list focus and scroll.
     pub(super) session_list: SessionListState,
     /// Interaction panel state: the pending service request, choice/answer staging, wizard step, and panel focus/scroll geometry.
@@ -426,16 +381,12 @@ struct DesktopView {
     pub(super) session_load: SessionLoadState,
     /// App update state: cached update status, check/install flight flags, live install progress, and release-notes banner visibility.
     pub(super) app_update: AppUpdateState,
-    /// WebMCP bridge panel state: bridge status and pairing, the origin input, request flight state, and the inline notice.
-    pub(super) webmcp_panel: WebmcpPanelState,
     /// Project-tag sidebar state: filter popover, section disclosure, tag search, the tag manager with per-project editor, rename, and delete confirmation.
     pub(super) tag_panel: TagPanelState,
     /// Composer attachment state: staged attachments and thumbnails, the attachment picker overlay with its file tree and filter, and the load task.
     pub(super) attachment_panel: AttachmentPanelState,
     /// Keyboard-shortcut editor state: staged bindings, search input, key capture, status message, and edit mode.
     pub(super) shortcut_editor: ShortcutEditorState,
-    /// Transcript resource previews: in-flight reads, fetched bodies, and errors for MCP app resources and computer-use previews.
-    pub(super) resource_previews: ResourcePreviewState,
     /// Composer goal bar state: the latest goal snapshot and its arrival time, the 1s tick task, expansion, and the last notified state.
     pub(super) goal_bar: GoalBarState,
     /// Workspace trust state: the full-auto consent dialog, write flight, first-open prompt dedupe, wizard override, and trusted-folder list expansion.
@@ -487,7 +438,14 @@ struct DesktopView {
     /// valid only at the stored transcript revision. `output_tail` scans up
     /// to 128 KB, so expanded rows resolve through `resolve_tool_tail`
     /// instead of recomputing per frame.
-    tool_tail_cache: HashMap<String, inspector::ToolTailCacheEntry>,
+    tool_tail_cache: HashMap<String, ToolTailCacheEntry>,
+    pub(super) mention_files: Vec<String>,
+    /// Whether `mention_files` already reflects a scan of the current
+    /// workspace, so an empty (or all-hidden) tree is not re-walked on
+    /// every `@` trigger. Reset whenever the workspace changes.
+    pub(super) mention_files_scanned: bool,
+    pub(super) output_viewer: Option<output_viewer::OutputViewer>,
+    pub(super) output_viewer_trigger_focus: RefCell<HashMap<String, FocusHandle>>,
     running: bool,
     /// Whether the active turn has produced transcript content. Meaningful
     /// only while `running`: reset when a turn begins (submit, `TurnStarted`),
@@ -515,7 +473,6 @@ struct DesktopView {
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
     git_branch: Option<String>,
-    utilities_scroll: ScrollHandle,
     storage: storage::StorageState,
     models: Vec<protocol::ModelInfo>,
     /// Mirrors `window.is_fullscreen()` for the native menu labels.

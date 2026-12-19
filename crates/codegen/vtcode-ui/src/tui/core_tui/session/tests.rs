@@ -1,7 +1,6 @@
 mod batched_append;
 mod clipboard;
 #[cfg(vendored_crossterm)]
-mod clipboard_5522;
 mod color_scheme;
 mod diff_overlay;
 mod drag_autoscroll;
@@ -9,8 +8,6 @@ mod file_palette;
 mod focus_input;
 mod header_status;
 mod helpers;
-mod history;
-mod image_paste;
 mod input_navigation;
 mod jump_to_last_change;
 mod large_input;
@@ -27,5 +24,4 @@ mod thinking_collapse;
 mod thinking_run_index;
 mod transcript_links;
 mod transcript_rendering;
-mod vim;
 mod wizard;

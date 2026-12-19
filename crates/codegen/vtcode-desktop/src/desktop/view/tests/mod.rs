@@ -15,19 +15,13 @@ pub(super) use serde_json::json;
 
 pub(super) use super::login_items::LoginItemStatus;
 pub(super) use super::navigation_history::{NavigationLocation, PendingNavigation};
-pub(super) use super::terminal_panel::{
-    terminal_cols_for_width, terminal_content_rows, terminal_row_height, terminal_rows_for_height,
-};
 pub(super) use super::{
-    ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, ExternalLaunchCall, FixedRowSizeCache,
-    HandoffScriptCall, MAX_UI_EVENTS_PER_TICK, Route, SESSION_LIST_PAGE_SIZE, TestLaunchIntercept, ThemeMode,
-    WorkspacePickerSurface, append_restored_output_page, content_page_title, eyebrow_label, group_box_title,
-    opaque_path_element_id, panel_title, restored_output_for_copy, row_description, row_title,
-    scale_row_height_for_ui_font, section_label, workspace_picker_options,
+    ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, FixedRowSizeCache, MAX_UI_EVENTS_PER_TICK, Route,
+    SESSION_LIST_PAGE_SIZE, ThemeMode, WorkspacePickerSurface, append_restored_output_page, content_page_title,
+    eyebrow_label, group_box_title, opaque_path_element_id, panel_title, restored_output_for_copy, row_description,
+    row_title, scale_row_height_for_ui_font, section_label, workspace_picker_options,
 };
-pub(super) use crate::desktop::files::{ExternalEditor, FileEntry};
 pub(super) use crate::desktop::option_element_id;
-pub(super) use crate::desktop::preferences::{CliTerminal, FileOpenDestination};
 pub(super) use crate::desktop::transcript::MAX_TRANSCRIPT_ITEMS;
 pub(super) use crate::desktop::transcript::TranscriptItem;
 pub(super) use crate::desktop::transport::{BackendCommand, BackendEvent, BackendHandle};
@@ -206,23 +200,11 @@ fn update_status_json(current: &str, latest: Option<&str>, available: bool) -> s
 
 /// Open the desktop, prepare a real workspace, and toggle the terminal on.
 /// Returns the tempdir so the shell's cwd outlives the test.
-pub(super) fn open_workspace_terminal(
+pub(super) fn open_desktop_sized(
     cx: &mut TestAppContext,
-) -> (AnyWindowHandle, Entity<DesktopView>, tempfile::TempDir) {
-    let (window, view) = open_desktop(cx);
-    let dir = tempfile::tempdir().unwrap();
-    view.update(cx, |view, cx| {
-        view.prepare_workspace(dir.path(), cx);
-    });
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(super::ToggleTerminal), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    (window, view, dir)
-}
-
-fn open_desktop_sized(cx: &mut TestAppContext, width: f32, height: f32) -> (AnyWindowHandle, Entity<DesktopView>) {
+    width: f32,
+    height: f32,
+) -> (AnyWindowHandle, Entity<DesktopView>) {
     open_desktop_sized_with_preferences_path(cx, width, height, isolate_preferences(), true)
 }
 
@@ -262,7 +244,6 @@ fn open_desktop_sized_with_preferences_path(
                 if normal_baseline {
                     view.workspace = Some(std::env::temp_dir());
                     view.pane_layout.sidebar_open = true;
-                    view.inspector.inspector_open = true;
                     // Suite baseline is normal mode; zen-by-default is pinned
                     // by zen_mode_is_active_on_fresh_launch below.
                     view.pane_layout.zen_mode = false;
@@ -271,26 +252,6 @@ fn open_desktop_sized_with_preferences_path(
             })
         },
     )
-}
-
-fn connected_webmcp_status() -> vtcode_desktop_protocol::WebmcpBridgeStatus {
-    vtcode_desktop_protocol::WebmcpBridgeStatus {
-        running: true,
-        endpoint: Some("ws://127.0.0.1:4000/webmcp".into()),
-        allowed_origins: vec!["https://example.test".into()],
-        session_id: Some("session-old".into()),
-        turns_available: true,
-        workspace: "/workspace-old".into(),
-    }
-}
-
-fn pending_webmcp_pairing() -> vtcode_desktop_protocol::WebmcpPairResult {
-    vtcode_desktop_protocol::WebmcpPairResult {
-        endpoint: "ws://127.0.0.1:4000/webmcp".into(),
-        origin: "https://example.test".into(),
-        pairing_code: "one-time-code".into(),
-        expires_in_secs: 60,
-    }
 }
 
 fn palette_action_id(action: &super::PaletteAction) -> String {
@@ -430,24 +391,6 @@ fn plan_delta_notification(
             recovery: include_checkpoint.then(Box::default),
         }))),
     }
-}
-
-fn file_tree_paths(view: &Entity<DesktopView>, cx: &gpui_kit::App) -> Vec<String> {
-    let files_count = view.read(cx).workspace_files.files.len();
-    let tree = view.read(cx).workspace_files.file_tree.clone();
-    let tree = tree.read(cx);
-    (0..files_count)
-        .map_while(|index| tree.entry(index).map(|entry| entry.item().id.to_string()))
-        .collect()
-}
-
-fn file_tree_item_snapshot(window: &mut gpui_kit::Window, index: usize) -> gpui_kit::test::ElementSnapshot {
-    window
-        .within("file-list")
-        .find_all(index)
-        .into_iter()
-        .find(|item| item.role() == Some(gpui_kit::Role::TreeItem))
-        .expect("tree item exposes its semantic role")
 }
 
 fn focus_element_by_tab(window: &mut gpui_kit::Window, id: &'static str, cx: &mut gpui_kit::App) {
@@ -675,15 +618,6 @@ fn scroll_theme_into_view(
     );
 }
 
-fn horizontal_scroll_item_is_visible(scroll: &gpui_kit::ScrollHandle, index: usize) -> bool {
-    let viewport = scroll.bounds();
-    let Some(item) = scroll.bounds_for_item(index) else {
-        return false;
-    };
-    let offset = scroll.offset().x;
-    item.left() + offset >= viewport.left() - px(1.) && item.right() + offset <= viewport.right() + px(1.)
-}
-
 fn menu_action(cx: &gpui_kit::App, menu_name: &str, item_name: &str) -> Box<dyn gpui_kit::Action> {
     cx.get_menus()
         .unwrap()
@@ -785,58 +719,39 @@ fn turn_completed_event(session_id: &str, turn_id: &str) -> BackendEvent {
 mod about_dialog;
 mod accessibility_controls;
 mod activity_labels;
-mod activity_navigation;
-mod activity_settings;
-mod activity_summary;
-mod attachment_picker;
 mod backend_drain_notify;
 mod browser_navigation;
 mod change_card_alignment;
-mod changelog_viewer;
 mod chat_width;
-mod cli_handoff;
 mod command_output_view;
 mod composer_alignment;
 mod composer_font_scale;
 mod composer_highlight;
 mod composer_keys;
-mod computer_preview;
 mod config_catalog;
 mod config_deep_links;
 mod config_sessions;
 mod curated_config;
 mod custom_themes;
-mod deeplinks;
 mod design_system;
 mod diagnostic_notice;
 mod diagnostics;
 mod diff_card_alignment;
 mod diff_settings;
-mod edit_stats_rows;
 mod effort_rail;
 mod exec_controls;
 mod file_drop;
-mod file_mutations;
-mod files_destination;
-mod files_preview;
-mod files_webmcp;
 mod full_access_confirm;
 mod go_home;
 mod goal_bar;
 mod handoff_notification;
 mod heading_tiers;
 mod history_paging;
-mod inspector_appearance;
-mod inspector_chrome;
-mod inspector_file_tree;
-mod inspector_files;
-mod inspector_layout;
 mod interaction_choices;
 mod interaction_overflow;
 mod licenses_viewer;
 mod loading_lifecycle;
 mod login_items;
-mod mcp_app;
 mod menu_bar_actions;
 mod model_palette;
 mod nav_track;
@@ -848,9 +763,7 @@ mod option_popups;
 mod options_misc;
 mod options_search;
 mod output_load;
-mod output_surfaces;
 mod output_viewer_tests;
-mod overlay_toggles;
 mod palette_icons;
 mod panel_dismiss;
 mod pinned;
@@ -863,10 +776,6 @@ mod queue_drain;
 mod queue_reconcile;
 mod queue_render;
 mod restored_output_pages;
-mod review_changes;
-mod review_diff_mode;
-mod review_output;
-mod review_output_a11y;
 mod running_confirm;
 mod search_config;
 mod search_config_conversation;
@@ -890,25 +799,13 @@ mod slash_options;
 mod startup_interactions;
 mod steer_result;
 mod storage_settings;
-mod subagents_tab;
 mod tab_queue;
 mod take_latest;
-mod tasks_viewer;
-mod terminal_chrome;
-mod terminal_font;
-mod terminal_input;
-mod terminal_mouse;
-mod terminal_resize;
-mod terminal_rows;
-mod terminal_scroll;
-mod terminal_theme;
-mod terminal_toggle;
 mod theme_picker;
 mod themes_transcript;
 mod thread_tabs;
 mod toolbar_glass;
 mod transcript_follow;
-mod transcript_inspector_ctas;
 mod transcript_navigation;
 mod transcript_readability;
 mod turn_group;

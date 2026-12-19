@@ -1,5 +1,4 @@
 use super::*;
-use crate::desktop::view::InspectorTab;
 use crate::desktop::view::goal::goal_live_elapsed_label;
 use std::time::{Duration, Instant};
 use vtcode_desktop_protocol::ThreadEventNotification;
@@ -347,58 +346,6 @@ fn goal_state_icons_mark_completion_with_a_check() {
 }
 
 #[gpui_kit::test]
-fn goal_utilities_section_renders_with_and_without_snapshot(cx: &mut TestAppContext) {
-    use crate::desktop::inspector::InspectorTab;
-
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            view.inspector.inspector_tab = InspectorTab::Utilities;
-            view.goal_bar.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("utilities-goal").is_some());
-        assert!(
-            window.try_find("utilities-goal-state-icon").is_some(),
-            "goal identity mark must render with the snapshot"
-        );
-
-        view.update(cx, |view, _| {
-            view.goal_bar.goal_snapshot = None;
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("utilities-goal").is_some(), "empty state still renders");
-        assert!(window.try_find("utilities-goal-state-icon").is_none(), "no snapshot means no mark");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn inspector_goal_pin_shows_on_every_tab_and_opens_utilities(cx: &mut TestAppContext) {
-    use crate::desktop::inspector::InspectorTab;
-
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            view.inspector.inspector_tab = InspectorTab::Tasks;
-            view.goal_bar.goal_snapshot = Some(snapshot("Ship it", GoalState::Active));
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("inspector-goal-pin").is_some(), "pin shows above the Tasks rail");
-        assert!(window.try_find("inspector-goal-pin-icon").is_some(), "pin carries the state mark");
-
-        window.click("inspector-goal-pin", cx);
-        view.update(cx, |view, _| {
-            assert_eq!(view.inspector.inspector_tab, InspectorTab::Utilities, "pin reveals full status in Utilities");
-            view.goal_bar.goal_snapshot = None;
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("inspector-goal-pin").is_none(), "no goal means no pin");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn goal_bar_buttons_drive_live_loop_across_frames(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
@@ -578,38 +525,6 @@ fn goal_live_label_ticks_while_active_and_freezes_otherwise() {
 }
 
 #[gpui_kit::test]
-fn goal_objective_renders_as_markdown_in_expanded_surfaces(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let objective = "**Review:** the code\n\n1. **Analyze:** options\n2. Implement";
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            view.selected_session_id = Some("session".into());
-            view.goal_bar.goal_snapshot = Some(snapshot(objective, GoalState::Active));
-        });
-        window.render_frame(cx);
-        assert!(
-            !window.find("goal-bar-objective").label().unwrap().contains("**"),
-            "compact bar keeps plain preview"
-        );
-
-        window.click("goal-expand", cx);
-        window.render_frame(cx);
-        let bar = window.find("goal-bar-objective");
-        let label = bar.label().unwrap();
-        assert!(!label.contains("**"), "expanded bar strips markdown markers: {label:?}");
-        assert!(label.contains("Review"), "expanded bar keeps objective text: {label:?}");
-
-        view.update(cx, |view, cx| view.open_inspector_tab(InspectorTab::Utilities, cx));
-        window.render_frame(cx);
-        let panel = window.find("utilities-goal-markdown");
-        let label = panel.label().unwrap();
-        assert!(!label.contains("**"), "utilities panel strips markdown markers: {label:?}");
-        assert!(label.contains("Analyze"), "utilities panel keeps list text: {label:?}");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn goal_notice_renders_the_objective_as_markdown(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
@@ -650,6 +565,31 @@ fn folded_goal_notices_keep_markdown_treatment(cx: &mut TestAppContext) {
             let label = body.label().unwrap();
             assert!(!label.contains("**"), "folded goal entry strips markdown markers: {label:?}");
         }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn goal_objective_renders_as_markdown_in_expanded_surfaces(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let objective = "**Review:** the code\n\n1. **Analyze:** options\n2. Implement";
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.selected_session_id = Some("session".into());
+            view.goal_bar.goal_snapshot = Some(snapshot(objective, GoalState::Active));
+        });
+        window.render_frame(cx);
+        assert!(
+            !window.find("goal-bar-objective").label().unwrap().contains("**"),
+            "compact bar keeps plain preview"
+        );
+
+        window.click("goal-expand", cx);
+        window.render_frame(cx);
+        let bar = window.find("goal-bar-objective");
+        let label = bar.label().unwrap();
+        assert!(!label.contains("**"), "expanded bar strips markdown markers: {label:?}");
+        assert!(label.contains("Review"), "expanded bar keeps objective text: {label:?}");
     })
     .unwrap();
 }

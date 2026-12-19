@@ -21,7 +21,7 @@ impl DesktopView {
         let state = ActivityState::from_status(&status);
         let icon_color = Self::activity_status_color(state, colors);
         let kind_icon = Self::transcript_tool_kind_icon(item.tool_name.as_deref(), item.activity_category);
-        let change_id = format!("{}:changes", item.id);
+        let _change_id = format!("{}:changes", item.id);
         let edit_path = item.edit_path.as_ref().map(ToString::to_string);
         let header = if let Some(path) = edit_path {
             let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
@@ -73,8 +73,6 @@ impl DesktopView {
                         .child("Edited")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool(&toggle_id);
-                            this.request_mcp_app_previews(&toggle_id, cx);
-                            this.request_computer_previews(&toggle_id, cx);
                             cx.notify();
                         })),
                 )
@@ -92,11 +90,7 @@ impl DesktopView {
                                 .child(name)
                                 .child(Self::filename_dotted_underline(themes::muted_text(&colors))),
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if !this.select_change_from_item(&change_id, &path, cx) {
-                                this.open_inspector_tab(InspectorTab::Changes, cx);
-                            }
-                        })),
+                        .on_click(cx.listener(move |_this, _, _, _cx| {})),
                 )
                 .child(
                     div()
@@ -129,8 +123,6 @@ impl DesktopView {
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool(&chevron_id);
-                            this.request_mcp_app_previews(&chevron_id, cx);
-                            this.request_computer_previews(&chevron_id, cx);
                             cx.notify();
                         })),
                 )
@@ -213,8 +205,6 @@ impl DesktopView {
                     this.transcript.toggle_tool(&id);
                     // The fetch notifies when it queues; this covers the
                     // tier-off and already-loaded paths too.
-                    this.request_mcp_app_previews(&id, cx);
-                    this.request_computer_previews(&id, cx);
                     cx.notify();
                 }))
                 .into_any_element()
@@ -236,9 +226,6 @@ impl DesktopView {
             && let Some(block) = self.render_tracker_inline_block(item.id.as_str(), item.expanded, &colors)
         {
             panel = panel.child(div().id(format!("tracker-inline-{}", item.id)).test_support().child(block));
-        }
-        if let Some(links) = self.render_agent_target_links(&item.id, &item.agent_targets, cx) {
-            panel = panel.child(links);
         }
         if item.expanded {
             let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
@@ -283,7 +270,10 @@ impl DesktopView {
                         })
                         .xsmall()
                         .on_click(move |_, window, app| {
-                            let full_output = inspector::output_with_truncation_notice(&copy_output, copy_truncated);
+                            let full_output = crate::desktop::output_tail::output_with_truncation_notice(
+                                &copy_output,
+                                copy_truncated,
+                            );
                             app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(full_output.to_string()));
                             crate::desktop::notifications::copied_to_clipboard(window, app);
                         }),
@@ -292,7 +282,7 @@ impl DesktopView {
                 .when(has_command, |row| {
                     let id = item.id.clone();
                     let key = format!("row:{id}");
-                    let mut handles = self.inspector.output_viewer_trigger_focus.borrow_mut();
+                    let mut handles = self.output_viewer_trigger_focus.borrow_mut();
                     if !handles.contains_key(&key)
                         && handles.len() >= super::super::super::transcript::MAX_TRANSCRIPT_ITEMS
                     {
@@ -311,9 +301,6 @@ impl DesktopView {
                                 view.open_output_viewer_for(id.clone(), window, cx);
                             })),
                     )
-                })
-                .when(item.is_running_tool() && item.activity_category == Some(ToolCategory::Run), |row| {
-                    row.child(Self::tool_terminal_cta(item, cx))
                 });
             let mut actions = Some(actions);
             let details = div()
@@ -340,8 +327,8 @@ impl DesktopView {
                     }
                 })
                 .when(item.shows_inline_tail() && !has_command, |details| {
-                    let output_excerpt = inspector::output_with_truncation_notice(
-                        &tool_tail.unwrap_or_else(|| inspector::compact_output_tail(&output)),
+                    let output_excerpt = crate::desktop::output_tail::output_with_truncation_notice(
+                        &tool_tail.unwrap_or_else(|| crate::desktop::output_tail::compact_output_tail(&output)),
                         item.output_truncated,
                     );
                     details.child(
@@ -393,9 +380,7 @@ impl DesktopView {
                             }),
                     )
                 })
-                .children(actions)
-                .child(self.render_mcp_app_previews(item, cx))
-                .child(self.render_computer_previews(item, cx));
+                .children(actions);
             // A shell invocation and its output share one quiet card: the
             // prompt, disclosure, and captured text read as a single object.
             if has_command {

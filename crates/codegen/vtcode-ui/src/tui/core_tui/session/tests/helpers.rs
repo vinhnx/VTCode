@@ -287,16 +287,6 @@ pub(crate) fn session_with_slash_palette_commands() -> AppSession {
     )
 }
 
-pub(crate) fn enable_vim_normal_mode(session: &mut Session) {
-    session.vim_state.set_enabled(true);
-    assert!(session.handle_vim_key(&KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
-}
-
-pub(crate) fn enable_vim_normal_mode_app(session: &mut AppSession) {
-    session.core.vim_state.set_enabled(true);
-    assert!(session.core.handle_vim_key(&KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
-}
-
 pub(crate) fn show_basic_list_overlay(session: &mut Session) {
     session.handle_command(InlineCommand::ShowOverlay {
         request: Box::new(OverlayRequest::List(ListOverlayRequest {

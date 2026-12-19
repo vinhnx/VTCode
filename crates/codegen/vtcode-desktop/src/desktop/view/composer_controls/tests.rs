@@ -73,7 +73,6 @@ fn settings_deep_links_cover_every_settings_tab() {
         ("general", SettingsTab::VtCode),
         ("connections", SettingsTab::Connections),
         ("mcp", SettingsTab::Connections),
-        ("webmcp", SettingsTab::Connections),
         ("local", SettingsTab::LocalModels),
         ("local-models", SettingsTab::LocalModels),
         ("llama.app", SettingsTab::LocalModels),

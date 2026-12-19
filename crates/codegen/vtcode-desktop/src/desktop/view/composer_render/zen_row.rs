@@ -36,14 +36,16 @@ impl DesktopView {
                         .shadow(themes::elevated_card_shadows())
                         .fade_in("composer-context-fade", cx.theme())
                         .child(self.render_workspace_picker(cx))
-                        .child(self.render_webmcp_connection_pill(cx))
                         .child(
                             desktop_ghost_button("composer-connect-cli")
                                 .icon(IconName::Terminal)
                                 .label(rust_i18n::t!(i18n::COMPOSER_CONTEXT_CLI).to_string())
                                 .tooltip(rust_i18n::t!(i18n::COMPOSER_CONNECT_CLI_TOOLTIP).to_string())
                                 .small()
-                                .on_click(cx.listener(|view, _, window, cx| view.open_cli_settings(window, cx))),
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.settings_page.settings_tab = settings::SettingsTab::Connections;
+                                    view.open_settings(window, cx);
+                                })),
                         ),
                 )
                 .into_any_element(),

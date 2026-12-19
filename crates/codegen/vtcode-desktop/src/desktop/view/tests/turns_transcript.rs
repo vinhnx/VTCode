@@ -139,111 +139,6 @@ fn language_selection_updates_settings_and_persists(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn webmcp_status_discards_snapshots_superseded_by_session_changes(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    cx.update_window(window, |_, _, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
-            view.selected_session_id = Some("session-old".into());
-            view.handle_backend_event(BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::SESSION_CLOSE.into(),
-                result: Some(json!({ "closed": true })), error: None,
-            }, cx);
-            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            view.handle_backend_event(BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::SESSION_CREATE.into(),
-                result: Some(json!({ "sessionId": "new", "title": null, "workspace": "/workspace", "completed": false, "resumable": true })), error: None,
-            }, cx);
-            assert!(view.webmcp_panel.webmcp_status_dirty);
-            view.handle_backend_event(BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
-                result: Some(serde_json::to_value(connected_webmcp_status()).unwrap()), error: None,
-            }, cx);
-            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            let mut fresh = connected_webmcp_status();
-            fresh.session_id = Some("new".into());
-            view.handle_backend_event(BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
-                result: Some(serde_json::to_value(fresh.clone()).unwrap()), error: None,
-            }, cx);
-            assert_eq!(view.webmcp_panel.webmcp_status, Some(fresh));
-            assert!(!view.webmcp_panel.webmcp_status_dirty);
-            view.handle_backend_event(BackendEvent::TurnStatus(json!({ "sessionId": "new", "turnId": "browser-turn", "status": "running" })), cx);
-            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            view.handle_backend_event(BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
-                result: Some(json!({})), error: None,
-            }, cx);
-            assert!(view.webmcp_panel.webmcp_status_dirty, "an invalid refresh cannot validate the old snapshot");
-            assert!(view.webmcp_panel.webmcp_notice.as_ref().unwrap().text().contains("invalid WebMCP status"));
-            view.request_webmcp_status();
-            view.handle_backend_event(BackendEvent::Response {
-                method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
-                result: Some(serde_json::to_value(connected_webmcp_status()).unwrap()), error: None,
-            }, cx);
-            assert!(!view.webmcp_panel.webmcp_status_dirty);
-            assert!(view.webmcp_panel.webmcp_notice.is_none());
-        });
-    }).unwrap();
-    for _ in 0..4 {
-        let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
-            panic!("status request")
-        };
-        assert_eq!(method, vtcode_desktop_protocol::method::WEBMCP_STATUS);
-    }
-    assert!(requests.try_recv().is_err());
-}
-
-#[gpui_kit::test]
-fn webmcp_notice_tracks_the_selected_language_and_typed_refresh_state(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, _window, cx| {
-        view.update(cx, |view, _cx| {
-            view.preferences
-                .set_ui_language(crate::desktop::localization::UiLanguage::Turkish);
-            crate::desktop::localization::set_language(crate::desktop::localization::UiLanguage::Turkish);
-            view.webmcp_panel.webmcp_notice = Some(super::super::webmcp::WebmcpNotice::Disconnected);
-        });
-        let turkish = rust_i18n::t!("app.webmcp_notice.disconnected", locale = "tr").to_string();
-        assert_eq!(view.read(cx).webmcp_panel.webmcp_notice.as_ref().unwrap().text(), turkish);
-
-        view.update(cx, |view, _cx| {
-            view.preferences
-                .set_ui_language(crate::desktop::localization::UiLanguage::Polish);
-            crate::desktop::localization::set_language(crate::desktop::localization::UiLanguage::Polish);
-        });
-        let polish = rust_i18n::t!("app.webmcp_notice.disconnected", locale = "pl").to_string();
-        assert_eq!(view.read(cx).webmcp_panel.webmcp_notice.as_ref().unwrap().text(), polish);
-
-        view.update(cx, |view, cx| {
-            assert_eq!(view.webmcp_panel.webmcp_notice, Some(super::super::webmcp::WebmcpNotice::Disconnected));
-            assert!(view.handle_webmcp_response(
-                vtcode_desktop_protocol::method::WEBMCP_STATUS,
-                serde_json::to_value(connected_webmcp_status()).unwrap(),
-                cx
-            ));
-            assert!(view.webmcp_panel.webmcp_notice.is_none(), "a successful refresh clears typed connection failures");
-
-            view.webmcp_panel.webmcp_notice = Some(super::super::webmcp::WebmcpNotice::PairingCreated);
-            assert!(view.handle_webmcp_response(
-                vtcode_desktop_protocol::method::WEBMCP_STATUS,
-                serde_json::to_value(connected_webmcp_status()).unwrap(),
-                cx
-            ));
-            assert_eq!(
-                view.webmcp_panel.webmcp_notice,
-                Some(super::super::webmcp::WebmcpNotice::PairingCreated),
-                "a status refresh preserves informational pairing feedback"
-            );
-        });
-        crate::desktop::localization::set_language(crate::desktop::localization::UiLanguage::English);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn context_boundary_events_notice_and_reset_stale_usage(cx: &mut TestAppContext) {
     use vtcode_desktop_protocol::ThreadEventNotification;
     use vtcode_exec_events::{
@@ -787,13 +682,13 @@ fn tool_summaries_keep_captured_output_out_of_details() {
 #[test]
 fn palette_entry_ids_follow_action_identity_without_exposing_payloads() {
     let path = "private/workspace/src/main.rs";
-    let file_action = super::super::PaletteAction::PreviewFile(path.into());
+    let file_action = super::super::PaletteAction::AttachFile(path.into());
     let file_id = palette_action_id(&file_action);
     assert_eq!(file_id, palette_action_id(&file_action));
     assert!(!file_id.contains(path), "workspace paths stay out of element identifiers");
     assert_ne!(
         file_id,
-        palette_action_id(&super::super::PaletteAction::PreviewFile("private/workspace/src/lib.rs".into()))
+        palette_action_id(&super::super::PaletteAction::AttachFile("private/workspace/src/lib.rs".into()))
     );
 }
 

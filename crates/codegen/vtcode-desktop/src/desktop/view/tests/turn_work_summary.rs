@@ -1,5 +1,5 @@
 use super::*;
-use crate::desktop::view::{DiffCard, DiffFile, DiffFileKind, InspectorTab};
+use crate::desktop::view::{DiffCard, DiffFile, DiffFileKind};
 
 fn seed_turn(view: &mut DesktopView, with_changes: bool) {
     for (id, role, text) in [
@@ -35,35 +35,7 @@ fn seed_turn(view: &mut DesktopView, with_changes: bool) {
 }
 
 #[gpui_kit::test]
-fn turn_header_summarizes_completed_work_and_opens_changes(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            seed_turn(view, true);
-            view.inspector.inspector_open = true;
-            view.inspector.inspector_tab = InspectorTab::Output;
-        });
-        window.render_frame(cx);
-
-        assert_eq!(
-            window.find("turn-work-turn").label(),
-            Some("Collapse Completed 3 steps in 23m 37s +2 −1"),
-            "the accessible name carries the whole summary, including counts"
-        );
-        assert!(window.try_find("turn-work-summary-label-turn").is_some());
-        assert!(window.try_find("turn-work-change-counts-turn").is_some());
-        assert_eq!(window.find("turn-work-changes-turn").label(), Some("View changes"));
-
-        window.click("turn-work-changes-turn", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).inspector.inspector_open);
-        assert_eq!(view.read(cx).inspector.inspector_tab, InspectorTab::Changes);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn turn_header_without_changes_omits_counts_and_disables_the_action(cx: &mut TestAppContext) {
+fn turn_header_without_changes_omits_counts(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| seed_turn(view, false));
@@ -71,12 +43,6 @@ fn turn_header_without_changes_omits_counts_and_disables_the_action(cx: &mut Tes
 
         assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 3 steps in 23m 37s"));
         assert!(window.try_find("turn-work-change-counts-turn").is_none());
-
-        view.update(cx, |view, _| view.inspector.inspector_open = false);
-        window.render_frame(cx);
-        window.click("turn-work-changes-turn", cx);
-        window.render_frame(cx);
-        assert!(!view.read(cx).inspector.inspector_open, "a turn with no files has no Changes destination");
     })
     .unwrap();
 }
@@ -91,18 +57,10 @@ fn turn_header_summary_keeps_the_shared_spine_and_one_type_scale(cx: &mut TestAp
         let header = window.find("turn-work-label-turn").bounds();
         let label = window.find("turn-work-summary-label-turn").bounds();
         let counts = window.find("turn-work-change-counts-turn").bounds();
-        let changes_x = window.find("turn-work-changes-turn").bounds().origin.x;
         assert_eq!(label.origin.x, header.origin.x, "the summary stays on the shared spine");
         assert!(
             (label.size.height - counts.size.height).abs() <= px(1.),
             "counts and prose use one type tier: {label:?} vs {counts:?}"
-        );
-        assert!(
-            (window.find("turn-work-changes-turn").bounds().size.height
-                - window.find("turn-work-turn").bounds().size.height)
-                .abs()
-                <= px(1.),
-            "the Changes action and the disclosure keep one control tier"
         );
 
         // The prose-bearing turn starts expanded, revealing the tool group;
@@ -110,7 +68,6 @@ fn turn_header_summary_keeps_the_shared_spine_and_one_type_scale(cx: &mut TestAp
         let group_label = window.find("activity-group-label-read").bounds();
         assert_eq!(header.origin.x, group_label.origin.x, "turn and tool disclosures share the label spine");
         assert_eq!(window.find("turn-work-summary-label-turn").bounds().origin.x, label.origin.x);
-        assert_eq!(window.find("turn-work-changes-turn").bounds().origin.x, changes_x);
     })
     .unwrap();
 }

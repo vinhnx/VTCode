@@ -232,10 +232,6 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
         }
     }
 
-    if session.handle_vim_key(&key) {
-        return None;
-    }
-
     // Arrow-Up/Down navigate history only for single-row input. A multi-row
     // composer (soft-wrapped or logical lines) always consumes Up/Down as
     // intra-buffer cursor moves (no-op at the first/last visual row).

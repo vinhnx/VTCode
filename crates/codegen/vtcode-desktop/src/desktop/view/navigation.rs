@@ -8,13 +8,10 @@ enum NavMenuAction {
     NewThread,
     CloseThread,
     ToggleNavigation,
-    ToggleInspector,
     ToggleZen,
     SearchCommands,
     ToggleStatusBar,
     Settings,
-    Utilities,
-    Terminal,
 }
 
 impl NavMenuAction {
@@ -28,21 +25,10 @@ impl NavMenuAction {
                 rust_i18n::t!("app.navigation.show_navigation").to_string()
             }
             Self::ToggleNavigation => rust_i18n::t!(i18n::NAVIGATION_TOGGLE_NAVIGATION).to_string(),
-            Self::ToggleInspector => rust_i18n::t!(i18n::NAVIGATION_TOGGLE_INSPECTOR).to_string(),
             Self::ToggleZen => rust_i18n::t!("app.navigation.toggle_zen_mode").to_string(),
             Self::SearchCommands => rust_i18n::t!(i18n::NAVIGATION_SEARCH_COMMANDS).to_string(),
             Self::ToggleStatusBar => rust_i18n::t!("app.navigation.toggle_status_bar").to_string(),
             Self::Settings => rust_i18n::t!("app.navigation.settings_menu").to_string(),
-            Self::Utilities
-                if view.inspector.inspector_open && view.inspector.inspector_tab == InspectorTab::Utilities =>
-            {
-                rust_i18n::t!("app.navigation.workspace_utilities_selected").to_string()
-            }
-            Self::Utilities => rust_i18n::t!(i18n::NAVIGATION_WORKSPACE_UTILITIES).to_string(),
-            Self::Terminal if view.terminal_panel.terminal_visible => {
-                rust_i18n::t!("app.navigation.terminal_hide").to_string()
-            }
-            Self::Terminal => rust_i18n::t!("app.navigation.terminal").to_string(),
         }
     }
 
@@ -51,13 +37,10 @@ impl NavMenuAction {
             Self::NewThread => Box::new(NewSession),
             Self::CloseThread => Box::new(CloseSession),
             Self::ToggleNavigation => Box::new(ToggleSidebar),
-            Self::ToggleInspector => Box::new(ToggleInspector),
             Self::ToggleZen => Box::new(ToggleZenMode),
             Self::SearchCommands => Box::new(OpenCommandPalette),
             Self::ToggleStatusBar => Box::new(ToggleStatusBar),
             Self::Settings => Box::new(OpenSettings),
-            Self::Utilities => Box::new(OpenUtilities),
-            Self::Terminal => Box::new(ToggleTerminal),
         }
     }
 
@@ -65,8 +48,6 @@ impl NavMenuAction {
         match self {
             Self::NewThread => !view.new_thread_available(),
             Self::CloseThread => view.selected_session_id.is_none() || !view.new_thread_available(),
-            Self::ToggleInspector => view.workspace.is_none() || view.current_route() != Route::Workspace,
-            Self::Utilities => view.workspace.is_none(),
             _ => false,
         }
     }
@@ -89,12 +70,6 @@ impl DesktopView {
                 })
             })
             .into_any_element()
-    }
-
-    pub(super) fn open_utilities(&mut self, cx: &mut Context<Self>) {
-        // Utilities is the one dock CTA that respects an active Zen choice:
-        // revealing it keeps Zen and shows the panel beside the conversation.
-        self.reveal_inspector_tab(InspectorTab::Utilities, cx);
     }
 
     pub(super) fn render_browse_threads_button(&self, cx: &mut Context<Self>) -> Button {
@@ -121,26 +96,6 @@ impl DesktopView {
             .tooltip_with_action(label, &NewSession, Some(key_context::DESKTOP))
             .desktop_disabled(!self.new_thread_available())
             .dispatches_desktop_action(NewSession, self.focus_handle.clone())
-    }
-
-    /// Workspace utilities shortcut in Zen's floating chrome. The normal-mode
-    /// rail keeps Utilities in its overflow, so Zen gets a direct button that
-    /// dispatches the same action from the same focus origin.
-    pub(super) fn render_utilities_button(&self, cx: &mut Context<Self>) -> Button {
-        let colors = cx.theme().colors;
-        let label = rust_i18n::t!(i18n::NAVIGATION_WORKSPACE_UTILITIES).to_string();
-        desktop_ghost_button("nav-utilities")
-            .icon(IconName::Wrench)
-            .small()
-            .rounded_lg()
-            .desktop_selected(
-                self.inspector.inspector_open && self.inspector.inspector_tab == InspectorTab::Utilities,
-                &colors,
-            )
-            .accessibility_label(label.clone())
-            .tooltip_with_action(label, &OpenUtilities, Some(key_context::DESKTOP))
-            .desktop_disabled(self.workspace.is_none())
-            .dispatches_desktop_action(OpenUtilities, self.focus_handle.clone())
     }
 
     /// The House button returns to the main workspace landing page from any
@@ -225,11 +180,7 @@ impl DesktopView {
                 "nav-overflow",
                 rust_i18n::t!("app.navigation.workspace_actions").to_string(),
                 false,
-                &[
-                    NavMenuAction::Utilities,
-                    NavMenuAction::Terminal,
-                    NavMenuAction::Settings,
-                ],
+                &[NavMenuAction::Settings],
             ))
             .child(div().flex_grow(1.0))
             .into_any_element();
@@ -275,12 +226,10 @@ impl DesktopView {
                 NavMenuAction::NewThread,
                 NavMenuAction::CloseThread,
                 NavMenuAction::ToggleNavigation,
-                NavMenuAction::ToggleInspector,
                 NavMenuAction::ToggleZen,
                 NavMenuAction::SearchCommands,
                 NavMenuAction::ToggleStatusBar,
                 NavMenuAction::Settings,
-                NavMenuAction::Utilities,
             ],
         )
     }

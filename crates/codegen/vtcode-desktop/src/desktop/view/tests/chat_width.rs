@@ -174,7 +174,6 @@ fn full_extend_widens_the_rendered_column(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.pane_layout.sidebar_open = false;
-            view.inspector.inspector_open = false;
             view.pane_layout.zen_mode = false;
             view.set_chat_width(ChatWidth::Comfortable, cx);
         });

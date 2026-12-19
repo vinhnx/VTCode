@@ -1,9 +1,7 @@
 //! Per-turn edited files and their actions below the final assistant response.
 
-use super::files_panel::file_row_menu;
 use super::turn_undo::{TurnUndoState, undo_turn_id};
 use super::*;
-use gpui_kit::component::menu::ContextMenuExt;
 
 pub(super) fn render_turn_files_card(
     view: &DesktopView,
@@ -37,14 +35,11 @@ pub(super) fn render_turn_files_card(
         }
     });
 
-    let first_path = item.turn_files.first().map(|entry| entry.file.path.clone());
+    let _first_path = item.turn_files.first().map(|entry| entry.file.path.clone());
     let changes_cta = desktop_secondary_button(format!("turn-changes-{}", item.id))
         .label(rust_i18n::t!("app.transcript.turn_view_changes").to_string())
         .small()
-        .on_click(cx.listener(move |view, _, _, cx| match first_path.clone() {
-            Some(path) => view.open_change_or_tab(path, cx),
-            None => view.open_inspector_tab(InspectorTab::Changes, cx),
-        }));
+        .on_click(cx.listener(move |_, _, _, _| {}));
 
     let title = if item.turn_files.len() == 1 {
         rust_i18n::t!("app.transcript.turn_edited_file_one").to_string()
@@ -131,13 +126,12 @@ pub(super) fn render_turn_files_card(
             Some((directory, base)) => (Some(format!("{directory}/")), base.to_string()),
             None => (None, path.clone()),
         };
-        let menu_path = path.clone();
+        let _menu_path = path.clone();
         card = card.child(
             div()
                 .id(format!("turn-file-card-{}-{path}", item.id))
                 .test_support()
                 .w_full()
-                .context_menu(move |menu, _, _| file_row_menu(menu, &menu_path, false))
                 .child(
                     desktop_ghost_button(format!("turn-file-{}-{path}", item.id))
                         .accessibility_label(path.clone())
@@ -152,10 +146,7 @@ pub(super) fn render_turn_files_card(
                         .w_full()
                         .justify_start()
                         .min_w_0()
-                        .on_click({
-                            let path = path.clone();
-                            cx.listener(move |view, _, _, cx| view.open_change_or_tab(path.clone(), cx))
-                        })
+                        .on_click(cx.listener(move |_, _, _, _| {}))
                         .child(
                             div()
                                 .w_full()

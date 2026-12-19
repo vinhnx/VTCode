@@ -53,11 +53,6 @@ fn diff_card_header_and_file_row_share_both_content_spines(cx: &mut TestAppConte
                 "{name} and title use one type size: {name}={text:?} title={title:?}"
             );
         }
-        assert_eq!(
-            window.find("diff-align").bounds().size.height,
-            window.find("diff-open-changes-align").bounds().size.height,
-            "header actions share one size tier"
-        );
 
         let row = window.find("transcript-row-align").bounds();
         window.hover("transcript-row-align", cx);

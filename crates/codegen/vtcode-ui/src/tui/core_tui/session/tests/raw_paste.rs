@@ -3,9 +3,7 @@
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
 use super::helpers::*;
-use crate::tui::core_tui::session::clipboard_image::ClipboardTextError;
-use std::cell::Cell;
-use std::rc::Rc;
+use crate::tui::core_tui::app::session::events::ClipboardTextError;
 
 fn raw_paste_key() -> KeyEvent {
     KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL | KeyModifiers::SHIFT)
@@ -70,26 +68,4 @@ fn shift_ctrl_v_without_text_warns_and_keeps_draft() {
     assert!(event.is_none());
     assert_eq!(session.core.input_manager.content(), "keep text");
     assert_eq!(warning_text(&session), "No text found in clipboard.");
-}
-
-#[test]
-fn ctrl_v_without_shift_still_routes_to_image_path() {
-    let mut session = app_session_with_input("keep text", "keep text".len());
-    // Image input disabled so the image branch warns without consulting any
-    // clipboard reader; the flag proves the text reader is never consulted.
-    session.handle_command(app_types::InlineCommand::SetImageInputEnabled(false));
-    let text_reader_called = Rc::new(Cell::new(false));
-    let flag = Rc::clone(&text_reader_called);
-    let event = session.process_key_with_clipboard_text_reader(
-        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
-        move || {
-            flag.set(true);
-            Ok("should not be pasted".to_string())
-        },
-    );
-
-    assert!(event.is_none());
-    assert!(!text_reader_called.get());
-    assert_eq!(session.core.input_manager.content(), "keep text");
-    assert_eq!(warning_text(&session), "The selected model does not support image input.");
 }

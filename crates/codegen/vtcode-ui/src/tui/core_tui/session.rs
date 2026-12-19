@@ -67,8 +67,6 @@ mod command;
 mod editing;
 
 pub mod action;
-pub(crate) mod clipboard_5522;
-pub(crate) mod clipboard_image;
 pub mod config;
 mod driver;
 mod events;
@@ -83,12 +81,10 @@ mod spinner;
 mod state;
 mod sticky_prompt;
 pub mod terminal_capabilities;
-pub(crate) mod terminal_title;
 #[cfg(test)]
 mod tests;
 mod tool_renderer;
 mod transcript_links;
-mod vim;
 
 use self::input_manager::InputManager;
 use self::layout_state::SessionAreas;
@@ -97,7 +93,6 @@ use self::message::{MessageLabels, MessageLine};
 use self::modal::{ModalState, WizardModalState};
 
 pub use self::action::{Action, BindingStore, parse_key_binding};
-use self::clipboard_5522::Clipboard5522State;
 use self::config::AppearanceConfig;
 pub(crate) use self::input::status_requires_shimmer;
 use self::mouse_selection::{DragAutoScroll, DragAutoScrollDirection, MouseSelectionState};
@@ -105,16 +100,11 @@ use self::queue::QueueOverlay;
 use self::render_state::RenderState;
 use self::scroll::ScrollManager;
 pub(crate) use self::spinner::pulse_spinner_frame_for_phase;
-pub(crate) use self::spinner::title_spinner_frame;
-use self::spinner::{ShimmerState, ThinkingSpinner};
+pub(crate) use self::spinner::{ShimmerState, ThinkingSpinner};
 use self::styling::SessionStyles;
-pub use self::terminal_title::{
-    TERMINAL_TITLE_ATTENTION_NEEDLES, TERMINAL_TITLE_UNDOING_NEEDLES, TERMINAL_TITLE_WAITING_NEEDLES,
-};
 use self::transcript::TranscriptReflowCache;
 use self::transcript_links::TranscriptFileLinkTarget;
 pub(crate) use self::transcript_links::TranscriptLinkClickAction;
-use self::vim::VimState;
 #[cfg(test)]
 use super::types::InlineHeaderHighlight;
 // TaskPlan integration intentionally omitted in this UI crate.
@@ -277,8 +267,6 @@ pub struct Session {
     /// animation ticks; input and state updates continue so the session can
     /// repaint its latest state on return to visible.
     terminal_visible: bool,
-    /// Kitty OSC 5522 clipboard-read fallback state (image paste over SSH).
-    clipboard_5522: Clipboard5522State,
     render_state: RenderState,
     /// Track whether the transcript viewport must be cleared before repainting.
     pub(crate) transcript_clear_required: bool,
@@ -381,10 +369,6 @@ pub struct Session {
     // --- Keybinding store ---
     bindings: BindingStore,
 
-    // --- Clipboard for yank/paste operations ---
-    clipboard: String,
-    vim_state: VimState,
-
     // --- Mouse Text Selection ---
     pub(crate) mouse_selection: MouseSelectionState,
     pub(crate) mouse_drag_target: MouseDragTarget,
@@ -403,19 +387,13 @@ pub struct Session {
 
     // --- Terminal Title ---
     /// Product/app name used in terminal title branding
-    app_name: String,
     /// Workspace root path for dynamic title generation
     workspace_root: Option<std::path::PathBuf>,
     /// Raw config items for terminal title rendering (`None` means use defaults).
-    terminal_title_items: Option<Vec<String>>,
     /// Active thread label shown in terminal title when configured.
-    terminal_title_thread_label: Option<String>,
     /// Active git branch shown in terminal title when configured.
-    terminal_title_git_branch: Option<String>,
     /// Latest task tracker progress label extracted from the task panel.
-    terminal_title_task_progress: Option<String>,
     /// Last set terminal title to avoid redundant updates
-    last_terminal_title: Option<String>,
 
     // --- Streaming State ---
     /// Track if the assistant is currently streaming a final answer.

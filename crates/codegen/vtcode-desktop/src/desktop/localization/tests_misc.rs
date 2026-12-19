@@ -67,39 +67,6 @@ fn interaction_copy_is_localized_for_every_language() {
 }
 
 #[test]
-fn utilities_copy_is_localized_for_every_language() {
-    assert_localized(
-        &[
-            "app.utilities.no_workspace",
-            "app.utilities.group_aria",
-            "app.utilities.changes_title",
-            "app.utilities.counts_unavailable",
-            "app.utilities.recent_activity",
-            "app.utilities.draft_sources",
-            "app.utilities.attach_sources",
-            "app.utilities.attach_tooltip",
-            "app.utilities.attach_hint",
-            "app.utilities.browse_files",
-        ],
-        &[],
-    );
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        let unavailable = rust_i18n::t!("app.utilities.changes_unavailable", locale = locale, n = 3).to_string();
-        assert!(unavailable.contains('3'), "{locale}: {unavailable}");
-        let totals = rust_i18n::t!("app.utilities.changes_totals", locale = locale, n = 3, a = 11, d = 5).to_string();
-        for marker in ["3", "11", "5"] {
-            assert!(totals.contains(marker), "{locale}: {totals}");
-        }
-        let summary =
-            rust_i18n::t!("app.utilities.recent_summary", locale = locale, summary = "demo-summary").to_string();
-        assert!(summary.contains("demo-summary"), "{locale}: {summary}");
-        let open = rust_i18n::t!("app.utilities.open_source", locale = locale, path = "demo/path").to_string();
-        assert!(open.contains("demo/path"), "{locale}: {open}");
-    }
-}
-
-#[test]
 fn notifications_copy_is_localized_for_every_language() {
     assert_localized(
         &[

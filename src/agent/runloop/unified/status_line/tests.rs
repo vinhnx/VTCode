@@ -10,19 +10,10 @@ fn build_model_status_with_context_and_spooled(
 
 use super::{
     InputStatusState, auto_status_components, cached_cleaned_reasoning, cached_model_display, clear_input_status,
-    invalidate_for_config_reload, join_status_components, status_line_shows_clock, sync_terminal_title,
-    update_thread_context,
+    invalidate_for_config_reload, join_status_components, status_line_shows_clock, update_thread_context,
 };
 use vtcode_core::config::StatusLineConfig;
 use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
-
-fn drain_commands(receiver: &mut tokio::sync::mpsc::UnboundedReceiver<InlineCommand>) -> Vec<InlineCommand> {
-    let mut commands = Vec::new();
-    while let Ok(command) = receiver.try_recv() {
-        commands.push(command);
-    }
-    commands
-}
 
 #[test]
 fn status_line_shows_thread_context() {
@@ -199,14 +190,6 @@ fn reasoning_cache_invalidates_on_change() {
 }
 
 #[test]
-fn title_dedup_fields_start_empty() {
-    let state = InputStatusState::default();
-    assert!(state.last_title_items.is_none(), "title items cache must start empty");
-    assert!(state.last_title_thread_label.is_none(), "title thread label cache must start empty");
-    assert!(state.last_title_git_branch.is_none(), "title git branch cache must start empty");
-}
-
-#[test]
 fn config_reload_invalidates_status_refresh_gates() {
     let mut state = InputStatusState {
         last_git_refresh: Some(std::time::Instant::now()),
@@ -324,47 +307,6 @@ async fn configured_status_modes_and_command_reload_preserve_existing_options() 
         .unwrap();
         assert!(receiver.try_recv().is_err(), "unchanged status must stay deduplicated");
     }
-}
-
-#[test]
-fn terminal_title_sync_only_sends_changed_values() {
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(sender);
-    let mut state = InputStatusState::default();
-    let title_items = vec!["directory".to_string(), "model".to_string()];
-
-    state.thread_context = Some("main".to_string());
-    state.git_summary =
-        Some(crate::agent::runloop::git::GitStatusSummary { branch: "feature/login".to_string(), dirty: false });
-
-    sync_terminal_title(&handle, &mut state, Some(&title_items));
-
-    let initial_commands = drain_commands(&mut receiver);
-    assert_eq!(initial_commands.len(), 3, "each initial title field should be sent once");
-    for command in initial_commands {
-        match command {
-            InlineCommand::SetTerminalTitleItems { items } => assert_eq!(items, Some(title_items.clone())),
-            InlineCommand::SetTerminalTitleThreadLabel { label } => assert_eq!(label.as_deref(), Some("main")),
-            InlineCommand::SetTerminalTitleGitBranch { branch } => {
-                assert_eq!(branch.as_deref(), Some("feature/login"));
-            }
-            _ => panic!("unexpected command in terminal title sync"),
-        }
-    }
-
-    sync_terminal_title(&handle, &mut state, Some(&title_items));
-    assert!(receiver.try_recv().is_err(), "unchanged title fields must not enqueue commands");
-
-    state.git_summary.as_mut().expect("git summary set above").branch = "develop".to_string();
-    sync_terminal_title(&handle, &mut state, Some(&title_items));
-    match receiver.try_recv() {
-        Ok(InlineCommand::SetTerminalTitleGitBranch { branch }) => {
-            assert_eq!(branch.as_deref(), Some("develop"));
-        }
-        Ok(_) => panic!("only the changed branch should be sent"),
-        Err(error) => panic!("changed branch was not sent: {error}"),
-    }
-    assert!(receiver.try_recv().is_err(), "only changed title fields should enqueue commands");
 }
 
 #[test]

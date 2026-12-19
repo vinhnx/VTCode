@@ -61,7 +61,7 @@ impl Session {
         view_rows: u16,
         show_logs: bool,
         appearance: Option<AppearanceConfig>,
-        app_name: String,
+        _app_name: String,
         bindings: Option<BindingStore>,
     ) -> Self {
         let resolved_rows = view_rows.max(2);
@@ -70,7 +70,6 @@ impl Session {
         let initial_transcript_rows = resolved_rows.saturating_sub(reserved_rows).max(1);
 
         let appearance = appearance.unwrap_or_default();
-        let vim_mode_enabled = appearance.vim_mode;
 
         let mut session = Self {
             // --- Managers (Phase 2) ---
@@ -113,7 +112,6 @@ impl Session {
             image_input_enabled: false,
             cursor_visible: true,
             terminal_visible: true,
-            clipboard_5522: Clipboard5522State::default(),
             render_state: RenderState::new(),
             transcript_clear_required: true,
             evicted_message_count: 0,
@@ -192,10 +190,6 @@ impl Session {
             // --- Keybinding store ---
             bindings: bindings.unwrap_or_default(),
 
-            // --- Clipboard for yank/paste operations ---
-            clipboard: String::new(),
-            vim_state: VimState::new(vim_mode_enabled),
-
             // --- Mouse Text Selection ---
             mouse_selection: MouseSelectionState::new(),
             mouse_drag_target: MouseDragTarget::None,
@@ -210,13 +204,7 @@ impl Session {
             input_render_cache: None,
 
             // --- Terminal Title ---
-            app_name,
             workspace_root: None,
-            terminal_title_items: None,
-            terminal_title_thread_label: None,
-            terminal_title_git_branch: None,
-            terminal_title_task_progress: None,
-            last_terminal_title: None,
 
             // --- Streaming State ---
             is_streaming_final_answer: false,

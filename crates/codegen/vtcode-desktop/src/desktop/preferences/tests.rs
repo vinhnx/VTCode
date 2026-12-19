@@ -273,67 +273,6 @@ fn cli_terminal_round_trips_and_invalid_values_fall_back_to_terminal() {
 }
 
 #[test]
-fn terminal_ansi_theme_round_trips_and_invalid_values_fall_back_to_ciapre() {
-    assert_eq!(TerminalAnsiTheme::default(), TerminalAnsiTheme::Ciapre);
-    let legacy: Preferences = serde_json::from_str(r#"{"theme":"ciapre"}"#).unwrap();
-    assert_eq!(legacy.terminal_ansi_theme(), TerminalAnsiTheme::Ciapre);
-
-    for theme in TerminalAnsiTheme::ALL {
-        let mut preferences = Preferences::default();
-        preferences.set_terminal_ansi_theme(theme);
-        let serialized = serde_json::to_string(&preferences).unwrap();
-        assert!(
-            serialized.contains(&format!("\"terminalAnsiTheme\":\"{}\"", theme.id())),
-            "saved id is stable for {theme:?}: {serialized}"
-        );
-        let loaded: Preferences = serde_json::from_str(&serialized).unwrap();
-        assert_eq!(loaded.terminal_ansi_theme(), theme);
-    }
-
-    assert_eq!(TerminalAnsiTheme::from_saved(Some("  LIGHT ")), TerminalAnsiTheme::Light);
-    for saved in ["sepia", "", "   "] {
-        let content = format!(r#"{{"theme":"ciapre","terminalAnsiTheme":{saved:?}}}"#);
-        let loaded: Preferences = serde_json::from_str(&content).unwrap();
-        assert_eq!(loaded.terminal_ansi_theme(), TerminalAnsiTheme::Ciapre, "saved {saved:?}");
-        assert_eq!(loaded.theme.as_deref(), Some(ThemeId::ciapre::BASE));
-    }
-}
-
-#[test]
-fn terminal_position_round_trips_and_invalid_values_fall_back_to_bottom() {
-    assert_eq!(TerminalPosition::default(), TerminalPosition::Bottom);
-    let legacy: Preferences = serde_json::from_str(r#"{"theme":"ciapre"}"#).unwrap();
-    assert_eq!(legacy.terminal_position(), TerminalPosition::Bottom);
-
-    for position in TerminalPosition::ALL {
-        let mut preferences = Preferences::default();
-        preferences.set_terminal_position(position);
-        let serialized = serde_json::to_string(&preferences).unwrap();
-        assert!(
-            serialized.contains(&format!("\"terminalPosition\":\"{}\"", position.id())),
-            "saved id is stable for {position:?}: {serialized}"
-        );
-        let loaded: Preferences = serde_json::from_str(&serialized).unwrap();
-        assert_eq!(loaded.terminal_position(), position);
-    }
-
-    assert_eq!(TerminalPosition::from_saved(Some("  LEFT ")), TerminalPosition::Left);
-    for saved in ["top", "", "   "] {
-        let content = format!(r#"{{"theme":"ciapre","terminalPosition":{saved:?}}}"#);
-        let loaded: Preferences = serde_json::from_str(&content).unwrap();
-        assert_eq!(loaded.terminal_position(), TerminalPosition::Bottom, "saved {saved:?}");
-        assert_eq!(loaded.theme.as_deref(), Some(ThemeId::ciapre::BASE));
-    }
-
-    let mut preferences = Preferences::default();
-    assert_eq!(preferences.terminal_panel_width(), 360.0);
-    preferences.set_terminal_panel_width(10_000.0);
-    assert!((preferences.terminal_panel_width() - MAX_TERMINAL_PANEL_WIDTH).abs() < 0.001);
-    preferences.set_terminal_panel_width(1.0);
-    assert!((preferences.terminal_panel_width() - MIN_TERMINAL_PANEL_WIDTH).abs() < 0.001);
-}
-
-#[test]
 fn chat_width_round_trips_and_invalid_values_fall_back_to_comfortable() {
     assert_eq!(ChatWidth::default(), ChatWidth::Comfortable);
     let legacy: Preferences = serde_json::from_str(r#"{"theme":"ciapre"}"#).unwrap();
@@ -505,45 +444,6 @@ fn font_sizes_default_clamp_and_round_trip_independently() {
 }
 
 #[test]
-fn terminal_font_defaults_clamps_and_round_trips_independently_of_code_font() {
-    // A legacy file with none of the new keys must still resolve every value.
-    let old: Preferences = serde_json::from_str(r#"{"codeFontSize":12}"#).unwrap();
-    assert_eq!(old.terminal_font_size(), DEFAULT_TERMINAL_FONT_SIZE);
-    assert_eq!(old.terminal_font_family(), None);
-    assert_eq!(old.font_smoothing(), None);
-
-    let selected = Preferences {
-        terminal_font_size: Some(255),
-        terminal_font_family: Some("JetBrains Mono".into()),
-        font_smoothing: Some(false),
-        ..old
-    };
-    // Asymmetric bounds: 255 clamps high, then the setter clamps low.
-    assert_eq!(selected.terminal_font_size(), MAX_TERMINAL_FONT_SIZE);
-    let mut clamped = selected.clone();
-    clamped.set_terminal_font_size(0);
-    assert_eq!(clamped.terminal_font_size(), MIN_TERMINAL_FONT_SIZE);
-    assert_eq!(clamped.code_font_size(), 12);
-
-    let loaded: Preferences = serde_json::from_str(&serde_json::to_string(&clamped).unwrap()).unwrap();
-    assert_eq!(loaded.terminal_font_size(), MIN_TERMINAL_FONT_SIZE);
-    assert_eq!(loaded.terminal_font_family(), Some("JetBrains Mono"));
-    assert_eq!(loaded.font_smoothing(), Some(false));
-}
-
-#[test]
-fn font_smoothing_defaults_on_and_only_off_writes_zero() {
-    let prefs: Preferences = serde_json::from_str("{}").unwrap();
-    // An unset stored preference still renders smoothed, matching the switch.
-    assert_eq!(prefs.font_smoothing(), None);
-    assert_eq!(terminal::font_smoothing_level(&prefs), 2);
-    let on = Preferences { font_smoothing: Some(true), ..prefs.clone() };
-    assert_eq!(terminal::font_smoothing_level(&on), 2);
-    let off = Preferences { font_smoothing: Some(false), ..prefs };
-    assert_eq!(terminal::font_smoothing_level(&off), 0);
-}
-
-#[test]
 fn reduced_motion_defaults_to_system_and_persists_explicit_choices() {
     let defaults: Preferences = serde_json::from_str("{}").unwrap();
     assert_eq!(defaults.reduced_motion, ReducedMotionPreference::System);
@@ -658,11 +558,9 @@ fn touch_workspace_moves_to_front_and_bounds_the_list() {
 fn widths_are_clamped_to_usable_bounds() {
     let mut preferences = Preferences::default();
     assert!((preferences.sidebar_width() - DEFAULT_SIDEBAR_WIDTH).abs() < f32::EPSILON);
-    assert!((preferences.inspector_width() - DEFAULT_INSPECTOR_WIDTH).abs() < f32::EPSILON);
 
-    preferences.set_widths(40.0, 2_000.0);
+    preferences.sidebar_width = Some(40.0);
     assert!((preferences.sidebar_width() - MIN_PANE_WIDTH).abs() < f32::EPSILON);
-    assert!((preferences.inspector_width() - MAX_PANE_WIDTH).abs() < f32::EPSILON);
 }
 
 #[test]
@@ -686,23 +584,20 @@ fn window_maximized_defaults_to_true_and_round_trips() {
 fn round_trips_through_json() {
     let mut preferences = Preferences {
         theme: Some(ThemeId::ciapre::BASE.to_string()),
-        inspector_open: Some(false),
         navigation_on_right: Some(false),
         navigation_visible: Some(false),
         ..Preferences::default()
     };
     assert!(preferences.touch_workspace("/tmp/ws"));
-    preferences.set_widths(240.0, 380.0);
+    preferences.sidebar_width = Some(240.0);
 
     let content = serde_json::to_string(&preferences).expect("serialize");
     let parsed: Preferences = serde_json::from_str(&content).expect("deserialize");
     assert_eq!(parsed.theme.as_deref(), Some(ThemeId::ciapre::BASE));
     assert_eq!(parsed.recent_workspaces, vec!["/tmp/ws"]);
-    assert_eq!(parsed.inspector_open, Some(false));
     assert!(!parsed.navigation_on_right());
     assert!(!parsed.navigation_visible());
     assert!((parsed.sidebar_width() - 240.0).abs() < f32::EPSILON);
-    assert!((parsed.inspector_width() - 380.0).abs() < f32::EPSILON);
 
     let empty: Preferences = serde_json::from_str("{}").expect("defaults");
     assert_eq!(empty.theme, None);

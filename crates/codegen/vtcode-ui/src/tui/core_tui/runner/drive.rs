@@ -321,9 +321,6 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
             process_event_stream_action(action, &event_channels, inputs, event_stream).await;
         }
 
-        // Update terminal title based on current activity state
-        session.update_terminal_title();
-
         // Keep active-rate ticks while animations or transient expiries are
         // pending, independently of recent user input. Input, commands (new
         // messages), and crossterm events already render immediately in the

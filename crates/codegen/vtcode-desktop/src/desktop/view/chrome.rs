@@ -331,7 +331,6 @@ impl DesktopView {
             .shadow_md()
             .fade_in("zen-toggle-float", cx.theme())
             .child(self.render_new_thread_button())
-            .child(self.render_utilities_button(cx))
             .child(self.render_navigation_buttons())
             // The trust CTA stays reachable in Zen even though the status bar
             // and most chrome are hidden there. The zen toggle remains last.

@@ -161,14 +161,13 @@ impl DesktopView {
                                     .child(command.clone()),
                             )
                             .child({
-                                let view = view.clone();
                                 desktop_primary_button("run-credential-command")
                                     .label(rust_i18n::t!("app.settings.connections.terminal_builtin_run").to_string())
                                     .small()
-                                    .on_click(move |_, window: &mut Window, cx: &mut App| {
-                                        view.update(cx, |view, cx| {
-                                            view.run_command_in_terminal(&run_command, window, cx);
-                                        });
+                                    .on_click(move |_, _, app| {
+                                        app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                            run_command.clone(),
+                                        ));
                                     })
                             })
                             .child(

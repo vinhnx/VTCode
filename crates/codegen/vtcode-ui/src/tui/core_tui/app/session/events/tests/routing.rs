@@ -128,21 +128,6 @@ fn paste_routes_to_list_search_after_composer_is_reenabled() {
     }
 }
 #[test]
-fn paste_routes_to_history_search_after_composer_is_reenabled() {
-    let mut session = build_session();
-    session.core.input_manager.set_content("draft".to_string());
-    session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
-    assert!(session.history_picker_visible());
-    session.core.set_input_enabled(true);
-    let draft = session.core.input_manager.content().to_string();
-    let query = session.history_picker_state.search_query.clone();
-
-    assert!(handle_paste(&mut session, "beta").is_none());
-
-    assert_eq!(session.core.input_manager.content(), draft);
-    assert_eq!(session.history_picker_state.search_query, format!("{query}beta"));
-}
-#[test]
 fn paste_respects_visible_surface_focus_policy() {
     for surface in [
         TransientSurface::DiffPreview,
@@ -166,27 +151,6 @@ fn paste_respects_visible_surface_focus_policy() {
         };
         assert_eq!(session.core.input_manager.content(), expected, "{surface:?}");
     }
-}
-#[test]
-fn paste_does_not_reach_suspended_history_search() {
-    let mut session = build_session();
-    session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
-    assert!(session.history_picker_visible());
-    let query = session.history_picker_state.search_query.clone();
-    session.show_transient(TransientRequest::Modal(ModalOverlayRequest {
-        title: "Notice".to_string(),
-        lines: Vec::new(),
-        secure_prompt: None,
-        is_help_modal: false,
-    }));
-    session.core.set_input_enabled(true);
-    let draft = session.core.input_manager.content().to_string();
-
-    assert!(handle_paste(&mut session, "beta").is_none());
-
-    assert_eq!(session.history_picker_state.search_query, query);
-    assert_eq!(session.core.input_manager.content(), draft);
-    assert!(session.has_active_overlay());
 }
 #[test]
 fn paste_routes_to_viewer_only_while_search_is_active() {
@@ -265,11 +229,12 @@ fn transient_activity_signal_tracks_ui_owned_surface_lifecycle() {
     assert!(session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)).is_none());
     assert!(!signal.is_active());
 
-    assert!(
-        session
-            .process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL))
-            .is_none()
-    );
+    session.show_transient(TransientRequest::Modal(ModalOverlayRequest {
+        title: "second".to_string(),
+        lines: Vec::new(),
+        secure_prompt: None,
+        is_help_modal: false,
+    }));
     assert!(signal.is_active());
     assert!(session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)).is_none());
     assert!(!signal.is_active());

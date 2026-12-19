@@ -42,13 +42,6 @@ impl Session {
         self.mark_dirty();
     }
 
-    /// Drive terminal-title task progress from typed panel metadata (`N/M`).
-    /// Panel body lines no longer carry a parseable `Progress:` row.
-    pub(crate) fn set_task_panel_progress_label(&mut self, label: Option<String>) {
-        self.terminal_title_task_progress = label;
-        self.mark_dirty();
-    }
-
     pub(crate) fn clear_inline_prompt_suggestion(&mut self) {
         if self.inline_prompt_suggestion.suggestion.is_none() {
             return;
@@ -302,10 +295,6 @@ impl Session {
         self.input_render_cache = None;
     }
 
-    pub(crate) fn image_input_enabled(&self) -> bool {
-        self.image_input_enabled
-    }
-
     pub(crate) fn input_compact_mode(&self) -> bool {
         self.input_compact_mode
     }
@@ -387,7 +376,6 @@ impl Session {
         if self.last_shimmer_active && !shimmer_active {
             self.render_state.request_redraw();
         }
-        self.expire_clipboard_5522_read();
         self.last_shimmer_active = shimmer_active;
         if animation_updated {
             self.render_state.request_redraw();
@@ -417,11 +405,10 @@ impl Session {
             return true;
         }
         // Pending expiries need a future tick to clear promptly (scroll-steady
-        // 250ms, copy notification 2s, jump-landing tint 1.5s, 5522 read 30s).
+        // 250ms, copy notification 2s, jump-landing tint 1.5s).
         if self.scroll_cursor_steady_until.is_some()
             || self.copy_notification_until.is_some()
             || self.transcript_flash.is_some()
-            || self.clipboard_5522.has_pending()
         {
             return true;
         }
@@ -587,31 +574,6 @@ impl Session {
         self.appearance.should_animate_progress_status()
             && status != ACTIVE_PTY_STATUS_TEXT
             && status_requires_shimmer(status)
-    }
-
-    /// Terminal-title attention signal: only real user attention (blocked
-    /// turn, approval/permission/input-required modal, or wizard) qualifies.
-    /// Ordinary overlays such as config pickers and setup modals stay out so
-    /// configuring the title never flashes "action required" at itself.
-    pub(crate) fn title_attention_required(&self) -> bool {
-        if matches!(self.activity_state, ActivityState::Blocked) {
-            return true;
-        }
-        if let Some(modal) = self.modal_state() {
-            // Typed HITL selections are authoritative; the title-wording
-            // needles below keep word-only legacy prompts working.
-            if modal.attention_required() {
-                return true;
-            }
-            let normalized_title = modal.title.trim().to_ascii_lowercase();
-            if normalized_title.contains("approval")
-                || normalized_title.contains("permission")
-                || normalized_title.contains("input required")
-            {
-                return true;
-            }
-        }
-        self.wizard_overlay().is_some()
     }
 
     /// Whether live background tasks must keep the loading shimmer animating.

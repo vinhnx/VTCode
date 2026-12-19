@@ -452,7 +452,6 @@ impl DesktopView {
                     item.app_previews = app_previews;
                     item.activity_category = category;
                     item.tool_name = invocation_tool_name(details).map(Into::into);
-                    item.agent_targets = subagents::agent_call_targets(details);
                     item.command = command.map(Into::into);
                     let change_id = format!("{}:changes", item.id);
                     item.edit_path = self.transcript.position_by_id(&change_id)
@@ -510,7 +509,6 @@ impl DesktopView {
                     }
                     if let Some(tool_name) = invocation_tool_name(details) {
                         self.transcript.set_tool_name(&id, tool_name);
-                        self.link_agent_call_targets(&id, details);
                     }
                     if category == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);
@@ -521,9 +519,7 @@ impl DesktopView {
     }
 
     pub(super) fn upsert_diff_card(&mut self, id: String, change: &vtcode_exec_events::FileChangeItem) {
-        let previous_patch = self.selected_change_patch();
         self.replace_diff_card_row(id, change);
-        self.rebuild_changes(previous_patch);
     }
 
     fn sync_edit_path(&mut self, id: &str) {
@@ -544,12 +540,8 @@ impl DesktopView {
         self.transcript.set_edit_path(id, path.as_deref());
     }
 
-    /// Project restored file-change snapshots after a session load. Rows are
-    /// staged first and the inspector projection rebuilds once, instead of
-    /// once per change-set (each rebuild re-parses every diff patch).
+    /// Project restored file-change snapshots after a session load.
     pub(super) fn project_restored_review(&mut self, items: &[vtcode_exec_events::ThreadItem]) {
-        let previous_patch = self.selected_change_patch();
-        let mut projected = false;
         for item in items {
             let vtcode_exec_events::ThreadItemDetails::FileChange(change) = &item.details else {
                 continue;
@@ -560,15 +552,10 @@ impl DesktopView {
                 self.transcript.set_item_turn(&item.id, &context.turn_id);
                 self.transcript.set_item_canonical_turn(&item.id, &context.turn_id);
             }
-            projected = true;
-        }
-        if projected {
-            self.rebuild_changes(previous_patch);
         }
     }
 
-    /// Stage one diff card row without rebuilding the inspector projection;
-    /// the caller rebuilds once after staging a batch.
+    /// Stage one diff card row.
     fn replace_diff_card_row(&mut self, id: String, change: &vtcode_exec_events::FileChangeItem) {
         let files = change
             .changes
@@ -602,183 +589,6 @@ impl DesktopView {
         // `upsert` preserves the user's toggle on later updates to the card.
         self.transcript.upsert(item);
     }
-
-    /// Raw patch text behind the selected change, for viewer refresh detection.
-    fn selected_change_patch(&self) -> Option<String> {
-        if let Some(id) = &self.inspector.selected_change_source {
-            return self
-                .transcript
-                .position_by_id(id)
-                .and_then(|ix| self.transcript.get(ix))
-                .and_then(|item| item.diff.as_ref())
-                .map(|diff| diff.patch.clone());
-        }
-        self.inspector
-            .selected_change
-            .as_deref()
-            .and_then(|path| self.inspector.changes.patch_for(&self.transcript, path))
-    }
-
-    /// Rebuild the inspector projection eagerly so renders never parse
-    /// patches. Change-sets are rare; session loads stage rows first and call
-    /// this once for the whole batch.
-    fn rebuild_changes(&mut self, previous_patch: Option<String>) {
-        self.inspector.changes = ChangesProjection::rebuild(&self.transcript);
-        self.inspector.change_viewer_dirty |=
-            self.inspector.selected_change.is_some() && self.selected_change_patch() != previous_patch;
-    }
-
-    /// Refresh only when the selected file's accepted patch changed, preserving its mode.
-    pub(super) fn refresh_selected_change(&mut self, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.inspector.change_viewer_dirty) {
-            return;
-        }
-        let file = self.inspector.selected_change.as_deref().and_then(|path| {
-            if self.inspector.selected_change_source.is_some() {
-                self.selected_change_patch()
-                    .and_then(|patch| gpui_kit::component::diff::DiffFile::parse(&patch).ok())
-                    .and_then(|files| files.into_iter().find(|file| file.path() == path))
-            } else {
-                self.inspector.changes.select(path)
-            }
-        });
-        if let (Some(viewer), Some(file)) = (self.inspector.change_viewer.as_ref(), file) {
-            viewer.update(cx, |viewer, cx| viewer.set_files(vec![file], cx));
-        } else {
-            self.inspector.selected_change = None;
-            self.inspector.selected_change_source = None;
-            self.inspector.change_viewer = None;
-            if self.review_screen.workspace_review.is_none() && self.current_route() == Route::Review {
-                self.teardown_current_route();
-                self.routes.route_history.dismiss_to_workspace();
-            }
-        }
-    }
-
-    /// Open one changed file in the inspector's syntax-highlighted diff view.
-    pub(super) fn select_change(&mut self, path: String, cx: &mut Context<Self>) {
-        let Some(file) = self.inspector.changes.select(&path) else {
-            return;
-        };
-        self.show_change(path, file, None, cx);
-    }
-
-    /// Jump to one file's diff in Changes, or the tab alone when the file
-    /// has no preview. Shared by the turn-files card rows and their View
-    /// changes CTA so the fallback cannot drift between them.
-    pub(super) fn open_change_or_tab(&mut self, path: String, cx: &mut Context<Self>) {
-        if self.inspector.changes.has_preview(&path) {
-            self.select_change(path, cx);
-        } else {
-            self.open_inspector_tab(InspectorTab::Changes, cx);
-        }
-    }
-
-    /// Open the exact patch captured by a transcript change card.
-    pub(super) fn select_change_from_item(&mut self, item_id: &str, path: &str, cx: &mut Context<Self>) -> bool {
-        let file = self
-            .transcript
-            .items_newest_first()
-            .find(|item| item.id == item_id)
-            .and_then(|item| item.diff.as_ref())
-            .and_then(|diff| gpui_kit::component::diff::DiffFile::parse(&diff.patch).ok())
-            .and_then(|files| files.into_iter().find(|file| file.path() == path));
-        if let Some(file) = file {
-            self.show_change(path.to_string(), file, Some(item_id.to_owned()), cx);
-            true
-        } else {
-            false
-        }
-    }
-
-    fn show_change(
-        &mut self,
-        path: String,
-        file: gpui_kit::component::diff::DiffFile,
-        source: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let filter = self.inspector.change_kind_filter;
-        let position = self
-            .inspector
-            .changes
-            .entries()
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| filter.is_none_or(|kind| kind == entry.kind))
-            .position(|(_, entry)| entry.path == path);
-        if let Some(position) = position {
-            self.inspector
-                .change_list_scroll
-                .scroll_to_item(position, gpui_kit::ScrollStrategy::Top);
-        }
-        let mode = self
-            .inspector
-            .change_viewer
-            .as_ref()
-            .map(|viewer| viewer.read(cx).mode())
-            .unwrap_or_else(|| self.preferences.diff_mode());
-        self.inspector.selected_change = Some(path);
-        self.inspector.selected_change_source = source;
-        self.inspector.change_viewer_dirty = false;
-        self.inspector.change_viewer =
-            Some(cx.new(|cx| diff_preferences::new_diff_state(vec![file], mode, &self.preferences.diff, cx)));
-        self.open_inspector_tab(InspectorTab::Changes, cx);
-    }
-
-    /// Inspector diff layout toggle: updates the live viewer and records the
-    /// shared viewer default so relaunches keep the user's choice.
-    pub(super) fn set_inspector_diff_mode(&mut self, mode: DiffMode, cx: &mut Context<Self>) {
-        if let Some(viewer) = self.inspector.change_viewer.as_ref() {
-            viewer.update(cx, |viewer, cx| viewer.set_mode(mode, cx));
-        }
-        self.preferences.set_diff_mode(mode);
-        self.preferences.save();
-        cx.notify();
-    }
-
-    pub(super) fn select_activity_output(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let capture_id = self
-            .restored_history
-            .restored_activity
-            .iter()
-            .chain(self.transcript.items())
-            .find(|row| row.id == id)
-            .filter(|row| row.session_poll.is_none())
-            .and_then(|row| row.output_item_id.clone())
-            .unwrap_or(id);
-        self.inspector.selected_output_id = Some(capture_id);
-        self.open_inspector_tab(InspectorTab::Output, cx);
-        self.inspector.inspector_focus.focus(window, cx);
-    }
-
-    pub(super) fn navigate_change_file(&mut self, next: bool, cx: &mut Context<Self>) {
-        let available = self
-            .inspector
-            .changes
-            .entries()
-            .iter()
-            .filter(|entry| self.inspector.change_kind_filter.is_none_or(|kind| kind == entry.kind))
-            .filter(|entry| self.inspector.changes.has_preview(&entry.path))
-            .collect::<Vec<_>>();
-        if available.len() < 2 {
-            return;
-        }
-        let current = self
-            .inspector
-            .selected_change
-            .as_deref()
-            .and_then(|path| available.iter().position(|entry| entry.path.as_str() == path));
-        let index = match current {
-            Some(index) if next => (index + 1) % available.len(),
-            Some(0) => available.len() - 1,
-            Some(index) => index - 1,
-            None => 0,
-        };
-        if let Some(entry) = available.get(index) {
-            self.select_change(entry.path.clone(), cx);
-        }
-    }
 }
 
 mod activity;
@@ -786,3 +596,108 @@ use activity::invocation_tool_name;
 pub(super) use activity::{describe_activity, turn_activity_status};
 mod diff_lines;
 pub(super) use diff_lines::*;
+
+impl DesktopView {
+    pub(super) fn bump_restored_activity_revision(&mut self) {
+        self.restored_history.restored_activity_revision =
+            self.restored_history.restored_activity_revision.wrapping_add(1);
+    }
+
+    pub(super) fn push_restored_activity(&mut self, item: TranscriptItem) {
+        self.restored_history.restored_activity.push(item);
+        self.bump_restored_activity_revision();
+    }
+
+    /// Append a restored session poll/wait row, merging it into the trailing
+    /// survivor when the previous restored row polls the same session.
+    ///
+    /// Restored counterpart of [`Transcript::upsert_session_poll`]: the
+    /// inspector's activity list shows one `×N` row per run instead of one
+    /// row per round-trip. Returns the surviving row id.
+    pub(super) fn push_restored_session_poll(&mut self, mut item: TranscriptItem, key: SessionPollKey) {
+        let row_id = self.restored_history.restored_poll_redirects.get(&item.id).unwrap_or(&item.id);
+        if let Some(existing) = self.restored_history.restored_activity.iter_mut().find(|row| &row.id == row_id) {
+            if existing.canonical_turn_id != item.canonical_turn_id
+                || existing.session_poll.as_ref().is_some_and(|run| run.latest_call_id != item.id)
+            {
+                return;
+            }
+            // Repeated projection of a known row (started → completed
+            // snapshots): refresh status text without growing the run.
+            existing.text = item.text;
+            self.bump_restored_activity_revision();
+            return;
+        }
+        let run_count = self
+            .restored_history
+            .restored_activity
+            .last()
+            .filter(|row| row.is_tool() && row.canonical_turn_id == item.canonical_turn_id)
+            .and_then(|row| row.session_poll.as_ref())
+            .filter(|run| run.session_id == key.session_id && run.base_title == key.base_title)
+            .map(|run| run.count);
+        if let Some(count) = run_count
+            && self.restored_history.restored_poll_redirects.len() < super::super::transcript::MAX_TRANSCRIPT_ITEMS
+        {
+            let count = count.saturating_add(1);
+            let absorbed_id = item.id.clone();
+            if let Some(last) = self.restored_history.restored_activity.last_mut() {
+                let survivor_id = last.id.clone();
+                last.title = title_with_poll_count(&key.base_title, count).into();
+                // The latest status and wait deadline win; output stays: the
+                // invocation carries none, and the survivor may already hold a
+                // merged capture from its own output event.
+                last.text = item.text.clone();
+                last.session_poll = Some(SessionPollRun {
+                    session_id: key.session_id,
+                    base_title: key.base_title,
+                    count,
+                    latest_call_id: absorbed_id.clone(),
+                });
+                if absorbed_id != survivor_id {
+                    let _previous = self
+                        .restored_history
+                        .restored_poll_redirects
+                        .insert(absorbed_id, survivor_id.clone());
+                }
+                self.bump_restored_activity_revision();
+                return;
+            }
+        }
+        item.title = title_with_poll_count(&key.base_title, 1).into();
+        item.session_poll = Some(SessionPollRun {
+            session_id: key.session_id,
+            base_title: key.base_title,
+            count: 1,
+            latest_call_id: item.id.clone(),
+        });
+        self.push_restored_activity(item);
+    }
+
+    pub(super) fn retain_restored_activity(&mut self, mut keep: impl FnMut(&TranscriptItem) -> bool) {
+        let before = self.restored_history.restored_activity.len();
+        self.restored_history.restored_activity.retain(|item| keep(item));
+        if self.restored_history.restored_activity.len() != before {
+            if !self.restored_history.restored_poll_redirects.is_empty() {
+                let remaining: HashSet<&str> = self
+                    .restored_history
+                    .restored_activity
+                    .iter()
+                    .map(|row| row.id.as_str())
+                    .collect();
+                self.restored_history
+                    .restored_poll_redirects
+                    .retain(|_, survivor| remaining.contains(survivor.as_str()));
+            }
+            self.bump_restored_activity_revision();
+        }
+    }
+
+    pub(super) fn clear_restored_activity(&mut self) {
+        if !self.restored_history.restored_activity.is_empty() {
+            self.restored_history.restored_activity.clear();
+            self.bump_restored_activity_revision();
+        }
+        self.restored_history.restored_poll_redirects.clear();
+    }
+}

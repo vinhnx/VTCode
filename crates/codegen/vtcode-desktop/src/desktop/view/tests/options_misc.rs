@@ -190,41 +190,6 @@ fn cli_settings_reload_button_and_action_share_the_transition_guard(cx: &mut Tes
 }
 
 #[gpui_kit::test]
-fn conversation_workspace_is_inset_below_the_toolbar_and_after_navigation(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let navigation = window.find("primary-navigation").bounds();
-        let toolbar = window.find("title-bar").bounds();
-        let workspace = window.find("workspace-surface");
-        let bounds = workspace.bounds();
-        let navigation_on_right = view.read(cx).preferences.navigation_on_right();
-
-        assert_eq!(workspace.role(), Some(gpui_kit::Role::Group));
-        assert_eq!(workspace.label(), Some("Conversation workspace"));
-        if navigation_on_right {
-            assert!(bounds.right() < navigation.left(), "workspace must have a visible right inset: {bounds:?}");
-        } else {
-            assert!(bounds.left() > navigation.right(), "workspace must have a visible left inset: {bounds:?}");
-        }
-        assert!(bounds.top() > toolbar.bottom(), "workspace must have a visible top inset: {bounds:?}");
-        // The inspector shares the row as a separated card, so the workspace
-        // card alone is narrower than the old combined surface; the row must
-        // still fill the content slot band to band.
-        let pane = window.find("pane-root").bounds();
-        let inspector = window.find("inspector-panel").bounds();
-        let outer = bounds.left() - pane.left();
-        assert_eq!(
-            pane.right() - inspector.right(),
-            outer,
-            "workspace row must fill the content slot: workspace={bounds:?}, inspector={inspector:?}, pane={pane:?}"
-        );
-        assert!(bounds.size.height > px(500.));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn navigation_sidebar_spans_the_full_window_height(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
@@ -639,62 +604,6 @@ fn composer_activation_dismisses_browser_and_focuses_input(cx: &mut TestAppConte
                 .is_focused(window),
             "activating the composer focuses its input"
         );
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn settings_shortcut_opens_webmcp_sections_with_unique_accessibility_ids(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
-            view.webmcp_panel.webmcp_pairing = Some(vtcode_desktop_protocol::WebmcpPairResult {
-                endpoint: "ws://127.0.0.1:43719/mcp".into(),
-                origin: "https://example.test".into(),
-                pairing_code: "0123456789abcdef".into(),
-                expires_in_secs: 300,
-            });
-        });
-        window.press("cmd-,", cx);
-        window.render_frame(cx);
-        select_settings_category(window, 4, cx);
-
-        assert!(view.read(cx).current_route() == Route::Settings, "the Settings shortcut opens the dialog");
-        assert_eq!(window.find_all("webmcp-status").len(), 1);
-        assert_eq!(window.find_all("webmcp-pairing").len(), 1);
-        assert_eq!(window.find_all("refresh-webmcp-status").len(), 1);
-        assert_eq!(window.find_all("webmcp-pairing-details").len(), 1);
-        assert_eq!(window.find("webmcp-session-status").role(), Some(gpui_kit::Role::Status));
-        assert_eq!(window.find("webmcp-session-status").label(), Some("Connected · desktop session ready"));
-        view.update(cx, |view, cx| {
-            view.webmcp_panel.webmcp_status_dirty = true;
-            cx.notify();
-        });
-        window.render_frame(cx);
-        assert_eq!(
-            window.find("webmcp-session-status").label(),
-            Some("Connected · desktop session availability unavailable")
-        );
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn workspace_utilities_can_return_to_changes_without_creating_a_session(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| view.workspace = Some(std::env::temp_dir()));
-        window.render_frame(cx);
-        view.update(cx, |view, cx| view.open_utilities(cx));
-        window.render_frame(cx);
-        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
-        window.press("home", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).inspector.inspector_open);
-        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Changes);
-        assert!(view.read(cx).selected_session_id.is_none());
-        assert_eq!(window.find("send-prompt").label(), Some("Send message"));
     })
     .unwrap();
 }

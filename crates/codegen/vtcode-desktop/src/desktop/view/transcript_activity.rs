@@ -2,10 +2,7 @@ use vtcode_commons::tool_headlines::strip_mcp_prefix;
 
 use super::transcript_changes_card::change_counts;
 use super::*;
-
-/// Label for the running-command terminal CTA. English literal: the repo
-/// does not add locale keys without full native-quality translations.
-const TERMINAL_CTA_LABEL: gpui_kit::SharedString = gpui_kit::SharedString::new_static("Monitor in bottom terminal");
+use vtcode_exec_events::tracker::{TrackerItemState, TrackerItemStatus};
 
 /// The dotted rule's centerline segment in window coordinates.
 ///
@@ -48,13 +45,7 @@ impl DesktopView {
         let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
         let id = item.id.clone();
         let revision = self.transcript.revision();
-        Some(inspector::resolve_tool_tail(
-            &id,
-            &output,
-            revision,
-            item.command.is_some(),
-            &mut self.tool_tail_cache,
-        ))
+        Some(resolve_tool_tail(&id, &output, revision, item.command.is_some(), &mut self.tool_tail_cache))
     }
 
     /// A small, theme-colored dotted rule under an actionable filename.
@@ -90,8 +81,7 @@ impl DesktopView {
         let label_id = format!("turn-work-label-{turn_id}");
         let summary_id = format!("turn-work-summary-label-{turn_id}");
         let counts_id = format!("turn-work-change-counts-{turn_id}");
-        let changes_id = format!("turn-work-changes-{turn_id}");
-        let (label, counts_label, has_changes, first_path) = match work {
+        let (label, counts_label) = match work {
             Some(work) => {
                 let noun = if work.steps == 1 { "step" } else { "steps" };
                 let label = match work.elapsed.as_deref() {
@@ -102,11 +92,9 @@ impl DesktopView {
                     label,
                     work.change_totals
                         .map(|(added, deleted)| format!(" +{added} \u{2212}{deleted}")),
-                    work.has_changes,
-                    work.first_change_path.clone(),
                 )
             }
-            None => (InspectorTab::Activity.label().to_string(), None, false, None),
+            None => ("Activity".to_string(), None),
         };
         div()
             .w_full()
@@ -157,21 +145,6 @@ impl DesktopView {
                         move |view, _, _, cx| {
                             view.transcript.set_turn_group_expanded(&turn_id, !expanded);
                             cx.notify();
-                        }
-                    })),
-            )
-            .child(
-                desktop_ghost_button(changes_id)
-                    .label(rust_i18n::t!("app.transcript.turn_view_changes").to_string())
-                    .small()
-                    .desktop_disabled(!has_changes)
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        if !has_changes {
-                            return;
-                        }
-                        match first_path.clone() {
-                            Some(path) => view.open_change_or_tab(path.to_string(), cx),
-                            None => view.open_inspector_tab(InspectorTab::Changes, cx),
                         }
                     })),
             )
@@ -264,8 +237,7 @@ impl DesktopView {
             )
             .into_any_element()
         } else {
-            transcript_icon_slot(Self::activity_group_cta(&head.id, self.transcript_row_revealed(head.id.as_str()), cx))
-                .into_any_element()
+            transcript_icon_slot(Icon::new(IconName::Activity)).into_any_element()
         };
         div()
             .w_full()
@@ -278,24 +250,6 @@ impl DesktopView {
     }
 
     /// Single transcript entry point into the inspector, landing on Activity:
-    /// the tab that lists this group's rows with their per-row output actions.
-    /// An icon-only ghost button in the leading slot: the accessible name and
-    /// tooltip reuse the inspector tab vocabulary so both surfaces name the
-    /// same destination. Recedes until the row is hovered or keyboard
-    /// highlighted, keeping its space so the toggle never re-truncates. The
-    /// xsmall icon box centers on the narrower slot lane; the bleed stays
-    /// inside the row gaps.
-    fn activity_group_cta(head_id: &str, revealed: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        desktop_ghost_button(format!("activity-group-open-activity-{head_id}"))
-            .icon(IconName::Activity)
-            .accessibility_label(InspectorTab::Activity.label())
-            .tooltip(InspectorTab::Activity.label())
-            .xsmall()
-            .when(!revealed, |button| button.invisible())
-            .tab_stop(false)
-            .on_click(cx.listener(move |view, _, _, cx| view.open_inspector_tab(InspectorTab::Activity, cx)))
-    }
-
     /// Jump button beside an expanded tool row's copy action, opening that
     /// exact capture in Output. Same affordance as the Activity tab's per-row
     /// output action; callers gate on captured or archived output so the CTA
@@ -313,22 +267,6 @@ impl DesktopView {
             .tooltip(rust_i18n::t!("app.inspector.view_captured_output").to_string())
             .on_click(cx.listener(move |view, _, window, cx| {
                 view.select_activity_output(output_id.clone(), window, cx);
-            }))
-    }
-
-    /// Button beside the Output CTA on an expanded running command row. Opens
-    /// the bottom pane in read-only monitor mode, fed by this command's own
-    /// stdout/stderr deltas — the command is not run a second time in a
-    /// separate shell. English literal: new strings stay untranslated.
-    pub(super) fn tool_terminal_cta(item: &TranscriptItem, cx: &mut Context<Self>) -> impl IntoElement {
-        let row_id = item.id.clone();
-        desktop_ghost_button(format!("tool-open-terminal-{}", item.id))
-            .icon(IconName::SquareTerminal)
-            .xsmall()
-            .accessibility_label(TERMINAL_CTA_LABEL.clone())
-            .tooltip(TERMINAL_CTA_LABEL.clone())
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_terminal_monitor(row_id.clone(), window, cx);
             }))
     }
 
@@ -404,37 +342,209 @@ impl DesktopView {
                 .into_any_element()
         }
     }
+}
 
-    /// Jump button in a diff card header, opening Changes on the change-set's
-    /// first previewable file, or the tab alone when nothing previews. The
-    /// target resolves at click time from the live transcript (like the
-    /// copy-patch action), so a rebuilt projection cannot strand it. Always
-    /// visible: the diff card summarizes edits, so its way into the full
-    /// change view must not hide behind hover.
-    pub(super) fn diff_changes_cta(item_id: &str, cx: &mut Context<Self>) -> impl IntoElement {
-        let id = item_id.to_string();
-        desktop_ghost_button(format!("diff-open-changes-{item_id}"))
-            .label(rust_i18n::t!("app.inspector.tab_changes").to_string())
-            .small()
-            .tab_stop(false)
-            .on_click(cx.listener(move |view, _, _, cx| {
-                let open_path = view
-                    .transcript
-                    .items_newest_first()
-                    .find(|candidate| candidate.id == id)
-                    .and_then(|candidate| candidate.diff.as_ref())
-                    .and_then(|diff| {
-                        let previews = gpui_kit::component::diff::DiffFile::parse(&diff.patch).ok()?;
-                        diff.files
-                            .iter()
-                            .find(|file| previews.iter().any(|preview| preview.path().as_ref() == file.path.as_str()))
-                            .map(|file| file.path.clone())
-                    });
-                match open_path {
-                    Some(path) if view.select_change_from_item(&id, &path, cx) => {}
-                    _ => view.open_inspector_tab(InspectorTab::Changes, cx),
-                }
-            }))
+impl DesktopView {
+    pub(in super::super) fn transcript_tool_icon_color(
+        colors: gpui_kit::component::theme::ThemeColor,
+    ) -> gpui_kit::Hsla {
+        themes::muted_text(&colors)
+    }
+
+    pub(in super::super) fn activity_status_color(
+        state: ActivityState,
+        colors: gpui_kit::component::theme::ThemeColor,
+    ) -> gpui_kit::Hsla {
+        match state {
+            ActivityState::Running => colors.primary,
+            ActivityState::Completed => colors.success,
+            ActivityState::Failed => colors.danger,
+            ActivityState::Interrupted => colors.warning,
+            // Subdued rows still carry small text, so they use the brighter
+            // secondary ramp instead of the caption-grade muted floor.
+            ActivityState::Other => themes::muted_text(&colors),
+        }
+    }
+
+    pub(in super::super) fn tool_row_title_color(
+        _state: ActivityState,
+        colors: gpui_kit::component::theme::ThemeColor,
+    ) -> gpui_kit::Hsla {
+        themes::muted_text(&colors)
+    }
+
+    pub(in super::super) fn render_transcript_tool_indicator(
+        id_prefix: &str,
+        row_id: &str,
+        state: ActivityState,
+        color: gpui_kit::Hsla,
+        kind: IconName,
+    ) -> AnyElement {
+        if state == ActivityState::Running {
+            render_activity_spinner(id_prefix, row_id, color)
+        } else {
+            let icon = match state {
+                ActivityState::Failed | ActivityState::Interrupted => IconName::X,
+                ActivityState::Running | ActivityState::Completed | ActivityState::Other => kind,
+            };
+            div()
+                .id(format!("tool-kind-glyph-{row_id}"))
+                .test_support()
+                .child(Icon::new(icon).xsmall().text_color(color))
+                .into_any_element()
+        }
+    }
+
+    pub(in super::super) fn render_tracker_inline_block(
+        &self,
+        row_id: &str,
+        expanded: bool,
+        colors: &gpui_kit::component::theme::ThemeColor,
+    ) -> Option<AnyElement> {
+        let snapshot = self.tracker_snapshot.as_ref()?;
+        if snapshot.items.is_empty() {
+            return None;
+        }
+        let title = vtcode_commons::tracker_title::resolve_tracker_title(
+            Some(snapshot.title.as_str()),
+            snapshot.items.first().map(|item| item.description.as_str()),
+            "Tasks",
+        );
+        let header = format!("{} {}/{}", title, snapshot.completed, snapshot.total);
+        let current = tracker_current_index(&snapshot.items);
+        // Indent to the owning row's title spine (button inset + icon slot +
+        // gap), so the checklist reads as that row's detail instead of
+        // starting left of its title.
+        let mut block = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .pl(themes::layout::padding::TITLE_SPINE)
+            .pr(themes::layout::padding::ROW_INSET)
+            .child(
+                div()
+                    .text_size(themes::layout::typography::ROW)
+                    .font_medium()
+                    .text_color(colors.muted_foreground)
+                    .child(header),
+            );
+        if expanded {
+            let shown = snapshot.items.len().min(TRACKER_INLINE_MAX_ROWS);
+            block = block.children(snapshot.items.iter().take(shown).enumerate().map(|(index, item)| {
+                div()
+                    // The task's canonical path, the same identity the
+                    // virtualized `task-row-*` uses. The snapshot can change
+                    // as tasks advance, so the slot index is not an identity.
+                    .id(format!("tracker-inline-{row_id}-row-{}", item.index_path))
+                    .test_support()
+                    .child(render_task_line(item, Some(index) == current, colors))
+            }));
+            if snapshot.items.len() > shown {
+                block = block.child(
+                    div()
+                        .id(format!("tracker-inline-{row_id}-overflow"))
+                        .test_support()
+                        .text_xs()
+                        .text_color(colors.muted_foreground)
+                        .child(format!("… {} more", snapshot.items.len() - shown)),
+                );
+            }
+        } else if let Some(index) = current
+            && let Some(item) = snapshot.items.get(index)
+        {
+            block = block.child(render_task_line(item, true, colors));
+        }
+        Some(block.into_any_element())
+    }
+}
+
+impl DesktopView {
+    pub(super) fn select_activity_output(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let row_id = self
+            .restored_history
+            .restored_activity
+            .iter()
+            .chain(self.transcript.items())
+            .find(|row| row.id == id || row.output_item_id.as_deref() == Some(id.as_str()))
+            .map(|row| row.id.clone())
+            .unwrap_or(id);
+        self.open_output_viewer_for(row_id, window, cx);
+    }
+}
+
+const TRACKER_INLINE_MAX_ROWS: usize = 30;
+
+pub(in super::super) fn tracker_current_index(items: &[TrackerItemState]) -> Option<usize> {
+    // One pass over the index paths collects every ancestor prefix, so each
+    // leaf test is O(1) instead of rescanning all items per candidate status.
+    // A grandchild makes *both* its parent and its grandparent non-leaves.
+    let parents: HashSet<&str> = items
+        .iter()
+        .flat_map(|item| {
+            let path = item.index_path.as_str();
+            path.char_indices()
+                .filter(|(_, ch)| *ch == '.')
+                .filter_map(move |(ix, _)| path.get(..ix))
+        })
+        .collect();
+    for want_leaf in [true, false] {
+        for status in [
+            TrackerItemStatus::InProgress,
+            TrackerItemStatus::Pending,
+            TrackerItemStatus::Blocked,
+        ] {
+            if let Some((index, _)) = items
+                .iter()
+                .enumerate()
+                .find(|(_, item)| item.status == status && (!want_leaf || !parents.contains(item.index_path.as_str())))
+            {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
+/// Styled task description line shared by the panel rows and the inline
+/// transcript block. Completed rows read dim italic struck-through; the
+/// current row reads semibold primary; other rows read by status color.
+fn render_task_line(
+    item: &TrackerItemState,
+    is_current: bool,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> AnyElement {
+    div()
+        .min_w_0()
+        .flex_1()
+        .truncate()
+        .text_sm()
+        .text_color(task_row_color(item.status, colors))
+        .when(item.status == TrackerItemStatus::Completed, |line| line.italic().line_through())
+        .when(is_current, |line| line.font_semibold())
+        .child(item.description.clone())
+        .into_any_element()
+}
+
+fn render_activity_spinner(id_prefix: &str, row_id: &str, color: gpui_kit::Hsla) -> AnyElement {
+    div()
+        .id(format!("{id_prefix}-{row_id}-spinner"))
+        .test_support()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(Spinner::new().xsmall().color(color))
+        .into_any_element()
+}
+
+/// Status text color for one task row, mirroring the CLI tracker block:
+/// completed reads dim, in-progress reads primary (the current row adds
+/// semibold plus the marker), blocked reads warning, pending reads default.
+fn task_row_color(status: TrackerItemStatus, colors: &gpui_kit::component::theme::ThemeColor) -> gpui_kit::Hsla {
+    match status {
+        TrackerItemStatus::Completed => colors.muted_foreground,
+        TrackerItemStatus::Blocked => colors.warning,
+        TrackerItemStatus::InProgress => colors.primary,
+        TrackerItemStatus::Pending | TrackerItemStatus::Unknown => colors.foreground,
     }
 }
 

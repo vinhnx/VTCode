@@ -193,9 +193,9 @@ mod tests {
     }
 
     #[test]
-    fn prefix_matches_include_history_command() {
+    fn prefix_matches_exclude_removed_history_command() {
         let names = names_for("his");
-        assert_eq!(names, vec!["history"]);
+        assert!(!names.contains(&"history"), "/history was removed with the history picker: {names:?}");
     }
 
     #[test]
@@ -249,7 +249,7 @@ mod tests {
     fn desktop_catalog_excludes_terminal_only_commands() {
         let commands = visible_commands_for_desktop();
         let names = commands.iter().map(|command| command.name).collect::<Vec<_>>();
-        for name in ["terminal-setup", "statusline", "title", "vim"] {
+        for name in ["terminal-setup", "statusline", "title"] {
             assert!(!names.contains(&name), "desktop catalog must not suggest /{name}");
         }
         for name in ["config", "model", "files", "review", "webmcp", "resume", "rewind"] {

@@ -103,7 +103,7 @@ impl DesktopView {
         scroll: &(ScrollHandle, FocusHandle),
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let output = inspector::output_with_truncation_notice(&output, item.output_truncated);
+        let output = crate::desktop::output_tail::output_with_truncation_notice(&output, item.output_truncated);
         let font_size = cx.theme().mono_font_size;
         // GPUI rounds resolved line heights to pixels before laying out text.
         let line_height = (font_size * OUTPUT_LINE_HEIGHT).round();

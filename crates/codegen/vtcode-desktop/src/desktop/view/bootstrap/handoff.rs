@@ -90,7 +90,10 @@ fn deliver_settings_link(cx: &mut App, window: gpui_kit::AnyWindowHandle, tab: s
         return;
     };
     match window.update(cx, |_, window, cx| {
-        view.update(cx, |view, cx| view.open_deeplink(deeplinks::DeepLink::SettingsTab(tab), window, cx))
+        view.update(cx, |view, cx| {
+            view.open_settings_tab(tab, window, cx);
+            true
+        })
     }) {
         Ok(true) => {}
         Ok(false) => {
@@ -107,7 +110,7 @@ fn deliver_settings_link(cx: &mut App, window: gpui_kit::AnyWindowHandle, tab: s
 /// still match. A vanished window yields `None` and the caller falls back
 /// to the activated main window.
 fn workspace_matching_window(cx: &mut App, workspace: &Path) -> Option<gpui_kit::AnyWindowHandle> {
-    let canonical = files::canonicalize_workspace_folder(workspace)?;
+    let canonical = vtcode_commons::paths::canonicalize(workspace).ok()?;
     for window in cx.windows() {
         // Scanning visits auxiliary windows too; only a DesktopView root can
         // match, so skip the others quietly instead of logging each one.

@@ -1,6 +1,4 @@
-use super::files_panel::file_row_menu;
 use super::*;
-use gpui_kit::component::menu::ContextMenuExt;
 
 impl DesktopView {
     pub(super) fn render_diff_item(&self, item: &TranscriptItem, cx: &mut Context<Self>) -> AnyElement {
@@ -58,8 +56,7 @@ impl DesktopView {
                         this.transcript.toggle_diff(&toggle_id);
                         cx.notify();
                     })),
-            )
-            .child(Self::diff_changes_cta(&item.id, cx));
+            );
 
         let header = div()
             .w_full()
@@ -139,83 +136,79 @@ impl DesktopView {
                 Some((directory, base)) => (Some(format!("{directory}/")), base.to_string()),
                 None => (None, path.clone()),
             };
-            let menu_path = path.clone();
+            let _menu_path = path.clone();
             body = body.child(
-                div()
-                    .id(format!("diff-file-card-{}-{path}", item.id))
-                    .test_support()
-                    .context_menu(move |menu, _, _| file_row_menu(menu, &menu_path, false))
-                    .child(
-                        desktop_ghost_button(format!("diff-file-{}-{path}", item.id))
-                            .accessibility_label(path.clone())
-                            .tooltip(path.clone())
-                            // Concentric with the card, matching the turn-files
-                            // card rows: CARD_INSET inside rounded_md, derived
-                            // inner radius instead of the capsule baseline.
-                            .rounded(ButtonRounded::Size(
-                                themes::layout::radius::CHANGE_CARD_ROW.to_pixels(cx.theme().font_size),
-                            ))
-                            .small()
-                            .w_full()
-                            .justify_start()
-                            .min_w_0()
-                            .on_click({
-                                let toggle_id = item.id.clone();
-                                cx.listener(move |view, _, _, cx| {
-                                    // File rows reuse the Show/Hide diff
-                                    // toggle: the card expands inline.
-                                    view.transcript.toggle_diff(&toggle_id);
-                                    cx.notify();
-                                })
+                div().id(format!("diff-file-card-{}-{path}", item.id)).test_support().child(
+                    desktop_ghost_button(format!("diff-file-{}-{path}", item.id))
+                        .accessibility_label(path.clone())
+                        .tooltip(path.clone())
+                        // Concentric with the card, matching the turn-files
+                        // card rows: CARD_INSET inside rounded_md, derived
+                        // inner radius instead of the capsule baseline.
+                        .rounded(ButtonRounded::Size(
+                            themes::layout::radius::CHANGE_CARD_ROW.to_pixels(cx.theme().font_size),
+                        ))
+                        .small()
+                        .w_full()
+                        .justify_start()
+                        .min_w_0()
+                        .on_click({
+                            let toggle_id = item.id.clone();
+                            cx.listener(move |view, _, _, cx| {
+                                // File rows reuse the Show/Hide diff
+                                // toggle: the card expands inline.
+                                view.transcript.toggle_diff(&toggle_id);
+                                cx.notify();
                             })
-                            .child(
-                                div()
-                                    .w_full()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .text_size(themes::layout::typography::ROW)
-                                    .font_family(mono_font.clone())
-                                    .child(
-                                        div()
-                                            .id(format!("diff-file-path-{}-{path}", item.id))
-                                            .test_support()
-                                            .min_w_0()
-                                            .flex_1()
-                                            .flex()
-                                            .truncate()
-                                            .when_some(directory, |row, directory| {
-                                                row.child(
-                                                    div()
-                                                        .min_w_0()
-                                                        .truncate()
-                                                        .text_color(themes::muted_text(&colors))
-                                                        .child(directory),
-                                                )
-                                            })
-                                            .child(
+                        })
+                        .child(
+                            div()
+                                .w_full()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_size(themes::layout::typography::ROW)
+                                .font_family(mono_font.clone())
+                                .child(
+                                    div()
+                                        .id(format!("diff-file-path-{}-{path}", item.id))
+                                        .test_support()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .flex()
+                                        .truncate()
+                                        .when_some(directory, |row, directory| {
+                                            row.child(
                                                 div()
-                                                    .max_w(px(240.))
-                                                    .flex_shrink_0()
+                                                    .min_w_0()
                                                     .truncate()
-                                                    .font_medium()
-                                                    .text_color(colors.foreground)
-                                                    .child(basename.clone()),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id(format!("diff-file-kind-{}-{}", item.id, path))
-                                            .test_support()
-                                            .pr(themes::layout::padding::ROW_INSET)
-                                            .text_size(themes::layout::typography::ACTION)
-                                            .flex_shrink_0()
-                                            .text_color(kind_color)
-                                            .child(kind_label),
-                                    ),
-                            ),
-                    ),
+                                                    .text_color(themes::muted_text(&colors))
+                                                    .child(directory),
+                                            )
+                                        })
+                                        .child(
+                                            div()
+                                                .max_w(px(240.))
+                                                .flex_shrink_0()
+                                                .truncate()
+                                                .font_medium()
+                                                .text_color(colors.foreground)
+                                                .child(basename.clone()),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .id(format!("diff-file-kind-{}-{}", item.id, path))
+                                        .test_support()
+                                        .pr(themes::layout::padding::ROW_INSET)
+                                        .text_size(themes::layout::typography::ACTION)
+                                        .flex_shrink_0()
+                                        .text_color(kind_color)
+                                        .child(kind_label),
+                                ),
+                        ),
+                ),
             );
         }
         if diff.incomplete {

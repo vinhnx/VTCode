@@ -1,5 +1,4 @@
 use super::*;
-use crate::desktop::inspector;
 
 fn wait_call(
     id: &str,
@@ -147,7 +146,8 @@ fn coalesced_wait_output_lands_on_the_surviving_row(cx: &mut TestAppContext) {
         view.handle_thread_event(notify(ThreadEvent::ItemCompleted(ItemCompletedEvent {
             item: wait_output("wait-2:output", "wait-2", "Checking vtcode-mcp v0.183.1"),
         })));
-        let selected = inspector::output_for(&view.transcript, &[], Some("wait-1")).expect("surviving output");
+        let selected =
+            super::super::output_viewer::output_for(&view.transcript, &[], Some("wait-1")).expect("surviving output");
         assert_eq!(selected.id, "wait-2:output");
         assert_eq!(selected.row_id, "wait-1");
         let rows: Vec<_> = view.transcript.items().filter(|row| row.is_tool()).collect();

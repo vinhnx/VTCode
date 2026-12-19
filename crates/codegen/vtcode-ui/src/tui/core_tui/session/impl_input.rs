@@ -182,32 +182,6 @@ impl Session {
                 // the uncached footer/status presentation.
                 self.invalidate_header_cache();
             }
-            InlineCommand::SetTerminalTitleItems { items } => {
-                if self.terminal_title_items != items {
-                    self.terminal_title_items = items;
-                    self.mark_visual_dirty();
-                } else {
-                    command_needs_redraw = false;
-                }
-            }
-            InlineCommand::SetTerminalTitleThreadLabel { label } => {
-                let label = label.filter(|value| !value.trim().is_empty());
-                if self.terminal_title_thread_label != label {
-                    self.terminal_title_thread_label = label;
-                    self.mark_visual_dirty();
-                } else {
-                    command_needs_redraw = false;
-                }
-            }
-            InlineCommand::SetTerminalTitleGitBranch { branch } => {
-                let branch = branch.filter(|value| !value.trim().is_empty());
-                if self.terminal_title_git_branch != branch {
-                    self.terminal_title_git_branch = branch;
-                    self.mark_visual_dirty();
-                } else {
-                    command_needs_redraw = false;
-                }
-            }
             InlineCommand::SetTheme { theme } => {
                 let previous_theme = self.theme.clone();
                 self.theme = theme.clone();
@@ -229,10 +203,6 @@ impl Session {
             }
             InlineCommand::SetFullscreenInteraction { interaction } => {
                 self.fullscreen.interaction = interaction;
-                self.mark_visual_dirty();
-            }
-            InlineCommand::SetVimModeEnabled(enabled) => {
-                self.vim_state.set_enabled(enabled);
                 self.mark_visual_dirty();
             }
             InlineCommand::SetQueuedInputs { entries } => {
@@ -378,5 +348,11 @@ impl Session {
         }
         let theme = crate::tui::core_tui::style::theme_from_styles(&crate::theme::active_styles());
         self.handle_command(InlineCommand::SetTheme { theme });
+    }
+}
+
+impl Session {
+    pub(crate) fn set_workspace_root(&mut self, workspace_root: Option<std::path::PathBuf>) {
+        self.workspace_root = workspace_root;
     }
 }

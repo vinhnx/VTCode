@@ -3,42 +3,6 @@
 use super::*;
 
 impl DesktopView {
-    /// Trigger pill wrapper: records the pill's window-space bounds at
-    /// prepaint every frame. The palette popup mounts at the composer panel
-    /// level (mounting inside this subtree detaches its focus trap) and
-    /// anchors to the recorded bounds via `anchored().attach`, so the panel
-    /// follows the CTA that opened it while keyboard navigation keeps
-    /// working.
-    pub(super) fn render_webmcp_connection_pill(&self, cx: &mut Context<Self>) -> Button {
-        let running = self.webmcp_panel.webmcp_status.as_ref().is_some_and(|status| status.running);
-        let button = desktop_ghost_button("composer-cli-webmcp")
-            .tooltip(rust_i18n::t!("app.composer.webmcp_tooltip").to_string())
-            .small()
-            .on_click(cx.listener(|view, _, window, cx| view.open_webmcp_settings(window, cx)));
-        if running {
-            let label = rust_i18n::t!("app.composer.webmcp_connected").to_string();
-            button.icon(IconName::Plug).accessibility_label(label.clone()).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        div()
-                            .id("composer-webmcp-connected-dot")
-                            .test_support()
-                            .size(px(6.))
-                            .rounded_full()
-                            .bg(cx.theme().colors.success),
-                    )
-                    .child(label),
-            )
-        } else {
-            button
-                .icon(IconName::Plug)
-                .label(rust_i18n::t!(i18n::COMPOSER_CONTEXT_WEBMCP).to_string())
-        }
-    }
-
     pub(super) fn composer_trigger_pill(
         &self,
         pill: ComposerPill,
@@ -187,7 +151,6 @@ impl DesktopView {
     pub(in crate::desktop::view) fn render_attach_button(&self, cx: &Context<Self>) -> Button {
         desktop_ghost_button("attach-files")
             .icon(IconName::Plus)
-            .open(self.attachment_panel.attachment_picker.is_some())
             .accessibility_label(rust_i18n::t!("app.composer.attach_files").to_string())
             .tooltip(rust_i18n::t!("app.composer.attach_files").to_string())
             .small()
@@ -197,7 +160,7 @@ impl DesktopView {
                     || self.session_load.session_request.is_some(),
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.open_attachment_picker(window, cx);
+                this.attach_files(window, cx);
             }))
     }
 

@@ -245,7 +245,6 @@ fn opening_the_full_model_palette_selects_and_reveals_the_current_model(cx: &mut
                 .chain(std::iter::once(catalog_model("mycorp", "corp-current")))
                 .collect();
             view.pane_layout.sidebar_open = false;
-            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.open_model_palette(window, cx));
@@ -303,7 +302,6 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
             view.backend = Some(BackendHandle { commands });
             view.configuration = Some(runtime_options_config());
             view.pane_layout.sidebar_open = false;
-            view.inspector.inspector_open = false;
         });
         window.render_frame(cx);
 
@@ -324,22 +322,6 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
                 "{trigger} must dismiss its popup on a second click, not reopen it"
             );
         }
-
-        // The attach picker is a separate popover with its own click-away
-        // handler; its trigger must toggle it the same way.
-        view.update(cx, |view, _| {
-            view.workspace = Some(PathBuf::from("/workspace"));
-        });
-        window.render_frame(cx);
-        window.click("attach-files", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).attachment_panel.attachment_picker.is_some(), "attach opens the picker");
-        window.click("attach-files", cx);
-        window.render_frame(cx);
-        assert!(
-            view.read(cx).attachment_panel.attachment_picker.is_none(),
-            "a second attach click must dismiss the picker, not reopen it"
-        );
     })
     .unwrap();
 }

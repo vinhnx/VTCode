@@ -27,9 +27,8 @@ impl DesktopView {
         if self.settings_selects.destination_discovery_task.is_some() {
             return;
         }
-        let roots = files::app_roots();
         self.settings_selects.destination_discovery_task = Some(cx.spawn_in(window, async move |view, cx| {
-            let detected = cx.background_spawn(async move { files::scan_app_roots(&roots) }).await;
+            let detected: Vec<preferences::ExternalEditor> = Vec::new();
             let _updated = view.update_in(cx, |view, window, cx| {
                 let destinations =
                     preferences::FileOpenDestination::offered(view.preferences.file_open_destination(), &detected);
@@ -59,12 +58,8 @@ impl DesktopView {
         let preferences = &mut self.preferences;
         preferences.follow_cli_theme = Some(preferences.follow_cli_theme.unwrap_or(preferences.theme.is_none()));
         self.pane_layout.sidebar_width = preferences.sidebar_width();
-        self.terminal_panel.terminal_panel_height = preferences.terminal_panel_height();
-        self.terminal_panel.terminal_panel_width = preferences.terminal_panel_width();
-        self.pane_layout.inspector_width = preferences.inspector_width();
         self.apply_typography(cx);
         self.refresh_dock_icon();
-        self.inspector.inspector_open = false;
         cx.notify();
     }
 
@@ -74,14 +69,8 @@ impl DesktopView {
     pub(in crate::desktop::view) fn save_preferences(&mut self) {
         self.pane_layout.layout_save_pending = false;
         self.preferences.theme = Some(self.theme_id.clone());
-        self.preferences.inspector_open = Some(self.inspector.inspector_open);
         self.preferences.zen_mode = Some(self.pane_layout.zen_mode);
-        self.preferences
-            .set_widths(self.pane_layout.sidebar_width, self.pane_layout.inspector_width);
-        self.preferences
-            .set_terminal_panel_height(self.terminal_panel.terminal_panel_height);
-        self.preferences
-            .set_terminal_panel_width(self.terminal_panel.terminal_panel_width);
+        self.preferences.sidebar_width = Some(self.pane_layout.sidebar_width);
         self.preferences.save();
     }
 }

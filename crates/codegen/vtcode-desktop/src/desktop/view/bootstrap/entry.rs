@@ -5,8 +5,6 @@ use super::*;
 pub(crate) fn run(startup_link: Option<protocol::handoff_url::HandoffLink>) {
     let prefs_phase = vtcode_commons::startup_trace::phase_started();
     let preferences = preferences::Preferences::load();
-    // GPUI caches AppleFontSmoothing on first paint, so write it before any window.
-    preferences::apply_font_smoothing(&preferences);
     crate::desktop::localization::initialize(preferences.ui_language());
     vtcode_commons::startup_trace::record_phase("desktop_preferences_and_localization", prefs_phase);
     let inbox: SharedUrlInbox = Rc::new(RefCell::new(UrlInbox::default()));

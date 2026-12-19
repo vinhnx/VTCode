@@ -150,12 +150,6 @@ pub(super) async fn render_help(
         renderer.line(MessageStyle::Info, "  Ctrl+C – Cancel current input or generation")?;
         renderer.line(MessageStyle::Info, "  Ctrl+D – Exit VT Code session")?;
         renderer.line(MessageStyle::Info, "  Ctrl+L – Clear screen (keep context)")?;
-        renderer.line(MessageStyle::Info, "  Ctrl+R – Reverse search command history")?;
-        renderer.line(MessageStyle::Info, "  /history – Open command history picker")?;
-        renderer.line(
-            MessageStyle::Info,
-            "  Ctrl+V or Alt+V: App-level image paste (image-enabled sessions only; no text fallback)",
-        )?;
         renderer.line(MessageStyle::Info, "  Up/Down arrows – Navigate command history")?;
         renderer.line(MessageStyle::Info, "  Enter – Submit now (or queue if a turn is active)")?;
         renderer

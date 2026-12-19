@@ -349,10 +349,6 @@ impl InlineHandle {
         self.show_transient(TransientRequest::AgentPalette(AgentPaletteTransientRequest { agents, visible: None }));
     }
 
-    pub fn show_history_picker(&self) {
-        self.show_transient(TransientRequest::HistoryPicker);
-    }
-
     pub fn show_task_panel(&self) {
         self.show_transient(TransientRequest::TaskPanel(TaskPanelTransientRequest {
             lines: Vec::new(),

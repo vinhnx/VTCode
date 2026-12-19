@@ -7,10 +7,6 @@ use super::*;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ResizeEdge {
     Sidebar,
-    Inspector,
-    Terminal,
-    TerminalLeft,
-    TerminalRight,
 }
 
 /// One keyboard or assistive-technology resize step, in pixels.
@@ -47,73 +43,18 @@ impl DesktopView {
                 rust_i18n::t!("app.navigation.resize_navigation").to_string(),
                 self.pane_layout.sidebar_width,
             ),
-            ResizeEdge::Inspector => (
-                "resize-inspector",
-                HandleEdge::Leading,
-                rust_i18n::t!("app.navigation.resize_inspector").to_string(),
-                self.pane_layout.inspector_width,
-            ),
-            // a11y-only label, exempt from localization per the design guides.
-            ResizeEdge::Terminal => (
-                "terminal-resize",
-                HandleEdge::Leading,
-                "Resize terminal".to_string(),
-                self.terminal_panel.terminal_panel_height,
-            ),
-            ResizeEdge::TerminalLeft => (
-                "terminal-resize-left",
-                HandleEdge::Trailing,
-                "Resize terminal".to_string(),
-                self.terminal_panel.terminal_panel_width,
-            ),
-            ResizeEdge::TerminalRight => (
-                "terminal-resize-right",
-                HandleEdge::Leading,
-                "Resize terminal".to_string(),
-                self.terminal_panel.terminal_panel_width,
-            ),
         };
-        let (min, max) = match edge {
-            ResizeEdge::Terminal => (MIN_TERMINAL_PANEL_HEIGHT, MAX_TERMINAL_PANEL_HEIGHT),
-            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                (MIN_TERMINAL_PANEL_WIDTH, MAX_TERMINAL_PANEL_WIDTH)
-            }
-            ResizeEdge::Sidebar | ResizeEdge::Inspector => (MIN_PANE_WIDTH, MAX_PANE_WIDTH),
-        };
-        let focus = match edge {
-            ResizeEdge::Sidebar => &self.pane_layout.sidebar_resize_focus,
-            ResizeEdge::Inspector => &self.inspector.inspector_resize_focus,
-            ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                &self.terminal_panel.terminal_resize_focus
-            }
-        };
-        let axis = match edge {
-            ResizeEdge::Terminal => Axis::Vertical,
-            ResizeEdge::Sidebar | ResizeEdge::Inspector | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                Axis::Horizontal
-            }
-        };
+        let (min, max) = (MIN_PANE_WIDTH, MAX_PANE_WIDTH);
+        let focus = &self.pane_layout.sidebar_resize_focus;
+        let axis = Axis::Horizontal;
         let handle = resize_handle::<ResizeEdge, ResizeDragPreview>(id, axis);
-        // The inspector is a separated card, not a docked pane: its edge
-        // paints no resting hairline (see inspector_resize_appearance).
-        let handle = if edge == ResizeEdge::Inspector {
-            handle.with_appearance(inspector_resize_appearance())
-        } else {
-            handle
-        };
         handle
             .inside(placement)
             .on_drag(edge, |_, _, _, cx| cx.new(|_| ResizeDragPreview))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ResizeEdge>, _, cx| {
                 let edge = *event.drag(cx);
                 if this.pane_layout.resizing.is_some_and(|drag| drag.edge == edge) {
-                    let pointer = match edge {
-                        ResizeEdge::Terminal => event.event.position.y,
-                        ResizeEdge::Sidebar
-                        | ResizeEdge::Inspector
-                        | ResizeEdge::TerminalLeft
-                        | ResizeEdge::TerminalRight => event.event.position.x,
-                    };
+                    let pointer = event.event.position.x;
                     let changed = this.resize_from_drag(edge, pointer);
                     cx.stop_propagation();
                     if changed {
@@ -124,10 +65,7 @@ impl DesktopView {
             .track_focus(focus)
             .role(gpui_kit::Role::Splitter)
             .aria_label(label)
-            // The shared hint names arrow keys; terminal needs its own translations.
-            .when(edge != ResizeEdge::Terminal, |handle| {
-                handle.aria_description(rust_i18n::t!("app.navigation.resize_hint").to_string())
-            })
+            .aria_description(rust_i18n::t!("app.navigation.resize_hint").to_string())
             .aria_numeric_value(size as f64)
             .aria_min_numeric_value(min as f64)
             .aria_max_numeric_value(max as f64)
@@ -188,19 +126,16 @@ impl DesktopView {
                 if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
                     return;
                 }
-                let vertical = edge == ResizeEdge::Terminal;
-                let direction = match (vertical, key::Named::parse(event.keystroke.key.as_str())) {
-                    (false, Some(key::Named::Left)) => -1.,
-                    (false, Some(key::Named::Right)) => 1.,
-                    (true, Some(key::Named::Up)) => 1.,
-                    (true, Some(key::Named::Down)) => -1.,
+                let direction = match key::Named::parse(event.keystroke.key.as_str()) {
+                    Some(key::Named::Left) => -1.,
+                    Some(key::Named::Right) => 1.,
                     _ => return,
                 };
                 let step = if modifiers.shift { 50. } else { RESIZE_STEP };
-                let delta = match edge {
-                    ResizeEdge::Sidebar if this.preferences.navigation_on_right() => -direction * step,
-                    ResizeEdge::Sidebar | ResizeEdge::Terminal | ResizeEdge::TerminalLeft => direction * step,
-                    ResizeEdge::Inspector | ResizeEdge::TerminalRight => -direction * step,
+                let delta = if this.preferences.navigation_on_right() && edge == ResizeEdge::Sidebar {
+                    -direction * step
+                } else {
+                    direction * step
                 };
                 if this.step_pane_size(edge, delta, false) {
                     // Key repeat delivers many key-downs per physical press.
@@ -219,21 +154,8 @@ impl DesktopView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    match edge {
-                        ResizeEdge::Sidebar => this.pane_layout.sidebar_resize_focus.focus(window, cx),
-                        ResizeEdge::Inspector => this.inspector.inspector_resize_focus.focus(window, cx),
-                        ResizeEdge::Terminal | ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                            this.terminal_panel.terminal_resize_focus.focus(window, cx);
-                        }
-                    }
-                    let (pointer, size) = match edge {
-                        ResizeEdge::Terminal => (event.position.y, this.terminal_panel.terminal_panel_height),
-                        ResizeEdge::Sidebar => (event.position.x, this.pane_layout.sidebar_width),
-                        ResizeEdge::Inspector => (event.position.x, this.pane_layout.inspector_width),
-                        ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                            (event.position.x, this.terminal_panel.terminal_panel_width)
-                        }
-                    };
+                    this.pane_layout.sidebar_resize_focus.focus(window, cx);
+                    let (pointer, size) = (event.position.x, this.pane_layout.sidebar_width);
                     this.pane_layout.resizing = Some(PaneResize { edge, start_pointer: pointer, start_size: px(size) });
                     cx.notify();
                 }),
@@ -246,23 +168,12 @@ impl DesktopView {
             }))
     }
 
-    fn resize_pane_to(&mut self, edge: ResizeEdge, size: f32) -> bool {
+    fn resize_pane_to(&mut self, _edge: ResizeEdge, size: f32) -> bool {
         if !size.is_finite() {
             return false;
         }
-        let size = match edge {
-            ResizeEdge::Terminal => size.clamp(MIN_TERMINAL_PANEL_HEIGHT, MAX_TERMINAL_PANEL_HEIGHT),
-            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => {
-                size.clamp(MIN_TERMINAL_PANEL_WIDTH, MAX_TERMINAL_PANEL_WIDTH)
-            }
-            ResizeEdge::Sidebar | ResizeEdge::Inspector => size.clamp(MIN_PANE_WIDTH, MAX_PANE_WIDTH),
-        };
-        let current = match edge {
-            ResizeEdge::Sidebar => &mut self.pane_layout.sidebar_width,
-            ResizeEdge::Inspector => &mut self.pane_layout.inspector_width,
-            ResizeEdge::Terminal => &mut self.terminal_panel.terminal_panel_height,
-            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => &mut self.terminal_panel.terminal_panel_width,
-        };
+        let size = size.clamp(MIN_PANE_WIDTH, MAX_PANE_WIDTH);
+        let current = &mut self.pane_layout.sidebar_width;
         if (*current - size).abs() < f32::EPSILON {
             return false;
         }
@@ -274,12 +185,7 @@ impl DesktopView {
     /// [`Self::resize_pane_to`]. Keyboard steps pass `persist: false` and
     /// defer the fsync to key-up; assistive steps persist immediately.
     pub(super) fn step_pane_size(&mut self, edge: ResizeEdge, delta: f32, persist: bool) -> bool {
-        let current = match edge {
-            ResizeEdge::Sidebar => self.pane_layout.sidebar_width,
-            ResizeEdge::Inspector => self.pane_layout.inspector_width,
-            ResizeEdge::Terminal => self.terminal_panel.terminal_panel_height,
-            ResizeEdge::TerminalLeft | ResizeEdge::TerminalRight => self.terminal_panel.terminal_panel_width,
-        };
+        let current = self.pane_layout.sidebar_width;
         self.set_pane_size(edge, current + delta, persist)
     }
 
@@ -300,12 +206,10 @@ impl DesktopView {
             return false;
         };
         let pointer_delta_window = pointer_window - drag.start_pointer;
-        let size = match edge {
-            ResizeEdge::Sidebar if self.preferences.navigation_on_right() => drag.start_size - pointer_delta_window,
-            ResizeEdge::Sidebar | ResizeEdge::TerminalLeft => drag.start_size + pointer_delta_window,
-            ResizeEdge::Inspector | ResizeEdge::Terminal | ResizeEdge::TerminalRight => {
-                drag.start_size - pointer_delta_window
-            }
+        let size = if self.preferences.navigation_on_right() {
+            drag.start_size - pointer_delta_window
+        } else {
+            drag.start_size + pointer_delta_window
         };
         // Preferences keep pane sizes as f32; convert only at that boundary.
         self.resize_pane_to(edge, size.as_f32())

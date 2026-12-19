@@ -32,7 +32,6 @@ impl DesktopView {
             PaletteKind::Modes => rust_i18n::t!("app.palette.title.modes").to_string(),
             PaletteKind::Fonts(FontTarget::Ui) => rust_i18n::t!("app.palette.title.ui_font").to_string(),
             PaletteKind::Fonts(FontTarget::Code) => rust_i18n::t!("app.palette.title.code_font").to_string(),
-            PaletteKind::Fonts(FontTarget::Terminal) => rust_i18n::t!("app.palette.title.terminal_font").to_string(),
             PaletteKind::SettingsSearch => rust_i18n::t!(i18n::SETTINGS_SEARCH_TITLE).to_string(),
             PaletteKind::ConfigSettings => rust_i18n::t!(i18n::PALETTE_TITLE_CONFIGURATION).to_string(),
             PaletteKind::ReviewFiles => rust_i18n::t!("app.palette.title.changed_file").to_string(),

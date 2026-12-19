@@ -156,26 +156,6 @@ async fn secret_migrate_with_provider() {
     ));
 }
 #[tokio::test]
-async fn vim_command_toggles_and_sets_mode() {
-    let workspace = std::path::PathBuf::from("/tmp");
-
-    let mut renderer = renderer_for_tests();
-    let outcome = handle_slash_command("vim", &mut renderer, &workspace).await.unwrap();
-    assert!(matches!(outcome, SlashCommandOutcome::ToggleVimMode { enable: None }));
-
-    let mut renderer = renderer_for_tests();
-    let outcome = handle_slash_command("vim on", &mut renderer, &workspace).await.unwrap();
-    assert!(matches!(outcome, SlashCommandOutcome::ToggleVimMode { enable: Some(true) }));
-
-    let mut renderer = renderer_for_tests();
-    let outcome = handle_slash_command("vim off", &mut renderer, &workspace).await.unwrap();
-    assert!(matches!(outcome, SlashCommandOutcome::ToggleVimMode { enable: Some(false) }));
-
-    let mut renderer = renderer_for_tests();
-    let outcome = handle_slash_command("vim bogus", &mut renderer, &workspace).await.unwrap();
-    assert!(matches!(outcome, SlashCommandOutcome::Handled));
-}
-#[tokio::test]
 async fn fast_command_catalog_and_parser() {
     let spec = command_skill_specs()
         .iter()

@@ -20,7 +20,6 @@ fn segment(text: impl Into<String>) -> InlineSegment {
 macro_rules! exercise {
     ($session:ident, $protocol:ident) => {{
         let handle = $session.clone_inline_handle();
-        handle.set_terminal_title_items(Some(vec!["VT Code protocol smoke".to_owned()]));
         handle.set_placeholder(Some("stream | paste | replace | overlay | quit".to_owned()));
         handle.set_input_status(Some("isolated fixture".to_owned()), Some("ready".to_owned()));
         for index in 0..24 {

@@ -249,12 +249,6 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "/fork [limit] [--all]",
         "session"
     ),
-    built_in_command_spec!(
-        "history",
-        "Open command history picker (usage: /history, same as Ctrl+R)",
-        "/history",
-        "session"
-    ),
     built_in_command_spec!("clear", "Clear visible screen (usage: /clear [new])", "/clear [new]", "session"),
     built_in_command_spec!(
         "transcript",
@@ -308,13 +302,6 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "statusline",
         "Set up a custom status line with target selection (usage: /statusline [instructions...])",
         "/statusline [instructions...]",
-        "terminal"
-    ),
-    built_in_command_spec!("title", "Configure the terminal title items interactively", "/title", "terminal"),
-    built_in_command_spec!(
-        "vim",
-        "Toggle Vim-style prompt editing for this session (usage: /vim [on|off])",
-        "/vim [on|off]",
         "terminal"
     ),
     built_in_command_spec!(

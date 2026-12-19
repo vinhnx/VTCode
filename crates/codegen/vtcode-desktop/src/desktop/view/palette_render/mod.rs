@@ -269,15 +269,11 @@ pub(super) fn palette_action_command_id(action: &PaletteAction) -> Option<shortc
         PaletteAction::OpenConversationSearch { .. } => Some(shortcuts::CommandId::ConversationSearch),
         PaletteAction::ChooseModel => Some(shortcuts::CommandId::Model),
         PaletteAction::ChooseWorkspace => Some(shortcuts::CommandId::Workspace),
-        PaletteAction::ToggleInspector => Some(shortcuts::CommandId::Inspector),
         PaletteAction::ToggleZenMode => Some(shortcuts::CommandId::ZenMode),
         // Browse threads runs exactly the same `OpenThreadBrowser` action the
         // new `cmd-t` binding dispatches, so it earns a badge too.
         PaletteAction::BrowseThreads => Some(shortcuts::CommandId::BrowseThreads),
-        PaletteAction::OpenDeepLink(link) => match link.as_ref() {
-            deeplinks::DeepLink::Command(id) => Some(*id),
-            _ => None,
-        },
+        PaletteAction::RunCommand(id) => Some(*id),
         _ => None,
     }
 }
@@ -292,14 +288,12 @@ pub(super) fn palette_entry_element_id(action: &PaletteAction) -> String {
             match target {
                 FontTarget::Ui => 0_u8,
                 FontTarget::Code => 1_u8,
-                FontTarget::Terminal => 2_u8,
             }
             .hash(&mut hasher);
             family.hash(&mut hasher);
         }
         PaletteAction::EditConfigSetting(value)
         | PaletteAction::LoadSession(value)
-        | PaletteAction::PreviewFile(value)
         | PaletteAction::SelectWorkspaceReviewFile(value)
         | PaletteAction::AttachFile(value)
         | PaletteAction::InsertFileMention(value)
@@ -333,20 +327,17 @@ pub(super) fn palette_entry_element_id(action: &PaletteAction) -> String {
             options.reasoning_effort.hash(&mut hasher);
             options.fast_mode.hash(&mut hasher);
         }
-        PaletteAction::OpenDeepLink(link) => link.path().unwrap_or_else(|| format!("{link:?}")).hash(&mut hasher),
+        PaletteAction::RunCommand(id) => id.as_str().hash(&mut hasher),
         PaletteAction::NewSession
         | PaletteAction::CloseSession
         | PaletteAction::CopyThreadTitle
-        | PaletteAction::CopyFilePath
         | PaletteAction::CloseOtherTabs
         | PaletteAction::OpenInCli
         | PaletteAction::CopyLatestMessage
         | PaletteAction::ChooseModel
         | PaletteAction::ChooseWorkspace
         | PaletteAction::RefreshSessions
-        | PaletteAction::RefreshFiles
         | PaletteAction::BrowseThreads
-        | PaletteAction::ToggleInspector
         | PaletteAction::ToggleZenMode
         | PaletteAction::ToggleTheme
         | PaletteAction::ToggleComputerUse
@@ -373,14 +364,12 @@ mod tests {
         );
         assert_eq!(palette_action_command_id(&PaletteAction::ChooseModel), Some(CommandId::Model));
         assert_eq!(palette_action_command_id(&PaletteAction::ChooseWorkspace), Some(CommandId::Workspace));
-        assert_eq!(palette_action_command_id(&PaletteAction::ToggleInspector), Some(CommandId::Inspector));
         assert_eq!(palette_action_command_id(&PaletteAction::ToggleZenMode), Some(CommandId::ZenMode));
         assert_eq!(palette_action_command_id(&PaletteAction::BrowseThreads), Some(CommandId::BrowseThreads));
         // Unmapped asymmetric sides: near-miss neighbors stay badge-free so no
         // badge implies a chord that runs something else.
         assert_eq!(palette_action_command_id(&PaletteAction::ToggleTheme), None);
         assert_eq!(palette_action_command_id(&PaletteAction::CopyLatestMessage), None);
-        assert_eq!(palette_action_command_id(&PaletteAction::RefreshFiles), None);
         assert_eq!(
             palette_action_command_id(&PaletteAction::SelectModel { provider: "p".into(), model: "m".into() }),
             None

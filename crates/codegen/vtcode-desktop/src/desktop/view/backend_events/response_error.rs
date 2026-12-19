@@ -26,10 +26,6 @@ impl DesktopView {
             self.fail_history_page(error, cx);
             return;
         }
-        if method == protocol::method::SUBAGENT_HISTORY {
-            self.fail_subagent_history(error, cx);
-            return;
-        }
         if self.session_load.session_request == Some(method) {
             self.session_load.session_request = None;
         }
@@ -47,10 +43,6 @@ impl DesktopView {
         }
         if method == protocol::method::CONFIG_OPTIONS {
             self.pending_permission_choice = None;
-        }
-        if self.handle_webmcp_error(method, &error) {
-            cx.notify();
-            return;
         }
         if method == protocol::method::COMPOSER_RESOURCES {
             self.composer_panel.resources_loading = false;
@@ -166,7 +158,6 @@ impl DesktopView {
                 let was_running = self.running;
                 self.finish_unverified_turn(&message);
                 if was_running {
-                    self.invalidate_webmcp_status();
                     self.drain_armed_running_switch(cx);
                 }
             }

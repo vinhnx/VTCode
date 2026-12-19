@@ -40,7 +40,6 @@ pub(super) mod keys {
     pub const LIMIT: &str = "limit";
     pub const ITEM_ID: &str = "itemId";
     pub const OFFSET: &str = "offset";
-    pub const URI: &str = "uri";
     pub const STATUS: &str = "status";
     pub const SCOPE: &str = "scope";
     pub const INCLUDE_UNTRACKED: &str = "includeUntracked";
@@ -171,18 +170,12 @@ pub(super) mod key {
     pub const ENTER: &str = Named::Enter.as_str();
     pub const BACKSPACE: &str = Named::Backspace.as_str();
     pub const DELETE: &str = Named::Delete.as_str();
-    pub const SPACE: &str = Named::Space.as_str();
     pub const LEFT: &str = Named::Left.as_str();
     pub const RIGHT: &str = Named::Right.as_str();
     pub const UP: &str = Named::Up.as_str();
     pub const DOWN: &str = Named::Down.as_str();
     pub const HOME: &str = Named::Home.as_str();
     pub const END: &str = Named::End.as_str();
-    pub const PAGE_UP: &str = Named::PageUp.as_str();
-    pub const PAGE_DOWN: &str = Named::PageDown.as_str();
-    pub const C: &str = Named::C.as_str();
-    pub const A: &str = Named::A.as_str();
-    pub const V: &str = Named::V.as_str();
 
     /// Whether a raw GPUI key name is a caret/list navigation key.
     pub fn is_navigation(value: &str) -> bool {
@@ -197,7 +190,6 @@ pub(super) mod bundle {
     pub const CONTENTS_DIR: &str = "Contents";
     pub const RESOURCES_DIR: &str = "Resources";
     pub const APP_EXTENSION: &str = "app";
-    pub const INFO_PLIST: &str = "Info.plist";
     pub const HELPERS_VTCODE: &str = "Helpers/vtcode";
 }
 
@@ -226,20 +218,15 @@ pub(super) mod i18n {
     pub const CONFIGURATION_UNSET: &str = "app.configuration.unset";
     pub const ERRORS_UNKNOWN_DESTINATION: &str = "app.errors.unknown_destination";
     pub const FILE_PREVIEW_COPY: &str = "app.file_preview.copy";
-    pub const FILES_REFRESH_TOOLTIP: &str = "app.files.refresh_tooltip";
-    pub const INSPECTOR_EMPTY_ACTIVITY_TITLE: &str = "app.inspector.empty_activity_title";
     pub const LICENSES_TITLE: &str = "app.licenses.title";
     pub const LICENSES_VIEW: &str = "app.licenses.view";
     pub const NAVIGATION_CLOSE_THREAD: &str = "app.navigation.close_thread";
     pub const NAVIGATION_NEW_THREAD: &str = "app.navigation.new_thread";
     pub const NAVIGATION_SEARCH_COMMANDS: &str = "app.navigation.search_commands";
-    pub const NAVIGATION_TOGGLE_INSPECTOR: &str = "app.navigation.toggle_inspector";
     pub const NAVIGATION_TOGGLE_NAVIGATION: &str = "app.navigation.toggle_navigation";
-    pub const NAVIGATION_WORKSPACE_UTILITIES: &str = "app.navigation.workspace_utilities";
     pub const PALETTE_COMMAND_CHOOSE_MODEL: &str = "app.palette.command.choose_model";
     pub const PALETTE_COMMAND_GO_TO: &str = "app.palette.command.go_to";
     pub const PALETTE_COMMAND_SWITCH_WORKSPACE: &str = "app.palette.command.switch_workspace";
-    pub const PALETTE_COMMAND_TOGGLE_INSPECTOR: &str = "app.palette.command.toggle_inspector";
     pub const PALETTE_HISTORY_LOAD: &str = "app.palette.history.load";
     pub const PALETTE_HISTORY_LOADING: &str = "app.palette.history.loading";
     pub const PALETTE_SECTIONS_VTCODE_COMMANDS: &str = "app.palette.sections.vtcode_commands";
@@ -267,11 +254,11 @@ pub(super) mod i18n {
     pub const TRANSCRIPT_YOU: &str = "app.transcript.you";
     pub const COMPOSER_CONNECT_CLI_TOOLTIP: &str = "app.composer.connect_cli_tooltip";
     pub const COMPOSER_CONTEXT_WORKSPACE: &str = "app.composer.context_workspace";
-    pub const COMPOSER_CONTEXT_WEBMCP: &str = "app.composer.context_webmcp";
     pub const COMPOSER_CONTEXT_CLI: &str = "app.composer.context_cli";
     pub const WORKSPACE_CHOOSE: &str = "app.workspace.choose";
     pub const WORKSPACE_CURRENT_LABEL: &str = "app.workspace.current_label";
     pub const WORKSPACE_REVIEW_SPLIT: &str = "app.workspace_review.split";
+    #[cfg(test)]
     pub const WORKSPACE_REVIEW_TITLE: &str = "app.workspace_review.title";
     pub const WORKSPACE_REVIEW_UNIFIED: &str = "app.workspace_review.unified";
     pub const WORKSPACE_SECTION: &str = "app.workspace.section";
@@ -300,7 +287,7 @@ mod tests {
         }
         assert_eq!(key::Named::parse("F1"), None);
         assert!(key::Named::parse(key::LEFT).is_some_and(key::Named::is_navigation));
-        assert!(!key::Named::parse(key::PAGE_UP).is_some_and(key::Named::is_navigation));
+        assert!(!key::Named::parse(key::Named::PageUp.as_str()).is_some_and(key::Named::is_navigation));
     }
 
     #[test]
@@ -323,7 +310,7 @@ mod tests {
     /// completeness stays with the per-namespace localization tests.
     #[test]
     fn shared_i18n_keys_resolve_in_english() {
-        const KEYS: [&str; 61] = [
+        const KEYS: [&str; 56] = [
             i18n::BROWSER_BROWSE_THREADS,
             i18n::COMPOSER_ADD_CONTEXT,
             i18n::COMPOSER_ATTACHMENTS_LIMIT,
@@ -340,20 +327,15 @@ mod tests {
             i18n::CONFIGURATION_UNSET,
             i18n::ERRORS_UNKNOWN_DESTINATION,
             i18n::FILE_PREVIEW_COPY,
-            i18n::FILES_REFRESH_TOOLTIP,
-            i18n::INSPECTOR_EMPTY_ACTIVITY_TITLE,
             i18n::LICENSES_TITLE,
             i18n::LICENSES_VIEW,
             i18n::NAVIGATION_CLOSE_THREAD,
             i18n::NAVIGATION_NEW_THREAD,
             i18n::NAVIGATION_SEARCH_COMMANDS,
-            i18n::NAVIGATION_TOGGLE_INSPECTOR,
             i18n::NAVIGATION_TOGGLE_NAVIGATION,
-            i18n::NAVIGATION_WORKSPACE_UTILITIES,
             i18n::PALETTE_COMMAND_CHOOSE_MODEL,
             i18n::PALETTE_COMMAND_GO_TO,
             i18n::PALETTE_COMMAND_SWITCH_WORKSPACE,
-            i18n::PALETTE_COMMAND_TOGGLE_INSPECTOR,
             i18n::PALETTE_HISTORY_LOAD,
             i18n::PALETTE_HISTORY_LOADING,
             i18n::PALETTE_SECTIONS_VTCODE_COMMANDS,

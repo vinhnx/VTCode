@@ -29,32 +29,15 @@ impl SettingsTab {
     /// Tabs plus the configuration entry.
     pub(in crate::desktop::view) const PAGE_COUNT: usize = SettingsPage::ALL.len();
 
-    /// Canonical deeplink segment for the tab. Shared by every `settings/<tab>`
-    /// writer and parser so the two directions cannot drift.
-    pub(in crate::desktop::view) const fn as_str(self) -> &'static str {
-        match self {
-            Self::VtCode => "vtcode",
-            Self::Appearance => "appearance",
-            Self::Accessibility => "accessibility",
-            Self::Shortcuts => "shortcuts",
-            Self::Connections => "connections",
-            Self::LocalModels => "local-models",
-            Self::Notifications => "notifications",
-            Self::Storage => "storage",
-            Self::ComputerUse => "computer-use",
-            Self::About => "about",
-        }
-    }
-
-    /// Parse a deeplink tab segment or `/config`/`/settings` keyword. Every
-    /// alias maps back to the canonical [`Self::as_str`] spelling.
+    /// Parse a settings-link tab segment or `/config`/`/settings` keyword.
+    /// Every alias maps back to the canonical tab.
     pub(in crate::desktop::view) fn from_name(name: &str) -> Option<Self> {
         match name {
             "appearance" | "theme" => Some(Self::Appearance),
             "accessibility" | "a11y" => Some(Self::Accessibility),
             "shortcuts" | "keybindings" => Some(Self::Shortcuts),
             "vtcode" | "general" => Some(Self::VtCode),
-            "connections" | "mcp" | "webmcp" => Some(Self::Connections),
+            "connections" | "mcp" => Some(Self::Connections),
             // Local routing aliases: the CLI's `/local guide` and the backend
             // names all land on one settings surface.
             "local-models" | "localmodels" | "local" | "ollama" | "lmstudio" | "lm-studio" | "lm_studio"

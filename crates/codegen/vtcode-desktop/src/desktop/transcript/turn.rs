@@ -16,10 +16,6 @@ pub(in crate::desktop) struct TurnWorkSummary {
     pub(in crate::desktop) elapsed: Option<SharedString>,
     /// Added/deleted line totals, only when the turn's diff is complete.
     pub(in crate::desktop) change_totals: Option<(u64, u64)>,
-    /// First changed file path, resolved from the final row for the Changes CTA.
-    pub(in crate::desktop) first_change_path: Option<SharedString>,
-    /// Whether the turn touched any files, used to disable the Changes CTA.
-    pub(in crate::desktop) has_changes: bool,
 }
 
 /// Assistant rows that can carry an answer. A tool-call-only assistant message
@@ -58,10 +54,6 @@ impl Transcript {
             change_totals: final_row
                 .filter(|item| !item.turn_files_incomplete)
                 .and_then(|item| item.turn_file_totals),
-            has_changes: final_row.is_some_and(|item| !item.turn_files.is_empty()),
-            first_change_path: final_row
-                .and_then(|item| item.turn_files.first())
-                .map(|file| SharedString::from(file.file.path.as_str())),
         };
         if self
             .items
@@ -518,8 +510,11 @@ fn summarize_turn_files<'a>(
                     }
                     Entry::Vacant(entry) => {
                         let preview = previews_by_path.get(file.path.as_str()).copied();
-                        let (additions, deletions) =
-                            crate::desktop::inspector::preview_counts(preview, diff.incomplete);
+                        let (additions, deletions) = if diff.incomplete {
+                            (None, None)
+                        } else {
+                            preview.map_or((None, None), |f| (Some(f.additions() as u64), Some(f.deletions() as u64)))
+                        };
                         let _index = entry.insert(files.len());
                         files.push(TurnFile {
                             file: file.clone(),

@@ -10,12 +10,10 @@ use super::config_page_state::ConfigPageState;
 use super::confirm_dialogs_state::ConfirmDialogsState;
 use super::diagnostics_panel_state::DiagnosticsPanelState;
 use super::goal_bar_state::GoalBarState;
-use super::inspector_state::InspectorState;
 use super::interaction_panel_state::InteractionPanelState;
 use super::palette_panel_state::PalettePanelState;
 use super::pane_layout_state::PaneLayoutState;
 use super::prompt_queue_state::PromptQueueState;
-use super::resource_preview_state::ResourcePreviewState;
 use super::restored_history_state::RestoredHistoryState;
 use super::review_screen_state::ReviewScreenState;
 use super::route_navigation_state::RouteNavigationState;
@@ -26,13 +24,10 @@ use super::settings_selects_state::SettingsSelectsState;
 use super::shortcut_editor_state::ShortcutEditorState;
 use super::submission_drafts_state::SubmissionDraftsState;
 use super::tag_panel_state::TagPanelState;
-use super::terminal_panel_state::TerminalPanelState;
 use super::theme_picker_state::ThemePickerState;
 use super::transcript_view_state::TranscriptViewState;
 use super::trust_panel_state::TrustPanelState;
 use super::turn_lifecycle_state::TurnLifecycleState;
-use super::webmcp_panel_state::WebmcpPanelState;
-use super::workspace_files_state::WorkspaceFilesState;
 use super::workspace_selection_state::WorkspaceSelectionState;
 use super::*;
 use gpui_kit::WindowBounds;
@@ -62,17 +57,6 @@ pub(super) use keybindings::{FIXED_RESERVED_CHORDS, apply_vim_navigation, init_k
 mod handoff;
 pub(super) use handoff::*;
 mod prefs;
-
-/// Mirror a Kit tree expand/collapse into the view's persisted set. Returns
-/// whether the set actually changed: GPUI re-renders the whole view on
-/// `cx.notify()`, and Kit emits duplicate expand/collapse events (re-expanding
-/// an open row, collapsing a closed one), so an equal write is pure cost.
-fn track_tree_expansion(expanded: &mut HashSet<String>, event: &TreeEvent) -> bool {
-    match event {
-        TreeEvent::Expanded(path) => expanded.insert(path.to_string()),
-        TreeEvent::Collapsed(path) => expanded.remove(path.as_ref()),
-    }
-}
 
 mod entry;
 pub(super) use entry::open_or_activate_main_window;
@@ -201,43 +185,7 @@ impl DesktopView {
                 cx.notify();
             }
         });
-        let output_filter_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(rust_i18n::t!("app.inspector.filter_output_lines").to_string())
-        });
-        let output_filter_subscription = cx.subscribe_in(&output_filter_input, window, |_, _, event, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            }
-        });
         let message_scroller = cx.new(|cx| MessageScrollerState::new(0, cx));
-        let file_tree = cx.new(|cx| TreeState::new(cx));
-        let file_tree_subscription = cx.subscribe(&file_tree, |view, _, event, cx| {
-            if track_tree_expansion(&mut view.workspace_files.expanded_file_directories, event) {
-                cx.notify();
-            }
-        });
-        // English literal: new strings stay untranslated until full
-        // native-quality coverage ships for every locale.
-        let file_filter_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(files_panel::FILTER_FILES_LABEL.to_string()));
-        let file_filter_subscription = cx.subscribe_in(&file_filter_input, window, |view, _, event, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                view.rebuild_file_tree(cx);
-            }
-        });
-        let picker_tree = cx.new(|cx| TreeState::new(cx));
-        let picker_tree_subscription = cx.subscribe(&picker_tree, |view, _, event, cx| {
-            if track_tree_expansion(&mut view.attachment_panel.expanded_picker_directories, event) {
-                cx.notify();
-            }
-        });
-        let picker_filter_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(files_panel::FILTER_FILES_LABEL.to_string()));
-        let picker_filter_subscription = cx.subscribe_in(&picker_filter_input, window, |view, _, event, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                view.rebuild_picker_tree(cx);
-            }
-        });
         // The inline queue editor is shared: only one queued row edits at a
         // time. Enter commits the row being edited (the click path shares the
         // same commit method); the row's Cancel button dismisses the edit.
@@ -297,8 +245,6 @@ impl DesktopView {
                 view.set_ui_language(*language, window, cx);
             }
         });
-        let (terminal_position_select, terminal_position_subscription) =
-            Self::build_terminal_position_select(&preferences, window, cx);
         let (chat_width_select, chat_width_subscription) = Self::build_chat_width_select(&preferences, window, cx);
         let destination = preferences.file_open_destination();
         let offered = preferences::FileOpenDestination::offered(destination, &[]);
@@ -356,11 +302,6 @@ impl DesktopView {
                 cx.notify();
             }
         });
-        let webmcp_origin_input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(1, 2)
-                .placeholder("https://vtcode.vinhnx.chatgpt.site")
-        });
         let config_value_input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 12));
         let secret_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -412,7 +353,6 @@ impl DesktopView {
             _home_focus_out_subscription: home_focus_out_subscription,
             _window_bounds_subscription: window_bounds_subscription,
             workspace: None,
-            terminal_panel: TerminalPanelState::new(cx, cx.theme().mono_font_family.clone()),
             composer_panel: ComposerPanelState::new(composer, composer_highlight_styles, composer_subscription),
             pending_workspace: None,
             navigation_history: NavigationHistory::default(),
@@ -430,6 +370,10 @@ impl DesktopView {
             transcript_view: TranscriptViewState::new(cx),
             restored_history: RestoredHistoryState::default(),
             tool_tail_cache: HashMap::new(),
+            mention_files: Vec::new(),
+            mention_files_scanned: false,
+            output_viewer: None,
+            output_viewer_trigger_focus: RefCell::new(HashMap::new()),
             turn_lifecycle: TurnLifecycleState::default(),
             running: false,
             turn_content_seen: false,
@@ -452,8 +396,6 @@ impl DesktopView {
             settings_selects: SettingsSelectsState {
                 ui_language_select,
                 _ui_language_subscription: ui_language_subscription,
-                terminal_position_select,
-                _terminal_position_subscription: terminal_position_subscription,
                 chat_width_select,
                 _chat_width_subscription: chat_width_subscription,
                 file_destination_select,
@@ -466,23 +408,9 @@ impl DesktopView {
             },
             question_answer: cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4)),
             theme_mode,
-            attachment_panel: AttachmentPanelState::new(
-                cx,
-                picker_tree,
-                picker_tree_subscription,
-                picker_filter_input,
-                picker_filter_subscription,
-            ),
-            workspace_files: WorkspaceFilesState::new(
-                cx,
-                file_tree,
-                file_tree_subscription,
-                file_filter_input,
-                file_filter_subscription,
-            ),
+            attachment_panel: AttachmentPanelState::new(cx),
             palette_panel: PalettePanelState::new(cx),
             pane_layout,
-            inspector: InspectorState::new(cx, output_filter_input, output_filter_subscription),
             routes: RouteNavigationState::default(),
             settings_page: SettingsPageState::new(cx),
             review_screen: ReviewScreenState::new(cx),
@@ -517,15 +445,12 @@ impl DesktopView {
                 theme_grid_dark,
                 theme_editor,
             },
-            utilities_scroll: ScrollHandle::default(),
             storage: storage::StorageState::default(),
-            webmcp_panel: WebmcpPanelState::new(webmcp_origin_input),
             models: Vec::new(),
             menus_show_exit_full_screen: false,
             submissions: SubmissionDraftsState::default(),
             prompt_queue: PromptQueueState::new(queue_edit_input, queue_edit_subscription),
             session_load: SessionLoadState::default(),
-            resource_previews: ResourcePreviewState::default(),
             cli_handoff: None,
             last_usage: None,
             theme_id: themes::canonical_selection(&start_theme, theme_mode, &preferences.custom_themes),
@@ -535,6 +460,3 @@ impl DesktopView {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

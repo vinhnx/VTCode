@@ -19,11 +19,8 @@ use crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner;
 
 #[path = "ui/statusline.rs"]
 mod statusline;
-#[path = "ui/terminal_title.rs"]
-mod terminal_title;
 
 pub(crate) use statusline::handle_start_statusline_setup;
-pub(crate) use terminal_title::handle_start_terminal_title_setup;
 
 pub(in super::super) fn ensure_selection_ui_available(
     ctx: &mut SlashCommandContext<'_>,
@@ -148,23 +145,6 @@ pub(crate) async fn handle_start_session_palette(
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_start_history_picker(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer.line(
-            MessageStyle::Info,
-            "Command history picker is available in inline UI only. Use /resume for archived sessions.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    if !ensure_selection_ui_available(&mut ctx, "opening command history")? {
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    ctx.handle.show_history_picker();
-    Ok(SlashCommandControl::Continue)
-}
-
 pub(crate) async fn handle_start_file_browser(
     mut ctx: SlashCommandContext<'_>,
     initial_filter: Option<String>,
@@ -208,27 +188,6 @@ pub(crate) async fn handle_start_model_selection(mut ctx: SlashCommandContext<'_
     }
 
     start_model_picker(ctx).await
-}
-
-pub(crate) async fn handle_toggle_vim_mode(
-    ctx: SlashCommandContext<'_>,
-    enable: Option<bool>,
-) -> Result<SlashCommandControl> {
-    let enabled = match enable {
-        Some(value) => value,
-        None => !ctx.session_stats.vim_mode_enabled,
-    };
-    ctx.session_stats.vim_mode_enabled = enabled;
-    ctx.handle.set_vim_mode_enabled(enabled);
-    ctx.renderer.line(
-        MessageStyle::Info,
-        if enabled {
-            "Vim mode enabled for this session (INSERT/NORMAL; Enter, Tab, and Ctrl+Enter keep VT Code behavior). Persist with `ui.vim_mode = true`."
-        } else {
-            "Vim mode disabled for this session."
-        },
-    )?;
-    Ok(SlashCommandControl::Continue)
 }
 
 pub(super) async fn start_model_picker(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {

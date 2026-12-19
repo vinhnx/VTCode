@@ -70,9 +70,8 @@ so their original interleaving with app-only commands and variant order stay int
 | --- | --- |
 | Lifecycle | Suspend/resume, clear queue, stop/start stream, clear screen, redraw, shutdown |
 | Prompt/status | Prompt, placeholder, boxed header, runtime/configured left/right status, activity, reasoning stage, typed progress |
-| Terminal title | Items, thread label, Git branch |
 | Appearance | Theme, automatic color scheme, appearance config, fullscreen settings |
-| Input | Cursor/input/image/vim toggles, literal text, draft restoration, suggestions |
+| Input | Cursor/input toggles, literal text, draft restoration, suggestions |
 | Agent/queue | Queued inputs, subprocess entries, subagent preview, primary agent identity/color |
 | Confirmation display | Existing skip-confirmations command forwarding |
 

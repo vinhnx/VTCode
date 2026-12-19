@@ -4,16 +4,12 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::super::types::{
-    ContentPart, DiffPreviewMode, InlineTextStyle, TransientEvent, TransientSelectionChange, TransientSubmission,
+    DiffPreviewMode, InlineTextStyle, TransientEvent, TransientSelectionChange, TransientSubmission,
 };
-use crate::tui::core_tui::app::session::transient::TransientSurface;
 use crate::tui::core_tui::app::types::InlineMessageKind;
 use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::action::{
     Action, is_double_escape_press, is_readline_editing_key, normalize_terminal_control_event,
-};
-use crate::tui::core_tui::session::clipboard_image::{
-    ClipboardImageError, ClipboardTextError, image_paste_warning, read_clipboard_image, read_clipboard_text,
 };
 use crate::tui::core_tui::session::modal::{ModalKeyModifiers, ModalListKeyResult};
 use crate::tui::core_tui::session::mode_switch_guard::{self};
@@ -24,18 +20,15 @@ use crate::tui::core_tui::types::{
 use crate::tui::ui::theme;
 
 mod emit;
-mod history;
 mod key_actions;
 mod key_handlers;
 mod modal_keys;
-mod paste;
+pub(crate) mod paste;
 mod secure_prompt;
 mod submit;
 mod viewer;
 
 pub(super) use emit::emit_inline_event;
-use history::input_history_entries;
-pub(super) use history::open_history_picker;
 use key_actions::{handle_enter_key, handle_escape_key, handle_left_key, handle_right_key};
 use key_handlers::{
     handle_backspace_key, handle_backtab_key, handle_char_class_key, handle_char_key, handle_delete_key,
@@ -43,10 +36,8 @@ use key_handlers::{
 };
 use modal_keys::{is_inline_lists_toggle_shortcut, maybe_show_help_modal};
 pub(super) use paste::handle_paste;
-use paste::{
-    copy_selected_input_if_requested, handle_image_paste_shortcut_with, handle_raw_text_paste_shortcut_with,
-    is_image_paste_shortcut, is_raw_text_paste_shortcut,
-};
+pub(crate) use paste::{ClipboardTextError, read_clipboard_text};
+use paste::{copy_selected_input_if_requested, handle_raw_text_paste_shortcut_with, is_raw_text_paste_shortcut};
 use secure_prompt::handle_secure_prompt_key;
 #[cfg(test)]
 use submit::handle_running_slash_command_block_for_input;
@@ -57,16 +48,7 @@ use submit::{
 use viewer::{DiffPreviewKeyResult, ToolOutputViewerKeyResult, handle_diff_preview_key, handle_tool_output_viewer_key};
 
 pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<InlineEvent> {
-    process_key_with_clipboard_readers(session, key, read_clipboard_image, read_clipboard_text)
-}
-
-#[cfg(test)]
-pub(super) fn process_key_with_clipboard_image_reader(
-    session: &mut Session,
-    key: KeyEvent,
-    image_reader: impl FnMut() -> Result<ContentPart, ClipboardImageError>,
-) -> Option<InlineEvent> {
-    process_key_with_clipboard_readers(session, key, image_reader, read_clipboard_text)
+    process_key_with_clipboard_readers(session, key, read_clipboard_text)
 }
 
 #[cfg(test)]
@@ -75,14 +57,13 @@ pub(super) fn process_key_with_clipboard_text_reader(
     key: KeyEvent,
     text_reader: impl FnMut() -> Result<String, ClipboardTextError>,
 ) -> Option<InlineEvent> {
-    process_key_with_clipboard_readers(session, key, read_clipboard_image, text_reader)
+    process_key_with_clipboard_readers(session, key, text_reader)
 }
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 fn process_key_with_clipboard_readers(
     session: &mut Session,
     key: KeyEvent,
-    image_reader: impl FnMut() -> Result<ContentPart, ClipboardImageError>,
     text_reader: impl FnMut() -> Result<String, ClipboardTextError>,
 ) -> Option<InlineEvent> {
     let key = normalize_terminal_control_event(key);
@@ -116,13 +97,6 @@ fn process_key_with_clipboard_readers(
     if is_raw_text_paste_shortcut(&key, has_control, has_alt, has_command, has_shift) {
         if session.core.input_enabled() {
             handle_raw_text_paste_shortcut_with(session, text_reader);
-        }
-        return None;
-    }
-
-    if is_image_paste_shortcut(&key, has_control, has_alt, has_command, has_shift) {
-        if session.core.input_enabled() {
-            handle_image_paste_shortcut_with(session, image_reader);
         }
         return None;
     }
@@ -282,10 +256,6 @@ fn process_key_with_clipboard_readers(
             if session.tool_output_viewer_state().is_some() {
                 session.close_tool_output_viewer();
             }
-            if session.history_picker_state.active {
-                session.history_picker_state.cancel(&mut session.core.input_manager);
-                session.finish_history_picker_interaction(true);
-            }
             if session.agent_palette_visible() {
                 session.close_agent_palette();
             }
@@ -365,39 +335,6 @@ fn process_key_with_clipboard_readers(
         DiffPreviewKeyResult::Emit(event) => return Some(event),
         DiffPreviewKeyResult::Handled => return None,
         DiffPreviewKeyResult::NotHandled => {}
-    }
-
-    // Handle history picker (Ctrl+R) - Visual fuzzy search for command history
-    if has_control && matches!(key.code, KeyCode::Char('r') | KeyCode::Char('R')) && !session.history_picker_visible() {
-        open_history_picker(session);
-        return None;
-    }
-
-    // Handle forward search (Ctrl+S) - Readline forward search
-    if has_control && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('S')) && !session.history_picker_visible() {
-        open_history_picker(session);
-        return None;
-    }
-
-    // Handle history picker if active
-    if session.inline_lists_visible() && session.history_picker_visible() {
-        let history = input_history_entries(session);
-        let was_active = session.history_picker_visible();
-        let handled = history_picker::handle_history_picker_key(
-            &key,
-            &mut session.history_picker_state,
-            &mut session.core.input_manager,
-            &history,
-        );
-        if handled {
-            session.finish_history_picker_interaction(was_active);
-            session.mark_dirty();
-            return None;
-        }
-    }
-
-    if session.handle_vim_key(&key) {
-        return None;
     }
 
     if is_inline_lists_toggle_shortcut(&key, has_control, has_alt, has_command) {

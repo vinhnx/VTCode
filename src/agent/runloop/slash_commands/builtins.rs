@@ -172,14 +172,6 @@ fn handle_statusline_command(args: &str) -> Result<SlashCommandOutcome> {
     })
 }
 
-fn handle_title_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
-    if !args.is_empty() {
-        renderer.line(MessageStyle::Error, "Usage: /title")?;
-        return Ok(SlashCommandOutcome::Handled);
-    }
-    Ok(SlashCommandOutcome::StartTerminalTitleSetup)
-}
-
 fn handle_clear_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     match args {
         "" => Ok(SlashCommandOutcome::ClearScreen),
@@ -337,14 +329,6 @@ fn handle_desktop_command(args: &str, renderer: &mut AnsiRenderer) -> Result<Sla
     Ok(SlashCommandOutcome::OpenDesktop)
 }
 
-fn handle_history_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
-    if !args.is_empty() {
-        renderer.line(MessageStyle::Error, "Usage: /history")?;
-        return Ok(SlashCommandOutcome::Handled);
-    }
-    Ok(SlashCommandOutcome::StartHistoryPicker)
-}
-
 fn handle_skills_command(input: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     let full_command = format!("/{input}");
     match crate::agent::runloop::parse_skill_command(&full_command) {
@@ -481,18 +465,6 @@ fn handle_terminal_setup_command(args: &str, renderer: &mut AnsiRenderer) -> Res
     }
 }
 
-fn handle_vim_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
-    match args.trim().to_ascii_lowercase().as_str() {
-        "" => Ok(SlashCommandOutcome::ToggleVimMode { enable: None }),
-        "on" | "enable" | "true" => Ok(SlashCommandOutcome::ToggleVimMode { enable: Some(true) }),
-        "off" | "disable" | "false" => Ok(SlashCommandOutcome::ToggleVimMode { enable: Some(false) }),
-        _ => {
-            renderer.line(MessageStyle::Error, "Usage: /vim [on|off]")?;
-            Ok(SlashCommandOutcome::Handled)
-        }
-    }
-}
-
 fn handle_goal_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     let command = match parse_goal_slash_command(args) {
         Ok(command) => command,
@@ -563,7 +535,6 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "doctor" => handle_doctor_command(args, renderer, renderer.supports_inline_ui()),
         "config" | "settings" | "setttings" => handle_config_command(args, renderer),
         "statusline" => handle_statusline_command(args),
-        "title" => handle_title_command(args, renderer),
         "clear" => handle_clear_command(args, renderer),
         "transcript" => handle_transcript_command(args, renderer),
         "explain" => Ok(SlashCommandOutcome::Explain { args: args.to_owned() }),
@@ -586,7 +557,6 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "share" => handle_share_command(args, renderer),
         "resume" => handle_resume_command(args, renderer, workspace).await,
         "fork" => handle_fork_command(args, renderer, workspace).await,
-        "history" => handle_history_command(args, renderer),
         "new" => Ok(SlashCommandOutcome::NewSession),
         "rewind" => handle_rewind_command(args, renderer),
         "redo" => Ok(SlashCommandOutcome::Redo),
@@ -607,7 +577,6 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "approvals" => handle_approvals_command(args, renderer),
         "help" => handle_help_command(args, renderer, workspace).await,
         "terminal-setup" => handle_terminal_setup_command(args, renderer),
-        "vim" => handle_vim_command(args, renderer),
         _ => anyhow::bail!("unknown built-in command skill: {}", spec.slash_name),
     }
 }

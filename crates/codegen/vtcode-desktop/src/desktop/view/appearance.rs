@@ -3,8 +3,6 @@
 use super::settings::switch_action;
 use super::*;
 mod font_size;
-mod terminal_font;
-mod terminal_group;
 
 /// Cloned render inputs for the appearance tab (see
 /// `NotificationSettingsProps` for the Kit-hosting rationale).
@@ -20,12 +18,7 @@ pub(super) struct AppearanceSettingsProps {
     pub(super) ui_font_size: u8,
     pub(super) ui_font_family: Option<gpui_kit::SharedString>,
     pub(super) code_font_size: u8,
-    pub(super) terminal_font_size: u8,
-    pub(super) terminal_font_family: gpui_kit::SharedString,
-    pub(super) font_smoothing: bool,
     pub(super) ui_language_select: Entity<UiLanguageSelectState>,
-    pub(super) terminal_ansi_theme: preferences::TerminalAnsiTheme,
-    pub(super) terminal_position_select: Entity<preferences::TerminalPositionSelectState>,
     pub(super) chat_width_select: Entity<preferences::ChatWidthSelectState>,
     pub(super) navigation_visible: bool,
     pub(super) navigation_on_right: bool,
@@ -51,12 +44,7 @@ impl AppearanceSettingsProps {
             ui_font_size: typography.ui_font_size,
             ui_font_family: typography.ui_font_family.map(Into::into),
             code_font_size: typography.code_font_size,
-            terminal_font_size: view.preferences.terminal_font_size(),
-            terminal_font_family: view.terminal_panel.terminal_font_family.clone(),
-            font_smoothing: view.preferences.font_smoothing().unwrap_or(true),
             ui_language_select: view.settings_selects.ui_language_select.clone(),
-            terminal_ansi_theme: view.preferences.terminal_ansi_theme(),
-            terminal_position_select: view.settings_selects.terminal_position_select.clone(),
             chat_width_select: view.settings_selects.chat_width_select.clone(),
             navigation_visible: view.preferences.navigation_visible(),
             navigation_on_right: view.preferences.navigation_on_right(),
@@ -74,7 +62,6 @@ impl AppearanceSettingsProps {
 /// this BEFORE constructing its view: child editors, textareas, and sliders
 /// cache rem-derived geometry when they are built, and a later write makes
 /// the first painted frame jump from the default scale to the saved one.
-/// Returns the resolved Terminal family for the view-owned terminal field.
 pub(super) fn apply_typography_to_theme(
     preferences: &preferences::Preferences,
     mode: ThemeMode,
@@ -82,17 +69,13 @@ pub(super) fn apply_typography_to_theme(
     cx: &mut App,
 ) -> String {
     let typography = preferences.typography_for(mode);
-    let installed = if typography.ui_font_family.is_some()
-        || typography.code_font_family.is_some()
-        || preferences.terminal_font_family().is_some()
-    {
+    let installed = if typography.ui_font_family.is_some() || typography.code_font_family.is_some() {
         typography::installed_fonts(cx)
     } else {
         Vec::new()
     };
     let ui_family = typography::resolve_font(typography.ui_font_family, ".SystemUIFont", &installed);
     let code_family = typography::resolve_font(typography.code_font_family, default_code_font, &installed);
-    let terminal_family = typography::resolve_font(preferences.terminal_font_family(), &code_family, &installed);
     Theme::update(cx, |theme| {
         theme.font_family = ui_family.into();
         theme.mono_font_family = code_family.clone().into();
@@ -103,7 +86,7 @@ pub(super) fn apply_typography_to_theme(
         // pixel radii while every named `.rounded_*()` helper zooms.
         themes::apply_desktop_radii(theme);
     });
-    terminal_family
+    code_family
 }
 
 impl DesktopView {
@@ -135,7 +118,6 @@ impl DesktopView {
             Some(window),
             cx,
         );
-        self.sync_terminal_palette(cx);
         // No `apply_typography`: fonts are contrast-independent and the palette
         // above already refreshed windows. Contrast rewrites colors, so the
         // composer tokens must be re-derived just like on a theme switch.
@@ -169,7 +151,6 @@ impl DesktopView {
             Some(window),
             cx,
         );
-        self.sync_terminal_palette(cx);
         self.refresh_composer_highlight(cx);
         self.transcript.remeasure();
         self.appearance_controls
@@ -177,95 +158,6 @@ impl DesktopView {
             .update(cx, |slider, cx| slider.set_value(f32::from(contrast), window, cx));
         self.save_preferences();
         cx.notify();
-    }
-
-    pub(super) fn set_terminal_position(&mut self, position: preferences::TerminalPosition, cx: &mut Context<Self>) {
-        if self.preferences.terminal_position() == position {
-            return;
-        }
-        self.preferences.set_terminal_position(position);
-        self.save_preferences();
-        cx.notify();
-    }
-
-    pub(super) fn set_terminal_ansi_theme(&mut self, theme: preferences::TerminalAnsiTheme, cx: &mut Context<Self>) {
-        if self.preferences.terminal_ansi_theme() == theme {
-            return;
-        }
-        self.preferences.set_terminal_ansi_theme(theme);
-        self.sync_terminal_palette(cx);
-        self.save_preferences();
-        cx.notify();
-    }
-
-    /// One terminal scheme in the settings picker: a small preview chip
-    /// (tuned ground plus the scheme's red/green/blue dots; Auto shows the
-    /// dark/light split) that applies live on click. Simpler than the theme
-    /// grid: no profiles, no scroller.
-    pub(super) fn render_terminal_scheme_content(
-        scheme: preferences::TerminalAnsiTheme,
-        active: bool,
-        mode: ThemeMode,
-        view: Entity<Self>,
-        cx: &mut App,
-    ) -> AnyElement {
-        let colors = cx.theme().colors;
-        let preview = terminal_panel::terminal_scheme_preview(scheme, mode, &colors);
-        let label = scheme.label();
-        desktop_ghost_button(format!("terminal-scheme-{}", scheme.id()))
-            .accessibility_label(label.clone())
-            .toggled(active)
-            .w(px(88.))
-            .flex_shrink_0()
-            // Fixed height like the theme swatches: the button's content row
-            // clips overflow, so auto height (32px) cut the label off. Content
-            // is p_2 (16) + preview (32) + gap (4) + label (~16) = ~68px; the
-            // 12px slack absorbs UI font scaling.
-            .h(px(80.))
-            .p_2()
-            .when(active, |button| button.bg(colors.popover))
-            .rounded_lg()
-            .on_click({
-                let view = view.clone();
-                move |_, _: &mut Window, cx: &mut App| {
-                    view.update(cx, |view, cx| {
-                        view.set_terminal_ansi_theme(scheme, cx);
-                    });
-                }
-            })
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(terminal_panel::terminal_preview_chip(&preview, colors.foreground, colors.border))
-                    .child(
-                        div()
-                            .text_xs()
-                            .truncate()
-                            .when(active, |text| text.font_semibold())
-                            .child(label),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    /// Build the dock-position dropdown state outside `bootstrap.rs`, which
-    /// sits at the file ceiling; the setting, handler, and wiring stay together.
-    pub(super) fn build_terminal_position_select(
-        preferences: &preferences::Preferences,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> (Entity<preferences::TerminalPositionSelectState>, Subscription) {
-        let select =
-            cx.new(|cx| preferences::TerminalPositionOption::select_state(preferences.terminal_position(), window, cx));
-        let subscription = cx.subscribe_in(&select, window, |view, _, event, _, cx| {
-            if let SelectEvent::Confirm(Some(position)) = event {
-                view.set_terminal_position(*position, cx);
-            }
-        });
-        (select, subscription)
     }
 
     pub(super) fn render_translucent_sidebar_switch_content(
@@ -518,7 +410,6 @@ impl DesktopView {
         let mode_changed = mode != self.theme_mode;
         self.theme_mode = mode;
         // Mode first: Auto palette resolution reads the new mode, not the old.
-        self.sync_terminal_palette(cx);
         let id = themes::canonical_selection(&id, mode, &self.preferences.custom_themes);
         if self.preferences.separate_theme_profiles {
             match self.theme_mode {
@@ -551,16 +442,8 @@ impl DesktopView {
     }
 
     pub(super) fn apply_typography(&mut self, cx: &mut Context<Self>) {
-        // Terminal overrides are resolved against the effective Code font, so
-        // clearing the override never leaves a stale family behind.
-        let terminal_family =
-            apply_typography_to_theme(&self.preferences, self.theme_mode, self.default_code_font.as_str(), cx);
-        self.terminal_panel.terminal_font_family = terminal_family.into();
-        self.terminal_panel.terminal_font_size = px(f32::from(self.preferences.terminal_font_size()));
+        let _ = apply_typography_to_theme(&self.preferences, self.theme_mode, self.default_code_font.as_str(), cx);
         self.transcript.remeasure();
-        // Mono size/family feed the terminal grid's column math; force the
-        // next pump tick to resize the PTY instead of reusing stale geometry.
-        self.terminal_panel.terminal_grid_sync_key = None;
         cx.notify();
     }
 
@@ -875,8 +758,6 @@ impl DesktopView {
             )),
         ));
 
-        content = content.child(Self::render_terminal_group_content(&props, view.clone(), cx));
-
         content = content.child(accessible_group_box(
             "appearance-layout-group",
             layout.clone(),
@@ -924,9 +805,6 @@ impl DesktopView {
                             view.preferences.code_font_family = None;
                             view.preferences.ui_font_size = None;
                             view.preferences.code_font_size = None;
-                            view.preferences.terminal_font_family = None;
-                            view.preferences.terminal_font_size = None;
-                            view.preferences.font_smoothing = None;
                             view.preferences.app_icon = None;
                             view.preferences.reduced_motion = preferences::ReducedMotionPreference::System;
                             view.set_translucent_sidebar(false, window, cx);

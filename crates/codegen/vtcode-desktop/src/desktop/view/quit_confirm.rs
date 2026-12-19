@@ -54,7 +54,6 @@ impl DesktopView {
             return;
         }
         self.disarm_double_escape();
-        self.close_attachment_picker(window, cx);
         let window_handle = Some(window.window_handle());
         let Some(session_id) = self.selected_session_id.clone() else {
             self.open_quit_confirm(

@@ -1,8 +1,6 @@
 use super::super::PaletteAction;
 use super::*;
 
-use crate::desktop::inspector::InspectorTab;
-
 #[gpui_kit::test]
 fn transcript_arrows_navigate_messages_reveal_actions_and_escape_returns_to_composer(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
@@ -263,78 +261,6 @@ fn scroll_first_button_absent_without_rows(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.try_find("transcript-scroll-first").is_none());
         assert!(!view.update(cx, |view, cx| view.scroll_to_first_message(cx)));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn activity_rows_jump_to_live_messages_and_hide_for_restored_history(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let session_id = "jump-thread".to_string();
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.selected_session_id = Some(session_id.clone());
-            // Target sits mid-list with ample rows below, so pin-to-top can
-            // land exactly (a target near the tail would clamp to the last
-            // full viewport instead).
-            for index in 0..10 {
-                view.transcript.push(TranscriptItem::new(
-                    format!("pad-{index:02}"),
-                    "assistant".into(),
-                    "VT Code".into(),
-                    format!("Filler {index}"),
-                ));
-            }
-            view.transcript.push(TranscriptItem::new(
-                "deploy-live".into(),
-                "tool".into(),
-                "Run tests".into(),
-                "failed (exit 1)\nred output".into(),
-            ));
-            for index in 10..31 {
-                view.transcript.push(TranscriptItem::new(
-                    format!("pad-{index:02}"),
-                    "assistant".into(),
-                    "VT Code".into(),
-                    format!("Filler {index}"),
-                ));
-            }
-            view.transcript.push(TranscriptItem::new(
-                "after".into(),
-                "assistant".into(),
-                "VT Code".into(),
-                "Trailing message.".into(),
-            ));
-            // Restored-only history: older than the loaded window, so the
-            // activity list shows it but no transcript jump can resolve.
-            view.push_restored_activity(TranscriptItem::new(
-                "deploy-old".into(),
-                "tool".into(),
-                "Old deploy".into(),
-                "failed (exit 2)\narchived output".into(),
-            ));
-            view.toggle_activity_filter(ActivityState::Failed);
-            view.open_inspector_tab(InspectorTab::Activity, cx);
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("activity-deploy-live").is_some(), "filtered list keeps the live row");
-        let jump = window.find("activity-jump-deploy-live");
-        assert_eq!(jump.role(), Some(gpui_kit::Role::Button));
-        assert_eq!(jump.label(), Some("Jump to message: Run tests"));
-        assert!(window.try_find("activity-deploy-old").is_some(), "restored row renders in the filtered list");
-        assert!(window.try_find("activity-jump-deploy-old").is_none(), "restored-only rows offer no transcript jump");
-        window.click("activity-jump-deploy-live", cx);
-        window.render_frame(cx);
-        assert_eq!(
-            view.read(cx).transcript_view.keyboard_focused_message.as_deref(),
-            Some("deploy-live"),
-            "click anchors synchronously"
-        );
-        // The jump scrolls synchronously; one frame renders the result.
-        let scroller = view.read(cx).message_scroller.clone();
-        assert_eq!(scroller.read(cx).logical_scroll_top().item_ix, 10, "jump lands on the live row, not the tail");
-        assert!(window.try_find("transcript-row-deploy-live").is_some(), "target row renders");
-        assert!(window.try_find("transcript-focus-rail-deploy-live").is_some());
     })
     .unwrap();
 }

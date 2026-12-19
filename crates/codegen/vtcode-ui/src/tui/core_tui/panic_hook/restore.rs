@@ -103,9 +103,8 @@ fn emit_restore_to_all_targets(clear_alternate: bool) -> Option<io::Error> {
     if let Err(error) = emit_cursor_restore_sequence(&mut stderr, clear_alternate) {
         first_error.get_or_insert_with(|| io::Error::other(error.to_string()));
     }
-    // Clear the terminal title on the canonical stream as well: the emergency
-    // Ctrl+C/SIGTERM paths never reach `Session::clear_terminal_title()`, so
-    // without this the previous session title leaks into the shell.
+    // Clear the terminal title on the canonical stream as well so a previous
+    // session title does not leak into the shell.
     let _ = write!(stderr, "\x1b]0;default\x07");
     if let Some(original) = profile_restore.as_deref() {
         let _ = emit_iterm2_profile_restore(&mut stderr, original);

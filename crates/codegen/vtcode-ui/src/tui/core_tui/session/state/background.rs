@@ -136,22 +136,4 @@ impl Session {
     pub(crate) fn is_shimmer_active(&self) -> bool {
         self.has_status_spinner() || self.thinking_spinner.is_active
     }
-
-    /// Whether any canonical global loading observer is live: turn status
-    /// activity, thinking indicator, an animated transcript progress row, or
-    /// background work. Deliberately animation-independent — accessibility
-    /// policy only suppresses the animation frame, never the fact that work
-    /// is in flight. This is the shared clock the terminal title spinner and
-    /// the footer shimmer both follow; seeding a new animated surface here
-    /// keeps them from drifting.
-    pub(crate) fn loading_activity_active(&self) -> bool {
-        vtcode_commons::ui_protocol::LoadingActivity {
-            blocked: matches!(self.activity_state, ActivityState::Blocked),
-            turn: self.status_indicator_active(),
-            thinking: self.thinking_spinner.is_active,
-            progress: self.progress.is_animated(),
-            background: self.background_status_shimmer_active(),
-        }
-        .is_active()
-    }
 }

@@ -127,17 +127,7 @@ pub(super) fn loading_marker_row(
 /// Full-width loading row with an explicit leading spinner, for rows
 /// that pair a spinner with shimmer text. The caller owns the spinner's
 /// exact size and color; the text tone is the row tone.
-pub(super) fn loading_marker_row_with_spinner(
-    id: impl Into<gpui_kit::ElementId>,
-    text: impl Into<gpui_kit::SharedString>,
-    spinner: Spinner,
-    tone: gpui_kit::Hsla,
-    cx: &App,
-) -> AnyElement {
-    loading_marker_row_inner(id, text, tone, Some((spinner, tone)), cx)
-}
-
-fn loading_marker_row_inner(
+pub(super) fn loading_marker_row_inner(
     id: impl Into<gpui_kit::ElementId>,
     text: impl Into<gpui_kit::SharedString>,
     tone: gpui_kit::Hsla,
@@ -446,27 +436,6 @@ pub(super) fn pane_divider(
 }
 
 /// Inspector resize-handle paint: the inspector is a separated card floating
-/// on the chrome, so a resting hairline would read as a panel border. An idle
-/// handle paints nothing while keeping the kit's 1px geometry, so layout
-/// never shifts between states; any pointer engagement delegates to the kit
-/// divider, keeping the hover/press/drag pill that advertises the resize
-/// affordance. The band, cursor, drag, splitter role, and keyboard handling
-/// stay with the handle itself.
-pub(super) fn inspector_resize_appearance() -> ResizeHandleRenderer {
-    let kit = resize_handle_appearance();
-    Rc::new(move |handle: &ResizeHandleContext, window: &mut Window, cx: &mut App| {
-        if handle.state() == ResizeHandleState::Idle {
-            let idle = div().flex_none().flex().map(|line| match handle.axis() {
-                Axis::Horizontal => line.w(px(1.)).h_full(),
-                _ => line.h(px(1.)).w_full(),
-            });
-            Some(idle.into_any_element())
-        } else {
-            kit(handle, window, cx)
-        }
-    })
-}
-
 /// Navigation group header: an eyebrow label for a sidebar-like rail. Both the
 /// settings navigation and the configuration group rail are navigation chrome,
 /// not content sections, so they share this instead of sentence-case section
@@ -571,35 +540,6 @@ impl From<UiIcon> for Icon {
     fn from(icon: UiIcon) -> Self {
         icon.into_icon()
     }
-}
-
-/// Shared inspector tab container: every inspector tab (Changes, Files,
-/// Activity, Output, Utilities) fills the card below the tab rail with the
-/// same flex geometry. Returns `Div` so callers chain their stable id,
-/// scrolling, padding, and roles: scrolled regions keep edge gutters while
-/// headers keep the shared `px_3` spine, so insets stay tab-owned and the
-/// card never double-pads its content.
-pub(super) fn inspector_tab_body() -> gpui_kit::Div {
-    div().w_full().flex_1().min_h_0().flex().flex_col()
-}
-
-/// Bordered section group for diff panes: quiet 1px `border`-token
-/// containment at the nested-card tier, so the file list and the diff read
-/// as two grouped panes with [`row_divider`] between them. Returns `Div`
-/// so callers can chain sizing.
-pub(super) fn diff_pane_group(
-    child: impl IntoElement,
-    colors: &gpui_kit::component::theme::ThemeColor,
-) -> gpui_kit::Div {
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .min_h_0()
-        .rounded_md()
-        .border_1()
-        .border_color(themes::soft_edge_color(colors))
-        .child(child)
 }
 
 /// Trailing settings toggle: the row title already names the setting, so the

@@ -9,9 +9,6 @@ pub const ELLIPSIS: &str = "\u{2026}";
 /// Unicode ellipsis character.
 pub(crate) const ELLIPSIS_CHAR: char = '\u{2026}';
 
-/// Three-dot ASCII fallback ellipsis.
-pub(crate) const ELLIPSIS_ASCII: &str = "...";
-
 /// Alias used by preview contexts. Delegates to [`ELLIPSIS`].
 pub(crate) const INLINE_PREVIEW_ELLIPSIS: &str = ELLIPSIS;
 
@@ -57,12 +54,6 @@ mod tests {
     fn ellipsis_char_matches_string() {
         assert_eq!(ELLIPSIS_CHAR, '\u{2026}');
         assert_eq!(ELLIPSIS_CHAR.to_string(), ELLIPSIS);
-    }
-
-    #[test]
-    fn ellipsis_ascii_is_three_dots() {
-        assert_eq!(ELLIPSIS_ASCII, "...");
-        assert_eq!(ELLIPSIS_ASCII.len(), 3);
     }
 
     #[test]

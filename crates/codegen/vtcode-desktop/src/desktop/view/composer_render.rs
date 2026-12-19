@@ -53,11 +53,6 @@ impl ComposerPillBounds {
         }
     }
 
-    /// Bounds of the attachment trigger, whose picker is not a palette kind.
-    pub(in crate::desktop::view) fn attach(&self) -> Option<gpui_kit::Bounds<Pixels>> {
-        self.attach
-    }
-
     /// Bounds for the open palette kind, when that kind is pill-owned.
     pub(in crate::desktop::view) fn for_kind(&self, kind: &PaletteKind) -> Option<gpui_kit::Bounds<Pixels>> {
         match kind {
@@ -151,11 +146,6 @@ impl DesktopView {
             && let Some(state) = self.palette_panel.palette.clone()
         {
             panel = panel.child(self.render_command_palette(state, window, cx));
-        }
-        // The attachment picker is a composer-anchored popover, sibling to
-        // the palette popups so it docks above the input the same way.
-        if self.attachment_panel.attachment_picker.is_some() {
-            panel = panel.child(self.render_attachment_picker(cx));
         }
         // Normal mode folds workspace, connection, and mode controls into the
         // sidebar, Settings, and the button row; only the zen no-workspace

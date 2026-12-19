@@ -80,18 +80,12 @@ fn service_launch_failure_exposes_a_retry_path(cx: &mut TestAppContext) {
                 echo_id: "first-request".into(),
                 delivery_uncertain: false,
             });
-            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
-            view.webmcp_panel.webmcp_pairing = Some(pending_webmcp_pairing());
-            view.webmcp_panel.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
             view.handle_backend_event(BackendEvent::LaunchFailed("Helper executable is unavailable.".into()), cx);
             assert_eq!(view.status, "Could not connect to the local VT Code service");
             assert_eq!(
                 view.submissions.retained_submission.as_ref().map(|draft| draft.prompt.as_str()),
                 Some("Keep this request")
             );
-            assert!(view.webmcp_panel.webmcp_status.is_none());
-            assert!(view.webmcp_panel.webmcp_pairing.is_none());
-            assert!(view.webmcp_panel.webmcp_request_pending.is_none());
             assert!(!view.can_reload_cli_settings(), "resolve retained content before a service restart");
             assert!(view.error.as_deref().is_some_and(|error| {
                 error.contains("Helper executable is unavailable")
@@ -161,27 +155,11 @@ fn service_exit_discards_stale_webmcp_state_and_refreshes_after_reconnect(cx: &m
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
-            view.webmcp_panel.webmcp_status = Some(connected_webmcp_status());
-            view.webmcp_panel.webmcp_pairing = Some(pending_webmcp_pairing());
-            view.webmcp_panel.webmcp_request_pending = Some(vtcode_desktop_protocol::method::WEBMCP_STATUS);
             view.event_tx
                 .send(BackendEvent::Exited { status: Some(1), authentication_required: false })
                 .unwrap();
 
             let _batch_full = view.drain_events(window, cx);
-
-            assert!(view.webmcp_panel.webmcp_status.is_none());
-            assert!(view.webmcp_panel.webmcp_pairing.is_none(), "pairing codes belong to the exited service process");
-            assert!(
-                view.webmcp_panel.webmcp_request_pending.is_none(),
-                "an abandoned request cannot keep the panel busy"
-            );
-            assert!(
-                view.webmcp_panel
-                    .webmcp_notice
-                    .as_ref()
-                    .is_some_and(|notice| notice.text().contains("disconnected"))
-            );
 
             let (commands, mut requests) = tokio::sync::mpsc::channel(8);
             view.backend = Some(BackendHandle { commands });
@@ -200,28 +178,11 @@ fn service_exit_discards_stale_webmcp_state_and_refreshes_after_reconnect(cx: &m
             let mut methods = Vec::new();
             for _ in 0..5 {
                 let Some(BackendCommand::Request { method, .. }) = requests.try_recv().ok() else {
-                    panic!("initialization should refresh WebMCP state");
+                    panic!("initialization should refresh service state");
                 };
                 methods.push(method);
             }
-            assert_eq!(methods.last().map(String::as_str), Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            assert_eq!(view.webmcp_panel.webmcp_request_pending, Some(vtcode_desktop_protocol::method::WEBMCP_STATUS));
-            assert!(
-                view.webmcp_panel.webmcp_status.is_none(),
-                "the new status appears only after its response arrives"
-            );
-
-            view.handle_backend_event(
-                BackendEvent::Response {
-                    method: vtcode_desktop_protocol::method::WEBMCP_STATUS.into(),
-                    result: Some(serde_json::to_value(connected_webmcp_status()).unwrap()),
-                    error: None,
-                },
-                cx,
-            );
-            assert_eq!(view.webmcp_panel.webmcp_status, Some(connected_webmcp_status()));
-            assert!(view.webmcp_panel.webmcp_request_pending.is_none());
-            assert!(view.webmcp_panel.webmcp_notice.is_none(), "a successful refresh clears the disconnect notice");
+            assert_eq!(methods.last().map(String::as_str), Some(vtcode_desktop_protocol::method::UPDATE_STATUS));
         });
         window.render_frame(cx);
     })
@@ -393,11 +354,6 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
                 cx,
             )
         });
-        window.press("cmd-shift-i", cx);
-        assert!(!view.read(cx).inspector.inspector_open);
-        assert_eq!(view.read(cx).preferences.inspector_open, Some(false));
-        window.press("cmd-shift-i", cx);
-        assert!(view.read(cx).inspector.inspector_open);
         view.update(cx, |view, _| {
             view.selected_session_id = Some("session".into());
             view.running = true;
@@ -452,46 +408,6 @@ fn cancel_shortcut_stays_silent_while_idle(cx: &mut TestAppContext) {
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "an idle shortcut sends nothing");
-}
-
-#[gpui_kit::test]
-fn workspace_shortcuts_match_navigation_and_review_controls(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| {
-            view.backend = Some(BackendHandle { commands });
-            view.service_info = Some(vtcode_desktop_protocol::InitializeResult {
-                protocol: vtcode_desktop_protocol::PROTOCOL_VERSION,
-                workspace: "/workspace".into(),
-                server_version: "test".into(),
-                slash_commands: Vec::new(),
-            });
-        });
-        window.render_frame(cx);
-
-        window.press("cmd-shift-u", cx);
-        assert!(view.read(cx).inspector.inspector_open);
-        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Utilities);
-
-        window.press("cmd-shift-e", cx);
-        window.render_frame(cx);
-        assert_eq!(view.read(cx).inspector.inspector_tab, crate::desktop::inspector::InspectorTab::Files);
-
-        window.press("cmd-shift-g", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Review);
-        assert!(view.read(cx).review_screen.workspace_review.is_some());
-
-        window.press("cmd-r", cx);
-        assert!(view.read(cx).review_screen.workspace_review.as_ref().unwrap().pending);
-    })
-    .unwrap();
-
-    let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
-        panic!("workspace review request")
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::WORKSPACE_REVIEW);
 }
 
 #[gpui_kit::test]
@@ -677,33 +593,6 @@ fn mouse_navigation_buttons_still_traverse_thread_history(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn mouse_navigation_over_palette_or_preview_does_not_switch_threads(cx: &mut TestAppContext) {
-    use gpui_kit::NavigationDirection;
-
-    let (window, view, mut requests) = mouse_history_fixture(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.open_command_palette(window, cx));
-        window.render_frame(cx);
-    })
-    .unwrap();
-    press_mouse_navigation(window, NavigationDirection::Back, cx);
-    assert!(requests.try_recv().is_err(), "mouse Back must not navigate behind an open palette");
-    assert!(cx.update(|cx| view.read(cx).palette_panel.palette.is_some()), "the palette stays open");
-
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, _| view.palette_panel.palette = None);
-        view.update(cx, |view, cx| view.open_file_preview("vtcode-mouse-preview.png".into(), window, cx));
-        window.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(cx.update(|cx| view.read(cx).workspace_files.file_preview.is_some()), "fixture preview must open");
-    press_mouse_navigation(window, NavigationDirection::Back, cx);
-    assert!(requests.try_recv().is_err(), "mouse Back must not navigate behind a file preview");
-    assert!(cx.update(|cx| view.read(cx).workspace_files.file_preview.is_some()), "the preview stays open");
-}
-
-#[gpui_kit::test]
 fn navigating_back_to_a_blank_thread_closes_the_service_session(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(2);
@@ -817,41 +706,6 @@ fn cross_workspace_back_waits_for_session_discovery_before_loading(cx: &mut Test
         assert_eq!(view.navigation_history.forward_index(), Some(1));
         assert!(view.routes.chat_motion.started_at.is_some());
         assert!(view.routes.chat_motion.returning, "only the committed Back destination eases out");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn escape_closes_preview_and_returns_keyboard_input_to_composer(cx: &mut TestAppContext) {
-    use gpui_kit::Focusable;
-    let workspace = tempfile::TempDir::new().unwrap();
-    std::fs::write(workspace.path().join("shot.png"), TINY_PNG).unwrap();
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.workspace = Some(workspace.path().to_path_buf());
-            view.focus_composer(window, cx);
-            view.open_file_preview("shot.png".into(), window, cx);
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        assert!(view.read(cx).workspace_files.file_preview.is_some());
-        assert!(view.read(cx).workspace_files.preview_focus.is_focused(window));
-        window.press("escape", cx);
-        assert!(view.read(cx).workspace_files.file_preview.is_none());
-        assert!(
-            view.read(cx)
-                .composer_panel
-                .composer
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
-        );
-        window.input("Continue editing", cx);
-        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "Continue editing");
     })
     .unwrap();
 }

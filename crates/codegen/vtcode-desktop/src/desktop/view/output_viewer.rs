@@ -105,7 +105,7 @@ fn output_pages(chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString
 }
 impl DesktopView {
     pub(super) fn open_output_viewer_for(&mut self, row_id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let output = inspector::output_for(&self.transcript, &self.restored_history.restored_activity, Some(&row_id))
+        let output = output_for(&self.transcript, &self.restored_history.restored_activity, Some(&row_id))
             .filter(|output| output.row_id == row_id || output.id == row_id)
             .or_else(|| {
                 let row = self
@@ -114,7 +114,7 @@ impl DesktopView {
                     .iter()
                     .chain(self.transcript.items())
                     .find(|row| row.id == row_id)?;
-                Some(inspector::OutputView {
+                Some(OutputView {
                     id: self
                         .session_load
                         .live_output_spools
@@ -189,7 +189,7 @@ impl DesktopView {
             return_focus: window.focused(cx),
             scroll: ScrollHandle::default(),
         };
-        self.inspector.output_viewer = Some(viewer);
+        self.output_viewer = Some(viewer);
         self.rebuild_output_viewer(cx);
         if source == Source::LiveSpool {
             self.request_live_viewer_page(cx);
@@ -199,7 +199,7 @@ impl DesktopView {
     }
 
     fn rebuild_output_viewer(&mut self, cx: &mut Context<Self>) {
-        let Some(viewer) = self.inspector.output_viewer.as_mut() else {
+        let Some(viewer) = self.output_viewer.as_mut() else {
             return;
         };
         // A live-spool response can arrive while the snapshot is still being
@@ -228,7 +228,7 @@ impl DesktopView {
                 })
                 .await;
             let _updated = view.update(cx, |view, cx| {
-                let Some(viewer) = view.inspector.output_viewer.as_mut() else {
+                let Some(viewer) = view.output_viewer.as_mut() else {
                     return;
                 };
                 if viewer.generation != generation || viewer.item_id != item_id {
@@ -273,7 +273,7 @@ impl DesktopView {
     }
 
     pub(super) fn refresh_output_viewer_after_restored_page(&mut self, item_id: &str, cx: &mut Context<Self>) {
-        let Some(viewer) = self.inspector.output_viewer.as_mut() else {
+        let Some(viewer) = self.output_viewer.as_mut() else {
             return;
         };
         if viewer.source != Source::Restored || viewer.item_id != item_id {
@@ -287,7 +287,7 @@ impl DesktopView {
     }
 
     pub(super) fn close_output_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = self.inspector.output_viewer.take().and_then(|viewer| viewer.return_focus);
+        let focus = self.output_viewer.take().and_then(|viewer| viewer.return_focus);
         self.restore_overlay_focus(focus, window, cx);
         cx.notify();
     }
@@ -296,7 +296,7 @@ impl DesktopView {
         if self.session_load.output_page_pending.is_some() {
             self.fail_output_page(cx);
         }
-        if let Some(viewer) = self.inspector.output_viewer.as_mut()
+        if let Some(viewer) = self.output_viewer.as_mut()
             && viewer.pending.take().is_some()
         {
             viewer.advance = false;
@@ -306,7 +306,7 @@ impl DesktopView {
     }
 
     pub(super) fn stop_output_viewer_advance(&mut self, item_id: &str) {
-        if let Some(viewer) = self.inspector.output_viewer.as_mut()
+        if let Some(viewer) = self.output_viewer.as_mut()
             && viewer.source == Source::Restored
             && viewer.item_id == item_id
         {
@@ -315,7 +315,7 @@ impl DesktopView {
     }
 
     fn request_live_viewer_page(&mut self, cx: &mut Context<Self>) {
-        let Some(viewer) = self.inspector.output_viewer.as_ref() else {
+        let Some(viewer) = self.output_viewer.as_ref() else {
             return;
         };
         let (Some(offset), Some(session_id)) = (viewer.next_offset, self.selected_session_id.clone()) else {
@@ -339,7 +339,7 @@ impl DesktopView {
                 keys::OFFSET: pending.offset,
             }),
         );
-        if let Some(viewer) = self.inspector.output_viewer.as_mut() {
+        if let Some(viewer) = self.output_viewer.as_mut() {
             if queued {
                 viewer.pending = Some(pending);
                 viewer.error = None;
@@ -360,7 +360,6 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(pending) = self
-            .inspector
             .output_viewer
             .as_ref()
             .and_then(|viewer| viewer.pending.as_ref())
@@ -370,7 +369,7 @@ impl DesktopView {
             return false;
         };
         let parsed = result.and_then(|value| serde_json::from_value::<SessionOutputPage>(value).ok());
-        let Some(viewer) = self.inspector.output_viewer.as_mut() else {
+        let Some(viewer) = self.output_viewer.as_mut() else {
             return true;
         };
         viewer.pending = None;
@@ -417,7 +416,7 @@ impl DesktopView {
     }
 
     fn next_output_viewer_page(&mut self, cx: &mut Context<Self>) {
-        let Some(viewer) = self.inspector.output_viewer.as_mut() else {
+        let Some(viewer) = self.output_viewer.as_mut() else {
             return;
         };
         if viewer.building {
@@ -439,7 +438,7 @@ impl DesktopView {
     }
 
     pub(super) fn render_output_viewer(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(viewer) = self.inspector.output_viewer.as_ref() else {
+        let Some(viewer) = self.output_viewer.as_ref() else {
             return div().into_any_element();
         };
         let colors = cx.theme().colors;
@@ -534,7 +533,7 @@ impl DesktopView {
                             .small()
                             .desktop_disabled(viewer.page == 0 || viewer.building)
                             .on_click(cx.listener(|view, _, _, cx| {
-                                if let Some(viewer) = view.inspector.output_viewer.as_mut() {
+                                if let Some(viewer) = view.output_viewer.as_mut() {
                                     viewer.page = viewer.page.saturating_sub(1);
                                     viewer.scroll.set_offset(point(px(0.), px(0.)));
                                     cx.notify();
@@ -691,7 +690,7 @@ mod tests {
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
         view.update(cx, |view, cx| {
-            let viewer = view.inspector.output_viewer.as_mut().unwrap();
+            let viewer = view.output_viewer.as_mut().unwrap();
             viewer.scroll.set_offset(point(px(0.), px(-37.)));
             view.session_load
                 .restored_output_pages
@@ -703,9 +702,63 @@ mod tests {
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
         view.update(cx, |view, _| {
-            let viewer = view.inspector.output_viewer.as_ref().unwrap();
+            let viewer = view.output_viewer.as_ref().unwrap();
             assert_eq!(viewer.scroll.offset().y, px(-37.));
             assert_eq!(viewer.page, 0);
         });
     }
+}
+
+/// The selected or newest aggregated command/tool output for the viewer.
+#[derive(Clone, Debug)]
+pub(super) struct OutputView {
+    pub(super) id: String,
+    pub(super) row_id: String,
+    pub(super) title: gpui_kit::SharedString,
+    pub(super) text: gpui_kit::SharedString,
+    pub(super) running: bool,
+    pub(super) truncated: bool,
+}
+
+pub(super) fn output_for(
+    transcript: &Transcript,
+    restored: &[TranscriptItem],
+    selected_id: Option<&str>,
+) -> Option<OutputView> {
+    if let Some(item) = selected_id.and_then(|id| {
+        restored
+            .iter()
+            .chain(transcript.items())
+            .find(|item| item.id == id || item.output_item_id.as_deref() == Some(id))
+    }) {
+        let selected = output_view(item).or_else(|| {
+            item.has_archived_output().then(|| OutputView {
+                id: item.id.clone(),
+                row_id: item.id.clone(),
+                title: item.title.clone(),
+                text: human_output_text(&item.text).into(),
+                truncated: false,
+                running: false,
+            })
+        });
+        if selected.is_some() || item.session_poll.is_some() {
+            return selected;
+        }
+    }
+    restored.iter().chain(transcript.items()).rev().find_map(output_view)
+}
+
+fn output_view(item: &TranscriptItem) -> Option<OutputView> {
+    Some(OutputView {
+        id: item.output_item_id.clone().unwrap_or_else(|| item.id.clone()),
+        row_id: item.id.clone(),
+        title: item.title.clone(),
+        text: item.output.as_ref()?.clone(),
+        truncated: item.output_truncated,
+        running: item
+            .text
+            .lines()
+            .next()
+            .is_some_and(|status| ActivityState::from_status(status) == ActivityState::Running),
+    })
 }

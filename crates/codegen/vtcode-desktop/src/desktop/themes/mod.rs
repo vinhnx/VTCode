@@ -17,8 +17,6 @@ use gpui_kit::{App, Hsla, Window, rems, rgb};
 use std::collections::HashMap;
 use vtcode_ui::theme::{self, UiThemeColors};
 
-mod agent_accent;
-pub(super) use agent_accent::agent_accent;
 mod custom;
 mod fills;
 pub(super) use fills::{accented_button_shadows, button_inset_edges, elevated_card_shadows, segmented_capsule_track};
@@ -31,8 +29,6 @@ pub(super) use custom::{
     CustomTheme, CustomThemeError, custom_id_for, deserialize_custom_themes, name_taken,
     validate as validate_custom_theme,
 };
-mod terminal;
-pub(super) use terminal::{ciapre_ansi_slots, latte_ansi_slots, light_ansi_slots};
 mod toolbar;
 #[cfg(test)]
 pub(super) use toolbar::toolbar_band_surface;
@@ -56,6 +52,7 @@ pub(super) mod ThemeId {
     }
 
     pub(crate) mod ciapre {
+        #[cfg(test)]
         pub(crate) const BASE: &str = "ciapre";
         pub(crate) const DARK: &str = "ciapre-dark";
         pub(crate) const BLUE: &str = "ciapre-blue";
@@ -66,14 +63,10 @@ pub(super) mod ThemeId {
     }
 
     pub(crate) mod catppuccin {
+        #[cfg(test)]
         pub(crate) const LATTE: &str = "catppuccin-latte";
         #[cfg(test)]
         pub(crate) const MOCHA: &str = "catppuccin-mocha";
-    }
-
-    #[cfg(test)]
-    pub(crate) mod gruvbox {
-        pub(crate) const DARK: &str = "gruvbox-dark";
     }
 
     #[cfg(test)]

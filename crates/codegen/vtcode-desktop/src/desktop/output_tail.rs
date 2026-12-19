@@ -55,6 +55,15 @@ pub(super) fn compact_output_tail(text: &SharedString) -> SharedString {
     clean_tail(text, COMPACT_OUTPUT_BYTES, COMPACT_OUTPUT_LINES)
 }
 
+pub(super) fn output_with_truncation_notice(text: &SharedString, truncated: bool) -> SharedString {
+    let notice = rust_i18n::t!("app.inspector.truncation_notice");
+    if truncated && !text.starts_with(notice.as_ref()) {
+        format!("{notice}{text}").into()
+    } else {
+        text.clone()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

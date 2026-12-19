@@ -43,7 +43,6 @@ impl DesktopView {
             } else {
                 label.to_string()
             };
-            self.invalidate_webmcp_status();
             // A queued batch is dispatched by the service without a
             // `TURN_SUBMIT` ack, so without this the client never learns the
             // new turn id and cannot steer or stop a hung turn. The terminal
@@ -212,22 +211,9 @@ impl DesktopView {
                 let row_id = self.runtime_output_row_id(&item);
                 let accepted = self.accepts_runtime_item_turn(&item, &row_id, notification.turn_id.as_deref());
                 let mut truncated = None;
-                let monitor_row = self.terminal_panel.terminal_monitor_row.clone();
                 if let vtcode_exec_events::ThreadItemDetails::ToolOutput(output) = &mut item.details
                     && output.is_delta == Some(true)
                 {
-                    // Mirror this exact chunk into the read-only bottom-pane
-                    // monitor. The command runs once in the agent's PTY; the
-                    // monitor never starts a second shell process.
-                    if accepted
-                        && monitor_row.as_deref() == Some(row_id.as_str())
-                        && self.terminal_panel.terminal_monitor.is_some()
-                    {
-                        if let Some(tab) = self.terminal_panel.terminal_monitor.as_mut() {
-                            let _drain = tab.feed_output(&output.output);
-                        }
-                        self.note_terminal_activity();
-                    }
                     let row = self
                         .transcript
                         .position_by_id(&row_id)

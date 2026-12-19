@@ -63,9 +63,6 @@ impl DesktopView {
         if prompt.trim().is_empty() {
             return;
         }
-        if self.maybe_handle_webmcp_command(&prompt, window, cx) {
-            return;
-        }
         if let Some(action) = desktop_slash_action {
             let unavailable_message = match &action {
                 composer_controls::DesktopSlashAction::FastMode(_) => {
@@ -304,7 +301,6 @@ impl DesktopView {
         self.interaction_panel.interaction_step_index = 0;
         self.interaction_panel.interaction_immediate_choice_id = None;
         self.interaction_panel.interaction_plan_expanded = false;
-        self.reset_hidden_inspector_tab_if_stranded();
     }
 
     pub(super) fn submit_interaction(

@@ -36,7 +36,6 @@ impl DesktopView {
         }
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
-        self.close_attachment_picker(window, cx);
         self.confirm_dialogs.skills_consent_open = true;
         self.confirm_dialogs.skills_consent_seen = true;
         self.confirm_dialogs.skills_consent_focus.focus(window, cx);

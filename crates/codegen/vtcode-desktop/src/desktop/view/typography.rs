@@ -9,7 +9,6 @@ use gpui_kit::{AnyElement, App, Context, Entity, Window};
 pub(super) enum FontTarget {
     Ui,
     Code,
-    Terminal,
 }
 
 pub(super) fn installed_fonts(cx: &App) -> Vec<String> {
@@ -64,7 +63,6 @@ impl DesktopView {
             FontTarget::Code => {
                 rust_i18n::t!("app.appearance.system_default_font", font = self.default_code_font.as_str()).to_string()
             }
-            FontTarget::Terminal => rust_i18n::t!("app.appearance.follow_code_font").to_string(),
         };
         let installed = installed_fonts(cx);
         let mut entries = vec![command(
@@ -92,7 +90,6 @@ impl DesktopView {
         match target {
             FontTarget::Ui => self.preferences.set_ui_font_family(self.theme_mode, family),
             FontTarget::Code => self.preferences.set_code_font_family(self.theme_mode, family),
-            FontTarget::Terminal => self.preferences.set_terminal_font_family(family),
         }
         self.apply_typography(cx);
         self.save_preferences();
@@ -110,7 +107,6 @@ impl DesktopView {
         let (id, label) = match target {
             FontTarget::Ui => ("choose-ui-font", rust_i18n::t!("app.appearance.ui_font").to_string()),
             FontTarget::Code => ("choose-code-font", rust_i18n::t!("app.appearance.code_font").to_string()),
-            FontTarget::Terminal => ("choose-terminal-font", rust_i18n::t!("app.appearance.terminal_font").to_string()),
         };
         let display: gpui_kit::SharedString = if family.as_str() == ".SystemUIFont" {
             if cfg!(target_os = "macos") {

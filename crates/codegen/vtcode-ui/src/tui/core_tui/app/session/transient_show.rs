@@ -60,9 +60,6 @@ impl AppSession {
                     None => {}
                 }
             }
-            TransientRequest::HistoryPicker => {
-                events::open_history_picker(self);
-            }
             TransientRequest::SlashPalette => {
                 self.ensure_inline_lists_visible_for_trigger();
                 self.show_transient_surface(TransientSurface::SlashPalette);
@@ -82,10 +79,6 @@ impl AppSession {
                     self.core.mark_task_panel_content_dirty();
                     match metadata {
                         Some(metadata) => {
-                            self.core.set_task_panel_progress_label(Some(format!(
-                                "{}/{}",
-                                metadata.completed, metadata.total
-                            )));
                             let percent = if metadata.total == 0 {
                                 None
                             } else {
@@ -104,7 +97,6 @@ impl AppSession {
                             // clear) must not leave stale title/progress on the
                             // panel header or terminal title.
                             self.task_panel_metadata = None;
-                            self.core.set_task_panel_progress_label(None);
                             self.core
                                 .program_status
                                 .apply(vtcode_commons::program_status::ProgramStatusUpdate::Progress { percent: None });

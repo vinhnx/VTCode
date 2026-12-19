@@ -154,9 +154,6 @@ pub(crate) enum SlashCommandOutcome {
     SelectPrimaryAgent {
         name: String,
     },
-    ToggleVimMode {
-        enable: Option<bool>,
-    },
     StartThemePalette {
         mode: ThemePaletteMode,
     },
@@ -165,14 +162,12 @@ pub(crate) enum SlashCommandOutcome {
         limit: usize,
         show_all: bool,
     },
-    StartHistoryPicker,
     StartFileBrowser {
         initial_filter: Option<String>,
     },
     StartStatuslineSetup {
         instructions: Option<String>,
     },
-    StartTerminalTitleSetup,
     ClearScreen,
     ClearConversation,
     CompactConversation {

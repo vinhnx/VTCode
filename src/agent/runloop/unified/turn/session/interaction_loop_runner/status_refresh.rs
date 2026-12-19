@@ -80,7 +80,6 @@ pub(super) async fn refresh_interaction_ui(
     refresh_runtime_counters(&mut ctx, state).await;
     refresh_status_line(&ctx, state, request).await;
     refresh_balance(&ctx, state).await;
-    sync_terminal_title(&ctx, state);
 }
 
 fn refresh_image_capability(ctx: &StatusRefreshContext<'_>) {
@@ -228,16 +227,4 @@ async fn refresh_balance(ctx: &StatusRefreshContext<'_>, state: &mut Interaction
         }
         status.last_balance_refresh = None;
     }
-}
-
-fn sync_terminal_title(ctx: &StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
-    // One choke point: the global-indicator setting drops the spinner entry
-    // here, so every title update honors it without touching the TUI.
-    let title_items = ctx.vt_cfg.map(|cfg| {
-        vtcode_core::config::effective_title_items(
-            cfg.ui.terminal_title.items.as_deref(),
-            cfg.ui.terminal_title.global_indicator,
-        )
-    });
-    status_line::sync_terminal_title(ctx.handle, state.input_status_state, title_items.as_deref());
 }

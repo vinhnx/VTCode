@@ -3,6 +3,56 @@
 
 use super::*;
 
+/// Bounded workspace file walk for `@` mentions: skips VCS/build dirs and
+/// hidden entries, caps the result so a huge tree cannot stall the composer.
+/// The visit cap bounds total entries examined (including empty dirs),
+/// not just files kept, since this runs synchronously on the UI thread.
+pub(super) fn scan_mention_files(root: &Path) -> Vec<String> {
+    const MAX_RESULTS: usize = 2000;
+    const MAX_VISITS: usize = 100_000;
+
+    fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<String>, visits: &mut usize) {
+        if depth > 8 || out.len() >= MAX_RESULTS || *visits >= MAX_VISITS {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            *visits += 1;
+            if out.len() >= MAX_RESULTS || *visits >= MAX_VISITS {
+                return;
+            }
+            // Non-UTF-8 names can never resolve through the lossy mention
+            // text, so skip them (and their subtrees) outright.
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => {
+                    if !matches!(name.as_str(), "target" | "node_modules" | "dist" | "__pycache__") {
+                        walk(&path, root, depth + 1, out, visits);
+                    }
+                }
+                Ok(kind) if kind.is_file() => {
+                    if let Ok(rel) = path.strip_prefix(root)
+                        && let Some(rel) = rel.to_str()
+                    {
+                        out.push(rel.replace('\\', "/"));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, 0, &mut out, &mut 0);
+    out.sort();
+    out
+}
+
 impl DesktopView {
     pub(in crate::desktop::view) fn composer_resource_groups(&self) -> Vec<(String, Vec<PaletteCommand>)> {
         let mut groups = vec![(
@@ -13,12 +63,10 @@ impl DesktopView {
             )],
         )];
         let files = self
-            .workspace_files
-            .files
+            .mention_files
             .iter()
-            .filter(|entry| !entry.is_dir)
             .take(MAX_FILE_ROWS)
-            .map(|entry| command(entry.rel_path.clone(), PaletteAction::AttachFile(entry.rel_path.clone())))
+            .map(|rel_path| command(rel_path.clone(), PaletteAction::AttachFile(rel_path.clone())))
             .collect::<Vec<_>>();
         // Preserve section identities while asynchronous discovery fills empty groups.
         groups.push((rust_i18n::t!("app.palette.sections.workspace_files").to_string(), files));
@@ -53,11 +101,6 @@ impl DesktopView {
                     rust_i18n::t!(i18n::PALETTE_COMMAND_SWITCH_WORKSPACE).to_string(),
                     PaletteAction::ChooseWorkspace,
                 ),
-                command(
-                    rust_i18n::t!(i18n::PALETTE_COMMAND_TOGGLE_INSPECTOR).to_string(),
-                    PaletteAction::ToggleInspector,
-                ),
-                command(rust_i18n::t!(i18n::FILES_REFRESH_TOOLTIP).to_string(), PaletteAction::RefreshFiles),
             ],
         ));
         let slash_commands = self
@@ -110,18 +153,14 @@ impl DesktopView {
             ComposerTriggerKind::FileMention => {
                 let needle = query.to_lowercase();
                 let entries = self
-                    .workspace_files
-                    .files
+                    .mention_files
                     .iter()
-                    .filter_map(|entry| {
-                        if entry.is_dir
-                            || entry.rel_path.chars().any(char::is_control)
-                            || !entry.rel_path.to_lowercase().contains(&needle)
-                        {
+                    .filter_map(|rel_path| {
+                        if rel_path.chars().any(char::is_control) || !rel_path.to_lowercase().contains(&needle) {
                             return None;
                         }
-                        let mention = file_mention_token(&entry.rel_path)?;
-                        let mut command = command(mention, PaletteAction::InsertFileMention(entry.rel_path.clone()));
+                        let mention = file_mention_token(rel_path)?;
+                        let mut command = command(mention, PaletteAction::InsertFileMention(rel_path.clone()));
                         command.description =
                             Some(rust_i18n::t!("app.palette.command.workspace_file").to_string().into());
                         Some(command)

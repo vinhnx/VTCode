@@ -73,7 +73,6 @@ impl DesktopView {
                     self.clear_pending_interaction();
                     self.clear_pending_turn_undos();
                     self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
-                    self.reset_webmcp_state(Some(webmcp::WebmcpNotice::Disconnected));
                     let disconnected = rust_i18n::t!("app.service.review_disconnected").to_string();
                     self.reset_update_state_on_disconnect();
                     self.fail_workspace_review(disconnected);
@@ -171,15 +170,12 @@ impl DesktopView {
         }
         let overlay_open = self.current_route() != Route::Workspace
             || self.palette_panel.palette.is_some()
-            || self.workspace_files.file_preview.is_some()
             || self.about_panel.license_viewer.is_some()
             || self.about_panel.changelog_open
-            || self.attachment_panel.attachment_picker.is_some()
             || self.confirm_dialogs.full_access_confirm.is_some()
             || self.confirm_dialogs.running_confirm.is_some()
-            || self.workspace_files.file_rename.is_some()
             || self.about_panel.about_open;
-        if interaction_replaced && !overlay_open && !self.terminal_panel.terminal_focus.contains_focused(window, cx) {
+        if interaction_replaced && !overlay_open {
             if self.interaction_panel.interaction.as_ref().is_some_and(|interaction| {
                 interaction.kind == protocol::InteractionKind::Question
                     && interaction.steps.first().is_some_and(|step| step.allow_freeform)
@@ -211,7 +207,7 @@ impl DesktopView {
                 {
                     return;
                 }
-                let target = deeplinks::NotificationTarget::Thread { session_id: notification.session_id.clone() };
+                let target = NotificationTarget::Thread { session_id: notification.session_id.clone() };
                 let key = format!(
                     "thread:{}:{}",
                     notification.session_id,
@@ -245,7 +241,7 @@ impl DesktopView {
                 }
                 Some((
                     super::super::notifications::activity_for_interaction_kind(interaction.kind),
-                    deeplinks::NotificationTarget::Interaction {
+                    NotificationTarget::Interaction {
                         session_id: interaction.session_id.clone(),
                         interaction_id: interaction.interaction_id.clone(),
                     },
@@ -263,13 +259,13 @@ impl DesktopView {
             {
                 Some((
                     BackgroundAgentActivity::ServiceDisconnected,
-                    deeplinks::NotificationTarget::Workspace,
+                    NotificationTarget::Workspace,
                     "service-disconnect".to_string(),
                 ))
             }
             BackendEvent::LaunchFailed(_) if self.backend.is_some() && self.pending_workspace.is_none() => Some((
                 BackgroundAgentActivity::ServiceDisconnected,
-                deeplinks::NotificationTarget::Workspace,
+                NotificationTarget::Workspace,
                 "service-disconnect".to_string(),
             )),
             _ => None,
@@ -295,7 +291,7 @@ impl DesktopView {
             activity,
             key,
             system,
-            deeplinks::click_handler(target, weak),
+            notification_click_handler(target, weak),
             cx,
         );
     }

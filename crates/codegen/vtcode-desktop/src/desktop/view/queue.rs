@@ -74,7 +74,7 @@ impl QueuedSubmission {
             .map(|attachment| UserAttachment {
                 path: attachment.path.clone(),
                 byte_len: attachment.text.len(),
-                is_image: files::is_image_path(&attachment.path),
+                is_image: attachment_picker::is_image_path(&attachment.path),
             })
             .collect()
     }

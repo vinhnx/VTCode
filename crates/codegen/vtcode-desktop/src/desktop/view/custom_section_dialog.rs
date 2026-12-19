@@ -41,7 +41,6 @@ impl DesktopView {
             return;
         }
         // Deferred popovers paint above modal scrims; the thread menus must close.
-        self.close_attachment_picker(window, cx);
         self.disarm_double_escape();
         if self.confirm_dialogs.custom_section_dialog.is_none() {
             self.confirm_dialogs.custom_section_return_focus = window.focused(cx);

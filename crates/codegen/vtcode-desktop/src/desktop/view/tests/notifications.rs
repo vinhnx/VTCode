@@ -839,7 +839,7 @@ fn notification_click_tolerates_an_unknown_session(cx: &mut TestAppContext) {
             // somewhere sane and the unknown id fails through the normal
             // session-load response path, never a panic.
             view.open_notification_target(
-                super::super::deeplinks::NotificationTarget::Thread { session_id: "vanished-thread".into() },
+                super::super::NotificationTarget::Thread { session_id: "vanished-thread".into() },
                 window,
                 cx,
             );
@@ -907,7 +907,7 @@ fn turn_undo_success_toast_returns_to_the_undone_thread(cx: &mut TestAppContext)
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.open_notification_target(
-                super::super::deeplinks::NotificationTarget::Thread { session_id: "thread-a".into() },
+                super::super::NotificationTarget::Thread { session_id: "thread-a".into() },
                 window,
                 cx,
             );

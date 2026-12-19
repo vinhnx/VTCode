@@ -412,10 +412,10 @@ impl Session {
             CrosstermEvent::VisibilityReport { visible } => {
                 self.apply_terminal_visibility_report(visible);
             }
+            // OSC 5522 clipboard responses are intentionally dropped: no
+            // code path sends the request anymore.
             #[cfg(vendored_crossterm)]
-            CrosstermEvent::Clipboard5522Response(packet) => {
-                self.handle_clipboard_5522_packet(&packet);
-            }
+            CrosstermEvent::Clipboard5522Response(_packet) => {}
         }
     }
 

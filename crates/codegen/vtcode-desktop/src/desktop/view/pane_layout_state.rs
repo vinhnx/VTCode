@@ -15,14 +15,10 @@ pub(crate) struct PaneLayoutState {
     pub(super) navigation_peek: bool,
     /// Zen mode hides the sidebar and inspector dock.
     pub(super) zen_mode: bool,
-    /// Keeps the inspector visible for this Zen session after an explicit
-    /// reveal, without persisting a mode change.
-    pub(super) zen_inspector_revealed: bool,
     /// Left button is down on the Zen drag strip (Zen owns window dragging).
     pub(super) zen_drag_armed: bool,
-    /// Current sidebar and inspector widths in logical pixels.
+    /// Current sidebar width in logical pixels.
     pub(super) sidebar_width: f32,
-    pub(super) inspector_width: f32,
     /// Splitter drag in progress, if any.
     pub(super) resizing: Option<PaneResize>,
     /// Splitter arrow-key resizes defer the write to key release: key repeat
@@ -68,10 +64,8 @@ impl PaneLayoutState {
             sidebar_open: false,
             navigation_peek: false,
             zen_mode,
-            zen_inspector_revealed: false,
             zen_drag_armed: false,
             sidebar_width: 270.0,
-            inspector_width: preferences::DEFAULT_INSPECTOR_WIDTH,
             resizing: None,
             layout_save_pending: false,
             sidebar_resize_focus: cx.focus_handle().tab_stop(true),

@@ -5,7 +5,7 @@
 
 use super::*;
 
-pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 36] = [
+pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 33] = [
     ShortcutCommand {
         id: CommandId::Commands,
         label_key: "app.shortcuts.commands_label",
@@ -47,12 +47,6 @@ pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 36] = [
         label_key: "app.shortcuts.sidebar_label",
         description_key: "app.shortcuts.sidebar_description",
         default_binding: "cmd-b",
-    },
-    ShortcutCommand {
-        id: CommandId::Inspector,
-        label_key: "app.shortcuts.inspector_label",
-        description_key: "app.shortcuts.inspector_description",
-        default_binding: "cmd-shift-i",
     },
     ShortcutCommand {
         id: CommandId::ZenMode,
@@ -131,18 +125,6 @@ pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 36] = [
         label_key: "app.shortcuts.sync_cli_theme_label",
         description_key: "app.shortcuts.sync_cli_theme_description",
         default_binding: "cmd-shift-t",
-    },
-    ShortcutCommand {
-        id: CommandId::Utilities,
-        label_key: "app.shortcuts.utilities_label",
-        description_key: "app.shortcuts.utilities_description",
-        default_binding: "cmd-shift-u",
-    },
-    ShortcutCommand {
-        id: CommandId::WorkspaceFiles,
-        label_key: "app.shortcuts.workspace_files_label",
-        description_key: "app.shortcuts.workspace_files_description",
-        default_binding: "cmd-shift-e",
     },
     ShortcutCommand {
         id: CommandId::WorkspaceReview,

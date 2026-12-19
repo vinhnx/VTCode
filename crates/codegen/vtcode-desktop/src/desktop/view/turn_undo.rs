@@ -130,12 +130,12 @@ impl DesktopView {
                     return;
                 };
                 let weak = cx.entity().downgrade();
-                let target = deeplinks::NotificationTarget::Thread { session_id };
+                let target = NotificationTarget::Thread { session_id };
                 window.push_notification(
                     Notification::success(rust_i18n::t!("app.notifications.turn_undo_done").to_string())
                         .id::<super::super::notifications::TurnUndoNotification>()
                         .placement(Anchor::BottomRight)
-                        .on_click(deeplinks::click_handler(target, weak)),
+                        .on_click(notification_click_handler(target, weak)),
                     cx,
                 );
             }

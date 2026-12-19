@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::*;
 
 impl Transcript {
@@ -57,4 +59,44 @@ impl Transcript {
             }
         }
     }
+}
+
+/// One memoized output tail for an expanded transcript tool row.
+///
+/// Stored in a row-id-keyed map on the view; the entry is valid only at
+/// `transcript_revision`, and the resolver prunes stale entries on every
+/// miss so the map only ever holds current-revision tails.
+#[derive(Clone, Debug)]
+pub(crate) struct ToolTailCacheEntry {
+    pub(super) transcript_revision: u64,
+    pub(super) tail: SharedString,
+}
+
+/// Memoized output tail for one expanded transcript tool row. Pure in its
+/// inputs so unit tests can pin the hit/miss/prune contract without a
+/// window; entries from older revisions are pruned on every miss so the
+/// map only holds tails for currently expanded rows.
+pub(crate) fn resolve_tool_tail(
+    id: &str,
+    output: &SharedString,
+    revision: u64,
+    command: bool,
+    cache: &mut HashMap<String, ToolTailCacheEntry>,
+) -> SharedString {
+    use crate::desktop::output_tail::{compact_output_tail, display_output_tail};
+
+    if let Some(entry) = cache.get(id)
+        && entry.transcript_revision == revision
+    {
+        return entry.tail.clone();
+    }
+    let tail = if command {
+        display_output_tail(output)
+    } else {
+        compact_output_tail(output)
+    };
+    cache.retain(|_, entry| entry.transcript_revision == revision);
+    let _previous =
+        cache.insert(id.to_string(), ToolTailCacheEntry { transcript_revision: revision, tail: tail.clone() });
+    tail
 }

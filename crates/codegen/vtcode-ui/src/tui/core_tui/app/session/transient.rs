@@ -19,7 +19,6 @@ pub(crate) enum TransientSurface {
     ToolOutputViewer,
     SubagentTranscript,
     SlashPalette,
-    HistoryPicker,
     AgentPalette,
     FilePalette,
     TaskPanel,
@@ -32,12 +31,9 @@ impl TransientSurface {
             Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer | Self::SubagentTranscript => {
                 TransientPlacement::FloatingModal
             }
-            Self::SlashPalette
-            | Self::HistoryPicker
-            | Self::AgentPalette
-            | Self::FilePalette
-            | Self::TaskPanel
-            | Self::LocalAgents => TransientPlacement::BottomDocked,
+            Self::SlashPalette | Self::AgentPalette | Self::FilePalette | Self::TaskPanel | Self::LocalAgents => {
+                TransientPlacement::BottomDocked
+            }
         }
     }
 
@@ -46,7 +42,7 @@ impl TransientSurface {
             Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer | Self::SubagentTranscript => {
                 TransientFocusPolicy::Modal
             }
-            Self::HistoryPicker | Self::LocalAgents => TransientFocusPolicy::CapturedInput,
+            Self::LocalAgents => TransientFocusPolicy::CapturedInput,
             Self::SlashPalette | Self::AgentPalette | Self::FilePalette => TransientFocusPolicy::SharedInput,
             Self::TaskPanel => TransientFocusPolicy::Passive,
         }

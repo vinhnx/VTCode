@@ -59,8 +59,6 @@ pub(crate) struct SessionStats {
     auto_permission_prompt_fallback: bool,
     /// Most recent auto permission classifier denial.
     last_auto_permission_denial: Option<AutoPermissionDenial>,
-    /// Whether Vim-style prompt editing is enabled for this session.
-    pub vim_mode_enabled: bool,
     // Phase 4 Integration: Resilient execution components
     pub circuit_breaker: Arc<vtcode_core::tools::circuit_breaker::CircuitBreaker>,
     pub tool_health_tracker: Arc<vtcode_core::tools::health::ToolHealthTracker>,

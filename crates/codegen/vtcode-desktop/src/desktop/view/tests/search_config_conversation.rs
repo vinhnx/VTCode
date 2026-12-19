@@ -186,13 +186,11 @@ fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(
         window.render_frame(cx);
         let view_state = view.read(cx);
         assert!(view_state.palette_panel.palette.is_none());
-        assert!(view_state.inspector.inspector_open);
-        assert_eq!(view_state.inspector.inspector_tab, super::super::inspector::InspectorTab::Output);
-        assert_eq!(view_state.inspector.selected_output_id.as_deref(), Some("archived-command"));
-        let output = super::super::inspector::output_for(
+        assert!(view_state.output_viewer.is_some(), "search opens the output viewer");
+        let output = super::super::output_viewer::output_for(
             &view_state.transcript,
             &view_state.restored_history.restored_activity,
-            view_state.inspector.selected_output_id.as_deref(),
+            Some("archived-command"),
         )
         .unwrap();
         assert!(output.text.contains("archived-only-output-marker"));
@@ -371,14 +369,21 @@ fn conversation_search_loads_earlier_history_and_keeps_the_search_open(cx: &mut 
         assert!(view_state.palette_panel.palette.is_none());
         assert_eq!(view_state.message_scroller.read(cx).logical_scroll_top().item_ix, 0);
         assert!(window.try_find(target_row_id.clone()).is_some());
-        let tool = view_state.transcript.get(0).unwrap();
-        assert!(tool.expanded);
-        assert!(window.try_find(format!("tool-output-{}", tool.id)).is_none());
-        let output_button = format!("tool-open-output-{}", tool.id);
+        let tool_id = view_state.transcript.get(0).unwrap().id.clone();
+        assert!(view_state.transcript.get(0).unwrap().expanded);
+        assert!(window.try_find(format!("tool-output-{tool_id}")).is_none());
+        let output_button = format!("tool-open-output-{tool_id}");
         assert!(window.try_find(output_button.clone()).is_some());
         window.click(output_button, cx);
         window.render_frame(cx);
-        assert_eq!(window.find("output-body").label(), Some("Archived tool entry contains the needle"));
+        assert!(view.read(cx).output_viewer.is_some(), "output button opens the viewer");
+        let output = super::super::output_viewer::output_for(
+            &view.read(cx).transcript,
+            &view.read(cx).restored_history.restored_activity,
+            Some(tool_id.as_str()),
+        )
+        .expect("archived output resolves");
+        assert!(output.text.contains("Archived tool entry contains the needle"));
     })
     .unwrap();
 }

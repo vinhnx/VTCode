@@ -65,12 +65,6 @@ pub(crate) struct InputStatusState {
     /// dirty-only status update runs (no clock tick), the clock string is
     /// reused instead of calling `chrono::Local::now()` again.
     pub(crate) clock_string_second: Option<u64>,
-    /// Last values sent to the terminal-title setters. The interaction loop
-    /// compares against these before enqueuing `InlineCommand`s so idle ticks
-    /// don't produce 3 channel sends + `needs_redraw` for unchanged titles.
-    pub(crate) last_title_items: Option<Vec<String>>,
-    pub(crate) last_title_thread_label: Option<String>,
-    pub(crate) last_title_git_branch: Option<String>,
 }
 
 const GIT_STATUS_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
@@ -207,31 +201,6 @@ pub(crate) fn clear_input_status(handle: &InlineHandle, state: &mut InputStatusS
     state.right = None;
     state.status_dirty = true;
     state.input_status_sync_pending = true;
-}
-
-pub(crate) fn sync_terminal_title(handle: &InlineHandle, state: &mut InputStatusState, title_items: Option<&[String]>) {
-    if state.last_title_items.as_deref() != title_items {
-        let next = title_items.map(<[String]>::to_vec);
-        handle.set_terminal_title_items(next.clone());
-        state.last_title_items = next;
-    }
-
-    if state.last_title_thread_label.as_deref() != state.thread_context.as_deref() {
-        let next = state.thread_context.clone();
-        handle.set_terminal_title_thread_label(next.clone());
-        state.last_title_thread_label = next;
-    }
-
-    let git_branch = state
-        .git_summary
-        .as_ref()
-        .map(|summary| summary.branch.as_str())
-        .filter(|branch| !branch.trim().is_empty());
-    if state.last_title_git_branch.as_deref() != git_branch {
-        let next = git_branch.map(str::to_owned);
-        handle.set_terminal_title_git_branch(next.clone());
-        state.last_title_git_branch = next;
-    }
 }
 
 pub(crate) async fn update_input_status_if_changed(

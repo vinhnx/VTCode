@@ -33,7 +33,6 @@ fn zen_toggle_floats_above_content_with_reduced_motion(cx: &mut TestAppContext) 
     view.update(cx, |view, cx| {
         view.workspace = Some(workspace.path().to_path_buf());
         view.preferences.navigation_visible = Some(false);
-        view.inspector.inspector_open = false;
         view.set_reduced_motion(crate::desktop::preferences::ReducedMotionPreference::On, cx);
     });
 
@@ -92,7 +91,6 @@ fn zen_mode_hides_navigation_and_floats_the_toggle(cx: &mut TestAppContext) {
             "Conversation remains visible.".into(),
         ));
         view.pane_layout.sidebar_open = true;
-        view.inspector.inspector_open = true;
         view.preferences.show_status_bar = true;
     });
 
@@ -322,29 +320,6 @@ fn recent_session_rows_scale_with_the_accessibility_font_size(cx: &mut TestAppCo
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("session-row-font-scale").bounds().size.height, px(54.));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn activity_rows_scale_with_the_accessibility_font_size(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    view.update(cx, |view, cx| {
-        view.preferences.ui_font_size = Some(24);
-        view.apply_typography(cx);
-        view.inspector.inspector_open = true;
-        view.inspector.inspector_tab = crate::desktop::inspector::InspectorTab::Activity;
-        view.transcript.push(TranscriptItem::new(
-            "tool-font-scale".into(),
-            "tool".into(),
-            "Read source".into(),
-            "completed".into(),
-        ));
-    });
-
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find("activity-tool-font-scale").bounds().size.height, px(66.));
     })
     .unwrap();
 }

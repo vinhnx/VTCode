@@ -17,9 +17,6 @@ impl DesktopView {
         if title_needs_update(applied_title.read(cx), title) {
             window.set_window_title(title);
         }
-        let inspector_visible = self.inspector.inspector_open
-            && self.workspace.is_some()
-            && (!self.pane_layout.zen_mode || self.pane_layout.zen_inspector_revealed);
         let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_on_right = self.preferences.navigation_on_right();
         // Compact layout: a narrow viewport yields the sidebar to its rail
@@ -62,15 +59,12 @@ impl DesktopView {
         if route_changed && route == Route::Settings {
             self.settings_page.settings_motion = NavigationMotion::default();
         }
-        if !inspector_visible || route != Route::Workspace || route_changed {
-            self.routes.inspector_motion = NavigationMotion::default();
-        }
         // Route panels embed in the content slot beneath the persistent
         // toolbar: chrome stays mounted and the panel inherits the pane
         // rhythm instead of taking over the window.
         let center: AnyElement = match route {
-            Route::Workspace if self.inspector.output_viewer.is_some() => self.render_output_viewer(cx),
-            Route::Workspace => self.render_workspace_route(window, route_changed, inspector_visible, cx),
+            Route::Workspace if self.output_viewer.is_some() => self.render_output_viewer(cx),
+            Route::Workspace => self.render_workspace_route(window, route_changed, cx),
             Route::Settings => self.render_settings_page(window, cx),
             Route::Browser => self.render_thread_browser(window, cx),
             Route::Review => self.render_change_review(window, cx),

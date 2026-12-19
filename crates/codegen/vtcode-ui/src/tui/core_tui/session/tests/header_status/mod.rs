@@ -52,4 +52,3 @@ mod footer_copy_cursor;
 mod header_blocks;
 mod pills;
 mod service_tier;
-mod title_shell;

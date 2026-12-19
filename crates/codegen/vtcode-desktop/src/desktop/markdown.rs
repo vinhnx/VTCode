@@ -448,16 +448,6 @@ fn code_fence_language(rel_path: &str) -> Option<&'static str> {
     })
 }
 
-/// Render server HTML as an inert static preview: no scripts, no fetches.
-///
-/// Shares the transcript hardening (blocked images, web-only links, themed
-/// code blocks) with [`render_markdown`]. The Kit HTML parser keeps
-/// script/style inert; this only ever renders bodies fetched through the
-/// bounded `mcp/app/read` service call.
-pub(super) fn render_html(id: String, source: SharedString, cx: &gpui_kit::App) -> TextView {
-    harden_transcript_text_view(TextView::html(id, source).style(markdown_style(cx)))
-}
-
 /// Fixed height of the inset markdown viewer. Kit's scrollable TextView
 /// virtualizes through `gpui::list` and requires a fixed-height parent;
 /// 16rem shows roughly ten lines while the surrounding scroller yields
@@ -477,8 +467,6 @@ pub(super) fn has_viewable_plan_markdown(plan_markdown: Option<&str>) -> bool {
 pub(super) enum MarkdownViewHeight {
     /// Fixed-height inset box.
     Panel,
-    /// Fill the host pane; the host must supply a definite height.
-    Fill,
 }
 
 /// Framed scrollable markdown viewer: the shared hardened Kit TextView.
@@ -509,7 +497,6 @@ pub(super) fn render_markdown_view(
             .bg(colors.background)
             .overflow_hidden()
             .p_3(),
-        MarkdownViewHeight::Fill => frame.flex_1().min_h_0().px_3().py_2(),
     };
     frame
         .child(

@@ -74,18 +74,6 @@ macro_rules! impl_inline_control_methods {
             self.send_command($command::SetActivityState(state));
         }
 
-        pub fn set_terminal_title_items(&self, items: Option<Vec<String>>) {
-            self.send_command($command::SetTerminalTitleItems { items });
-        }
-
-        pub fn set_terminal_title_thread_label(&self, label: Option<String>) {
-            self.send_command($command::SetTerminalTitleThreadLabel { label });
-        }
-
-        pub fn set_terminal_title_git_branch(&self, branch: Option<String>) {
-            self.send_command($command::SetTerminalTitleGitBranch { branch });
-        }
-
         pub fn set_theme(&self, theme: vtcode_commons::ui_protocol::InlineTheme) {
             self.send_command($command::SetTheme { theme });
         }
@@ -100,10 +88,6 @@ macro_rules! impl_inline_control_methods {
 
         pub fn set_fullscreen_interaction(&self, interaction: $crate::tui::options::FullscreenInteractionSettings) {
             self.send_command($command::SetFullscreenInteraction { interaction });
-        }
-
-        pub fn set_vim_mode_enabled(&self, enabled: bool) {
-            self.send_command($command::SetVimModeEnabled(enabled));
         }
 
         pub fn set_queued_inputs(&self, entries: Vec<$crate::tui::queue::QueueEntrySnapshot>) {

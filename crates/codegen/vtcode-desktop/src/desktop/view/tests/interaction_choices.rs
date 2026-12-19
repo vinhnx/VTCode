@@ -262,25 +262,6 @@ fn arriving_freeform_question_focuses_answer_without_submitting_digits(cx: &mut 
 }
 
 #[gpui_kit::test]
-fn arriving_approval_preserves_terminal_focus(cx: &mut TestAppContext) {
-    let (window, view, _workspace) = open_workspace_terminal(cx);
-    view.update(cx, |view, _| view.selected_session_id = Some("session".into()));
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.terminal_panel.terminal_focus.focus(window, cx);
-            view.event_tx
-                .send(BackendEvent::Interaction(tool_loop_interaction(None)))
-                .unwrap();
-            let _ = view.drain_events(window, cx);
-        });
-        window.render_frame(cx);
-        assert!(view.read(cx).terminal_panel.terminal_focus.contains_focused(window, cx));
-        assert!(!view.read(cx).interaction_panel.interaction_focus.contains_focused(window, cx));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn arriving_approval_preserves_composer_draft_focus(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);

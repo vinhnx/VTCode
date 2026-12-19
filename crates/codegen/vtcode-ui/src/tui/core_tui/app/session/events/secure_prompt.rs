@@ -3,7 +3,7 @@
 use super::*;
 
 /// Key handler for a secure-prompt modal (text-only, masked input such as an
-/// API-key entry). See `process_key_with_clipboard_image_reader` for why this
+/// API-key entry). See `process_key_with_clipboard_readers` for why this
 /// exists separately from the normal composer handler.
 ///
 /// Every key is handled here — editing keys mutate the shared input manager,

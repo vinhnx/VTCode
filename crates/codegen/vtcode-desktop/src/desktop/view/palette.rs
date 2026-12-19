@@ -102,7 +102,6 @@ pub(super) enum PaletteAction {
     NewSession,
     CloseSession,
     CopyThreadTitle,
-    CopyFilePath,
     CloseOtherTabs,
     OpenInCli,
     OpenConversationSearch {
@@ -121,9 +120,7 @@ pub(super) enum PaletteAction {
     ChooseModel,
     ChooseWorkspace,
     RefreshSessions,
-    RefreshFiles,
     BrowseThreads,
-    ToggleInspector,
     ToggleTheme,
     ToggleComputerUse,
     SelectFont {
@@ -133,7 +130,6 @@ pub(super) enum PaletteAction {
     SelectSettingsTab(settings::SettingsTab),
     EditConfigSetting(String),
     LoadSession(String),
-    PreviewFile(String),
     SelectModel {
         provider: String,
         model: String,
@@ -147,7 +143,7 @@ pub(super) enum PaletteAction {
     InsertHistoryPrompt(String),
     InsertDraft(String),
     SelectWorkspaceReviewFile(String),
-    OpenDeepLink(Box<deeplinks::DeepLink>),
+    RunCommand(shortcuts::CommandId),
     OpenGoTo,
 }
 
@@ -167,7 +163,6 @@ impl DesktopView {
                 // user-visible strings stay untranslated until full
                 // native-quality translations ship for every locale.
                 command("Copy thread title".to_string(), PaletteAction::CopyThreadTitle),
-                command("Copy file path".to_string(), PaletteAction::CopyFilePath),
                 command("Close other tabs".to_string(), PaletteAction::CloseOtherTabs),
                 command(rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string(), PaletteAction::OpenInCli),
                 command(
@@ -178,7 +173,6 @@ impl DesktopView {
                     rust_i18n::t!("app.palette.command.refresh_recent_threads").to_string(),
                     PaletteAction::RefreshSessions,
                 ),
-                command(rust_i18n::t!(i18n::FILES_REFRESH_TOOLTIP).to_string(), PaletteAction::RefreshFiles),
                 command(rust_i18n::t!(i18n::PALETTE_COMMAND_CHOOSE_MODEL).to_string(), PaletteAction::ChooseModel),
             ],
         ));
@@ -197,10 +191,6 @@ impl DesktopView {
                     PaletteAction::ToggleTheme,
                 ),
                 suggested_shortcut(shortcuts::CommandId::Sidebar, &self.preferences.shortcuts),
-                command(
-                    rust_i18n::t!(i18n::PALETTE_COMMAND_TOGGLE_INSPECTOR).to_string(),
-                    PaletteAction::ToggleInspector,
-                ),
                 suggested_shortcut(shortcuts::CommandId::StatusBar, &self.preferences.shortcuts),
                 suggested_shortcut(shortcuts::CommandId::PromptHistory, &self.preferences.shortcuts),
                 suggested_shortcut(shortcuts::CommandId::NavigateBack, &self.preferences.shortcuts),
@@ -279,11 +269,10 @@ impl DesktopView {
             ],
         ));
         if self.workspace.is_some() {
-            let mut workspace_rows = vec![
-                suggested_shortcut(shortcuts::CommandId::WorkspaceFiles, &self.preferences.shortcuts),
-                suggested_shortcut(shortcuts::CommandId::RefreshWorkspace, &self.preferences.shortcuts),
-                suggested_shortcut(shortcuts::CommandId::Utilities, &self.preferences.shortcuts),
-            ];
+            let mut workspace_rows = vec![suggested_shortcut(
+                shortcuts::CommandId::RefreshWorkspace,
+                &self.preferences.shortcuts,
+            )];
             if self.backend.is_some() && self.service_info.is_some() {
                 workspace_rows
                     .push(suggested_shortcut(shortcuts::CommandId::WorkspaceReview, &self.preferences.shortcuts));
@@ -337,15 +326,13 @@ impl DesktopView {
             groups.push((rust_i18n::t!("app.palette.sections.recent_sessions").to_string(), sessions));
         }
         let file_commands: Vec<PaletteCommand> = self
-            .workspace_files
-            .files
+            .mention_files
             .iter()
-            .filter(|entry| !entry.is_dir)
             .take(MAX_FILE_ROWS)
-            .map(|entry| {
+            .map(|rel_path| {
                 command(
-                    rust_i18n::t!("app.palette.command.open_file", path = entry.rel_path.as_str()).to_string(),
-                    PaletteAction::PreviewFile(entry.rel_path.clone()),
+                    rust_i18n::t!("app.palette.command.open_file", path = rel_path.as_str()).to_string(),
+                    PaletteAction::AttachFile(rel_path.clone()),
                 )
             })
             .collect();
@@ -435,16 +422,13 @@ impl DesktopView {
                 let selected = match target {
                     FontTarget::Ui => typography.ui_font_family,
                     FontTarget::Code => typography.code_font_family,
-                    FontTarget::Terminal => self.preferences.terminal_font_family(),
                 };
                 family.as_deref() == selected
             }
             PaletteAction::SelectSettingsTab(tab) => {
                 !self.config_page.config_page_open && self.settings_page.settings_tab == *tab
             }
-            PaletteAction::OpenDeepLink(link) => {
-                matches!(link.as_ref(), deeplinks::DeepLink::Route(route) if self.current_route() == *route)
-            }
+            PaletteAction::RunCommand(_) => false,
             PaletteAction::SelectWorkspaceReviewFile(path) => self
                 .review_screen
                 .workspace_review
@@ -491,7 +475,6 @@ impl DesktopView {
         // Composer-anchored transients are mutually exclusive: a palette
         // opening over the picker drops it first, mirroring
         // `open_attachment_picker` closing the palette.
-        self.close_attachment_picker(window, cx);
         if self.current_route() == Route::Review && kind != PaletteKind::ReviewFiles {
             self.close_review(window, cx);
         }
@@ -614,7 +597,6 @@ impl DesktopView {
                     self.copy_thread_title(&session_id, cx);
                 }
             }
-            PaletteAction::CopyFilePath => self.copy_selected_file_path(cx),
             PaletteAction::CloseOtherTabs => {
                 if let Some(session_id) = self.selected_session_id.clone() {
                     self.close_other_tabs(&session_id, window, cx);
@@ -646,40 +628,16 @@ impl DesktopView {
                 let limit = self.session_list.session_list_limit;
                 let _queued = self.request_session_list(limit);
             }
-            PaletteAction::RefreshFiles => self.refresh_files(cx),
             PaletteAction::BrowseThreads => self.open_thread_browser(window, cx),
-            PaletteAction::ToggleInspector => self.toggle_inspector(cx),
             PaletteAction::ToggleZenMode => self.toggle_zen_mode(window, cx),
             PaletteAction::ToggleTheme => self.toggle_theme(window, cx),
             PaletteAction::ToggleComputerUse => self.toggle_computer_use(cx),
-            PaletteAction::OpenDeepLink(link) => {
-                let _opened = self.open_deeplink(*link, window, cx);
+            PaletteAction::RunCommand(id) => {
+                window.dispatch_action(shortcuts::action(id), cx);
             }
             PaletteAction::OpenGoTo => self.open_goto_palette(window, cx),
             PaletteAction::SelectFont { target, family } => self.select_font(target, family, cx),
-            PaletteAction::SelectSettingsTab(tab) => {
-                self.select_settings_tab(tab);
-                if tab == settings::SettingsTab::VtCode {
-                    self.refresh_login_item_status(cx);
-                }
-                if tab == settings::SettingsTab::Storage {
-                    self.maybe_request_storage_summary(cx);
-                }
-                // The About page reads cached release notes; ask only when
-                // launch never delivered a snapshot. Snapshot- and
-                // pending-gated, so repeat selection costs nothing.
-                if tab == settings::SettingsTab::About {
-                    self.maybe_request_update_status();
-                }
-                // Passive entry: refresh when a service can answer. Explicit
-                // refresh controls keep the loud no-backend failure instead.
-                if tab == settings::SettingsTab::Connections && self.backend.is_some() {
-                    self.request_webmcp_status();
-                }
-                self.open_settings(window, cx);
-                self.focus_settings_selection(window, cx);
-                cx.notify();
-            }
+            PaletteAction::SelectSettingsTab(tab) => self.open_settings_tab(tab, window, cx),
             PaletteAction::EditConfigSetting(path) => self.open_cli_config_editor(path, window, cx),
             PaletteAction::SelectSessionOptions(options) => {
                 if options.permission_mode == Some(protocol::PermissionMode::FullAccess)
@@ -727,7 +685,6 @@ impl DesktopView {
             PaletteAction::LoadSession(session_id) => {
                 let _ = self.load_session_from_ui(session_id, window, cx);
             }
-            PaletteAction::PreviewFile(rel_path) => self.open_file_preview(rel_path, window, cx),
             PaletteAction::SelectWorkspaceReviewFile(path) => self.select_workspace_review_file(path, cx),
             PaletteAction::SelectModel { provider, model } => {
                 if !self.model_is_current(&provider, &model) {
@@ -737,7 +694,7 @@ impl DesktopView {
         }
     }
 
-    pub(super) fn palette_action_available(&self, action: &PaletteAction, cx: &App) -> bool {
+    pub(super) fn palette_action_available(&self, action: &PaletteAction, _cx: &App) -> bool {
         match action {
             PaletteAction::OpenOptionsSearch => true,
             PaletteAction::NewSession => self.new_thread_available(),
@@ -780,7 +737,6 @@ impl DesktopView {
             | PaletteAction::InsertHistoryPrompt(_) => true,
             PaletteAction::CloseSession => self.selected_session_id.is_some() && self.new_thread_available(),
             PaletteAction::CopyThreadTitle => self.selected_session_id.is_some(),
-            PaletteAction::CopyFilePath => self.workspace_files.file_tree.read(cx).selected_item().is_some(),
             PaletteAction::CloseOtherTabs => {
                 self.selected_session_id
                     .as_deref()
@@ -803,9 +759,6 @@ impl DesktopView {
                     && !self.workspace_selection.workspace_picker_open
             }
             PaletteAction::RefreshSessions => self.backend.is_some(),
-            PaletteAction::RefreshFiles | PaletteAction::ToggleInspector | PaletteAction::PreviewFile(_) => {
-                self.workspace.is_some()
-            }
             PaletteAction::BrowseThreads
             | PaletteAction::ToggleZenMode
             | PaletteAction::ToggleTheme
@@ -813,25 +766,7 @@ impl DesktopView {
             | PaletteAction::SelectSettingsTab(_)
             | PaletteAction::OpenGoTo => true,
             PaletteAction::ToggleComputerUse => self.can_edit_cli_settings(),
-            PaletteAction::OpenDeepLink(link) => match link.as_ref() {
-                deeplinks::DeepLink::Route(_)
-                | deeplinks::DeepLink::SettingsTab(_)
-                | deeplinks::DeepLink::ConfigPage
-                | deeplinks::DeepLink::ConfigPath(_) => true,
-                deeplinks::DeepLink::Changelog => self.can_view_any_changelog(),
-                deeplinks::DeepLink::Palette(deeplinks::PaletteLink::ConversationSearch) => {
-                    self.selected_session_id.is_some() && self.has_searchable_conversation_content()
-                }
-                deeplinks::DeepLink::Palette(deeplinks::PaletteLink::Models) => {
-                    self.session_change_allowed(None) && !self.attachment_panel.attachments_picker_open
-                }
-                deeplinks::DeepLink::Palette(deeplinks::PaletteLink::Permissions | deeplinks::PaletteLink::Modes) => {
-                    self.can_select_session_options()
-                }
-                deeplinks::DeepLink::Palette(deeplinks::PaletteLink::ConfigSettings) => self.can_edit_cli_settings(),
-                deeplinks::DeepLink::Palette(_) | deeplinks::DeepLink::Command(_) => true,
-                deeplinks::DeepLink::Action(action) => self.palette_action_available(action, cx),
-            },
+            PaletteAction::RunCommand(_) => true,
             PaletteAction::EditConfigSetting(path) => {
                 self.can_edit_cli_settings()
                     && self
@@ -865,7 +800,7 @@ pub(super) fn command(label: impl Into<String>, action: PaletteAction) -> Palett
 }
 
 /// Suggested ⌘K row for a configurable command. The label and description
-/// come from the shortcut table, and the `DeepLink::Command` action inherits
+/// come from the shortcut table, and the `RunCommand` action inherits
 /// the command's badge through `palette_action_command_id`, so a suggested
 /// row can never imply a chord that runs something else.
 fn suggested_shortcut(
@@ -873,10 +808,9 @@ fn suggested_shortcut(
     overrides: &std::collections::BTreeMap<String, String>,
 ) -> PaletteCommand {
     let shortcut = shortcuts::lookup(id);
-    let link = deeplinks::DeepLink::Command(id);
-    let mut entry = command(shortcut.label(), PaletteAction::OpenDeepLink(Box::new(link.clone())));
+    let mut entry = command(shortcut.label(), PaletteAction::RunCommand(id));
     entry.description = Some(shortcut.description().into());
-    entry.keywords = vec![id.as_str().to_string(), link.path().unwrap_or_default()];
+    entry.keywords = vec![id.as_str().to_string()];
     let staged = shortcuts::staged_value(overrides, shortcut);
     if !staged.is_empty() {
         entry.keywords.push(staged.to_string());

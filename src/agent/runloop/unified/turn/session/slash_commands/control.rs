@@ -289,10 +289,8 @@ pub(crate) async fn handle_stop_agent(ctx: SlashCommandContext<'_>) -> Result<Sl
 }
 
 pub(crate) async fn handle_clear_conversation(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let vim_mode_enabled = ctx.session_stats.vim_mode_enabled;
     ctx.conversation_history.clear();
     *ctx.session_stats = SessionStats::default();
-    ctx.session_stats.vim_mode_enabled = vim_mode_enabled;
     ctx.handle.hide_task_panel();
     ctx.handle.update_task_panel(Vec::new());
     {

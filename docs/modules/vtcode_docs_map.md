@@ -243,16 +243,6 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
     does Transcript disclosure rows work?"
 
-- **File**: `docs/development/desktop-terminal.md`
-  - **Content**: Desktop Embedded Terminal Guide
-  - **Topics**: Open, close, resize, Input and paste, Selection and copy, Scrollback, Type
-  - **User Questions**: "What can you tell me about Desktop Embedded Terminal Guide?", "How does Open, close, resize
-    work?", "How does Input and paste work?"
-
-- **File**: `docs/development/desktop-terminal-quick-reference.md`
-  - **Content**: Desktop Embedded Terminal Quick Reference
-  - **User Questions**: "What can you tell me about Desktop Embedded Terminal Quick Reference?"
-
 - **File**: `docs/development/desktop-component-review.md`
   - **Content**: Desktop component review
   - **User Questions**: "What can you tell me about Desktop component review?"
@@ -1709,7 +1699,7 @@ below based on the topic area.
 
 - **File**: `docs/user-guide/interactive-mode.md`
   - **Content**: Interactive Mode Reference
-  - **Topics**: Response progress, Keyboard Shortcuts, Execution Explanations, Terminal Title, Reduced Motion
+  - **Topics**: Response progress, Keyboard Shortcuts, Execution Explanations, Reduced Motion, Fullscreen Rendering
   - **User Questions**: "What can you tell me about Interactive Mode Reference?", "How does Response progress work?",
     "How does Keyboard Shortcuts work?"
 

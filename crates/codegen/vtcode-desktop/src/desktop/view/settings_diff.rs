@@ -368,8 +368,5 @@ impl DesktopView {
         {
             sync(viewer, cx);
         }
-        if let Some(viewer) = self.inspector.change_viewer.as_ref() {
-            sync(viewer, cx);
-        }
     }
 }

@@ -26,7 +26,6 @@ impl DesktopView {
     ) {
         self.disarm_double_escape();
         // Deferred popovers paint above modal scrims: the picker cannot stay open.
-        self.close_attachment_picker(window, cx);
         self.confirm_dialogs.full_access_confirm = Some(FullAccessConfirmState {
             options,
             workspace: self.workspace.clone(),

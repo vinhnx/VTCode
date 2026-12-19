@@ -45,15 +45,6 @@ define_inline_message_commands! {
         ProgramResume(vtcode_commons::program_resume::ProgramResumeUpdate),
         SetActivityState(ActivityState),
         UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate),
-        SetTerminalTitleItems {
-            items: Option<Vec<String>>,
-        },
-        SetTerminalTitleThreadLabel {
-            label: Option<String>,
-        },
-        SetTerminalTitleGitBranch {
-            branch: Option<String>,
-        },
         SetTheme {
             theme: InlineTheme,
         },
@@ -66,7 +57,6 @@ define_inline_message_commands! {
         SetFullscreenInteraction {
             interaction: FullscreenInteractionSettings,
         },
-        SetVimModeEnabled(bool),
         SetQueuedInputs {
             entries: Vec<QueueEntrySnapshot>,
         },

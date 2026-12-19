@@ -116,9 +116,6 @@ impl DesktopView {
             .on_action(cx.listener(|view, action: &SidebarRemoveSection, _, cx| {
                 view.remove_custom_section(action.section_id.clone(), cx)
             }))
-            .on_action(cx.listener(|view, _: &ToggleTerminal, window, cx| {
-                view.toggle_terminal(window, cx);
-            }))
             .on_action(cx.listener(|view, _: &NavigateBack, window, cx| {
                 // Route steps win while a panel owns the content slot; session
                 // history resumes once the route cursor cannot move.
@@ -157,15 +154,9 @@ impl DesktopView {
             .on_action(cx.listener(|view, _: &SyncCliTheme, _, cx| view.sync_theme_to_cli(cx)))
             .on_action(cx.listener(|view, _: &FocusComposer, window, cx| view.activate_composer(window, cx)))
             .when(self.workspace.is_some(), |body| {
-                body.on_action(cx.listener(|view, _: &ToggleInspector, _, cx| view.toggle_inspector(cx)))
-                    .on_action(cx.listener(|view, _: &OpenUtilities, window, cx| {
-                        view.close_active_route(window, cx);
-                        view.open_utilities(cx);
-                    }))
-                    .on_action(cx.listener(|view, _: &OpenWorkspaceFiles, window, cx| {
-                        view.focus_workspace_files(window, cx);
-                    }))
-                    .on_action(cx.listener(|view, _: &RefreshWorkspace, _, cx| view.refresh_workspace_view(cx)))
+                body.on_action(cx.listener(|view, _: &RefreshWorkspace, _, cx| {
+                    view.refresh_workspace_review(cx);
+                }))
             })
             .when(self.backend.is_some() && self.service_info.is_some(), |body| {
                 body.on_action(cx.listener(|view, _: &OpenWorkspaceReview, window, cx| {
@@ -247,21 +238,6 @@ impl DesktopView {
             }))
             .on_action(cx.listener(|view, action: &configuration::CopyConfigValue, _, cx| {
                 view.copy_config_value(&action.path, cx)
-            }))
-            .on_action(
-                cx.listener(|view, action: &files_panel::CopyFilePath, _, cx| view.copy_file_path(&action.path, cx)),
-            )
-            .on_action(cx.listener(|view, action: &files_panel::OpenFilePath, window, cx| {
-                view.open_file_preview(action.path.to_string(), window, cx)
-            }))
-            .on_action(cx.listener(|view, action: &files_panel::RevealFilePath, window, cx| {
-                view.reveal_file_in_finder(&action.path, window, cx)
-            }))
-            .on_action(cx.listener(|view, action: &files_panel::RenameFilePath, window, cx| {
-                view.open_file_rename(action.path.to_string(), window, cx)
-            }))
-            .on_action(cx.listener(|view, action: &files_panel::DeleteFilePath, window, cx| {
-                view.confirm_delete_file(&action.path, window, cx)
             }))
             .when(self.session_change_allowed(None), |body| {
                 body.on_action(cx.listener(|view, _: &OpenModelPicker, window, cx| view.open_model_palette(window, cx)))

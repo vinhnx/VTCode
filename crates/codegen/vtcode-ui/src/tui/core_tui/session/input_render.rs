@@ -422,11 +422,7 @@ impl Session {
         } else {
             self.status_right_text()
         };
-        let right = match (configured_right, self.vim_state.status_label()) {
-            (Some(existing), Some(vim_label)) => Some(format!("{vim_label} · {existing}")),
-            (None, Some(vim_label)) => Some(vim_label.to_string()),
-            (existing, None) => existing.map(str::to_owned),
-        };
+        let right = configured_right.map(str::to_owned);
         let mode_pill = self.primary_mode_pill();
         // Bottom-line background affordances are idle-only. While anything is
         // busy — the transcript loading row, a foreground command, or an

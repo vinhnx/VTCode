@@ -1,5 +1,5 @@
-//! Settings dropdowns: the select entities behind the language, terminal
-//! position, chat width, file destination, CLI terminal, and turn-completion
+//! Settings dropdowns: the select entities behind the language,
+//! chat width, file destination, CLI terminal, and turn-completion
 //! preferences, their event subscriptions, and the installed-app scan that
 //! fills the two launch-destination pickers.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
@@ -12,8 +12,6 @@ use super::*;
 pub(crate) struct SettingsSelectsState {
     pub(super) ui_language_select: Entity<UiLanguageSelectState>,
     pub(super) _ui_language_subscription: Subscription,
-    pub(super) terminal_position_select: Entity<preferences::TerminalPositionSelectState>,
-    pub(super) _terminal_position_subscription: Subscription,
     pub(super) chat_width_select: Entity<preferences::ChatWidthSelectState>,
     pub(super) _chat_width_subscription: Subscription,
     pub(super) file_destination_select: Entity<preferences::FileDestinationSelectState>,

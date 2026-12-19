@@ -288,38 +288,6 @@ fn vim_motions_move_threads_and_transcript(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn vim_hl_cycle_inspector_and_settings_tabs(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.toggle_vim_navigation(cx));
-        window.render_frame(cx);
-        assert!(window.try_find("inspector-panel").is_some(), "inspector starts open");
-        view.update(cx, |view, cx| view.inspector.inspector_focus.focus(window, cx));
-        let first_tab = view.read(cx).inspector.inspector_tab;
-        window.press("l", cx);
-        let moved = view.read(cx).inspector.inspector_tab;
-        assert_ne!(moved, first_tab, "l advances the inspector tab");
-        window.press("h", cx);
-        assert_eq!(view.read(cx).inspector.inspector_tab, first_tab, "h returns to the starting tab");
-
-        view.update(cx, |view, cx| view.open_settings(window, cx));
-        window.render_frame(cx);
-        let first_page = view.read(cx).settings_page_index();
-        window.press("l", cx);
-        let moved_page = view.read(cx).settings_page_index();
-        assert_ne!(moved_page, first_page, "l advances the settings tab");
-        window.press("h", cx);
-        assert_eq!(view.read(cx).settings_page_index(), first_page, "h returns to the starting tab");
-
-        // Off state: the same keys leave both rails alone.
-        view.update(cx, |view, cx| view.toggle_vim_navigation(cx));
-        window.press("l", cx);
-        assert_eq!(view.read(cx).settings_page_index(), first_page);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn vim_i_focuses_composer_and_slash_opens_search(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
@@ -471,10 +439,9 @@ fn transcript_home_end_jump_to_first_and_last_visible_message(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn vim_toggle_binds_and_retires_every_chord(cx: &mut TestAppContext) {
     use super::super::{
-        ActivityFirst, ActivityLast, ActivityNext, ActivityPrevious, FocusComposer, NextInspectorTab, NextSettingsTab,
-        NextThreadTab, OpenConversationSearch, PreviousInspectorTab, PreviousSettingsTab, PreviousThreadTab,
-        SessionFirst, SessionLast, SessionNext, SessionPrevious, TranscriptFirst, TranscriptLast, TranscriptNext,
-        TranscriptPrevious,
+        ActivityFirst, ActivityLast, ActivityNext, ActivityPrevious, FocusComposer, NextSettingsTab, NextThreadTab,
+        OpenConversationSearch, PreviousSettingsTab, PreviousThreadTab, SessionFirst, SessionLast, SessionNext,
+        SessionPrevious, TranscriptFirst, TranscriptLast, TranscriptNext, TranscriptPrevious,
     };
     use crate::desktop::strings::key_context;
 
@@ -492,8 +459,6 @@ fn vim_toggle_binds_and_retires_every_chord(cx: &mut TestAppContext) {
         ("G", key_context::TRANSCRIPT, Box::new(TranscriptLast)),
         ("i", key_context::TRANSCRIPT, Box::new(FocusComposer)),
         ("/", key_context::TRANSCRIPT, Box::new(OpenConversationSearch)),
-        ("h", key_context::INSPECTOR, Box::new(PreviousInspectorTab)),
-        ("l", key_context::INSPECTOR, Box::new(NextInspectorTab)),
         ("i", key_context::INSPECTOR, Box::new(FocusComposer)),
         ("/", key_context::INSPECTOR, Box::new(OpenConversationSearch)),
         ("h", key_context::SETTINGS, Box::new(PreviousSettingsTab)),
@@ -714,32 +679,19 @@ fn session_list_more_footer_renders_on_both_surfaces_and_requests_next_page(cx: 
 #[gpui_kit::test]
 fn workspace_change_resets_thread_paging_while_restart_keeps_depth(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
-    let terminal_dir = tempfile::tempdir().unwrap();
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             let alpha = PathBuf::from("/work/alpha");
             view.prepare_workspace(&alpha, cx);
-            let size = portable_pty::PtySize { rows: 4, cols: 40, pixel_width: 0, pixel_height: 0 };
-            view.terminal_panel.terminal = Some(
-                super::super::super::terminal_tab::TerminalTab::spawn(
-                    terminal_dir.path(),
-                    Path::new("/bin/sh"),
-                    size,
-                    super::super::super::terminal_tab::palette_for_theme(&cx.theme().colors, true),
-                )
-                .unwrap(),
-            );
             assert_eq!(view.session_list.session_list_limit, SESSION_LIST_PAGE_SIZE, "a fresh workspace starts paged");
             view.session_list.session_list_limit = 2 * SESSION_LIST_PAGE_SIZE;
             view.prepare_workspace(&alpha, cx);
-            assert!(view.terminal_panel.terminal.is_some(), "a same-workspace restart retains the terminal");
             assert_eq!(
                 view.session_list.session_list_limit,
                 2 * SESSION_LIST_PAGE_SIZE,
                 "a same-workspace restart keeps the expanded depth"
             );
             view.prepare_workspace(&PathBuf::from("/work/beta"), cx);
-            assert!(view.terminal_panel.terminal.is_none(), "a different workspace closes the terminal");
             assert_eq!(view.session_list.session_list_limit, SESSION_LIST_PAGE_SIZE, "a new workspace starts paged");
         });
     })

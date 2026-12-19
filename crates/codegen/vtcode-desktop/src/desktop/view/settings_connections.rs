@@ -4,7 +4,6 @@ use super::*;
 /// `NotificationSettingsProps` for the Kit-hosting rationale).
 #[derive(Clone)]
 pub(super) struct ConnectionsSettingsProps {
-    pub(super) webmcp: webmcp::WebmcpSettingsProps,
     pub(super) terminal_command: String,
     pub(super) cli_terminal_select: Entity<preferences::CliTerminalSelectState>,
     pub(super) service_info: Option<protocol::InitializeResult>,
@@ -15,7 +14,6 @@ impl ConnectionsSettingsProps {
     /// legacy shell wrapper and the Kit adapter build props here.
     pub(super) fn capture(view: &DesktopView) -> Self {
         Self {
-            webmcp: webmcp::WebmcpSettingsProps::capture(view),
             terminal_command: DesktopView::terminal_command_for_session(view.selected_session_id.as_deref()),
             cli_terminal_select: view.settings_selects.cli_terminal_select.clone(),
             service_info: view.service_info.clone().filter(|_| view.backend.is_some()),
@@ -32,7 +30,7 @@ impl DesktopView {
     /// latest/interactive pickers.
     pub(super) fn terminal_command_for_session(selected_session_id: Option<&str>) -> String {
         match selected_session_id {
-            Some(id) => format!("vtcode {} {id}", files::CLI_FORK_SESSION_FLAG),
+            Some(id) => format!("vtcode --fork-session {id}"),
             None => "vtcode".to_string(),
         }
     }
@@ -50,7 +48,7 @@ impl DesktopView {
     /// closure.
     pub(super) fn render_connections_settings_content(
         props: ConnectionsSettingsProps,
-        view: Entity<Self>,
+        _view: Entity<Self>,
         cx: &mut App,
     ) -> AnyElement {
         let colors = cx.theme().colors;
@@ -104,8 +102,6 @@ impl DesktopView {
             .flex()
             .flex_col()
             .gap_6()
-            .child(Self::render_webmcp_settings_content(false, &props.webmcp, view.clone(), cx))
-            .child(Self::render_webmcp_settings_content(true, &props.webmcp, view.clone(), cx))
             .child({
                 let group_title = rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string();
                 let command = props.terminal_command.clone();
@@ -147,16 +143,15 @@ impl DesktopView {
                                 rust_i18n::t!("app.settings.connections.terminal_builtin").to_string(),
                                 run_command.clone(),
                                 {
-                                    let view = view.clone();
                                     desktop_primary_button("continue-builtin-terminal")
                                         .label(
                                             rust_i18n::t!("app.settings.connections.terminal_builtin_run").to_string(),
                                         )
                                         .small()
-                                        .on_click(move |_, window: &mut Window, cx: &mut App| {
-                                            view.update(cx, |view, cx| {
-                                                view.run_command_in_terminal(&run_command, window, cx);
-                                            });
+                                        .on_click(move |_, _, app| {
+                                            app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                                run_command.clone(),
+                                            ));
                                         })
                                 },
                                 &colors,

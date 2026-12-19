@@ -52,7 +52,6 @@ pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferen
         KeyBinding::new("cmd-w", CloseWindow, Some(key_context::DESKTOP)),
         KeyBinding::new("cmd-m", MinimizeWindow, Some(key_context::DESKTOP)),
         KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, Some(key_context::DESKTOP)),
-        KeyBinding::new("cmd-j", ToggleTerminal, Some(key_context::DESKTOP)),
         // Ctrl+B is the same toggle as the configurable ⌘B. The composer's
         // deeper `ctrl-b = MoveLeft` binding still wins while it has focus,
         // preserving CLI cursor parity.
@@ -61,10 +60,6 @@ pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferen
         KeyBinding::new("cmd-q", QuitApplication, None),
         KeyBinding::new("cmd-h", HideApplication, None),
         KeyBinding::new("alt-cmd-h", HideOtherApplications, None),
-        KeyBinding::new(key::RIGHT, NextInspectorTab, Some(key_context::INSPECTOR)),
-        KeyBinding::new(key::LEFT, PreviousInspectorTab, Some(key_context::INSPECTOR)),
-        KeyBinding::new(key::HOME, FirstInspectorTab, Some(key_context::INSPECTOR)),
-        KeyBinding::new(key::END, LastInspectorTab, Some(key_context::INSPECTOR)),
         KeyBinding::new(key::RIGHT, NextSettingsTab, Some(key_context::SETTINGS)),
         KeyBinding::new(key::LEFT, PreviousSettingsTab, Some(key_context::SETTINGS)),
         KeyBinding::new(key::DOWN, NextSettingsTab, Some(key_context::SETTINGS)),
@@ -230,8 +225,6 @@ pub(crate) fn apply_vim_navigation(cx: &mut App, enabled: bool) {
             KeyBinding::new("G", TranscriptLast, Some(key_context::TRANSCRIPT)),
             KeyBinding::new("i", FocusComposer, Some(key_context::TRANSCRIPT)),
             KeyBinding::new("/", OpenConversationSearch, Some(key_context::TRANSCRIPT)),
-            KeyBinding::new("h", PreviousInspectorTab, Some(key_context::INSPECTOR)),
-            KeyBinding::new("l", NextInspectorTab, Some(key_context::INSPECTOR)),
             KeyBinding::new("i", FocusComposer, Some(key_context::INSPECTOR)),
             KeyBinding::new("/", OpenConversationSearch, Some(key_context::INSPECTOR)),
             KeyBinding::new("h", PreviousSettingsTab, Some(key_context::SETTINGS)),
