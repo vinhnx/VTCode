@@ -5,6 +5,36 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.192.2 - 2026-12-19
+
+### Highlights
+
+#### Bug Fixes
+
+- Allow frame-metrics stderr and gate signal-hook to unix (4ccb9a9f)
+- Honor model-set long run yields in a single call (cf6f212b)
+- Fetch yank versions from sparse index (d3ac7ec0)
+- Apply selection rules in stated order and stop on denials (7dfbf231)
+
+#### Features
+
+- Index tool parameters and name catalogs within budget (2097a115)
+- Export ATIF v2.0 trajectories with canonical actions (536b8d69)
+
+### Other Changes
+
+#### CI
+
+- Merge smoke nextest runs and align desktop path filters (677a959f)
+
+#### Performance
+
+- Memoize token counts and unify truncation encoding (70a44b80)
+
+#### Tests
+
+- Bless exec yield bounds (5a1b9d3d)
+
 ## 0.192.1 - 2026-12-18
 
 ### Highlights
