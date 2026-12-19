@@ -10,7 +10,7 @@
 //!
 //! ATIF provides a complete session trajectory: user messages, agent responses,
 //! tool executions, observations, and per-step/aggregate LLM metrics. The
-//! [`AtifTrajectoryBuilder`] converts live [`ThreadEvent`]
+//! [`AtifTrajectoryBuilder`] converts live [`crate::ThreadEvent`]
 //! streams into a finished [`Trajectory`].
 //!
 //! # Example
