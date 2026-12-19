@@ -11,6 +11,7 @@ pub(super) enum BottomPanelKind {
     None,
     AgentPalette,
     FilePalette,
+    HistoryPicker,
     SlashPalette,
     TaskPanel,
     LocalAgents,
@@ -52,6 +53,12 @@ pub(super) fn resolve_bottom_panel_spec(
             split_context,
             BottomPanelKind::FilePalette,
             render::split_inline_file_palette_area,
+        ),
+        Some(TransientSurface::HistoryPicker) => panel_from_split(
+            session,
+            split_context,
+            BottomPanelKind::HistoryPicker,
+            render::split_inline_history_picker_area,
         ),
         Some(TransientSurface::SlashPalette) => {
             panel_from_split(session, split_context, BottomPanelKind::SlashPalette, slash::split_inline_slash_area)

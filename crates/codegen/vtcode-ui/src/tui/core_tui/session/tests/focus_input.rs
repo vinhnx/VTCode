@@ -180,3 +180,24 @@ fn focus_input_is_noop_at_input() {
     assert_eq!(session.input_manager.content(), "hello");
     assert!(!session.has_active_overlay());
 }
+
+fn focus_key() -> KeyEvent {
+    KeyEvent::new(KeyCode::Char('i'), KeyModifiers::ALT)
+}
+
+#[test]
+fn focus_input_key_closes_file_palette_and_history_picker() {
+    let mut session = app_session_with_input("", 0);
+    load_app_file_palette(&mut session, vec!["src/main.rs".to_string()], PathBuf::from("."));
+    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    assert!(session.file_palette_active);
+    let _ = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(session.history_picker_state.active);
+
+    let event = session.process_key(focus_key());
+
+    assert!(event.is_none());
+    assert!(!session.file_palette_active, "file palette closed");
+    assert!(!session.history_picker_state.active, "history picker closed");
+    assert_eq!(session.core.input_manager.content(), "@src", "draft preserved");
+}

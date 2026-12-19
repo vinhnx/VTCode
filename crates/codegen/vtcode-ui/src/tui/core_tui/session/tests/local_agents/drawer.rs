@@ -189,6 +189,18 @@ fn exec_session_drawer_actions_route_to_runloop_events() {
     }
 }
 #[test]
+fn ctrl_r_still_opens_history_picker_for_non_exec_local_agents() {
+    let mut session = app_session_with_input("", 0);
+    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+        entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
+    });
+
+    let event = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+
+    assert!(event.is_none());
+    assert!(session.history_picker_state.active);
+}
+#[test]
 fn auto_opened_local_agents_window_closes_when_delegated_work_finishes() {
     let mut running = sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated);
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
@@ -258,9 +270,8 @@ fn settled_child_dismisses_the_auto_opened_panel_even_while_the_turn_runs() {
 #[test]
 fn auto_open_blocked_by_a_palette_opens_once_the_palette_closes() {
     let mut session = app_session_with_input("", 0);
-    load_app_file_palette(&mut session, vec!["src/main.rs".to_string()], PathBuf::from("."));
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
-    assert!(session.file_palette_active, "premise: a blocking transient is open");
+    let _ = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(session.history_picker_state.active, "premise: a blocking transient is open");
 
     let mut running = sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated);
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
@@ -273,8 +284,7 @@ fn auto_open_blocked_by_a_palette_opens_once_the_palette_closes() {
 #[test]
 fn blocked_auto_open_is_dropped_when_the_child_already_finished() {
     let mut session = app_session_with_input("", 0);
-    load_app_file_palette(&mut session, vec!["src/main.rs".to_string()], PathBuf::from("."));
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    let _ = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
     let mut done = sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated);
     done.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });

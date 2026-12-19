@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::super::types::{
-    DiffPreviewMode, InlineTextStyle, TransientEvent, TransientSelectionChange, TransientSubmission,
+    ContentPart, DiffPreviewMode, InlineTextStyle, TransientEvent, TransientSelectionChange, TransientSubmission,
 };
 use crate::tui::core_tui::app::types::InlineMessageKind;
 use crate::tui::core_tui::runner::TuiSessionDriver;
@@ -20,6 +20,7 @@ use crate::tui::core_tui::types::{
 use crate::tui::ui::theme;
 
 mod emit;
+mod history;
 mod key_actions;
 mod key_handlers;
 mod modal_keys;
@@ -29,6 +30,8 @@ mod submit;
 mod viewer;
 
 pub(super) use emit::emit_inline_event;
+use history::input_history_entries;
+pub(super) use history::open_history_picker;
 use key_actions::{handle_enter_key, handle_escape_key, handle_left_key, handle_right_key};
 use key_handlers::{
     handle_backspace_key, handle_backtab_key, handle_char_class_key, handle_char_key, handle_delete_key,
@@ -256,6 +259,10 @@ fn process_key_with_clipboard_readers(
             if session.tool_output_viewer_state().is_some() {
                 session.close_tool_output_viewer();
             }
+            if session.history_picker_state.active {
+                session.history_picker_state.cancel(&mut session.core.input_manager);
+                session.finish_history_picker_interaction(true);
+            }
             if session.agent_palette_visible() {
                 session.close_agent_palette();
             }
@@ -335,6 +342,35 @@ fn process_key_with_clipboard_readers(
         DiffPreviewKeyResult::Emit(event) => return Some(event),
         DiffPreviewKeyResult::Handled => return None,
         DiffPreviewKeyResult::NotHandled => {}
+    }
+
+    // Handle history picker (Ctrl+R) - Visual fuzzy search for command history
+    if has_control && matches!(key.code, KeyCode::Char('r') | KeyCode::Char('R')) && !session.history_picker_visible() {
+        open_history_picker(session);
+        return None;
+    }
+
+    // Handle forward search (Ctrl+S) - Readline forward search
+    if has_control && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('S')) && !session.history_picker_visible() {
+        open_history_picker(session);
+        return None;
+    }
+
+    // Handle history picker if active
+    if session.inline_lists_visible() && session.history_picker_visible() {
+        let history = input_history_entries(session);
+        let was_active = session.history_picker_visible();
+        let handled = history_picker::handle_history_picker_key(
+            &key,
+            &mut session.history_picker_state,
+            &mut session.core.input_manager,
+            &history,
+        );
+        if handled {
+            session.finish_history_picker_interaction(was_active);
+            session.mark_dirty();
+            return None;
+        }
     }
 
     if is_inline_lists_toggle_shortcut(&key, has_control, has_alt, has_command) {

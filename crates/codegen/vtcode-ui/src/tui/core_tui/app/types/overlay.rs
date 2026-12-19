@@ -102,6 +102,7 @@ pub enum TransientRequest {
     Diff(DiffOverlayRequest),
     FilePalette(FilePaletteTransientRequest),
     AgentPalette(AgentPaletteTransientRequest),
+    HistoryPicker,
     SlashPalette,
     TaskPanel(TaskPanelTransientRequest),
     LocalAgents(LocalAgentsTransientRequest),

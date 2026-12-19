@@ -98,9 +98,9 @@ pub(super) use rewind::{handle_open_rewind_picker, handle_redo, handle_rewind_la
 pub(super) use share_log::handle_share_log;
 pub(super) use skills::handle_manage_skills;
 pub(super) use ui::{
-    handle_select_primary_agent_from_slash, handle_start_file_browser, handle_start_mode_palette,
-    handle_start_model_selection, handle_start_session_palette, handle_start_statusline_setup,
-    handle_start_theme_palette, handle_theme_changed,
+    handle_select_primary_agent_from_slash, handle_start_file_browser, handle_start_history_picker,
+    handle_start_mode_palette, handle_start_model_selection, handle_start_session_palette,
+    handle_start_statusline_setup, handle_start_theme_palette, handle_theme_changed,
 };
 pub(super) use update::handle_update;
 pub(super) use webmcp::{handle_show_webmcp_help, handle_show_webmcp_status, handle_start_webmcp, handle_stop_webmcp};

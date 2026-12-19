@@ -145,6 +145,23 @@ pub(crate) async fn handle_start_session_palette(
     Ok(SlashCommandControl::Continue)
 }
 
+pub(crate) async fn handle_start_history_picker(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
+    if !ctx.renderer.supports_inline_ui() {
+        ctx.renderer.line(
+            MessageStyle::Info,
+            "Command history picker is available in inline UI only. Use /resume for archived sessions.",
+        )?;
+        return Ok(SlashCommandControl::Continue);
+    }
+
+    if !ensure_selection_ui_available(&mut ctx, "opening command history")? {
+        return Ok(SlashCommandControl::Continue);
+    }
+
+    ctx.handle.show_history_picker();
+    Ok(SlashCommandControl::Continue)
+}
+
 pub(crate) async fn handle_start_file_browser(
     mut ctx: SlashCommandContext<'_>,
     initial_filter: Option<String>,

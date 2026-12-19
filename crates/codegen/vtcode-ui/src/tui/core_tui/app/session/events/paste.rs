@@ -35,6 +35,11 @@ pub(crate) fn handle_paste(session: &mut Session, content: &str) -> Option<Inlin
     {
         viewer.insert_search_text(content);
         session.mark_dirty();
+    } else if session.history_picker_visible() {
+        let history = input_history_entries(session);
+        session.history_picker_state.search_query.push_str(content);
+        session.history_picker_state.update_search(&history);
+        session.mark_dirty();
     } else if let Some(modal) = session.modal_state_mut()
         && let (Some(list), Some(search)) = (modal.list.as_mut(), modal.search.as_mut())
     {
@@ -66,10 +71,10 @@ pub(crate) fn handle_paste(session: &mut Session, content: &str) -> Option<Inlin
 }
 
 pub(crate) fn copy_selected_input_if_requested(session: &mut Session, key: &KeyEvent, has_command: bool) -> bool {
-    // Composer selection must not pre-empt modal Ctrl+C handling.
-    // While any modal surface owns input, the composer selection is stale —
-    // let the overlay dismiss path run so Ctrl+C closes the popup instead
-    // of being swallowed as a copy.
+    // Composer selection must not pre-empt modal/picker Ctrl+C handling.
+    // While the history picker (or any modal surface) owns input, the
+    // composer selection is stale — let the overlay dismiss path run so
+    // Ctrl+C closes the popup instead of being swallowed as a copy.
     // Mirrors the `!input_enabled()` gate in core `session/events.rs`.
     if !session.core.input_enabled() {
         return false;

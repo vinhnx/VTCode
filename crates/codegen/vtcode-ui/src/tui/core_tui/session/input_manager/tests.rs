@@ -1,4 +1,5 @@
 use super::*;
+use chrono::Utc;
 
 #[test]
 fn new_input_manager_is_empty() {
@@ -189,12 +190,13 @@ fn undo_redo() {
 #[test]
 fn prepend_archived_history_inserts_at_front() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("session-prompt".to_owned(), Vec::new()));
 
     // Input is newest-first; archived-1 is newer than archived-2.
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("archived-1".to_owned()),
-        InputHistoryEntry::from_archived_content("archived-2".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("archived-1".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("archived-2".to_owned(), now),
     ]);
 
     // After prepend: oldest archived at front, newest archived, then session.
@@ -205,11 +207,12 @@ fn prepend_archived_history_inserts_at_front() {
 #[test]
 fn prepend_archived_history_deduplicates() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("duplicate".to_owned(), Vec::new()));
 
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("unique".to_owned()),
-        InputHistoryEntry::from_archived_content("duplicate".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("unique".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("duplicate".to_owned(), now),
     ]);
 
     let texts: Vec<&str> = manager.history().iter().map(|entry| entry.content.as_str()).collect();
@@ -221,10 +224,11 @@ fn prepend_archived_history_deduplicates() {
 #[test]
 fn prepend_archived_history_skips_empty() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
 
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("".to_owned()),
-        InputHistoryEntry::from_archived_content("real".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("real".to_owned(), now),
     ]);
 
     let texts: Vec<&str> = manager.history().iter().map(|entry| entry.content.as_str()).collect();
@@ -234,11 +238,12 @@ fn prepend_archived_history_skips_empty() {
 #[test]
 fn live_history_excludes_prepended_archived_prefix() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     assert!(manager.live_history().is_empty());
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("session-prompt".to_owned(), Vec::new()));
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("archived-1".to_owned()),
-        InputHistoryEntry::from_archived_content("archived-2".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("archived-1".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("archived-2".to_owned(), now),
     ]);
     // The picker filters archived rows from its own scoped list; feeding it
     // the merged history would bypass scope filtering.
@@ -264,6 +269,7 @@ fn history_is_bounded_and_evicts_oldest_prompts() {
 #[test]
 fn prepending_archived_history_beyond_limit_evicts_oldest_archived() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("session-prompt".to_owned(), Vec::new()));
 
     // Newest-first input, so `archived-{count - 1}` is the most recent archived
@@ -271,7 +277,7 @@ fn prepending_archived_history_beyond_limit_evicts_oldest_archived() {
     let count = MAX_INPUT_HISTORY_ENTRIES + 5;
     let archived: Vec<_> = (0..count)
         .rev()
-        .map(|i| InputHistoryEntry::from_archived_content(format!("archived-{i}")))
+        .map(|i| InputHistoryEntry::from_content_and_timestamp(format!("archived-{i}"), now))
         .collect();
     manager.prepend_archived_history(archived);
 
@@ -287,9 +293,10 @@ fn prepending_archived_history_beyond_limit_evicts_oldest_archived() {
 #[test]
 fn history_bound_evicts_archived_prefix_before_session_prompts() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("archived-1".to_owned()),
-        InputHistoryEntry::from_archived_content("archived-2".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("archived-1".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("archived-2".to_owned(), now),
     ]);
     for i in 0..MAX_INPUT_HISTORY_ENTRIES {
         manager.add_to_history(InputHistoryEntry::from_content_and_attachments(format!("session-{i}"), Vec::new()));
@@ -309,13 +316,14 @@ fn history_bound_evicts_archived_prefix_before_session_prompts() {
 #[test]
 fn up_arrow_cycles_session_first_then_archived() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("session-2".to_owned(), Vec::new()));
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("session-1".to_owned(), Vec::new()));
 
     // archived-newer is the most recent archived entry.
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("archived-newer".to_owned()),
-        InputHistoryEntry::from_archived_content("archived-older".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("archived-newer".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("archived-older".to_owned(), now),
     ]);
 
     // History: [archived-newer, archived-older, session-2, session-1]
@@ -331,12 +339,13 @@ fn up_arrow_cycles_session_first_then_archived() {
 #[test]
 fn down_restores_draft_from_archived_entries() {
     let mut manager = InputManager::new();
+    let now = Utc::now();
     manager.set_content("my original prompt".to_owned());
     manager.add_to_history(InputHistoryEntry::from_content_and_attachments("session-1".to_owned(), Vec::new()));
 
     manager.prepend_archived_history(vec![
-        InputHistoryEntry::from_archived_content("archived-1".to_owned()),
-        InputHistoryEntry::from_archived_content("archived-2".to_owned()),
+        InputHistoryEntry::from_content_and_timestamp("archived-1".to_owned(), now),
+        InputHistoryEntry::from_content_and_timestamp("archived-2".to_owned(), now),
     ]);
 
     // Navigate backward into archived entries.

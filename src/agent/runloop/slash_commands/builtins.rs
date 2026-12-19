@@ -329,6 +329,14 @@ fn handle_desktop_command(args: &str, renderer: &mut AnsiRenderer) -> Result<Sla
     Ok(SlashCommandOutcome::OpenDesktop)
 }
 
+fn handle_history_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
+    if !args.is_empty() {
+        renderer.line(MessageStyle::Error, "Usage: /history")?;
+        return Ok(SlashCommandOutcome::Handled);
+    }
+    Ok(SlashCommandOutcome::StartHistoryPicker)
+}
+
 fn handle_skills_command(input: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     let full_command = format!("/{input}");
     match crate::agent::runloop::parse_skill_command(&full_command) {
@@ -557,6 +565,7 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "share" => handle_share_command(args, renderer),
         "resume" => handle_resume_command(args, renderer, workspace).await,
         "fork" => handle_fork_command(args, renderer, workspace).await,
+        "history" => handle_history_command(args, renderer),
         "new" => Ok(SlashCommandOutcome::NewSession),
         "rewind" => handle_rewind_command(args, renderer),
         "redo" => Ok(SlashCommandOutcome::Redo),

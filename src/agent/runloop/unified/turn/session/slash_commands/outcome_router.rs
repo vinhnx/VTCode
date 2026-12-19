@@ -15,6 +15,7 @@ pub(super) async fn route_outcome(
         SlashCommandOutcome::ThemeChanged(_)
         | SlashCommandOutcome::StartThemePalette { .. }
         | SlashCommandOutcome::StartSessionPalette { .. }
+        | SlashCommandOutcome::StartHistoryPicker
         | SlashCommandOutcome::StartFileBrowser { .. }
         | SlashCommandOutcome::StartStatuslineSetup { .. }
         | SlashCommandOutcome::StartModelSelection
@@ -90,6 +91,7 @@ async fn route_ui_and_settings_outcome(
         SlashCommandOutcome::StartSessionPalette { mode, limit, show_all } => {
             handlers::handle_start_session_palette(ctx, mode, limit, show_all).await
         }
+        SlashCommandOutcome::StartHistoryPicker => handlers::handle_start_history_picker(ctx).await,
         SlashCommandOutcome::StartFileBrowser { initial_filter } => {
             handlers::handle_start_file_browser(ctx, initial_filter).await
         }

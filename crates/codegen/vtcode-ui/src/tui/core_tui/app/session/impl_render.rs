@@ -65,6 +65,9 @@ impl Session {
                 BottomPanelKind::FilePalette => {
                     render::render_file_palette(self, frame, panel_area);
                 }
+                BottomPanelKind::HistoryPicker => {
+                    render::render_history_picker(self, frame, panel_area);
+                }
                 BottomPanelKind::SlashPalette => {
                     slash::render_slash_palette(self, frame, panel_area);
                 }

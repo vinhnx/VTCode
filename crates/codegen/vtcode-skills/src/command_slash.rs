@@ -193,9 +193,9 @@ mod tests {
     }
 
     #[test]
-    fn prefix_matches_exclude_removed_history_command() {
+    fn prefix_matches_include_history_command() {
         let names = names_for("his");
-        assert!(!names.contains(&"history"), "/history was removed with the history picker: {names:?}");
+        assert_eq!(names, vec!["history"]);
     }
 
     #[test]

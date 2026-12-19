@@ -305,6 +305,16 @@ impl Session {
             return true;
         }
 
+        if self.history_picker_visible() {
+            if down {
+                self.history_picker_state.move_down();
+            } else {
+                self.history_picker_state.move_up();
+            }
+            self.mark_dirty();
+            return true;
+        }
+
         if slash::slash_navigation_available(self) {
             if down {
                 slash::move_slash_selection_down(self);
@@ -422,6 +432,26 @@ impl Session {
                 self.mark_dirty();
             } else if should_mark_dirty {
                 self.mark_dirty();
+            }
+            return true;
+        }
+
+        if self.history_picker_visible() {
+            let Some(layout) = render::history_picker_panel_layout(self) else {
+                return true;
+            };
+            if let Some(local_index) = self.panel_row_index(&layout, column, row)
+                && !self.history_picker_state.matches.is_empty()
+            {
+                let actual_index = self.history_picker_state.scroll_offset().saturating_add(local_index);
+                if self.history_picker_state.selected_index() == Some(actual_index) {
+                    let was_active = self.history_picker_visible();
+                    self.history_picker_state.accept(&mut self.core.input_manager);
+                    self.finish_history_picker_interaction(was_active);
+                    self.mark_dirty();
+                } else if self.history_picker_state.select_index(actual_index) {
+                    self.mark_dirty();
+                }
             }
             return true;
         }

@@ -28,6 +28,7 @@ impl OverlayAttention {
             | TransientRequest::Diff(_)
             | TransientRequest::FilePalette(_)
             | TransientRequest::AgentPalette(_)
+            | TransientRequest::HistoryPicker
             | TransientRequest::SlashPalette
             | TransientRequest::TaskPanel(_)
             | TransientRequest::LocalAgents(_) => "VT Code".to_string(),

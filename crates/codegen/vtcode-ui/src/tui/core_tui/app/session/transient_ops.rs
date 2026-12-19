@@ -38,6 +38,7 @@ impl AppSession {
             // this close for a prompt they showed, which the UI usually closed
             // already as it was answered; the viewer beneath must survive it.
             Some(TransientSurface::SubagentTranscript) => {}
+            Some(TransientSurface::HistoryPicker) => self.close_history_picker(),
             Some(TransientSurface::AgentPalette) => self.close_agent_palette(),
             Some(TransientSurface::FilePalette) => self.close_file_palette(),
             Some(TransientSurface::SlashPalette) => slash::clear_slash_suggestions(self),

@@ -35,6 +35,43 @@ fn runtime_progress_owns_feedback_through_the_production_event_path() {
     }
 }
 #[test]
+fn paste_routes_to_history_search_after_composer_is_reenabled() {
+    let mut session = build_session();
+    session.core.input_manager.set_content("draft".to_string());
+    session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(session.history_picker_visible());
+    session.core.set_input_enabled(true);
+    let draft = session.core.input_manager.content().to_string();
+    let query = session.history_picker_state.search_query.clone();
+
+    assert!(handle_paste(&mut session, "beta").is_none());
+
+    assert_eq!(session.core.input_manager.content(), draft);
+    assert_eq!(session.history_picker_state.search_query, format!("{query}beta"));
+}
+
+#[test]
+fn paste_does_not_reach_suspended_history_search() {
+    let mut session = build_session();
+    session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(session.history_picker_visible());
+    let query = session.history_picker_state.search_query.clone();
+    session.show_transient(TransientRequest::Modal(ModalOverlayRequest {
+        title: "Notice".to_string(),
+        lines: Vec::new(),
+        secure_prompt: None,
+        is_help_modal: false,
+    }));
+    session.core.set_input_enabled(true);
+    let draft = session.core.input_manager.content().to_string();
+
+    assert!(handle_paste(&mut session, "beta").is_none());
+
+    assert_eq!(session.history_picker_state.search_query, query);
+    assert_eq!(session.core.input_manager.content(), draft);
+    assert!(session.has_active_overlay());
+}
+
 #[serial_test::serial(theme_runtime)]
 fn cancelling_a_list_modal_notifies_the_preview_owner() {
     use crate::tui::core_tui::app::types::ListOverlayRequest;

@@ -249,6 +249,12 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "/fork [limit] [--all]",
         "session"
     ),
+    built_in_command_spec!(
+        "history",
+        "Open command history picker (usage: /history, same as Ctrl+R)",
+        "/history",
+        "session"
+    ),
     built_in_command_spec!("clear", "Clear visible screen (usage: /clear [new])", "/clear [new]", "session"),
     built_in_command_spec!(
         "transcript",

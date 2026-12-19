@@ -60,6 +60,9 @@ impl AppSession {
                     None => {}
                 }
             }
+            TransientRequest::HistoryPicker => {
+                events::open_history_picker(self);
+            }
             TransientRequest::SlashPalette => {
                 self.ensure_inline_lists_visible_for_trigger();
                 self.show_transient_surface(TransientSurface::SlashPalette);

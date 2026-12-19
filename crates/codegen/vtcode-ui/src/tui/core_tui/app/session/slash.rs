@@ -430,6 +430,7 @@ const IMMEDIATE_SUBMIT_COMMANDS: &[&str] = &[
     "/resume",
     "/continue",
     "/fork",
+    "/history",
     "/transcript",
     "/exit",
 ];
@@ -515,6 +516,9 @@ mod tests {
         assert!(should_submit_immediately_from_palette(&session));
 
         session.set_input("   /status   ".to_string());
+        assert!(should_submit_immediately_from_palette(&session));
+
+        session.set_input("/history".to_string());
         assert!(should_submit_immediately_from_palette(&session));
 
         session.set_input("/mcp".to_string());

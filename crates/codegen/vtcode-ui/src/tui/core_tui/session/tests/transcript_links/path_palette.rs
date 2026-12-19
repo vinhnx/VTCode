@@ -34,6 +34,47 @@ fn path_with_line_col_suffix_resolves_correctly() {
     );
 }
 #[test]
+fn clicking_selected_history_row_accepts_entry() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.task_panel_lines = vec!["Active task".to_string()];
+    session.set_task_panel_visible(true);
+    session.core.set_input("cargo test".to_string());
+    let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    session.core.set_input("git status".to_string());
+    let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    let _ = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    let _ = rendered_app_session_lines(&mut session, 20);
+    let expected = session
+        .history_picker_state
+        .selected_match()
+        .map(|item| item.content.clone())
+        .expect("selected history entry");
+    let panel_area = session.core.bottom_panel_area().expect("panel area");
+    let (event_tx, _event_rx) = mpsc::unbounded_channel();
+    session.handle_event(
+        CrosstermEvent::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: panel_area.x,
+            // Header + info + search = 3 fixed rows, so the first result row
+            // (the selected entry) is at panel_area.y + 3.
+            row: panel_area.y + 3,
+            modifiers: KeyModifiers::NONE,
+        }),
+        &event_tx,
+        None,
+    );
+
+    assert!(!session.history_picker_state.active);
+    assert_eq!(session.core.input_manager.content(), expected);
+    let lines = rendered_app_session_lines(&mut session, 20);
+    assert!(
+        lines.iter().any(|line| line.contains("Active task")),
+        "task panel should resume after the history picker closes"
+    );
+}
+
+#[test]
 fn path_with_paren_location_resolves_correctly() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();

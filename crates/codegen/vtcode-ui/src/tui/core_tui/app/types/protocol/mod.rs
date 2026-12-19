@@ -418,6 +418,7 @@ fn transient_input_state(request: &TransientRequest) -> Option<bool> {
         | TransientRequest::List(_)
         | TransientRequest::Wizard(_)
         | TransientRequest::Diff(_)
+        | TransientRequest::HistoryPicker
         | TransientRequest::SlashPalette => Some(true),
         TransientRequest::FilePalette(request) => request.visible,
         TransientRequest::AgentPalette(request) => request.visible,
