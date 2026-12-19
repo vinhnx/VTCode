@@ -147,7 +147,11 @@ fn copy_forensics_from_dir(session_dir: &Path, archive_path: &Path) {
     if fs::create_dir_all(&forensics_dir).is_err() {
         return;
     }
-    for rel in ["events.jsonl", "derived/atif-trajectory.json"] {
+    for rel in [
+        "events.jsonl",
+        "derived/atif-trajectory.jsonl",
+        "derived/atif-trajectory.json",
+    ] {
         let src = session_dir.join(rel);
         if !src.is_file() {
             continue;

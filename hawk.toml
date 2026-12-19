@@ -166,9 +166,30 @@ reason = "feature-gated public emitter"
 [[override]]
 lint = "hawk::dead_public"
 crate = "vtcode_exec_events"
-item = "atif::AtifTrajectoryBuilder::set_session_id"
+item = "atif::builder::AtifTrajectoryBuilder::set_session_id"
 level = "allow"
 reason = "public ATIF builder API"
+
+[[override]]
+lint = "hawk::unnecessary_public"
+crate = "vtcode_exec_events"
+item = "atif::builder::AtifTrajectoryBuilder::process_event_at"
+level = "allow"
+reason = "public ATIF builder API (deterministic timestamps for consumers/tests)"
+
+[[override]]
+lint = "hawk::unnecessary_public"
+crate = "vtcode_exec_events"
+item = "atif::reader::lenient_u64"
+level = "allow"
+reason = "public ATIF reader primitive (protojson string-integer leniency for downstream readers)"
+
+[[override]]
+lint = "hawk::unnecessary_public"
+crate = "vtcode_exec_events"
+item = "atif::Step::user"
+level = "allow"
+reason = "public ATIF step constructor"
 
 [[override]]
 lint = "hawk::unnecessary_public"

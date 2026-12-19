@@ -1,9 +1,10 @@
 use super::*;
 use crate::{
     AgentMessageItem, AppSandboxDeniedEvent, CompactionMode, CompactionTrigger, HarnessEventItem, HarnessEventKind,
-    ItemCompletedEvent, ThreadCompactBoundaryEvent, ThreadItem, ThreadStartedEvent, ToolInvocationItem, ToolOutputItem,
-    TurnCompletedEvent, TurnStartedEvent, Usage,
+    ItemCompletedEvent, ThreadCompactBoundaryEvent, ThreadEvent, ThreadItem, ThreadItemDetails, ThreadStartedEvent,
+    ToolCallStatus, ToolInvocationItem, ToolOutputItem, TurnCompletedEvent, TurnStartedEvent, Usage,
 };
+use chrono::{DateTime, Utc};
 
 fn fixed_ts() -> DateTime<Utc> {
     "2025-01-15T10:30:00Z".parse().unwrap()
@@ -150,7 +151,7 @@ fn builder_user_message_step_marks_item_type_and_finality() {
 
     assert_eq!(trajectory.steps.len(), 1);
     let step = &trajectory.steps[0];
-    assert_eq!(step.source, StepSource::Agent);
+    assert_eq!(step.source, StepSource::User);
     assert_eq!(step.message.as_deref(), Some("Done: parser fixed."));
     let extra = step.extra.as_ref().expect("extra");
     assert_eq!(extra["vtcode_item_type"], "user_message");
@@ -389,4 +390,50 @@ fn compact_boundary_with_segment_metadata_preserves_atif_export() {
     assert_eq!(trajectory.steps.len(), 1);
     assert_eq!(trajectory.steps[0].source, StepSource::System);
     assert_eq!(trajectory.steps[0].message.as_deref(), Some("context_compaction: 12 messages -> 5 messages (auto)"));
+    let extra = trajectory.steps[0].extra.as_ref().expect("compaction extra");
+    assert_eq!(extra["compaction"]["trigger"], "auto");
+    assert_eq!(extra["compaction"]["mode"], "local");
+    assert_eq!(extra["compaction"]["new_segment_id"], "segment-0002");
+    assert_eq!(extra["compaction"]["previous_prefix_hash"], "prefix-before");
+}
+
+#[test]
+fn web_search_preserves_provider_identity() {
+    let mut builder = AtifTrajectoryBuilder::new(AtifAgent::vtcode());
+    builder.process_event_at(
+        &ThreadEvent::ItemCompleted(ItemCompletedEvent {
+            item: ThreadItem {
+                context: None,
+                id: "search-1".to_string(),
+                details: ThreadItemDetails::WebSearch(Box::new(crate::WebSearchItem {
+                    query: "rust borrow checker".to_string(),
+                    provider: Some("exa".to_string()),
+                    results: Some(vec!["result one".to_string()]),
+                })),
+            },
+        }),
+        fixed_ts(),
+    );
+    let trajectory = builder.finish(None);
+    let step = &trajectory.steps[0];
+    assert_eq!(step.extra.as_ref().expect("provider extra")["provider"], "exa");
+    assert_eq!(step.observation.as_ref().unwrap().results[0].content, "result one");
+
+    // Unknown provider stays omitted (steady-state output unchanged).
+    let mut anonymous = AtifTrajectoryBuilder::new(AtifAgent::vtcode());
+    anonymous.process_event_at(
+        &ThreadEvent::ItemCompleted(ItemCompletedEvent {
+            item: ThreadItem {
+                context: None,
+                id: "search-2".to_string(),
+                details: ThreadItemDetails::WebSearch(Box::new(crate::WebSearchItem {
+                    query: "q".to_string(),
+                    provider: None,
+                    results: None,
+                })),
+            },
+        }),
+        fixed_ts(),
+    );
+    assert!(anonymous.finish(None).steps[0].extra.is_none());
 }

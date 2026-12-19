@@ -12,8 +12,8 @@ pub struct TelemetryConfig {
     pub dashboards_enabled: bool,
 
     /// Enable ATIF (Agent Trajectory Interchange Format) trajectory export.
-    /// When enabled, sessions write an `atif-trajectory.json` alongside the
-    /// existing `.jsonl` trajectory log.
+    /// When enabled, sessions write an ATIF v2.0 `atif-trajectory.jsonl`
+    /// alongside the existing `.jsonl` trajectory log.
     #[serde(default)]
     pub atif_enabled: bool,
 

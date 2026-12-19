@@ -12,7 +12,7 @@ where tool calls, context, or time were wasted.
 
 A session directory contains `manifest.json` (id, turns, event count, status), `events.jsonl` (the full trace, one JSON
 object per line), `goal/goal.json`, `index/turns.json` (per-turn offsets and event counts), and
-`derived/atif-trajectory.json` (condensed user/agent steps).
+`derived/atif-trajectory.jsonl` (ATIF v2.0 NDJSON; condensed user/agent steps; legacy sessions may hold `derived/atif-trajectory.json`).
 
 ## Event shape (read this before parsing)
 

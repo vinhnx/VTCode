@@ -21,5 +21,6 @@
 
 - Consumers should import through `vtcode-core::exec::events` rather than depending on this crate directly.
 - New variants are unknown to old readers, so ATIF projects them as system steps with identity kept in step `extra`.
+- ATIF v1.4 fold (`atif/builder.rs`) projects to v2.0 trajectories NDJSON (`atif/v2.rs`); one root trajectory per document, `actor_id` kept as step `agent_name` (no lineage splitting). The binary exporter applies `redact_json_value` centrally; never add per-call-site redaction to the builder.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-exec-events.md) — read the section for the subsystem you change before editing it.

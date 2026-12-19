@@ -324,7 +324,7 @@ Merge Gateway first-progress timeout is floored at **120s on planning and non-pl
 fallback is available. Other remote providers with non-streaming fallback get a once-per-session advisory when a stream
 first-token timeout triggers the full-prompt retry (local providers excluded).
 
-Blocked-session forensics: a blocked handoff copies `events.jsonl` and `derived/atif-trajectory.json` into
+Blocked-session forensics: a blocked handoff copies `events.jsonl` and `derived/atif-trajectory.jsonl` (plus any legacy `derived/atif-trajectory.json`) into
 `{archive}-forensics/` beside the blocker archive when present, and writes `.vtcode/sessions/<id>/retention-pin.json` so
 ordinary session retention does not evict the session while the blocker is unresolved. Resolving the archive unpins when
 no other unresolved archive references the session.

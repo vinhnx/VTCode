@@ -60,7 +60,7 @@ pub(super) async fn initialize_harness(
         }
 
         if vt_cfg.is_some_and(|cfg| cfg.telemetry.atif_enabled) {
-            let atif_path = session_derived.join("atif-trajectory.json");
+            let atif_path = session_derived.join("atif-trajectory.jsonl");
             if let Err(error) = emitter.enable_atif(model, atif_path.clone()) {
                 tracing::warn!(target: "vtcode.harness", phase = "atif_setup", path = %atif_path.display(), error = %error, "ATIF setup failed");
             }

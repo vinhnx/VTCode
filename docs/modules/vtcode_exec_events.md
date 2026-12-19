@@ -35,7 +35,7 @@ moment in the lifecycle of an execution thread:
 - **User-facing messages** – the `user_message` item (schema `0.30.0`) carries content the agent explicitly posted to
   the user through the `message_user` tool: `text` and `is_final`. Plain assistant
   text is the visible reply channel (progress and answers); a final `user_message` is
-  the turn's answer and is referenced by `TurnCompletedEvent.final_response_item_id`. ATIF exports it as an agent
+  the turn's answer and is referenced by `TurnCompletedEvent.final_response_item_id`. ATIF exports it as a user
   step tagged `vtcode_item_type:
   "user_message"`, and Open Responses maps it to an assistant message.
 - **Subagent links** – `ToolOutputItem.subagent_ids` (schema `0.31.0`) lists the child agent ids an `agent`-family

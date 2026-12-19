@@ -1,31 +1,18 @@
 use anyhow::{Context, Result};
-use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use tokio::task::spawn_blocking;
+use vtcode_core::exec::events::atif::reader::path_has_steps;
+use vtcode_core::exec::events::atif::v2;
 use vtcode_core::exec::events::atif::{AtifAgent, AtifTrajectoryBuilder};
 
-/// Minimal envelope for the existing-trajectory probe. Decoding only `steps`
-/// as skipped values avoids materializing the full trajectory (`Value` IR)
-/// when all we need is emptiness.
-#[derive(Deserialize)]
-struct TrajectoryStepsProbe {
-    #[serde(default)]
-    steps: Vec<serde::de::IgnoredAny>,
-}
-
 /// Returns true when the existing derived file already holds a non-empty
-/// trajectory. Best-effort read-only probe: any I/O or parse failure means
-/// "no usable trajectory", so the fresh export proceeds normally.
+/// trajectory (v1 JSON or v2 NDJSON, dispatched on line 1 by the lenient
+/// reader). Best-effort: any failure means "no usable trajectory", so the
+/// fresh export proceeds normally.
 fn existing_trajectory_has_steps(path: &Path) -> bool {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(_) => return false,
-    };
-    serde_json::from_slice::<TrajectoryStepsProbe>(&bytes)
-        .ok()
-        .is_some_and(|probe| !probe.steps.is_empty())
+    path_has_steps(path)
 }
 
 /// Optional ATIF trajectory exporter.
@@ -56,7 +43,7 @@ impl AtifExporter {
     /// eval/replay parity with the canonical `events.jsonl`.
     pub(crate) async fn finish(self) -> Result<(u64, u64, u64)> {
         let Self { builder, output_path } = self;
-        let (json, metrics, new_steps) = spawn_blocking(move || {
+        let (ndjson, metrics, new_steps) = spawn_blocking(move || {
             let new_steps = builder.step_count() as u64;
             let trajectory = builder.finish(None);
             let metrics = trajectory
@@ -70,8 +57,18 @@ impl AtifExporter {
                     )
                 })
                 .unwrap_or((0, 0, 0));
-            let json = serde_json::to_vec_pretty(&trajectory)?;
-            Ok::<_, serde_json::Error>((json, metrics, new_steps))
+            // ATIF v2.0 trajectories NDJSON. Redact secrets at write time,
+            // matching the native trajectory logger: builder output copies
+            // live event payloads that persistence redaction never sees.
+            // `redact_json_value` applies the text redactor to every string.
+            let mut ndjson = String::new();
+            for record in v2::project(&trajectory) {
+                let mut value = serde_json::to_value(&record)?;
+                vtcode_commons::sanitizer::redact_json_value(&mut value);
+                ndjson.push_str(&serde_json::to_string(&value)?);
+                ndjson.push('\n');
+            }
+            Ok::<_, serde_json::Error>((ndjson.into_bytes(), metrics, new_steps))
         })
         .await
         .context("ATIF serialization task failed")??;
@@ -91,7 +88,7 @@ impl AtifExporter {
             if let Some(parent) = output_path_for_write.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(output_path_for_write, json)
+            fs::write(output_path_for_write, ndjson)
         })
         .await
         .context("ATIF write task failed")??;
@@ -158,9 +155,30 @@ mod tests {
         exporter.process_event(&failed_turn("turn blocked"));
         let _ = exporter.finish().await.expect("finish");
 
-        let written: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&path).expect("read written")).expect("parse written");
-        assert_eq!(written["steps"].as_array().map(Vec::len), Some(1));
+        // v2.0 export is NDJSON: line 1 is the meta record, steps follow.
+        let written = fs::read_to_string(&path).expect("read written");
+        let mut lines = written.lines();
+        let meta: serde_json::Value = serde_json::from_str(lines.next().expect("meta line")).expect("parse meta");
+        assert_eq!(meta["type"], "meta");
+        assert_eq!(meta["meta"]["schema_version"], "ATIF-v2.0");
+        assert_eq!(meta["meta"]["document_type"], "trajectories");
+        assert!(existing_trajectory_has_steps(&path), "reader probe sees the v2 steps");
+    }
+
+    #[tokio::test]
+    async fn export_redacts_secrets_at_rest() {
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let path = dir.path().join("atif-trajectory.jsonl");
+        // `sk-…` shape the sanitizer provably matches (see its doc example);
+        // assignment-shaped values like `key <bare-token>` are spared there.
+        let secret = concat!("sk-", "test1234567890abcdef");
+        let mut exporter = AtifExporter::new("test-model", path.clone());
+        exporter.process_event(&failed_turn(&format!("use key {secret} now")));
+        let _ = exporter.finish().await.expect("finish");
+
+        let written = fs::read_to_string(&path).expect("read written");
+        assert!(!written.contains(secret), "secret must not persist: {written}");
+        assert!(written.contains("[REDACTED_SECRET]"), "{written}");
     }
 
     #[test]
@@ -173,6 +191,16 @@ mod tests {
             ("wrong-typed steps are empty", r#"{"steps":"done"}"#, false),
             ("empty steps are empty", r#"{"steps":[]}"#, false),
             ("non-empty steps are kept", r#"{"schema_version":"ATIF-v1.4","steps":[{"step_id":1}]}"#, true),
+            (
+                "v2 meta-only is empty",
+                "{\"type\":\"meta\",\"meta\":{\"schema_version\":\"ATIF-v2.0\",\"document_type\":\"trajectories\"}}\n",
+                false,
+            ),
+            (
+                "v2 with a step is kept",
+                "{\"type\":\"meta\",\"meta\":{\"schema_version\":\"ATIF-v2.0\",\"document_type\":\"trajectories\"}}\n{\"type\":\"step\",\"step\":{\"step_id\":1}}\n",
+                true,
+            ),
         ];
         for (name, content, expected) in cases {
             let path = dir.path().join(format!("probe-{expected}-{name}.json"));
