@@ -31,7 +31,8 @@
 // Lowered when UI-building enumeration became two outcome bullets, the
 // bug rule became outcome-form, and the `/local` bullet shortened (measured 934).
 // Raised for the preservation-claim disclosure rule (measured 985).
-pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_020;
+// Raised for the selection-order/oracle/denial-stop rules (measured 1057; issues 833-837).
+pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_090;
 
 // Measured after the schema-dedup rewrite: Minimal 457.
 // Raised for the explicit `additional_permissions` sandbox rule (measured 502).
@@ -40,7 +41,8 @@ pub(super) const DEFAULT_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 1_020;
 // Raised for the invariant-first bug-hunting rule (measured 725).
 // Lowered with the outcome-condensed universal guidance (measured 657).
 // Raised for the preservation-claim disclosure rule (measured 701).
-pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 730;
+// Raised for the selection-order/oracle/denial-stop rules (measured 773; issues 833-837).
+pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 800;
 
 // Default live prompt plus the instruction appendix (`# INSTRUCTIONS`).
 // Measured after the schema-dedup rewrite: Default 1009.
@@ -50,7 +52,8 @@ pub(super) const MINIMAL_STATIC_PROMPT_MAX_TOKENS_U64: u64 = 730;
 // Raised for the invariant-first bug-hunting rule (measured 1274).
 // Lowered with the outcome-condensed universal guidance (measured 1206).
 // Raised for the preservation-claim disclosure rule (measured 1257).
-pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_300;
+// Raised for the selection-order/oracle/denial-stop rules (measured 1329; issues 833-837).
+pub(super) const DEFAULT_LIVE_PROMPT_WITH_INSTRUCTIONS_MAX_TOKENS_U64: u64 = 1_360;
 
 // --- Composed prompts (`estimate_tokens`, usize) ---
 
@@ -61,7 +64,8 @@ pub(super) const BUILT_IN_COMPOSED_MAX_LINES: usize = 90;
 // Raised for the badge and container UI rules (measured 1098).
 // Raised for the invariant-first bug-hunting rule (measured 1149).
 // Lowered with the outcome-condensed universal guidance (measured 1081).
-pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_140;
+// Raised for the selection-order/oracle/denial-stop rules (measured 1204; issues 833-837).
+pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_240;
 // Registry-backed runtime fixture across modes and both shell profiles.
 // Largest measured case: Default planning, Unix shell, 2,343 tokens after
 // `web_fetch`/`web_search` became part of the read-only planning surface and
@@ -79,7 +83,8 @@ pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_550;
 // Raised for the invariant-first bug-hunting rule (measured 993).
 // Lowered with the outcome-condensed universal guidance (measured 931).
 // Raised for the preservation-claim disclosure rule (measured 975).
-pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 1_010;
+// Raised for the selection-order/oracle/denial-stop rules (measured 1047; issues 833-837).
+pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 1_080;
 
 // Non-minimal coordinator prompt. Measured after the schema-dedup rewrite:
 // Default 1002.
@@ -88,7 +93,8 @@ pub(super) const COORDINATOR_MINIMAL_MAX_TOKENS_USIZE: usize = 1_010;
 // Raised for the harness-limits blocker phrase (measured 1274).
 // Lowered with the outcome-condensed universal guidance (measured 1208).
 // Raised for the preservation-claim disclosure rule (measured 1259).
-pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_300;
+// Raised for the selection-order/oracle/denial-stop rules (measured 1331; issues 833-837).
+pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_360;
 
 // Planning fixture with fixed tool catalog and runtime sections.
 // Measured after the schema-dedup rewrite: Default 9067 bytes / 1908 tokens.
@@ -98,8 +104,10 @@ pub(super) const COORDINATOR_OTHER_MODES_MAX_TOKENS_USIZE: usize = 1_300;
 // 2198 tokens): planning Default previously never mentioned the host field.
 // Lowered when verify micro-syntax moved to the validator-owned repair
 // directive (measured 9458 bytes / 1974 tokens).
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 9_900;
-pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_050;
+// Raised for the selection-order/oracle/denial-stop rules (measured 10078; issues 833-837).
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_BYTES: usize = 10_400;
+// Raised for the selection-order/oracle/denial-stop rules (measured 2090; issues 833-837).
+pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_150;
 // Minimal density adds the planning-mode tool guidance, so it is the larger
 // of the two. Measured after the schema-dedup rewrite: 9399 bytes / 1995 tokens.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured
@@ -107,8 +115,10 @@ pub(super) const PLANNING_FIXTURE_DEFAULT_MAX_TOKENS_USIZE: usize = 2_050;
 // Raised for the badge and container UI rules (measured 10525 bytes / 2211 tokens).
 // Lowered with the planning quality-line and universal-guidance cuts
 // (measured 9810 bytes / 2059 tokens).
-pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_BYTES: usize = 10_200;
-pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_TOKENS_USIZE: usize = 2_150;
+// Raised for the selection-order/oracle/denial-stop rules (measured 10507; issues 833-837).
+pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_BYTES: usize = 10_900;
+// Raised for the selection-order/oracle/denial-stop rules (measured 2190; issues 833-837).
+pub(super) const PLANNING_FIXTURE_MINIMAL_MAX_TOKENS_USIZE: usize = 2_250;
 
 // --- Composed prompt byte smoke checks (`len()`, usize; tokens stay authoritative) ---
 

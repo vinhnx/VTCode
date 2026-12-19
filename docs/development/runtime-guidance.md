@@ -137,6 +137,15 @@ unchanged, the agent must compare observable output and assertions with the pre-
 changed output or edited existing test assertions in the summary. A passing suite alone is not evidence that existing
 behavior is preserved when the agent also rewrote the assertions.
 
+Three more rules cover failures where the agent followed its own script or test instead of the task rules. Selection
+steps apply in the order the rules state — latest revision before any status filter — and conflicting or superseded
+rows stay out of counted or clean output rather than being flagged yet counted, or resurfacing after filtering.
+Expected values are derived from the stated rules before coding and checked on temp copies of the original data,
+never from the implementation's own output and never against live files, so a regression test cannot bless the
+script's wrong total and a tracker rewrite cannot zero out saved counts undetected. A policy denial stops the task:
+the agent must not reach the same outcome another way, and destructive targets are never inferred — unlisted
+deletions, above all of the user's own content, need confirmation first.
+
 The UI reports runtime phases automatically. Compiled guidance keeps routine single calls unnarrated instead of
 echoing those labels or inventing percentages, leaving its updates for intent, findings, and decisions. The runtime
 guidance presence and size tests cover this rule in every prompt profile.
