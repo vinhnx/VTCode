@@ -195,7 +195,9 @@ mod tests {
         // after `message_user` joined the always-eager default surface; the
         // builtin envelope test documents the +130-token rationale and the
         // rejected +346-token `output_fields`-everywhere advertisement
-        // (now MCP/dynamic schemas only).
+        // (now MCP/dynamic schemas only). Later video-segment and
+        // long-yield text pushed the measured envelope to 2,738;
+        // trimmed parameter descriptions restored the budget.
         assert!(
             total_tokens <= 2_700,
             "the shipped Progressive schema envelope is {total_tokens} tokens; expected <= 2_700. \

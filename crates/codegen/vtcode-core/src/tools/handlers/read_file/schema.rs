@@ -18,7 +18,7 @@ pub(super) fn read_file_schema() -> Option<Value> {
             },
             "limit": {
                 "type": "integer",
-                "description": "Maximum lines to return. Requests above the configurable absolute cap (`max_read_lines`) are clamped, and the response carries `next_read_args` to continue reading.",
+                "description": "Maximum lines to return; requests above the `max_read_lines` cap are clamped and the response carries `next_read_args` to continue.",
                 "default": crate::tools::read_limits::read_limit_lines(),
                 "minimum": 1
             },
@@ -78,7 +78,7 @@ pub(super) fn read_file_schema() -> Option<Value> {
             },
             "page_size_bytes": {
                 "type": "integer",
-                "description": "Number of bytes to read. Accepts alias `length`. Default: 8192.",
+                "description": "Bytes to read (alias `length`, default 8192).",
                 "alias": "length",
                 "minimum": 1
             },
@@ -124,33 +124,33 @@ pub(super) fn read_file_schema() -> Option<Value> {
             "start_seconds": {
                 "type": "number",
                 "minimum": 0,
-                "description": "Video files only (mp4/mov/webm/mkv/m4v): segment start in seconds. Supplying any segment parameter samples frames; omitting all of them returns video metadata only."
+                "description": "Video only (mp4/mov/webm/mkv/m4v): segment start (s). Any segment parameter samples frames; omitting all returns metadata only."
             },
             "end_seconds": {
                 "type": "number",
                 "minimum": 0,
-                "description": "Video files only: segment end in seconds (exclusive). Defaults to the video duration."
+                "description": "Video only: segment end (s, exclusive). Default: full duration."
             },
             "fps": {
                 "type": "number",
                 "minimum": 0.1,
                 "maximum": 10,
                 "default": 1,
-                "description": "Video files only: frames sampled per second within the segment (clamped to 0.1-10)."
+                "description": "Video only: frames per second in segment (clamped 0.1-10)."
             },
             "max_frames": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 16,
                 "default": 8,
-                "description": "Video files only: maximum frames returned for one read (clamped to 1-16)."
+                "description": "Video only: max frames per read (clamped 1-16)."
             },
             "width": {
                 "type": "integer",
                 "minimum": 160,
                 "maximum": 1920,
                 "default": 768,
-                "description": "Video files only: frame width in pixels; never upscaled beyond the source width."
+                "description": "Video only: frame width (px); never upscaled past source."
             }
         }
     }))

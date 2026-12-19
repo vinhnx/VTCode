@@ -220,7 +220,7 @@ impl ExecSessionManager {
         self.collect_in_progress_exec_sessions(cap, false).await
     }
 
-    /// Fallible variant of [`Self::in_progress_exec_sessions`] for quit
+    /// Fallible variant of `in_progress_exec_sessions` for quit
     /// decisions: a failed backend snapshot is reported, never silently
     /// skipped, so a zero count cannot be mistaken for proven idle.
     /// Returns `(sessions, truncated)` where `truncated` means more live

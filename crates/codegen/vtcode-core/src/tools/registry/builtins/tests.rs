@@ -801,7 +801,9 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
     // +346 tokens (~31/tool) when advertised on every schema — rejected;
     // it is now advertised only on deferred MCP/dynamic schemas (paid
     // when expanded), while builtins rely on runtime guidance naming the
-    // field. This envelope therefore stays at the 2,671 baseline.
+    // field. The read_file video segment parameters and the longer
+    // exec yield text later added +67 (measured 2,738); parameter
+    // descriptions were trimmed to bring the envelope back under this cap.
     assert!(
         total_tokens <= 2_700,
         "emitted model tool schema tokens in Progressive mode is {total_tokens}; expected <= 2_700. \
