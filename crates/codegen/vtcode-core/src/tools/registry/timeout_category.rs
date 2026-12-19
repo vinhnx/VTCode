@@ -44,7 +44,7 @@ impl ToolRegistry {
         }
         // A run that explicitly asks to yield only after a long window is a
         // long-running command: the executor enforces its own yield deadline
-        // (`MAX_EXEC_YIELD_MS` clamp) and an outer default-ceiling timeout
+        // (run-yield clamp) and an outer default-ceiling timeout
         // would kill a healthy in-progress session instead of returning it.
         if crate::tools::tool_intent::is_command_session_tool(name)
             && crate::tools::tool_intent::command_session_action_is(args, "run")
@@ -60,10 +60,10 @@ impl ToolRegistry {
 }
 
 /// Yield window above which an explicit `run` is treated as a long-running
-/// command (no outer registry timeout; the executor enforces its own clamped
-/// yield deadline). Chosen just above the common quick-command yield default
-/// (10s) so ordinary calls keep their outer safety ceiling.
-const DEFAULT_RUN_YIELD_MS: u64 = 10_000;
+/// command (the executor enforces its own clamped yield deadline under the
+/// long-run ceiling). Owned by the tool-specs crate alongside the schema
+/// default yield so classification, schema, and turn-clock exclusion agree.
+const DEFAULT_RUN_YIELD_MS: u64 = vtcode_utility_tool_specs::LONG_RUN_YIELD_THRESHOLD_MS;
 
 #[cfg(test)]
 mod tests {

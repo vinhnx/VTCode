@@ -65,6 +65,12 @@ pub const DEFAULT_MAX_OUTPUT_TOKENS: usize = 10_000;
 pub const MIN_MAX_OUTPUT_TOKENS: usize = 1;
 /// Largest valid model-visible preview budget for a function-tool result.
 pub const MAX_MAX_OUTPUT_TOKENS: usize = 50_000;
+/// Largest model-requested initial yield for a foreground `exec_command` run (ms); vtcode-core's executor clamp imports this so the advertised maximum cannot drift from the enforced bound.
+pub const MAX_EXEC_RUN_YIELD_MS: u64 = 600_000;
+/// Largest peek yield for `write_stdin` write/poll/inspect actions (ms); vtcode-core's executor clamp imports this so the advertised maximum cannot drift from the enforced bound.
+pub const MAX_EXEC_PEEK_YIELD_MS: u64 = 30_000;
+/// Yield above which a foreground run is a single-call long run (LongRunningCommand classification and turn-clock wait exclusion share this bound); also the default yield.
+pub const LONG_RUN_YIELD_THRESHOLD_MS: u64 = 10_000;
 /// Canonical JSON property name for the common result-preview budget field.
 ///
 /// Centralized so the strict dedicated validator in `vtcode-core` and any
@@ -258,7 +264,7 @@ pub fn exec_command_parameters() -> Value {
         "required": ["cmd"],
         "properties": {
             "cmd": {"type": "string", "description": "Shell command to execute, subject to command policy. The tool description lists covered tools."},
-            "yield_time_ms": {"type": "integer", "description": "Wait before returning output (ms). If the command is still running, the response includes a session_id for write_stdin. Values above 10000 turn this into a single-call long run: no outer timeout applies and the response returns after the yield window or command exit, whichever is first.", "default": 10000},
+            "yield_time_ms": {"type": "integer", "maximum": MAX_EXEC_RUN_YIELD_MS, "description": format!("Wait before returning output (ms). If the command is still running, the response includes a session_id for write_stdin. Values above {LONG_RUN_YIELD_THRESHOLD_MS} turn this into a single-call long run: the long-run ceiling applies instead of the default timeout and the response returns after the yield window or command exit, whichever is first. Maximum {MAX_EXEC_RUN_YIELD_MS} ms; for longer waits use write_stdin action wait."), "default": LONG_RUN_YIELD_THRESHOLD_MS},
             "background": {"type": "boolean", "description": "Start a retained background process and return after a bounded initial output window. At most three live background processes are allowed per VT Code runtime; use the returned session_id with `write_stdin` for the session lifecycle.", "default": false},
             "stdin": {"type": "boolean", "description": "Keep pipe stdin open for later write_stdin input. Defaults to false (EOF); enable only for commands that need input. PTY input is always available.", "default": false},
             "monitor_filter": {"type": "string", "description": "Optional case-sensitive substring filter for pipe runs; rejected for tty runs. Matching output lines accumulate into a bounded monitor_digest on run/wait/poll responses so long quiet commands cost no full-output polls. At most 256 characters."},
@@ -298,7 +304,7 @@ pub fn write_stdin_parameters() -> Value {
             "session_id": {"type": "string", "description": "Active execution session id copied verbatim from the run response."},
             "action": {"type": "string", "enum": ["write", "poll", "wait", "inspect", "terminate", "close"], "description": "write sends chars to stdin; wait blocks until exit or wait_timeout_seconds without killing (preferred for long runs); poll returns latest output immediately and sends no input; inspect reads a bounded snapshot; terminate kills the process group and captures output; close cancels and releases the session."},
             "chars": {"type": "string", "description": "Bytes to write to stdin; only for action=\"write\". Omit only when action is wait/poll/inspect/terminate/close; an empty string sends no input (polls)."},
-            "yield_time_ms": {"type": "integer", "description": "Wait before returning fresh session output (ms).", "default": 1000},
+            "yield_time_ms": {"type": "integer", "maximum": MAX_EXEC_PEEK_YIELD_MS, "description": format!("Wait before returning fresh session output (ms). Peek actions cap at {MAX_EXEC_PEEK_YIELD_MS} ms; use action wait to block until exit."), "default": 1000},
             "wait_timeout_seconds": {"type": "integer", "minimum": 1, "description": "Deadline for action=\"wait\" in seconds. A deadline-expired wait returns an in-progress session; call wait again with the same session_id. Explicit wait time is excluded from the per-turn wall-clock budget."},
             "max_output_tokens": {"type": "integer", "minimum": MIN_MAX_OUTPUT_TOKENS, "maximum": MAX_MAX_OUTPUT_TOKENS, "default": DEFAULT_MAX_OUTPUT_TOKENS, "description": "Output token cap for the continuation response. Large or truncated output can return a spool_path; the response reports whether an active session has finished writing it."}
         },
@@ -572,6 +578,7 @@ mod tests {
                 .contains("monitor_digest")
         );
         assert_eq!(exec_params["properties"]["yield_time_ms"]["default"], 10000);
+        assert_eq!(exec_params["properties"]["yield_time_ms"]["maximum"], json!(MAX_EXEC_RUN_YIELD_MS));
         assert_eq!(
             exec_params["properties"]["sandbox_permissions"]["enum"],
             json!([
@@ -663,6 +670,7 @@ mod tests {
                 .expect("stdin yield description")
                 .contains("fresh session output")
         );
+        assert_eq!(stdin_params["properties"]["yield_time_ms"]["maximum"], json!(MAX_EXEC_PEEK_YIELD_MS));
         assert!(
             stdin_params["properties"]["max_output_tokens"]["description"]
                 .as_str()

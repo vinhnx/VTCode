@@ -20,6 +20,7 @@ pub fn upsert_harness_limits_section(prompt: &mut String, max_tool_wall_clock_se
 
 /// Append limits to a fresh runtime prompt without removing user-authored sections.
 pub fn append_fresh_harness_limits_section(prompt: &mut String, max_tool_wall_clock_secs: u64, max_tool_retries: u32) {
+    let long_run_yield_ms = vtcode_utility_tool_specs::LONG_RUN_YIELD_THRESHOLD_MS;
     let max_tool_wall_clock_label = if max_tool_wall_clock_secs == 0 {
         "unlimited".to_string()
     } else {
@@ -32,7 +33,7 @@ pub fn append_fresh_harness_limits_section(prompt: &mut String, max_tool_wall_cl
          - max_tool_retries: {max_tool_retries}\n\
          - max_readonly_tool_calls: {MAX_TOTAL_READONLY_CALLS} (global budget across all read-only tools; produce output before exhausting)\n\
          - max_same_file_path_reads: {MAX_SAME_FILE_PATH_READS} (per file path per turn; read a file once in full rather than paginating)\n\
-         - long commands: set yield_time_ms above 10000 on the initial run for a single-call long run (no outer timeout), or reuse next_wait_args in write_stdin to block until exit or deadline"
+         - long commands: set yield_time_ms above {long_run_yield_ms} on the initial run for a single-call long run (long-run ceiling applies), or reuse next_wait_args in write_stdin to block until exit or deadline"
     );
 
     if prompt.is_empty() {

@@ -20,18 +20,30 @@ pub(super) use super::exec_output::*;
 pub(super) const DEFAULT_INSPECT_HEAD_LINES: usize = 30;
 pub(super) const DEFAULT_INSPECT_TAIL_LINES: usize = 30;
 const MIN_EXEC_YIELD_MS: u64 = 250;
-const MAX_EXEC_YIELD_MS: u64 = 30_000;
+/// Peek clamp for write/poll/inspect yields. Owned by the tool-specs
+/// crate so the advertised schema maximum and this clamp cannot drift.
+const MAX_EXEC_YIELD_MS: u64 = vtcode_utility_tool_specs::MAX_EXEC_PEEK_YIELD_MS;
 const EXEC_CAPTURE_WINDOW_BYTES: usize = 64 * 1024;
 /// Byte cap for `inspect` reads of agent-supplied `spool_path` files. The file
 /// is streamed up to this limit so a multi-GB spool file cannot OOM the
 /// process; `read_bounded_spool_file` reports whether the cap was hit.
 pub(super) const EXEC_INSPECT_SPOOL_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Upper bound for an explicit foreground `run` yield, owned by the
+/// tool-specs crate so the advertised schema maximum and this clamp cannot
+/// drift. One blocking bound serves both entry points: the model states
+/// its wait once, on the run that starts the command or on a later `wait`
+/// for its session, and the harness honors it up to the same 600s instead
+/// of expiring the run at 30s and charging a second full-context turn to
+/// continue waiting (Freehand, arXiv:2612.02442 Sec. 5.4). Peek paths keep
+/// [`MAX_EXEC_YIELD_MS`].
+pub(super) const MAX_RUN_YIELD_MS: u64 = vtcode_utility_tool_specs::MAX_EXEC_RUN_YIELD_MS;
 /// `wait_timeout_seconds` pre-filled into `next_wait_args` for still-running
 /// commands. Generous enough that a typical build completes in one wait call,
 /// while a deadline-expired in-progress session can simply be waited on again.
 /// The hard ceiling is `long_running_command_ceiling_seconds` (default 3600);
 /// this hint stays well below it so a single wait never blocks excessively.
-const DEFAULT_LONG_COMMAND_WAIT_HINT_SECONDS: u64 = 600;
+/// Derived from [`MAX_RUN_YIELD_MS`] so run and wait share one bound.
+const DEFAULT_LONG_COMMAND_WAIT_HINT_SECONDS: u64 = MAX_RUN_YIELD_MS / 1_000;
 
 // Conservative PTY command policy inspired by bash allow/deny defaults.
 const PTY_DENY_PREFIXES: &[&str] = &[
@@ -304,6 +316,13 @@ pub(super) fn attach_long_command_wait_steering(response: &mut Value, session_id
 
 pub(super) fn clamp_exec_yield_ms(value: Option<u64>, default: u64) -> u64 {
     value.unwrap_or(default).clamp(MIN_EXEC_YIELD_MS, MAX_EXEC_YIELD_MS)
+}
+
+/// Clamp for the initial foreground `run`: the blocking bound is
+/// [`MAX_RUN_YIELD_MS`], not the peek clamp, so a model that states a long
+/// expected duration waits it out in the same call.
+pub(super) fn clamp_run_yield_ms(value: Option<u64>, default: u64) -> u64 {
+    value.unwrap_or(default).clamp(MIN_EXEC_YIELD_MS, MAX_RUN_YIELD_MS)
 }
 
 pub(super) fn clamp_peek_yield_ms(value: Option<u64>) -> u64 {

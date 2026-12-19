@@ -71,6 +71,27 @@ fn excludes_user_interview_and_command_wait_from_turn_clock() {
         tools::UNIFIED_EXEC,
         &json!({"action": "run", "command": "cargo check"})
     ));
+    // A run that explicitly yields past the quick-command window is the
+    // same blocking wait as a follow-up `wait`, entered on the first call:
+    // excluded turn time must not depend on which call started the wait.
+    assert!(excludes_wait_from_turn_clock(
+        tools::UNIFIED_EXEC,
+        &json!({"action": "run", "command": "cargo check", "yield_time_ms": 120_000})
+    ));
+    assert!(excludes_wait_from_turn_clock(
+        tools::EXEC_COMMAND,
+        &json!({"cmd": "cargo check", "yield_time_ms": 120_000})
+    ));
+    // At or under the quick-command window the run stays charged, as does
+    // a background launch whose initial window is capped short.
+    assert!(!excludes_wait_from_turn_clock(
+        tools::EXEC_COMMAND,
+        &json!({"cmd": "cargo check", "yield_time_ms": 10_000})
+    ));
+    assert!(!excludes_wait_from_turn_clock(
+        tools::EXEC_COMMAND,
+        &json!({"cmd": "cargo check", "yield_time_ms": 120_000, "background": true})
+    ));
 }
 
 #[test]

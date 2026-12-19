@@ -73,10 +73,29 @@ fn annotate_tool_status_with_call_id(mut status: ToolExecutionStatus, tool_call_
 }
 
 fn excludes_wait_from_turn_clock(tool_name: &str, args: &Value) -> bool {
-    tool_name == tools::REQUEST_USER_INPUT
-        || (tool_intent::canonical_command_session_tool_name(tool_name)
-            .is_some_and(|canonical| canonical == tools::UNIFIED_EXEC)
-            && tool_intent::command_session_action_is(args, "wait"))
+    if tool_name == tools::REQUEST_USER_INPUT {
+        return true;
+    }
+    let Some(canonical) = tool_intent::canonical_command_session_tool_name(tool_name) else {
+        return false;
+    };
+    if canonical != tools::UNIFIED_EXEC {
+        return false;
+    }
+    if tool_intent::command_session_action_is(args, "wait") {
+        return true;
+    }
+    // A foreground run that explicitly yields past the long-run threshold
+    // is the same blocking wait as a follow-up `wait`, entered on the
+    // first call; the threshold is the shared bound behind the
+    // LongRunningCommand classification. Background launches keep their
+    // short capped window charged.
+    tool_intent::command_session_action_is(args, "run")
+        && args.get("background").and_then(Value::as_bool) != Some(true)
+        && args
+            .get("yield_time_ms")
+            .and_then(Value::as_u64)
+            .is_some_and(|yield_ms| yield_ms > vtcode_utility_tool_specs::LONG_RUN_YIELD_THRESHOLD_MS)
 }
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]

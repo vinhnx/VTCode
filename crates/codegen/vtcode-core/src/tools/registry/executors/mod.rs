@@ -440,13 +440,14 @@ impl ToolRegistry {
             prepared_command,
             working_dir_path: sandbox_request.working_dir_path,
             output_config,
-            yield_duration: Duration::from_millis(
-                clamp_exec_yield_ms(
+            yield_duration: Duration::from_millis(if background {
+                clamp_exec_yield_ms(payload.get("yield_time_ms").and_then(Value::as_u64), 250).min(1_000)
+            } else {
+                clamp_run_yield_ms(
                     payload.get("yield_time_ms").and_then(Value::as_u64),
-                    if background { 250 } else { 10_000 },
+                    vtcode_utility_tool_specs::LONG_RUN_YIELD_THRESHOLD_MS,
                 )
-                .min(if background { 1_000 } else { 30_000 }),
-            ),
+            }),
             session_id: resolve_exec_run_session_id(payload)?,
             shell_program,
             env_overrides: parse_exec_env_overrides(payload)?,
@@ -705,6 +706,8 @@ mod mcp_action_dispatch_tests;
 mod pty_context_tests;
 #[cfg(test)]
 mod pty_output_filter_tests;
+#[cfg(test)]
+mod run_yield_tests;
 #[cfg(test)]
 mod shell_preference_tests;
 #[cfg(test)]
