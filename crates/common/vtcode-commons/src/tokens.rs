@@ -13,9 +13,17 @@
 //! Provider-reported exact token counts (from API responses) should always be
 //! preferred when available. This module is for pre-call budget estimation and
 //! offline token sizing where no provider response exists yet.
+//!
+//! Counting and truncation share one ordinary encoding (special-token literals
+//! are ordinary text in both), so `estimate_tokens(truncate_to_tokens(t, n))`
+//! never exceeds `n`. Repeated counts of the same text (history messages,
+//! system prompts) are answered from a per-thread memo: the hot paths sum
+//! token counts over whole histories many times per turn, and re-encoding
+//! identical text each time dominates when histories grow.
 
+use std::cell::RefCell;
 use std::sync::OnceLock;
-use tiktoken::CoreBpe;
+use tiktoken::{CoreBpe, TextMemo};
 
 /// Return the process-global `cl100k_base` BPE instance, if it could be loaded.
 ///
@@ -38,9 +46,11 @@ pub const CHARS_PER_TOKEN: usize = 4;
 
 /// Approximate token count from a byte length without running the tokenizer.
 ///
-/// Rounds UP (`div_ceil`): budget gates must never undercount, so any
-/// non-empty payload costs at least one token. Prefer [`estimate_tokens`]
-/// when accuracy matters more than speed.
+/// Rounds UP (`div_ceil`) so any non-empty payload costs at least one token.
+/// This is only a rough convention: it tracks English prose at ~4 bytes per
+/// token and can undercount dense scripts (roughly one token per CJK
+/// character at 3 bytes each). Prefer [`estimate_tokens`] when accuracy
+/// matters more than speed.
 #[must_use]
 pub fn heuristic_tokens_from_byte_len(byte_len: usize) -> usize {
     byte_len.div_ceil(CHARS_PER_TOKEN)
@@ -53,12 +63,31 @@ pub fn heuristic_tokens_from_byte_len_u64(byte_len: u64) -> u64 {
     byte_len.div_ceil(CHARS_PER_TOKEN as u64)
 }
 
-/// Approximate token count from text length without running the tokenizer.
-///
-/// `text.len()` counts bytes, so multibyte text overestimates slightly; that
-/// is the safe direction for a budget fallback.
+/// Approximate token count from text length without running the tokenizer,
+/// via the byte-length heuristic (see [`heuristic_tokens_from_byte_len`]).
 fn heuristic_token_count(text: &str) -> usize {
     heuristic_tokens_from_byte_len(text.len())
+}
+
+/// Largest text served by the count memo. Above this, plain `count` wins:
+/// it runs the parallel no-vector sink, while the memo materializes ids on a
+/// miss and only pays off when the same text is counted again.
+const MEMO_MAX_TEXT_BYTES: usize = 32 * 1024;
+
+/// Byte budget (texts + ids) of one thread's count memo. Allocated lazily:
+/// threads that never count keep nothing.
+const MEMO_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+thread_local! {
+    static COUNT_MEMO: RefCell<Option<TextMemo<'static>>> = const { RefCell::new(None) };
+}
+
+/// Count `text` through this thread's memo, falling back to a plain count
+/// when the thread-local is already being destroyed.
+fn count_memoized(bpe: &'static CoreBpe, text: &str) -> usize {
+    COUNT_MEMO
+        .try_with(|memo| memo.borrow_mut().get_or_insert_with(|| bpe.memo(MEMO_MAX_BYTES)).count(text))
+        .unwrap_or_else(|_| bpe.count(text))
 }
 
 /// Count the number of tokens in `text` using tiktoken BPE.
@@ -70,6 +99,7 @@ pub fn estimate_tokens(text: &str) -> usize {
         return 0;
     }
     match bpe() {
+        Some(bpe) if text.len() <= MEMO_MAX_TEXT_BYTES => count_memoized(bpe, text),
         Some(bpe) => bpe.count(text),
         None => heuristic_token_count(text),
     }
@@ -106,9 +136,13 @@ pub fn format_token_count(tokens: usize) -> String {
 
 /// Truncate `text` to at most `max_tokens` tokens.
 ///
-/// Decodes the truncated token sequence back to text so the result is always
-/// valid UTF-8 with no mid-token corruption. If a token ends mid-character,
-/// earlier token boundaries are tried. Without BPE, uses the byte heuristic.
+/// Uses the same ordinary encoding as [`estimate_tokens`] (special-token
+/// literals are ordinary text), so the result always re-estimates within
+/// budget. The token ends from the encode pass let the cut slice `text`
+/// directly: the largest end within budget that lands on a char boundary
+/// wins, so the result is always valid UTF-8 with no mid-character cut. If
+/// every in-budget end splits a character, the result is empty. Without BPE,
+/// uses the byte heuristic.
 pub fn truncate_to_tokens(text: &str, max_tokens: usize) -> String {
     if max_tokens == 0 || text.is_empty() {
         return String::new();
@@ -117,13 +151,13 @@ pub fn truncate_to_tokens(text: &str, max_tokens: usize) -> String {
         let end = text.floor_char_boundary(max_tokens.saturating_mul(CHARS_PER_TOKEN));
         return text[..end].to_string();
     };
-    let tokens = bpe.encode_with_special_tokens(text);
-    if tokens.len() <= max_tokens {
+    let (ids, ends) = bpe.encode_with_ends(text);
+    if ids.len() <= max_tokens {
         return text.to_string();
     }
-    for end in (1..=max_tokens).rev() {
-        if let Ok(decoded) = bpe.decode_to_string(&tokens[..end]) {
-            return decoded;
+    for end in ends[..max_tokens].iter().rev() {
+        if text.is_char_boundary(*end) {
+            return text[..*end].to_string();
         }
     }
     String::new()
@@ -181,7 +215,7 @@ mod tests {
         let text = "the quick brown fox jumps over the lazy dog";
         let truncated = truncate_to_tokens(text, 5);
         let count = estimate_tokens(&truncated);
-        assert!(count <= 5 + 1, "count={count} should be <= 6");
+        assert!(count <= 5, "count={count} should be <= 5");
     }
 
     #[test]
@@ -193,14 +227,49 @@ mod tests {
     fn truncate_split_unicode_token_stays_within_budget() {
         let text = "🙂🙂 more text";
         let bpe = bpe().expect("builtin encoding is available");
-        let tokens = bpe.encode_with_special_tokens(text);
-        assert!(bpe.decode_to_string(&tokens[..1]).is_err());
+        let (_ids, ends) = bpe.encode_with_ends(text);
+        assert!(!text.is_char_boundary(ends[0]), "premise: first token ends mid-character");
         for limit in 1..=4 {
             let truncated = truncate_to_tokens(text, limit);
             assert!(text.starts_with(&truncated), "limit={limit} output={truncated:?}");
             assert!(estimate_tokens(&truncated) <= limit, "limit={limit} output={truncated:?}");
         }
         assert_eq!(truncate_to_tokens("short", 20), "short");
+    }
+
+    #[test]
+    fn truncate_special_token_literal_stays_within_estimate_budget() {
+        // Counting treats special-token literals as ordinary text, so
+        // truncation must too: the old special-aware encode produced output
+        // that re-estimated above the limit (7 tokens at a limit of 3).
+        let text = "hello <|endoftext|> world this is a longer text that should be truncated here";
+        for limit in 1..=10 {
+            let truncated = truncate_to_tokens(text, limit);
+            assert!(text.starts_with(&truncated), "limit={limit} output={truncated:?}");
+            assert!(
+                estimate_tokens(&truncated) <= limit,
+                "limit={limit} estimate={} output={truncated:?}",
+                estimate_tokens(&truncated)
+            );
+        }
+    }
+
+    #[test]
+    fn repeated_estimates_are_stable_and_text_sensitive() {
+        // Memoized counts must be transparent: identical texts agree on every
+        // call, and different texts keep their own counts (asymmetric pair).
+        let short = "token budgeting";
+        let long = "token budgeting across many steadily growing histories in one long session";
+        let (short_first, long_first) = (estimate_tokens(short), estimate_tokens(long));
+        assert!(long_first > short_first, "short={short_first} long={long_first}");
+        for _ in 0..3 {
+            assert_eq!(estimate_tokens(short), short_first);
+            assert_eq!(estimate_tokens(long), long_first);
+        }
+        // Above the memo threshold the plain parallel count path stays exact.
+        let big = "a".repeat(40_000);
+        assert_eq!(estimate_tokens(&big), estimate_tokens(&big));
+        assert!(estimate_tokens(&big) > long_first);
     }
 
     #[test]
