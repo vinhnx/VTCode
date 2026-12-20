@@ -22,8 +22,8 @@ endpoints (`vtcode mcp login`), per-provider allowlists, and tool discovery with
 the schema lives in `crates/codegen/vtcode-config/src/mcp/transport.rs`.
 
 If your server is a hosted Streamable HTTP endpoint, follow the existing partner integrations —
-[Parallel Search](./parallel-search-mcp.md), [Cohesivity](./cohesivity-mcp.md),
-[Health Vietnam](./health-vietnam-mcp.md), and [Memcode](./memcode-mcp.md) are runnable examples with pinned endpoints and example TOML. A server that supports the
+[Parallel Search](./parallel-search-mcp.md), [Cohesivity](./cohesivity-mcp.md), and
+[Memcode](./memcode-mcp.md) are runnable examples with pinned endpoints and example TOML. A server that supports the
 current MCP `protocol_version` and SSE streaming works without patches; pin the negotiated version explicitly with
 `protocol_version` in the provider block.
 
