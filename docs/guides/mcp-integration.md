@@ -219,6 +219,13 @@ permanent public URL, then update, roll back or delete them, over Streamable HTT
 [runnable TOML example](../examples/deedpage-mcp.toml) to add the anonymous endpoint alongside your existing providers.
 It requires no account or API key; free sites are public.
 
+### Health Vietnam medical reference without an API key
+
+[Health Vietnam MCP](health-vietnam-mcp.md) exposes 12 read-only tools for evidence-based medical guides and WHO
+Asia-Pacific clinical calculators over Streamable HTTP. Use the
+[runnable TOML example](../examples/health-vietnam-mcp.toml) to add the keyless endpoint alongside your existing
+providers; send only de-identified inputs (no PII/PHI).
+
 ### Memcode long-term memory over OAuth
 
 [Memcode](https://memcode.in) exposes an optional hosted Streamable HTTP server for persistent personal memory. VT Code

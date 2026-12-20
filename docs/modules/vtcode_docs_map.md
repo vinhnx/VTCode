@@ -991,6 +991,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about deed.page MCP?", "How does Configure the provider work?", "How does
     Verify and use work?"
 
+- **File**: `docs/guides/health-vietnam-mcp.md`
+  - **Content**: Health Vietnam MCP
+  - **Topics**: Configure the provider, Verify and use, Troubleshooting and removal
+  - **User Questions**: "What can you tell me about Health Vietnam MCP?", "How does Configure the provider work?", "How
+    does Verify and use work?"
+
 ### LLM Providers & Models
 
 - **File**: `docs/providers/atlascloud.md`
