@@ -21,7 +21,6 @@ impl DesktopView {
         let state = ActivityState::from_status(&status);
         let icon_color = Self::activity_status_color(state, colors);
         let kind_icon = Self::transcript_tool_kind_icon(item.tool_name.as_deref(), item.activity_category);
-        let _change_id = format!("{}:changes", item.id);
         let edit_path = item.edit_path.as_ref().map(ToString::to_string);
         let header = if let Some(path) = edit_path {
             let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
@@ -78,7 +77,7 @@ impl DesktopView {
                 )
                 .child(
                     desktop_ghost_button(format!("tool-file-{item_id}"))
-                        .accessibility_label(format!("View changes: {path}"))
+                        .accessibility_label(format!("{}: {path}", rust_i18n::t!("app.transcript.turn_view_changes")))
                         .small()
                         .text_color(themes::muted_text(&colors))
                         .min_w_0()
@@ -90,7 +89,9 @@ impl DesktopView {
                                 .child(name)
                                 .child(Self::filename_dotted_underline(themes::muted_text(&colors))),
                         )
-                        .on_click(cx.listener(move |_this, _, _, _cx| {})),
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.open_workspace_review_for_file(path.clone(), window, cx);
+                        })),
                 )
                 .child(
                     div()

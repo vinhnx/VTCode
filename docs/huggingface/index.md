@@ -27,7 +27,7 @@ We'd love to feature your tool! Here's how:
 
 1. **Test your integration** with Hugging Face Inference Providers
 2. **Fork the repository** at [github.com/huggingface/hub-docs](https://github.com/huggingface/hub-docs)
-3. **Update this index** (`docs/inference-providers/integrations/index.md`) to add your tool with a link to your
+3. **Update this index** (`docs/huggingface/index.md`) to add your tool with a link to your
    integration docs
 4. **Create an integration page** (optional but recommended) following the
    [Integration Page Template](#integration-page-template)

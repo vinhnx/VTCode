@@ -435,8 +435,6 @@ impl DesktopView {
                     view.fail_output_page(cx);
                     return;
                 }
-                view.bump_restored_activity_revision();
-
                 view.session_load.output_page_pending = None;
                 view.session_load.output_page_error = None;
                 if page.has_more {
@@ -517,8 +515,8 @@ impl DesktopView {
     /// Clear session-owned projections together so another conversation cannot inherit them.
     ///
     /// Zen is app-level, not session-owned: a thread creation or switch must
-    /// keep the user's choice in both directions. The only legitimate writers
-    /// are `toggle_zen_mode` and the inspector CTAs, never this reset.
+    /// keep the user's choice in both directions. The only legitimate writer
+    /// is `toggle_zen_mode`, never this reset.
     pub(super) fn reset_session_state(&mut self) {
         let zen_mode = self.pane_layout.zen_mode;
         self.ui_progress_active = false;

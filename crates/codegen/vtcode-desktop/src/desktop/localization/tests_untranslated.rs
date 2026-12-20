@@ -15,8 +15,6 @@ fn discard_copy_resolves_in_every_language() {
             "app.settings.discard_title",
             "app.settings.discard_detail",
             "app.configuration.discard_title",
-            "app.files.discard_title",
-            "app.files.discard_detail",
             "app.navigation.discard",
         ] {
             let text = rust_i18n::t!(key, locale = locale).to_string();
@@ -173,30 +171,6 @@ fn command_preview_copy_resolves_in_every_language() {
 }
 
 #[test]
-fn terminal_colors_copy_resolves_in_every_language() {
-    // English literals by design until full translations ship: this pins
-    // resolution (no assert_ne).
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        for key in [
-            "app.settings.appearance.terminal_colors",
-            "app.settings.appearance.terminal_colors_description",
-            "app.settings.appearance.terminal_colors_auto",
-            "app.settings.appearance.terminal_colors_ciapre",
-            "app.settings.appearance.terminal_colors_latte",
-        ] {
-            let text = rust_i18n::t!(key, locale = locale).to_string();
-            assert!(!text.is_empty(), "{locale}/{key}");
-            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
-        }
-    }
-    assert_eq!(
-        rust_i18n::t!("app.settings.appearance.terminal_colors", locale = "en").to_string(),
-        "Terminal colors"
-    );
-}
-
-#[test]
 fn connections_builtin_terminal_copy_resolves_in_every_language() {
     // English literals by design until full translations ship: this pins
     // resolution (no assert_ne).
@@ -283,7 +257,6 @@ fn onboarding_copy_resolves_in_every_language() {
             "app.welcome.onboarding_permissions_detail",
             "app.welcome.onboarding_agent_label",
             "app.welcome.onboarding_agent_detail",
-            "app.welcome.onboarding_auth_setup_prefix",
             "app.welcome.onboarding_trust_note",
             "app.welcome.onboarding_ready",
             "app.welcome.onboarding_progress",
@@ -305,29 +278,6 @@ fn onboarding_copy_resolves_in_every_language() {
         assert!(ready.contains("gpt-6.2-astra"), "{locale} dropped the model");
     }
     assert_eq!(rust_i18n::t!("app.welcome.onboarding_title", locale = "en").to_string(), "Set up this workspace");
-}
-
-#[test]
-fn terminal_program_status_copy_resolves_in_every_language() {
-    // English literals by design until full translations ship: this pins
-    // resolution (no assert_ne).
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        for key in [
-            "app.navigation.terminal_status_working",
-            "app.navigation.terminal_status_blocked",
-            "app.navigation.terminal_status_done",
-            "app.navigation.terminal_status_error",
-        ] {
-            let text = rust_i18n::t!(key, locale = locale).to_string();
-            assert!(!text.is_empty(), "{locale}/{key}");
-            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
-        }
-    }
-    assert_eq!(rust_i18n::t!("app.navigation.terminal_status_working", locale = "en").to_string(), "Working");
-    assert_eq!(rust_i18n::t!("app.navigation.terminal_status_blocked", locale = "en").to_string(), "Needs input");
-    assert_eq!(rust_i18n::t!("app.navigation.terminal_status_done", locale = "en").to_string(), "Done");
-    assert_eq!(rust_i18n::t!("app.navigation.terminal_status_error", locale = "en").to_string(), "Failed");
 }
 
 #[test]

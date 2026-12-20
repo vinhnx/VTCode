@@ -42,8 +42,8 @@ pub(super) struct Transcript {
     /// Head index of the trailing consecutive tool group, including single-row groups.
     trailing_tool_group_start: Option<usize>,
     trailing_tool_group_identity: ActivityGroupIdentity,
-    /// Bumped on every mutation of `items` so derived projections (inspector
-    /// activity/output, palette search) can memoize per revision instead of
+    /// Bumped on every mutation of `items` so derived projections (palette
+    /// search, output viewer) can memoize per revision instead of
     /// rescanning per frame. Layout-queue-only changes (`take_layout_changes`,
     /// `follow_latest`, `remeasure`) do not bump: they never alter rows.
     /// A spurious bump only costs one recompute; a missing bump is a
@@ -115,7 +115,7 @@ impl Transcript {
         self.items.iter()
     }
 
-    /// Rows newest first, for reverse projections such as the inspector.
+    /// Rows newest first, for reverse projections such as palette search.
     pub fn items_newest_first(&self) -> impl Iterator<Item = &TranscriptItem> {
         self.items().rev()
     }

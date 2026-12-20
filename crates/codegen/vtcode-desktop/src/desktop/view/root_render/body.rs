@@ -15,8 +15,8 @@ impl DesktopView {
             .size_full()
             .flex()
             .when(!self.effective_translucent_sidebar() || !navigation_visible, |body| body.bg(colors.background))
-            // The sidebar and inspector are siblings now, so the resize drag
-            // ends on the body to catch releases over either pane.
+            // The resize drag ends on the body to catch releases outside
+            // the sidebar.
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {

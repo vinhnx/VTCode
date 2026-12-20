@@ -33,36 +33,36 @@ it.
 
 ### Crate Version Matrix
 
-| Crate                     | Version  | MSRV    | Edition | Published | Notes                                                      |
-| ------------------------- | -------- | ------- | ------- | --------- | ---------------------------------------------------------- |
-| vtcode                    | 0.133.21 | 1.100.1 | 2024    | Yes       | Binary crate                                               |
-| vtcode-core               | 0.133.21 | 1.100.1 | 2024    | Yes       | Main runtime                                               |
-| vtcode-config             | 0.133.21 | 1.100.1 | 2024    | Yes       | Configuration                                              |
-| vtcode-diff               | 0.162.3  | 1.100.1 | 2024    | Yes       | Bounded structured diffs and semantic terminal rows        |
-| vtcode-commons            | 0.133.21 | 1.100.1 | 2024    | Yes       | Shared primitives                                          |
-| vtcode-indexer            | 0.133.21 | 1.100.1 | 2024    | Yes       | File indexing + markdown storage                           |
-| vtcode-bash-runner        | 0.133.21 | 1.100.1 | 2024    | Yes       | Shell execution                                            |
-| vtcode-exec-events        | 0.133.21 | 1.100.1 | 2024    | Yes       | Event schemas                                              |
-| vtcode-computer-use       | 0.184.0  | 1.100.1 | 2024    | Yes       | Computer-use types and turn-local driver lifecycle         |
-| vtcode-webmcp             | 0.147.4  | 1.100.1 | 2024    | Yes       | Authenticated browser bridge and bounded workspace adapter |
-| vtcode-memory             | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-eval               | 0.135.4  | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-acp                | 0.133.21 | 1.100.1 | 2024    | Yes       | Agent Communication Protocol                               |
-| vtcode-auth               | 0.133.21 | 1.100.1 | 2024    | Yes       | OAuth/PKCE                                                 |
-| vtcode-macros             | 0.133.21 | 1.100.1 | 2024    | Yes       | Proc macros                                                |
-| vtcode-threads            | 0.181.9  | 1.100.1 | 2024    | Yes       | Thread identifiers and lifecycle types                     |
-| vtcode-ui                 | 0.133.21 | 1.100.1 | 2024    | Yes       | TUI framework                                              |
-| vtcode-tui-runtime        | 0.182.5  | 1.100.1 | 2024    | Yes       | TUI/ANSI rendering stack extracted from vtcode-core        |
-| vtcode-desktop            | 0.180.5  | 1.100.1 | 2024    | No        | macOS GPUI app (publish=false)                             |
-| vtcode-desktop-protocol   | 0.181.0  | 1.100.1 | 2024    | Yes       | Desktop JSON-RPC contract (required by the vtcode binary)  |
-| vtcode-utility-tool-specs | 0.133.21 | 1.100.1 | 2024    | Yes       | Tool schemas                                               |
-| vtcode-safety             | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-a2a                | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-mcp                | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-llm                | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-skills             | 0.133.21 | 1.100.1 | 2024    | No        | Internal (publish=false)                                   |
-| vtcode-agent-plugins      | 0.133.21 | 1.100.1 | 2024    | No        | Agent Plugins loader                                       |
-| xtask                     | 0.133.21 | 1.100.1 | 2024    | No        | Internal build tasks                                       |
+| Crate                       | Version  | MSRV    | Edition | Published | Notes                                                      |
+| --------------------------- | -------- | ------- | ------- | --------- | ---------------------------------------------------------- |
+| `vtcode`                    | 0.192.3  | 1.100.1 | 2024    | Yes       | Binary crate                                               |
+| `vtcode-core`               | 0.192.3  | 1.100.1 | 2024    | Yes       | Main runtime                                               |
+| `vtcode-config`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Configuration                                              |
+| `vtcode-diff`               | 0.192.3  | 1.100.1 | 2024    | Yes       | Bounded structured diffs and semantic terminal rows        |
+| `vtcode-commons`            | 0.192.3  | 1.100.1 | 2024    | Yes       | Shared primitives                                          |
+| `vtcode-indexer`            | 0.192.3  | 1.100.1 | 2024    | Yes       | File indexing + markdown storage                           |
+| `vtcode-bash-runner`        | 0.192.3  | 1.100.1 | 2024    | Yes       | Shell execution                                            |
+| `vtcode-exec-events`        | 0.192.3  | 1.100.1 | 2024    | Yes       | Event schemas                                              |
+| `vtcode-computer-use`       | 0.192.3  | 1.100.1 | 2024    | Yes       | Computer-use types and turn-local driver lifecycle         |
+| `vtcode-webmcp`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Authenticated browser bridge and bounded workspace adapter |
+| `vtcode-memory`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Session memory and retention                               |
+| `vtcode-eval`               | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent evaluation framework                                 |
+| `vtcode-acp`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent Communication Protocol                               |
+| `vtcode-auth`               | 0.192.3  | 1.100.1 | 2024    | Yes       | OAuth/PKCE                                                 |
+| `vtcode-macros`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Proc macros                                                |
+| `vtcode-threads`            | 0.192.3  | 1.100.1 | 2024    | Yes       | Thread identifiers and lifecycle types                     |
+| `vtcode-ui`                 | 0.192.3  | 1.100.1 | 2024    | Yes       | TUI framework                                              |
+| `vtcode-tui-runtime`        | 0.192.3  | 1.100.1 | 2024    | Yes       | TUI/ANSI rendering stack extracted from vtcode-core        |
+| `vtcode-desktop`            | 0.192.3  | 1.100.1 | 2024    | No        | macOS GPUI app (publish=false)                             |
+| `vtcode-desktop-protocol`   | 0.192.3  | 1.100.1 | 2024    | Yes       | Desktop JSON-RPC contract (required by the vtcode binary)  |
+| `vtcode-utility-tool-specs` | 0.192.3  | 1.100.1 | 2024    | Yes       | Tool schemas                                               |
+| `vtcode-safety`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Command safety and sandboxing                              |
+| `vtcode-a2a`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent2Agent (A2A) protocol client and server               |
+| `vtcode-mcp`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Model Context Protocol                                     |
+| `vtcode-llm`                | 0.192.3  | 1.100.1 | 2024    | Yes       | LLM provider abstraction                                   |
+| `vtcode-skills`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Skill types, discovery, loading, and validation            |
+| `vtcode-agent-plugins`      | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent Plugins loader                                       |
+| `xtask`                     | 0.192.3  | 1.100.1 | 2024    | No        | Internal build tasks (publish=false)                       |
 
 ---
 
@@ -148,14 +148,14 @@ it.
 
 ## Feature Flags Matrix
 
-| Feature                 | Default | Description                    | Platform Notes |
-| ----------------------- | ------- | ------------------------------ | -------------- |
-| `tool-chat`             | Yes     | Enable tool-based chat         | All platforms  |
-| `a2a-server`            | Yes     | Agent-to-Agent protocol server | All platforms  |
-| `anthropic-api`         | No      | Anthropic API integration      | All platforms  |
-| `desktop-notifications` | No      | OS desktop notifications       | Not on WASM    |
-| `schema`                | No      | JSON schema export             | All platforms  |
-| `telemetry-tracing`     | No      | Tracing instrumentation        | All platforms  |
+| Feature                 | Default | Description                                              | Platform Notes                          |
+| ----------------------- | ------- | -------------------------------------------------------- | --------------------------------------- |
+| `tool-chat`             | Yes     | Compatibility feature flag (currently no-op)             | All platforms                           |
+| `a2a-server`            | No      | Agent-to-Agent protocol HTTP server                      | All platforms                           |
+| `anthropic-api`         | No      | Anthropic API integration and compatibility HTTP server  | All platforms                           |
+| `desktop-notifications` | Yes     | OS desktop notifications                                 | Not on WASM                             |
+| `schema`                | No      | JSON schema export (`vtcode-config`, `vtcode-core`)      | All platforms                           |
+| `telemetry-tracing`     | No      | Tracing instrumentation (`vtcode-exec-events`)           | All platforms                           |
 
 ---
 
@@ -163,23 +163,23 @@ it.
 
 ### Critical Dependencies
 
-| Dependency  | Version | MSRV | Platform Support      |
-| ----------- | ------- | ---- | --------------------- |
-| `tokio`     | 1.49    | 1.70 | All platforms         |
-| `crossterm` | 0.29    | 1.70 | All platforms         |
-| `ratatui`   | 0.30    | 1.70 | All platforms         |
-| `serde`     | 1.0     | 1.56 | All platforms         |
-| `reqwest`   | 0.12    | 1.63 | All platforms         |
-| `keyring`   | 3.x     | 1.70 | Linux, macOS, Windows |
-| `notify`    | 6.1     | 1.70 | All platforms         |
+| Dependency     | Version            | MSRV          | Platform Support                |
+| -------------- | ------------------ | ------------- | ------------------------------- |
+| `tokio`        | 1.54.1             | 1.85          | All platforms                   |
+| `crossterm`    | 0.29.0             | 1.63          | All platforms (workspace fork)  |
+| `ratatui`      | 0.30.2             | 1.88          | All platforms                   |
+| `serde`        | 1.0.230            | 1.71          | All platforms                   |
+| `reqwest`      | 0.12.28 / 0.13.4   | 1.64 / 1.85   | All platforms                   |
+| `keyring-core` | 1.1.0              | 1.85          | Linux, macOS, Windows           |
+| `notify`       | 9.0.0              | 1.91          | All platforms                   |
 
 ### Optional Dependencies
 
-| Dependency    | Version | Feature                 | Platform Support      |
-| ------------- | ------- | ----------------------- | --------------------- |
-| `notify-rust` | 4.12    | `desktop-notifications` | Linux, macOS, Windows |
-| `schemars`    | 1.2     | `schema`                | All platforms         |
-| `axum`        | 0.8     | `a2a-server`            | All platforms         |
+| Dependency    | Version | Feature                                  | Platform Support      |
+| ------------- | ------- | ---------------------------------------- | --------------------- |
+| `notify-rust` | 4.19.0  | `desktop-notifications`                  | Linux, macOS, Windows |
+| `schemars`    | 1.2.3   | `schema` (0.9 also appears transitively) | All platforms         |
+| `axum`        | 0.8.9   | Root `anthropic-api`; A2A transitively   | All platforms         |
 
 ---
 
@@ -276,4 +276,4 @@ When adding new features, please:
 
 ---
 
-_Last updated: 2026-06-28_ _VT Code Version: 0.133.21_
+_Last updated: 2026-12-20_ _VT Code Version: 0.192.3_

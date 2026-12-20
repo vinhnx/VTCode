@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD013 -->
 # vtcode-ui
 
-[Root AGENTS.md](../../../AGENTS.md) | Unified UI crate (design system, theme registry, TUI framework), consolidated from `vtcode-design` and `vtcode-theme` and not published.
+[Root AGENTS.md](../../../AGENTS.md) | Unified UI crate (design system, theme registry, TUI framework), consolidated from `vtcode-design` and `vtcode-theme`.
 
 ## Rules
 
@@ -19,7 +19,7 @@
 
 ## Gotchas
 
-- `crossterm` is a maintained fork at `patches/crossterm` that adds `Event::ColorSchemeReport`, `Event::VisibilityReport`, and `Event::Clipboard5522Response` (framing only; `session/clipboard_5522.rs` parses via `vtcode-commons::clipboard_5522`); re-apply the patch when upgrading and treat it as workspace code under `-D warnings`.
+- `crossterm` is a maintained fork at `patches/crossterm` that adds `Event::ColorSchemeReport`, `Event::VisibilityReport`, and `Event::Clipboard5522Response` (framing only; `Clipboard5522Response` events are dropped by the session, while the shared packet parsing lives in `vtcode-commons::clipboard_5522`); re-apply the patch when upgrading and treat it as workspace code under `-D warnings`.
 - Terminal visibility is fail-visible: while a `CSI ? 999 ; 2 n` report says hidden, the drive loop skips draws (dirty flag preserved) and animation ticks; hidden-to-visible transitions force a repaint.
 - Modal painting must check `has_active_overlay()` before clearing the frame, otherwise only stale modal hit areas are cleared.
 - `Blocked` is quiescent despite its status text, so it must not start spinners or block slash commands.

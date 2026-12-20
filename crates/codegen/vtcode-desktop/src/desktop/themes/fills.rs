@@ -146,7 +146,7 @@ pub(in crate::desktop) fn elevated_card_shadows() -> Vec<BoxShadow> {
     vec![BoxShadow::new(px(0.), px(2.), black().opacity(0.14)).blur_radius(px(10.))]
 }
 
-/// Resting tab labels sit on canvas (thread strip, inspector) and directly on
+/// Resting tab labels sit on canvas (thread strip) and directly on
 /// popover (attachment picker folder bar); the segmented track survives only
 /// as the dimming anchor. Dim the palette foreground toward the track as far
 /// as every scan seat stays at WCAG AA (the folder test pins the popover seat

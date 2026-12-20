@@ -417,7 +417,7 @@ struct DesktopView {
     pub(super) workspace_selection: WorkspaceSelectionState,
     /// Full-access, skills consent, and running-switch confirmations.
     pub(super) confirm_dialogs: ConfirmDialogsState,
-    /// Panel route history and the route, chat, and inspector fades.
+    /// Panel route history and the route and chat fades.
     pub(super) routes: RouteNavigationState,
     /// Transcript focus, hover, search matches, flash, and layout settling.
     pub(super) transcript_view: TranscriptViewState,
@@ -458,9 +458,9 @@ struct DesktopView {
     /// snapshot. Feeds the shared loading model (`background`), mirroring the
     /// CLI's local-agent loading count; reset on session switch and disconnect.
     background_activity_count: usize,
-    /// Latest `tracker.updated` checklist snapshot. Feeds the Tasks inspector
-    /// tab and the inline transcript task block; reset on session switch and
-    /// disconnect so another conversation cannot inherit it.
+    /// Latest `tracker.updated` checklist snapshot. Feeds the inline
+    /// transcript task block; reset on session switch and disconnect so
+    /// another conversation cannot inherit it.
     tracker_snapshot: Option<vtcode_exec_events::tracker::TrackerSnapshot>,
     error: Option<String>,
     configuration: Option<ConfigurationSnapshot>,

@@ -34,4 +34,4 @@ let custom_manager = ToolPolicyManager::new_with_config_path(policy_path(&app_ro
 
 ### Next steps
 
-See `docs/project/crate-consolidation-plan.md` for the broader roadmap and remaining consolidation milestones.
+See [Architecture](../architecture.md) for the workspace layout and consolidation boundaries.

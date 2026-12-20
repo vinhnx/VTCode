@@ -57,7 +57,6 @@ impl DesktopView {
                 // after TurnStarted cleared its immediate submit. A
                 // different id proves a queued draft won the idle race.
                 if self.submissions.pending_submission.is_none() {
-                    // TURN_SUBMIT invalidates WebMCP status before dispatch, and
                     // `promote_oldest_queued_submission` mutates the queue and
                     // transcript on the idle-race path. Either exit below can
                     // follow a real mutation, so keep the invalidation.

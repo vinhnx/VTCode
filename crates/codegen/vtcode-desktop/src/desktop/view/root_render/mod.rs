@@ -1,4 +1,4 @@
-//! Root layout: navigation sidebar, conversation workspace, inspector, and overlays.
+//! Root layout: navigation sidebar, conversation workspace, and overlays.
 use std::cell::RefCell;
 
 use super::sidebar_organization_ui::SidebarChange;
@@ -65,7 +65,6 @@ impl DesktopView {
         let workspace_padding = 2. * rem; // workspace-surface `p_4`
         let pane_padding = if self.pane_layout.zen_mode { 0. } else { 1.5 * rem }; // pane-root `p_3` (Zen uses `p_0`)
         let content_padding = 1.5 * rem; // centering wrapper `px_3`
-        let _gap = 0.75 * rem; // root row `gap_3` and terminal dock's content-side `px_3`
 
         let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_footprint = if !navigation_visible {

@@ -401,7 +401,7 @@ fn folder_tab_states_join_canvas_content(cx: &mut gpui_kit::TestAppContext) {
             );
             // Transparent band: the bar never stripes a non-canvas surface.
             assert_eq!(kit.colors.tab_bar.a, 0., "{id}");
-            // Resting labels sit on canvas (thread strip, inspector) and on
+            // Resting labels sit on canvas (thread strip) and on
             // popover (attachment picker).
             for (name, surface) in [("canvas", kit.colors.background), ("popover", kit.colors.popover)] {
                 let ratio = contrast_ratio(kit.colors.tab_foreground, surface);

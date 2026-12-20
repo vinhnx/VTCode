@@ -1,5 +1,5 @@
-//! Zen-mode no-workspace context row (workspace picker, WebMCP pill,
-//! CLI connect) shown only when no workspace is selected.
+//! Zen-mode no-workspace context row (workspace picker and CLI connect)
+//! shown only when no workspace is selected.
 
 use super::*;
 

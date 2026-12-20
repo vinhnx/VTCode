@@ -14,10 +14,8 @@ use super::super::*;
 /// discarded. Bare fixed chords need no entry — the modifier rule rejects
 /// them already. Keep in sync with the table below.
 pub(crate) const FIXED_RESERVED_CHORDS: &[&str] = &[
-    // Function keys pass the configurable table's modifier rule, so the
-    // tree-scoped rename chord needs an explicit entry (bare delete and
-    // backspace are rejected by that rule already).
-    "f2",
+    // Function keys pass the configurable table's modifier rule, but no
+    // fixed function-key binding remains.
     "ctrl-w",
     "alt-d",
     "ctrl-u",
@@ -66,14 +64,6 @@ pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferen
         KeyBinding::new(key::UP, PreviousSettingsTab, Some(key_context::SETTINGS)),
         KeyBinding::new(key::HOME, FirstSettingsTab, Some(key_context::SETTINGS)),
         KeyBinding::new(key::END, LastSettingsTab, Some(key_context::SETTINGS)),
-        KeyBinding::new(key::ENTER, OpenSelectedFile, Some(gpui_kit::base::tree_key_context())),
-        // The base Tree binds arrows but not Home/End; every other desktop
-        // collection has edge jumps, so supply them in the same tree scope.
-        KeyBinding::new(key::HOME, SelectFirstFile, Some(gpui_kit::base::tree_key_context())),
-        KeyBinding::new(key::END, SelectLastFile, Some(gpui_kit::base::tree_key_context())),
-        KeyBinding::new("f2", RenameSelectedFile, Some(gpui_kit::base::tree_key_context())),
-        KeyBinding::new(key::DELETE, DeleteSelectedFile, Some(gpui_kit::base::tree_key_context())),
-        KeyBinding::new(key::BACKSPACE, DeleteSelectedFile, Some(gpui_kit::base::tree_key_context())),
         // No fixed `cmd-[`: the configurable NavigateBack default owns that
         // chord with superset behavior (route-back, then session history),
         // so a fixed twin would be dead weight — the old twin never
@@ -115,10 +105,6 @@ pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferen
         KeyBinding::new(key::HOME, FirstThreadTab, Some(key_context::THREAD_TABS)),
         KeyBinding::new(key::END, LastThreadTab, Some(key_context::THREAD_TABS)),
         KeyBinding::new(key::ENTER, OpenSelectedThreadTab, Some(key_context::THREAD_TABS)),
-        KeyBinding::new(key::UP, ActivityPrevious, Some(key_context::ACTIVITY)),
-        KeyBinding::new(key::DOWN, ActivityNext, Some(key_context::ACTIVITY)),
-        KeyBinding::new(key::HOME, ActivityFirst, Some(key_context::ACTIVITY)),
-        KeyBinding::new(key::END, ActivityLast, Some(key_context::ACTIVITY)),
     ]);
     if preferences.vim_navigation {
         apply_vim_navigation(cx, true);
@@ -186,10 +172,6 @@ const VIM_CHORDS: &[(&str, &str)] = &[
     ("G", key_context::TRANSCRIPT),
     ("i", key_context::TRANSCRIPT),
     ("/", key_context::TRANSCRIPT),
-    ("h", key_context::INSPECTOR),
-    ("l", key_context::INSPECTOR),
-    ("i", key_context::INSPECTOR),
-    ("/", key_context::INSPECTOR),
     ("h", key_context::SETTINGS),
     ("l", key_context::SETTINGS),
     ("i", key_context::SETTINGS),
@@ -198,12 +180,6 @@ const VIM_CHORDS: &[(&str, &str)] = &[
     ("l", key_context::THREAD_TABS),
     ("i", key_context::THREAD_TABS),
     ("/", key_context::THREAD_TABS),
-    ("j", key_context::ACTIVITY),
-    ("k", key_context::ACTIVITY),
-    ("g", key_context::ACTIVITY),
-    ("shift-g", key_context::ACTIVITY),
-    ("i", key_context::ACTIVITY),
-    ("/", key_context::ACTIVITY),
 ];
 
 /// Live out or retire the vim layer. Same-chord conflicts resolve toward the
@@ -225,8 +201,6 @@ pub(crate) fn apply_vim_navigation(cx: &mut App, enabled: bool) {
             KeyBinding::new("G", TranscriptLast, Some(key_context::TRANSCRIPT)),
             KeyBinding::new("i", FocusComposer, Some(key_context::TRANSCRIPT)),
             KeyBinding::new("/", OpenConversationSearch, Some(key_context::TRANSCRIPT)),
-            KeyBinding::new("i", FocusComposer, Some(key_context::INSPECTOR)),
-            KeyBinding::new("/", OpenConversationSearch, Some(key_context::INSPECTOR)),
             KeyBinding::new("h", PreviousSettingsTab, Some(key_context::SETTINGS)),
             KeyBinding::new("l", NextSettingsTab, Some(key_context::SETTINGS)),
             KeyBinding::new("i", FocusComposer, Some(key_context::SETTINGS)),
@@ -235,12 +209,6 @@ pub(crate) fn apply_vim_navigation(cx: &mut App, enabled: bool) {
             KeyBinding::new("l", NextThreadTab, Some(key_context::THREAD_TABS)),
             KeyBinding::new("i", FocusComposer, Some(key_context::THREAD_TABS)),
             KeyBinding::new("/", OpenConversationSearch, Some(key_context::THREAD_TABS)),
-            KeyBinding::new("j", ActivityNext, Some(key_context::ACTIVITY)),
-            KeyBinding::new("k", ActivityPrevious, Some(key_context::ACTIVITY)),
-            KeyBinding::new("g", ActivityFirst, Some(key_context::ACTIVITY)),
-            KeyBinding::new("shift-g", ActivityLast, Some(key_context::ACTIVITY)),
-            KeyBinding::new("i", FocusComposer, Some(key_context::ACTIVITY)),
-            KeyBinding::new("/", OpenConversationSearch, Some(key_context::ACTIVITY)),
         ]);
     } else {
         cx.bind_keys(

@@ -391,7 +391,7 @@ fn group_summary_status_matches_the_shared_classifier() {
 
 #[test]
 fn revision_bumps_on_item_mutations_but_not_layout_only_changes() {
-    // The revision is the invalidation key for memoized inspector/palette
+    // The revision is the invalidation key for memoized transcript/palette
     // projections: a missing bump is a stale-projection bug, so every
     // item-mutating method must bump and every layout-only method must not.
     let mut transcript = Transcript::default();

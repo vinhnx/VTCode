@@ -1,10 +1,9 @@
 //! Persisted diff viewer presentation preferences.
 //!
 //! Every field is optional so a missing value keeps existing installs on the
-//! current rendering: the readers below default to what the Workspace Review
-//! and expanded Inspector Changes surfaces render today. One deliberate
-//! exception: the compact Inspector Changes pane never wrapped before, and
-//! now follows the global Soft wrap toggle (on by default).
+//! current rendering: the readers below default to what Workspace Review
+//! and inline diff cards render today. Compact diff cards follow the global
+//! Soft wrap toggle (on by default).
 //!
 //! Kit enums stay out of the serialized form (several are
 //! `#[non_exhaustive]`); the file stores stable id strings and the readers
@@ -244,8 +243,8 @@ pub(super) fn new_diff_state(
 }
 
 /// Apply the persisted appearance choices to a diff element under
-/// construction. Line wrapping stays caller-owned: the Inspector forces it
-/// while expanded, so the caller passes the effective value.
+/// construction. Line wrapping stays caller-owned: expanded review forces it,
+/// so the caller passes the effective value.
 pub(super) fn apply_diff_appearance(diff: Diff, prefs: &DiffPreferences, soft_wrap: bool) -> Diff {
     diff.line_number(prefs.line_numbers())
         .syntax_highlight(prefs.syntax_highlight())

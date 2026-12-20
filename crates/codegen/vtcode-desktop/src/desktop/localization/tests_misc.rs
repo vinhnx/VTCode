@@ -46,7 +46,6 @@ fn interaction_copy_is_localized_for_every_language() {
             "app.interaction.choice_hint",
             "app.interaction.show_full_plan",
             "app.interaction.hide_full_plan",
-            "app.interaction.open_in_inspector",
             "app.interaction.edit_plan",
             "app.interaction.editing_plan",
             "app.interaction.editing_plan_aria",
@@ -104,38 +103,9 @@ fn markdown_copy_is_localized_for_every_language() {
 }
 
 #[test]
-fn preview_copy_is_localized_for_every_language() {
-    assert_localized(
-        &[
-            "app.preview.queue_full",
-            "app.preview.load_failed",
-            "app.preview.title",
-            "app.preview.retry",
-            "app.preview.loading",
-            "app.preview.not_loaded",
-            "app.preview.static_notice",
-            "app.preview.no_text",
-            "app.preview.truncated",
-        ],
-        &[],
-    );
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        let retry = rust_i18n::t!("app.preview.retry_for", locale = locale, uri = "demo-uri").to_string();
-        assert!(retry.contains("demo-uri"), "{locale}: {retry}");
-        let aria = rust_i18n::t!("app.preview.static_aria", locale = locale, uri = "demo-uri").to_string();
-        assert!(aria.contains("demo-uri"), "{locale}: {aria}");
-    }
-}
-
-#[test]
 fn files_errors_copy_is_localized_for_every_language() {
     assert_localized(
         &[
-            "app.files.missing",
-            "app.files.not_regular",
-            "app.files.no_parent",
-            "app.files.open_failed",
             "app.files.drop_to_attach",
             "app.files.picker_disconnected",
             "app.files.picker_failed",
@@ -146,15 +116,11 @@ fn files_errors_copy_is_localized_for_every_language() {
     );
     for language in UiLanguage::ALL {
         let locale = language.locale();
-        let launch = rust_i18n::t!("app.files.launch_failed", locale = locale, error = "demo-error").to_string();
-        assert!(launch.contains("demo-error"), "{locale}: {launch}");
         let picker = rust_i18n::t!("app.files.picker_failed", locale = locale, error = "demo-error").to_string();
         assert!(picker.contains("demo-error"), "{locale}: {picker}");
         let prefs =
             rust_i18n::t!("app.errors.preferences_save_failed", locale = locale, error = "demo-error").to_string();
         assert!(prefs.contains("demo-error"), "{locale}: {prefs}");
-        let detail = rust_i18n::t!("app.files.open_failed_detail", locale = locale, detail = "demo-detail").to_string();
-        assert!(detail.contains("demo-detail"), "{locale}: {detail}");
     }
 }
 
@@ -301,7 +267,6 @@ fn menus_copy_is_localized_for_every_language() {
             "app.menus.command_palette",
             "app.menus.find_conversation",
             "app.menus.focus_composer",
-            "app.menus.toggle_inspector",
             "app.menus.toggle_zen",
             "app.menus.toggle_sidebar",
             "app.menus.cancel_run",

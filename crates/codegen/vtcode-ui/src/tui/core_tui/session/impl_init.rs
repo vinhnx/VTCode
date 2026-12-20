@@ -203,7 +203,7 @@ impl Session {
             subprocess_entries_preview_cache: None,
             input_render_cache: None,
 
-            // --- Terminal Title ---
+            // --- Workspace Path ---
             workspace_root: None,
 
             // --- Streaming State ---

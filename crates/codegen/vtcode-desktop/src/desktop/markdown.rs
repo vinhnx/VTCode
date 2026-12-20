@@ -104,7 +104,7 @@ thread_local! {
     /// for a source each frame and pay the parse only on a miss, which keeps the
     /// per-frame formatter cheap without any sync state. Transcript rows already
     /// prepare once at store time ([`super::transcript::TranscriptItem`]); this
-    /// cache serves the render-time paths (interaction details, plan/inspector
+    /// cache serves the render-time paths (interaction details and plan
     /// viewers) that only have a borrowed source.
     static PREPARED_MARKDOWN_CACHE: RefCell<VecDeque<(SharedString, PreparedMarkdown)>> =
         const { RefCell::new(VecDeque::new()) };
@@ -455,7 +455,7 @@ fn code_fence_language(rel_path: &str) -> Option<&'static str> {
 const MARKDOWN_VIEW_PANEL_HEIGHT_REMS: f32 = 16.0;
 
 /// Whether an interaction carries plan markdown worth showing. `None` and
-/// blank share one hiding rule so the panel toggle and the inspector tab
+/// blank share one hiding rule so the interaction toggle and plan expander
 /// cannot disagree.
 pub(super) fn has_viewable_plan_markdown(plan_markdown: Option<&str>) -> bool {
     plan_markdown.is_some_and(|markdown| !markdown.trim().is_empty())
@@ -470,9 +470,9 @@ pub(super) enum MarkdownViewHeight {
 }
 
 /// Framed scrollable markdown viewer: the shared hardened Kit TextView.
-/// Used by the plan-proposal expander, the inspector tab, and markdown file
-/// previews. Parsing goes through [`prepared_markdown`], so repeated frames over
-/// an unchanged source reuse the projection instead of re-parsing it.
+/// Used by the plan-proposal expander. Parsing goes through
+/// [`prepared_markdown`], so repeated frames over an unchanged source reuse
+/// the projection instead of re-parsing it.
 pub(super) fn render_markdown_view(
     id: String,
     source: SharedString,
@@ -517,7 +517,7 @@ pub(super) fn render_output_text(tail: &SharedString) -> AnyElement {
     div().child(tail.clone()).into_any_element()
 }
 
-/// Window-selectable output for the inspector body.
+/// Window-selectable output for the output viewer body.
 ///
 /// `SelectableText` registers one stable participant per render and projects
 /// the laid-out text back to UTF-8 byte ranges, so a drag selects and copies

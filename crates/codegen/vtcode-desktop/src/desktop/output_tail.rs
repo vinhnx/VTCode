@@ -45,12 +45,12 @@ fn clean_tail(text: &SharedString, max_bytes: usize, max_lines: usize) -> Shared
     if clean == tail.as_ref() { tail } else { clean.into() }
 }
 
-/// Inspector output uses the CLI's shared terminal-control sanitizer.
+/// Captured output uses the CLI's shared terminal-control sanitizer.
 pub(super) fn display_output_tail(text: &SharedString) -> SharedString {
     clean_tail(text, MAX_OUTPUT_BYTES, MAX_OUTPUT_LINES)
 }
 
-/// Keep transcript rows short; the Output inspector offers the fuller capture.
+/// Keep transcript rows short; the output viewer offers the fuller capture.
 pub(super) fn compact_output_tail(text: &SharedString) -> SharedString {
     clean_tail(text, COMPACT_OUTPUT_BYTES, COMPACT_OUTPUT_LINES)
 }

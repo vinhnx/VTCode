@@ -68,7 +68,7 @@ Complete guide to VT Code's security documentation.
 
 ### Layer 4: Sandbox Integration
 
-- **Location**: `crates/codegen/vtcode-core/src/sandbox/`, `crates/codegen/vtcode-core/src/tools/bash_tool.rs`
+- **Location**: `crates/codegen/vtcode-core/src/sandboxing/`, `crates/codegen/vtcode-core/src/tools/registry/executors/exec_command.rs`
 - **Documentation**: [Security Guide - Sandbox](../guides/security.md#sandbox-configuration)
 - **Anthropic sandbox**: Filesystem isolation, network allowlist
 

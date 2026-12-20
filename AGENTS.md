@@ -2,7 +2,7 @@
 
 # AGENTS.md
 
-Root plus the largest module `AGENTS.md` must fit the 16 KiB shared instruction budget; `scripts/check_docs_links.py` enforces links, the 600-char module-line cap, and the budget. Repo-only instructions, never shipped prompts and never a security boundary; universal model behavior lives in `vtcode-core/src/prompts/runtime_guidance.rs`.
+Root plus the largest module `AGENTS.md` must fit the 16 KiB shared instruction budget; `scripts/check_docs_links.py` enforces links, the 600-char module-line cap, and the budget. Repo-only instructions, never shipped prompts and never a security boundary; universal model behavior lives in `crates/codegen/vtcode-core/src/prompts/runtime_guidance.rs`.
 
 ## Workflow
 

@@ -218,13 +218,9 @@ impl DesktopView {
             }));
         // The leading slot sits beside the toggle, never inside it: the
         // toggle keeps the flexible width and truncates first on narrow rows,
-        // while the slot holds running status or, when idle, the single
-        // inspector entry point. Status wins over the shortcut: a running
-        // group always shows its spinner. One entry point only: Output and
-        // Utilities stay one tab-switch away once the inspector is open, and
-        // expanded tool rows keep their exact Output deep links, so per-tab
-        // triplets on every group would repeat three destinations N times
-        // for no new reachability.
+        // while the slot holds running status or, when idle, a static activity
+        // marker. Status wins over the marker: a running group always shows
+        // its spinner.
         let leading = if running > 0 {
             transcript_icon_slot(
                 div()
@@ -249,11 +245,10 @@ impl DesktopView {
             .into_any_element()
     }
 
-    /// Single transcript entry point into the inspector, landing on Activity:
-    /// Jump button beside an expanded tool row's copy action, opening that
-    /// exact capture in Output. Same affordance as the Activity tab's per-row
-    /// output action; callers gate on captured or archived output so the CTA
-    /// never lands on an unrelated fallback.
+    /// Jump button beside an expanded tool row's copy action that opens that
+    /// exact capture in the output viewer. Same affordance as the palette's
+    /// per-row output action; callers gate on captured or archived output so
+    /// the CTA never lands on an unrelated fallback.
     pub(super) fn tool_output_cta(item: &TranscriptItem, cx: &mut Context<Self>) -> impl IntoElement {
         let output_id = item.id.clone();
         let output_title = item.title.to_string();

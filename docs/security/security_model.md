@@ -97,7 +97,7 @@ All file paths are validated:
 
 ### Layer 4: Dangerous Command Blocking
 
-**Location**: `crates/codegen/vtcode-core/src/tools/bash_tool.rs`
+**Location**: `crates/codegen/vtcode-core/src/tools/registry/executors/exec_command.rs`
 
 Additional blocking for:
 

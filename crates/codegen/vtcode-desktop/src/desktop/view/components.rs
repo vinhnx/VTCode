@@ -2,7 +2,7 @@
 //!
 //! Surface tiers use the app named helpers (at a 16px rem: `rounded_sm` 4px,
 //! `rounded_md` 6px, `rounded_lg` 8px, `rounded_xl` 12px, `rounded_2xl`
-//! 16px): workspace shell and large overlays `rounded_xl`; sidebar/inspector
+//! 16px): workspace shell and large overlays `rounded_xl`; sidebar
 //! `rounded_lg`; nested cards/dialogs `rounded_md`; tiny insets
 //! `rounded_sm`; pills only for intentional pill shapes. Kit theme tokens sit
 //! one tier higher at the same name (`md` 8px, `lg` 12px), so nested pairs
@@ -393,8 +393,8 @@ pub(super) fn row_description(
     div().text_xs().text_color(themes::muted_text(colors)).child(text.into())
 }
 
-/// 1px separator for non-settings surfaces (navigation chrome, inspector
-/// lists), drawn in the softened edge tone with breathing room so it reads
+/// 1px separator for non-settings surfaces (navigation chrome and lists),
+/// drawn in the softened edge tone with breathing room so it reads
 /// as a quiet hairline rather than a rule. Settings groups separate rows by
 /// `gap_4` air instead (see [`settings_group_box`]).
 pub(super) fn row_divider(colors: &gpui_kit::component::theme::ThemeColor) -> impl IntoElement {
@@ -435,12 +435,11 @@ pub(super) fn pane_divider(
     }
 }
 
-/// Inspector resize-handle paint: the inspector is a separated card floating
 /// Navigation group header: an eyebrow label for a sidebar-like rail. Both the
 /// settings navigation and the configuration group rail are navigation chrome,
 /// not content sections, so they share this instead of sentence-case section
 /// labels. The inset matches small-button rails; medium-button labels start
-/// one step further in, as in the utilities pane.
+/// one step further in.
 pub(super) fn nav_group_header(
     id: impl Into<gpui_kit::ElementId>,
     text: impl AsRef<str>,
@@ -835,7 +834,7 @@ pub(super) fn empty_state(
 /// Page-level empty state centered in the remaining space. Returns the `Div`
 /// so callers can chain trailing content (a trailing action also needs
 /// `.gap_3()`); the base carries no gap. Status-role empty states with their
-/// own accessible wiring (inspector, workspace review) stay bespoke.
+/// own accessible wiring (workspace review) stay bespoke.
 pub(super) fn centered_empty_state(
     title: impl Into<gpui_kit::SharedString>,
     description: impl Into<gpui_kit::SharedString>,

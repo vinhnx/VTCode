@@ -722,6 +722,7 @@ mod activity_labels;
 mod backend_drain_notify;
 mod browser_navigation;
 mod change_card_alignment;
+mod change_navigation;
 mod chat_width;
 mod command_output_view;
 mod composer_alignment;

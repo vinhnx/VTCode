@@ -240,9 +240,8 @@ impl DesktopView {
             body = body.child(render_interaction_detail(detail, detail_index, detail_index == 0, cx));
         }
         // The details are the collapsed preview; the toggle below reveals the
-        // full proposal in the shared viewer before the choice rows, Edit plan
-        // signals the service to open its editor, and the icon button opens
-        // the same viewer in the inspector side panel.
+        // full proposal in the shared viewer before the choice rows, and Edit
+        // plan signals the service to open its editor.
         if has_viewable_plan_markdown(interaction.plan_markdown.as_deref()) {
             let expanded = self.interaction_panel.interaction_plan_expanded;
             let toggle_label = if expanded {
@@ -250,7 +249,6 @@ impl DesktopView {
             } else {
                 rust_i18n::t!("app.interaction.show_full_plan").to_string()
             };
-            let _open_label = rust_i18n::t!("app.interaction.open_in_inspector").to_string();
             let edit_label = rust_i18n::t!("app.interaction.edit_plan").to_string();
             body = body.child(
                 div()

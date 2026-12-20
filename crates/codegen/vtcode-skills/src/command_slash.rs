@@ -249,7 +249,7 @@ mod tests {
     fn desktop_catalog_excludes_terminal_only_commands() {
         let commands = visible_commands_for_desktop();
         let names = commands.iter().map(|command| command.name).collect::<Vec<_>>();
-        for name in ["terminal-setup", "statusline", "title"] {
+        for name in ["terminal-setup", "statusline"] {
             assert!(!names.contains(&name), "desktop catalog must not suggest /{name}");
         }
         for name in ["config", "model", "files", "review", "webmcp", "resume", "rewind"] {

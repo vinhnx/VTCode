@@ -1,5 +1,5 @@
 //! Route navigation state: the panel route history and the fades that play
-//! when the route, the visible conversation, or the inspector tab changes.
+//! when the route or the visible conversation changes.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;

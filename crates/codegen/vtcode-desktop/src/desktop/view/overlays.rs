@@ -1,5 +1,5 @@
 //! Overlay and chrome state: focus, full-window routes, palette, file
-//! preview, and inspector/zen view-mode toggles.
+//! preview, and Zen view-mode toggles.
 
 use super::*;
 
@@ -387,8 +387,9 @@ impl DesktopView {
     /// wide tables that would otherwise wrap in the comfortable column.
     const WIDE_CONTENT_WIDTH: f32 = 1200.;
     /// "Full extend" chat-width preset: an effectively unbounded `max_w` so the
-    /// centered column fills the whole conversation area. Sidebar and inspector
-    /// stay flex siblings, so they keep their space. Large *finite* value (rather
+    /// centered column fills the whole conversation area. Sidebar and
+    /// conversation stay flex siblings, so they keep their space. Large
+    /// *finite* value (rather
     /// than `f32::MAX`) keeps downstream insets and flex math from overflowing.
     const FULL_EXTEND_CONTENT_WIDTH: f32 = 100_000.;
 

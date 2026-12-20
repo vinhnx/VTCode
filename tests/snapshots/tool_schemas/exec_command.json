@@ -14,17 +14,17 @@
       "yield_time_ms": {
         "type": "integer",
         "maximum": 600000,
-        "description": "Wait before returning output (ms). If the command is still running, the response includes a session_id for write_stdin. Values above 10000 turn this into a single-call long run: the long-run ceiling applies instead of the default timeout and the response returns after the yield window or command exit, whichever is first. Maximum 600000 ms; for longer waits use write_stdin action wait.",
+        "description": "Wait before returning output (ms); if still running, carries a session_id for write_stdin. Above 10000: single-call long run (long-run ceiling, not the default timeout) ending at the yield window or exit. Max 600000 ms; longer: write_stdin wait.",
         "default": 10000
       },
       "background": {
         "type": "boolean",
-        "description": "Start a retained background process and return after a bounded initial output window. At most three live background processes are allowed per VT Code runtime; use the returned session_id with `write_stdin` for the session lifecycle.",
+        "description": "Start a retained background process (at most three live per runtime) and return after a bounded output window; manage via the returned session_id with `write_stdin`.",
         "default": false
       },
       "stdin": {
         "type": "boolean",
-        "description": "Keep pipe stdin open for later write_stdin input. Defaults to false (EOF); enable only for commands that need input. PTY input is always available.",
+        "description": "Keep pipe stdin open for later write_stdin input (default false/EOF); enable only when the command needs input. PTY input is always available.",
         "default": false
       },
       "monitor_filter": {

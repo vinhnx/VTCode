@@ -497,7 +497,7 @@ hotpath-futures = ["dep:hotpath", "hotpath/futures"]
 # `vtcode bench-allocator`.
 allocator-jemalloc = ["dep:tikv-jemallocator"]
 anthropic-api = ["vtcode-core/anthropic-api", "dep:axum"]
-a2a-server = ["vtcode-core/a2a-server"]   # Enable OAuth callback server for provider authentication
+a2a-server = ["vtcode-core/a2a-server"]   # Enable the Agent-to-Agent protocol HTTP server
 desktop-notifications = ["vtcode-core/desktop-notifications"]
 
 [[bench]]

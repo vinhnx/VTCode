@@ -71,6 +71,7 @@ fn rejects_overrides_colliding_with_fixed_chords(cx: &mut TestAppContext) {
             );
         }
         // Near-miss neighbors stay accepted (asymmetric sides).
+        assert!(bindings(&BTreeMap::from([("model".into(), "f2".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("model".into(), "ctrl-shift-m".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("commands".into(), "ctrl-alt-p".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("settings".into(), "cmd-shift-]".into())]), cx).is_ok());

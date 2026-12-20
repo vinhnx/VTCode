@@ -72,7 +72,5 @@ User-facing behavior for long diffs in the TUI:
   the controls footer shows `+N more`. Completed-edit review can open from a retained unified preview via
   `DiffOverlayRequest { unified: Some(...), mode: ReadonlyReview }` / `DiffPreviewState::from_unified`.
 
-Spec: `docs/compose/spec/tui-diff-auto-expand.md`.
-
 The presentation architecture was informed by the open-source [Codex](https://github.com/openai/codex) terminal diff
 design (Apache-2.0). VT Code's implementation and state model remain independent; no Codex source code was copied.

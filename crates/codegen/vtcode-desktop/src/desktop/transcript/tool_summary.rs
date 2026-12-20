@@ -33,7 +33,7 @@ pub(crate) fn activity_details_summary(details: &ThreadItemDetails, workspace_ro
 
 /// Captured output content for a tool row, when the variant carries any.
 ///
-/// Drives both the expanded transcript tail and the Output inspector tab. MCP results
+/// Drives both the expanded transcript tail and the output viewer. MCP results
 /// and web-search hits join the command/tool outputs so their content stays reachable
 /// now that the JSON dump is gone.
 ///

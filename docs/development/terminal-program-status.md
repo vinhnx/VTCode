@@ -185,8 +185,8 @@ generic labels instead of forwarding their messages.
 
 Only changed complete replacement reports are written. There are no heartbeat, spinner, or elapsed-time reports.
 Writes use the existing terminal-operation lock, failures log context and remain retryable, and writes stop once
-terminal restoration is claimed. Terminal titles, progress rendering, desktop notifications, reduced motion,
-and screen-reader settings remain independent.
+terminal restoration is claimed. Progress rendering, desktop notifications, reduced motion, and screen-reader settings
+remain independent.
 
 ## Verification
 

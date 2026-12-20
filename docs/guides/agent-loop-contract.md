@@ -94,8 +94,9 @@ has incomplete steps, and when a turn ends on a recoverable block — in every m
   Tracker notes append, so repeating an update does not replace earlier notes.
 - Kill-switch: `[agent.harness.continuation].auto_continue_tracker = false`.
 - Goal loop (`/goal`): while a goal is active, every machine-queued turn (goal, tracker, plan, recovery, verification,
-  monitor, or background-completion follow-up) is charged at admission against `[agent.harness.continuation].goal_turns` (default 12), so no follow-up mix can
-  outrun it; a spent allowance pauses the goal. Settlement also stops it on `GOAL ACHIEVED:` (complete),
+  monitor, or background-completion follow-up) is charged at admission against `[agent.harness.continuation].goal_turns`
+  (default 12), so no follow-up mix can outrun it; a spent allowance pauses the goal. Settlement also stops it on
+  `GOAL ACHIEVED:` (complete),
   `GOAL BLOCKED:` (blocked), the token budget, or `goal_stall_turns` (default 3) consecutive automatic turns ending on
   the same remaining-work paragraph (paused, no progress). `/goal resume` grants a fresh allowance and stall streak.
 
@@ -397,7 +398,7 @@ Every blocked turn publishes one non-empty deterministic assistant response thro
 renderer, and `ThreadEvent::ItemCompleted` with `AgentMessage`, then emits the corresponding `turn.failed` event plus a
 first-class `turn.blocked` event with fuse counters. The turn result remains `Blocked`; publishing the handoff does not
 convert it to success or emit `turn.completed`. The TUI surfaces the block via a `Blocked` header badge,
-`Blocked • continue to retry…` footer hint, transcript banner, and `ActionRequired` terminal title;
+`Blocked • continue to retry…` footer hint, and transcript banner;
 `ActivityState::Blocked`/`Recovery` drive those states while input stays enabled. Blocked-turn spool outputs are pinned
 until the blocker resolves so `continue`/`--resume` can still read them.
 

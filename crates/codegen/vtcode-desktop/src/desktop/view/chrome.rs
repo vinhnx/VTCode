@@ -300,10 +300,10 @@ impl DesktopView {
             .into_any_element()
     }
 
-    /// Floating zen chrome: New thread, Utilities, Back/Forward, plus the zen
-    /// exit, pinned to the main column's top-right corner and painted after
-    /// the content so it floats above the edge-to-edge zen surface. The group
-    /// is right-anchored and the toggle is its trailing child, so arrows
+    /// Floating zen chrome: New thread, Back/Forward, plus the zen exit,
+    /// pinned to the main column's top-right corner and painted after the
+    /// content so it floats above the edge-to-edge zen surface. The group is
+    /// right-anchored and the toggle is its trailing child, so arrows
     /// appearing/disappearing never move the toggle. Workspace and Browse
     /// threads stay in the normal-mode rail and the command palette in Zen.
     ///

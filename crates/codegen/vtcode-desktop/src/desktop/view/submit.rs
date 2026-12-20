@@ -45,8 +45,8 @@ impl DesktopView {
             self.close_palette(window, cx);
         }
         let prompt = self.composer_panel.composer.read(cx).value().to_string();
-        // Reset before every early return: webmcp and slash handlers consume
-        // the draft without reaching the send block below.
+        // Reset before every early return: slash handlers consume the draft
+        // without reaching the send block below.
         self.reset_history_recall();
         let desktop_slash_action = composer_controls::desktop_slash_action(&prompt);
         if desktop_slash_action.as_ref() == Some(&composer_controls::DesktopSlashAction::StopTurn) {

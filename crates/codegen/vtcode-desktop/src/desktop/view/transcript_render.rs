@@ -555,8 +555,8 @@ impl DesktopView {
     /// Whether a transcript row's secondary actions are currently revealed:
     /// mouse hover or keyboard highlight (row clicks, Up/Down navigation, and
     /// palette jumps all anchor it). Toggles, labels, and status always
-    /// render; only inspector-navigation jumps recede, and every destination
-    /// stays reachable through the inspector toggle plus tab keys.
+    /// render; only copy actions recede, and every destination stays
+    /// reachable through row focus plus Tab keys.
     pub(super) fn transcript_row_revealed(&self, id: &str) -> bool {
         self.transcript_view.hovered_message.as_deref() == Some(id)
             || self.transcript_view.keyboard_focused_message.as_deref() == Some(id)

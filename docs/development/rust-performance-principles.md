@@ -217,7 +217,7 @@ When a type's `Debug` is large or formatted on a fan-out path:
 VT Code's release profile (`opt-level = "z"`, fat LTO, `strip`, `panic = "abort"`) already
 garbage-collects `Debug` impls that are never referenced, so only impls reached by live `{:?}`
 sites contribute. Measure before converting — see the derived-trait recipe in
-`docs/analysis/BLOATY_ANALYSIS.md`.
+`docs/development/dependency-bloat-audit.md`.
 
 ### Large enums: one name string instead of one literal per arm
 

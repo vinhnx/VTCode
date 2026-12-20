@@ -23,6 +23,10 @@ is already adequate; flipping the default would re-render existing transcripts),
 baseline for the deterministic restore tests). Every release-note API below was confirmed against the 0.10.0 sources
 before adoption; the vendored patch carries seven deltas (see `patches/gpui-component/PATCH.md`).
 
+> Historical review: entries dated before 2026-12-19 describe surfaces removed in that refactor (embedded terminal,
+> inspector, Utilities, Files, and desktop WebMCP/MCP Apps). Current behavior is documented in
+> [desktop-workspace.md](desktop-workspace.md); removed rows are retained as decision history.
+
 Base motion reviewed 2026-11-24 against the
 [GPUI Kit motion guide](https://gpui-kit.com/base/motion/) (site v0.11.0; claims re-verified against pinned
 `gpui-base 0.10.0` and `gpui-fast 0.1.17`). Keyed reduced-motion-aware animations, absolute-time sampling and
@@ -75,14 +79,9 @@ needed. `brand_mark` sets both `.text_color(...)` and `.size(...)` on the `svg()
 `img()` with explicit bounds; no `with_loading` consumer needs `.id(...)`. SKIPPED: HTTP-layer caching (no remote
 images), scoped caches (the App cache already keys by source), and reserving a box for the screenshot preview (bytes
 are already held and the card sets width; a fixed height would letterbox varying aspect ratios — a design decision,
-not a code fix). APPLIED 2026-11-25 (reverses the earlier "no animated image" verdict): `files::is_image_path` accepts
-gif/webp, so the viewer does render animated formats, but pinned `elements/img.rs` advances frames only when the
-`Img` has retained element state, which requires an `ElementId`. The viewer's `img()` now carries
-`.id("file-preview-image")`; decode failures happen after the file read (so `open_image_viewer` cannot catch them) and
-now use `.with_fallback(...)` with an accessible `file-preview-unavailable` node reusing `app.files.preview_unavailable`.
-Pinned by `view/tests/files_preview.rs::file_preview_image_keeps_a_stable_identity` and
-`::undecodable_image_shows_the_preview_unavailable_fallback` (both fail with the old chain). `.test_support()` stays
-last: it wraps the element in `Observed<E>`, which ends image-specific builder methods.
+not a code fix). REMOVED 2026-12-19: the file-preview viewer, its `app.files.preview_unavailable` copy, and
+`view/tests/files_preview.rs` were deleted with the Files panel. Supported image attachments still show thumbnails in
+composer cards.
 
 Focus reviewed 2026-11-24 against the
 [GPUI Kit focus guide](https://gpui-kit.com/docs/focus/) (site v0.11.0; claims re-verified against the pinned

@@ -385,15 +385,9 @@ pub struct Session {
     /// content_hash, cursor, compact, suggested) plus the built result.
     input_render_cache: Option<(u16, u16, u64, usize, bool, bool, input::InputRender)>,
 
-    // --- Terminal Title ---
-    /// Product/app name used in terminal title branding
-    /// Workspace root path for dynamic title generation
+    // --- Workspace Path ---
+    /// Workspace root used to detect and render file links in the transcript.
     workspace_root: Option<std::path::PathBuf>,
-    /// Raw config items for terminal title rendering (`None` means use defaults).
-    /// Active thread label shown in terminal title when configured.
-    /// Active git branch shown in terminal title when configured.
-    /// Latest task tracker progress label extracted from the task panel.
-    /// Last set terminal title to avoid redundant updates
 
     // --- Streaming State ---
     /// Track if the assistant is currently streaming a final answer.

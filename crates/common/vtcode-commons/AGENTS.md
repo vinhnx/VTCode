@@ -12,7 +12,7 @@
 - `classify_anyhow_error` is the single tool-error classifier and `RetryPolicy` in `retry` the canonical retry policy. Background fetch loops use `http::send_with_retry` (`_transport_only` for non-idempotent POSTs), not hand-rolled loops; interactive LLM requests never use it.
 - `.vtcodegitignore` registered by `walk::apply_defaults` is the single ignore source of truth, so never fork a UI-side skip list.
 - `VtCodePaths::write_private_file_atomic` owns synced atomic private writes without pre-deleting the destination, and legacy migration copies only regular files and never follows links.
-- Canonical helpers (`formatting/`, `search/`, `validation/`, `task_guard`, `tracker_title`, `env_flag_enabled`, `box_glyph_tier`, `display_width`, `Usage::billable_totals`, `TtyExt`, `mcp_tool_names`, `line_blocks`) are single homes; delegate.
+- Canonical helpers (`formatting/`, `search`, `validation`, `task_guard`, `tracker_title`, `env_flag_enabled`, `box_glyph_tier`, `display_width`, `Usage::billable_totals`, `TtyExt`, `mcp_tool_names`, `line_blocks`) are single homes; delegate.
 - `content_search` owns native content search and `lexical` owns comment/string classification; both report one-based **byte** columns, so results match `rg --column`.
 - `validation::validate_secure_http_url` is the shared boundary for credentialed/payload-bearing HTTP endpoints: HTTPS off-loopback, HTTP loopback-only, no URL userinfo.
 - `Utf8StreamDecoder` (`utf8_stream`) is the single chunked UTF-8 decoder: never `from_utf8_lossy` one read chunk, since a character split across reads becomes U+FFFD; use `push_cow` in hot loops and `finish()` at EOF.
@@ -26,7 +26,7 @@
 - `ArcSwap` globals (`vtcodegitignore`, `HttpTimeouts`) use whole-value swaps, and clients built before an install keep their old timeouts.
 - `ui_protocol::SessionSurface` defaults to `Inline`, so alternate-screen detection must request `Auto`/`Alternate`.
 - `runtime_diagnostics` exposes only stable Tokio metrics, since the rest need `--cfg tokio_unstable`.
-- `diff/` and `diff_preview/` are compatibility re-exports, so new diff consumers use `vtcode-diff` directly.
+- `diff` and `diff_preview` are compatibility re-exports, so new diff consumers use `vtcode-diff` directly.
 - `clipboard_5522` is the Kitty OSC 5522 read path only (builders, parser, assembler, probe, hint); its 16 KiB packet cap is mirrored in the fork's `parse_osc_5522`, so keep both in sync.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-commons.md) — read relevant sections before editing.

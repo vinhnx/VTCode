@@ -1,11 +1,9 @@
-//! Goal status surfaces: the composer bar above the draft input and the
-//! pinned strip above the inspector tab rail.
+//! Goal status surface: the composer bar above the draft input.
 //!
-//! Both render the latest `goal.updated` snapshot (service-pushed on every
-//! mutation and every active turn). The bar's buttons execute through the
-//! quiet `goal/execute` RPC — never as turn text, which would wedge waiting
-//! for a terminal turn event that a non-turn command never emits. The pin is
-//! navigation only: it reveals the full status in Utilities.
+//! The bar renders the latest `goal.updated` snapshot (service-pushed on every
+//! mutation and every active turn). Its buttons execute through the quiet
+//! `goal/execute` RPC — never as turn text, which would wedge waiting for a
+//! terminal turn event that a non-turn command never emits.
 
 use super::*;
 use serde_json::{Value, json};
@@ -18,10 +16,10 @@ const GOAL_OBJECTIVE_PREVIEW_CHARS: usize = 60;
 /// Goal timer cadence: the bar re-renders each second while Active.
 pub(super) const GOAL_TICK_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Live elapsed label for the bar and Utilities pane: wall-clock past the
-/// snapshot while Active (snapshots only arrive on turn boundaries and
-/// mutations), frozen otherwise. A missing arrival stamp falls back to the
-/// snapshot so direct assignments never panic.
+/// Live elapsed label for the bar: wall-clock past the snapshot while Active
+/// (snapshots only arrive on turn boundaries and mutations), frozen otherwise.
+/// A missing arrival stamp falls back to the snapshot so direct assignments
+/// never panic.
 pub(super) fn goal_live_elapsed_label(snapshot: &GoalSnapshot, arrived_at: Option<Instant>) -> String {
     let elapsed_ms = match (snapshot.state, arrived_at) {
         (GoalState::Active, Some(at)) => snapshot
@@ -66,8 +64,7 @@ pub(super) fn goal_state_icon_name(state: GoalState) -> IconName {
     }
 }
 
-/// Localized state label shared by the goal bar, transition notices, and
-/// the Utilities pane.
+/// Localized state label shared by the goal bar and transition notices.
 pub(super) fn goal_state_label(state: GoalState) -> String {
     match state {
         GoalState::Active => rust_i18n::t!("app.composer.goal_pursuing").to_string(),

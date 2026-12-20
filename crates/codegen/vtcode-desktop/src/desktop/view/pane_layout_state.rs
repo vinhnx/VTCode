@@ -1,6 +1,5 @@
 //! Pane layout state: sidebar visibility and hover peek, Zen mode and its
-//! transient inspector reveal and drag strip, pane widths, and splitter
-//! resizing.
+//! drag strip, pane widths, and splitter resizing.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;
@@ -13,7 +12,7 @@ pub(crate) struct PaneLayoutState {
     /// Hovering the home rail while the sidebar is closed shows it
     /// temporarily; leaving the panel clears the peek.
     pub(super) navigation_peek: bool,
-    /// Zen mode hides the sidebar and inspector dock.
+    /// Zen mode hides the sidebar.
     pub(super) zen_mode: bool,
     /// Left button is down on the Zen drag strip (Zen owns window dragging).
     pub(super) zen_drag_armed: bool,

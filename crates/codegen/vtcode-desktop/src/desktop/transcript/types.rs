@@ -137,7 +137,7 @@ impl ArchivedPhase {
 /// Lifecycle classification of a tool-row status line.
 ///
 /// [`from_status`](Self::from_status) is the single parser shared by the
-/// transcript group summaries and the inspector projections.
+/// transcript group summaries and status styling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::desktop) enum ActivityState {
     Running,

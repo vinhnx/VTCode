@@ -237,8 +237,8 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
 
 /// Normal mode with a workspace: the option group, model cluster, and send
 /// action share one center line, and the send action keeps a symmetric
-/// trailing lane against the leading option group. Sidebar and inspector
-/// stay closed (their production defaults), so the column fits the row
+/// trailing lane against the leading option group. The sidebar stays closed
+/// (its production default), so the column fits the row
 /// without wrapping even at the largest zoom; the wrapped narrow-column
 /// layout is responsive fallback, not the aligned state pinned here.
 #[gpui_kit::test]

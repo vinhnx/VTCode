@@ -214,8 +214,8 @@ The command-line interface is built on specific principles for robustness and in
 
 ### Workspace crates
 
-The workspace has 27 crates: the root `vtcode` binary plus 26 library crates under `crates/codegen/` (runtime) and
-`crates/common/` (shared contracts and utilities). `default-members` build the root, `vtcode-core`,
+The workspace has 28 crates: the root `vtcode` binary plus 27 crates under `crates/codegen/` (runtime and build
+automation) and `crates/common/` (shared contracts and utilities). `default-members` build the root, `vtcode-core`,
 `vtcode-skills`, `vtcode-tui-runtime`, and `vtcode-ui`.
 New reusable logic belongs in an existing small crate (or a new one) rather than in `vtcode-core` by default.
 
@@ -413,7 +413,7 @@ impl ModeTool for MyTool {
 
 ## Training & Evaluation Alignment
 
-To operationalize the staged training paradigm introduced in `docs/research/kimi_dev_agentless_training.md`, VT Code
+To operationalize the staged training paradigm, VT Code
 couples its modular runtime with a data and evaluation strategy designed for agentless skill priors:
 
 - **Dual Roles** – Prompt templates for `BugFixer` and `TestWriter` share the same tool registry, enabling deterministic

@@ -149,7 +149,7 @@ fn service_exit_clears_pending_interaction_and_answer_before_retry(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn service_exit_discards_stale_webmcp_state_and_refreshes_after_reconnect(cx: &mut TestAppContext) {
+fn service_exit_refreshes_initialization_after_reconnect(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(1);
     cx.update_window(window, |_, window, cx| {

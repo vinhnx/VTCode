@@ -158,7 +158,7 @@ OS-specific hardening scenarios. **Verify**: `cargo nextest run -p vtcode proces
 | API Stability    | B     | `McpClient`, `McpProvider`, and `McpToolExecutor` interfaces are stable; HTTP transport remains experimental.                                                                                                     |
 | Agent Legibility | A     | The start-here guide, integration guide, and module layout make provider lifecycle paths easy to locate; experimental HTTP transport remains a clearly caveated side path.                                        |
 | Error Handling   | B     | Timeout and concurrency controls are present; diagnostics can be tightened on some error paths.                                                                                                                   |
-| Documentation    | A     | Dedicated guide plus `docs/mcp/00_START_HERE.md` provide strong integration guidance.                                                                                                                             |
+| Documentation    | A     | Dedicated guide plus `docs/mcp/mcp_integration_guide.md` provide strong integration guidance.                                                                                                                     |
 
 **Overall: B+** **Priority action**: add full OAuth callback-flow integration tests once callback implementation lands.
 **Verify**: `cargo nextest run --test integration_tests`

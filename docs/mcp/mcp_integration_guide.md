@@ -572,7 +572,7 @@ Implement additional transport types by extending `rmcp_transport.rs`:
 - **Claude MCP Docs**: <https://code.claude.com/docs/en/mcp>
 - **VT Code Architecture**: `docs/architecture.md`
 - **Configuration Guide**: `docs/config/configuration_precedence.md`
-- **Security Model**: `docs/security_model.md`
+- **Security Model**: `docs/security/security_model.md`
 
 ## References
 

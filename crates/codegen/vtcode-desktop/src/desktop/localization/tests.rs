@@ -95,7 +95,6 @@ fn license_settings_copy_is_translated_and_interpolates_errors() {
         let locale = language.locale();
         for key in [
             "app.licenses.title",
-            "app.licenses.description",
             "app.licenses.first_party_title",
             "app.licenses.first_party_description",
             "app.licenses.third_party_title",
@@ -210,8 +209,6 @@ fn app_catalog_covers_language_controls_and_kit_overrides() {
         assert_eq!(rust_i18n::t!("gpui_component.Input.Copy", locale = locale).to_string(), copy);
         assert_eq!(rust_i18n::t!("gpui_component.Input.Select All", locale = locale).to_string(), select_all);
         assert_eq!(rust_i18n::t!("gpui_component.Attachment.Remove", locale = locale).to_string(), remove);
-        let history = rust_i18n::t!("app.activity.history.notice", locale = locale, count = 42).to_string();
-        assert!(history.contains("42"), "{locale} must interpolate counts");
     }
     assert_eq!(rust_i18n::t!("gpui_component.Attachment.Retry", locale = "uk").to_string(), "Повторити");
 }
@@ -447,10 +444,7 @@ fn workspace_review_surface_is_translated_and_interpolates_values() {
             "app.workspace_review.review_working_tree",
             "app.workspace_review.title",
             "app.workspace_review.description",
-            "app.workspace_review.session_title",
-            "app.workspace_review.session_description",
             "app.workspace_review.close_review",
-            "app.workspace_review.expanded_in_inspector",
             "app.workspace_review.folder_optional",
             "app.workspace_review.include_untracked",
             "app.workspace_review.refresh_tooltip",
@@ -532,40 +526,8 @@ fn workspace_review_surface_is_translated_and_interpolates_values() {
 }
 
 #[test]
-fn workspace_file_browser_and_preview_copy_covers_every_language() {
-    assert_localized(
-        &[
-            "app.files.workspace_files",
-            "app.files.focus_tree",
-            "app.files.refresh",
-            "app.files.refresh_tooltip",
-            "app.files.scanning_description",
-            "app.files.file_accessibility",
-            "app.files.folder_accessibility",
-            "app.files.preview_unavailable",
-            "app.file_preview.accessibility_title",
-            "app.file_preview.accessibility_description",
-            "app.file_preview.open_in_editor",
-            "app.file_preview.copy",
-            "app.file_preview.close",
-            "app.file_preview.close_tooltip",
-            "app.file_preview.editor_error",
-        ],
-        &[("it", "app.files.file_accessibility")],
-    );
-
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        let file_label =
-            rust_i18n::t!("app.files.file_accessibility", locale = locale, path = "src/main.rs").to_string();
-        assert!(file_label.contains("src/main.rs"), "file path was not interpolated in {locale}");
-        let preview_title =
-            rust_i18n::t!("app.file_preview.accessibility_title", locale = locale, path = "src/main.rs").to_string();
-        assert!(preview_title.contains("src/main.rs"), "preview path was not interpolated in {locale}");
-        let editor_error =
-            rust_i18n::t!("app.file_preview.editor_error", locale = locale, error = "editor unavailable").to_string();
-        assert!(editor_error.contains("editor unavailable"), "editor error was lost in {locale}");
-    }
+fn file_preview_copy_is_localized_for_every_language() {
+    assert_localized(&["app.file_preview.copy"], &[]);
 }
 
 #[test]
@@ -602,7 +564,6 @@ fn command_and_composer_palettes_are_translated_for_every_language() {
             "app.palette.command.switch_workspace",
             "app.palette.command.refresh_recent_threads",
             "app.palette.command.choose_model",
-            "app.palette.command.toggle_inspector",
             "app.palette.command.toggle_zen_mode",
             "app.palette.command.switch_dark_theme",
             "app.palette.command.switch_light_theme",

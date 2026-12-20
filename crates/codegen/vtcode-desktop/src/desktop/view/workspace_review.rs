@@ -86,6 +86,37 @@ impl DesktopView {
         self.show_review(window, cx);
     }
 
+    /// Open the working-tree review from a transcript file action, selecting
+    /// that file once the snapshot arrives. Unlike the route toggle, this must
+    /// keep an already-open review visible.
+    pub(super) fn open_workspace_review_for_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review_screen.workspace_review.is_none() {
+            self.open_workspace_review(window, cx);
+        } else if self.current_route() != Route::Review {
+            self.show_review(window, cx);
+        }
+        let should_refresh = {
+            let Some(review) = self.review_screen.workspace_review.as_mut() else {
+                return;
+            };
+            review.selected_file = Some(path.clone());
+            let mut should_refresh = review.snapshot.is_none() || review.viewer.is_none();
+            if let Some(viewer) = &review.viewer {
+                if viewer.read(cx).files().iter().any(|file| file.path().as_str() == path.as_str()) {
+                    viewer.update(cx, |viewer, cx| viewer.scroll_to_file(&path, cx));
+                    should_refresh = false;
+                } else {
+                    should_refresh = true;
+                }
+            }
+            should_refresh && !review.pending
+        };
+        if should_refresh {
+            self.refresh_workspace_review(cx);
+        }
+        cx.notify();
+    }
+
     pub(super) fn refresh_workspace_review(&mut self, cx: &mut Context<Self>) {
         let Some(review) = self.review_screen.workspace_review.as_mut().filter(|review| !review.pending) else {
             return;

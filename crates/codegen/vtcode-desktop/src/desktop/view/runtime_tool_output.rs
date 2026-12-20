@@ -124,7 +124,6 @@ impl DesktopView {
                     row.output_item_id = row.output.as_ref().map(|_| item.id.clone());
                     row.app_previews.clone_from(&output.app_previews);
                 }
-                self.bump_restored_activity_revision();
                 return true;
             }
         }

@@ -370,5 +370,4 @@ If a command runs but shows permission errors:
 
 - `docs/development/execution_policy.md` - Detailed execution policy documentation
 - `docs/guides/security.md` - Security best practices
-- `docs/environment/PATH_VISIBILITY_FIX.md` - Details on the PATH inheritance fix
-- `crates/codegen/vtcode-config/src/constants.rs` - Source of truth for command lists
+- `crates/codegen/vtcode-config/src/core/commands.rs` - Source of truth for command lists

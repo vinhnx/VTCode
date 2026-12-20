@@ -6,7 +6,8 @@ are connected to a session.
 
 ## Response progress
 
-A temporary row shows the current phase and elapsed time (for example `16m 38s`) while your request is being prepared or answered.
+A temporary row shows the current phase and elapsed time (for example `16m 38s`) while your request is being prepared
+or answered.
 While the row is visible, the footer keeps your configured `ui.status_line`: automatic Git/worktree context,
 custom command output, or hidden configured text. Clock, refresh, timeout, and live-reload settings still apply.
 The footer shows progress only when
@@ -109,7 +110,7 @@ and local-agent status labels remain visible as static text, and transcript file
 
 To keep progress animation while reduced motion is enabled, set `ui.reduce_motion_keep_progress_animation = true`.
 Screen reader mode always keeps progress animation disabled. Suppressed thinking indicators use text such as `Thinking`
-in the footer, composer status, and terminal title, without a Braille spinner. Configured status text remains visible.
+in the footer and composer status, without a Braille spinner. Configured status text remains visible.
 
 `ui.high_contrast_mode = true` (or `VTCODE_HIGH_CONTRAST=1`) raises the effective contrast floor to WCAG AAA 7.0:1
 without changing a saved `minimum_contrast`. Screen-reader mode also forces the inline surface, keeping output in

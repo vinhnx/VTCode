@@ -439,9 +439,9 @@ fn transcript_home_end_jump_to_first_and_last_visible_message(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn vim_toggle_binds_and_retires_every_chord(cx: &mut TestAppContext) {
     use super::super::{
-        ActivityFirst, ActivityLast, ActivityNext, ActivityPrevious, FocusComposer, NextSettingsTab, NextThreadTab,
-        OpenConversationSearch, PreviousSettingsTab, PreviousThreadTab, SessionFirst, SessionLast, SessionNext,
-        SessionPrevious, TranscriptFirst, TranscriptLast, TranscriptNext, TranscriptPrevious,
+        FocusComposer, NextSettingsTab, NextThreadTab, OpenConversationSearch, PreviousSettingsTab, PreviousThreadTab,
+        SessionFirst, SessionLast, SessionNext, SessionPrevious, TranscriptFirst, TranscriptLast, TranscriptNext,
+        TranscriptPrevious,
     };
     use crate::desktop::strings::key_context;
 
@@ -459,8 +459,6 @@ fn vim_toggle_binds_and_retires_every_chord(cx: &mut TestAppContext) {
         ("G", key_context::TRANSCRIPT, Box::new(TranscriptLast)),
         ("i", key_context::TRANSCRIPT, Box::new(FocusComposer)),
         ("/", key_context::TRANSCRIPT, Box::new(OpenConversationSearch)),
-        ("i", key_context::INSPECTOR, Box::new(FocusComposer)),
-        ("/", key_context::INSPECTOR, Box::new(OpenConversationSearch)),
         ("h", key_context::SETTINGS, Box::new(PreviousSettingsTab)),
         ("l", key_context::SETTINGS, Box::new(NextSettingsTab)),
         ("i", key_context::SETTINGS, Box::new(FocusComposer)),
@@ -469,12 +467,6 @@ fn vim_toggle_binds_and_retires_every_chord(cx: &mut TestAppContext) {
         ("l", key_context::THREAD_TABS, Box::new(NextThreadTab)),
         ("i", key_context::THREAD_TABS, Box::new(FocusComposer)),
         ("/", key_context::THREAD_TABS, Box::new(OpenConversationSearch)),
-        ("j", key_context::ACTIVITY, Box::new(ActivityNext)),
-        ("k", key_context::ACTIVITY, Box::new(ActivityPrevious)),
-        ("g", key_context::ACTIVITY, Box::new(ActivityFirst)),
-        ("shift-g", key_context::ACTIVITY, Box::new(ActivityLast)),
-        ("i", key_context::ACTIVITY, Box::new(FocusComposer)),
-        ("/", key_context::ACTIVITY, Box::new(OpenConversationSearch)),
     ];
     let (window, view) = open_desktop(cx);
     cx.update(|cx| {

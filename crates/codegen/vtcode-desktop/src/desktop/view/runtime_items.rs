@@ -425,8 +425,8 @@ impl DesktopView {
                 }
                 let payload = activity_details_summary(details, self.workspace.as_deref());
                 let text = activity_text(&status, &payload);
-                // Keep the human-projected output for the inspector's Output
-                // tab; it updates in place as streaming events arrive.
+                // Keep the human-projected output for the output viewer;
+                // it updates in place as streaming events arrive.
                 let output = activity_output_text(details).map(gpui_kit::SharedString::from);
                 let category = ToolCategory::from_details(details);
                 let command = match details {
@@ -598,22 +598,16 @@ mod diff_lines;
 pub(super) use diff_lines::*;
 
 impl DesktopView {
-    pub(super) fn bump_restored_activity_revision(&mut self) {
-        self.restored_history.restored_activity_revision =
-            self.restored_history.restored_activity_revision.wrapping_add(1);
-    }
-
     pub(super) fn push_restored_activity(&mut self, item: TranscriptItem) {
         self.restored_history.restored_activity.push(item);
-        self.bump_restored_activity_revision();
     }
 
     /// Append a restored session poll/wait row, merging it into the trailing
     /// survivor when the previous restored row polls the same session.
     ///
     /// Restored counterpart of [`Transcript::upsert_session_poll`]: the
-    /// inspector's activity list shows one `×N` row per run instead of one
-    /// row per round-trip. Returns the surviving row id.
+    /// transcript shows one `×N` row per run instead of one row per
+    /// round-trip.
     pub(super) fn push_restored_session_poll(&mut self, mut item: TranscriptItem, key: SessionPollKey) {
         let row_id = self.restored_history.restored_poll_redirects.get(&item.id).unwrap_or(&item.id);
         if let Some(existing) = self.restored_history.restored_activity.iter_mut().find(|row| &row.id == row_id) {
@@ -625,7 +619,6 @@ impl DesktopView {
             // Repeated projection of a known row (started → completed
             // snapshots): refresh status text without growing the run.
             existing.text = item.text;
-            self.bump_restored_activity_revision();
             return;
         }
         let run_count = self
@@ -660,7 +653,6 @@ impl DesktopView {
                         .restored_poll_redirects
                         .insert(absorbed_id, survivor_id.clone());
                 }
-                self.bump_restored_activity_revision();
                 return;
             }
         }
@@ -689,15 +681,11 @@ impl DesktopView {
                     .restored_poll_redirects
                     .retain(|_, survivor| remaining.contains(survivor.as_str()));
             }
-            self.bump_restored_activity_revision();
         }
     }
 
     pub(super) fn clear_restored_activity(&mut self) {
-        if !self.restored_history.restored_activity.is_empty() {
-            self.restored_history.restored_activity.clear();
-            self.bump_restored_activity_revision();
-        }
+        self.restored_history.restored_activity.clear();
         self.restored_history.restored_poll_redirects.clear();
     }
 }

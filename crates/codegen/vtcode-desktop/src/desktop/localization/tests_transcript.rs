@@ -17,7 +17,6 @@ fn transcript_copy_is_localized_for_every_language() {
     for language in UiLanguage::ALL {
         let locale = language.locale();
         for key in [
-            "app.transcript.choose_workspace",
             "app.transcript.welcome_label",
             "app.transcript.jump_latest",
             "app.transcript.scroll_first",

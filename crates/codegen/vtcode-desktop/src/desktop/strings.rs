@@ -69,12 +69,10 @@ pub(super) mod key_context {
     pub const DESKTOP: &str = "VTCodeDesktop";
     pub const SETTINGS: &str = "VTCodeSettings";
     pub const DIFF_REVIEW: &str = "VTCodeDiffReview";
-    pub const INSPECTOR: &str = "VTCodeInspector";
     pub const COMPOSER: &str = "VTCodeComposer";
     pub const TRANSCRIPT: &str = "VTCodeTranscript";
     pub const SESSIONS: &str = "VTCodeSessions";
     pub const THREAD_TABS: &str = "VTCodeThreadTabs";
-    pub const ACTIVITY: &str = "VTCodeActivity";
 }
 
 /// GPUI `Keystroke::key` spellings inspected or bound from more than one site.

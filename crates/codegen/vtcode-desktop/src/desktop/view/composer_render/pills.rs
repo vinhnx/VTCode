@@ -1,4 +1,4 @@
-//! Composer pill buttons: model, effort, policy, attach, and webmcp status.
+//! Composer pill buttons: model, effort, policy, and attach.
 
 use super::*;
 

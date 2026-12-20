@@ -35,11 +35,14 @@ pub(super) fn render_turn_files_card(
         }
     });
 
-    let _first_path = item.turn_files.first().map(|entry| entry.file.path.clone());
+    let first_path = item.turn_files.first().map(|entry| entry.file.path.clone());
     let changes_cta = desktop_secondary_button(format!("turn-changes-{}", item.id))
         .label(rust_i18n::t!("app.transcript.turn_view_changes").to_string())
         .small()
-        .on_click(cx.listener(move |_, _, _, _| {}));
+        .on_click(cx.listener(move |view, _, window, cx| match first_path.clone() {
+            Some(path) => view.open_workspace_review_for_file(path, window, cx),
+            None => view.open_workspace_review(window, cx),
+        }));
 
     let title = if item.turn_files.len() == 1 {
         rust_i18n::t!("app.transcript.turn_edited_file_one").to_string()
@@ -126,7 +129,7 @@ pub(super) fn render_turn_files_card(
             Some((directory, base)) => (Some(format!("{directory}/")), base.to_string()),
             None => (None, path.clone()),
         };
-        let _menu_path = path.clone();
+        let review_path = path.clone();
         card = card.child(
             div()
                 .id(format!("turn-file-card-{}-{path}", item.id))
@@ -146,7 +149,9 @@ pub(super) fn render_turn_files_card(
                         .w_full()
                         .justify_start()
                         .min_w_0()
-                        .on_click(cx.listener(move |_, _, _, _| {}))
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.open_workspace_review_for_file(review_path.clone(), window, cx);
+                        }))
                         .child(
                             div()
                                 .w_full()

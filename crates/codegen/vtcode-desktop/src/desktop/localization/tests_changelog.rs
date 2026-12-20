@@ -9,10 +9,6 @@ fn changelog_copy_resolves_in_english_until_translated() {
         "What's new in v0.182.0"
     );
     assert_eq!(
-        rust_i18n::t!("app.changelog.subtitle", locale = "en", current = "0.181.0", latest = "0.182.0").to_string(),
-        "VT Code 0.181.0 → 0.182.0"
-    );
-    assert_eq!(
         rust_i18n::t!("app.changelog.empty", locale = "en").to_string(),
         "Highlights aren't available for this release."
     );
@@ -42,7 +38,6 @@ fn changelog_copy_resolves_in_english_until_translated() {
         let locale = language.locale();
         for key in [
             "app.changelog.title",
-            "app.changelog.subtitle",
             "app.changelog.empty",
             "app.changelog.view_full_notes",
             "app.changelog.done",

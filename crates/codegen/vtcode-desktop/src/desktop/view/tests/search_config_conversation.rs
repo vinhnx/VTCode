@@ -140,7 +140,7 @@ fn conversation_search_includes_tool_activity_and_reveals_the_matching_row(cx: &
 }
 
 #[gpui_kit::test]
-fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_inspector(cx: &mut TestAppContext) {
+fn conversation_search_finds_restored_tool_output_and_opens_it_in_the_output_viewer(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let session_id = "output-search-thread".to_string();
     view.update(cx, |view, _| {

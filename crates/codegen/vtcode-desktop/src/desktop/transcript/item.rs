@@ -125,7 +125,7 @@ pub(crate) struct TranscriptItem {
     /// Full shell command, retained separately from its compact title and output.
     pub command: Option<SharedString>,
     pub diff: Option<DiffCard>,
-    /// Raw aggregated command/tool output for the Output inspector tab.
+    /// Raw aggregated command/tool output for the output viewer.
     pub output: Option<SharedString>,
     /// Canonical output item identity when capture is attached to an invocation.
     pub output_item_id: Option<String>,
@@ -220,7 +220,7 @@ impl TranscriptItem {
     }
 
     /// Command cards retain their captured output after completion. Other
-    /// tools show a compact live tail or leave settled output to the inspector.
+    /// tools show a compact live tail or leave settled output to the output viewer.
     pub(crate) fn shows_inline_tail(&self) -> bool {
         if !self.is_tool() || self.has_archived_output() {
             return false;

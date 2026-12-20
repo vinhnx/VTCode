@@ -82,9 +82,7 @@ impl DesktopView {
     /// actions) pushes into Kit's internal state. Kit-internal sidebar
     /// clicks navigate Kit only (VT does not observe Kit's selection
     /// state), so the Storage item fetches its summary on display and the
-    /// next view-driven push remounts Kit and wins; WebMCP status
-    /// refreshes on the view-driven path plus backend events and its
-    /// manual refresh.
+    /// next view-driven push remounts Kit and wins.
     ///
     /// Pages follow [`SettingsPage::ALL`] by construction: the match is
     /// exhaustive, so a reordered or added entry cannot silently desync the
