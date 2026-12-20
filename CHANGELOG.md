@@ -5,6 +5,25 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.192.4 - 2026-12-20
+
+### Highlights
+
+#### Bug Fixes
+
+- Restore rustdoc, file-length, and schema-budget gates (10511cc1)
+- Remove dead UI surfaces and repair review navigation (161dc925)
+
+#### Features
+
+- Restore command history picker (Ctrl+R, /history) (5e3a2b51)
+
+### Other Changes
+
+#### Refactors
+
+- Remove unused desktop panels and TUI vim/title/history features (9bd28f46)
+
 ## 0.192.3 - 2026-12-19
 
 ### Highlights
