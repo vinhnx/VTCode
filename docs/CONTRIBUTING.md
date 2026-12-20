@@ -239,10 +239,20 @@ here. That keeps the instructions in the hands of whoever can keep them current.
 Changes are still welcome when they fix a factual error in the protocol surface, add a generic configuration capability
 that any provider benefits from, or remove a provider guide that has gone stale.
 
+Before opening a pull request for an MCP server you maintain, check it against this rule:
+
+- Do not add any of the guide, example, integration section, or docs-map entry listed above. Such pull requests are
+  closed without merge, and `./scripts/check-dev.sh` fails them at the provider-docs gate.
+- Publish the setup instructions on your own site instead, based on the generic `[[mcp.providers]]` block in the
+  [MCP Integration Guide](./guides/mcp-integration.md). A provider that speaks MCP works without an in-repo docs entry.
+- Run `./scripts/check-dev.sh` before requesting review. Passing link or TOML checks does not substitute for the
+  provider-docs gate (`scripts/check_mcp_provider_docs.py`), which rejects only new provider identities.
+
 This rule is enforced automatically. `scripts/check_mcp_provider_docs.py` runs in `./scripts/check-dev.sh` and fails when
 a new `docs/guides/<vendor>-mcp.md` or `docs/examples/<vendor>-mcp.toml` appears. Guides that already exist stay
 editable; only new provider identities are rejected. The check is deterministic rather than model-based so its verdict
-does not depend on which tools or review plan a contributor has.
+does not depend on which tools or review plan a contributor has. Maintainers do not merge around a failing gate:
+accepting a new provider guide means changing this policy and the gate together first.
 
 ### Other out of scope changes
 
