@@ -25,6 +25,7 @@ Vendor-authored documentation is treated as promotional and is closed without me
 policy for details and for the existing provider docs that remain maintained.
 
 - [ ] This PR does not add documentation or example config for a new MCP provider
+- [ ] I ran `./scripts/check-dev.sh` and the MCP provider-docs gate (`scripts/check_mcp_provider_docs.py`) passes
 - [ ] I have read the [contributing guidelines](https://github.com/vinhnx/VTCode/blob/main/docs/CONTRIBUTING.md)
 
 ## How Has This Been Tested?
