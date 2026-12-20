@@ -118,7 +118,7 @@ fn bind_configurable_shortcuts(cx: &mut App, shortcuts: &std::collections::BTree
     match shortcuts::bindings(shortcuts, cx) {
         Ok(bindings) => cx.bind_keys(bindings),
         Err(error) => {
-            eprintln!("Desktop shortcuts: {error}; using defaults");
+            vtcode_commons::diagnostics::stderr(format_args!("Desktop shortcuts: {error}; using defaults"));
             if let Ok(bindings) = shortcuts::bindings(&Default::default(), cx) {
                 cx.bind_keys(bindings);
             }
