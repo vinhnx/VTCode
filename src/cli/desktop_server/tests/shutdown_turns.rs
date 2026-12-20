@@ -14,11 +14,11 @@ async fn protocol_writer_drops_a_buffered_old_runtime_notification() {
     }
     let (sender, mut receiver) = mpsc::channel(1);
     sender
-        .send(protocol::Notification {
+        .send(OutboundNotification::Value(protocol::Notification {
             jsonrpc: "2.0".into(),
             method: "occupied".into(),
             params: json!({}),
-        })
+        }))
         .await
         .unwrap();
     let old_sender = sender.clone();
@@ -34,7 +34,7 @@ async fn protocol_writer_drops_a_buffered_old_runtime_notification() {
     tokio::task::yield_now().await;
     assert!(!blocked.is_finished(), "old runtime waits on the full queue");
     context.state.lock().await.runtime_generation = Some(current);
-    assert_eq!(receiver.recv().await.unwrap().method, "occupied");
+    assert_eq!(receiver.recv().await.unwrap().method(), "occupied");
     blocked.await.unwrap().unwrap();
     let stale = receiver.recv().await.unwrap();
     let mut output = Vec::new();
@@ -104,11 +104,11 @@ async fn shutdown_drains_full_notifications_while_waiting_for_turn_cleanup() {
     let (notifications, mut receiver) = mpsc::channel(1);
     context.notifications = notifications.clone();
     notifications
-        .try_send(protocol::Notification {
+        .try_send(OutboundNotification::Value(protocol::Notification {
             jsonrpc: "2.0".into(),
             method: "first".into(),
             params: json!({}),
-        })
+        }))
         .unwrap();
     let (input, mut input_receiver) = mpsc::unbounded_channel();
     let (exit_sender, exit) = oneshot::channel();
@@ -121,11 +121,11 @@ async fn shutdown_drains_full_notifications_while_waiting_for_turn_cleanup() {
     let runtime_task = tokio::spawn(async move {
         assert!(matches!(input_receiver.recv().await, Some(InlineEvent::Cancel)));
         notifications
-            .send(protocol::Notification {
+            .send(OutboundNotification::Value(protocol::Notification {
                 jsonrpc: "2.0".into(),
                 method: "second".into(),
                 params: json!({}),
-            })
+            }))
             .await
             .unwrap();
         state.lock().await.active_turn_id = None;
@@ -178,11 +178,11 @@ async fn accepted_turn_is_not_rejected_or_blocked_by_status_queue() {
         let (input, mut input_receiver) = mpsc::unbounded_channel();
         let (notifications, receiver) = mpsc::channel(1);
         notifications
-            .try_send(protocol::Notification {
+            .try_send(OutboundNotification::Value(protocol::Notification {
                 jsonrpc: "2.0".into(),
                 method: "existing".into(),
                 params: json!({}),
-            })
+            }))
             .unwrap();
         let _receiver = if closed {
             drop(receiver);
@@ -263,7 +263,7 @@ async fn webmcp_turns_use_the_selected_desktop_runtime_and_respect_busy_state() 
         panic!("WebMCP must enqueue through the desktop session input");
     };
     assert_eq!(submission.text, "inspect the workspace");
-    assert_eq!(notification_receiver.recv().await.expect("turn status").method, protocol::method::TURN_STATUS);
+    assert_eq!(notification_receiver.recv().await.expect("turn status").method(), protocol::method::TURN_STATUS);
     assert!(!adapter.status().await.expect("busy status").turns_available);
     assert!(adapter.request_turn("a second turn", None).await.is_err());
     assert!(input_receiver.try_recv().is_err(), "a busy runtime must not receive another turn");

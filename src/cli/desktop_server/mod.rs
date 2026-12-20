@@ -176,11 +176,43 @@ struct PendingInteraction {
     view: HostInteraction,
 }
 
+/// One queued outbound frame. Thread events ride the streaming hot path, so
+/// they travel pre-serialized (one typed pass at publish, zero DOM work at
+/// write time); every other notification keeps the `Value` payload.
+enum OutboundNotification {
+    Value(protocol::Notification),
+    ThreadEventFrame {
+        frame: Vec<u8>,
+        generation: Option<uuid::Uuid>,
+    },
+}
+
+impl OutboundNotification {
+    #[cfg(test)]
+    fn method(&self) -> &str {
+        match self {
+            Self::Value(notification) => &notification.method,
+            Self::ThreadEventFrame { .. } => protocol::method::THREAD_EVENT,
+        }
+    }
+
+    #[cfg(test)]
+    fn params(&self) -> Value {
+        match self {
+            Self::Value(notification) => notification.params.clone(),
+            Self::ThreadEventFrame { frame, .. } => serde_json::from_slice::<Value>(frame)
+                .ok()
+                .and_then(|value| value.get("params").cloned())
+                .unwrap_or(Value::Null),
+        }
+    }
+}
+
 struct ServiceContext {
     startup: StartupContext,
     workspace: PathBuf,
     state: std::sync::Arc<Mutex<ServerState>>,
-    notifications: mpsc::Sender<protocol::Notification>,
+    notifications: mpsc::Sender<OutboundNotification>,
     turn_finished: std::sync::Arc<Notify>,
     webmcp: Mutex<Option<DesktopWebmcpBridge>>,
 }
@@ -274,7 +306,7 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
 async fn process_frame<W>(
     context: &ServiceContext,
     stdout: &mut W,
-    notifications: &mut mpsc::Receiver<protocol::Notification>,
+    notifications: &mut mpsc::Receiver<OutboundNotification>,
     frame: &[u8],
 ) -> Result<bool>
 where
@@ -354,23 +386,40 @@ where
 async fn write_runtime_checked_notification<W>(
     context: &ServiceContext,
     stdout: &mut W,
-    mut notification: protocol::Notification,
+    notification: OutboundNotification,
 ) -> Result<()>
 where
     W: AsyncWrite + Unpin,
 {
-    if let Some(tag) = notification
-        .params
-        .as_object_mut()
-        .and_then(|params| params.remove(INTERNAL_RUNTIME_GENERATION))
-    {
-        let generation = tag.as_str().and_then(|value| uuid::Uuid::parse_str(value).ok());
-        let state = context.state.lock().await;
-        if generation.is_none() || generation != state.runtime_generation {
-            return Ok(());
+    match notification {
+        OutboundNotification::Value(mut notification) => {
+            if let Some(tag) = notification
+                .params
+                .as_object_mut()
+                .and_then(|params| params.remove(INTERNAL_RUNTIME_GENERATION))
+            {
+                let generation = tag.as_str().and_then(|value| uuid::Uuid::parse_str(value).ok());
+                let state = context.state.lock().await;
+                if generation.is_none() || generation != state.runtime_generation {
+                    return Ok(());
+                }
+            }
+            protocol::write_frame(stdout, &notification).await?;
+        }
+        OutboundNotification::ThreadEventFrame { frame, generation } => {
+            // Same stale-generation drop as the tagged `Value` path; the
+            // frame bytes were size-checked at publish.
+            if generation.is_some() {
+                let state = context.state.lock().await;
+                if generation != state.runtime_generation {
+                    return Ok(());
+                }
+            }
+            stdout.write_all(&frame).await?;
+            stdout.write_all(b"\n").await?;
+            stdout.flush().await?;
         }
     }
-    protocol::write_frame(stdout, &notification).await?;
     Ok(())
 }
 

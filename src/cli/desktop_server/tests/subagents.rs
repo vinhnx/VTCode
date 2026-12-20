@@ -167,8 +167,8 @@ async fn session_pump_forwards_local_agents_once_per_change() {
 
     let mut published = Vec::new();
     while let Some(event) = timeout(Duration::from_secs(1), received.recv()).await.unwrap() {
-        if event.method == protocol::method::SUBAGENTS_CHANGED {
-            published.push(serde_json::from_value::<protocol::SubagentsChanged>(event.params).unwrap());
+        if event.method() == protocol::method::SUBAGENTS_CHANGED {
+            published.push(serde_json::from_value::<protocol::SubagentsChanged>(event.params()).unwrap());
         }
     }
     assert_eq!(published.len(), 2, "the unchanged refresh is not republished");

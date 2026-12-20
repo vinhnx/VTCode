@@ -8,7 +8,7 @@ use std::sync::Arc;
 struct StopHarness {
     context: ServiceContext,
     input: mpsc::UnboundedReceiver<InlineEvent>,
-    notifications: mpsc::Receiver<protocol::Notification>,
+    notifications: mpsc::Receiver<OutboundNotification>,
     ctrl_c: Arc<CtrlCState>,
     notify: Arc<Notify>,
     stop: StopHandleSlot,
@@ -88,8 +88,8 @@ impl StopHarness {
     fn queue_depths(&mut self) -> Vec<usize> {
         let mut depths = Vec::new();
         while let Ok(notification) = self.notifications.try_recv() {
-            if notification.method == protocol::method::TURN_QUEUE_STATUS
-                && let Some(depth) = notification.params.get("queueDepth").and_then(Value::as_u64)
+            if notification.method() == protocol::method::TURN_QUEUE_STATUS
+                && let Some(depth) = notification.params().get("queueDepth").and_then(Value::as_u64)
             {
                 depths.push(depth as usize);
             }
@@ -150,9 +150,9 @@ fn host_runloop_cancels_startup_turn_and_accepts_the_next_turn() {
                             let mut saw_terminal_event = false;
                             loop {
                                 let notification = notifications.recv().await.expect("service remains connected");
-                                if notification.method == protocol::method::THREAD_EVENT {
+                                if notification.method() == protocol::method::THREAD_EVENT {
                                     let event: ThreadEventNotification =
-                                        serde_json::from_value(notification.params.clone()).expect("thread event");
+                                        serde_json::from_value(notification.params().clone()).expect("thread event");
                                     if event.turn_id.as_deref() == Some(accepted.turn_id.as_str())
                                         && matches!(
                                             event.event.event(),
@@ -162,9 +162,9 @@ fn host_runloop_cancels_startup_turn_and_accepts_the_next_turn() {
                                         saw_terminal_event = true;
                                     }
                                 }
-                                if notification.method == protocol::method::TURN_STATUS
-                                    && notification.params["turnId"] == accepted.turn_id
-                                    && notification.params["status"] == "failed"
+                                if notification.method() == protocol::method::TURN_STATUS
+                                    && notification.params()["turnId"] == accepted.turn_id
+                                    && notification.params()["status"] == "failed"
                                 {
                                     assert!(saw_terminal_event, "the runloop emitted the terminal ThreadEvent");
                                     break;

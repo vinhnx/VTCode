@@ -5,7 +5,7 @@ pub(super) fn spawn_session_pump(
     mut commands: mpsc::Receiver<InlineCommand>,
     events: protocol::LiveEventReceiver,
     state: std::sync::Arc<Mutex<ServerState>>,
-    notifications: mpsc::Sender<protocol::Notification>,
+    notifications: mpsc::Sender<OutboundNotification>,
     turn_finished: std::sync::Arc<Notify>,
     generation: Option<uuid::Uuid>,
 ) -> tokio::task::JoinHandle<()> {
@@ -166,7 +166,7 @@ fn runtime_is_current(state: &ServerState, session_id: &str, generation: Option<
 }
 
 pub(super) async fn send_runtime_notification(
-    sender: &mpsc::Sender<protocol::Notification>,
+    sender: &mpsc::Sender<OutboundNotification>,
     method: &str,
     mut params: Value,
     generation: Option<uuid::Uuid>,
@@ -184,7 +184,7 @@ async fn publish_primary_agent_changed_for_runtime(
     session_id: &str,
     display_name: Option<&str>,
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     generation: Option<uuid::Uuid>,
 ) -> Result<()> {
     if !runtime_is_current(&*state.lock().await, session_id, generation) {
@@ -230,11 +230,29 @@ fn report_dropped_events(events: &protocol::LiveEventReceiver) {
     }
 }
 
+/// Borrowed wire shape of a `thread/event` frame: serializes in one typed
+/// pass with no `Value` DOM and no owned copies of the event payload.
+#[derive(serde::Serialize)]
+struct ThreadEventFrame<'a> {
+    jsonrpc: &'a str,
+    method: &'a str,
+    params: ThreadEventParams<'a>,
+}
+
+#[derive(serde::Serialize)]
+struct ThreadEventParams<'a> {
+    #[serde(rename = "sessionId")]
+    session_id: &'a str,
+    #[serde(rename = "turnId")]
+    turn_id: Option<&'a str>,
+    event: &'a vtcode_core::exec::events::VersionedThreadEvent,
+}
+
 async fn publish_thread_event_for_runtime(
     session_id: &str,
     event: vtcode_core::exec::events::VersionedThreadEvent,
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     turn_finished: &Notify,
     generation: Option<uuid::Uuid>,
 ) -> Result<()> {
@@ -291,20 +309,46 @@ async fn publish_thread_event_for_runtime(
         tracing::warn!(target: "vtcode.desktop", error = %error, "failed to publish canonical runtime event to WebMCP");
     }
 
-    let notification = ThreadEventNotification {
-        session_id: session_id.to_string(),
-        turn_id: turn_id.clone(),
-        event,
-    };
     // Notification delivery is advisory: the queue slot and the drained batch
     // were already committed under the state lock above. A disconnected client
     // must never cost the user a queued prompt — it reconciles from history on
     // reconnect. Dispatch the batch even when publishing fails.
-    let serialized = serde_json::to_value(notification)?;
-    if let Err(error) =
-        send_runtime_notification(notifications, protocol::method::THREAD_EVENT, serialized, generation).await
-    {
-        tracing::warn!(target: "vtcode.desktop", %error, "terminal thread event could not be published; draining queue anyway");
+    //
+    // Fast path: serialize the frame once, typed, and queue the bytes — no
+    // `Value` DOM is built at publish or write time. Oversized frames fall
+    // back to the tagged `Value` path so the writer keeps its historical
+    // fail-closed behavior for them.
+    let frame = ThreadEventFrame {
+        jsonrpc: "2.0",
+        method: protocol::method::THREAD_EVENT,
+        params: ThreadEventParams {
+            session_id,
+            turn_id: turn_id.as_deref(),
+            event: &event,
+        },
+    };
+    match serde_json::to_vec(&frame) {
+        Ok(frame) if frame.len() <= protocol::MAX_FRAME_BYTES => {
+            if let Err(error) = notifications
+                .send(OutboundNotification::ThreadEventFrame { frame, generation })
+                .await
+            {
+                tracing::warn!(target: "vtcode.desktop", %error, "terminal thread event could not be published; draining queue anyway");
+            }
+        }
+        Ok(_) | Err(_) => {
+            let notification = ThreadEventNotification {
+                session_id: session_id.to_string(),
+                turn_id: turn_id.clone(),
+                event,
+            };
+            let serialized = serde_json::to_value(notification)?;
+            if let Err(error) =
+                send_runtime_notification(notifications, protocol::method::THREAD_EVENT, serialized, generation).await
+            {
+                tracing::warn!(target: "vtcode.desktop", %error, "terminal thread event could not be published; draining queue anyway");
+            }
+        }
     }
     if let (Some(status), Some(turn_id)) = (terminal_status, turn_id) {
         if let Err(error) = send_runtime_notification(
@@ -330,7 +374,7 @@ async fn publish_interaction_for_runtime(
     session_id: &str,
     view: HostInteraction,
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     generation: Option<uuid::Uuid>,
 ) -> Result<()> {
     let interaction_id = uuid::Uuid::new_v4().to_string();
@@ -405,7 +449,7 @@ pub(super) async fn publish_thread_event(
     session_id: &str,
     event: vtcode_core::exec::events::VersionedThreadEvent,
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     turn_finished: &Notify,
 ) -> Result<()> {
     publish_thread_event_for_runtime(session_id, event, state, notifications, turn_finished, None).await
@@ -416,7 +460,7 @@ pub(super) async fn publish_primary_agent_changed(
     session_id: &str,
     display_name: Option<&str>,
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
 ) -> Result<()> {
     publish_primary_agent_changed_for_runtime(session_id, display_name, state, notifications, None).await
 }
@@ -426,7 +470,7 @@ pub(super) async fn publish_interaction(
     session_id: &str,
     view: HostInteraction,
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
 ) -> Result<()> {
     publish_interaction_for_runtime(session_id, view, state, notifications, None).await
 }

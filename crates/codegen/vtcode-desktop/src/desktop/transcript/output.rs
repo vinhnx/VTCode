@@ -72,6 +72,19 @@ pub(crate) struct ToolTailCacheEntry {
     pub(super) tail: SharedString,
 }
 
+/// Current-revision memoized tail without touching the output text, so a
+/// cache hit never clones the (potentially large) source output.
+pub(crate) fn cached_tool_tail(
+    cache: &HashMap<String, ToolTailCacheEntry>,
+    id: &str,
+    revision: u64,
+) -> Option<SharedString> {
+    cache
+        .get(id)
+        .filter(|entry| entry.transcript_revision == revision)
+        .map(|entry| entry.tail.clone())
+}
+
 /// Memoized output tail for one expanded transcript tool row. Pure in its
 /// inputs so unit tests can pin the hit/miss/prune contract without a
 /// window; entries from older revisions are pruned on every miss so the
@@ -85,10 +98,8 @@ pub(crate) fn resolve_tool_tail(
 ) -> SharedString {
     use crate::desktop::output_tail::{compact_output_tail, display_output_tail};
 
-    if let Some(entry) = cache.get(id)
-        && entry.transcript_revision == revision
-    {
-        return entry.tail.clone();
+    if let Some(tail) = cached_tool_tail(cache, id, revision) {
+        return tail;
     }
     let tail = if command {
         display_output_tail(output)

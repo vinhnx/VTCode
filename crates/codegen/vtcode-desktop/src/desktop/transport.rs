@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, BufReader, BufWriter};
 use tokio::process::{Child, Command};
 use tokio::sync::{Notify, mpsc};
@@ -214,11 +214,51 @@ impl BackendEventSender {
     }
 }
 
+/// Borrowed JSON-RPC request envelope: serializing it never clones `params`.
+#[derive(serde::Serialize)]
+struct OutboundRequest<'a> {
+    #[serde(rename = "jsonrpc")]
+    jsonrpc: &'a str,
+    #[serde(rename = "id")]
+    id: &'a RequestId,
+    #[serde(rename = "method")]
+    method: &'a str,
+    #[serde(rename = "params")]
+    params: &'a Value,
+}
+
+/// Byte-counting writer that aborts serialization as soon as the frame bound
+/// is exceeded, so oversized payloads never pay a full serialize + allocation.
+struct CountingWriter {
+    count: usize,
+    limit: usize,
+}
+
+impl std::io::Write for CountingWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.count = self.count.saturating_add(buf.len());
+        if self.count > self.limit {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "frame too large"));
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Include JSON escaping and the largest issued request ID in the wire-size check.
 pub(super) fn request_fits_frame(method: &str, params: &Value) -> bool {
-    let request =
-        json!({ keys::JSONRPC: keys::JSONRPC_VERSION, keys::ID: i64::MAX, keys::METHOD: method, keys::PARAMS: params });
-    serde_json::to_vec(&request).is_ok_and(|bytes| bytes.len() <= protocol::MAX_FRAME_BYTES)
+    let max_id = RequestId::Number(i64::MAX);
+    let request = OutboundRequest {
+        jsonrpc: keys::JSONRPC_VERSION,
+        id: &max_id,
+        method,
+        params,
+    };
+    let mut writer = CountingWriter { count: 0, limit: protocol::MAX_FRAME_BYTES };
+    serde_json::to_writer(&mut writer, &request).is_ok()
 }
 
 pub(crate) fn launch_backend(workspace: PathBuf, ui_events: BackendEventSender) -> Result<BackendHandle, String> {
@@ -333,12 +373,12 @@ async fn run_client(
                         };
                         next_request_id = next_id;
                         let _replaced = pending.insert(id.clone(), request_context);
-                        let request = json!({
-                            keys::JSONRPC: keys::JSONRPC_VERSION,
-                            keys::ID: id,
-                            keys::METHOD: method,
-                            keys::PARAMS: params,
-                        });
+                        let request = OutboundRequest {
+                            jsonrpc: keys::JSONRPC_VERSION,
+                            id: &id,
+                            method: &method,
+                            params: &params,
+                        };
                         if protocol::write_frame(&mut writer, &request).await.is_err() {
                             let _ = send_ui_event(&ui_events, BackendEvent::LaunchFailed(
                                 rust_i18n::t!("app.service.not_accepting").to_string(),
@@ -348,12 +388,14 @@ async fn run_client(
                     }
                     Some(BackendCommand::Stop) | None => {
                         stopping = true;
-                        let shutdown = json!({
-                            keys::JSONRPC: keys::JSONRPC_VERSION,
-                            keys::ID: next_request_id,
-                            keys::METHOD: protocol::method::SHUTDOWN,
-                            keys::PARAMS: {},
-                        });
+                        let shutdown_id = RequestId::Number(next_request_id);
+                        let empty_params = Value::Object(serde_json::Map::new());
+                        let shutdown = OutboundRequest {
+                            jsonrpc: keys::JSONRPC_VERSION,
+                            id: &shutdown_id,
+                            method: protocol::method::SHUTDOWN,
+                            params: &empty_params,
+                        };
                         let _shutdown_send_result = protocol::write_frame(&mut writer, &shutdown).await;
                     }
                 }
@@ -484,90 +526,197 @@ fn decode_frame(
     frame: &[u8],
     pending: &mut HashMap<RequestId, PendingRequest>,
 ) -> Result<Option<BackendEvent>, ProtocolDecodeError> {
-    let mut value = serde_json::from_slice::<Value>(frame).map_err(|_error| ProtocolDecodeError)?;
-    if value.get(keys::JSONRPC).and_then(Value::as_str) != Some(keys::JSONRPC_VERSION) {
+    let mut deserializer = serde_json::Deserializer::from_slice(frame);
+    let decoded = serde::Deserializer::deserialize_map(&mut deserializer, FrameVisitor { pending })
+        .map_err(|_error: serde_json::Error| ProtocolDecodeError)?;
+    if deserializer.end().is_err() {
         return Err(ProtocolDecodeError);
     }
-    // Move the payload out of the parsed frame instead of cloning it: thread
-    // events can carry full items with large text and output bodies on every
-    // streaming tick. Only the short method name is cloned, to end the borrow
-    // before the payload moves.
-    if let Some(method) = value.get(keys::METHOD).and_then(Value::as_str).map(str::to_owned) {
-        let params = value.get_mut(keys::PARAMS).map(Value::take).unwrap_or(Value::Null);
-        return match method.as_str() {
-            protocol::method::THREAD_EVENT => serde_json::from_value::<ThreadEventNotification>(params)
-                .map(BackendEvent::ThreadEvent)
-                .map(Some)
-                .map_err(|_error| ProtocolDecodeError),
-            protocol::method::INTERACTION_REQUESTED => serde_json::from_value::<InteractionRequest>(params)
-                .map(BackendEvent::Interaction)
-                .map(Some)
-                .map_err(|_error| ProtocolDecodeError),
-            protocol::method::PRIMARY_AGENT_CHANGED => serde_json::from_value::<protocol::PrimaryAgentChanged>(params)
-                .map(BackendEvent::PrimaryAgentChanged)
-                .map(Some)
-                .map_err(|_error| ProtocolDecodeError),
-            protocol::method::TURN_STATUS => Ok(Some(BackendEvent::TurnStatus(params))),
-            protocol::method::TURN_QUEUE_STATUS => Ok(Some(BackendEvent::TurnQueueStatus(params))),
-            protocol::method::TURN_STEER_RESULT => Ok(Some(BackendEvent::TurnSteerResult(params))),
-            protocol::method::UI_PROGRESS => Ok(Some(BackendEvent::UiProgress(params))),
-            protocol::method::SUBAGENTS_CHANGED => serde_json::from_value::<protocol::SubagentsChanged>(params)
-                .map(BackendEvent::Subagents)
-                .map(Some)
-                .map_err(|_error| ProtocolDecodeError),
-            protocol::method::UPDATE_INSTALL_PROGRESS => serde_json::from_value::<protocol::UpdateInstallState>(params)
-                .map(BackendEvent::UpdateInstallProgress)
-                .map(Some)
-                .map_err(|_error| ProtocolDecodeError),
-            _ => Ok(None),
-        };
+    decoded
+}
+
+/// One-pass frame decoder: notification `params` deserialize straight into
+/// their typed payloads instead of materializing a `Value` DOM first (thread
+/// events ride every streaming tick). Responses keep the DOM path — their
+/// `result` stays a `Value` by contract — and a `params` that precedes
+/// `method` (never produced by our writers) falls back to DOM conversion.
+struct FrameVisitor<'a> {
+    pending: &'a mut HashMap<RequestId, PendingRequest>,
+}
+
+fn event_from_params_value(method: &str, params: Value) -> Result<Option<BackendEvent>, ProtocolDecodeError> {
+    match method {
+        protocol::method::THREAD_EVENT => serde_json::from_value::<ThreadEventNotification>(params)
+            .map(BackendEvent::ThreadEvent)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
+        protocol::method::INTERACTION_REQUESTED => serde_json::from_value::<InteractionRequest>(params)
+            .map(BackendEvent::Interaction)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
+        protocol::method::PRIMARY_AGENT_CHANGED => serde_json::from_value::<protocol::PrimaryAgentChanged>(params)
+            .map(BackendEvent::PrimaryAgentChanged)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
+        protocol::method::TURN_STATUS => Ok(Some(BackendEvent::TurnStatus(params))),
+        protocol::method::TURN_QUEUE_STATUS => Ok(Some(BackendEvent::TurnQueueStatus(params))),
+        protocol::method::TURN_STEER_RESULT => Ok(Some(BackendEvent::TurnSteerResult(params))),
+        protocol::method::UI_PROGRESS => Ok(Some(BackendEvent::UiProgress(params))),
+        protocol::method::SUBAGENTS_CHANGED => serde_json::from_value::<protocol::SubagentsChanged>(params)
+            .map(BackendEvent::Subagents)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
+        protocol::method::UPDATE_INSTALL_PROGRESS => serde_json::from_value::<protocol::UpdateInstallState>(params)
+            .map(BackendEvent::UpdateInstallProgress)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
+        _ => Ok(None),
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for FrameVisitor<'_> {
+    type Value = Result<Option<BackendEvent>, ProtocolDecodeError>;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON-RPC frame object")
     }
 
-    let id_value = value.get_mut(keys::ID).map(Value::take).ok_or(ProtocolDecodeError)?;
-    // The service answers an invalid/oversized frame with a null-id JSON-RPC
-    // error. That is a service rejection with a real message, not a malformed
-    // frame — surface it so the user sees the cause instead of a misleading
-    // "malformed protocol message" and a reconnect loop.
-    if id_value.is_null() {
-        if let Some(message) = value
-            .get(keys::ERROR)
-            .and_then(|error| error.get(keys::MESSAGE))
-            .and_then(Value::as_str)
-        {
-            let safe = vtcode_commons::sanitizer::sanitize_provider_diagnostic(message)
+    fn visit_map<A>(self, mut access: A) -> Result<Self::Value, A::Error>
+    where
+        A: serde::de::MapAccess<'de>,
+    {
+        use serde::de::IgnoredAny;
+        let mut jsonrpc: Option<String> = None;
+        let mut method: Option<String> = None;
+        let mut event: Option<BackendEvent> = None;
+        let mut buffered_params: Option<Value> = None;
+        let mut id_value: Option<Value> = None;
+        let mut result_value: Option<Value> = None;
+        let mut error_value: Option<Value> = None;
+        while let Some(key) = access.next_key::<&str>()? {
+            match key {
+                keys::JSONRPC => {
+                    let value: Value = access.next_value()?;
+                    jsonrpc = value.as_str().map(str::to_owned);
+                }
+                keys::METHOD => {
+                    // Non-string methods keep the old response-path fallthrough.
+                    let value: Value = access.next_value()?;
+                    method = value.as_str().map(str::to_owned);
+                }
+                keys::PARAMS => match method.as_deref() {
+                    // Our writers emit `method` before `params`, so the typed
+                    // payload parses in the same pass with no DOM.
+                    Some(protocol::method::THREAD_EVENT) => {
+                        event = Some(BackendEvent::ThreadEvent(access.next_value()?));
+                    }
+                    Some(protocol::method::INTERACTION_REQUESTED) => {
+                        event = Some(BackendEvent::Interaction(access.next_value()?));
+                    }
+                    Some(protocol::method::PRIMARY_AGENT_CHANGED) => {
+                        event = Some(BackendEvent::PrimaryAgentChanged(access.next_value()?));
+                    }
+                    Some(protocol::method::SUBAGENTS_CHANGED) => {
+                        event = Some(BackendEvent::Subagents(access.next_value()?));
+                    }
+                    Some(protocol::method::UPDATE_INSTALL_PROGRESS) => {
+                        event = Some(BackendEvent::UpdateInstallProgress(access.next_value()?));
+                    }
+                    Some(protocol::method::TURN_STATUS) => {
+                        event = Some(BackendEvent::TurnStatus(access.next_value()?));
+                    }
+                    Some(protocol::method::TURN_QUEUE_STATUS) => {
+                        event = Some(BackendEvent::TurnQueueStatus(access.next_value()?));
+                    }
+                    Some(protocol::method::TURN_STEER_RESULT) => {
+                        event = Some(BackendEvent::TurnSteerResult(access.next_value()?));
+                    }
+                    Some(protocol::method::UI_PROGRESS) => {
+                        event = Some(BackendEvent::UiProgress(access.next_value()?));
+                    }
+                    Some(_) => {
+                        let _ignored: IgnoredAny = access.next_value()?;
+                    }
+                    None => buffered_params = Some(access.next_value()?),
+                },
+                keys::ID => id_value = Some(access.next_value()?),
+                keys::RESULT => result_value = Some(access.next_value()?),
+                keys::ERROR => error_value = Some(access.next_value()?),
+                _ => {
+                    let _ignored: IgnoredAny = access.next_value()?;
+                }
+            }
+        }
+        if jsonrpc.as_deref() != Some(keys::JSONRPC_VERSION) {
+            return Ok(Err(ProtocolDecodeError));
+        }
+        if let Some(method) = method {
+            // Missing `params` decodes as Null, matching the previous DOM path.
+            let params = buffered_params.unwrap_or(Value::Null);
+            if event.is_none() {
+                return match event_from_params_value(&method, params) {
+                    Ok(decoded) => Ok(Ok(decoded)),
+                    Err(error) => Ok(Err(error)),
+                };
+            }
+            return Ok(Ok(event));
+        }
+        // Response path (unchanged semantics): correlate by id, surface
+        // typed startup-interaction and sanitized error messages.
+        let Some(id_value) = id_value else {
+            return Ok(Err(ProtocolDecodeError));
+        };
+        // The service answers an invalid/oversized frame with a null-id JSON-RPC
+        // error. That is a service rejection with a real message, not a malformed
+        // frame — surface it so the user sees the cause instead of a misleading
+        // "malformed protocol message" and a reconnect loop.
+        if id_value.is_null() {
+            if let Some(message) = error_value
+                .as_ref()
+                .and_then(|error| error.get(keys::MESSAGE))
+                .and_then(Value::as_str)
+            {
+                let safe = vtcode_commons::sanitizer::sanitize_provider_diagnostic(message)
+                    .chars()
+                    .filter(|character| !character.is_control())
+                    .take(240)
+                    .collect::<String>();
+                return Ok(Ok(Some(BackendEvent::LaunchFailed(safe))));
+            }
+            return Ok(Err(ProtocolDecodeError));
+        }
+        let Ok(id) = serde_json::from_value::<RequestId>(id_value) else {
+            return Ok(Err(ProtocolDecodeError));
+        };
+        let Some(request) = self.pending.remove(&id) else {
+            return Ok(Err(ProtocolDecodeError));
+        };
+        if let Some(error) = error_value {
+            if request.method == protocol::method::TURN_SUBMIT
+                && error.get(keys::CODE).and_then(Value::as_i64)
+                    == Some(i64::from(protocol::STARTUP_INTERACTION_PENDING_ERROR))
+            {
+                if let Some(session_id) = request.turn_session_id.clone() {
+                    return Ok(Ok(Some(BackendEvent::TurnBlockedByStartupInteraction { session_id })));
+                }
+            }
+            let safe_message = error
+                .get(keys::MESSAGE)
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| rust_i18n::t!("app.service.request_rejected").to_string());
+            let message = vtcode_commons::sanitizer::sanitize_provider_diagnostic(safe_message)
                 .chars()
                 .filter(|character| !character.is_control())
                 .take(240)
-                .collect::<String>();
-            return Ok(Some(BackendEvent::LaunchFailed(safe)));
+                .collect();
+            Ok(Ok(Some(request.finish(None, Some(message)))))
+        } else {
+            let Some(result) = result_value else {
+                return Ok(Err(ProtocolDecodeError));
+            };
+            Ok(Ok(Some(request.finish(Some(result), None))))
         }
-        return Err(ProtocolDecodeError);
-    }
-    let id = serde_json::from_value::<RequestId>(id_value).map_err(|_error| ProtocolDecodeError)?;
-    let request = pending.remove(&id).ok_or(ProtocolDecodeError)?;
-    if let Some(error) = value.get(keys::ERROR) {
-        if request.method == protocol::method::TURN_SUBMIT
-            && error.get(keys::CODE).and_then(Value::as_i64)
-                == Some(i64::from(protocol::STARTUP_INTERACTION_PENDING_ERROR))
-        {
-            if let Some(session_id) = request.turn_session_id.clone() {
-                return Ok(Some(BackendEvent::TurnBlockedByStartupInteraction { session_id }));
-            }
-        }
-        let safe_message = error
-            .get(keys::MESSAGE)
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| rust_i18n::t!("app.service.request_rejected").to_string());
-        let message = vtcode_commons::sanitizer::sanitize_provider_diagnostic(safe_message)
-            .chars()
-            .filter(|character| !character.is_control())
-            .take(240)
-            .collect();
-        Ok(Some(request.finish(None, Some(message))))
-    } else {
-        let result = value.get_mut(keys::RESULT).map(Value::take).ok_or(ProtocolDecodeError)?;
-        Ok(Some(request.finish(Some(result), None)))
     }
 }
 

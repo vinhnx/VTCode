@@ -105,7 +105,7 @@ impl ServerState {
 
 pub(super) async fn enqueue_turn(
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     session_id: &str,
     prompt: String,
     attachment_parts: Vec<ContentPart>,
@@ -209,11 +209,11 @@ pub(super) async fn enqueue_turn(
             // The prompt has crossed the runtime boundary. Status is advisory: waiting
             // for this queue here can deadlock the request loop, and reporting failure
             // after delivery could cause a client to submit the same prompt twice.
-            if let Err(error) = notifications.try_send(protocol::Notification {
+            if let Err(error) = notifications.try_send(OutboundNotification::Value(protocol::Notification {
                 jsonrpc: "2.0".to_string(),
                 method: protocol::method::TURN_STATUS.to_string(),
                 params: json!({ "sessionId": session_id, "turnId": turn_id, "status": "running" }),
-            }) {
+            })) {
                 tracing::warn!(target: "vtcode.desktop", %error, "could not publish turn status");
             }
             Ok(protocol::TurnAccepted {
@@ -232,16 +232,16 @@ pub(super) async fn enqueue_turn(
 /// Publish a queue snapshot without awaiting: the request loop must never
 /// block on the bounded notification queue (see `enqueue_turn`).
 pub(super) fn publish_queue_status_sync(
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     status: &protocol::TurnQueueStatus,
 ) {
     let params = serde_json::to_value(status).unwrap_or(Value::Null);
     debug_assert!(params.is_object(), "queue status must serialize to an object");
-    if let Err(error) = notifications.try_send(protocol::Notification {
+    if let Err(error) = notifications.try_send(OutboundNotification::Value(protocol::Notification {
         jsonrpc: "2.0".to_string(),
         method: protocol::method::TURN_QUEUE_STATUS.to_string(),
         params,
-    }) {
+    })) {
         tracing::warn!(target: "vtcode.desktop", %error, "could not publish turn queue status");
     }
 }
@@ -260,7 +260,7 @@ pub(super) fn spawn_resume_queue(
     stop: StopHandleSlot,
     input: mpsc::UnboundedSender<InlineEvent>,
     state: std::sync::Arc<Mutex<ServerState>>,
-    notifications: mpsc::Sender<protocol::Notification>,
+    notifications: mpsc::Sender<OutboundNotification>,
     turn_finished: std::sync::Arc<Notify>,
 ) {
     tokio::spawn(async move {
@@ -320,7 +320,7 @@ pub(super) fn spawn_resume_queue(
 /// lost.
 pub(super) async fn dispatch_drained_turn(
     state: &Mutex<ServerState>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     turn_finished: &Notify,
     session_id: &str,
     DrainedTurn { turn_id, batch, input }: DrainedTurn,

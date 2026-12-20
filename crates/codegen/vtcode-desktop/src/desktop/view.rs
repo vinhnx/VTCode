@@ -85,8 +85,8 @@ use super::transcript::{
     ActivityState, DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey,
     SessionPollRun, ToolCategory, ToolCategoryCounts, ToolTailCacheEntry, Transcript, TranscriptItem, TranscriptRole,
     TurnWorkSummary, UserAttachment, activity_details_summary, activity_output_text, activity_payload, activity_text,
-    describe_activity_verbs, harness_is_user_visible, humanize_elapsed, resolve_tool_tail, session_poll_key,
-    split_tool_title_verb, status as tool_status, title_with_poll_count, tool_row_gist,
+    cached_tool_tail, describe_activity_verbs, harness_is_user_visible, humanize_elapsed, resolve_tool_tail,
+    session_poll_key, split_tool_title_verb, status as tool_status, title_with_poll_count, tool_row_gist,
 };
 use super::transport::{
     BackendCommand, BackendEvent, BackendEventSender, BackendHandle, UI_EVENT_CAPACITY, launch_backend,

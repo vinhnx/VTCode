@@ -68,7 +68,7 @@ pub(super) fn hermetic_workspace() -> tempfile::TempDir {
 fn test_service_context(
     startup: StartupContext,
     workspace: PathBuf,
-) -> (ServiceContext, mpsc::Receiver<protocol::Notification>) {
+) -> (ServiceContext, mpsc::Receiver<OutboundNotification>) {
     let (notifications, receiver) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
     let context = ServiceContext {
         startup,

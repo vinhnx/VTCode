@@ -18,7 +18,7 @@ fn test_waits() -> EscalationWaits {
 struct WatchdogHarness {
     context: ServiceContext,
     _workspace: tempfile::TempDir,
-    notifications: mpsc::Receiver<protocol::Notification>,
+    notifications: mpsc::Receiver<OutboundNotification>,
     input: Option<mpsc::UnboundedReceiver<InlineEvent>>,
     input_sender: mpsc::UnboundedSender<InlineEvent>,
     exit_sender: Option<oneshot::Sender<std::result::Result<(), String>>>,
@@ -108,8 +108,8 @@ impl WatchdogHarness {
     fn drain_failed_markers(&mut self) -> Vec<bool> {
         let mut markers = Vec::new();
         while let Ok(notification) = self.notifications.try_recv() {
-            if notification.method == protocol::method::TURN_STATUS && notification.params["status"] == "failed" {
-                markers.push(notification.params.get("restarted").and_then(Value::as_bool).unwrap_or(false));
+            if notification.method() == protocol::method::TURN_STATUS && notification.params()["status"] == "failed" {
+                markers.push(notification.params().get("restarted").and_then(Value::as_bool).unwrap_or(false));
             }
         }
         markers
@@ -238,13 +238,14 @@ fn escalation_tears_down_stalled_turn_and_restarts_session_from_history() {
         timeout(Duration::from_secs(30), async {
             while !(saw_failed_restart && saw_redispatched) {
                 let notification = harness.notifications.recv().await.expect("service remains connected");
-                if notification.method != protocol::method::TURN_STATUS {
+                if notification.method() != protocol::method::TURN_STATUS {
                     continue;
                 }
-                let turn = notification.params["turnId"].as_str().unwrap_or_default();
-                let status = notification.params["status"].as_str().unwrap_or_default();
+                let params = notification.params();
+                let turn = params["turnId"].as_str().unwrap_or_default();
+                let status = params["status"].as_str().unwrap_or_default();
                 if turn == "stalled-turn" && status == "failed" {
-                    assert_eq!(notification.params["restarted"], true);
+                    assert_eq!(notification.params()["restarted"], true);
                     saw_failed_restart = true;
                 } else if turn != "stalled-turn" && status == "running" {
                     saw_redispatched = true;
@@ -347,15 +348,15 @@ async fn duplicate_cancel_escalates_exactly_once_without_restart_on_corrupt_hist
     let failed = timeout(Duration::from_secs(5), async {
         loop {
             let notification = harness.notifications.recv().await.expect("service remains connected");
-            if notification.method == protocol::method::TURN_STATUS && notification.params["status"] == "failed" {
+            if notification.method() == protocol::method::TURN_STATUS && notification.params()["status"] == "failed" {
                 break notification;
             }
         }
     })
     .await
     .expect("stopped turn emits its terminal outcome");
-    assert_eq!(failed.params["turnId"], "stalled-turn");
-    assert_eq!(failed.params["restarted"], false, "corrupt history skips the restart");
+    assert_eq!(failed.params()["turnId"], "stalled-turn");
+    assert_eq!(failed.params()["restarted"], false, "corrupt history skips the restart");
     // The transition gate releases asynchronously; poll instead of racing it.
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
@@ -457,15 +458,15 @@ async fn forced_repeat_skips_a_long_grace_and_tears_down_exactly_once() {
     let failed = timeout(Duration::from_secs(5), async {
         loop {
             let notification = harness.notifications.recv().await.expect("service remains connected");
-            if notification.method == protocol::method::TURN_STATUS && notification.params["status"] == "failed" {
+            if notification.method() == protocol::method::TURN_STATUS && notification.params()["status"] == "failed" {
                 break notification;
             }
         }
     })
     .await
     .expect("stopped turn emits its terminal outcome");
-    assert_eq!(failed.params["turnId"], "stalled-turn");
-    assert_eq!(failed.params["restarted"], false, "corrupt history skips the restart");
+    assert_eq!(failed.params()["turnId"], "stalled-turn");
+    assert_eq!(failed.params()["restarted"], false, "corrupt history skips the restart");
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         if !harness.context.state.lock().await.session_transitioning {
@@ -506,11 +507,11 @@ async fn restart_failure_surfaces_and_leaves_the_session_reloadable() {
     timeout(Duration::from_secs(5), async {
         loop {
             let notification = harness.notifications.recv().await.expect("service remains connected");
-            if notification.method == protocol::method::TURN_STATUS
-                && notification.params["turnId"] == "stalled-turn"
-                && notification.params["status"] == "failed"
+            if notification.method() == protocol::method::TURN_STATUS
+                && notification.params()["turnId"] == "stalled-turn"
+                && notification.params()["status"] == "failed"
             {
-                assert_eq!(notification.params["restarted"], false);
+                assert_eq!(notification.params()["restarted"], false);
                 break;
             }
         }
@@ -637,15 +638,15 @@ fn escalation_kill_step_reaches_the_endgame_for_every_handle_state() {
         timeout(Duration::from_secs(30), async {
             while !(saw_restart && saw_empty_restart) {
                 let notification = harness.notifications.recv().await.expect("service remains connected");
-                saw_restart |= notification.method == protocol::method::TURN_STATUS
-                    && notification.params["turnId"] == "stalled-turn"
-                    && notification.params["status"] == "failed"
-                    && notification.params["restarted"] == true;
+                saw_restart |= notification.method() == protocol::method::TURN_STATUS
+                    && notification.params()["turnId"] == "stalled-turn"
+                    && notification.params()["status"] == "failed"
+                    && notification.params()["restarted"] == true;
                 let empty_notification = empty.notifications.recv().await.expect("service remains connected");
-                saw_empty_restart |= empty_notification.method == protocol::method::TURN_STATUS
-                    && empty_notification.params["turnId"] == "stalled-turn"
-                    && empty_notification.params["status"] == "failed"
-                    && empty_notification.params["restarted"] == true;
+                saw_empty_restart |= empty_notification.method() == protocol::method::TURN_STATUS
+                    && empty_notification.params()["turnId"] == "stalled-turn"
+                    && empty_notification.params()["status"] == "failed"
+                    && empty_notification.params()["restarted"] == true;
             }
         })
         .await

@@ -59,7 +59,7 @@ async fn busy_desktop_submits_queue_behind_the_running_turn() {
         panic!("idle prompt crosses the runtime boundary");
     };
     assert_eq!(submission.text, "first");
-    assert_eq!(received.recv().await.expect("turn status").method, protocol::method::TURN_STATUS);
+    assert_eq!(received.recv().await.expect("turn status").method(), protocol::method::TURN_STATUS);
 
     for (prompt, depth) in [("second", 1), ("third", 2)] {
         let accepted = enqueue_turn(
@@ -77,8 +77,8 @@ async fn busy_desktop_submits_queue_behind_the_running_turn() {
         assert_eq!(accepted.queue_depth, depth, "{prompt}");
         assert_eq!(accepted.dropped, 0, "{prompt}");
         let status = received.recv().await.expect("queue status");
-        assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
-        assert_eq!(status.params["queueDepth"], depth);
+        assert_eq!(status.method(), protocol::method::TURN_QUEUE_STATUS);
+        assert_eq!(status.params()["queueDepth"], depth);
     }
     assert!(input_receiver.try_recv().is_err(), "queued prompts wait for the turn to end");
     assert_eq!(state.lock().await.queue.len(), 2);
@@ -128,19 +128,19 @@ async fn terminal_event_drains_one_entry_per_turn_in_fifo_order() {
             panic!("drained entry crosses the runtime boundary");
         };
         assert_eq!(dispatched.text, *prompt, "each queued entry dispatches alone in FIFO order");
-        assert_eq!(received.recv().await.expect("thread event").method, protocol::method::THREAD_EVENT);
+        assert_eq!(received.recv().await.expect("thread event").method(), protocol::method::THREAD_EVENT);
         let completed = received.recv().await.expect("completed status");
-        assert_eq!(completed.params["status"], "completed");
+        assert_eq!(completed.params()["status"], "completed");
         let running = received.recv().await.expect("running status");
-        assert_eq!(running.params["status"], "running");
-        assert!(!running.params["turnId"].as_str().unwrap_or_default().is_empty());
+        assert_eq!(running.params()["status"], "running");
+        assert!(!running.params()["turnId"].as_str().unwrap_or_default().is_empty());
         let status = received.recv().await.expect("queue status");
-        assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
+        assert_eq!(status.method(), protocol::method::TURN_QUEUE_STATUS);
         let remaining = &entry_ids[index + 1..];
-        assert_eq!(status.params["queueDepth"], serde_json::json!(remaining.len()));
-        assert_eq!(status.params["previews"], serde_json::json!(&PROMPTS[index + 1..]));
-        assert_eq!(status.params["dispatchedEntryIds"], serde_json::json!(&entry_ids[index..=index]));
-        assert_eq!(status.params["entryIds"], serde_json::json!(remaining));
+        assert_eq!(status.params()["queueDepth"], serde_json::json!(remaining.len()));
+        assert_eq!(status.params()["previews"], serde_json::json!(&PROMPTS[index + 1..]));
+        assert_eq!(status.params()["dispatchedEntryIds"], serde_json::json!(&entry_ids[index..=index]));
+        assert_eq!(status.params()["entryIds"], serde_json::json!(remaining));
     }
     assert!(state.lock().await.queue.is_empty());
 
@@ -321,8 +321,8 @@ async fn take_latest_request_pops_newest_for_editing() {
         assert_eq!(taken.text.as_deref(), expected_text);
         assert_eq!(taken.queue_depth, expected_depth);
         let status = notifications.recv().await.expect("queue status on pop");
-        assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
-        assert_eq!(status.params["queueDepth"], expected_depth);
+        assert_eq!(status.method(), protocol::method::TURN_QUEUE_STATUS);
+        assert_eq!(status.params()["queueDepth"], expected_depth);
     }
     let (result, _) = dispatch::handle_request_inner(&context, &take_request)
         .await
@@ -395,9 +395,9 @@ async fn remove_request_deletes_one_queued_message_by_entry_id() {
     assert!(removed.removed);
     assert_eq!(removed.queue_depth, 2);
     let status = notifications.recv().await.expect("queue status on remove");
-    assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
-    assert_eq!(status.params["queueDepth"], 2);
-    let previews: Vec<String> = status.params["previews"]
+    assert_eq!(status.method(), protocol::method::TURN_QUEUE_STATUS);
+    assert_eq!(status.params()["queueDepth"], 2);
+    let previews: Vec<String> = status.params()["previews"]
         .as_array()
         .expect("previews")
         .iter()
@@ -406,7 +406,7 @@ async fn remove_request_deletes_one_queued_message_by_entry_id() {
     assert_eq!(previews, vec!["older".to_string(), "newer".to_string()], "removal preserves FIFO order");
     // The remove mutates through a fresh id lookup, so the remaining ids match
     // the published snapshot one-to-one.
-    let published_ids: Vec<String> = status.params["entryIds"]
+    let published_ids: Vec<String> = status.params()["entryIds"]
         .as_array()
         .expect("entry ids")
         .iter()
@@ -533,9 +533,9 @@ async fn dead_runtime_keeps_queued_prompts_instead_of_dispatching() {
     assert!(state.active_turn_id.is_none());
     assert_eq!(state.queue.len(), 1, "undispatchable entry stays queued");
     assert_eq!(state.queue.front().expect("kept prompt").input.text, "waiting");
-    assert_eq!(received.recv().await.expect("thread event").method, protocol::method::THREAD_EVENT);
+    assert_eq!(received.recv().await.expect("thread event").method(), protocol::method::THREAD_EVENT);
     let completed = received.recv().await.expect("completed status");
-    assert_eq!(completed.params["status"], "completed");
+    assert_eq!(completed.params()["status"], "completed");
     assert!(received.try_recv().is_err(), "no phantom running turn is published");
 
     drop(exit_sender);
@@ -570,8 +570,8 @@ async fn failed_drain_dispatch_restores_the_entry_at_the_front() {
     assert_eq!(state.queue.front().expect("restored entry").input.text, "drained");
     assert_eq!(state.queue.back().expect("untouched rest").input.text, "rest");
     let status = received.try_recv().expect("queue status resync");
-    assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
-    assert_eq!(status.params["queueDepth"], 2);
+    assert_eq!(status.method(), protocol::method::TURN_QUEUE_STATUS);
+    assert_eq!(status.params()["queueDepth"], 2);
 }
 
 #[tokio::test]
@@ -600,7 +600,7 @@ async fn failed_drain_dispatch_restores_without_touching_a_newer_turn() {
     assert_eq!(state.queue.len(), 1);
     assert_eq!(state.queue.front().expect("restored entry").input.text, "drained");
     let status = received.try_recv().expect("queue status resync");
-    assert_eq!(status.params["queueDepth"], 1);
+    assert_eq!(status.params()["queueDepth"], 1);
 }
 
 #[tokio::test]
@@ -736,13 +736,13 @@ async fn steer_request_injects_into_the_live_turn_and_drops_only_the_addressed_r
     // addressed row on the result before the snapshot's depth reconciliation,
     // otherwise a non-oldest steered row makes it truncate a different row.
     let first = notifications.recv().await.expect("steer result on ack");
-    assert_eq!(first.method, protocol::method::TURN_STEER_RESULT);
-    assert_eq!(first.params["receiptId"], steered.receipt_id);
-    assert_eq!(first.params["accepted"], true);
-    assert_eq!(first.params["intentId"], "intent-older");
+    assert_eq!(first.method(), protocol::method::TURN_STEER_RESULT);
+    assert_eq!(first.params()["receiptId"], steered.receipt_id);
+    assert_eq!(first.params()["accepted"], true);
+    assert_eq!(first.params()["intentId"], "intent-older");
     let second = notifications.recv().await.expect("queue status on steer");
-    assert_eq!(second.method, protocol::method::TURN_QUEUE_STATUS);
-    assert_eq!(second.params["queueDepth"], 1);
+    assert_eq!(second.method(), protocol::method::TURN_QUEUE_STATUS);
+    assert_eq!(second.params()["queueDepth"], 1);
     let remaining: Vec<String> = {
         let state = context.state.lock().await;
         state.queue.iter().map(|entry| entry.entry_id()).collect()
@@ -903,10 +903,10 @@ async fn edit_request_replaces_one_queued_prompt_in_place() {
     assert!(edited.edited);
     assert_eq!(edited.queue_depth, 2);
     let status = notifications.recv().await.expect("queue status on edit");
-    assert_eq!(status.method, protocol::method::TURN_QUEUE_STATUS);
-    assert_eq!(status.params["previews"][0], serde_json::json!("revised oldest"));
-    assert_eq!(status.params["previews"][1], serde_json::json!("newest"));
-    let published_ids: Vec<String> = status.params["entryIds"]
+    assert_eq!(status.method(), protocol::method::TURN_QUEUE_STATUS);
+    assert_eq!(status.params()["previews"][0], serde_json::json!("revised oldest"));
+    assert_eq!(status.params()["previews"][1], serde_json::json!("newest"));
+    let published_ids: Vec<String> = status.params()["entryIds"]
         .as_array()
         .expect("entry ids")
         .iter()

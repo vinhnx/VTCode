@@ -70,22 +70,24 @@ impl DesktopView {
             return None;
         }
         let output = output?;
-        let id = item.id.clone();
-        if !self.transcript_view.command_output_scrolls.contains_key(&id)
-            && self.transcript_view.command_output_scrolls.len() >= super::super::transcript::MAX_TRANSCRIPT_ITEMS
-        {
+        // Borrow-first lookups: the common (already-registered) frame never
+        // clones the row id; only the insert path pays for the owned key.
+        let scrolls = &mut self.transcript_view.command_output_scrolls;
+        if !scrolls.contains_key(item.id.as_str()) && scrolls.len() >= super::super::transcript::MAX_TRANSCRIPT_ITEMS {
             let live_ids: HashSet<_> = self.transcript.items().map(|item| item.id.as_str()).collect();
-            self.transcript_view
-                .command_output_scrolls
-                .retain(|id, _| live_ids.contains(id.as_str()));
+            scrolls.retain(|id, _| live_ids.contains(id.as_str()));
         }
-        let state = self.transcript_view.command_output_scrolls.entry(id).or_insert_with(|| {
-            transcript_view_state::CommandOutputScroll {
-                handle: ScrollHandle::default(),
-                focus: cx.focus_handle().tab_stop(true),
-                seen: None,
-            }
-        });
+        if !scrolls.contains_key(item.id.as_str()) {
+            let _previous = scrolls.insert(
+                item.id.clone(),
+                transcript_view_state::CommandOutputScroll {
+                    handle: ScrollHandle::default(),
+                    focus: cx.focus_handle().tab_stop(true),
+                    seen: None,
+                },
+            );
+        }
+        let state = scrolls.get_mut(item.id.as_str())?;
         if state.seen.as_ref() != Some(output) {
             let pinned = state.handle.offset().y + state.handle.max_offset().y <= px(1.);
             if pinned {

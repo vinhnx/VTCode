@@ -214,6 +214,24 @@ fn retained_markdown_repaints_inline_code_and_tables_in_both_theme_directions(cx
 }
 
 #[gpui_kit::test]
+fn markdown_style_cache_follows_single_color_edits(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        let primed = super::markdown_style(cx);
+        let primed_background = primed.inline_code().background_color;
+        // A one-field theme edit after priming must rebuild, not serve stale.
+        Theme::update(cx, |theme| {
+            theme.colors.accent = gpui_kit::rgb(0x112233).into();
+        });
+        let rebuilt = super::markdown_style(cx);
+        assert_eq!(rebuilt.inline_code().background_color, Some(gpui_kit::rgb(0x112233).into()));
+        assert_ne!(rebuilt.inline_code().background_color, primed_background);
+        // Unchanged theme: the cached build is served again, unchanged.
+        assert_eq!(super::markdown_style(cx).inline_code().background_color, rebuilt.inline_code().background_color);
+    });
+}
+
+#[gpui_kit::test]
 fn markdown_copy_and_code_pills_stay_readable_in_every_theme(cx: &mut TestAppContext) {
     use super::super::themes::{SYSTEM_DARK_ID, SYSTEM_LIGHT_ID, all_themes, apply_by_id, contrast_ratio};
 

@@ -52,11 +52,11 @@ async fn terminal_events_release_accepted_turns_without_a_start_event() {
         assert!(state.active_turn_id.is_none(), "{turn_id}");
         assert!(state.cancel_requested_turn.is_none(), "{turn_id}");
         let event = received.try_recv().unwrap();
-        assert_eq!(event.method, protocol::method::THREAD_EVENT);
-        assert_eq!(event.params["turnId"], turn_id);
+        assert_eq!(event.method(), protocol::method::THREAD_EVENT);
+        assert_eq!(event.params()["turnId"], turn_id);
         let status = received.try_recv().unwrap();
-        assert_eq!(status.params["turnId"], turn_id);
-        assert_eq!(status.params["status"], expected_status);
+        assert_eq!(status.params()["turnId"], turn_id);
+        assert_eq!(status.params()["status"], expected_status);
     }
 }
 
@@ -103,10 +103,10 @@ async fn idle_exec_session_completion_is_forwarded_without_a_turn() {
         .unwrap();
 
     let notification = received.try_recv().expect("idle completion notification");
-    assert_eq!(notification.method, protocol::method::THREAD_EVENT);
-    assert!(notification.params["turnId"].is_null(), "idle watcher events are not turn scoped");
-    assert_eq!(notification.params["event"]["event"]["item"]["id"], "launch:exec-session-output");
-    assert_eq!(notification.params["event"]["event"]["item"]["exit_code"], 0);
+    assert_eq!(notification.method(), protocol::method::THREAD_EVENT);
+    assert!(notification.params()["turnId"].is_null(), "idle watcher events are not turn scoped");
+    assert_eq!(notification.params()["event"]["event"]["item"]["id"], "launch:exec-session-output");
+    assert_eq!(notification.params()["event"]["event"]["item"]["exit_code"], 0);
 }
 
 #[tokio::test]
@@ -120,11 +120,11 @@ async fn terminal_cleanup_wakes_when_notification_queue_is_full_or_closed() {
         });
         let (notifications, mut receiver) = mpsc::channel(1);
         notifications
-            .try_send(protocol::Notification {
+            .try_send(OutboundNotification::Value(protocol::Notification {
                 jsonrpc: "2.0".into(),
                 method: "existing".into(),
                 params: json!({}),
-            })
+            }))
             .unwrap();
         if closed {
             receiver.close();
@@ -163,12 +163,12 @@ async fn terminal_cleanup_wakes_when_notification_queue_is_full_or_closed() {
         }
         assert!(state.lock().await.active_turn_id.is_none());
         if !closed {
-            assert_eq!(receiver.recv().await.unwrap().method, "existing");
+            assert_eq!(receiver.recv().await.unwrap().method(), "existing");
             let (result, (event, status)) =
                 tokio::join!(publishing, async { (receiver.recv().await.unwrap(), receiver.recv().await.unwrap()) });
             result.unwrap();
-            assert_eq!(event.method, protocol::method::THREAD_EVENT);
-            assert_eq!(status.method, protocol::method::TURN_STATUS);
+            assert_eq!(event.method(), protocol::method::THREAD_EVENT);
+            assert_eq!(status.method(), protocol::method::TURN_STATUS);
         }
     }
 }
@@ -280,8 +280,8 @@ async fn old_runtime_pump_cannot_change_a_replacement_turn_in_the_same_session()
     drop(events);
     timeout(Duration::from_secs(1), current_pump).await.unwrap().unwrap();
     assert!(state.lock().await.active_turn_id.is_none());
-    assert_eq!(received.recv().await.unwrap().method, protocol::method::THREAD_EVENT);
-    assert_eq!(received.recv().await.unwrap().params["turnId"], "replacement");
+    assert_eq!(received.recv().await.unwrap().method(), protocol::method::THREAD_EVENT);
+    assert_eq!(received.recv().await.unwrap().params()["turnId"], "replacement");
 }
 #[tokio::test]
 async fn primary_agent_updates_are_bounded_sanitized_and_session_scoped() {
@@ -300,15 +300,15 @@ async fn primary_agent_updates_are_bounded_sanitized_and_session_scoped() {
         .await
         .expect("current notification is published");
     let update = received.try_recv().expect("current update");
-    assert_eq!(update.method, protocol::method::PRIMARY_AGENT_CHANGED);
-    assert_eq!(update.params["sessionId"], "selected-session");
-    assert_eq!(update.params["displayName"], "Plan Mode");
+    assert_eq!(update.method(), protocol::method::PRIMARY_AGENT_CHANGED);
+    assert_eq!(update.params()["sessionId"], "selected-session");
+    assert_eq!(update.params()["displayName"], "Plan Mode");
 
     publish_primary_agent_changed("selected-session", None, &state, &notifications)
         .await
         .expect("reset is published");
     let reset = received.try_recv().expect("reset update");
-    assert!(reset.params["displayName"].is_null());
+    assert!(reset.params()["displayName"].is_null());
 
     let long_name = "a".repeat(160);
     assert_eq!(sanitize_primary_agent_display(Some(&long_name)).unwrap().len(), 128);
@@ -344,9 +344,9 @@ async fn session_pump_projects_primary_agent_host_commands() {
         .await
         .expect("active-agent notification deadline")
         .expect("active-agent notification");
-    assert_eq!(update.method, protocol::method::PRIMARY_AGENT_CHANGED);
-    assert_eq!(update.params["sessionId"], "session-a");
-    assert_eq!(update.params["displayName"], "Plan");
+    assert_eq!(update.method(), protocol::method::PRIMARY_AGENT_CHANGED);
+    assert_eq!(update.params()["sessionId"], "session-a");
+    assert_eq!(update.params()["displayName"], "Plan");
 }
 
 #[tokio::test]
@@ -385,8 +385,8 @@ async fn session_pump_ignores_stale_progress_and_clears_on_finish() {
     drop(event_sender);
     let mut values = Vec::new();
     while let Some(event) = timeout(Duration::from_secs(1), received.recv()).await.unwrap() {
-        if event.method == protocol::method::UI_PROGRESS {
-            values.push(event.params["active"].as_bool().unwrap());
+        if event.method() == protocol::method::UI_PROGRESS {
+            values.push(event.params()["active"].as_bool().unwrap());
         }
     }
     assert_eq!(values, [true, true, false]);
@@ -443,8 +443,8 @@ async fn session_pump_tracks_live_background_and_blocked_states() {
     drop(event_sender);
     let mut values = Vec::new();
     while let Some(event) = timeout(Duration::from_secs(1), received.recv()).await.unwrap() {
-        if event.method == protocol::method::UI_PROGRESS {
-            values.push(event.params["active"].as_bool().unwrap());
+        if event.method() == protocol::method::UI_PROGRESS {
+            values.push(event.params()["active"].as_bool().unwrap());
         }
     }
     assert_eq!(values, [true, false, true, false]);
@@ -477,8 +477,8 @@ async fn session_pump_drops_progress_after_session_switch() {
         .await
         .unwrap();
     let first = timeout(Duration::from_secs(1), received.recv()).await.unwrap().unwrap();
-    assert_eq!(first.method, protocol::method::UI_PROGRESS);
-    assert_eq!(first.params["active"], true);
+    assert_eq!(first.method(), protocol::method::UI_PROGRESS);
+    assert_eq!(first.params()["active"], true);
 
     // The selection moves away: later updates from the stale pump, including
     // its shutdown clear, must not leak to the newly selected session.
@@ -525,9 +525,9 @@ async fn session_pump_clears_live_progress_on_shutdown() {
     drop(event_sender);
     let first = timeout(Duration::from_secs(1), received.recv()).await.unwrap().unwrap();
     let last = timeout(Duration::from_secs(1), received.recv()).await.unwrap().unwrap();
-    assert_eq!(first.params["active"], true);
-    assert_eq!(last.method, protocol::method::UI_PROGRESS);
-    assert_eq!(last.params["active"], false);
+    assert_eq!(first.params()["active"], true);
+    assert_eq!(last.method(), protocol::method::UI_PROGRESS);
+    assert_eq!(last.params()["active"], false);
 }
 
 #[tokio::test]
@@ -567,8 +567,38 @@ async fn shutdown_clears_progress_after_full_queue_without_delaying_turn_cleanup
         .await
         .expect("turn cleanup must not wait for the full queue");
     assert!(state.lock().await.active_turn_id.is_none());
-    assert_eq!(received.recv().await.unwrap().params["active"], true);
+    assert_eq!(received.recv().await.unwrap().params()["active"], true);
     let cleared = timeout(Duration::from_secs(1), received.recv()).await.unwrap().unwrap();
-    assert_eq!(cleared.method, protocol::method::UI_PROGRESS);
-    assert_eq!(cleared.params["active"], false);
+    assert_eq!(cleared.method(), protocol::method::UI_PROGRESS);
+    assert_eq!(cleared.params()["active"], false);
+}
+
+#[tokio::test]
+async fn thread_event_frames_are_pre_serialized_and_oversized_fall_back() {
+    use vtcode_core::exec::events::{ThreadEvent, TurnFailedEvent, VersionedThreadEvent};
+
+    let state = Mutex::new(ServerState {
+        session_id: Some("session".into()),
+        ..Default::default()
+    });
+    let (notifications, mut received) = mpsc::channel(4);
+    let finished = Notify::new();
+    let failed = |message: String| {
+        VersionedThreadEvent::new(ThreadEvent::TurnFailed(TurnFailedEvent { completed_at: None, message, usage: None }))
+    };
+    publish_thread_event("session", failed("boom".into()), &state, &notifications, &finished)
+        .await
+        .unwrap();
+    let frame = received.recv().await.unwrap();
+    assert!(matches!(frame, OutboundNotification::ThreadEventFrame { .. }), "normal frames skip the DOM");
+    let params = frame.params();
+    assert_eq!(params["sessionId"], "session");
+    assert!(params.get("_vtcodeRuntimeGeneration").is_none(), "generation rides beside the frame, off the wire");
+
+    // Oversized frames keep the tagged Value path (and its fail-closed writer).
+    publish_thread_event("session", failed("x".repeat(protocol::MAX_FRAME_BYTES)), &state, &notifications, &finished)
+        .await
+        .unwrap();
+    let fallback = received.recv().await.unwrap();
+    assert!(matches!(fallback, OutboundNotification::Value(_)), "oversized frames fall back to Value");
 }

@@ -5,7 +5,7 @@ use crate::agent::runloop::unified::stop_requests;
 pub(super) struct DesktopWebmcpRuntime {
     pub(super) workspace: FilesystemWorkspace,
     pub(super) state: std::sync::Arc<Mutex<ServerState>>,
-    pub(super) notifications: mpsc::Sender<protocol::Notification>,
+    pub(super) notifications: mpsc::Sender<OutboundNotification>,
 }
 
 #[async_trait]

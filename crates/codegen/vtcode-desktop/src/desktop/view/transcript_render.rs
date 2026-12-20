@@ -374,11 +374,21 @@ impl DesktopView {
             return;
         }
         self.turn_lifecycle.shimmer_tick_task = Some(cx.spawn(async move |weak_view, cx| {
+            // Ticks land off the elapsed-second boundary, so consecutive
+            // labels often render identical text: only invalidate the window
+            // when the displayed label actually changed.
+            let mut last_label: Option<String> = None;
             loop {
                 let alive = weak_view
                     .update(cx, |view, cx| {
                         if view.running {
-                            cx.notify();
+                            let label = view.turn_activity_label();
+                            if last_label.as_deref() != Some(label.as_str()) {
+                                last_label = Some(label);
+                                cx.notify();
+                            }
+                        } else {
+                            last_label = None;
                         }
                     })
                     .is_ok();

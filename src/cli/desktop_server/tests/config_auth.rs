@@ -167,10 +167,11 @@ fn start_session_runs_external_acp_presets_on_the_host_session() {
         let thread_id = timeout(Duration::from_secs(30), async {
             loop {
                 let notification = notifications.recv().await.expect("service remains connected");
-                if notification.method != protocol::method::THREAD_EVENT {
+                if notification.method() != protocol::method::THREAD_EVENT {
                     continue;
                 }
-                let event: ThreadEventNotification = serde_json::from_value(notification.params).expect("thread event");
+                let event: ThreadEventNotification =
+                    serde_json::from_value(notification.params()).expect("thread event");
                 if let vtcode_core::exec::events::ThreadEvent::ThreadStarted(started) = event.event.event() {
                     return started.thread_id.clone();
                 }

@@ -57,9 +57,9 @@ async fn steer_rejection_keeps_the_addressed_row_available_for_dispatch() {
     steer_msg.reject(vtcode_core::core::agent::steering::SteerRejection::QueueFull);
 
     let first = notifications.recv().await.expect("steer result notification");
-    assert_eq!(first.method, protocol::method::TURN_STEER_RESULT);
+    assert_eq!(first.method(), protocol::method::TURN_STEER_RESULT);
     let outcome: protocol::TurnSteerResultNotification =
-        serde_json::from_value(first.params).expect("steer result DTO");
+        serde_json::from_value(first.params()).expect("steer result DTO");
     assert!(!outcome.accepted);
     assert_eq!(outcome.reason, Some(protocol::TurnSteerRejection::QueueFull));
     assert_eq!(outcome.receipt_id, steered.receipt_id);
@@ -133,9 +133,9 @@ async fn entryless_accepted_steer_removes_the_matching_queued_row() {
         .await
         .expect("steer result")
         .expect("notification");
-    assert_eq!(notification.method, protocol::method::TURN_STEER_RESULT);
+    assert_eq!(notification.method(), protocol::method::TURN_STEER_RESULT);
     let outcome: protocol::TurnSteerResultNotification =
-        serde_json::from_value(notification.params).expect("steer result DTO");
+        serde_json::from_value(notification.params()).expect("steer result DTO");
     assert!(outcome.accepted);
     {
         let state = context.state.lock().await;
@@ -225,9 +225,9 @@ async fn steer_admitted_after_lease_expiry_still_consumes_its_queued_row() {
         .await
         .expect("lease result")
         .expect("notification");
-    assert_eq!(notification.method, protocol::method::TURN_STEER_RESULT);
+    assert_eq!(notification.method(), protocol::method::TURN_STEER_RESULT);
     assert!(
-        !serde_json::from_value::<protocol::TurnSteerResultNotification>(notification.params)
+        !serde_json::from_value::<protocol::TurnSteerResultNotification>(notification.params())
             .expect("dto")
             .accepted
     );
@@ -240,11 +240,11 @@ async fn steer_admitted_after_lease_expiry_still_consumes_its_queued_row() {
     let mut queued_fillers = 0;
     while context
         .notifications
-        .try_send(protocol::Notification {
+        .try_send(OutboundNotification::Value(protocol::Notification {
             jsonrpc: "2.0".into(),
             method: "test.fill".into(),
             params: Value::Null,
-        })
+        }))
         .is_ok()
     {
         queued_fillers += 1;
@@ -254,16 +254,16 @@ async fn steer_admitted_after_lease_expiry_still_consumes_its_queued_row() {
     let removal = timeout(Duration::from_secs(1), async {
         loop {
             let notification = notifications.recv().await.expect("notification");
-            if notification.method == protocol::method::TURN_QUEUE_STATUS {
+            if notification.method() == protocol::method::TURN_QUEUE_STATUS {
                 break notification;
             }
         }
     })
     .await
     .expect("late removal snapshot");
-    assert_eq!(removal.method, protocol::method::TURN_QUEUE_STATUS);
+    assert_eq!(removal.method(), protocol::method::TURN_QUEUE_STATUS);
     assert!(
-        removal.params["dispatchedEntryIds"]
+        removal.params()["dispatchedEntryIds"]
             .as_array()
             .is_some_and(|ids| !ids.is_empty())
     );
@@ -348,9 +348,9 @@ async fn steer_receipt_timeout_releases_the_queue_handoff() {
         .await
         .expect("steer result must arrive within the bounded lease")
         .expect("notification");
-    assert_eq!(notification.method, protocol::method::TURN_STEER_RESULT);
+    assert_eq!(notification.method(), protocol::method::TURN_STEER_RESULT);
     let outcome: protocol::TurnSteerResultNotification =
-        serde_json::from_value(notification.params).expect("steer result DTO");
+        serde_json::from_value(notification.params()).expect("steer result DTO");
     assert!(!outcome.accepted);
     assert_eq!(outcome.reason, Some(protocol::TurnSteerRejection::Superseded));
 
@@ -453,9 +453,9 @@ async fn steer_receipt_after_turn_changes(replaced: bool) {
     steer_msg.resolve(SteerOutcome::Accepted { intent_id: "stale-intent".into() });
 
     let notification = notifications.recv().await.expect("steer result notification");
-    assert_eq!(notification.method, protocol::method::TURN_STEER_RESULT);
+    assert_eq!(notification.method(), protocol::method::TURN_STEER_RESULT);
     let outcome: protocol::TurnSteerResultNotification =
-        serde_json::from_value(notification.params).expect("steer result DTO");
+        serde_json::from_value(notification.params()).expect("steer result DTO");
     assert_eq!(outcome.accepted, !replaced);
     assert_eq!(outcome.reason, replaced.then_some(protocol::TurnSteerRejection::Superseded));
     assert_eq!(steered.receipt_id, outcome.receipt_id);

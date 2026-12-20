@@ -16,9 +16,9 @@ use std::sync::Mutex;
 use anyhow::{Context, Result};
 use tracing::{info, warn};
 
-use super::ServiceContext;
 use super::catalog::sanitize_public_error;
 use super::send_notification;
+use super::{OutboundNotification, ServiceContext};
 use crate::updater::{
     DesktopInstallOutcome, UpdateProgress, Updater, default_install_dir, desktop_supported, existing_install_dir,
     install_desktop_app_with_progress,
@@ -169,9 +169,7 @@ pub(super) async fn start_install(context: &ServiceContext) -> Result<UpdateInst
 }
 
 /// Drive the bundle install, mapping updater phases onto the wire state.
-async fn run_install(
-    notifications: &tokio::sync::mpsc::Sender<vtcode_desktop_protocol::Notification>,
-) -> Result<DesktopInstallOutcome> {
+async fn run_install(notifications: &tokio::sync::mpsc::Sender<OutboundNotification>) -> Result<DesktopInstallOutcome> {
     let updater = Updater::new(env!("CARGO_PKG_VERSION")).context("failed to initialize updater")?;
     // Pin the install to the release the status snapshot offered. The service
     // owns update policy and feeds the UI that snapshot, so reading the same
@@ -216,10 +214,7 @@ async fn run_install(
     Ok(outcome)
 }
 
-fn publish_progress(
-    notifications: &tokio::sync::mpsc::Sender<vtcode_desktop_protocol::Notification>,
-    state: UpdateInstallState,
-) {
+fn publish_progress(notifications: &tokio::sync::mpsc::Sender<OutboundNotification>, state: UpdateInstallState) {
     // A full queue means the client is not consuming. Never block here: this
     // function runs on the request path for the starting phase and on the
     // install task for the terminal phase, and waiting on a bounded queue can
@@ -229,11 +224,11 @@ fn publish_progress(
     // path when the queue is full rather than blocking it.
     let terminal = !state.is_in_flight();
     let params = serde_json::to_value(state).unwrap_or_default();
-    let notification = vtcode_desktop_protocol::Notification {
+    let notification = OutboundNotification::Value(vtcode_desktop_protocol::Notification {
         jsonrpc: "2.0".to_string(),
         method: method::UPDATE_INSTALL_PROGRESS.to_string(),
         params: params.clone(),
-    };
+    });
     match notifications.try_send(notification) {
         Ok(()) => {}
         Err(tokio::sync::mpsc::error::TrySendError::Full(_)) if terminal => {
@@ -322,18 +317,18 @@ mod tests {
         let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
         let fill = || {
             sender
-                .try_send(vtcode_desktop_protocol::Notification {
+                .try_send(OutboundNotification::Value(vtcode_desktop_protocol::Notification {
                     jsonrpc: "2.0".into(),
                     method: "other.method".into(),
                     params: serde_json::Value::Null,
-                })
+                }))
                 .expect("queue must be fillable");
         };
 
         fill();
         publish_progress(&sender, UpdateInstallState::Downloading { downloaded: 1, total: None });
         let filler = receiver.recv().await.expect("filler");
-        assert_eq!(filler.method, "other.method");
+        assert_eq!(filler.method(), "other.method");
         assert!(receiver.try_recv().is_err(), "a dropped progress tick must not be delivered later");
 
         fill();
@@ -341,13 +336,13 @@ mod tests {
         publish_progress(&sender, terminal.clone());
         // The retry runs on a spawned task; make room for it before waiting.
         let filler = receiver.recv().await.expect("filler");
-        assert_eq!(filler.method, "other.method");
+        assert_eq!(filler.method(), "other.method");
         let delivered = tokio::time::timeout(std::time::Duration::from_secs(1), receiver.recv())
             .await
             .expect("terminal progress must not block on a full queue")
             .expect("notification");
-        assert_eq!(delivered.method, method::UPDATE_INSTALL_PROGRESS);
-        assert_eq!(serde_json::from_value::<UpdateInstallState>(delivered.params).expect("state"), terminal);
+        assert_eq!(delivered.method(), method::UPDATE_INSTALL_PROGRESS);
+        assert_eq!(serde_json::from_value::<UpdateInstallState>(delivered.params()).expect("state"), terminal);
     }
 
     /// A throttled notes backfill must not turn an already-successful check

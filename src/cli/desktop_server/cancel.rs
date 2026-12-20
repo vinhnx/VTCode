@@ -165,7 +165,7 @@ struct EscalationContext {
     startup: StartupContext,
     workspace: PathBuf,
     state: std::sync::Arc<Mutex<ServerState>>,
-    notifications: mpsc::Sender<protocol::Notification>,
+    notifications: mpsc::Sender<OutboundNotification>,
     turn_finished: std::sync::Arc<Notify>,
 }
 

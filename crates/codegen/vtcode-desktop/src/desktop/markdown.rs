@@ -346,7 +346,17 @@ fn markdown_style_with_code_block(cx: &gpui_kit::App, code_block: gpui_kit::Styl
     // light and dark themes. Inline code keeps the brighter accent pill so
     // spans stay distinct from full blocks.
     let code_background = code_background_color(cx);
-    TextViewStyle::from_theme(&gpui_kit::base::Theme::global(cx))
+    // Borrow the base theme global instead of `Theme::global`, which clones
+    // the whole token set on every call.
+    let default_theme;
+    let base_theme = match cx.try_global::<gpui_kit::base::Theme>() {
+        Some(theme) => theme,
+        None => {
+            default_theme = gpui_kit::base::Theme::default();
+            &default_theme
+        }
+    };
+    TextViewStyle::from_theme(base_theme)
         .with_code_block(code_block)
         .with_code_background(code_background)
         .with_link(colors.link)
@@ -360,8 +370,101 @@ fn markdown_style_with_code_block(cx: &gpui_kit::App, code_block: gpui_kit::Styl
         .with_table_head(table_head.style().clone())
 }
 
+/// Every theme input the markdown style builders read, as one comparable
+/// key: the base-theme tokens `TextViewStyle::from_theme` consumes, the
+/// component colors the builders apply on top, and the mono/radius metrics
+/// the code-block style reads. `muted_text` is itself cached by its
+/// `(popover, foreground)` pair, both of which appear here.
+#[derive(PartialEq)]
+struct MarkdownStyleKey {
+    capped: bool,
+    dark: bool,
+    base_foreground: gpui_kit::Hsla,
+    base_muted_foreground: gpui_kit::Hsla,
+    base_primary: gpui_kit::Hsla,
+    base_selection: gpui_kit::Hsla,
+    base_accent: gpui_kit::Hsla,
+    base_border: gpui_kit::Hsla,
+    foreground: gpui_kit::Hsla,
+    accent: gpui_kit::Hsla,
+    border: gpui_kit::Hsla,
+    link: gpui_kit::Hsla,
+    secondary: gpui_kit::Hsla,
+    table_head: gpui_kit::Hsla,
+    popover: gpui_kit::Hsla,
+    mono_font_family: String,
+    mono_font_size: gpui_kit::Pixels,
+    radius_lg: gpui_kit::Pixels,
+}
+
+fn markdown_style_key(cx: &gpui_kit::App, capped: bool) -> MarkdownStyleKey {
+    let theme = cx.theme();
+    let colors = &theme.colors;
+    let default_theme;
+    let base = match cx.try_global::<gpui_kit::base::Theme>() {
+        Some(theme) => theme,
+        None => {
+            default_theme = gpui_kit::base::Theme::default();
+            &default_theme
+        }
+    };
+    let base_colors = &base.tokens.colors;
+    MarkdownStyleKey {
+        capped,
+        dark: base.appearance == gpui_kit::base::ThemeAppearance::Dark,
+        base_foreground: base_colors.foreground,
+        base_muted_foreground: base_colors.muted_foreground,
+        base_primary: base_colors.primary,
+        base_selection: base_colors.selection,
+        base_accent: base_colors.accent,
+        base_border: base_colors.border,
+        foreground: colors.foreground,
+        accent: colors.accent,
+        border: colors.border,
+        link: colors.link,
+        secondary: colors.secondary,
+        table_head: colors.table_head,
+        popover: colors.popover,
+        mono_font_family: theme.mono_font_family.to_string(),
+        mono_font_size: theme.mono_font_size,
+        radius_lg: theme.radius_lg,
+    }
+}
+
+thread_local! {
+    /// Built markdown styles by theme key, on the UI thread (the only
+    /// caller). Holds both capped variants; a theme edit changes the key
+    /// and rebuilds exactly once. Bounded like the `muted_text` cache: a
+    /// clear costs one rebuild, never correctness.
+    static MARKDOWN_STYLE_CACHE: RefCell<Vec<(MarkdownStyleKey, TextViewStyle)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn cached_markdown_style(cx: &gpui_kit::App, capped: bool, build: impl FnOnce() -> TextViewStyle) -> TextViewStyle {
+    let key = markdown_style_key(cx, capped);
+    let hit = MARKDOWN_STYLE_CACHE.with(|cache| {
+        cache
+            .borrow()
+            .iter()
+            .find(|(cached_key, _)| *cached_key == key)
+            .map(|(_, style)| style.clone())
+    });
+    if let Some(style) = hit {
+        return style;
+    }
+    let style = build();
+    MARKDOWN_STYLE_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 4 {
+            cache.clear();
+        }
+        cache.push((key, style.clone()));
+    });
+    style
+}
+
 pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
-    markdown_style_with_code_block(cx, code_block_style(cx))
+    cached_markdown_style(cx, true, || markdown_style_with_code_block(cx, code_block_style(cx)))
 }
 
 /// Markdown style for interaction details, where the capped interaction body
@@ -371,7 +474,7 @@ pub(super) fn markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
 /// bottom border, and wheel input stayed trapped in a second scroll region
 /// offset from the body's scrollbar.
 pub(super) fn interaction_markdown_style(cx: &gpui_kit::App) -> TextViewStyle {
-    markdown_style_with_code_block(cx, code_block_style_with_limit(cx, None))
+    cached_markdown_style(cx, false, || markdown_style_with_code_block(cx, code_block_style_with_limit(cx, None)))
 }
 
 pub(super) fn render_markdown(id: String, source: SharedString, streaming: bool, cx: &gpui_kit::App) -> TextView {

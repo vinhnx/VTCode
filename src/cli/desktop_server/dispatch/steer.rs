@@ -48,7 +48,7 @@ struct PendingSteer {
 /// Resolve the receipt before any queued turn can take the reserved prompt.
 async fn resolve_steer_receipt(
     state: std::sync::Arc<Mutex<ServerState>>,
-    notifications: mpsc::Sender<protocol::Notification>,
+    notifications: mpsc::Sender<OutboundNotification>,
     turn_finished: std::sync::Arc<Notify>,
     PendingSteer { session_id, turn_id, receipt_id, entry_id, text }: PendingSteer,
     outcome: SteerOutcome,
@@ -101,11 +101,11 @@ async fn resolve_steer_receipt(
             queue_depth: state.queue.len(),
         };
         if let Some(permit) = permit {
-            permit.send(protocol::Notification {
+            permit.send(OutboundNotification::Value(protocol::Notification {
                 jsonrpc: "2.0".into(),
                 method: protocol::method::TURN_STEER_RESULT.into(),
                 params: serde_json::to_value(notification).unwrap_or(Value::Null),
-            });
+            }));
         }
         if removed_row {
             publish_queue_status_sync(&notifications, &state.queue_status(&session_id));
@@ -134,7 +134,7 @@ async fn resolve_steer_receipt(
 /// notification queue cannot strand the mirror on a row that already ran.
 async fn consume_late_steer_row(
     state: &std::sync::Arc<Mutex<ServerState>>,
-    notifications: &mpsc::Sender<protocol::Notification>,
+    notifications: &mpsc::Sender<OutboundNotification>,
     turn_finished: &Notify,
     pending: &PendingSteer,
 ) {

@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use super::*;
 
 #[test]
@@ -177,6 +179,29 @@ fn null_id_service_errors_surface_their_message() {
     let event = decode_frame(&frame, &mut pending).expect("null-id error must decode");
     assert!(matches!(event, Some(BackendEvent::LaunchFailed(message)) if message.contains("invalid JSON-RPC")));
     assert!(pending.is_empty());
+}
+
+#[test]
+fn notifications_with_params_before_method_decode_via_fallback() {
+    let mut pending = HashMap::new();
+    // Writers emit method first; a params-first frame must still decode.
+    let frame = br#"{"jsonrpc":"2.0","params":{"sessionId":"session-a","displayName":"Plan"},"method":"session/primaryAgentChanged"}"#;
+    let event = decode_frame(frame, &mut pending)
+        .expect("params-first notification must decode")
+        .expect("decoded notification");
+    assert!(matches!(
+        event,
+        BackendEvent::PrimaryAgentChanged(protocol::PrimaryAgentChanged { session_id, .. }) if session_id == "session-a"
+    ));
+    // Missing params decode as Null: turn/status carries it, typed payloads fail closed.
+    let event = decode_frame(br#"{"jsonrpc":"2.0","method":"turn/status"}"#, &mut pending)
+        .expect("missing params decode as null")
+        .expect("decoded notification");
+    assert!(matches!(event, BackendEvent::TurnStatus(Value::Null)));
+    assert!(matches!(
+        decode_frame(br#"{"jsonrpc":"2.0","method":"session/primaryAgentChanged"}"#, &mut pending),
+        Err(ProtocolDecodeError)
+    ));
 }
 
 #[test]

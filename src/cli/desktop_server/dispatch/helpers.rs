@@ -74,16 +74,16 @@ pub(crate) async fn ensure_no_active_turn(context: &ServiceContext) -> Result<()
 }
 
 pub(crate) async fn send_notification(
-    sender: &mpsc::Sender<protocol::Notification>,
+    sender: &mpsc::Sender<OutboundNotification>,
     method: &str,
     params: Value,
 ) -> Result<()> {
     sender
-        .send(protocol::Notification {
+        .send(OutboundNotification::Value(protocol::Notification {
             jsonrpc: "2.0".to_string(),
             method: method.to_string(),
             params,
-        })
+        }))
         .await
         .map_err(|_error| anyhow!("desktop client disconnected"))
 }

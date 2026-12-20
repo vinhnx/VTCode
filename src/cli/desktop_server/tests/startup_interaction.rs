@@ -45,8 +45,8 @@ async fn session_install_delivers_a_queued_startup_interaction() {
         .await
         .expect("pump timeout")
         .expect("notification");
-    assert_eq!(notification.method, protocol::method::INTERACTION_REQUESTED);
-    let interaction: InteractionRequest = serde_json::from_value(notification.params).expect("interaction");
+    assert_eq!(notification.method(), protocol::method::INTERACTION_REQUESTED);
+    let interaction: InteractionRequest = serde_json::from_value(notification.params()).expect("interaction");
     assert_eq!(interaction.session_id, "new-session");
     assert_eq!(interaction.turn_id, "session-start");
     assert_eq!(interaction.plan_markdown.as_deref(), Some("# Startup plan\n\nFirst boot."));
@@ -107,7 +107,7 @@ async fn restored_queue_waits_for_the_startup_interaction_response() {
         .await
         .unwrap();
     let notification = timeout(Duration::from_secs(1), notifications.recv()).await.unwrap().unwrap();
-    let interaction: InteractionRequest = serde_json::from_value(notification.params).unwrap();
+    let interaction: InteractionRequest = serde_json::from_value(notification.params()).unwrap();
     stop_requests::publish_stop_handles(
         &stop,
         &std::sync::Arc::new(CtrlCState::new()),
@@ -185,7 +185,7 @@ async fn startup_interaction_blocks_turns_and_session_changes_until_answered() {
     .await
     .expect("publish question");
     let notification = notifications.recv().await.expect("question notification");
-    let interaction: InteractionRequest = serde_json::from_value(notification.params).expect("question");
+    let interaction: InteractionRequest = serde_json::from_value(notification.params()).expect("question");
     assert_eq!(interaction.turn_id, "session-start");
     assert!(!webmcp_status(&context).await.turns_available);
     assert!(!adapter.status().await.expect("browser status").turns_available);

@@ -42,10 +42,16 @@ impl DesktopView {
         if !(item.is_tool() && item.expanded) || !item.shows_inline_tail() {
             return None;
         }
+        let revision = self.transcript.revision();
+        // Cache hit first: the memoized tail is current-revision, so the
+        // row renders without cloning the full output text every frame.
+        if let Some(tail) = cached_tool_tail(&self.tool_tail_cache, &item.id, revision) {
+            return Some(tail);
+        }
         let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
         let id = item.id.clone();
-        let revision = self.transcript.revision();
-        Some(resolve_tool_tail(&id, &output, revision, item.command.is_some(), &mut self.tool_tail_cache))
+        let command = item.command.is_some();
+        Some(resolve_tool_tail(&id, &output, revision, command, &mut self.tool_tail_cache))
     }
 
     /// A small, theme-colored dotted rule under an actionable filename.

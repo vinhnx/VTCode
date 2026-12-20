@@ -92,6 +92,19 @@ Keep streaming payloads as borrowed SSE text until a consumer needs an owned pay
 now avoids the old `Value -> JSON -> Value` round trip; common text, reasoning, tool, and lifecycle events use typed
 decoding, with full payload materialization reserved for completion and compatibility fallbacks.
 
+The desktop transport applies the same rule at the JSON-RPC boundary. The client decodes notification frames in one
+pass — `params` deserialize straight into their typed payloads because writers emit `method` before `params` — with
+DOM conversion kept only for responses (whose `result` stays a `Value` by contract) and params-first fallback frames.
+Requests serialize through a borrowed envelope instead of cloning `params` into a fresh DOM, and the frame-size
+preflight counts bytes through an aborting writer rather than materializing the whole frame. Server-side thread-event
+publication takes the matching fast path: the frame serializes once, typed, and travels the notification channel as
+bytes (`OutboundNotification::ThreadEventFrame`, generation beside the frame instead of a DOM tag), so neither
+publish nor write builds a `Value`. Oversized frames fall back to the tagged `Value` path so the writer keeps its
+fail-closed behavior for them; the fallback is pinned by
+`thread_event_frames_are_pre_serialized_and_oversized_fall_back`. On the render side, the transcript markdown style
+is cached by a fingerprint of every theme input its builders read (base-theme tokens plus component colors and mono
+metrics), and expanded tool rows check the revision-keyed tail cache before cloning their output text.
+
 Session-log index rebuilds have an even narrower requirement: they need the versioned envelope and `event.type`, not the
 full event payload. The rebuild path therefore skips nested payload materialization, while turn reconstruction continues
 to use the canonical `VersionedThreadEvent` decoder.
