@@ -11,7 +11,23 @@ retired; 1.0 splits `SelectState` from `SelectOptions`, so
 the command first-row height seed and the sidebar leaf-row key rule
 (below). `Editor::into_input` forwards `gutter_style` (since 0.11.0).
 
-Changes are in `src/message_scroller.rs`:
+Changes are in `src/icon.rs` and `src/spinner.rs`:
+
+- `Icon::resolved` and `Icon::into_svg` are crate-visible so `Spinner` can use
+  the existing resolution, sizing, and color path without adding animation
+  state to every icon.
+- Default spinners use GPUI's scene-level SVG rotation at 30 FPS, so animation
+  frames update the retained scene instead of repainting through an
+  `AnimationElement`. This also removes the default path's boxed easing
+  allocation. `Spinner::ease` keeps the element-animation path for arbitrary
+  custom closures that GPUI's `Easing` enum cannot represent.
+
+And in `src/shimmer.rs`:
+
+- Repeating loading animations are capped at 30 FPS. One-shot appearances keep
+  their existing timing and display-rate behavior.
+
+And in `src/message_scroller.rs`:
 
 - `MessageScrollerState::pause_following_tail()` — exposes gpui's
   `ListState::pause_following_tail` (the inner `ListState` field is
@@ -141,7 +157,9 @@ over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
 and `.cargo_vcs_info.json`, remove the `[package.metadata.cargo-machete]`
 stanza from `Cargo.toml` (unused-dep checks moved to Cargo's built-in
-lint), re-apply the `pause_following_tail` addition and `reset`
+lint), re-apply the crate-visible `Icon::resolved`/`into_svg` helpers, the
+default scene-timed 30 FPS `Spinner` rotation with the custom-easing fallback,
+the 30 FPS repeating-shimmer cap, the `pause_following_tail` addition and `reset`
 tail-preserve, the
 `SidebarMenuItem` / `Tab` cursor changes, the sidebar leaf-row key rule, the `Select` trigger
 anchoring/width/outline contract, the `Button` open/selected paint
@@ -151,6 +169,7 @@ the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
 the `CommandState::pending_selection_index` timing fix, the
 first-row height seed, the `Radio` content-column flex fix, and the
 `language_name` visibility lift; then diff
+`src/icon.rs`, `src/spinner.rs`, `src/shimmer.rs`,
 `src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,
 `src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,
 `src/command/state.rs`, `src/input/input.rs`, `src/input/textarea.rs`,
@@ -161,3 +180,6 @@ only these changes
 (`diff -u` each file; `Cargo.toml` must differ only by the machete
 stanza). See `.vtcode/memory/gotchas.md` for the general re-vendor
 checklist.
+
+The spinner file comparison should show only the scene-timed default,
+custom-easing fallback, and their regression test.

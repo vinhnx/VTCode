@@ -401,7 +401,18 @@ pub(super) fn render_markdown_with_style(
 /// the transcript hardening keeps links inert. The fence is longer than any
 /// backtick run in the source, so even nested fences remain in one block.
 pub(super) fn render_code_preview(id: String, rel_path: &str, text: SharedString, cx: &gpui_kit::App) -> TextView {
-    render_markdown_with_style(id, code_preview_markdown(rel_path, &text).into(), false, markdown_style(cx))
+    render_code_preview_with_style(id, rel_path, text, markdown_style(cx))
+}
+
+/// Code preview with a caller-owned style, matching the Markdown path's
+/// hoisted-style contract so callers do not build and discard a default style.
+pub(super) fn render_code_preview_with_style(
+    id: String,
+    rel_path: &str,
+    text: SharedString,
+    style: TextViewStyle,
+) -> TextView {
+    render_markdown_with_style(id, code_preview_markdown(rel_path, &text).into(), false, style)
 }
 
 fn code_preview_markdown(rel_path: &str, text: &str) -> String {

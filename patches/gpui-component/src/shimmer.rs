@@ -425,7 +425,7 @@ pub(crate) fn loading_animation(duration: Duration, once: bool) -> Animation {
     if once {
         Animation::new(duration)
     } else {
-        Animation::new(duration).repeat_synced()
+        Animation::new(duration).repeat_synced().with_max_fps(30.)
     }
 }
 
@@ -509,7 +509,39 @@ fn shimmer_aligned_origin_x(
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::Cell, rc::Rc, time::Duration};
+
     use super::*;
+    use gpui::{Context, Render, TestAppContext, Window, px, size};
+
+    #[gpui::test]
+    fn repeating_shimmer_rerenders_on_a_bounded_timer(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(cx));
+        let renders = Rc::new(Cell::new(0usize));
+        struct ShimmerHost(Rc<Cell<usize>>);
+
+        impl Render for ShimmerHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                self.0.set(self.0.get() + 1);
+                ShimmerText::new("Loading")
+            }
+        }
+
+        let window = cx.open_window(size(px(240.), px(80.)), |_, _| ShimmerHost(renders.clone()));
+        cx.run_until_parked();
+        assert_eq!(renders.get(), 1);
+
+        assert_eq!(
+            window.update(cx, |_, window, cx| window.simulate_next_frame(cx)).unwrap(),
+            0,
+            "a capped shimmer must not request a display-rate frame"
+        );
+        assert_eq!(renders.get(), 1);
+
+        cx.executor().advance_clock(Duration::from_millis(40));
+        cx.run_until_parked();
+        assert_eq!(renders.get(), 2, "the next shimmer pose arrives on its 30 FPS timer");
+    }
 
     #[test]
     fn test_shimmer_builder() {
@@ -644,7 +676,7 @@ mod tests {
         assert_eq!(animation.duration, Duration::from_secs(3));
         assert!(animation.synced);
         assert!(!animation.oneshot);
-        assert_eq!(animation.max_fps, None);
+        assert_eq!(animation.max_fps, Some(30.));
 
         let animation = loading_animation(Duration::from_secs(3), true);
         assert_eq!(animation.duration, Duration::from_secs(3));

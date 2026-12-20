@@ -73,8 +73,8 @@ use vtcode_desktop_protocol::{
 
 use super::markdown::{
     MarkdownViewHeight, code_block_style, has_viewable_plan_markdown, interaction_markdown_style, markdown_style,
-    prepared_markdown, render_code_preview, render_markdown, render_markdown_view, render_markdown_with_style,
-    render_output_text, render_selectable_output_text,
+    prepared_markdown, render_code_preview, render_code_preview_with_style, render_markdown, render_markdown_view,
+    render_markdown_with_style, render_output_text, render_selectable_output_text,
 };
 use super::sidebar_organization::{
     CustomSection, CustomSectionFilter, MAX_CUSTOM_SECTIONS, SidebarOrganization, SidebarRow, SidebarSectionContext,

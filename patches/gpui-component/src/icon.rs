@@ -239,7 +239,7 @@ impl Icon {
         self
     }
 
-    fn resolved(mut self, cx: &App) -> Self {
+    pub(crate) fn resolved(mut self, cx: &App) -> Self {
         if let IconSource::Path(path) = self.source {
             let path = resolve_icon_path(path, cx);
             #[cfg(debug_assertions)]
@@ -249,7 +249,7 @@ impl Icon {
         self
     }
 
-    fn into_svg(self, text_size: Pixels, fallback_color: Hsla) -> Svg {
+    pub(crate) fn into_svg(self, text_size: Pixels, fallback_color: Hsla) -> Svg {
         let text_color = self.text_color.unwrap_or(fallback_color);
         let has_base_size = self.style.size.width.is_some() || self.style.size.height.is_some();
 

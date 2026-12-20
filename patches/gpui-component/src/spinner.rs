@@ -1,7 +1,7 @@
 use crate::{Icon, IconName, Sizable, Size};
 use gpui::{
-    Animation, AnimationExt as _, App, Hsla, IntoElement, ParentElement, RenderOnce, Styled as _,
-    Transformation, Window, div, ease_in_out, percentage, prelude::FluentBuilder as _,
+    Animation, AnimationExt as _, App, Easing, Hsla, IntoElement, ParentElement, RenderOnce, Styled as _,
+    TimedTransformation, Transformation, Window, div, percentage, prelude::FluentBuilder as _,
 };
 use std::time::Duration;
 
@@ -11,17 +11,30 @@ pub struct Spinner {
     size: Size,
     icon: Icon,
     speed: Duration,
-    easing: Box<dyn Fn(f32) -> f32>,
+    easing: SpinnerEasing,
     color: Option<Hsla>,
+}
+
+/// Default spinners animate in the retained scene. Custom easing keeps the
+/// element-animation path because arbitrary closures cannot be represented by
+/// GPUI's [`Easing`] enum.
+enum SpinnerEasing {
+    Timed(TimedTransformation),
+    Custom(Box<dyn Fn(f32) -> f32>),
 }
 
 impl Spinner {
     /// Create a new loading spinner.
     pub fn new() -> Self {
+        let speed = Duration::from_secs_f64(0.8);
         Self {
             size: Size::Medium,
-            speed: Duration::from_secs_f64(0.8),
-            easing: Box::new(ease_in_out),
+            speed,
+            easing: SpinnerEasing::Timed(
+                TimedTransformation::rotation(speed, Transformation::default())
+                    .with_easing(Easing::EaseInOut)
+                    .with_max_fps(30.),
+            ),
             icon: Icon::new(IconName::Loader),
             color: None,
         }
@@ -45,7 +58,7 @@ impl Spinner {
 
     /// Set the easing function.
     pub fn ease(mut self, easing: impl Fn(f32) -> f32 + 'static) -> Self {
-        self.easing = Box::new(easing);
+        self.easing = SpinnerEasing::Custom(Box::new(easing));
         self
     }
 }
@@ -58,36 +71,110 @@ impl Sizable for Spinner {
 }
 
 impl RenderOnce for Spinner {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        div()
-            .child(
-                self.icon
-                    .with_size(self.size)
-                    .when_some(self.color, |this, color| this.text_color(color))
-                    .with_animation(
-                        "circle",
-                        Animation::new(self.speed).repeat().with_easing(self.easing),
-                        |this, delta| {
-                            // Easing may overshoot `0..=1`; `percentage`
-                            // accepts a fraction of one turn only.
-                            this.transform(Transformation::rotate(percentage(delta.clamp(0., 1.))))
-                        },
-                    ),
-            )
-            .into_element()
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let icon = self
+            .icon
+            .with_size(self.size)
+            .when_some(self.color, |this, color| this.text_color(color));
+        let child = match self.easing {
+            SpinnerEasing::Timed(transformation) => {
+                let text_size = window.text_style().font_size.to_pixels(window.rem_size());
+                icon.resolved(cx)
+                    .into_svg(text_size, window.text_style().color)
+                    .with_timed_transformation(transformation)
+                    .into_any_element()
+            }
+            SpinnerEasing::Custom(easing) => icon
+                .with_animation(
+                    "circle",
+                    Animation::new(self.speed).repeat().with_easing(easing),
+                    |this, delta| {
+                        // Easing may overshoot `0..=1`; `percentage`
+                        // accepts a fraction of one turn only.
+                        this.transform(Transformation::rotate(percentage(delta.clamp(0., 1.))))
+                    },
+                )
+                .into_any_element(),
+        };
+        div().child(child).into_element()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::Cell, rc::Rc, time::Duration};
+
     use super::*;
-    use gpui::{Render, TestAppContext, px, size};
+    use gpui::{Context, Render, SpriteAnimationId, TestAppContext, px, size};
+
+    const SPINNER_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor"/></svg>"#;
+
+    fn inline_spinner() -> Spinner {
+        Spinner::new().icon(Icon::default().data(SPINNER_SVG))
+    }
+
+    #[gpui::test]
+    fn timed_spinner_animates_without_rerendering_its_host(cx: &mut TestAppContext) {
+        let renders = Rc::new(Cell::new(0usize));
+        struct TimedSpinnerHost(Rc<Cell<usize>>);
+
+        impl Render for TimedSpinnerHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                self.0.set(self.0.get() + 1);
+                inline_spinner()
+            }
+        }
+
+        let window = cx.open_window(size(px(80.), px(80.)), |_, _| TimedSpinnerHost(renders.clone()));
+        cx.run_until_parked();
+        assert_eq!(renders.get(), 1);
+
+        let before = window
+            .update(cx, |_, window, _| {
+                window
+                    .rendered_scene()
+                    .monochrome_sprites
+                    .iter()
+                    .filter(|sprite| sprite.animation != SpriteAnimationId::NONE)
+                    .count()
+            })
+            .unwrap();
+        assert_eq!(before, 1, "the inline SVG must create an animated scene sprite");
+        assert_eq!(renders.get(), 1, "scene-time rotation must not rerender the host");
+
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        let after = window
+            .update(cx, |_, window, _| {
+                window
+                    .rendered_scene()
+                    .monochrome_sprites
+                    .iter()
+                    .filter(|sprite| sprite.animation != SpriteAnimationId::NONE)
+                    .count()
+            })
+            .unwrap();
+        assert_eq!(after, 1, "the retained scene must keep the animation without a host render");
+        assert_eq!(renders.get(), 1, "elapsed time alone must not invalidate the host");
+    }
+
+    #[test]
+    fn default_spinner_uses_scene_animation_and_custom_easing_stays_supported() {
+        assert!(
+            matches!(Spinner::new().easing, SpinnerEasing::Timed(_)),
+            "the common path must not allocate a boxed easing closure"
+        );
+        assert!(
+            matches!(Spinner::new().ease(|delta| delta).easing, SpinnerEasing::Custom(_)),
+            "custom easing must retain the element-animation fallback"
+        );
+    }
 
     struct SpinnerHost;
 
     impl Render for SpinnerHost {
         fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-            Spinner::new()
+            inline_spinner()
         }
     }
 
@@ -96,6 +183,21 @@ mod tests {
         cx.update(|cx| cx.set_reduce_motion(true));
         let window = cx.open_window(size(px(100.), px(100.)), |_, _| SpinnerHost);
         cx.run_until_parked();
+
+        assert_eq!(
+            window
+                .update(cx, |_, window, _| {
+                    window
+                        .rendered_scene()
+                        .monochrome_sprites
+                        .iter()
+                        .filter(|sprite| sprite.animation != SpriteAnimationId::NONE)
+                        .count()
+                })
+                .unwrap(),
+            0,
+            "reduced motion must paint the inline SVG without a scene animation"
+        );
 
         assert_eq!(
             window
@@ -122,7 +224,7 @@ mod tests {
 
         impl Render for OvershootHost {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Spinner::new().ease(ease_out_back)
+                inline_spinner().ease(ease_out_back)
             }
         }
 

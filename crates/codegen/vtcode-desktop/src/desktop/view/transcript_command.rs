@@ -226,6 +226,9 @@ impl DesktopView {
             rust_i18n::t!("app.transcript.show_full_command").to_string()
         };
 
+        let command_style = markdown_style(cx)
+            .with_code_block(code_style)
+            .with_code_background(colors.popover);
         div()
             .w_full()
             .min_w_0()
@@ -254,13 +257,13 @@ impl DesktopView {
                     .role(gpui_kit::Role::Label)
                     .aria_label(command.clone())
                     .child(
-                        render_code_preview(format!("tool-command-{}", item.id), "command.sh", prompted, cx)
-                            .style(
-                                markdown_style(cx)
-                                    .with_code_block(code_style)
-                                    .with_code_background(colors.popover),
-                            )
-                            .code_block_actions(|_, _, _| div()),
+                        render_code_preview_with_style(
+                            format!("tool-command-{}", item.id),
+                            "command.sh",
+                            prompted,
+                            command_style,
+                        )
+                        .code_block_actions(|_, _, _| div()),
                     ),
             )
             .when(preview.has_more, |surface| {
