@@ -47,6 +47,7 @@ impl Transcript {
         merged.extend(items);
         merged.append(&mut self.items);
         self.items = merged;
+        self.rebuild_index();
         self.bump_revision();
         self.rebuild_activity_group_flags();
         self.refresh_trailing_tool_group_start();
@@ -78,6 +79,12 @@ impl Transcript {
     pub fn remove(&mut self, id: &str) {
         if let Some(index) = self.position_by_id(id) {
             let removed = self.items.remove(index);
+            let _ = self.index_by_id.remove(id);
+            for shifted in self.index_by_id.values_mut() {
+                if *shifted > index {
+                    *shifted -= 1;
+                }
+            }
             let removed_work_turn_id = removed.as_ref().and_then(|row| row.turn_id.clone());
             if removed.as_ref().is_some_and(|row| row.session_poll.is_some()) {
                 self.coalesced_call_rows.retain(|_, survivor| survivor != id);

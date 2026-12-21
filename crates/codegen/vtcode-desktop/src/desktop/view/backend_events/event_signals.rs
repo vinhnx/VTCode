@@ -41,7 +41,10 @@ pub(super) fn is_item_update_event(event: &BackendEvent) -> bool {
 }
 
 pub(in super::super) fn can_coalesce_item_updates(previous: &BackendEvent, next: &BackendEvent) -> bool {
-    // Tool output updates may carry deltas, unlike the other item snapshots.
+    // Tool output updates may carry deltas, unlike the other item snapshots:
+    // the handler merges each chunk against current row state, so dropping
+    // an intermediate delta would lose its chunk. Only cumulative snapshot
+    // updates (text and other items) may be coalesced to the newest.
     if matches!(next, BackendEvent::ThreadEvent(notification)
         if matches!(notification.event.event(), vtcode_exec_events::ThreadEvent::ItemUpdated(update)
             if matches!(update.item.details, vtcode_exec_events::ThreadItemDetails::ToolOutput(_))))

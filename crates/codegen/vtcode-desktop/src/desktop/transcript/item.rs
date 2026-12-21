@@ -49,6 +49,11 @@ pub(crate) struct TranscriptItem {
     pub text: SharedString,
     pub markdown: SharedString,
     pub accessibility_text: SharedString,
+    /// Set when `text` changed after the projections above were prepared.
+    /// Streaming appends set this instead of re-running the full Markdown
+    /// parse per delta; the render path re-prepares once per frame via
+    /// `Transcript::prepare_visible` before reading the projections.
+    pub render_dirty: bool,
     pub completed_at: Option<SharedString>,
     /// Humanized turn duration (e.g. `13m 24s`) rendered next to
     /// `completed_at`; `None` while the turn runs or when the restored
@@ -287,6 +292,7 @@ impl TranscriptItem {
             text,
             markdown: SharedString::default(),
             accessibility_text: SharedString::default(),
+            render_dirty: false,
             completed_at: None,
             completed_elapsed: None,
             turn_id: None,
@@ -336,6 +342,7 @@ impl TranscriptItem {
             self.markdown = SharedString::default();
             self.accessibility_text = SharedString::default();
             self.has_list = false;
+            self.render_dirty = false;
             return;
         }
         // Notices render as plain severity text: error bodies must not
@@ -351,6 +358,7 @@ impl TranscriptItem {
                 self.accessibility_text.clone_from(&self.text);
                 self.has_list = false;
             }
+            self.render_dirty = false;
             return;
         }
 
@@ -359,6 +367,7 @@ impl TranscriptItem {
         self.accessibility_text = prepared.accessible_text;
         self.append_attachment_accessibility_suffix();
         self.has_list = prepared.has_list;
+        self.render_dirty = false;
     }
 }
 

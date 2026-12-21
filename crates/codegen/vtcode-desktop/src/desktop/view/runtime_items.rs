@@ -74,8 +74,24 @@ pub(super) fn bounded_output_chunk(previous: &str, chunk: &str) -> String {
     let chunk_start = chunk.ceil_char_boundary(chunk.len().saturating_sub(LIVE_OUTPUT_LIMIT));
     let chunk = chunk.get(chunk_start..).unwrap_or_default();
     let previous_start = previous.ceil_char_boundary(previous.len().saturating_sub(LIVE_OUTPUT_LIMIT - chunk.len()));
-    let mut output = String::with_capacity(previous.len() - previous_start + chunk.len());
-    output.push_str(previous.get(previous_start..).unwrap_or_default());
+    let previous_tail = previous.get(previous_start..).unwrap_or_default();
+    if previous_tail.is_empty() {
+        return chunk.to_owned();
+    }
+    if chunk.is_empty() {
+        return previous_tail.to_owned();
+    }
+    // Append-only fast path: nothing is trimmed, so extend the previous
+    // tail in place instead of copying it again. The copy was O(tail) per
+    // delta — a 64 KiB tail re-copied for every PTY chunk.
+    if previous_start == 0 {
+        let mut output = String::with_capacity(previous.len() + chunk.len());
+        output.push_str(previous);
+        output.push_str(chunk);
+        return output;
+    }
+    let mut output = String::with_capacity(previous_tail.len() + chunk.len());
+    output.push_str(previous_tail);
     output.push_str(chunk);
     output
 }

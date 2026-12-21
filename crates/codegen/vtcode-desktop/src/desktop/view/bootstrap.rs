@@ -372,6 +372,8 @@ impl DesktopView {
             tool_tail_cache: HashMap::new(),
             mention_files: Vec::new(),
             mention_files_scanned: false,
+            mention_scan_task: None,
+            mention_scan_token: 0,
             output_viewer: None,
             output_viewer_trigger_focus: RefCell::new(HashMap::new()),
             turn_lifecycle: TurnLifecycleState::default(),

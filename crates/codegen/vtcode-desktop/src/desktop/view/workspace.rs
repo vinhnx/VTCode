@@ -486,6 +486,8 @@ impl DesktopView {
         self.workspace = Some(workspace.to_path_buf());
         self.mention_files.clear();
         self.mention_files_scanned = false;
+        self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
+        self.mention_scan_task = None;
         self.remember_workspace(workspace);
         self.pending_workspace = None;
         self.session_list.sessions.clear();
@@ -532,6 +534,8 @@ impl DesktopView {
         if !same_workspace {
             self.mention_files.clear();
             self.mention_files_scanned = false;
+            self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
+            self.mention_scan_task = None;
         }
         self.git_branch = None;
         self.models.clear();

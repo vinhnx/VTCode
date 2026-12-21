@@ -447,7 +447,9 @@ fn slash_files_refreshes_suggestions_after_workspace_scan(cx: &mut TestAppContex
                 .composer
                 .update(cx, |input, cx| input.set_value("/files src/", window, cx));
             view.submit_prompt(window, cx);
-            assert!(view.mention_files.iter().any(|entry| entry == "src/main.rs"), "workspace scan populates mentions");
+            // The mention scan now runs in the background, so mentions are
+            // empty until the task lands (asserted after `run_until_parked`).
+            assert!(view.mention_files.is_empty(), "scan must not block the submit");
             assert_eq!(view.composer_panel.composer.read(cx).value(), "@src/");
         });
         window.render_frame(cx);

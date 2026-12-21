@@ -57,6 +57,7 @@ fn unchanged_message_snapshots_skip_projection_and_layout_work() {
     assert_eq!(transcript.get(0).unwrap().accessibility_text, original_accessibility);
 
     transcript.upsert(item(1, "assistant", "A **changed** response."));
+    transcript.prepare_visible();
     assert_eq!(transcript.get(0).unwrap().markdown.as_str(), "A **changed** response.");
 }
 
@@ -485,6 +486,9 @@ fn append_text_concatenates_streaming_deltas_onto_one_row() {
     transcript.append_text("plan".to_string(), "assistant", "Plan".into(), "!");
     assert_eq!(transcript.len(), 1, "deltas for one id must share one row");
 
+    // Streaming appends defer the Markdown parse to render; prepare once,
+    // as the render path does per frame, before reading projections.
+    transcript.prepare_visible();
     let row = transcript.get(0).unwrap();
     assert_eq!(row.id, "plan");
     assert!(row.is_assistant());
@@ -506,6 +510,7 @@ fn append_text_concatenates_streaming_deltas_onto_one_row() {
     // A new id starts a second row; list detection follows the full text.
     transcript.append_text("steps".to_string(), "assistant", "Plan".into(), "Do:\n\n- one");
     assert_eq!(transcript.len(), 2);
+    transcript.prepare_visible();
     let row = transcript.get(1).unwrap();
     assert_eq!(row.text.as_str(), "Do:\n\n- one");
     assert!(row.has_list, "a delta that completes a list must flip the layout flag");
@@ -518,6 +523,7 @@ fn append_text_sanitizes_markup_across_delta_boundaries() {
     // derivation strips it, so the pin fails if appends ever sanitize per delta.
     transcript.append_text("markup".to_string(), "assistant", "Plan".into(), "<a hr");
     transcript.append_text("markup".to_string(), "assistant", "Plan".into(), "ef=\"u\">z</a>");
+    transcript.prepare_visible();
     let row = transcript.get(0).unwrap();
     assert_eq!(row.text.as_str(), "<a href=\"u\">z</a>");
     assert_eq!(row.markdown.as_str(), "z");

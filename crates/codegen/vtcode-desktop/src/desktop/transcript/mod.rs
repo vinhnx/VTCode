@@ -37,6 +37,12 @@ pub(super) const MAX_TRANSCRIPT_ITEMS: usize = 2_000;
 #[derive(Default)]
 pub(super) struct Transcript {
     items: VecDeque<TranscriptItem>,
+    /// Row id -> deque index, kept in sync by every structural mutation
+    /// (push, evict, prepend, remove, clear). Turns `position_by_id` from a
+    /// reverse linear scan over up to 2,000 rows into an O(1) lookup on the
+    /// streaming hot path. Duplicate ids (should not occur) resolve to the
+    /// newest row, matching the old reverse scan.
+    index_by_id: HashMap<String, usize>,
     layout_changes: Vec<TranscriptLayoutChange>,
     layout_initialized: bool,
     /// Head index of the trailing consecutive tool group, including single-row groups.
@@ -103,11 +109,35 @@ impl Transcript {
     }
 
     pub(super) fn position_by_id(&self, id: &str) -> Option<usize> {
-        let last_index = self.items.len().checked_sub(1)?;
-        if self.items.back().is_some_and(|item| item.id == id) {
-            return Some(last_index);
+        if let Some(&index) = self.index_by_id.get(id)
+            && self.items.get(index).is_some_and(|item| item.id == id)
+        {
+            return Some(index);
         }
+        // Index miss (or stale entry after a missed structural update):
+        // fall back to the reverse scan so behavior never regresses.
         self.items.iter().rposition(|item| item.id == id)
+    }
+
+    /// Rebuild `index_by_id` from scratch. Used after bulk structural
+    /// changes (prepend) where per-row shifts would cost more than a rebuild.
+    fn rebuild_index(&mut self) {
+        self.index_by_id.clear();
+        for (index, item) in self.items.iter().enumerate() {
+            let _ = self.index_by_id.insert(item.id.clone(), index);
+        }
+    }
+
+    /// Prepare render projections for every row whose text changed since
+    /// the last preparation. Streaming appends only set `render_dirty`;
+    /// the render path calls this once per frame so N deltas in one tick
+    /// cost one Markdown parse instead of N.
+    pub fn prepare_visible(&mut self) {
+        for item in self.items.iter_mut() {
+            if item.render_dirty {
+                item.prepare_render_content();
+            }
+        }
     }
 
     /// Rows in chronological order.
@@ -139,6 +169,7 @@ impl Transcript {
 
     pub fn clear(&mut self) {
         self.items.clear();
+        self.index_by_id.clear();
         self.layout_changes.clear();
         self.trailing_tool_group_start = None;
         self.trailing_tool_group_identity = ActivityGroupIdentity::default();
@@ -202,6 +233,10 @@ impl Transcript {
         let mut evicted_work_turn_id = None;
         if evict_oldest {
             if let Some(removed) = self.items.pop_front() {
+                let _ = self.index_by_id.remove(&removed.id);
+                for index in self.index_by_id.values_mut() {
+                    *index = index.saturating_sub(1);
+                }
                 evicted_work_turn_id = removed.turn_id.clone();
                 if removed.session_poll.is_some() {
                     self.coalesced_call_rows.retain(|_, survivor| survivor != &removed.id);
@@ -294,6 +329,7 @@ impl Transcript {
             self.trailing_tool_group_identity.include(&item);
         }
         let pushed_turn_id = item.turn_id.clone();
+        let _ = self.index_by_id.insert(item.id.clone(), index);
         self.items.push_back(item);
         self.bump_revision();
         self.layout_changes
@@ -348,7 +384,10 @@ impl Transcript {
             let mut text = row.text.to_string();
             text.push_str(delta);
             row.text = text.into();
-            row.prepare_render_content();
+            // Defer the Markdown parse to render (`prepare_visible`):
+            // coalesced ticks can carry many deltas for this row, and only
+            // the last one's projection is ever drawn.
+            row.render_dirty = true;
             self.bump_revision();
             self.layout_changes
                 .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
@@ -471,11 +510,21 @@ impl Transcript {
             // first stamps command identity, birth grouping must re-decide.
             let became_command_run = updated_is_tool && !existing.is_command_run_row() && item.is_command_run_row();
             if text_changed || role_changed {
-                item.prepare_render_content();
+                // Defer the Markdown parse to render (`prepare_visible`),
+                // matching `append_text`: snapshot updates arrive per tick
+                // during streaming, but only the last projection before a
+                // frame is ever drawn. Role changes must also re-derive the
+                // projections, so they take the same deferred path.
+                item.render_dirty = true;
             } else if !role_changed {
                 item.markdown.clone_from(&existing.markdown);
                 item.accessibility_text.clone_from(&existing.accessibility_text);
                 item.has_list = existing.has_list;
+                // The cloned projections may themselves be stale (the
+                // existing row was dirtied by `append_text` and not yet
+                // prepared); carry the flag so `prepare_visible` re-derives
+                // them instead of rendering the stale clone forever.
+                item.render_dirty = existing.render_dirty;
             }
             item.expanded = existing.expanded;
             // Per-surface disclosures are reader state, not projected content:

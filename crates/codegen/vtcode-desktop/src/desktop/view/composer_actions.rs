@@ -155,10 +155,28 @@ impl DesktopView {
                     .update(cx, |input, cx| input.set_value(format!("@{filter}"), window, cx));
                 if self.mention_files.is_empty()
                     && !self.mention_files_scanned
+                    && self.mention_scan_task.is_none()
                     && let Some(workspace) = self.workspace.clone()
                 {
-                    self.mention_files = suggestions::scan_mention_files(&workspace);
-                    self.mention_files_scanned = true;
+                    // The walk blocks for tens of milliseconds on large
+                    // trees; run it off the UI thread and land the result
+                    // only if the workspace has not changed meanwhile.
+                    self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
+                    let token = self.mention_scan_token;
+                    self.mention_scan_task = Some(cx.spawn(async move |view, cx| {
+                        let files = cx
+                            .background_spawn(async move { suggestions::scan_mention_files(&workspace) })
+                            .await;
+                        let _updated = view.update_in(cx, |view, window, cx| {
+                            view.mention_scan_task = None;
+                            if view.mention_scan_token == token {
+                                view.mention_files = files;
+                                view.mention_files_scanned = true;
+                                view.update_composer_suggestions(window, cx);
+                            }
+                            cx.notify();
+                        });
+                    }));
                 }
                 self.update_composer_suggestions(window, cx);
                 true

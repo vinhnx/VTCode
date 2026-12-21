@@ -564,6 +564,9 @@ fn event_drain_projects_the_latest_adjacent_item_snapshot(cx: &mut TestAppContex
                 .unwrap();
 
             assert!(!view.drain_events(window, cx));
+            // Snapshot upserts defer Markdown preparation to render, like
+            // streaming appends; prepare before reading the projection.
+            view.transcript.prepare_visible();
             let item = view.transcript.get(0).expect("the updated message is projected");
             assert_eq!(item.text.as_ref(), "Latest snapshot");
             assert_eq!(item.markdown.as_ref(), "Latest snapshot");

@@ -444,6 +444,11 @@ struct DesktopView {
     /// workspace, so an empty (or all-hidden) tree is not re-walked on
     /// every `@` trigger. Reset whenever the workspace changes.
     pub(super) mention_files_scanned: bool,
+    /// In-flight background mention scan. The walk blocks for tens of
+    /// milliseconds on large trees, so it runs off the UI thread; the
+    /// token guards against a workspace switch landing stale results.
+    pub(super) mention_scan_task: Option<Task<()>>,
+    pub(super) mention_scan_token: u64,
     pub(super) output_viewer: Option<output_viewer::OutputViewer>,
     pub(super) output_viewer_trigger_focus: RefCell<HashMap<String, FocusHandle>>,
     running: bool,

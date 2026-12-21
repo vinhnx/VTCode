@@ -78,6 +78,10 @@ impl DesktopView {
     fn sync_transcript_layout(&mut self, cx: &mut Context<Self>) {
         use super::super::transcript::TranscriptLayoutChange;
 
+        // Prepare deferred Markdown projections once per frame, before any
+        // row reads them. Streaming appends only flag `render_dirty`, so a
+        // tick with many deltas for one row pays one parse, not one per delta.
+        self.transcript.prepare_visible();
         let changes = self.transcript.take_layout_changes();
         if changes.is_empty() {
             return;
