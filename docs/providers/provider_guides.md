@@ -557,8 +557,8 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - **Base URL:** `https://api.hopscotchlabs.ai/v1`
 - **Auth:** `HOPSCOTCH_API_KEY`
 - **Default model:** `google-aistudio/gemini-4-neon`. Model IDs name the serving provider (`provider/model`).
-- **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport. No
-  embeddings.
+- **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport.
+  Hopscotch also serves `/v1/embeddings`, which this setup does not use.
 
 ## Xiaomi MiMo
 

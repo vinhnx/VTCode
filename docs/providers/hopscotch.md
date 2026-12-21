@@ -76,7 +76,8 @@ does not import `/v1/models` for custom providers, so the picker shows only the 
 - VT Code does not send `reasoning_effort` for these IDs unless a per-model profile pins it. Pin it only for models
   that accept the value; `anthropic/*` IDs ignore it.
 - The `x-hopscotch-served-by` response header names the model that answered.
-- Hopscotch does not serve embeddings. Features that need an embedding model must use another provider.
+- Hopscotch also serves embeddings at `/v1/embeddings` (for example `cohere/embed-english-v3.0`). This setup covers
+  chat only; VT Code does not send embedding requests to custom providers.
 - Custom providers default to a 128K context window. Set `context_window` in tokens to match your pinned model so context
   reporting, compaction, and preflight checks use the real limit.
 
