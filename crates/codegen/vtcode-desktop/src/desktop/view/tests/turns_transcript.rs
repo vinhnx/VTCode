@@ -568,7 +568,7 @@ fn event_drain_projects_the_latest_adjacent_item_snapshot(cx: &mut TestAppContex
             // streaming appends; prepare before reading the projection.
             view.transcript.prepare_visible();
             let item = view.transcript.get(0).expect("the updated message is projected");
-            assert_eq!(item.text.as_ref(), "Latest snapshot");
+            assert_eq!(item.text.as_str(), "Latest snapshot");
             assert_eq!(item.markdown.as_ref(), "Latest snapshot");
         });
     })
@@ -591,7 +591,7 @@ fn event_drain_batches_consecutive_plan_deltas_for_one_row(cx: &mut TestAppConte
 
             assert!(!view.drain_events(window, cx));
             let item = view.transcript.get(0).expect("the batched plan row is projected");
-            assert_eq!(item.text.as_ref(), "Plan: inspect the change.");
+            assert_eq!(item.text.as_str(), "Plan: inspect the change.");
         });
     })
     .unwrap();
@@ -609,7 +609,7 @@ fn plan_delta_chunks_accumulate_and_empty_recovery_checkpoints_stay_hidden(cx: &
         view.handle_thread_event(plan_delta_notification("session", "turn", "plan", "Plan: ", false));
         view.handle_thread_event(plan_delta_notification("session", "turn", "plan", "inspect the change.", false));
         assert_eq!(view.transcript.len(), 1);
-        assert_eq!(view.transcript.get(0).unwrap().text.as_ref(), "Plan: inspect the change.");
+        assert_eq!(view.transcript.get(0).unwrap().text.as_str(), "Plan: inspect the change.");
 
         view.handle_thread_event(vtcode_desktop_protocol::ThreadEventNotification {
             session_id: "session".into(),
@@ -622,7 +622,7 @@ fn plan_delta_chunks_accumulate_and_empty_recovery_checkpoints_stay_hidden(cx: &
                 },
             })),
         });
-        assert_eq!(view.transcript.get(0).unwrap().text.as_ref(), "Final plan snapshot");
+        assert_eq!(view.transcript.get(0).unwrap().text.as_str(), "Final plan snapshot");
     });
 }
 
@@ -653,7 +653,7 @@ fn rejected_plan_draft_events_render_a_visible_transcript_row(cx: &mut TestAppCo
             })),
         });
         assert_eq!(view.transcript.len(), 1);
-        assert_eq!(view.transcript.get(0).unwrap().text.as_ref(), "## Rejected draft");
+        assert_eq!(view.transcript.get(0).unwrap().text.as_str(), "## Rejected draft");
     });
 }
 

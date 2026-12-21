@@ -48,7 +48,7 @@ impl DesktopView {
         if let Some(tail) = cached_tool_tail(&self.tool_tail_cache, &item.id, revision) {
             return Some(tail);
         }
-        let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
+        let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone().into());
         let id = item.id.clone();
         let command = item.command.is_some();
         Some(resolve_tool_tail(&id, &output, revision, command, &mut self.tool_tail_cache))

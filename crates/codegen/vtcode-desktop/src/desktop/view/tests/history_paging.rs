@@ -203,7 +203,7 @@ fn earlier_history_page_uses_bounded_request_and_preserves_reader_anchor(cx: &mu
             assert!(view.session_load.history_has_earlier);
             assert!(!view.session_load.history_page_loading);
             assert_eq!(view.transcript.len(), 13);
-            assert_eq!(view.transcript.get(3).unwrap().text.as_ref().lines().next(), Some("Message 160"));
+            assert_eq!(view.transcript.get(3).unwrap().text.as_str().lines().next(), Some("Message 160"));
         });
     })
     .unwrap();

@@ -114,7 +114,7 @@ impl DesktopView {
                     return true;
                 };
                 let payload = activity_payload(&row.text);
-                row.text = activity_text(&status, payload).into();
+                row.text = activity_text(&status, payload);
                 // Identity implies output: `output_for` resolves a selection by
                 // identity and falls back to the newest capture when the row is
                 // output-less, so a blank merge must not plant an identity.

@@ -408,10 +408,10 @@ fn conflicting_turn_cannot_overwrite_existing_transcript_item(cx: &mut TestAppCo
         view.update_runtime_item_for_turn(&item("first"), Some("turn-a"));
         view.update_runtime_item_for_turn(&item("foreign"), Some("turn-b"));
         let row = view.transcript.get(0).unwrap();
-        assert_eq!(row.text.as_ref(), "first");
+        assert_eq!(row.text.as_str(), "first");
         assert_eq!(row.turn_id.as_deref(), Some("turn-a"));
         view.update_runtime_item_for_turn(&item("updated"), Some("turn-a"));
-        assert_eq!(view.transcript.get(0).unwrap().text.as_ref(), "updated");
+        assert_eq!(view.transcript.get(0).unwrap().text.as_str(), "updated");
     });
 }
 
@@ -895,5 +895,5 @@ fn hidden_history_marker_does_not_suppress_user_messages() {
     ];
     let rows = super::super::prepare_session_history("session", messages);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].text.as_ref(), "keep my message");
+    assert_eq!(rows[0].text.as_str(), "keep my message");
 }

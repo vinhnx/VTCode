@@ -62,7 +62,7 @@ impl TranscriptItem {
     /// substring matcher so the two can never disagree on what matches.
     pub(crate) fn search_keywords(&self) -> Vec<SharedString> {
         let mut keywords = Vec::with_capacity(3 + self.user_attachments.len());
-        keywords.push(self.text.clone());
+        keywords.push(self.text.clone().into());
         keywords.push(self.title.clone());
         // Raw tool name first-class: snake_case queries match verbatim while
         // the prettified title keeps serving word queries.

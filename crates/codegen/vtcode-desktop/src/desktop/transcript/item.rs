@@ -46,7 +46,10 @@ pub(crate) struct TranscriptItem {
     pub role: String,
     pub notice_severity: NoticeSeverity,
     pub title: SharedString,
-    pub text: SharedString,
+    /// Row body. Plain `String` (not `SharedString`) so streaming appends
+    /// are amortized O(delta) instead of copying the whole body per delta;
+    /// render projections snapshot it into `SharedString` at prepare time.
+    pub text: String,
     pub markdown: SharedString,
     pub accessibility_text: SharedString,
     /// Set when `text` changed after the projections above were prepared.
@@ -54,6 +57,12 @@ pub(crate) struct TranscriptItem {
     /// parse per delta; the render path re-prepares once per frame via
     /// `Transcript::prepare_visible` before reading the projections.
     pub render_dirty: bool,
+    /// When the projections were last prepared. `prepare_visible` throttles
+    /// re-parsing a large, still-growing row (see `prepare_render_content`).
+    pub prepared_at: Option<std::time::Instant>,
+    /// Body length covered by the last preparation. The streaming throttle
+    /// only applies when the last parse already covered a large body.
+    pub prepared_len: usize,
     pub completed_at: Option<SharedString>,
     /// Humanized turn duration (e.g. `13m 24s`) rendered next to
     /// `completed_at`; `None` while the turn runs or when the restored
@@ -276,7 +285,6 @@ impl TranscriptItem {
     }
 
     pub fn new(id: String, role: String, title: SharedString, text: String) -> Self {
-        let text = SharedString::from(text);
         let is_tool = role == TranscriptRole::Tool.as_str();
         let activity_group_summary = if is_tool {
             ActivityGroupSummary::for_status(ToolActivityStatus::from_text(&text))
@@ -293,6 +301,8 @@ impl TranscriptItem {
             markdown: SharedString::default(),
             accessibility_text: SharedString::default(),
             render_dirty: false,
+            prepared_at: None,
+            prepared_len: 0,
             completed_at: None,
             completed_elapsed: None,
             turn_id: None,
@@ -338,36 +348,46 @@ impl TranscriptItem {
     }
 
     pub(crate) fn prepare_render_content(&mut self) {
+        // Record the body size this parse covered, so the streaming
+        // throttle in `prepare_visible` only skips rows whose last parse
+        // was already large — a first parse of a just-grown row must run.
+        let parsed_len = self.text.len();
         if self.is_tool() || self.is_diff() {
             self.markdown = SharedString::default();
             self.accessibility_text = SharedString::default();
             self.has_list = false;
             self.render_dirty = false;
+            self.prepared_at = Some(std::time::Instant::now());
+            self.prepared_len = parsed_len;
             return;
         }
         // Notices render as plain severity text: error bodies must not
         // reinterpret backticks or brackets as Markdown.
         if self.is_notice() {
             if self.notice_markdown {
-                let prepared = prepare_markdown(&self.text);
+                let prepared = prepare_markdown(&self.text.as_str().into());
                 self.markdown = prepared.markdown;
                 self.accessibility_text = prepared.accessible_text;
                 self.has_list = prepared.has_list;
             } else {
                 self.markdown = SharedString::default();
-                self.accessibility_text.clone_from(&self.text);
+                self.accessibility_text = self.text.clone().into();
                 self.has_list = false;
             }
             self.render_dirty = false;
+            self.prepared_at = Some(std::time::Instant::now());
+            self.prepared_len = parsed_len;
             return;
         }
 
-        let prepared = prepare_markdown(&self.text);
+        let prepared = prepare_markdown(&self.text.as_str().into());
         self.markdown = prepared.markdown;
         self.accessibility_text = prepared.accessible_text;
         self.append_attachment_accessibility_suffix();
         self.has_list = prepared.has_list;
         self.render_dirty = false;
+        self.prepared_at = Some(std::time::Instant::now());
+        self.prepared_len = parsed_len;
     }
 }
 

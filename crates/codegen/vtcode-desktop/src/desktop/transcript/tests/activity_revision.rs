@@ -107,7 +107,7 @@ fn snapshot_upserts_defer_markdown_until_render_preparation() {
         transcript.upsert(item(1, "assistant", text));
         let row = transcript.get(0).unwrap();
         assert!(row.render_dirty, "upserts must defer preparation to render");
-        assert_eq!(row.text.as_ref(), text);
+        assert_eq!(row.text.as_str(), text);
     }
     // No parse ran for either upsert: the swapped-in snapshot still carries
     // empty projections until render preparation.
@@ -142,4 +142,67 @@ fn unchanged_text_upsert_after_append_keeps_projections_dirty() {
     assert!(!row.render_dirty);
     assert_eq!(row.markdown.as_ref(), full_text.as_str());
     assert!(row.accessibility_text.contains("bold"));
+}
+
+/// Perf probe (ignored by default): times the streaming hot path —
+/// `append_text` + `prepare_visible` — over a full 2,000-row transcript
+/// with a long growing Markdown row. Run with `--ignored --nocapture`.
+/// Remove once the optimized numbers are recorded in the perf notes.
+#[test]
+#[ignore = "perf probe: run explicitly with --ignored --nocapture"]
+fn perf_probe_streaming_hot_path() {
+    use std::time::Instant;
+
+    let mut transcript = Transcript::default();
+    // 1,999 settled rows (prepared, clean) + 1 streaming row.
+    for i in 0..1_999 {
+        transcript.push(item(i, "assistant", "settled **markdown** row with some text"));
+    }
+    transcript.prepare_visible();
+    transcript.push(item(1_999, "assistant", ""));
+    transcript.prepare_visible();
+
+    // Phase A: 2,000 deltas of ~40 bytes growing one row to ~80KB,
+    // preparing once per 64-delta tick (the drain batch size).
+    let delta = "streamed **chunk** of markdown text here. ";
+    let start = Instant::now();
+    for tick in 0..2_000 {
+        transcript.append_text("1999".to_owned(), "assistant", "Activity".into(), delta);
+        if tick % 64 == 63 {
+            transcript.prepare_visible();
+        }
+        let _ = transcript.take_layout_changes();
+    }
+    transcript.prepare_visible();
+    let append_and_prepare = start.elapsed();
+
+    // Phase B: empty prepare_visible over 2,000 clean rows (the scan cost).
+    let start = Instant::now();
+    for _ in 0..1_000 {
+        transcript.prepare_visible();
+    }
+    let empty_scan = start.elapsed();
+
+    let row = transcript.get(1_999).unwrap();
+    eprintln!(
+        "PERF append+prepare(2000 deltas, ~80KB row): {:?} | empty scan x1000: {:?} | row bytes: {} | markdown bytes: {}",
+        append_and_prepare,
+        empty_scan,
+        row.text.len(),
+        row.markdown.len(),
+    );
+
+    // Phase C: append-only (no prepares) isolates the per-delta full-text
+    // copy from the per-tick Markdown re-parse.
+    let mut append_only = Transcript::default();
+    append_only.push(item(0, "assistant", ""));
+    let start = Instant::now();
+    for _ in 0..2_000 {
+        append_only.append_text("0".to_owned(), "assistant", "Activity".into(), delta);
+    }
+    eprintln!(
+        "PERF append-only(2000 deltas): {:?} | grown row bytes: {}",
+        start.elapsed(),
+        append_only.get(0).unwrap().text.len(),
+    );
 }

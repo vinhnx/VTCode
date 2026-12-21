@@ -229,7 +229,7 @@ impl DesktopView {
             panel = panel.child(div().id(format!("tracker-inline-{}", item.id)).test_support().child(block));
         }
         if item.expanded {
-            let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone());
+            let output = item.output.as_ref().cloned().unwrap_or_else(|| item.text.clone().into());
             let copy_output = output.clone();
             let copy_truncated = item.output_truncated;
             let has_command = item.command.is_some();

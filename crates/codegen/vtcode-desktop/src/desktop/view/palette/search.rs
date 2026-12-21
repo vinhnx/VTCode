@@ -112,7 +112,7 @@ impl DesktopView {
         self.transcript
             .items_newest_first()
             .find(|item| (item.is_user() || item.is_assistant()) && !item.text.trim().is_empty())
-            .map(|item| item.text.clone())
+            .map(|item| item.text.clone().into())
     }
 
     pub(in crate::desktop::view) fn copy_latest_message(&self, window: &mut Window, cx: &mut App) {

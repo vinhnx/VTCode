@@ -33,6 +33,13 @@ pub(super) use vtcode_commons::tool_headlines::harness_is_user_visible;
 
 pub(super) const MAX_TRANSCRIPT_ITEMS: usize = 2_000;
 
+/// Rows larger than this are re-parsed at most once per
+/// `STREAMING_PREPARE_INTERVAL` while still growing; smaller rows always
+/// parse immediately (their parse cost is negligible and tests/rendering
+/// expect fresh projections every frame).
+const STREAMING_PREPARE_MIN_BYTES: usize = 8 * 1024;
+const STREAMING_PREPARE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// Owns transcript rows and queues the minimal layout changes for the view.
 #[derive(Default)]
 pub(super) struct Transcript {
@@ -64,6 +71,12 @@ pub(super) struct Transcript {
     /// Absorbed session-poll call ids → surviving row id, so a merged wait's
     /// later output still lands on the survivor.
     coalesced_call_rows: HashMap<String, String>,
+    /// Inclusive range of deque indices that may contain a `render_dirty`
+    /// row. `prepare_visible` scans only this window instead of all
+    /// `MAX_TRANSCRIPT_ITEMS` rows every frame; structural mutations widen
+    /// it conservatively (eviction shifts indices down by one, so the
+    /// window starts at 0). `None` means no row is dirty.
+    dirty_range: Option<Range<usize>>,
 }
 
 impl Transcript {
@@ -133,10 +146,55 @@ impl Transcript {
     /// the render path calls this once per frame so N deltas in one tick
     /// cost one Markdown parse instead of N.
     pub fn prepare_visible(&mut self) {
-        for item in self.items.iter_mut() {
-            if item.render_dirty {
-                item.prepare_render_content();
+        let Some(range) = self.dirty_range.take() else {
+            return;
+        };
+        let end = range.end.min(self.items.len());
+        let start = range.start.min(end);
+        let mut remaining: Option<Range<usize>> = None;
+        for index in start..end {
+            let Some(item) = self.items.get_mut(index) else {
+                continue;
+            };
+            if !item.render_dirty {
+                continue;
             }
+            // Throttle: a large row that is still streaming is re-parsed at
+            // most once per `STREAMING_PREPARE_INTERVAL` instead of every
+            // frame; the final frame after the stream ends always parses
+            // (the interval has elapsed by then, or the row is small).
+            let throttled = item.text.len() > STREAMING_PREPARE_MIN_BYTES
+                && item.prepared_len > STREAMING_PREPARE_MIN_BYTES
+                && item.prepared_at.is_some_and(|at| at.elapsed() < STREAMING_PREPARE_INTERVAL);
+            if throttled {
+                remaining = Some(match remaining {
+                    Some(r) => r.start..index + 1,
+                    None => index..index + 1,
+                });
+                continue;
+            }
+            item.prepare_render_content();
+        }
+        if let Some(r) = remaining {
+            // Keep throttled rows (and anything after them) for a later
+            // frame; rows before `r.start` were fully prepared.
+            self.dirty_range = Some(r.start..end);
+        }
+    }
+
+    /// Record that the row at `index` may need (re)preparation.
+    fn mark_dirty(&mut self, index: usize) {
+        self.dirty_range = Some(match self.dirty_range.take() {
+            Some(r) => r.start.min(index)..(r.end.max(index + 1)),
+            None => index..index + 1,
+        });
+    }
+
+    /// Widen the dirty window to cover every row (used after structural
+    /// shifts such as eviction, where indices move).
+    fn mark_all_dirty(&mut self) {
+        if !self.items.is_empty() {
+            self.dirty_range = Some(0..self.items.len());
         }
     }
 
@@ -170,6 +228,7 @@ impl Transcript {
     pub fn clear(&mut self) {
         self.items.clear();
         self.index_by_id.clear();
+        self.dirty_range = None;
         self.layout_changes.clear();
         self.trailing_tool_group_start = None;
         self.trailing_tool_group_identity = ActivityGroupIdentity::default();
@@ -209,7 +268,7 @@ impl Transcript {
                 head.notice_stack.push(NoticePayload {
                     id: item.id,
                     title: item.title.clone(),
-                    text: item.text.clone(),
+                    text: item.text.clone().into(),
                     severity: item.notice_severity,
                     markdown: item.notice_markdown,
                 });
@@ -237,6 +296,9 @@ impl Transcript {
                 for index in self.index_by_id.values_mut() {
                     *index = index.saturating_sub(1);
                 }
+                // Every remaining row shifted down by one index; the dirty
+                // window's indices are stale, so widen to cover all rows.
+                self.mark_all_dirty();
                 evicted_work_turn_id = removed.turn_id.clone();
                 if removed.session_poll.is_some() {
                     self.coalesced_call_rows.retain(|_, survivor| survivor != &removed.id);
@@ -330,6 +392,9 @@ impl Transcript {
         }
         let pushed_turn_id = item.turn_id.clone();
         let _ = self.index_by_id.insert(item.id.clone(), index);
+        if item.render_dirty {
+            self.mark_dirty(index);
+        }
         self.items.push_back(item);
         self.bump_revision();
         self.layout_changes
@@ -381,13 +446,14 @@ impl Transcript {
             let Some(row) = self.items.get_mut(index) else {
                 return;
             };
-            let mut text = row.text.to_string();
-            text.push_str(delta);
-            row.text = text.into();
+            // `text` is a plain `String`: append in place (amortized
+            // O(delta)) instead of copying the whole body per delta.
+            row.text.push_str(delta);
             // Defer the Markdown parse to render (`prepare_visible`):
             // coalesced ticks can carry many deltas for this row, and only
             // the last one's projection is ever drawn.
             row.render_dirty = true;
+            self.mark_dirty(index);
             self.bump_revision();
             self.layout_changes
                 .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
@@ -395,7 +461,7 @@ impl Transcript {
         }
         let mut text = existing
             .and_then(|index| self.items.get(index))
-            .map_or_else(String::new, |item| item.text.to_string());
+            .map_or_else(String::new, |item| item.text.clone());
         text.push_str(delta);
         self.upsert(TranscriptItem::new(id, role.to_string(), title, text));
     }
@@ -595,8 +661,15 @@ impl Transcript {
                     text_changed
                 };
             let work_turn_id = item.turn_id.clone();
+            // The replacement above may have cloned projections from a
+            // still-dirty existing row; check the flag before replacing so
+            // the dirty window covers it either way.
+            let replacement_dirty = self.items.get(index).is_some_and(|row| row.render_dirty) || item.render_dirty;
             if let Some(existing) = self.items.get_mut(index) {
                 *existing = item;
+            }
+            if replacement_dirty {
+                self.mark_dirty(index);
             }
             if group_status_changed
                 && let Some(head_index) = group_head
