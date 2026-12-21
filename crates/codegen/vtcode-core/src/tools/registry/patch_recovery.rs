@@ -1,5 +1,5 @@
-//! One bounded fresh read shared by typed edit/patch mismatches and strict inspection.
-use std::collections::{HashMap, HashSet};
+//! Bounded fresh reads shared by typed edit/patch mismatches and strict inspection.
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
@@ -7,10 +7,17 @@ use serde_json::Value;
 use super::{ToolExecutionError, ToolRegistry};
 use crate::config::constants::tools;
 
+/// Maximum fresh recovery reads granted per path per turn. One read is not
+/// always enough: a file edited again within the same turn fails a second
+/// time, and the single-use quota then denies the very read that would
+/// recover it, forcing blind retries. A small bounded quota keeps the
+/// anti-loop protection while allowing re-recovery after new failures.
+const MAX_RECOVERY_READS_PER_PATH: u32 = 2;
+
 #[derive(Default)]
 pub(super) struct PatchRecoveryReads {
     canonical_paths_by_alias: HashMap<PathBuf, PathBuf>,
-    consumed_paths: HashSet<PathBuf>,
+    consumed_counts: HashMap<PathBuf, u32>,
 }
 
 impl ToolRegistry {
@@ -51,7 +58,7 @@ impl ToolRegistry {
         };
         if let Some(key) = self.patch_recovery_key(path) {
             let mut reads = self.patch_recovery_reads.lock();
-            if !reads.consumed_paths.contains(&canonical_path) {
+            if reads.consumed_counts.get(&canonical_path).copied().unwrap_or(0) < MAX_RECOVERY_READS_PER_PATH {
                 reads.canonical_paths_by_alias.insert(key, canonical_path.clone());
                 reads.canonical_paths_by_alias.insert(canonical_path.clone(), canonical_path);
             }
@@ -102,7 +109,7 @@ impl ToolRegistry {
         reads
             .canonical_paths_by_alias
             .get(&key)
-            .filter(|path| !reads.consumed_paths.contains(*path))
+            .filter(|path| reads.consumed_counts.get(*path).copied().unwrap_or(0) < MAX_RECOVERY_READS_PER_PATH)
             .cloned()
     }
 
@@ -114,7 +121,12 @@ impl ToolRegistry {
         let Some(path) = reads.canonical_paths_by_alias.get(&key).cloned() else {
             return false;
         };
-        reads.consumed_paths.insert(path)
+        let count = reads.consumed_counts.entry(path).or_insert(0);
+        if *count >= MAX_RECOVERY_READS_PER_PATH {
+            return false;
+        }
+        *count += 1;
+        true
     }
 }
 
@@ -170,6 +182,10 @@ mod tests {
         assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
         assert!(registry.consume_patch_recovery_read(tools::READ_FILE, &read));
         registry.grant_patch_recovery_read(&error).await;
+        // Bounded quota: a second failure may grant one more recovery read
+        // for the same path this turn (MAX_RECOVERY_READS_PER_PATH = 2).
+        assert!(registry.consume_patch_recovery_read(tools::READ_FILE, &read));
+        registry.grant_patch_recovery_read(&error).await;
         assert!(!registry.consume_patch_recovery_read(tools::READ_FILE, &read));
         registry.begin_patch_recovery_turn();
         assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &read));
@@ -192,8 +208,14 @@ mod tests {
             let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
             registry.grant_patch_recovery_read(&error).await;
             let read = json!({"path":path, "limit":10});
-            assert_eq!(registry.consume_patch_recovery_read(tools::READ_FILE, &read), path == "sample.txt");
+            // sample.txt and its symlink alias share one canonical quota
+            // of 2 reads/turn; the escape symlink is never granted.
+            assert_eq!(registry.consume_patch_recovery_read(tools::READ_FILE, &read), path != "escape.txt");
         }
+        // Both quota reads were consumed above (sample + alias); exhausted.
+        let alias_read = json!({"path":"alias.txt", "limit":10});
+        assert!(!registry.consume_patch_recovery_read(tools::READ_FILE, &alias_read));
+        assert!(!registry.consume_patch_recovery_read(tools::READ_FILE, &alias_read));
     }
     #[tokio::test]
     async fn patch_recovery_checks_the_effective_reader_range() {
@@ -278,6 +300,11 @@ mod tests {
                 let text = output.to_string();
                 assert!(text.contains("nested-only"), "{output}");
                 assert!(!text.contains("root-only"), "{output}");
+                // The shell execution consumed one of the two bounded
+                // recovery reads for this path; a second identical read is
+                // still admitted, then the quota is exhausted.
+                assert!(registry.has_patch_recovery_read(tools::EXEC_COMMAND, &args));
+                assert!(registry.consume_patch_recovery_read(tools::EXEC_COMMAND, &args));
                 assert!(!registry.has_patch_recovery_read(tools::EXEC_COMMAND, &args));
             }
         }

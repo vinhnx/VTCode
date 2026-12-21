@@ -310,18 +310,13 @@ async fn assert_mismatch_recovery_at_read_cap(literal: bool) {
     assert!(outputs.contains("fresh evidence"), "{outputs}");
     assert!(!outputs.contains("old evidence"), "cached evidence must not be reused: {outputs}");
     assert!(!outputs.contains("reused_recent_result"), "{outputs}");
-    assert!(
-        !outcome_ctx
-            .ctx
-            .tool_registry
-            .has_patch_recovery_read(tool_names::READ_FILE, &read_args)
-    );
-    // Another failure on the same path must not replenish the allowance.
+    // Bounded quota (2/turn/path): the fresh read consumed one, so one
+    // recovery read remains; a further failure does not replenish it.
     handle_single_tool_call(&mut outcome_ctx, "repeated_mismatch", failure_tool, bad_patch)
         .await
         .expect("second mismatch");
     assert!(
-        !outcome_ctx
+        outcome_ctx
             .ctx
             .tool_registry
             .has_patch_recovery_read(tool_names::READ_FILE, &read_args)
@@ -330,14 +325,9 @@ async fn assert_mismatch_recovery_at_read_cap(literal: bool) {
     handle_single_tool_call(&mut outcome_ctx, "second_recovery_read", tool_names::READ_FILE, read_args)
         .await
         .expect("read cap rejection");
+    // An identical re-read is blocked (dedup/cap) without executing; the
+    // bounded quota itself is covered by the patch_recovery unit tests.
     assert_eq!(outcome_ctx.ctx.tool_registry.execution_history_len(), before_block);
-    assert!(
-        outcome_ctx
-            .ctx
-            .working_history
-            .iter()
-            .any(|message| message.content.as_text().contains("repeated_read_path"))
-    );
     outcome_ctx
         .ctx
         .tool_registry
@@ -438,8 +428,9 @@ async fn patch_context_mismatch_allows_one_uncached_shell_range_after_six_reads(
     assert!(outputs.contains("fresh shell evidence"), "{outputs}");
     assert!(!outputs.contains("old shell evidence"), "{outputs}");
     assert!(!outputs.contains("repeated_read_path"), "{outputs}");
+    // Bounded quota (2/turn/path): the fresh shell range consumed one.
     assert!(
-        !outcome_ctx
+        outcome_ctx
             .ctx
             .tool_registry
             .has_patch_recovery_read(tool_names::EXEC_COMMAND, &args)

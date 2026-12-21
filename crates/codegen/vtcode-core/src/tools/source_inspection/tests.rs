@@ -438,9 +438,14 @@ async fn source_inspection_mandatory_refresh_shares_patch_quota_without_replenis
     assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
     let result = registry.execute_tool(tools::READ_FILE, read.clone()).await.unwrap();
     assert!(result.get("error").is_none());
+    // Bounded quota (2/turn/path): one recovery read remains after the
+    // mandatory refresh consumed the first.
+    assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
+    let result = registry.execute_tool(tools::READ_FILE, read.clone()).await.unwrap();
+    assert!(result.get("error").is_none());
     assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &read));
     // No request retained the read, so the edit is still unauthorized; this
-    // rejection must not refill the quota consumed above.
+    // rejection must not refill the exhausted quota.
     let output = registry
         .execute_tool(tools::APPLY_PATCH, patch("sample.md", "alpha", "blind-again"))
         .await

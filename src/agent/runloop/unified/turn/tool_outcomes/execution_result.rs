@@ -174,6 +174,11 @@ pub(super) async fn handle_tool_execution_result_with_spinner<'a>(
     if pipeline_outcome.status.is_failure_like() {
         t_ctx.ctx.harness_state.record_failed_tool_call();
         record_failed_shell_for_cross_turn_tracking(t_ctx.ctx, tool_name, args_val, &pipeline_outcome.status);
+        // Remember failed apply_patch calls so an identical retry is
+        // blocked pre-execution by the failed-patch guard instead of
+        // re-running a patch that cannot match unchanged content.
+        let canonical_for_patch = t_ctx.ctx.tool_registry.resolve_tool_name_with_display(tool_name).canonical;
+        super::handlers::record_failed_patch_attempt(t_ctx.ctx, &canonical_for_patch, args_val);
     }
 
     match &pipeline_outcome.status {
@@ -320,6 +325,21 @@ async fn handle_success<'a>(
             let signature = signature_key_for(tool_name, args_val);
             t_ctx.ctx.harness_state.record_successful_readonly_signature(signature);
             let canonical_tool_name = t_ctx.ctx.tool_registry.resolve_tool_name_with_display(tool_name).canonical;
+            // A successful read of a path refreshes the model's view of its
+            // content: forget failed-patch signatures for it so a corrected
+            // retry (or the same patch re-issued after inspection) is not
+            // blocked. Identical retries without an intervening read stay
+            // blocked by the failed-patch guard.
+            // Only genuine reads (read_file/unified read/sed range) count;
+            // other non-mutating successes must not clear recorded failures.
+            for target in super::handlers::refreshed_read_paths(&canonical_tool_name, args_val) {
+                let normalized =
+                    crate::agent::runloop::git::normalize_workspace_path(&t_ctx.ctx.config.workspace, &target);
+                t_ctx
+                    .ctx
+                    .harness_state
+                    .forget_failed_patch_signatures_for_path(&normalized.to_string_lossy());
+            }
             super::handlers::record_spool_provenance(
                 t_ctx.ctx.harness_state,
                 &t_ctx.ctx.config.workspace,
@@ -337,6 +357,12 @@ async fn handle_success<'a>(
                 let normalized =
                     crate::agent::runloop::git::normalize_workspace_path(&t_ctx.ctx.config.workspace, &target);
                 t_ctx.ctx.harness_state.record_written_file(&normalized.to_string_lossy());
+                // Content changed: a patch that failed against the old
+                // content may now apply, so forget its recorded failure.
+                t_ctx
+                    .ctx
+                    .harness_state
+                    .forget_failed_patch_signatures_for_path(&normalized.to_string_lossy());
             }
         }
     }

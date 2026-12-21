@@ -398,6 +398,27 @@ mod tests {
     }
 
     #[test]
+    fn failed_patch_signatures_block_identical_retry_until_write() {
+        use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, TurnId, TurnRunId};
+
+        let mut state = HarnessTurnState::new(TurnRunId("run-1".into()), TurnId("turn-1".into()), 10, 1);
+        let sig_a = "apply_patch::src/a.rs::abc".to_string();
+        let sig_b = "apply_patch::src/b.rs::def".to_string();
+        let sig_other_a = "apply_patch::other/a.rs::ghi".to_string();
+        assert!(state.record_failed_patch_signature(sig_a.clone()));
+        assert!(state.record_failed_patch_signature(sig_b.clone()));
+        assert!(state.record_failed_patch_signature(sig_other_a.clone()));
+        // Identical retry is rejected by the set insert.
+        assert!(!state.record_failed_patch_signature(sig_a.clone()));
+        // A successful write to src/a.rs forgets only that path's failures;
+        // other/a.rs (same basename, different directory) stays recorded.
+        state.forget_failed_patch_signatures_for_path("/workspace/src/a.rs");
+        assert!(state.record_failed_patch_signature(sig_a));
+        assert!(!state.record_failed_patch_signature(sig_b));
+        assert!(!state.record_failed_patch_signature(sig_other_a));
+    }
+
+    #[test]
     fn read_file_has_offset_arg_accepts_alias_keys() {
         assert!(read_file_has_offset_arg(&json!({"offset_lines": 1})));
         assert!(read_file_has_offset_arg(&json!({"offset_bytes": 1})));

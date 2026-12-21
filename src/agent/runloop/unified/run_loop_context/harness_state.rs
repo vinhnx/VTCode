@@ -62,6 +62,7 @@ impl HarnessTurnState {
             auto_permission_probe_model_calls: 0,
             stop_hook_active: false,
             seen_task_tracker_create_signatures: HashSet::new(),
+            failed_patch_signatures: HashSet::new(),
             recently_written_files: HashSet::new(),
             wall_clock_exhausted_emitted: false,
             wall_clock_directive_pending: false,

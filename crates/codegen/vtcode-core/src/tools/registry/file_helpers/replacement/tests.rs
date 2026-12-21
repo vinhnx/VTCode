@@ -132,14 +132,15 @@ async fn literal_failure_refresh_corrected_edit_and_shared_quota() {
     assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
     let fresh = registry.execute_tool(tools::READ_FILE, read.clone()).await.unwrap();
     assert!(fresh.to_string().contains("Current text has  two spaces."), "{fresh}");
-    assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &read));
+    // Bounded quota (2/turn/path): the fresh read consumed one; one remains.
+    assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
     // Repeated identical input and then a patch mismatch do not refill the quota.
     let again = registry.execute_tool(tools::EDIT_FILE, args).await.unwrap();
     assert_eq!(again["error"]["edit_failure"]["failure_kind"], "no_match");
     let source = anyhow::Error::new(PatchError::ContextNotFound { path: "guide.md".into(), context: "absent".into() });
     let patch_error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
     registry.grant_patch_recovery_read(&patch_error).await;
-    assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &read));
+    assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
     let corrected = registry
         .execute_tool(
             tools::EDIT_FILE,
@@ -198,6 +199,10 @@ async fn literal_alias_and_patch_share_one_canonical_read() {
     assert!(registry.consume_patch_recovery_read(tools::READ_FILE, &read));
     let again = registry.execute_tool(tools::EDIT_FILE, args).await.unwrap();
     assert_eq!(again["error"]["edit_failure"]["failure_kind"], "ambiguous_match");
+    // Bounded quota (2/turn/path): the second failure re-grants one more
+    // recovery read; consuming it exhausts the quota for both aliases.
+    assert!(registry.has_patch_recovery_read(tools::READ_FILE, &json!({"path":"doc.md","limit":200})));
+    assert!(registry.consume_patch_recovery_read(tools::READ_FILE, &json!({"path":"doc.md","limit":200})));
     assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &json!({"path":"doc.md","limit":200})));
     assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &json!({"path":"alias.md","limit":200})));
 }

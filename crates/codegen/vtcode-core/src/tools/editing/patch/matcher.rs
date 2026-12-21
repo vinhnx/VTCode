@@ -106,6 +106,27 @@ pub(crate) fn seek_segment(
     found
 }
 
+/// Best-effort diagnostic window for a failed segment: the file window of
+/// the pattern's width sharing the most trimmed-equal lines at matching
+/// offsets. Returns `None` when no pattern line appears in the file at
+/// any offset, so the caller can fall back to echoing only the expected
+/// lines. Diagnostic only; never used to select a mutation target.
+pub(crate) fn best_anchor_window(lines: &[String], pattern: &[String]) -> Option<(usize, Vec<String>)> {
+    if pattern.is_empty() || lines.is_empty() {
+        return None;
+    }
+    let width = pattern.len().min(lines.len());
+    let mut best: Option<(usize, usize)> = None;
+    for start in 0..=lines.len().saturating_sub(width) {
+        let score = (0..width).filter(|&i| lines[start + i].trim() == pattern[i].trim()).count();
+        if score > 0 && best.is_none_or(|(_, best_score)| score > best_score) {
+            best = Some((start, score));
+        }
+    }
+    let (start, _) = best?;
+    Some((start, lines[start..start + width].to_vec()))
+}
+
 /// Diagnose only; never use a redacted match to select a mutation target.
 pub(crate) fn redacted_context_matches(lines: &[String], pattern: &[String], start: usize, eof: bool) -> bool {
     const MARKER: &str = "[REDACTED_SECRET]";
@@ -154,7 +175,7 @@ pub(crate) fn normalise_text(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PatchContextMatcher, redacted_context_matches};
+    use super::{PatchContextMatcher, best_anchor_window, redacted_context_matches};
 
     #[test]
     fn redacted_context_respects_start_and_end_of_file() {
@@ -186,5 +207,25 @@ mod tests {
         let matcher = PatchContextMatcher::new(&lines);
         assert_eq!(matcher.seek(&["A - B".to_string()], 0, false), Some(0));
         assert_eq!(matcher.seek(&["A  - B".to_string()], 0, false), None);
+    }
+
+    #[test]
+    fn best_anchor_window_finds_actual_lines_around_anchor() {
+        let lines: Vec<String> = ["alpha", "beta", "gamma", "delta", "epsilon"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let pattern: Vec<String> = ["beta", "CHANGED", "delta"].iter().map(|s| (*s).to_string()).collect();
+        let (start, window) = best_anchor_window(&lines, &pattern).expect("anchor line exists");
+        assert_eq!(start, 1);
+        assert_eq!(window, vec!["beta".to_string(), "gamma".to_string(), "delta".to_string()]);
+    }
+
+    #[test]
+    fn best_anchor_window_none_without_anchor_or_empty_inputs() {
+        let lines = vec!["alpha".to_string()];
+        assert_eq!(best_anchor_window(&lines, &["omega".to_string()]), None);
+        assert_eq!(best_anchor_window(&lines, &[]), None);
+        assert_eq!(best_anchor_window(&[], &["alpha".to_string()]), None);
     }
 }

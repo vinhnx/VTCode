@@ -1,4 +1,4 @@
-//! Tool outcome handling helpers for turn execution.
+//! Tool outcome handling helpers for turn execution
 use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use anyhow::Result;
 use vtcode_core::config::constants::tools as tool_names;
@@ -51,23 +51,24 @@ pub(crate) use guards::BlockedToolCallLimits;
 #[cfg(test)]
 pub(crate) use guards::blocked_tool_guard::BlockedToolCallFuseTrip;
 
-pub(crate) use guards::read_guard::record_spool_provenance;
 pub(crate) use guards::{
     blocked_tool_call_fuse_trip, blocked_tool_call_limits, blocked_tool_call_limits_for_tool,
-    blocked_tool_call_messages_detailed, max_consecutive_blocked_tool_calls_per_turn,
+    blocked_tool_call_messages_detailed,
+    failed_patch_guard::{record_failed_patch_attempt, refreshed_read_paths},
+    max_consecutive_blocked_tool_calls_per_turn,
+    read_guard::record_spool_provenance,
 };
 use guards::{
     enforce_blocked_tool_call_guard, enforce_declared_edit_guard, enforce_duplicate_task_tracker_create_guard,
-    enforce_read_after_write_guard, enforce_repeated_read_only_call_guard, enforce_repeated_shell_run_guard,
-    enforce_spool_chunk_read_guard,
+    enforce_failed_patch_retry_guard, enforce_read_after_write_guard, enforce_repeated_read_only_call_guard,
+    enforce_repeated_shell_run_guard, enforce_spool_chunk_read_guard,
 };
 pub(crate) use handlers_batch::{execute_and_handle_tool_call, handle_tool_call_batch_prepared};
 use rate_limit::acquire_adaptive_rate_limit_slot;
 use recovery::try_interactive_circuit_recovery;
 pub(crate) use types::{PreparedToolCall, ToolOutcomeContext, ValidationResult};
 
-/// Whether model-emitted arguments echo the request-only history stub
-/// `{"cleared":"tool_input"}` from `clear_old_tool_results` in vtcode-core.
+/// Whether model-emitted arguments echo the request-only history stub `{"cleared":"tool_input"}` from `clear_old_tool_results` in vtcode-core.
 /// The stub is valid JSON for the wire but carries no operation; executing it
 /// always fails preflight with `Missing required argument`. Session
 /// `session-vtcode-20261015T083154Z_961005-54191` burned 3 loops echoing it
@@ -76,8 +77,7 @@ pub(crate) fn is_cleared_tool_input_echo(arguments: Option<&serde_json::Value>) 
     arguments.is_some_and(|args| args.get("cleared").and_then(serde_json::Value::as_str) == Some("tool_input"))
 }
 
-/// Whether a preflight reject is a tool-name/identity mistake rather than a
-/// policy block or a repeated argument-schema failure.
+/// Whether a preflight reject is a tool-name/identity mistake rather than a policy block or a repeated argument-schema failure.
 ///
 /// Name mistakes (prose-blob tool names, unknown tools, empty names) are
 /// per-call rejects: the model already gets a schema correction and can retry.

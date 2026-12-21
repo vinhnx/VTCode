@@ -356,11 +356,15 @@ impl<Ctx> LoggingProvider<Ctx> for TracingLogging {
     }
 
     fn on_failure(_ctx: &Ctx, tool_name: &str, duration: Duration, attempt: u32, error: &Error) {
+        // The full error (e.g. a patch's expected-lines snippet) is already
+        // delivered to the model as the tool result; echoing it here only
+        // duplicates it into logs and the terminal. Log a bounded preview.
+        let error_preview = vtcode_commons::preview::condense_error_echo(&error.to_string());
         tracing::warn!(
             tool = %tool_name,
             duration_ms = duration.as_millis() as u64,
             attempt,
-            error = %error,
+            error = %error_preview,
             "CGP tool execution failed"
         );
     }

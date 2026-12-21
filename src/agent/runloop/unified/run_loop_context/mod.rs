@@ -234,6 +234,11 @@ pub(crate) struct HarnessTurnState {
     spool_source_paths: HashMap<String, Vec<String>>,
     /// Batch validation reserves the one path-cap exception before execution.
     claimed_patch_recovery_paths: HashSet<std::path::PathBuf>,
+    /// Signatures of `apply_patch` calls that already failed this turn.
+    /// Re-emitting the identical patch cannot succeed against unchanged
+    /// content, so the failed-patch guard blocks the retry and points the
+    /// model at the fresh-read recovery instead of burning a round-trip.
+    pub(crate) failed_patch_signatures: HashSet<String>,
     pub(crate) seen_successful_readonly_signatures: HashSet<String>,
     streamed_tool_call_item_ids: HashMap<String, StreamedToolCallItem>,
     /// Turn-local memo of failure diagnoses. Fix-verify loops re-hit the

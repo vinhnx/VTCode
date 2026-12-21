@@ -447,7 +447,8 @@ async fn source_inspection_refresh_survives_read_cap_without_replenishing_quota(
         .ctx
         .tool_registry
         .reconcile_source_inspection(outcomes.ctx.working_history);
-    assert!(!outcomes.ctx.tool_registry.has_patch_recovery_read(tool_names::READ_FILE, &read));
+    // The mandatory refresh consumed one of the two bounded quota reads.
+    assert!(outcomes.ctx.tool_registry.has_patch_recovery_read(tool_names::READ_FILE, &read));
     handle_single_tool_call(&mut outcomes, "inspected", tool_names::APPLY_PATCH, patch)
         .await
         .unwrap();
@@ -457,7 +458,9 @@ async fn source_inspection_refresh_survives_read_cap_without_replenishing_quota(
         .await
         .unwrap();
     assert_eq!(std::fs::read_to_string(&sample).unwrap(), "after\nunseen\n");
-    assert!(!outcomes.ctx.tool_registry.has_patch_recovery_read(tool_names::READ_FILE, &read));
+    // The rejected unseen patch grants a fresh quota (bounded, not
+    // replenished by the refresh itself).
+    assert!(outcomes.ctx.tool_registry.has_patch_recovery_read(tool_names::READ_FILE, &read));
 }
 
 #[tokio::test]

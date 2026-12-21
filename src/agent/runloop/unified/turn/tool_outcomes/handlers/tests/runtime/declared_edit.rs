@@ -161,13 +161,25 @@ async fn declared_edit_failed_patch_keeps_pending_but_recovery_read_passes() {
     assert!(recovery.is_none());
     assert_eq!(declared_edit_markers(outcome_ctx.ctx), 0, "the reserved patch-recovery read is never refused");
 
-    // The exception is one-shot and the failed edit did not disarm: the
-    // next read is refused again.
+    // The exception is bounded (2 recovery reads/turn/path) and the failed
+    // edit did not disarm: one more recovery read is admitted, then reads
+    // are refused again.
+    let second_recovery = handle_single_tool_call(
+        &mut outcome_ctx,
+        "second_recovery_read",
+        tool_names::EXEC_COMMAND,
+        sed_line(&sample_path, 10),
+    )
+    .await
+    .expect("second recovery read completes");
+    assert!(second_recovery.is_none());
+    assert_eq!(declared_edit_markers(outcome_ctx.ctx), 0, "the second bounded recovery read is never refused");
+
     let still_refused = handle_single_tool_call(
         &mut outcome_ctx,
         "refused_after_recovery",
         tool_names::EXEC_COMMAND,
-        sed_line(&sample_path, 10),
+        sed_line(&sample_path, 11),
     )
     .await
     .expect("refused read completes");
@@ -175,7 +187,7 @@ async fn declared_edit_failed_patch_keeps_pending_but_recovery_read_passes() {
     assert_eq!(
         declared_edit_markers(outcome_ctx.ctx),
         1,
-        "a failed edit keeps enforcement armed; the recovery exception is one-shot"
+        "a failed edit keeps enforcement armed; the recovery exception is bounded to two reads"
     );
 }
 

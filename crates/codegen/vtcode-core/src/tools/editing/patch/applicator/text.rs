@@ -4,7 +4,7 @@ use std::path::Path;
 use tokio::fs;
 
 use super::super::PatchLine;
-use super::super::matcher::{PatchContextMatcher, redacted_context_matches, seek_segment};
+use super::super::matcher::{PatchContextMatcher, best_anchor_window, redacted_context_matches, seek_segment};
 use super::super::semantic::{resolve_semantic_match, semantic_anchor_terms};
 use super::io::AtomicWriter;
 use super::{PatchChunk, PatchError};
@@ -334,7 +334,19 @@ async fn compute_replacements_with_inspection(
             let snippet = if old_segment.is_empty() {
                 "<empty>".to_string()
             } else {
-                condense_error_echo(&old_segment.join("\n"))
+                let expected = condense_error_echo(&old_segment.join("\n"));
+                // Echoing only the expected lines forces a fresh read to
+                // discover the actual content; include the closest actual
+                // window when an anchor line exists so the model can fix
+                // the patch without another round-trip.
+                match best_anchor_window(original_lines, &old_segment) {
+                    Some((start, window)) => format!(
+                        "expected:\n{expected}\nactual near line {}:\n{}",
+                        start + 1,
+                        condense_error_echo(&window.join("\n"))
+                    ),
+                    None => expected,
+                }
             };
             return Err(PatchError::SegmentNotFound { path: path.to_string(), snippet });
         }

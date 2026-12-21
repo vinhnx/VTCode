@@ -196,6 +196,35 @@ impl HarnessTurnState {
         self.seen_task_tracker_create_signatures.insert(signature)
     }
 
+    /// Record a failed `apply_patch` signature. Returns `false` when the
+    /// identical patch already failed this turn, so the retry guard can
+    /// block it before execution instead of re-running a doomed patch.
+    pub(crate) fn record_failed_patch_signature(&mut self, signature: String) -> bool {
+        self.failed_patch_signatures.insert(signature)
+    }
+
+    /// A successful write changes file content, so a patch that failed
+    /// against the old content may legitimately apply afterwards. Forget
+    /// recorded failures for the written path's patches.
+    pub(crate) fn forget_failed_patch_signatures_for_path(&mut self, path: &str) {
+        // Callers pass a workspace-normalized (usually absolute) path while
+        // signatures embed the patch's relative target (`apply_patch::<targets>::<hash>`).
+        // Match the path as a whole segment of the target list (suffix match
+        // on `/`-joined paths) so `src/a.rs` clears but `other/a.rs` does not.
+        let normalized = path.replace('\\', "/");
+        self.failed_patch_signatures.retain(|sig| {
+            let Some(targets) = sig.strip_prefix("apply_patch::").and_then(|rest| rest.rsplit_once("::")) else {
+                return true;
+            };
+            !targets.0.split(',').any(|target| {
+                let target = target.trim_start_matches("./");
+                target == normalized
+                    || normalized.ends_with(&format!("/{target}"))
+                    || target.ends_with(&format!("/{normalized}"))
+            })
+        });
+    }
+
     pub(crate) fn clear_task_tracker_create_signatures(&mut self) {
         self.seen_task_tracker_create_signatures.clear();
     }

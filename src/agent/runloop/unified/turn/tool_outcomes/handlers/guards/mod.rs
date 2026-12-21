@@ -2,6 +2,7 @@
 //!
 //! Each guard is responsible for a specific type of tool call validation:
 //! - `blocked_tool_guard`: Tracks blocked tool call streaks
+//! - `failed_patch_guard`: Blocks identical apply_patch retries after failure
 //! - `shell_run_guard`: Tracks repeated shell command runs
 //! - `read_guard`: Tracks repeated file reads (family cap + per-file-path cap)
 //! - `spool_guard`: Tracks spool chunk reads
@@ -10,6 +11,7 @@
 
 pub(crate) mod blocked_tool_guard;
 pub(crate) mod common;
+pub(crate) mod failed_patch_guard;
 pub(crate) mod read_guard;
 pub(crate) mod shell_run_guard;
 pub(crate) mod spool_guard;
@@ -22,6 +24,7 @@ pub(crate) use blocked_tool_guard::{
     blocked_tool_call_fuse_trip, blocked_tool_call_limits, blocked_tool_call_limits_for_tool,
     blocked_tool_call_messages_detailed, enforce_blocked_tool_call_guard, max_consecutive_blocked_tool_calls_per_turn,
 };
+pub(crate) use failed_patch_guard::enforce_failed_patch_retry_guard;
 pub(crate) use read_guard::{
     enforce_declared_edit_guard, enforce_read_after_write_guard, enforce_repeated_read_only_call_guard,
 };
