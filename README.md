@@ -4,7 +4,7 @@
 <img src="./resources/logo/vt_code_adaptive.svg" alt="VT Code" width="600" />
 
 <p>
-  <sub>Open-source coding agent for the terminal and macOS desktop. One runloop, MIT OR Apache-2.0.</sub>
+  <sub>Open-source coding agent for the terminal TUI and native macOS app — one runloop, MIT OR Apache-2.0.</sub>
 </p>
 
 [![Rust](https://img.shields.io/badge/rust-1.100.1%2B-D99A4E?style=flat-square&logo=rust&logoColor=white)](https://github.com/vinhnx/vtcode)
@@ -30,15 +30,17 @@
 
 ## Overview
 
-VT Code is an open-source coding agent for the terminal TUI and native macOS app,
-sharing one runloop under **MIT OR Apache-2.0** (see [License](#license)).
+VT Code is an open-source coding agent for the terminal TUI and the native
+macOS app. Both surfaces share one runloop, provider config, tool policy, and
+session store, under **MIT OR Apache-2.0** (see [License](#license)).
 
-The model surface stays lean: six default tools (`apply_patch`, `exec_command`,
-`write_stdin`, `search_tools`, `record_decision`, `message_user`) backed by 33 builtin
-registrations in 9 packs. The advanced profile adds read/search/web tools such as
-`code_search`; skills, MCP servers, subagents, and planning load on demand via
-`search_tools`. See [Tool Specifications](./docs/tools/tool_specs.md).
-Start with [Quick start](#quick-start).
+The model surface stays lean by design: six default tools (`apply_patch`,
+`exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`)
+backed by 33 builtin registrations in 9 packs. The advanced profile adds
+read/search/web tools such as `code_search`; skills, MCP servers, subagents,
+and planning load on demand via `search_tools`. See
+[Tool Specifications](./docs/tools/tool_specs.md) and start with
+[Quick start](#quick-start).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
@@ -47,14 +49,15 @@ Start with [Quick start](#quick-start).
 | **Edit safely** | `apply_patch` diffs you review before committing; sandbox and approval policy gate shell runs. |
 | **Run headlessly** | `vtcode exec` runs the full tool loop non-interactively; `vtcode ask` never runs tools. |
 | **Resume and revert** | `vtcode continue` resumes the last session; `vtcode revert --turn <N>` rolls back to a snapshot. |
-| **Extend on demand** | MCP servers, skills, and plugins load via `search_tools` — 6 default tools, 33 registrations in 9 packs. |
+| **Extend on demand** | MCP servers, skills, and plugins load on demand via `search_tools`. |
 | **Any provider** | Hosted or local providers via `vtcode secret add <provider>`; keys stay in secure storage, not `vtcode.toml`. |
 
 <!-- markdownlint-enable MD060 -->
 
 ## Quick start
 
-Three steps on macOS, Linux, or Windows/WSL. Full options: [installation guide](./docs/installation/README.md).
+Three steps on macOS, Linux, or Windows/WSL. For every install option, update
+path, and platform note, see the [installation guide](./docs/installation/README.md).
 
 ### 1. Install
 
@@ -68,8 +71,8 @@ Pick one:
 | Windows PowerShell | `irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 \| iex` |
 
 Review the installer first: [scripts/install.sh](https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh).
-Then verify with `vtcode --version`. If `vtcode` is not found, reopen your shell to refresh `PATH`.
-Desktop app: see [Desktop app](#desktop-app).
+Then verify with `vtcode --version`. If `vtcode` is not found, reopen your
+shell to refresh `PATH`. For the desktop app, see [Desktop app](#desktop-app).
 
 ### 2. Configure
 
@@ -77,13 +80,13 @@ In your project directory, scaffold config and authenticate:
 
 ```bash
 cd path/to/your/project
-vtcode init    # scaffolds vtcode.toml, .vtcodegitignore, .vtcode/README.md, and AGENTS.md
+vtcode init    # scaffolds vtcode.toml, .vtcodegitignore, .vtcode/README.md, AGENTS.md
 vtcode secret add openai
 ```
 
 Replace `openai` with your provider; keys stay in secure storage. Subscription or SSO
-options: [getting started](./docs/user-guide/getting-started.md),
-[provider guides](./docs/providers/provider_guides.md),
+options live in [getting started](./docs/user-guide/getting-started.md),
+[provider guides](./docs/providers/provider_guides.md), and
 [OAuth](./docs/guides/oauth-authentication.md).
 
 > **Caution:** Keep API keys out of git and `vtcode.toml`, and never commit a workspace `.env` file.
@@ -94,8 +97,8 @@ options: [getting started](./docs/user-guide/getting-started.md),
 vtcode
 ```
 
-Ask one focused question in the TUI, review the diff and test results, then commit.
-For headless runs, see [Usage](#usage).
+Ask one focused question in the TUI, review the diff and test results, then
+commit. For headless runs, see [Usage](#usage).
 
 ## Usage
 
@@ -110,28 +113,31 @@ Core commands (full list in [command reference](./docs/user-guide/commands.md)):
 | Resume the last session | `vtcode continue` |
 | Roll back a snapshot | `vtcode revert --turn <N>` |
 | Inspect a run log | `vtcode trajectory` |
-| Run an eval suite | `vtcode eval --suite <file>` |
+| Run an eval suite | `vtcode eval --suite <file>` (shorthand for `vtcode exec eval`) |
 
 ### Trust levels
 
 - `ask` never runs tools.
 - `review` inspects uncommitted changes without the agent loop.
 - `exec` runs the full tool loop and needs workspace trust. Resolution order:
-  already-trusted → `VTCODE_TRUST_WORKSPACE=full-auto` (grants and persists;
-  aliases `1`/`yes`/`on`/`trust`/`trusted`) → interactive TTY prompt → hard error.
-  `VTCODE_TRUST_WORKSPACE=deny` (aliases `0`/`no`/`off`/`denied`) refuses and aborts
-  instead of prompting — use it in CI to fail closed.
+  already trusted → `VTCODE_TRUST_WORKSPACE=full-auto` (grants and persists;
+  aliases `full_auto`, `fullauto`, `1`, `yes`, `on`, `trust`, `trusted`) →
+  interactive TTY prompt → hard error. Set `VTCODE_TRUST_WORKSPACE=deny`
+  (aliases `0`, `no`, `off`, `denied`) to refuse and abort instead of
+  prompting — use it in CI to fail closed.
 
-For larger tasks, start read-only and review the turn diff. See
+For larger tasks, start read-only and review each turn diff before committing.
+See
 [interactive mode](./docs/user-guide/interactive-mode.md),
 [exec mode](./docs/user-guide/exec-mode.md), and
 [full automation](./docs/guides/full-automation.md).
 
 ## Evaluation results
 
-Dated baseline — 2026-12-13, VT Code 0.190.0, `meta` / `muse-ember-1.1` (debug build, repo full-auto
-config). Suites run autonomously in isolated worktrees and pass only on environment probes plus
-process grading — never on the agent's own claim.
+Dated baseline — 2026-12-13, VT Code 0.190.0, `meta` / `muse-ember-1.1`
+(debug build, repo full-auto config). Suites run autonomously in isolated
+worktrees and pass only on environment probes plus process grading — never
+on the agent's own claim.
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
@@ -142,23 +148,25 @@ process grading — never on the agent's own claim.
 
 <!-- markdownlint-enable MD060 -->
 
-Smoke went 11/12 → 12/12 and skill-trigger 3/9 → 9/9 after harness fixes (see the eval guide for
-the diagnosis). Per-task numbers and caveats: [Measured results](./docs/guides/eval.md#measured-results).
+Smoke went 11/12 → 12/12 and skill-trigger 3/9 → 9/9 after harness fixes (see
+the eval guide for the diagnosis). Per-task numbers and caveats:
+[Measured results](./docs/guides/eval.md#measured-results).
 
 ## Desktop app
 
-Native macOS app (macOS 15+) sharing the CLI runloop, providers, tool policy,
-sandboxing, sessions, config, and credentials. Configure a provider first
-([Quick start](#quick-start)).
+Native macOS app (macOS 15+, Apple Silicon) sharing the CLI runloop,
+providers, tool policy, sandboxing, sessions, config, and credentials.
+Configure a provider first ([Quick start](#quick-start)).
 
 ```bash
 brew install --cask vinhnx/tap/vtcode-desktop
 ```
 
-Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without Homebrew,
-`vtcode update --with-desktop` or `vtcode desktop --install` downloads the latest release, then launch with
-`vtcode desktop` or from Finder. The cask ships Apple Silicon builds; Intel Macs install
-from source. See the [installation guide](./docs/installation/README.md).
+Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without
+Homebrew, `vtcode update --with-desktop` or `vtcode desktop --install`
+downloads the latest release; then launch with `vtcode desktop` or from
+Finder. The cask ships Apple Silicon builds; Intel Macs install from source.
+See the [installation guide](./docs/installation/README.md).
 
 > [!WARNING]
 > **One-time approval on first launch** (ad hoc-signed builds, cask included): open the app from
@@ -167,7 +175,7 @@ from source. See the [installation guide](./docs/installation/README.md).
 
 ## Documentation
 
-Start from the [documentation index](./docs/index.md).
+Start from the [documentation index](./docs/index.md) for the full map.
 
 ### Start
 
@@ -205,10 +213,9 @@ Start from the [documentation index](./docs/index.md).
 ## Development
 
 28-crate workspace (27 members plus the root `vtcode` binary; full list in the
-[architecture guide](./docs/architecture.md)).
-The default build covers the root binary plus `vtcode-core`, `vtcode-skills`,
-`vtcode-tui-runtime`, and `vtcode-ui`. The sketch shows the core harness path,
-not every crate:
+[architecture guide](./docs/architecture.md)). The default build covers the
+root binary plus `vtcode-core`, `vtcode-skills`, `vtcode-tui-runtime`, and
+`vtcode-ui`. The sketch shows the core harness path, not every crate:
 
 ```mermaid
 graph LR
@@ -240,10 +247,10 @@ See [development](./docs/development/README.md) and
 ## Contributing
 
 VT Code is open source and community-driven. Code, docs, [evals](./docs/guides/eval.md),
-and fixes are welcome — include `vtcode trajectory` output in bug reports where possible.
-Before a PR, read [contributing](./docs/CONTRIBUTING.md) and pick a
-[good first issue](https://github.com/vinhnx/vtcode/labels/good%20first%20issue) or
-[help wanted](https://github.com/vinhnx/vtcode/labels/help%20wanted) item.
+and fixes are welcome — include `vtcode trajectory` output in bug reports
+where possible. Before opening a PR, read [contributing](./docs/CONTRIBUTING.md)
+and pick a [good first issue](https://github.com/vinhnx/vtcode/labels/good%20first%20issue)
+or [help wanted](https://github.com/vinhnx/vtcode/labels/help%20wanted) item.
 
 ## Security
 
