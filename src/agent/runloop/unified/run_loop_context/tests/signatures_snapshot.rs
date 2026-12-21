@@ -103,6 +103,25 @@ fn written_file_resets_only_its_own_read_path_counter() {
     assert_eq!(state.record_file_read_path_call("src/lib.rs".to_string()), 1, "written path restarts its counter");
     assert_eq!(state.record_file_read_path_call("src/main.rs".to_string()), 3, "unwritten path keeps counting");
 }
+
+#[test]
+fn non_overlapping_extents_do_not_advance_path_counter() {
+    let mut state =
+        HarnessTurnState::new(TurnRunId("run-extent".to_string()), TurnId("turn-extent".to_string()), 600, 3);
+
+    // Adjacent, non-overlapping exploration of one large file: no counting.
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), Some((0, 100))), 0);
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), Some((100, 200))), 0);
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), Some((500, 600))), 0);
+    // Overlapping re-reads count.
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), Some((50, 150))), 1);
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), Some((0, 100))), 2);
+    // Unbounded reads always count.
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), None), 3);
+    // A write clears ranges too: the same range counts fresh afterward.
+    state.record_written_file("src/lib.rs");
+    assert_eq!(state.record_file_read_path_extent("src/lib.rs".to_string(), Some((0, 100))), 0);
+}
 #[test]
 fn harness_state_builds_execution_snapshot() {
     let mut state = HarnessTurnState::new(TurnRunId("run-9".to_string()), TurnId("turn-3".to_string()), 120, 2);

@@ -8,18 +8,21 @@ async fn path_cap_shares_counter_across_spellings_and_resets_on_write() {
     let mut ctx = backing.turn_processing_context();
 
     // Alternate absolute and workspace-relative spellings of the same file
-    // (with distinct slices so the identical-slice family guard stays out):
-    // all six count toward ONE normalized counter.
-    for idx in 0..6 {
+    // with overlapping slices (so the identical-slice family guard stays
+    // out and exploration counting does not exempt them): all six count
+    // toward ONE normalized counter.
+    // Seven overlapping reads: the first extent is free under
+    // overlap-aware counting, so this puts the counter at the cap.
+    for idx in 0..7 {
         let spelling = if idx % 2 == 0 {
             sample_path.clone()
         } else {
             "sample.txt".to_string()
         };
-        let args = json!({"path": spelling, "offset": idx + 1, "limit": 1});
+        let args = json!({"path": spelling, "offset": 1, "limit": 2 + idx});
         let outcome =
             enforce_repeated_read_only_call_guard(&mut ctx, &format!("read_{idx}"), tool_names::READ_FILE, &args, true);
-        assert!(outcome.is_none(), "read {idx} must pass (shared counter at {})", idx + 1);
+        assert!(outcome.is_none(), "read {idx} must pass (shared counter at {})", idx);
     }
 
     // Seventh read trips the shared cap; the message keeps the raw spelling
@@ -28,7 +31,7 @@ async fn path_cap_shares_counter_across_spellings_and_resets_on_write() {
         &mut ctx,
         "read_tripped",
         tool_names::READ_FILE,
-        &json!({"path": "sample.txt", "offset": 7, "limit": 1}),
+        &json!({"path": "sample.txt", "offset": 1, "limit": 8}),
         true,
     );
     assert!(matches!(tripped, Some(ValidationResult::ReadCapBlocked)));
@@ -70,10 +73,10 @@ async fn spool_copy_of_capped_path_is_blocked_and_charges_its_sources() {
         &json!({"output": "...", "spool_path": spool}),
     );
 
-    // Five direct reads of the source, then one spool read: six charges, at
-    // the cap but not over it.
-    for idx in 0..5 {
-        let args = json!({"path": "sample.txt", "offset": idx + 1, "limit": 1});
+    // Six overlapping direct reads of the source (first extent free), then
+    // one spool read: six charges, at the cap but not over it.
+    for idx in 0..6 {
+        let args = json!({"path": "sample.txt", "offset": 1, "limit": 2 + idx});
         let outcome =
             enforce_repeated_read_only_call_guard(&mut ctx, &format!("read_{idx}"), tool_names::READ_FILE, &args, true);
         assert!(outcome.is_none(), "direct read {idx} must pass");

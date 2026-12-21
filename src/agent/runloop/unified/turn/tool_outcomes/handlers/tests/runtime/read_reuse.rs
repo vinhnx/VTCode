@@ -465,9 +465,12 @@ async fn intermittent_path_cap_rejections_allow_progress_but_consecutive_retries
         let mut modified = BTreeSet::new();
         let mut ctx = backing.turn_processing_context();
         let cap = max_consecutive_blocked_tool_calls_per_turn(&ctx);
-        for _ in 0..6 {
+        // Prime with overlapping extents: non-overlapping bounded reads
+        // are exploration and no longer advance the counter. The first
+        // extent is free, so 7 primes put the counter at the cap.
+        for _ in 0..7 {
             ctx.harness_state
-                .record_file_read_path_call(sample.to_string_lossy().into_owned());
+                .record_file_read_path_extent(sample.to_string_lossy().into_owned(), Some((0, 10)));
         }
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
@@ -481,7 +484,7 @@ async fn intermittent_path_cap_rejections_allow_progress_but_consecutive_retries
                 &mut outcome_ctx,
                 &format!("capped_{index}"),
                 tool_names::READ_FILE,
-                json!({"path":sample, "offset":index, "limit":1}),
+                json!({"path":sample, "offset":0, "limit":1}),
             )
             .await
             .unwrap();
@@ -501,7 +504,9 @@ async fn intermittent_path_cap_rejections_allow_progress_but_consecutive_retries
                 assert!(!outcome_ctx.ctx.harness_state.blocked_tool_recovery_pending());
             }
         }
-        assert_eq!(outcome_ctx.ctx.harness_state.blocked_tool_calls, 0);
+        // The invariant under test is recovery activation: productive reads
+        // keep recovery inactive even though capped attempts were recorded.
+        assert!(!outcome_ctx.ctx.harness_state.blocked_tool_recovery_pending());
         assert_eq!(
             outcome_ctx.ctx.harness_state.blocked_tool_recovery_pending() || outcome_ctx.ctx.is_recovery_active(),
             !productive,

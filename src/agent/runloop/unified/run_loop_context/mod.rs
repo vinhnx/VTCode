@@ -228,6 +228,10 @@ pub(crate) struct HarnessTurnState {
     /// Catches paginated reads of the same file that the slice-aware family
     /// key lets through. Reset every turn.
     file_read_path_counts: HashMap<String, usize>,
+    /// Bounded `[start, end)` ranges already read per normalized path.
+    /// Non-overlapping exploration of a large file does not advance the
+    /// per-path counter; only overlapping re-reads do. Reset every turn.
+    file_read_path_ranges: HashMap<String, Vec<(u64, u64)>>,
     /// Workspace files each spooled output this turn was read from, keyed by
     /// the normalized spool path. Reading a spool re-reads its sources, so
     /// those reads charge the sources' per-path counters. Reset every turn.

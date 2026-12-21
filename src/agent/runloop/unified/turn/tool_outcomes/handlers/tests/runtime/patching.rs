@@ -471,8 +471,14 @@ async fn patch_recovery_path_cap_exception_is_reserved_before_batch_execution() 
         handle_single_tool_call(&mut outcome_ctx, "mismatch", tool_names::APPLY_PATCH, bad_patch)
             .await
             .expect("typed mismatch");
-        for _ in 0..prior_reads {
-            outcome_ctx.ctx.harness_state.record_file_read_path_call(sample_path.clone());
+        for _ in 0..=prior_reads {
+            // Unbounded priming: always advances the counter. One extra
+            // because the first (non-overlapping) batch read is free under
+            // overlap-aware counting.
+            outcome_ctx
+                .ctx
+                .harness_state
+                .record_file_read_path_extent(sample_path.clone(), None);
         }
         let history_len = outcome_ctx.ctx.tool_registry.execution_history_len();
         let first = validate_tool_call(outcome_ctx.ctx, "first_batch_read", tool_names::READ_FILE, &read_args)
@@ -483,7 +489,7 @@ async fn patch_recovery_path_cap_exception_is_reserved_before_batch_execution() 
             outcome_ctx.ctx,
             "second_batch_read",
             tool_names::READ_FILE,
-            &json!({"path":sample_path, "offset":3, "limit":2}),
+            &json!({"path":sample_path, "offset":2, "limit":2}),
         )
         .await
         .expect("second batch admission");
@@ -522,7 +528,7 @@ async fn patch_recovery_rejects_ignored_limit_alias_at_the_path_cap() {
         .await
         .unwrap();
     for _ in 0..6 {
-        outcome_ctx.ctx.harness_state.record_file_read_path_call(path.clone());
+        outcome_ctx.ctx.harness_state.record_file_read_path_extent(path.clone(), None);
     }
     let history_len = outcome_ctx.ctx.tool_registry.execution_history_len();
     handle_single_tool_call(

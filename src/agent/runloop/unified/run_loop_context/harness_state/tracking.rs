@@ -154,6 +154,21 @@ impl HarnessTurnState {
     /// same file read via different spellings shares one counter, and
     /// [`Self::record_written_file`] resets this exact key on a write.
     pub(crate) fn record_file_read_path_call(&mut self, path: String) -> usize {
+        self.record_file_read_path_extent(path, None)
+    }
+
+    /// Overlap-aware variant: a bounded `[start, end)` range that does not
+    /// overlap any range already read for this path does not advance the
+    /// counter (legitimate exploration of a large file), while overlapping
+    /// re-reads and unbounded reads (`range: None`) always count.
+    pub(crate) fn record_file_read_path_extent(&mut self, path: String, range: Option<(u64, u64)>) -> usize {
+        if let Some((start, end)) = range {
+            let seen = self.file_read_path_ranges.entry(path.clone()).or_default();
+            if seen.iter().all(|&(s, e)| end <= s || start >= e) {
+                seen.push((start, end));
+                return self.file_read_path_counts.get(&path).copied().unwrap_or(0);
+            }
+        }
         let count = self.file_read_path_counts.entry(path).or_insert(0);
         *count = count.saturating_add(1);
         *count
@@ -186,6 +201,7 @@ impl HarnessTurnState {
         // record normalized paths (see `record_file_read_path_call`), so this
         // exact-key removal matches regardless of the model's spelling.
         self.file_read_path_counts.remove(path);
+        self.file_read_path_ranges.remove(path);
     }
 
     pub(crate) fn was_recently_written(&self, path: &str) -> bool {

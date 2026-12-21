@@ -628,7 +628,11 @@ pub(crate) fn enforce_repeated_read_only_call_guard(
         let normalized = normalize_workspace_path(&ctx.config.workspace, std::path::Path::new(&path))
             .to_string_lossy()
             .to_string();
-        let path_count = ctx.harness_state.record_file_read_path_call(normalized);
+        // Non-overlapping bounded ranges are exploration, not pagination
+        // loops: they do not advance the per-path counter. Unbounded,
+        // paginated, and overlapping reads always count.
+        let range = read_extent::read_extent_range(effective_args);
+        let path_count = ctx.harness_state.record_file_read_path_extent(normalized, range);
         if path_count > path_cap && !recovery_allowed {
             let block_reason = format!(
                 "Repeated reads of '{path}' hit the per-file-path cap ({path_cap}), so further reads of this path are blocked for the rest of this turn. {}; reads of other paths, edits, and other useful actions remain available.",

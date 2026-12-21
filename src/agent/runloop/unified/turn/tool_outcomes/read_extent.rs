@@ -150,6 +150,32 @@ fn pagination_matches(cached: &Value, query: &Value) -> bool {
     }
 }
 
+/// Absolute `[start, end)` line range of a bounded read, or `None` when the
+/// read is unbounded, paginated, raw, or malformed. Only limit keys the
+/// read handler actually applies are honored (`limit`, `l`,
+/// `page_size_lines`, `max_lines`, `chunk_lines`, `end_line`); ignored
+/// aliases such as `limit_lines`/`line_end` yield `None` so the read counts
+/// as unbounded toward the per-path cap.
+pub(crate) fn read_extent_range(args: &Value) -> Option<(u64, u64)> {
+    if !extent_values_are_valid(args) || raw_flag(args) {
+        return None;
+    }
+    if pagination_extent(args).ok().flatten().is_some() {
+        return None;
+    }
+    let start = extent_offset(args);
+    let end = if let Some(end_line) = args.get("end_line").and_then(as_u64_lenient) {
+        end_line
+    } else {
+        const HONORED_LIMIT_KEYS: &[&str] = &["limit", "l", "page_size_lines", "max_lines", "chunk_lines"];
+        let limit = HONORED_LIMIT_KEYS
+            .iter()
+            .find_map(|key| args.get(*key).and_then(as_u64_lenient))?;
+        start.checked_add(limit)?
+    };
+    (end > start).then_some((start, end))
+}
+
 /// Returns `true` when a `cached` read's extent covers a `query`'s extent —
 /// same raw mode, pagination, and offset, and a cached limit at least as large
 /// as the query's (an unbounded cached limit covers any query).
@@ -297,5 +323,18 @@ mod tests {
     fn extent_covers_unbounded_cached_covers_unbounded_query() {
         assert!(extent_covers(&json!({"offset": 0}), &json!({"offset": 0})));
         assert!(!extent_covers(&json!({"offset": 0}), &json!({"offset": 0, "limit": 100})));
+    }
+
+    #[test]
+    fn read_extent_range_normalizes_offset_limit_and_end_line() {
+        assert_eq!(read_extent_range(&json!({"offset": 10, "limit": 20})), Some((10, 30)));
+        assert_eq!(read_extent_range(&json!({"start_line": 5, "end_line": 9})), Some((5, 9)));
+        // Ignored aliases do not bound the read.
+        assert_eq!(read_extent_range(&json!({"limit_lines": 1})), None);
+        assert_eq!(read_extent_range(&json!({"line_start": 5, "line_end": 9})), None);
+        assert_eq!(read_extent_range(&json!({"limit": 0})), None);
+        assert_eq!(read_extent_range(&json!({"offset": 10})), None);
+        assert_eq!(read_extent_range(&json!({"page": 1, "per_page": 50})), None);
+        assert_eq!(read_extent_range(&json!({"offset": 0, "limit": 10, "raw": true})), None);
     }
 }
