@@ -609,7 +609,6 @@ impl DesktopView {
         } else {
             item.title.to_string()
         };
-        let copy_text = item.text.clone();
         Message::new()
             .id(format!("message-{}", item.id))
             .role(gpui_kit::Role::ListItem)
@@ -705,6 +704,9 @@ impl DesktopView {
                 // command. Every user message offers inline copy.
                 // The copy action docks at the trailing edge so timestamps
                 // keep the leading spine.
+                // The copy body is read at click time (by id), not cloned on
+                // every render of every visible row.
+                let copy_id = item.id.clone();
                 let revealed = self.transcript_row_revealed(item.id.as_str());
                 let copyable = if user {
                     revealed && !item.text.trim().is_empty()
@@ -739,12 +741,18 @@ impl DesktopView {
                                     .tooltip(rust_i18n::t!("app.transcript.copy_message").to_string())
                                     .xsmall()
                                     .tab_stop(false)
-                                    .on_click(move |_, window, app| {
-                                        app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                            copy_text.to_string(),
-                                        ));
-                                        super::super::notifications::copied_to_clipboard(window, app);
-                                    }),
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        if let Some(row) = view
+                                            .transcript
+                                            .position_by_id(&copy_id)
+                                            .and_then(|index| view.transcript.get(index))
+                                        {
+                                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                                row.text.clone(),
+                                            ));
+                                            super::super::notifications::copied_to_clipboard(window, cx);
+                                        }
+                                    })),
                             )
                         }),
                 )

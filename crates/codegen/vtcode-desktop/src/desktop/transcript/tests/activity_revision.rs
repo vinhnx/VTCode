@@ -205,4 +205,29 @@ fn perf_probe_streaming_hot_path() {
         start.elapsed(),
         append_only.get(0).unwrap().text.len(),
     );
+
+    // Phase D: PlanDelta-shaped per-delta work — accepts check, append,
+    // and both turn stamps — over a full transcript. The production
+    // caller passes role "assistant" (see thread_events PlanDelta), so
+    // this mirrors that; a tool-row variant would take the upsert path.
+    let mut plan = Transcript::default();
+    for i in 0..1_999 {
+        plan.push(item(i, "assistant", "settled row"));
+    }
+    plan.push(item(1_999, "assistant", ""));
+    plan.set_item_turn("1999", "turn-1");
+    plan.set_item_canonical_turn("1999", "turn-1");
+    let start = Instant::now();
+    for _ in 0..2_000 {
+        let _ = plan.accepts_item_turn("1999", Some("turn-1"));
+        plan.append_text("1999".to_owned(), "assistant", "Activity".into(), delta);
+        plan.set_item_turn("1999", "turn-1");
+        plan.set_item_canonical_turn("1999", "turn-1");
+        let _ = plan.take_layout_changes();
+    }
+    eprintln!(
+        "PERF plan-delta-shape(2000 deltas, assistant row): {:?} | row bytes: {}",
+        start.elapsed(),
+        plan.get(1_999).unwrap().text.len(),
+    );
 }
