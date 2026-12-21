@@ -29,12 +29,25 @@ impl DesktopView {
         let mut changed = false;
         let mut processed = 0;
         let mut pending_item_update = None;
+        let mut pending_plan_delta = None;
         for _ in 0..MAX_UI_EVENTS_PER_TICK {
             match self.event_rx.try_recv() {
                 Ok(event) => {
                     processed += 1;
                     // Receipt alone is not a change: the handler reports
                     // whether it actually mutated view state.
+                    // Consecutive plan deltas for one row fold into a single
+                    // append: each unbatched delta re-copies the row's full
+                    // text, so a 64-delta tick on a long plan copies MiBs.
+                    let folded = pending_plan_delta
+                        .as_mut()
+                        .is_some_and(|pending| event_signals::fold_plan_delta(pending, &event));
+                    if folded {
+                        continue;
+                    }
+                    if let Some(pending) = pending_plan_delta.take() {
+                        changed |= self.process_drained_event(pending, window, cx);
+                    }
                     if pending_item_update
                         .as_ref()
                         .is_some_and(|pending| can_coalesce_item_updates(pending, &event))
@@ -48,7 +61,9 @@ impl DesktopView {
                     if let Some(pending) = pending_item_update.take() {
                         changed |= self.process_drained_event(pending, window, cx);
                     }
-                    if event_signals::is_item_update_event(&event) {
+                    if event_signals::is_plan_delta_event(&event) {
+                        pending_plan_delta = Some(event);
+                    } else if event_signals::is_item_update_event(&event) {
                         pending_item_update = Some(event);
                     } else {
                         changed |= self.process_drained_event(event, window, cx);
@@ -59,6 +74,9 @@ impl DesktopView {
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
+                    if let Some(pending) = pending_plan_delta.take() {
+                        let _ = self.process_drained_event(pending, window, cx);
+                    }
                     if let Some(pending) = pending_item_update.take() {
                         // The disconnect path below dirties the view anyway.
                         let _ = self.process_drained_event(pending, window, cx);
@@ -83,6 +101,9 @@ impl DesktopView {
                     break;
                 }
             }
+        }
+        if let Some(pending) = pending_plan_delta {
+            changed |= self.process_drained_event(pending, window, cx);
         }
         if let Some(pending) = pending_item_update {
             changed |= self.process_drained_event(pending, window, cx);

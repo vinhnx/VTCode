@@ -151,6 +151,10 @@ impl DesktopView {
         let query = trigger.query;
         let (kind, groups) = match trigger.kind {
             ComposerTriggerKind::FileMention => {
+                // Typing `@` directly must populate mentions too: kick off
+                // the background scan (no-op once scanned or in flight).
+                // The completion refreshes suggestions when results land.
+                self.ensure_mention_scan(cx);
                 let needle = query.to_lowercase();
                 let entries = self
                     .mention_files

@@ -44,6 +44,39 @@ impl DesktopView {
         cx.notify();
     }
 
+    /// Start the workspace mention scan in the background when it has not
+    /// run yet. The walk blocks for tens of milliseconds on large trees, so
+    /// it never runs on the UI thread; the token guards against a workspace
+    /// switch landing stale results. Called from `/files` and from the
+    /// first `@` mention trigger, so typing `@` directly also populates
+    /// mentions instead of showing an empty palette forever.
+    pub(super) fn ensure_mention_scan(&mut self, cx: &mut Context<Self>) {
+        if !self.mention_files.is_empty()
+            || self.mention_files_scanned
+            || self.mention_scan_task.is_some()
+            || self.workspace.is_none()
+        {
+            return;
+        }
+        let workspace = self.workspace.clone().unwrap();
+        self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
+        let token = self.mention_scan_token;
+        self.mention_scan_task = Some(cx.spawn(async move |view, cx| {
+            let files = cx
+                .background_spawn(async move { suggestions::scan_mention_files(&workspace) })
+                .await;
+            let _updated = view.update_in(cx, |view, window, cx| {
+                view.mention_scan_task = None;
+                if view.mention_scan_token == token {
+                    view.mention_files = files;
+                    view.mention_files_scanned = true;
+                    view.update_composer_suggestions(window, cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
     /// Release the model-options slider and its subscriptions as one unit, so a
     /// stale observed value cannot suppress the first repaint after reopening.
     pub(super) fn release_effort_slider(&mut self) {
@@ -153,31 +186,7 @@ impl DesktopView {
                 self.composer_panel
                     .composer
                     .update(cx, |input, cx| input.set_value(format!("@{filter}"), window, cx));
-                if self.mention_files.is_empty()
-                    && !self.mention_files_scanned
-                    && self.mention_scan_task.is_none()
-                    && let Some(workspace) = self.workspace.clone()
-                {
-                    // The walk blocks for tens of milliseconds on large
-                    // trees; run it off the UI thread and land the result
-                    // only if the workspace has not changed meanwhile.
-                    self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
-                    let token = self.mention_scan_token;
-                    self.mention_scan_task = Some(cx.spawn(async move |view, cx| {
-                        let files = cx
-                            .background_spawn(async move { suggestions::scan_mention_files(&workspace) })
-                            .await;
-                        let _updated = view.update_in(cx, |view, window, cx| {
-                            view.mention_scan_task = None;
-                            if view.mention_scan_token == token {
-                                view.mention_files = files;
-                                view.mention_files_scanned = true;
-                                view.update_composer_suggestions(window, cx);
-                            }
-                            cx.notify();
-                        });
-                    }));
-                }
+                self.ensure_mention_scan(cx);
                 self.update_composer_suggestions(window, cx);
                 true
             }

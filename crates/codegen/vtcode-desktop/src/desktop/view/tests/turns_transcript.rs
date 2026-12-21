@@ -576,6 +576,28 @@ fn event_drain_projects_the_latest_adjacent_item_snapshot(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn event_drain_batches_consecutive_plan_deltas_for_one_row(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("session".into());
+            view.turn_lifecycle.active_turn_id = Some("turn".into());
+            view.running = true;
+            for chunk in ["Plan: ", "inspect ", "the change", "."] {
+                view.event_tx
+                    .send(BackendEvent::ThreadEvent(plan_delta_notification("session", "turn", "plan", chunk, false)))
+                    .unwrap();
+            }
+
+            assert!(!view.drain_events(window, cx));
+            let item = view.transcript.get(0).expect("the batched plan row is projected");
+            assert_eq!(item.text.as_ref(), "Plan: inspect the change.");
+        });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn plan_delta_chunks_accumulate_and_empty_recovery_checkpoints_stay_hidden(cx: &mut TestAppContext) {
     use vtcode_exec_events::{ItemCompletedEvent, PlanItem, ThreadEvent, ThreadItem, ThreadItemDetails};
 
