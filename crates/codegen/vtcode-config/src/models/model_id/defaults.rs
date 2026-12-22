@@ -6,8 +6,8 @@ impl ModelId {
     /// Get recommended fallback models in order of preference
     pub fn fallback_models() -> Vec<ModelId> {
         vec![
-            ModelId::ClaudeSonnet5,
-            ModelId::ClaudeOpus5,
+            ModelId::ClaudeSonnet56,
+            ModelId::ClaudeOpus56,
             ModelId::GPT56Sol,
             ModelId::Gemini38Flash,
             ModelId::OpenAIGptOss20b,
@@ -17,7 +17,7 @@ impl ModelId {
 
     /// Get the default orchestrator model (more capable)
     pub fn default_orchestrator() -> Self {
-        ModelId::ClaudeSonnet5
+        ModelId::ClaudeSonnet56
     }
 
     /// Get provider-specific defaults for orchestrator
@@ -25,7 +25,7 @@ impl ModelId {
         match provider {
             Provider::Gemini => ModelId::Gemini38Flash,
             Provider::OpenAI => ModelId::GPT56Sol,
-            Provider::Anthropic => ModelId::ClaudeOpus55,
+            Provider::Anthropic => ModelId::ClaudeOpus56,
             Provider::Copilot => ModelId::CopilotAuto,
             Provider::Minimax => ModelId::MinimaxM3,
             Provider::MiMo => ModelId::MiMoV26Pro,

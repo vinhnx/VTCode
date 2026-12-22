@@ -59,5 +59,17 @@ model_id_table! {
         display: "Claude Opus 5.5 (Evolink)",
         description: "Claude Opus 5.5 served through the Evolink gateway via Anthropic Messages API.",
     },
+    EvolinkClaudeSonnet56 {
+        provider: Evolink,
+        id: "evolink/claude-sonnet-5-6",
+        display: "Claude Sonnet 5.6 (Evolink)",
+        description: "Claude Sonnet 5.6 served through the Evolink gateway via Anthropic Messages API.",
+    },
+    EvolinkClaudeOpus56 {
+        provider: Evolink,
+        id: "evolink/claude-opus-5-6",
+        display: "Claude Opus 5.6 (Evolink)",
+        description: "Claude Opus 5.6 served through the Evolink gateway via Anthropic Messages API.",
+    },
     // Z.AI models
 }

@@ -123,7 +123,7 @@ fn test_provider_defaults() {
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
     assert_eq!(model_helpers::default_for("google"), Some(models::google::DEFAULT_MODEL));
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus55);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus56);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Meta), ModelId::MetaMuseSpark13);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::NVIDIA), ModelId::NvidiaNemotron3Ultra550bA55b);
@@ -156,7 +156,7 @@ fn test_provider_defaults() {
 #[test]
 fn test_model_defaults() {
     assert_eq!(ModelId::default(), ModelId::ClaudeSonnet5);
-    assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet5);
+    assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet56);
 }
 
 #[test]
@@ -289,7 +289,7 @@ fn test_models_for_provider() {
     assert!(nvidia_models.contains(&ModelId::NvidiaNemotron3Super120bA12b));
 
     let merge_gateway_models = ModelId::models_for_provider(Provider::MergeGateway);
-    assert_eq!(merge_gateway_models.len(), 39);
+    assert_eq!(merge_gateway_models.len(), 41);
     assert!(merge_gateway_models.contains(&ModelId::MergeGatewayOpenAIGpt63Astra));
     assert!(merge_gateway_models.contains(&ModelId::MergeGatewayMoonshotKimiK31Pro));
     assert!(merge_gateway_models.contains(&ModelId::MergeGatewayXiaomimimoMimoV26Pro));
@@ -407,8 +407,8 @@ fn test_fallback_models() {
     assert!(fallbacks.contains(&ModelId::Gemini38Flash));
     assert!(fallbacks.contains(&ModelId::GPT56Sol));
     assert!(fallbacks.contains(&ModelId::GPT56Sol));
-    assert!(fallbacks.contains(&ModelId::ClaudeOpus5));
-    assert!(fallbacks.contains(&ModelId::ClaudeSonnet5));
+    assert!(fallbacks.contains(&ModelId::ClaudeOpus56));
+    assert!(fallbacks.contains(&ModelId::ClaudeSonnet56));
     assert!(fallbacks.contains(&ModelId::ZaiGlm53));
 }
 
@@ -864,8 +864,10 @@ fn test_all_models_have_non_empty_metadata_and_parse() {
             // bare parsing preserves OpenRouter precedence for overlapping ids.
             ModelId::MergeGatewayAnthropicClaudeOpus5
             | ModelId::MergeGatewayAnthropicClaudeOpus55
+            | ModelId::MergeGatewayAnthropicClaudeOpus56
             | ModelId::MergeGatewayAnthropicClaudeSonnet5
             | ModelId::MergeGatewayAnthropicClaudeSonnet55
+            | ModelId::MergeGatewayAnthropicClaudeSonnet56
             | ModelId::MergeGatewayGoogleGemini38Flash
             | ModelId::MergeGatewayOpenAIGpt6Astra
             | ModelId::MergeGatewayOpenAIGpt6Sol
@@ -878,6 +880,8 @@ fn test_all_models_have_non_empty_metadata_and_parse() {
             ModelId::VercelAnthropicClaudeSonnet5
             | ModelId::VercelAnthropicClaudeOpus5
             | ModelId::VercelAnthropicClaudeOpus55
+            | ModelId::VercelAnthropicClaudeSonnet56
+            | ModelId::VercelAnthropicClaudeOpus56
             | ModelId::VercelOpenAiGpt6Astra
             | ModelId::VercelOpenAiGpt56Sol
             | ModelId::VercelOpenAiGpt56Luna

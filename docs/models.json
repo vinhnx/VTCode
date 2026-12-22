@@ -47,9 +47,9 @@
           "xhigh"
         ],
         "cost": {
-          "input": 3e-6,
-          "output": 15e-6,
-          "cache_read": 1.5e-7
+          "input": 3e-06,
+          "output": 1.5e-05,
+          "cache_read": 1.5e-07
         },
         "is_pro": true
       },
@@ -90,9 +90,9 @@
           "xhigh"
         ],
         "cost": {
-          "input": 1.5e-6,
-          "output": 7.5e-6,
-          "cache_read": 7.5e-8
+          "input": 1.5e-06,
+          "output": 7.5e-06,
+          "cache_read": 7.5e-08
         },
         "is_pro": true
       },
@@ -132,9 +132,9 @@
           "high"
         ],
         "cost": {
-          "input": 2e-6,
-          "output": 1e-5,
-          "cache_read": 1e-7
+          "input": 2e-06,
+          "output": 1e-05,
+          "cache_read": 1e-07
         },
         "is_pro": true
       },
@@ -174,13 +174,12 @@
           "high"
         ],
         "cost": {
-          "input": 2e-6,
-          "output": 1e-5,
-          "cache_read": 1e-7
+          "input": 2e-06,
+          "output": 1e-05,
+          "cache_read": 1e-07
         },
         "is_pro": true
       },
-
       "gemini-3.1-flash-lite-preview": {
         "id": "gemini-3.1-flash-lite-preview",
         "name": "Gemini 3.1 Flash-Lite Preview",
@@ -1593,6 +1592,42 @@
           "max"
         ]
       },
+      "claude-sonnet-5-6": {
+        "id": "claude-sonnet-5-6",
+        "name": "Claude Sonnet 5.6",
+        "description": "Latest Anthropic Sonnet with the best combination of speed and intelligence, adaptive thinking always on, 1M context, 128K output, default effort medium",
+        "reasoning": true,
+        "effort": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 128000,
+        "status": "current",
+        "version": "5.6",
+        "cost": {
+          "input": 3e-06,
+          "output": 1.5e-05,
+          "cache_read": 3e-07,
+          "cache_write": 3.75e-06
+        },
+        "is_pro": true,
+        "reasoning_efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "lightweight_model": "claude-haiku-5-5"
+      },
       "claude-sonnet-5": {
         "id": "claude-sonnet-5",
         "name": "Claude Haiku 4.5 (alias)",
@@ -1854,6 +1889,42 @@
           "max"
         ]
       },
+      "claude-opus-5-6": {
+        "id": "claude-opus-5-6",
+        "name": "Claude Opus 5.6",
+        "description": "Opus-tier successor for long-running agentic coding and knowledge work, adaptive thinking always on, 1M context, 128K output, default effort medium",
+        "reasoning": true,
+        "effort": true,
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 128000,
+        "status": "current",
+        "version": "5.6",
+        "cost": {
+          "input": 5e-06,
+          "output": 2.5e-05,
+          "cache_read": 5e-07,
+          "cache_write": 6.25e-06
+        },
+        "is_pro": true,
+        "lightweight_model": "claude-sonnet-5-6",
+        "reasoning_efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
       "claude-haiku-5-5": {
         "id": "claude-haiku-5-5",
         "name": "Claude Haiku 5.5",
@@ -1996,9 +2067,9 @@
         "description": "DeepSeek-V4.1-Flash-1214 served natively as deepseek-flash, with improved reasoning, efficiency, and agent capabilities",
         "efficient": true,
         "cost": {
-          "input": 1.5e-7,
-          "output": 6e-7,
-          "cache_read": 3e-9
+          "input": 1.5e-07,
+          "output": 6e-07,
+          "cache_read": 3e-09
         },
         "reasoning_efforts": [
           "low",
@@ -2667,9 +2738,9 @@
         "context": 1000000,
         "max_output_tokens": 384000,
         "cost": {
-          "input": 1.5e-7,
-          "output": 6e-7,
-          "cache_read": 3e-9
+          "input": 1.5e-07,
+          "output": 6e-07,
+          "cache_read": 3e-09
         },
         "vtcode": {
           "variant": "OpenRouterDeepSeekFlash",
@@ -4766,10 +4837,72 @@
           "structured_output": false
         }
       },
+      "anthropic/claude-opus-5-6": {
+        "id": "anthropic/claude-opus-5-6",
+        "name": "Claude Opus 5.6 (Merge Gateway)",
+        "description": "Anthropic Claude Opus 5.6 served through Merge Gateway's native Responses API.",
+        "reasoning": true,
+        "reasoning_efforts": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 128000,
+        "capabilities": {
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": false
+        }
+      },
       "anthropic/claude-sonnet-5-5": {
         "id": "anthropic/claude-sonnet-5-5",
         "name": "Claude Sonnet 5.5 (Merge Gateway)",
         "description": "Anthropic Claude Sonnet 5.5 served through Merge Gateway's native Responses API.",
+        "reasoning": true,
+        "reasoning_efforts": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ],
+          "output": [
+            "text"
+          ]
+        },
+        "context": 1000000,
+        "output_tokens": 128000,
+        "capabilities": {
+          "streaming": true,
+          "function_calling": true,
+          "structured_output": false
+        }
+      },
+      "anthropic/claude-sonnet-5-6": {
+        "id": "anthropic/claude-sonnet-5-6",
+        "name": "Claude Sonnet 5.6 (Merge Gateway)",
+        "description": "Anthropic Claude Sonnet 5.6 served through Merge Gateway's native Responses API.",
         "reasoning": true,
         "reasoning_efforts": [
           "minimal",
@@ -5518,9 +5651,9 @@
         "context": 1000000,
         "output_tokens": 384000,
         "cost": {
-          "input": 1.5e-7,
-          "output": 6e-7,
-          "cache_read": 3e-9
+          "input": 1.5e-07,
+          "output": 6e-07,
+          "cache_read": 3e-09
         },
         "capabilities": {
           "streaming": true,

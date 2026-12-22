@@ -82,7 +82,7 @@ fn test_provider_defaults() {
         ModelId::Custom("opencode-zen".to_string(), models::opencode_zen::DEFAULT_MODEL.to_string());
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus55);
+    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus56);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
@@ -110,7 +110,7 @@ fn test_provider_service_tier_support() {
 #[test]
 fn test_model_defaults() {
     assert_eq!(ModelId::default(), ModelId::ClaudeSonnet5);
-    assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet5);
+    assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet56);
 }
 
 #[test]
@@ -195,8 +195,8 @@ fn test_fallback_models() {
     assert!(fallbacks.contains(&ModelId::GPT56Sol));
     assert!(fallbacks.contains(&ModelId::GPT56Sol));
     assert!(fallbacks.contains(&ModelId::OpenAIGptOss20b));
-    assert!(fallbacks.contains(&ModelId::ClaudeOpus5));
-    assert!(fallbacks.contains(&ModelId::ClaudeSonnet5));
+    assert!(fallbacks.contains(&ModelId::ClaudeOpus56));
+    assert!(fallbacks.contains(&ModelId::ClaudeSonnet56));
     assert!(fallbacks.contains(&ModelId::ZaiGlm53));
 }
 

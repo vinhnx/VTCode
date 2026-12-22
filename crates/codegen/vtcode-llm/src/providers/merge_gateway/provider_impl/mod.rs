@@ -693,8 +693,10 @@ impl LLMProvider for MergeGatewayProvider {
             model,
             models::merge_gateway::ANTHROPIC_CLAUDE_OPUS_5
                 | models::merge_gateway::ANTHROPIC_CLAUDE_OPUS_5_5
+                | models::merge_gateway::ANTHROPIC_CLAUDE_OPUS_5_6
                 | models::merge_gateway::ANTHROPIC_CLAUDE_SONNET_5
                 | models::merge_gateway::ANTHROPIC_CLAUDE_SONNET_5_5
+                | models::merge_gateway::ANTHROPIC_CLAUDE_SONNET_5_6
                 | models::merge_gateway::ANTHROPIC_CLAUDE_HAIKU_4_5_20251001
                 | models::merge_gateway::ANTHROPIC_CLAUDE_HAIKU_5_5
                 | models::merge_gateway::ANTHROPIC_CLAUDE_FABLE_5_1

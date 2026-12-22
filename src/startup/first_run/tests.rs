@@ -251,7 +251,7 @@ fn suggested_model_preserves_a_recorded_route() {
         config.agent.default_model = "custom-route/model".to_string();
         assert_eq!(
             suggested_model(workspace, &config, Provider::Anthropic, false),
-            "claude-opus-5-5",
+            "claude-opus-5-6",
             "without an explicit recorded model, the current Opus flagship is suggested"
         );
         assert_eq!(

@@ -22,7 +22,7 @@
 /// same list rather than opening a second one.
 pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 
-- Work at the intended scope; decide routine details yourself, and ask only about materially different work, authorization, or risk.
+- Work at the intended scope; decide routine details yourself, and ask only about materially different work, authorization, or risk. On Claude 5.6, state scope; it expands otherwise.
 - Read code before claims; do not guess. Cite `path:line`, and label inference as inference.
 - Never claim a check passed unless you ran it; report unverified work as command, evidence, and blocker.
 - Before claiming behavior or tests are unchanged, compare output and assertions against the pre-change version; report changed output or edited existing tests in the summary.

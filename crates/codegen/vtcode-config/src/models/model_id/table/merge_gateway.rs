@@ -50,6 +50,12 @@ model_id_table! {
         display: "Claude Opus 5.5 (Merge Gateway)",
         description: "Anthropic Claude Opus 5.5 accessed through Merge Gateway's OpenAI-compatible endpoint",
     },
+    MergeGatewayAnthropicClaudeOpus56 {
+        provider: MergeGateway,
+        id: models::merge_gateway::ANTHROPIC_CLAUDE_OPUS_5_6,
+        display: "Claude Opus 5.6 (Merge Gateway)",
+        description: "Anthropic Claude Opus 5.6 accessed through Merge Gateway's OpenAI-compatible endpoint",
+    },
     MergeGatewayAnthropicClaudeSonnet5 {
         provider: MergeGateway,
         id: models::merge_gateway::ANTHROPIC_CLAUDE_SONNET_5,
@@ -61,6 +67,12 @@ model_id_table! {
         id: models::merge_gateway::ANTHROPIC_CLAUDE_SONNET_5_5,
         display: "Claude Sonnet 5.5 (Merge Gateway)",
         description: "Anthropic Claude Sonnet 5.5 accessed through Merge Gateway's OpenAI-compatible endpoint",
+    },
+    MergeGatewayAnthropicClaudeSonnet56 {
+        provider: MergeGateway,
+        id: models::merge_gateway::ANTHROPIC_CLAUDE_SONNET_5_6,
+        display: "Claude Sonnet 5.6 (Merge Gateway)",
+        description: "Anthropic Claude Sonnet 5.6 accessed through Merge Gateway's OpenAI-compatible endpoint",
     },
     MergeGatewayDeepseekFlash {
         provider: MergeGateway,

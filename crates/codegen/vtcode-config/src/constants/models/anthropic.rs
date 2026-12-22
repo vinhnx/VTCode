@@ -3,10 +3,12 @@
 // through `ModelId::latest_flagship` (see `core::agent::default_model`), so
 // this constant is only the fallback/tripwire that the anti-rot test in
 // `model_id::table::tests` keeps aligned with the newest Opus generation.
-pub const DEFAULT_MODEL: &str = CLAUDE_OPUS_5_5;
+pub const DEFAULT_MODEL: &str = CLAUDE_OPUS_5_6;
 pub const SUPPORTED_MODELS: &[&str] = &[
-    "claude-opus-5-5", // Default flagship: Opus-tier successor with adaptive thinking always on, 1M context
-    "claude-opus-5",   // Opus-tier premium flagship with adaptive thinking, 1M context
+    "claude-opus-5-6", // Default flagship: Opus-tier successor with adaptive thinking always on, 1M context, 128K output, default medium effort
+    "claude-sonnet-5-6", // Latest Sonnet: best speed/intelligence balance, adaptive thinking always on, 1M context, 128K output, default medium effort
+    "claude-opus-5-5",   // Previous Opus flagship with adaptive thinking always on, 1M context
+    "claude-opus-5",     // Opus-tier premium flagship with adaptive thinking, 1M context
     "claude-sonnet-5-5", // Latest Sonnet: best speed/intelligence balance, 1M context, between_tools is the lowest thinking setting
     "claude-sonnet-5",   // Previous Sonnet generation with adaptive thinking on by default
     "claude-haiku-5-5", // High-volume latency-sensitive work: classification, routing, extraction, subagents; adaptive thinking, 1M context, 128K output
@@ -18,8 +20,10 @@ pub const SUPPORTED_MODELS: &[&str] = &[
 // Convenience constants for alias models
 pub const CLAUDE_OPUS_5: &str = "claude-opus-5";
 pub const CLAUDE_OPUS_5_5: &str = "claude-opus-5-5";
+pub const CLAUDE_OPUS_5_6: &str = "claude-opus-5-6";
 pub const CLAUDE_SONNET_5: &str = "claude-sonnet-5";
 pub const CLAUDE_SONNET_5_5: &str = "claude-sonnet-5-5";
+pub const CLAUDE_SONNET_5_6: &str = "claude-sonnet-5-6";
 pub const CLAUDE_HAIKU_5_5: &str = "claude-haiku-5-5";
 pub const CLAUDE_FABLE_5: &str = "claude-fable-5";
 pub const CLAUDE_FABLE_5_1: &str = "claude-fable-5-1";
@@ -27,6 +31,7 @@ pub const CLAUDE_FABLE_5_2: &str = "claude-fable-5-2";
 
 /// Models that accept the reasoning effort parameter or extended thinking
 pub const REASONING_MODELS: &[&str] = &[
+    CLAUDE_SONNET_5_6,
     CLAUDE_SONNET_5_5,
     CLAUDE_SONNET_5,
     CLAUDE_HAIKU_5_5,
@@ -35,6 +40,7 @@ pub const REASONING_MODELS: &[&str] = &[
     CLAUDE_FABLE_5_2,
     CLAUDE_OPUS_5,
     CLAUDE_OPUS_5_5,
+    CLAUDE_OPUS_5_6,
 ];
 
 /// Minimum advisor model capability: the advisor must be at least Claude Sonnet 5.
@@ -59,13 +65,17 @@ pub fn normalize_model_id(model: &str) -> &str {
 ///
 /// Claude Sonnet 5.5 sits just above Sonnet 5: a Sonnet 5.5 executor rejects a
 /// Sonnet 5 advisor (400), so its tier must stay strictly above Sonnet 5's.
+/// The 5.6 pair sits above 5.5 in the same order; neither 5.6 model has a
+/// published advisor compatibility table yet, so tiers stay relative.
 fn advisor_tier(model: &str) -> Option<u8> {
     match normalize_model_id(model) {
         CLAUDE_HAIKU_5_5 => Some(2),
         CLAUDE_SONNET_5 => Some(3),
         CLAUDE_SONNET_5_5 => Some(4),
+        CLAUDE_SONNET_5_6 => Some(5),
         CLAUDE_OPUS_5 => Some(6),
         CLAUDE_OPUS_5_5 => Some(7),
+        CLAUDE_OPUS_5_6 => Some(8),
         CLAUDE_FABLE_5 => Some(8),
         CLAUDE_FABLE_5_1 => Some(8),
         CLAUDE_FABLE_5_2 => Some(9),
@@ -119,8 +129,10 @@ pub fn default_advisor_model(executor: &str) -> &'static str {
         CLAUDE_HAIKU_5_5 => CLAUDE_OPUS_5,
         CLAUDE_SONNET_5 => CLAUDE_OPUS_5,
         CLAUDE_SONNET_5_5 => CLAUDE_OPUS_5,
+        CLAUDE_SONNET_5_6 => CLAUDE_OPUS_5_6,
         CLAUDE_OPUS_5 => CLAUDE_OPUS_5,
         CLAUDE_OPUS_5_5 => CLAUDE_OPUS_5_5,
+        CLAUDE_OPUS_5_6 => CLAUDE_OPUS_5_6,
         CLAUDE_FABLE_5 => CLAUDE_FABLE_5,
         CLAUDE_FABLE_5_1 => CLAUDE_FABLE_5_1,
         CLAUDE_FABLE_5_2 => CLAUDE_FABLE_5_2,

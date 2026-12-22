@@ -76,8 +76,10 @@ pub fn validate_request(
         return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
     }
 
-    if matches_model(resolved_model, vtcode_config::constants::models::anthropic::CLAUDE_OPUS_5_5) {
-        // Opus 5.5 is adaptive-only, so a disabled-thinking request is already
+    if matches_model(resolved_model, vtcode_config::constants::models::anthropic::CLAUDE_OPUS_5_6)
+        || matches_model(resolved_model, vtcode_config::constants::models::anthropic::CLAUDE_OPUS_5_5)
+    {
+        // Opus 5.6/5.5 are adaptive-only, so a disabled-thinking request is already
         // rejected above; never apply the Opus 5 effort-gated allowance here.
     } else if matches_model(resolved_model, vtcode_config::constants::models::anthropic::CLAUDE_OPUS_5)
         && matches!(effective_thinking_mode, EffectiveThinkingMode::Disabled)

@@ -26,6 +26,12 @@ model_id_table! {
         display: "Claude Sonnet 5.5",
         description: "Latest Anthropic Sonnet with the best combination of speed and intelligence, adaptive thinking on by default, 1M context, 128K output, and `between_tools` as the lowest thinking setting",
     },
+    ClaudeSonnet56 {
+        provider: Anthropic,
+        id: models::CLAUDE_SONNET_5_6,
+        display: "Claude Sonnet 5.6",
+        description: "Latest Anthropic Sonnet with the best combination of speed and intelligence, adaptive thinking always on, 1M context, 128K output, default effort medium",
+    },
     ClaudeHaiku55 {
         provider: Anthropic,
         id: models::CLAUDE_HAIKU_5_5,
@@ -60,6 +66,12 @@ model_id_table! {
         provider: Anthropic,
         id: models::CLAUDE_OPUS_5_5,
         display: "Claude Opus 5.5",
+        description: "Opus-tier successor for long-running agentic coding and knowledge work, adaptive thinking always on, 1M context, 128K output, default effort medium",
+    },
+    ClaudeOpus56 {
+        provider: Anthropic,
+        id: models::CLAUDE_OPUS_5_6,
+        display: "Claude Opus 5.6",
         description: "Opus-tier successor for long-running agentic coding and knowledge work, adaptive thinking always on, 1M context, 128K output, default effort medium",
     },
     // GitHub Copilot models

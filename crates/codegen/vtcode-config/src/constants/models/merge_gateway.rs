@@ -4,8 +4,10 @@ pub const DEFAULT_ROUTING: &str = "default_routing";
 pub const OPENAI_GPT_5_5: &str = "openai/gpt-5.5";
 pub const ANTHROPIC_CLAUDE_OPUS_5: &str = "anthropic/claude-opus-5";
 pub const ANTHROPIC_CLAUDE_OPUS_5_5: &str = "anthropic/claude-opus-5-5";
+pub const ANTHROPIC_CLAUDE_OPUS_5_6: &str = "anthropic/claude-opus-5-6";
 pub const ANTHROPIC_CLAUDE_SONNET_5: &str = "anthropic/claude-sonnet-5";
 pub const ANTHROPIC_CLAUDE_SONNET_5_5: &str = "anthropic/claude-sonnet-5-5";
+pub const ANTHROPIC_CLAUDE_SONNET_5_6: &str = "anthropic/claude-sonnet-5-6";
 pub const GOOGLE_GEMINI_3_6_FLASH: &str = "google/gemini-3.6-flash";
 pub const GOOGLE_GEMINI_3_7_FLASH: &str = "google/gemini-3.7-flash";
 pub const XAI_GROK_4_6: &str = "xai/grok-4.6";
@@ -52,8 +54,10 @@ pub const SUPPORTED_MODELS: &[&str] = &[
     OPENAI_GPT_5_5,
     ANTHROPIC_CLAUDE_OPUS_5,
     ANTHROPIC_CLAUDE_OPUS_5_5,
+    ANTHROPIC_CLAUDE_OPUS_5_6,
     ANTHROPIC_CLAUDE_SONNET_5,
     ANTHROPIC_CLAUDE_SONNET_5_5,
+    ANTHROPIC_CLAUDE_SONNET_5_6,
     ANTHROPIC_CLAUDE_HAIKU_4_5_20251001,
     ANTHROPIC_CLAUDE_HAIKU_5_5,
     ANTHROPIC_CLAUDE_FABLE_5_1,
@@ -126,8 +130,10 @@ pub const REASONING_EFFORT_ROUTES: &[&str] = &[
 pub const THINKING_BUDGET_ROUTES: &[&str] = &[
     ANTHROPIC_CLAUDE_OPUS_5,
     ANTHROPIC_CLAUDE_OPUS_5_5,
+    ANTHROPIC_CLAUDE_OPUS_5_6,
     ANTHROPIC_CLAUDE_SONNET_5,
     ANTHROPIC_CLAUDE_SONNET_5_5,
+    ANTHROPIC_CLAUDE_SONNET_5_6,
     ANTHROPIC_CLAUDE_FABLE_5_1,
     ANTHROPIC_CLAUDE_FABLE_5_2,
     GOOGLE_GEMINI_3_6_FLASH,

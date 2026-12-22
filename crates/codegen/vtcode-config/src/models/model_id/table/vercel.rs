@@ -32,6 +32,18 @@ model_id_table! {
         display: "Claude Opus 5.5 (Vercel AI Gateway)",
         description: "Anthropic Claude Opus 5.5 flagship model served through the Vercel AI Gateway (ai-gateway.vercel.sh)",
     },
+    VercelAnthropicClaudeSonnet56 {
+        provider: Vercel,
+        id: models::vercel::ANTHROPIC_CLAUDE_SONNET_5_6,
+        display: "Claude Sonnet 5.6 (Vercel AI Gateway)",
+        description: "Anthropic Claude Sonnet 5.6 served through the Vercel AI Gateway (ai-gateway.vercel.sh)",
+    },
+    VercelAnthropicClaudeOpus56 {
+        provider: Vercel,
+        id: models::vercel::ANTHROPIC_CLAUDE_OPUS_5_6,
+        display: "Claude Opus 5.6 (Vercel AI Gateway)",
+        description: "Anthropic Claude Opus 5.6 flagship model served through the Vercel AI Gateway (ai-gateway.vercel.sh)",
+    },
     VercelAnthropicClaudeHaiku45 {
         provider: Vercel,
         id: models::vercel::ANTHROPIC_CLAUDE_HAIKU_4_5,

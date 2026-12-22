@@ -79,6 +79,8 @@ pub enum ModelId {
     ClaudeSonnet5,
     /// Claude Sonnet 5.5 - Latest Sonnet: best speed/intelligence balance, 1M context, 128K output, `between_tools` as the lowest thinking setting, default effort high
     ClaudeSonnet55,
+    /// Claude Sonnet 5.6 - Latest Sonnet: best speed/intelligence balance, adaptive thinking always on, 1M context, 128K output, default effort medium
+    ClaudeSonnet56,
     /// Claude Haiku 5.5 - High-volume latency-sensitive work: classification, routing, extraction, subagents; adaptive thinking, 1M context, 128K output, default effort medium
     ClaudeHaiku55,
     /// Claude Fable 5 - Anthropic's most capable widely released model for demanding reasoning and long-horizon agentic work
@@ -91,6 +93,8 @@ pub enum ModelId {
     ClaudeOpus5,
     /// Claude Opus 5.5 - Opus-tier successor for long-running agentic coding, adaptive thinking always on, 1M context, 128K output, default effort medium
     ClaudeOpus55,
+    /// Claude Opus 5.6 - Opus-tier successor for long-running agentic coding, adaptive thinking always on, 1M context, 128K output, default effort medium
+    ClaudeOpus56,
     /// GitHub Copilot auto model selection
     CopilotAuto,
     /// GitHub Copilot GPT-5.2 Codex
@@ -139,10 +143,14 @@ pub enum ModelId {
     MergeGatewayAnthropicClaudeOpus5,
     /// Anthropic Claude Opus 5.5 through Merge Gateway
     MergeGatewayAnthropicClaudeOpus55,
+    /// Anthropic Claude Opus 5.6 through Merge Gateway
+    MergeGatewayAnthropicClaudeOpus56,
     /// Anthropic Claude Sonnet 5 through Merge Gateway
     MergeGatewayAnthropicClaudeSonnet5,
     /// Anthropic Claude Sonnet 5.5 through Merge Gateway
     MergeGatewayAnthropicClaudeSonnet55,
+    /// Anthropic Claude Sonnet 5.6 through Merge Gateway
+    MergeGatewayAnthropicClaudeSonnet56,
     /// Google Gemini 3.6 Flash through Merge Gateway
     /// Google Gemini 3.7 Flash through Merge Gateway
     /// DeepSeek V4.1 Flash through Merge Gateway
@@ -249,6 +257,10 @@ pub enum ModelId {
     EvolinkClaudeOpus5,
     /// Claude Opus 5.5 served through the Evolink gateway
     EvolinkClaudeOpus55,
+    /// Claude Sonnet 5.6 served through the Evolink gateway
+    EvolinkClaudeSonnet56,
+    /// Claude Opus 5.6 served through the Evolink gateway
+    EvolinkClaudeOpus56,
 
     /// GLM-5.3 - Z.ai flagship coding model with frontier long-horizon agentic performance
     ZaiGlm53,
@@ -408,6 +420,10 @@ pub enum ModelId {
     VercelAnthropicClaudeOpus5,
     /// Claude Opus 5.5 served through the Vercel AI Gateway
     VercelAnthropicClaudeOpus55,
+    /// Claude Sonnet 5.6 served through the Vercel AI Gateway
+    VercelAnthropicClaudeSonnet56,
+    /// Claude Opus 5.6 served through the Vercel AI Gateway
+    VercelAnthropicClaudeOpus56,
     /// Claude Haiku 4.5 served through the Vercel AI Gateway
     VercelAnthropicClaudeHaiku45,
     /// GPT-5.6 Sol served through the Vercel AI Gateway

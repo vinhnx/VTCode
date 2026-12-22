@@ -74,7 +74,8 @@ pub(super) const BUILT_IN_COMPOSED_MAX_TOKENS_USIZE: usize = 1_240;
 // Raised for the badge and container UI rules (measured 2,571).
 // Lowered when the planning quality line dropped validator-owned
 // micro-syntax and matrix guidance became outcome-form (measured 2,426).
-pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_550;
+// Raised for the Claude 5.6 scope clause in the universal guidance (measured 2,563).
+pub(super) const REGISTRY_RUNTIME_MAX_TOKENS_USIZE: usize = 2_575;
 
 // Measured after the schema-dedup rewrite: Minimal 725.
 // Raised for the `/local guide` local-model setup rule (05d5a6fcd) (measured 802).

@@ -540,7 +540,7 @@ mod tests {
     #[test]
     fn merge_gateway_presets_expose_curated_routes_and_default() {
         let presets = presets::merge_gateway_presets();
-        assert_eq!(presets.len(), 38);
+        assert_eq!(presets.len(), 40);
         assert!(presets.iter().any(|preset| preset.model == "openai/gpt-6.3-astra"));
         assert!(
             presets

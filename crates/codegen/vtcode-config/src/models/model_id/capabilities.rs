@@ -367,11 +367,13 @@ impl ModelId {
                 | ModelId::MergeGatewayOpenAIGpt6Luna
                 | ModelId::ClaudeSonnet5
                 | ModelId::ClaudeSonnet55
+                | ModelId::ClaudeSonnet56
                 | ModelId::ClaudeFable5
                 | ModelId::ClaudeFable51
                 | ModelId::ClaudeFable52
                 | ModelId::ClaudeOpus5
                 | ModelId::ClaudeOpus55
+                | ModelId::ClaudeOpus56
                 | ModelId::MinimaxM4
                 | ModelId::MistralLarge4
                 | ModelId::OpenCodeGoGlm53
@@ -467,12 +469,14 @@ impl ModelId {
             // Anthropic generations
             ModelId::ClaudeSonnet5 => "5",
             ModelId::ClaudeSonnet55 => "5.5",
+            ModelId::ClaudeSonnet56 => "5.6",
             ModelId::ClaudeHaiku55 => "5.5",
             ModelId::ClaudeFable5 => "5",
             ModelId::ClaudeFable51 => "5.1",
             ModelId::ClaudeFable52 => "5.2",
             ModelId::ClaudeOpus5 => "5",
             ModelId::ClaudeOpus55 => "5.5",
+            ModelId::ClaudeOpus56 => "5.6",
             // DeepSeek generations
             ModelId::DeepSeekFlash => "4",
             ModelId::OllamaDeepSeekV41FlashCloud => "4.1",
@@ -556,8 +560,10 @@ impl ModelId {
             ModelId::MergeGatewayDefaultRouting => "routing",
             ModelId::MergeGatewayAnthropicClaudeOpus5 => "5",
             ModelId::MergeGatewayAnthropicClaudeOpus55 => "5.5",
+            ModelId::MergeGatewayAnthropicClaudeOpus56 => "5.6",
             ModelId::MergeGatewayAnthropicClaudeSonnet5 => "5",
             ModelId::MergeGatewayAnthropicClaudeSonnet55 => "5.5",
+            ModelId::MergeGatewayAnthropicClaudeSonnet56 => "5.6",
             ModelId::MergeGatewayAnthropicClaudeHaiku55 => "5.5",
             ModelId::MergeGatewayAnthropicClaudeFable51 => "5.1",
             ModelId::MergeGatewayAnthropicClaudeFable52 => "5.2",
@@ -575,8 +581,10 @@ impl ModelId {
             ModelId::MergeGatewayOpenAIGpt61Sol | ModelId::MergeGatewayOpenAIGpt61Terra => "6.1",
             // Vercel AI Gateway models
             ModelId::VercelAnthropicClaudeSonnet5 => "5",
+            ModelId::VercelAnthropicClaudeSonnet56 => "5.6",
             ModelId::VercelAnthropicClaudeOpus5 => "5",
             ModelId::VercelAnthropicClaudeOpus55 => "5.5",
+            ModelId::VercelAnthropicClaudeOpus56 => "5.6",
             ModelId::VercelAnthropicClaudeHaiku45 => "4.5",
             ModelId::VercelOpenAiGpt56Sol | ModelId::VercelOpenAiGpt56Luna => "5.6",
             ModelId::VercelOpenAiGpt6Sol | ModelId::VercelOpenAiGpt6Luna => "6",

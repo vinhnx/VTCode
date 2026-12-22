@@ -19,8 +19,10 @@ fn round_trip_exempt(model: &ModelId) -> bool {
             model,
             ModelId::MergeGatewayAnthropicClaudeOpus5
                 | ModelId::MergeGatewayAnthropicClaudeOpus55
+                | ModelId::MergeGatewayAnthropicClaudeOpus56
                 | ModelId::MergeGatewayAnthropicClaudeSonnet5
                 | ModelId::MergeGatewayAnthropicClaudeSonnet55
+                | ModelId::MergeGatewayAnthropicClaudeSonnet56
                 | ModelId::MergeGatewayGoogleGemini38Flash
                 | ModelId::MergeGatewayOpenAIGpt62Astra
                 | ModelId::MergeGatewayOpenAIGpt62Sol
@@ -36,6 +38,8 @@ fn round_trip_exempt(model: &ModelId) -> bool {
             ModelId::VercelAnthropicClaudeSonnet5
                 | ModelId::VercelAnthropicClaudeOpus5
                 | ModelId::VercelAnthropicClaudeOpus55
+                | ModelId::VercelAnthropicClaudeSonnet56
+                | ModelId::VercelAnthropicClaudeOpus56
                 | ModelId::VercelOpenAiGpt6Astra
                 | ModelId::VercelOpenAiGpt56Sol
                 | ModelId::VercelOpenAiGpt56Luna
@@ -129,7 +133,7 @@ fn latest_flagship_selects_newest_top_tier_first_in_catalog() {
     );
     assert_eq!(
         ModelId::latest_flagship(Provider::Anthropic).map(|model| model.as_str().into_owned()),
-        Some(models::anthropic::CLAUDE_OPUS_5_5.to_string()),
+        Some(models::anthropic::CLAUDE_OPUS_5_6.to_string()),
         "the Anthropic flagship is the newest Opus tier, not a same-generation Sonnet sibling"
     );
     for provider in [Provider::OpenAI, Provider::Anthropic] {
