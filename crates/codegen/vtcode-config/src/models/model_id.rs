@@ -282,6 +282,8 @@ pub enum ModelId {
     // Moonshot models
     /// Kimi K3.1 Pro - Moonshot.ai's 3T-class open-weight flagship post-trained from K3, 1M context
     MoonshotKimiK31Pro,
+    /// Kimi K3.2 Flash - Moonshot.ai's fast, efficient K3 family model with 1M context, native image/video input
+    MoonshotKimiK32Flash,
     /// Kimi K3 - Moonshot.ai's 2.8T parameter flagship with Delta Attention, native vision, 1M context
     MoonshotKimiK3,
 

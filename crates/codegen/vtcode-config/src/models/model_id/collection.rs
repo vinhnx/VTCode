@@ -116,6 +116,7 @@ impl ModelId {
             ModelId::MiMoV26ProUltraspeed,
             // Moonshot models
             ModelId::MoonshotKimiK31Pro,
+            ModelId::MoonshotKimiK32Flash,
             ModelId::MoonshotKimiK3,
             // OpenCode Zen models
             // OpenCode Go models

@@ -675,6 +675,7 @@ including tools like Claude Code.
 - **Setup:** Set `MOONSHOT_API_KEY` from Moonshot platform, then configure `provider = "moonshot"` in `vtcode.toml`
 - **Models:**
   - `kimi-k3.1-pro` — 3T-class open-weight flagship post-trained from K3, 1M context
+  - `kimi-k3.2-flash` — fast, efficient K3 family model with 1M context and native image/video input
   - `kimi-k3` — 2.8T parameter flagship with Delta Attention, native vision, 1M context
   - `kimi-k2.7-code` — most capable coding model with long-horizon coding breakthrough, 256K context
   - `kimi-k2.5` — enhanced reasoning model

@@ -490,8 +490,9 @@ mod tests {
     #[test]
     fn moonshot_presets_exist_and_default_to_kimi_k3() {
         let presets = presets::moonshot_presets();
-        assert_eq!(presets.len(), 2);
+        assert_eq!(presets.len(), 3);
         assert!(presets.iter().any(|preset| preset.model == "kimi-k3.1-pro"));
+        assert!(presets.iter().any(|preset| preset.model == "kimi-k3.2-flash"));
 
         let default = presets
             .iter()

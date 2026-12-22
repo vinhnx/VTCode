@@ -314,6 +314,7 @@ impl ModelId {
                 | ModelId::MetaMuseEmber11
                 | ModelId::MetaMuseEmber10
                 | ModelId::MergeGatewayMinimaxH3
+                | ModelId::MoonshotKimiK32Flash
                 | ModelId::MiMoV26Flash
                 | ModelId::ZaiGlm53Flash
                 | ModelId::ZaiGlm53Flashx
@@ -542,6 +543,7 @@ impl ModelId {
             ModelId::StepFun5 => "5",
             // Moonshot models
             ModelId::MoonshotKimiK31Pro => "k3.1",
+            ModelId::MoonshotKimiK32Flash => "k3.2",
             ModelId::MoonshotKimiK3 => "k3",
             ModelId::MergeGatewayMoonshotKimiK3 => "k3",
             ModelId::MergeGatewayMoonshotKimiK31Pro => "k3.1",
