@@ -157,7 +157,8 @@ impl ToolCatalogEntry {
             return false;
         }
 
-        if !profile_allows_tool(config.tool_profile, self.public_name.as_str(), config.planning_active) {
+        if !profile_allows_tool(config.tool_profile, config.surface, self.public_name.as_str(), config.planning_active)
+        {
             return false;
         }
 
@@ -173,7 +174,12 @@ impl ToolCatalogEntry {
     }
 }
 
-pub(super) fn profile_allows_tool(profile: ToolProfile, tool_name: &str, planning_active: bool) -> bool {
+pub(super) fn profile_allows_tool(
+    profile: ToolProfile,
+    surface: SessionSurface,
+    tool_name: &str,
+    planning_active: bool,
+) -> bool {
     // `agent` mirrors `matrix`: both are control-plane tools whose real
     // availability gate is controller attachment (the registry strips them
     // when no controller exists), not the baseline profile. Planning
@@ -209,6 +215,13 @@ pub(super) fn profile_allows_tool(profile: ToolProfile, tool_name: &str, plannin
                 | tools::TASK_TRACKER
         ),
         ToolProfile::VtCode => {
+            // Subagents run on the AgentRunner surface outside planning and
+            // have no `exec_command` in their read-only toolset. Without the
+            // file-read surface, a "read this file/range" task can only be
+            // answered with repeated searches (the explorer loop failure).
+            // The Interactive surface keeps the exec_command-only read path.
+            let agent_runner_read_surface =
+                surface == SessionSurface::AgentRunner && matches!(tool_name, tools::READ_FILE | tools::LIST_FILES);
             matches!(
                 tool_name,
                 tools::EXEC_COMMAND
@@ -217,7 +230,7 @@ pub(super) fn profile_allows_tool(profile: ToolProfile, tool_name: &str, plannin
                     | tools::SEARCH_TOOLS
                     | tools::RECORD_DECISION
                     | tools::MESSAGE_USER
-            )
+            ) || agent_runner_read_surface
         }
         ToolProfile::AdvancedVtCode => !matches!(
             tool_name,

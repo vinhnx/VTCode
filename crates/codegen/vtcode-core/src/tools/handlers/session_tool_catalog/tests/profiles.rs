@@ -359,17 +359,17 @@ fn default_operating_profile_core_tools_match_the_vtcode_catalog() {
 
     for tool in &core_tools {
         assert!(
-            entries::profile_allows_tool(ToolProfile::VtCode, tool, false),
+            entries::profile_allows_tool(ToolProfile::VtCode, SessionSurface::Interactive, tool, false),
             "prompt names core tool {tool:?} that the VT Code profile does not expose"
         );
     }
     for tool in &planning_tools {
         assert!(
-            !entries::profile_allows_tool(ToolProfile::VtCode, tool, false),
+            !entries::profile_allows_tool(ToolProfile::VtCode, SessionSurface::Interactive, tool, false),
             "prompt says {tool:?} is planning-only, but it is exposed outside planning"
         );
         assert!(
-            entries::profile_allows_tool(ToolProfile::VtCode, tool, true),
+            entries::profile_allows_tool(ToolProfile::VtCode, SessionSurface::Interactive, tool, true),
             "prompt says {tool:?} becomes available in planning, but planning does not expose it"
         );
     }
@@ -384,8 +384,14 @@ async fn agent_survives_the_planning_superset_and_planning_hides_it_per_turn() {
     use crate::core::agent::features::FeatureSet;
 
     for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
-        assert!(entries::profile_allows_tool(profile, tools::AGENT, false), "{profile:?} outside planning");
-        assert!(entries::profile_allows_tool(profile, tools::AGENT, true), "{profile:?} planning superset");
+        assert!(
+            entries::profile_allows_tool(profile, SessionSurface::Interactive, tools::AGENT, false),
+            "{profile:?} outside planning"
+        );
+        assert!(
+            entries::profile_allows_tool(profile, SessionSurface::Interactive, tools::AGENT, true),
+            "{profile:?} planning superset"
+        );
     }
     assert!(
         !FeatureSet::tool_enabled_for_mode(tools::AGENT, true, true),

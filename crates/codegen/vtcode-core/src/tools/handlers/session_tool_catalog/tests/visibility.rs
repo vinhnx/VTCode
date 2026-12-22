@@ -234,13 +234,11 @@ fn apply_patch_stays_eager_for_json_and_native_models_under_deferral() {
     }
 }
 #[test]
-fn agent_runner_default_hides_legacy_browse_tools() {
+fn agent_runner_default_exposes_read_tools_interactive_hides_them() {
     let read_file = registration(tools::READ_FILE)
-        .with_llm_visibility(false)
         .with_description("Read file contents in chunks")
         .with_parameter_schema(empty_object_schema());
     let list_files = registration(tools::LIST_FILES)
-        .with_llm_visibility(false)
         .with_description("List files with pagination")
         .with_parameter_schema(list_files_parameters());
     let catalog = SessionToolCatalog::rebuild_from_registrations(vec![read_file, list_files]);
@@ -254,14 +252,18 @@ fn agent_runner_default_hides_legacy_browse_tools() {
     assert!(!interactive_names.contains(&tools::READ_FILE.to_string()));
     assert!(!interactive_names.contains(&tools::LIST_FILES.to_string()));
 
+    // Subagents run on the AgentRunner surface outside planning. Their
+    // read-only toolset must include the file-read surface, or a
+    // "read this file/range" task can only be answered with repeated
+    // searches (the explorer loop failure).
     let agent_runner_names = catalog.public_tool_names(SessionToolsConfig::full_public(
         SessionSurface::AgentRunner,
         CapabilityLevel::CodeSearch,
         ToolDocumentationMode::Full,
         ToolModelCapabilities::default(),
     ));
-    assert!(!agent_runner_names.contains(&tools::READ_FILE.to_string()));
-    assert!(!agent_runner_names.contains(&tools::LIST_FILES.to_string()));
+    assert!(agent_runner_names.contains(&tools::READ_FILE.to_string()));
+    assert!(agent_runner_names.contains(&tools::LIST_FILES.to_string()));
 }
 #[test]
 fn parallel_support_comes_from_behavior_metadata() {

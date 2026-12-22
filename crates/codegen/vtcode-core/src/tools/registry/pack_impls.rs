@@ -474,15 +474,13 @@ impl ToolPack for InternalPtyPack {
                 .with_description(
                     "Read file contents with chunked ranges or indentation-aware block selection. Exposed as a first-class browse tool for the harness surface.",
                 )
-                .with_permission(ToolPolicy::Allow)
-                .with_llm_visibility(false),
+                .with_permission(ToolPolicy::Allow),
             ToolRegistration::new(tools::LIST_FILES, CapabilityLevel::CodeSearch, false, ToolRegistry::list_files_executor)
                 .with_description(
                     "List files and directories with pagination. Exposed as a first-class browse tool for the harness surface.",
                 )
                 .with_parameter_schema(list_files_parameters())
-                .with_permission(ToolPolicy::Allow)
-                .with_llm_visibility(false),
+                .with_permission(ToolPolicy::Allow),
             ToolRegistration::new(tools::WRITE_FILE, CapabilityLevel::Editing, false, ToolRegistry::write_file_executor)
                 .with_description("Write or overwrite a file with new content. Internal file helper.")
                 .with_llm_visibility(false),
