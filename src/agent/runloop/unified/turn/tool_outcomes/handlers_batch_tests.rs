@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::stream::FuturesUnordered;
 use tempfile::TempDir;
+use tokio::sync::Notify;
 use vtcode_core::config::constants::tools;
 use vtcode_core::tools::registry::ToolRegistry;
 
@@ -68,6 +69,104 @@ fn validated_call<'a>(
             already_preflighted: true,
         },
     }
+}
+
+#[tokio::test]
+async fn steer_receipt_resolves_while_sequential_tool_is_blocked() {
+    use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
+    use vtcode_core::config::types::CapabilityLevel;
+    use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteeringMessage};
+    use vtcode_core::llm::provider::{Message, ToolCall};
+    use vtcode_core::tools::registry::ToolRegistration;
+    use vtcode_core::tools::traits::Tool;
+
+    struct BlockingTool {
+        entered: Arc<Notify>,
+        release: Arc<Notify>,
+    }
+
+    #[async_trait::async_trait]
+    impl Tool for BlockingTool {
+        async fn execute(&self, _args: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+            self.entered.notify_one();
+            self.release.notified().await;
+            Ok(serde_json::json!({"output": "released"}))
+        }
+
+        fn name(&self) -> &str {
+            "steer_block"
+        }
+
+        fn description(&self) -> &str {
+            "Blocking tool fixture"
+        }
+    }
+
+    let mut backing = super::super::tests::TestContextBacking::new().await;
+    let registry = backing.turn_processing_context().tool_registry.clone();
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    registry
+        .register_tool(ToolRegistration::from_tool_instance(
+            "steer_block",
+            CapabilityLevel::Basic,
+            BlockingTool { entered: entered.clone(), release: release.clone() },
+        ))
+        .await
+        .expect("register blocking tool");
+    registry.allow_all_tools().await.expect("allow test tool");
+
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut ctx = backing.turn_processing_context();
+    ctx.runtime_steering.set_receiver(Some(receiver));
+    let call = ToolCall::function("blocked-call".to_string(), "steer_block".to_string(), "{}".to_string());
+    ctx.working_history
+        .push(Message::assistant_with_tools("running".to_string(), vec![call.clone()]));
+    let mut tracker = LoopTracker::new();
+    let mut modified_files = std::collections::BTreeSet::new();
+    let execution = async {
+        let outcome = super::execute_and_handle_tool_call(
+            &mut ctx,
+            &mut tracker,
+            &mut modified_files,
+            call.id.clone(),
+            "steer_block",
+            serde_json::json!({}),
+            None,
+            None,
+        )
+        .await;
+        (outcome, ctx)
+    };
+    tokio::pin!(execution);
+
+    tokio::select! {
+        _ = &mut execution => panic!("tool execution must remain blocked"),
+        _ = entered.notified() => {}
+    }
+
+    let (steer, receipt) = FollowUpSteer::channel("change course".to_string());
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("queue steer");
+    let outcome = tokio::time::timeout(std::time::Duration::from_secs(1), receipt)
+        .await
+        .expect("steer receipt must resolve while the tool is blocked")
+        .expect("steer receipt sender dropped");
+    assert!(
+        matches!(outcome, SteerOutcome::Accepted { .. }),
+        "a live steer during a blocked tool must be admitted, got {outcome:?}"
+    );
+    assert!(futures::poll!(&mut execution).is_pending(), "admitting steering must not cancel the tool");
+
+    release.notify_one();
+    let (outcome, ctx) = execution.await;
+    outcome.expect("tool execution").expect("tool outcome handling");
+    let pending: Vec<String> = ctx
+        .runtime_steering
+        .pending_follow_up_intents_snapshot()
+        .into_iter()
+        .map(|intent| intent.into_parts().1)
+        .collect();
+    assert_eq!(pending, vec!["change course".to_string()]);
 }
 
 #[test]
