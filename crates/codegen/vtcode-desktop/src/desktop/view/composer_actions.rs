@@ -51,14 +51,12 @@ impl DesktopView {
     /// first `@` mention trigger, so typing `@` directly also populates
     /// mentions instead of showing an empty palette forever.
     pub(super) fn ensure_mention_scan(&mut self, cx: &mut Context<Self>) {
-        if !self.mention_files.is_empty()
-            || self.mention_files_scanned
-            || self.mention_scan_task.is_some()
-            || self.workspace.is_none()
-        {
+        if !self.mention_files.is_empty() || self.mention_files_scanned || self.mention_scan_task.is_some() {
             return;
         }
-        let workspace = self.workspace.clone().unwrap();
+        let Some(workspace) = self.workspace.clone() else {
+            return;
+        };
         self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
         let token = self.mention_scan_token;
         self.mention_scan_task = Some(cx.spawn(async move |view, cx| {
