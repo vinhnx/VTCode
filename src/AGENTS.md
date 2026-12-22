@@ -25,6 +25,7 @@
 - Desktop-server startup is auth-tolerant: missing credentials are recorded in `provider_auth_error`, never fatal.
 - Initialization exit must carry `terminal_enabled`; host sessions keep stdout protocol-only, so terminal restoration and the plain-text postamble are terminal-only. See [maintainer notes](../docs/development/maintainer-notes/vtcode-binary.md).
 - Async checkpointing acknowledges consumed steering intents only after a `Persisted` history result, never after a throttled checkpoint.
+- Blocked-wait steering pumps belong after forward-progress branches in biased selects; deferred pause/resume/stop controls must replay before early text-response exits as well as normal completion.
 - The stop signal carries a force bit: a forced stop widens exec-session teardown to every session where the stop is observed, while the idle escape hatch queues only (an unhandled stop signal belongs to the next submitted turn).
 - A turn still active 5s after cancel — or immediately on a forced repeat — escalates to force-stop and restart from history, and unconfirmed termination holds `session_transitioning` instead of reporting a stop.
 - `session/recent_prompts` serves Everywhere/Project scopes from archives via `clean_archived_prompts`; Session answers empty since the client's live thread owns it.

@@ -5,6 +5,7 @@
 use super::metrics::emit_llm_retry_metrics;
 use super::snapshot::TurnRequestSnapshot;
 use super::*;
+use vtcode_core::core::agent::runtime::RuntimeControl;
 
 /// A fully assembled provider request plus its per-turn snapshot context.
 pub(super) struct AssembledLlmRequest {
@@ -175,6 +176,10 @@ pub(super) async fn admit_attempt(
     state: &mut LlmRetryState,
     step_count: usize,
 ) -> Result<LoopHeadFlow> {
+    if matches!(ctx.runtime_steering.poll_retry_control().await, RuntimeControl::StopRequested) {
+        state.llm_result = Err(interrupted_provider_error(&turn_snapshot.provider_name));
+        return Ok(LoopHeadFlow::Break);
+    }
     if ctx.is_planning_active() && ctx.plan_session.recovery.research_closed {
         if state.recovery_dispatches > 0 {
             if ctx.plan_session.recovery.outcome == vtcode_core::exec::events::planning::PlanningOutcome::Researching
@@ -230,11 +235,22 @@ pub(super) async fn admit_attempt(
         );
         let cancel_notifier = wait_for_stop(ctx.ctrl_c_state, ctx.ctrl_c_notify);
         tokio::pin!(cancel_notifier);
-        tokio::select! {
-            _ = tokio::time::sleep(delay) => {}
-            _ = &mut cancel_notifier => {
-                state.llm_result = Err(interrupted_provider_error(&turn_snapshot.provider_name));
-                return Ok(LoopHeadFlow::Break);
+        let backoff_sleep = tokio::time::sleep(delay);
+        tokio::pin!(backoff_sleep);
+        loop {
+            tokio::select! {
+                biased;
+                _ = &mut backoff_sleep => break,
+                _ = &mut cancel_notifier => {
+                    state.llm_result = Err(interrupted_provider_error(&turn_snapshot.provider_name));
+                    return Ok(LoopHeadFlow::Break);
+                }
+                control = ctx.runtime_steering.wait_for_retry_control() => {
+                    if matches!(control, RuntimeControl::StopRequested) {
+                        state.llm_result = Err(interrupted_provider_error(&turn_snapshot.provider_name));
+                        return Ok(LoopHeadFlow::Break);
+                    }
+                }
             }
         }
     }

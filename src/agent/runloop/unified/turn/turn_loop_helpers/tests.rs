@@ -406,6 +406,65 @@ async fn steering_follow_up_inputs_apply_mid_turn_in_order() {
 }
 
 #[tokio::test]
+async fn mid_block_admission_defers_pause_and_applies_follow_up_at_boundary() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    backing.set_steering_receiver(receiver);
+    let (steer, receipt) = FollowUpSteer::channel("refine the result".to_string());
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("queue follow-up");
+    sender.send(SteeringMessage::Pause).expect("queue pause");
+    sender.send(SteeringMessage::Resume).expect("queue resume");
+
+    {
+        let ctx = backing.turn_processing_context();
+        ctx.runtime_steering.pump_steering_while_blocked().await;
+    }
+    assert!(matches!(receipt.await.expect("receipt"), SteerOutcome::Accepted { .. }));
+    assert!(!backing.history_contains("refine the result"), "admission alone must not mutate history");
+
+    let mut working_history = Vec::new();
+    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    let interrupted = {
+        let mut ctx = backing.turn_loop_context();
+        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+            .await
+            .expect("handle deferred steering")
+    };
+
+    assert!(!interrupted);
+    let steered: Vec<String> = working_history
+        .iter()
+        .filter(|message| message.role == MessageRole::User)
+        .map(|message| message.content.as_text().to_string())
+        .collect();
+    assert_eq!(steered, vec!["refine the result".to_string()]);
+}
+
+#[tokio::test]
+async fn mid_block_stop_is_replayed_at_boundary() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    backing.set_steering_receiver(receiver);
+    sender.send(SteeringMessage::SteerStop).expect("queue stop");
+    {
+        let ctx = backing.turn_processing_context();
+        ctx.runtime_steering.pump_steering_while_blocked().await;
+    }
+
+    let mut working_history = Vec::new();
+    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    let interrupted = {
+        let mut ctx = backing.turn_loop_context();
+        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+            .await
+            .expect("handle deferred stop")
+    };
+
+    assert!(interrupted);
+    assert!(matches!(result, TurnLoopResult::Cancelled));
+}
+
+#[tokio::test]
 async fn mid_turn_goal_activation_is_revalidated_after_control_commands() {
     use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
@@ -540,6 +599,33 @@ async fn leftover_steering_intent_applies_without_channel_messages() {
         .collect();
     assert_eq!(steered, vec!["leftover".to_string()]);
     assert_eq!(backing.deferred_follow_up_inputs(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn later_pause_in_the_same_batch_keeps_steering_paused() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    backing.set_steering_receiver(receiver);
+    let ctx = backing.turn_loop_context();
+    let mut receiver = ctx.runtime_steering.take_receiver().expect("steering receiver");
+    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    let mut accepted = Vec::new();
+    let pause = super::handle_pause_signal(
+        ctx.renderer,
+        ctx.tool_registry,
+        ctx.ctrl_c_state,
+        ctx.ctrl_c_notify,
+        &mut receiver,
+        ctx.runtime_steering,
+        &mut result,
+        vec![SteeringMessage::Resume, SteeringMessage::Pause],
+        &mut accepted,
+    );
+    tokio::pin!(pause);
+    assert!(futures::poll!(&mut pause).is_pending(), "the later pause must keep the boundary blocked");
+
+    sender.send(SteeringMessage::Resume).expect("resume");
+    assert!(!pause.await.expect("pause handler"));
 }
 
 #[tokio::test]

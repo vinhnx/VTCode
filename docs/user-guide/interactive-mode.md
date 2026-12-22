@@ -338,11 +338,12 @@ When a task is already running, VT Code keeps the active turn alive and queues f
   completion, verification recovery) stay quiet and never echo their full internal prompt.
 - Set `ui.busy_enter_behavior = "steer"` (via `/config` or `vtcode.toml`) to inject busy plain-Enter text into the
   live turn instead of queueing it. Each steer carries a one-shot receipt: the runtime is authoritative and sends a
-  single accepted-or-rejected outcome at the moment it admits the input to model-facing history. Accepted steers apply
-  at the next model/tool boundary mid-turn (including the final-response boundary, which schedules one more request);
-  a rejected steer, a closing turn, or an unavailable steering channel falls through to the ordinary queue instead of
-  vanishing or being delivered twice. Slash commands and attachments always queue, even in steer mode, and
-  `Ctrl+Enter`/`Tab` keep their explicit queue role. The default is `"queue"`.
+  single accepted-or-rejected outcome when it admits or refuses the intent. Admission is acknowledged even while an
+  ordinary tool or the primary provider request is blocked; accepted steers still apply at the next model/tool boundary
+  mid-turn (including the final-response boundary, which schedules one more request). A rejected steer, a closing turn,
+  or an unavailable steering channel falls through to the ordinary queue instead of vanishing or being delivered twice.
+  Slash commands and attachments always queue, even in steer mode, and `Ctrl+Enter`/`Tab` keep their explicit queue role.
+  The default is `"queue"`.
 - `Ctrl+Enter` queues the current draft for its own turn, the same FIFO drain as `Enter` and `Tab`. Every queued
   message — plain text, slash command, or attachment-bearing — dispatches alone on its own turn; queued messages are
   never merged. Slash commands other than `/stop`, `/pause`, `/resume`, and `/model` are queued so their intent is

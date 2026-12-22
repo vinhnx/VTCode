@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc};
 use vtcode_core::copilot::{CopilotObservedToolCall, CopilotObservedToolCallStatus, CopilotRuntimeRequest};
+use vtcode_core::core::agent::runtime::RuntimeSteering;
+use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteeringMessage};
 use vtcode_core::llm::provider::{self as uni, FinishReason, LLMResponse, LLMStreamEvent, ReasoningSource};
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
@@ -562,6 +564,108 @@ async fn copilot_runtime_request_counts_as_first_progress() {
     .await;
 
     assert!(result.is_ok(), "runtime request should clear the first-progress timeout");
+}
+
+#[tokio::test]
+async fn steer_receipt_resolves_while_copilot_runtime_request_is_blocked() {
+    struct BlockingRuntimeHandler {
+        entered: Arc<Notify>,
+        release: Arc<Notify>,
+    }
+
+    #[async_trait]
+    impl CopilotRuntimeRequestHandler for BlockingRuntimeHandler {
+        async fn handle_runtime_request(
+            &mut self,
+            _renderer: &mut AnsiRenderer,
+            _request: CopilotRuntimeRequest,
+        ) -> Result<(), uni::LLMError> {
+            self.entered.notify_one();
+            self.release.notified().await;
+            Ok(())
+        }
+    }
+
+    let spinner = build_spinner();
+    let mut renderer = AnsiRenderer::stdout();
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let ctrl_c_notify = Arc::new(Notify::new());
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let stream_release = release.clone();
+    let stream_release_test = release.clone();
+    let mut stream: uni::LLMStream = Box::pin(async_stream::stream! {
+        stream_release.notified().await;
+        yield Ok(LLMStreamEvent::Completed { response: Box::new(completed_response("ok")) });
+    });
+    let (runtime_tx, mut runtime_rx) = mpsc::unbounded_channel();
+    runtime_tx
+        .send(CopilotRuntimeRequest::ObservedToolCall(CopilotObservedToolCall {
+            tool_call_id: "call_1".to_string(),
+            tool_name: "copilot_tool".to_string(),
+            status: CopilotObservedToolCallStatus::Pending,
+            arguments: None,
+            output: None,
+            terminal_id: None,
+        }))
+        .expect("send runtime request");
+    drop(runtime_tx);
+    let mut handler = BlockingRuntimeHandler { entered: entered.clone(), release: release.clone() };
+    let (steering_tx, steering_rx) = mpsc::unbounded_channel();
+    let mut steering = RuntimeSteering::default();
+    steering.set_receiver(Some(steering_rx));
+
+    let render = async move {
+        let result = super::render_stream_with_options_and_copilot_runtime_impl_with_steering(
+            "copilot",
+            &mut stream,
+            None,
+            Some(&mut runtime_rx),
+            Some(&mut handler),
+            None,
+            &spinner,
+            &mut renderer,
+            &ctrl_c_state,
+            &ctrl_c_notify,
+            StreamSpinnerOptions::default(),
+            None,
+            Some(&mut steering),
+        )
+        .await;
+        (result, steering)
+    };
+    tokio::pin!(render);
+    tokio::select! {
+        _ = &mut render => panic!("render must remain blocked in the runtime request"),
+        started = tokio::time::timeout(Duration::from_secs(1), entered.notified()) => {
+            started.expect("runtime request handler should start");
+        }
+    }
+    let (steer, receipt) = FollowUpSteer::channel("change course".to_string());
+    steering_tx.send(SteeringMessage::FollowUpInput(steer)).expect("queue steer");
+    let receipt_wait = async move {
+        tokio::time::timeout(Duration::from_secs(1), receipt)
+            .await
+            .expect("steer receipt must resolve while the runtime request is blocked")
+            .expect("steer receipt sender dropped")
+    };
+    tokio::pin!(receipt_wait);
+    let outcome = tokio::select! {
+        _ = &mut render => panic!("render must remain blocked until the runtime request is released"),
+        outcome = &mut receipt_wait => outcome,
+    };
+    assert!(matches!(outcome, SteerOutcome::Accepted { .. }), "got {outcome:?}");
+
+    release.notify_one();
+    stream_release_test.notify_one();
+    let (result, steering) = render.await;
+    result.expect("render result");
+    let pending: Vec<String> = steering
+        .pending_follow_up_intents_snapshot()
+        .into_iter()
+        .map(|intent| intent.into_parts().1)
+        .collect();
+    assert_eq!(pending, vec!["change course".to_string()]);
 }
 
 #[tokio::test]

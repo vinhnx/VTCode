@@ -4,7 +4,6 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use async_stream::try_stream;
 use async_trait::async_trait;
 use futures::StreamExt;
 use tokio::sync::{Notify, mpsc};
@@ -14,14 +13,19 @@ use crate::agent::runloop::unified::plan_blocks::{
 };
 use crate::agent::runloop::unified::stream_sanitization::StreamSanitizer;
 use vtcode_core::copilot::CopilotRuntimeRequest;
+use vtcode_core::core::agent::runtime::RuntimeSteering;
 use vtcode_core::llm::error_display;
-use vtcode_core::llm::provider::{self as uni, LLMStreamEvent, NormalizedStreamEvent};
+use vtcode_core::llm::provider::{self as uni, LLMStreamEvent};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::state::CtrlCState;
 use super::stop_requests::wait_for_stop;
 use super::ui_interaction::{PlaceholderSpinner, StreamProgressEvent, StreamSpinnerOptions};
 use super::ui_interaction_stream_helpers::{common_prefix_len, map_render_error, reasoning_matches_content};
+mod normalized_stream;
+mod streamed_plan;
+use normalized_stream::normalized_to_legacy_stream;
+use streamed_plan::merge_streamed_plan_into_response;
 mod streaming_reasoning;
 use streaming_reasoning::{StreamingReasoningState, flush_pending_reasoning, flush_pending_reasoning_delta};
 
@@ -76,56 +80,6 @@ pub(crate) trait CopilotRuntimeRequestHandler: Send {
     ) -> Result<(), uni::LLMError>;
 }
 
-fn normalized_to_legacy_stream(
-    mut stream: uni::LLMNormalizedStream,
-) -> (uni::LLMStream, mpsc::Receiver<StreamProgressEvent>) {
-    let (progress_tx, progress_rx) = mpsc::channel(256);
-    let stream = try_stream! {
-        let mut pending_usage = None;
-        let mut provider_activity_reported = false;
-
-        while let Some(event) = stream.next().await {
-            match event? {
-                NormalizedStreamEvent::TextDelta { delta } => {
-                    yield LLMStreamEvent::Token { delta };
-                }
-                NormalizedStreamEvent::ReasoningDelta { delta, source } if source.is_public_summary() => {
-                    yield LLMStreamEvent::Reasoning { delta };
-                }
-                NormalizedStreamEvent::ReasoningDelta { .. } => {
-                    if !provider_activity_reported {
-                        provider_activity_reported = true;
-                        let _ = progress_tx.send(StreamProgressEvent::ProviderActivity).await;
-                    }
-                }
-                NormalizedStreamEvent::ReasoningStage { stage } => {
-                    yield LLMStreamEvent::ReasoningStage { stage };
-                }
-                NormalizedStreamEvent::ToolCallStart { call_id, name } => {
-                    let _ = progress_tx.send(StreamProgressEvent::ToolCallStarted { call_id, name }).await;
-                }
-                NormalizedStreamEvent::ToolCallDelta { call_id, delta } => {
-                    let _ = progress_tx.send(StreamProgressEvent::ToolCallDelta { call_id, delta }).await;
-                }
-                NormalizedStreamEvent::Usage { usage } => {
-                    pending_usage = Some(usage);
-                }
-                NormalizedStreamEvent::Done { response } => {
-                    let mut response = *response;
-                    if response.usage.is_none() {
-                        response.usage = pending_usage.take();
-                    }
-                    yield LLMStreamEvent::Completed {
-                        response: Box::new(response),
-                    };
-                }
-            }
-        }
-    };
-
-    (Box::pin(stream), progress_rx)
-}
-
 #[cfg(test)]
 #[allow(
     clippy::too_many_arguments,
@@ -151,6 +105,7 @@ pub(crate) async fn stream_and_render_response_with_options_impl(
         ctrl_c_notify,
         options,
         on_progress,
+        None,
     )
     .await
 }
@@ -169,6 +124,7 @@ pub(crate) async fn stream_and_render_response_with_options_impl_first_progress_
     ctrl_c_notify: &Arc<Notify>,
     options: StreamSpinnerOptions,
     on_progress: Option<&mut (dyn FnMut(StreamProgressEvent) + Send)>,
+    mut runtime_steering: Option<&mut RuntimeSteering>,
 ) -> Result<(uni::LLMResponse, bool), uni::LLMError> {
     let provider_name = provider.name();
 
@@ -192,25 +148,33 @@ pub(crate) async fn stream_and_render_response_with_options_impl_first_progress_
         });
     }
 
-    let normalized_stream = tokio::select! {
-        biased;
-        _ = wait_for_stop(ctrl_c_state, ctrl_c_notify) => {
-            spinner.finish_with_restore(true);
-            return Err(uni::LLMError::Provider { message: error_display::format_llm_error(provider_name, "Interrupted by user"), metadata: None });
-        }
-        _ = async {
-            match first_progress_timeout {
-                Some(timeout) => tokio::time::sleep_until(timeout.deadline).await,
-                None => std::future::pending().await,
+    let normalized_stream = loop {
+        tokio::select! {
+            biased;
+            _ = wait_for_stop(ctrl_c_state, ctrl_c_notify) => {
+                spinner.finish_with_restore(true);
+                return Err(uni::LLMError::Provider { message: error_display::format_llm_error(provider_name, "Interrupted by user"), metadata: None });
             }
-        } => {
-            spinner.finish_with_restore(true);
-            return Err(first_progress_timeout_error(
-                provider_name,
-                first_progress_timeout.map_or(Duration::ZERO, |timeout| timeout.budget),
-            ));
+            _ = async {
+                match first_progress_timeout {
+                    Some(timeout) => tokio::time::sleep_until(timeout.deadline).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                spinner.finish_with_restore(true);
+                return Err(first_progress_timeout_error(
+                    provider_name,
+                    first_progress_timeout.map_or(Duration::ZERO, |timeout| timeout.budget),
+                ));
+            }
+            result = &mut stream_future => break result?,
+            () = async {
+                match runtime_steering.as_deref_mut() {
+                    Some(steering) => steering.pump_steering_while_blocked().await,
+                    None => std::future::pending().await,
+                }
+            } => continue,
         }
-        result = stream_future => result?,
     };
     let (mut stream, mut progress_events) = normalized_to_legacy_stream(normalized_stream);
 
@@ -225,6 +189,7 @@ pub(crate) async fn stream_and_render_response_with_options_impl_first_progress_
         ctrl_c_notify,
         options,
         on_progress,
+        runtime_steering,
     )
     .await
 }
@@ -244,8 +209,9 @@ pub(crate) async fn render_stream_with_options_and_progress_impl(
     ctrl_c_notify: &Arc<Notify>,
     options: StreamSpinnerOptions,
     on_progress: Option<&mut (dyn FnMut(StreamProgressEvent) + Send)>,
+    runtime_steering: Option<&mut RuntimeSteering>,
 ) -> Result<(uni::LLMResponse, bool), uni::LLMError> {
-    render_stream_with_options_and_copilot_runtime_impl(
+    render_stream_with_options_and_copilot_runtime_impl_with_steering(
         provider_name,
         stream,
         progress_events,
@@ -258,6 +224,7 @@ pub(crate) async fn render_stream_with_options_and_progress_impl(
         ctrl_c_notify,
         options,
         on_progress,
+        runtime_steering,
     )
     .await
 }
@@ -270,46 +237,48 @@ fn is_output_suppressed(options: &StreamSpinnerOptions) -> bool {
             .is_some_and(|signal| signal.load(Ordering::Acquire))
 }
 
-/// Forward a plan collected from the stream into the completed response so
-/// response processing can validate and persist it through the normal planning
-/// workflow. Streaming removes plan markup before rendering, while providers
-/// may omit the same text from their completion payload; the semantic handoff
-/// must therefore happen before any rendering-suppressed return.
-fn merge_streamed_plan_into_response(
-    response: &mut uni::LLMResponse,
-    streamed_plan_text: Option<String>,
-    streamed_visible_content: &str,
-) {
-    let Some(plan_text) = streamed_plan_text.filter(|text| !text.trim().is_empty()) else {
-        return;
-    };
-
-    let mut content = response
-        .content
-        .take()
-        .filter(|text| !text.trim().is_empty())
-        .or_else(|| (!streamed_visible_content.trim().is_empty()).then(|| streamed_visible_content.to_string()))
-        .unwrap_or_default();
-
-    if extract_any_plan(&content).plan_text.is_some() {
-        response.content = Some(content);
-        return;
-    }
-
-    if !content.trim().is_empty() {
-        content.push_str("\n\n");
-    }
-    content.push_str("<proposed_plan>\n");
-    content.push_str(plan_text.trim());
-    content.push_str("\n</proposed_plan>");
-    response.content = Some(content);
+#[cfg(test)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Intentional compatibility, platform, test, or API-shape suppression."
+)]
+pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl(
+    provider_name: &str,
+    stream: &mut uni::BorrowedLLMStream<'_>,
+    progress_events: Option<&mut mpsc::Receiver<StreamProgressEvent>>,
+    runtime_requests: Option<&mut mpsc::UnboundedReceiver<CopilotRuntimeRequest>>,
+    runtime_handler: Option<&mut dyn CopilotRuntimeRequestHandler>,
+    first_progress_timeout: Option<FirstProgressTimeout>,
+    spinner: &PlaceholderSpinner,
+    renderer: &mut AnsiRenderer,
+    ctrl_c_state: &Arc<CtrlCState>,
+    ctrl_c_notify: &Arc<Notify>,
+    options: StreamSpinnerOptions,
+    on_progress: Option<&mut (dyn FnMut(StreamProgressEvent) + Send)>,
+) -> Result<(uni::LLMResponse, bool), uni::LLMError> {
+    render_stream_with_options_and_copilot_runtime_impl_with_steering(
+        provider_name,
+        stream,
+        progress_events,
+        runtime_requests,
+        runtime_handler,
+        first_progress_timeout,
+        spinner,
+        renderer,
+        ctrl_c_state,
+        ctrl_c_notify,
+        options,
+        on_progress,
+        None,
+    )
+    .await
 }
 
 #[expect(
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, test, or API-shape suppression."
 )]
-pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl(
+pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_steering(
     provider_name: &str,
     stream: &mut uni::BorrowedLLMStream<'_>,
     progress_events: Option<&mut mpsc::Receiver<StreamProgressEvent>>,
@@ -322,6 +291,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl(
     ctrl_c_notify: &Arc<Notify>,
     options: StreamSpinnerOptions,
     mut on_progress: Option<&mut (dyn FnMut(StreamProgressEvent) + Send)>,
+    mut runtime_steering: Option<&mut RuntimeSteering>,
 ) -> Result<(uni::LLMResponse, bool), uni::LLMError> {
     if ctrl_c_state.is_cancel_requested() {
         spinner.finish_with_restore(true);
@@ -437,7 +407,20 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl(
                         if let Some(callback) = on_progress.as_deref_mut() {
                             callback(StreamProgressEvent::ProviderActivity);
                         }
-                        handler.handle_runtime_request(renderer, request).await?;
+                        let runtime_request = handler.handle_runtime_request(renderer, request);
+                        tokio::pin!(runtime_request);
+                        loop {
+                            tokio::select! {
+                                biased;
+                                result = &mut runtime_request => break result?,
+                                () = async {
+                                    match runtime_steering.as_deref_mut() {
+                                        Some(steering) => steering.pump_steering_while_blocked().await,
+                                        None => std::future::pending().await,
+                                    }
+                                } => {}
+                            }
+                        }
                         // Return status mapping to the caller after tool/approval work.
                         if let Some(callback) = on_progress.as_deref_mut() {
                             callback(StreamProgressEvent::ProviderActivity);
@@ -498,6 +481,12 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl(
                 }
             }
             event = stream.next() => event,
+            () = async {
+                match runtime_steering.as_deref_mut() {
+                    Some(steering) => steering.pump_steering_while_blocked().await,
+                    None => std::future::pending().await,
+                }
+            } => continue,
         };
 
         let Some(event_result) = maybe_event else {

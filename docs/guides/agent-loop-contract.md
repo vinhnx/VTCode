@@ -194,9 +194,9 @@ fields in runtime tracing; these diagnostics do not introduce a second event con
 Cancellation is fail-closed: an interrupted stream returns a cancelled finish reason, partial assistant text is not
 treated as a successful final answer, and tool calls that were opened but did not reach a terminal provider response are
 completed as failed. A timeout applies to the provider stream acquisition and is reported as a failure; it does not
-silently convert an empty or partial stream into success. Steering follow-ups are applied to the live history at the
-next turn-loop iteration boundary (after the current tool-call batch); when the turn ends before that boundary, they
-remain queued for the next turn.
+silently convert an empty or partial stream into success. Live follow-up receipts are admitted during blocking tool and
+provider work, but steering intents are applied to the live history at the next turn-loop iteration boundary (after the
+current tool-call batch); when the turn ends before that boundary, they remain queued for the next turn.
 
 Failure-like tool results include hard failures, timeouts, and successful process responses with a non-zero exit status.
 Non-zero results retain their stdout, stderr, exit status, partial output, and spool evidence, but count as failures for
@@ -590,10 +590,14 @@ from both the applied window and tagged history. `FollowUpInput` now carries a `
 receipt; the runtime resolves it with exactly one terminal outcome (`Accepted` with the intent id, or `Rejected` with a
 reason) at the single authoritative admission point. A steer is admitted only when the turn is open, cancellation does
 not take precedence, and the follow-up queue has room; closing admission is atomic with the final steering drain, and
-late arrivals are rejected rather than stranded.
-Mid-turn intents are appended as steering arrives; other pending intents enter live history at the next turn-loop
-iteration boundary (after the current tool-call batch). Both are acknowledged only after the post-turn history
-checkpoint succeeds.
+late arrivals are rejected rather than stranded. `Accepted` confirms in-memory admission; durable capture still occurs
+at the next steering/history checkpoint. The unified runloop pumps live steering during registry tool
+validation/execution and primary provider dispatch waits: follow-up receipts resolve promptly, while
+pause/resume/stop controls are deferred in arrival order to the next safe boundary so the in-flight operation is
+not cancelled or rewound.
+Mid-turn intents are admitted as steering arrives, then enter live history at the next turn-loop iteration boundary
+(after the current tool-call batch). The final-response boundary applies the same drain before plan approval or normal
+completion. Both are acknowledged only after the post-turn history checkpoint succeeds.
 
 ## Budget and Limits
 
