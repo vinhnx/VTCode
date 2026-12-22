@@ -1011,6 +1011,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Hopscotch Integration Guide?", "How does Configuration work?", "How
     does Model Selection work?"
 
+- **File**: `docs/providers/infer.md`
+  - **Content**: Infer Integration Guide
+  - **Topics**: Configuration, Model Selection, Protocol Behavior, Troubleshooting, References
+  - **User Questions**: "What can you tell me about Infer Integration Guide?", "How does Configuration work?", "How does
+    Model Selection work?"
+
 - **File**: `docs/providers/lmstudio.md`
   - **Content**: LM Studio Provider Guide
   - **Topics**: Setup, Configuration, Current curated models, API surfaces, Tool calling and reasoning

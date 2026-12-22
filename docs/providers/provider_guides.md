@@ -153,8 +153,8 @@ Run a simple request after configuration:
 vtcode ask "Summarize this repository"
 ```
 
-Worked examples: [Atlas Cloud](./atlascloud.md), [OmniRoute](./omniroute.md), [OpenLLM](./openllm.md), and
-[Hopscotch](./hopscotch.md). See the
+Worked examples: [Atlas Cloud](./atlascloud.md), [OmniRoute](./omniroute.md), [OpenLLM](./openllm.md),
+[Hopscotch](./hopscotch.md), and [Infer](./infer.md). See the
 [Configuration guide](../config/models.md#custom_providers) for the complete field reference and precedence rules.
 
 ## Collapsed tool-result disclosure
@@ -559,6 +559,16 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
 - **Default model:** `google-aistudio/gemini-4-neon`. Model IDs name the serving provider (`provider/model`).
 - **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport.
   Hopscotch also serves `/v1/embeddings`, which this setup does not use.
+
+## Infer
+
+- **Guide:** [Infer Integration](./infer.md)
+- **Official docs:** [Infer documentation](https://infer.flow7.org/docs)
+- **Integration mode:** configure Infer through `[[custom_providers]]` as an OpenAI-compatible API.
+- **Base URL:** `https://infer.flow7.org/v1`
+- **Auth:** `INFER_API_KEY`
+- **Default model:** `infer/claude-opus-5-5:low-cost`. Model IDs end in the route (`infer/<model>:<route>`).
+- **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport.
 
 ## Xiaomi MiMo
 
