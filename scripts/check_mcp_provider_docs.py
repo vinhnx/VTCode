@@ -32,12 +32,18 @@ Usage: python3 scripts/check_mcp_provider_docs.py [--root PATH]
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# CI sets this to the pull request's base SHA (github.event.pull_request.base.sha).
+# It is the only reliable comparison point in a shallow checkout: without it the
+# gate falls back to the root commit, which a shallow clone does not contain.
+BASE_SHA_ENV = "VTCODE_PROVIDER_DOCS_BASE_SHA"
 
 GUIDE_DIR = "docs/guides"
 EXAMPLE_DIR = "docs/examples"
@@ -102,13 +108,20 @@ def tracked_provider_docs(root: Path, base: str | None = None) -> set[str]:
 def _resolve_base(root: Path, base: str | None) -> str | None:
     """The revision to compare against, or None when it cannot be determined.
 
-    Order: an explicit base, the merge-base with the upstream default branch, then
-    the root commit. Falling back to the root commit keeps the gate strict: every
-    provider doc present at that point is treated as pre-existing, so a new one is
-    still rejected even in a shallow or detached checkout.
+    Order: an explicit base, the CI-provided base SHA (BASE_SHA_ENV), the
+    merge-base with the upstream default branch, then the root commit. Falling
+    back to the root commit keeps the gate strict in a full local checkout:
+    every provider doc present at that point is treated as pre-existing, so a
+    new one is still rejected. In a shallow CI checkout the root commit is
+    absent and the merge-base is the merge commit itself, which would
+    grandfather the violation; the CI base SHA avoids both.
     """
     if base:
         return base
+    env_base = os.environ.get(BASE_SHA_ENV, "").strip()
+    if env_base:
+        return env_base
+    head = _rev_parse(root, "HEAD")
     for candidate in ("origin/HEAD", "origin/main", "main"):
         result = subprocess.run(
             ["git", "merge-base", candidate, "HEAD"],
@@ -116,7 +129,12 @@ def _resolve_base(root: Path, base: str | None) -> str | None:
             capture_output=True,
         )
         if result.returncode == 0:
-            return result.stdout.decode("utf-8", errors="ignore").strip() or None
+            merged = result.stdout.decode("utf-8", errors="ignore").strip()
+            # On a merge commit (CI's pull_request checkout) the merge-base
+            # with main is HEAD itself, which would grandfather every
+            # addition. Fall through to the root commit instead.
+            if merged and merged != head:
+                return merged
     # No usable upstream: use the root commit so additions still stand out.
     result = subprocess.run(
         ["git", "rev-list", "--max-parents=0", "HEAD"],
@@ -127,6 +145,26 @@ def _resolve_base(root: Path, base: str | None) -> str | None:
         return None
     roots = result.stdout.decode("utf-8", errors="ignore").split()
     return roots[-1] if roots else None
+
+
+def _rev_parse(root: Path, revision: str) -> str | None:
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", revision],
+        cwd=root,
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.decode("utf-8", errors="ignore").strip() or None
+
+
+def _base_object_present(root: Path, revision: str) -> bool:
+    result = subprocess.run(
+        ["git", "cat-file", "-e", revision],
+        cwd=root,
+        capture_output=True,
+    )
+    return result.returncode == 0
 
 
 def _committed_paths(root: Path, base: str | None = None) -> list[str]:
@@ -377,6 +415,21 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+
+    # Fail closed when the comparison base is missing (e.g. a shallow CI
+    # checkout without the PR base SHA). Passing silently would let a new
+    # provider guide merge; a traceback would be worse.
+    if not args.staged:
+        revision = _resolve_base(args.root, args.base)
+        if revision is None or not _base_object_present(args.root, revision):
+            print(
+                "check_mcp_provider_docs: comparison base is unavailable "
+                f"({revision or 'none'}); refusing to pass.\n"
+                "Fetch the base revision (full history) or set "
+                f"{BASE_SHA_ENV} to the pull request base SHA.",
+                file=sys.stderr,
+            )
+            return 1
 
     violations = find_violations(args.root, staged_only=args.staged, base=args.base)
     if not violations:

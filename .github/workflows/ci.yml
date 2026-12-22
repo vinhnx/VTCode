@@ -45,10 +45,11 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7.0.1
         with:
-          # test_select_tests.py::test_git_paths_are_repo_root_relative_regardless_of_cwd
-          # diffs HEAD~1..HEAD against the real checkout, so the parent commit
-          # must be present; a depth-1 clone makes that git diff exit 128.
-          fetch-depth: 2
+          # Full history: the provider-docs gate compares additions against the
+          # PR base SHA, and test_select_tests.py diffs HEAD~1..HEAD. A shallow
+          # clone lacks both objects and the gate would fail closed or pass
+          # vacuously.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Install Rust (rustfmt)
@@ -67,6 +68,7 @@ jobs:
           python3 -m unittest \
             scripts/tests/test_check_no_unwrap_expect_prod.py \
             scripts/tests/test_check_no_panic_in_result_fn.py \
+            scripts/tests/test_check_mcp_provider_docs.py \
             scripts/tests/test_check_zen_allowlist.py
 
       # Governance gates call scripts/common.sh — the same functions the local
@@ -74,6 +76,10 @@ jobs:
       - name: Repo governance gates (file length, docs links, placement, sizes)
         if: ${{ !cancelled() }}
         shell: bash
+        env:
+          # The provider-docs gate needs the PR base revision; a shallow or
+          # merge-commit checkout cannot derive it from local refs.
+          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           # shellcheck disable=SC1091
           source scripts/common.sh

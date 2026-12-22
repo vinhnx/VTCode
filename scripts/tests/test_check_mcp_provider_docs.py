@@ -10,10 +10,12 @@ constant answer cannot pass.
 import contextlib
 import importlib.util
 import io
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -246,6 +248,39 @@ class McpProviderDocsGateTests(unittest.TestCase):
                 status = module.main(["--root", directory])
             self.assertEqual(status, 1)
             self.assertIn("not a git repository", stderr.getvalue())
+
+    def test_missing_base_object_fails_closed(self):
+        """A base SHA absent from the checkout must fail, not crash or pass."""
+        self.commit_all()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            status = module.main(
+                ["--root", str(self.root), "--base", "0" * 40]
+            )
+        self.assertEqual(status, 1)
+        self.assertIn("comparison base is unavailable", stderr.getvalue())
+
+    def test_env_base_sha_is_used(self):
+        """CI passes the PR base SHA via env; it must beat the local fallback."""
+        self.write("docs/guides/sem-mcp.md")
+        self.commit_all("base")
+        base_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        self.git("checkout", "-q", "-b", "feature")
+        self.write("docs/guides/specstream-mcp.md")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "add provider")
+        stderr = io.StringIO()
+        with mock.patch.dict(os.environ, {module.BASE_SHA_ENV: base_sha}):
+            with contextlib.redirect_stderr(stderr):
+                status = module.main(["--root", str(self.root)])
+        self.assertEqual(status, 1)
+        self.assertIn("specstream", stderr.getvalue())
 
 
 if __name__ == "__main__":
