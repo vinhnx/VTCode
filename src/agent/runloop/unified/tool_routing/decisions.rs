@@ -335,6 +335,7 @@ pub(super) async fn reuse_saved_approval(
 
     let permission_cache = cache.read().await;
     if session_approval_cache_keys(tool_name, cache_key, approval_learning_target, exact_shell_approval_target)
+        .chain(permanent_web_fetch_cache_keys(approval_learning_target))
         .any(|key| permission_cache.can_use_cached(key))
     {
         tracing::debug!("Using cached ACP permission for tool invocation: {}", cache_key);
@@ -460,6 +461,7 @@ pub(super) async fn finalize_permission_decision(
                     approval_learning_target,
                     exact_shell_approval_target,
                 )
+                .chain(permanent_web_fetch_cache_keys(approval_learning_target))
                 .collect::<Vec<_>>(),
                 tool_permission_cache,
                 Some(PermissionGrant::Permanent),

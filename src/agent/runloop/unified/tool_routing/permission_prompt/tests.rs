@@ -306,6 +306,7 @@ fn mcp_prompt_uses_cancel_without_persistent_deny() {
         Some(&PersistentApprovalTarget::ToolLevel),
         false,
         false,
+        false,
     )
     .into_iter()
     .map(|item| item.title)
@@ -321,6 +322,7 @@ fn standard_prompt_keeps_persistent_deny() {
         Some(&PersistentApprovalTarget::ToolLevel),
         false,
         false,
+        false,
     )
     .into_iter()
     .map(|item| item.title)
@@ -334,6 +336,7 @@ fn always_rows_carry_permanence_badges() {
     let items = build_tool_permission_options(
         ToolPermissionPromptKind::Standard,
         Some(&PersistentApprovalTarget::ToolLevel),
+        false,
         false,
         false,
     );
@@ -361,6 +364,7 @@ fn shell_prompt_offers_policy_cache_option_for_exact_invocation() {
         }),
         false,
         false,
+        false,
     )
     .into_iter()
     .map(|item| item.title)
@@ -378,6 +382,7 @@ fn shell_prompt_labels_learned_family_permanent_option() {
                 .to_string(),
             display_label: "safe `awk` reads under `README.md`".to_string(),
         }),
+        false,
         false,
         false,
     );
@@ -522,6 +527,7 @@ fn skill_permanent_option_names_the_skill_when_safety_flag_is_clear() {
         Some(&PersistentApprovalTarget::ExactInvocation { display_label: "skill 'rust-skills'".to_string() }),
         false,
         false,
+        false,
     );
     let permanent = items
         .iter()
@@ -588,6 +594,7 @@ fn permanent_option_subtitle_truncates_long_command_label() {
     let items = build_tool_permission_options(
         ToolPermissionPromptKind::Standard,
         Some(&PersistentApprovalTarget::ExactInvocation { display_label: long_label }),
+        false,
         false,
         false,
     );
@@ -794,6 +801,7 @@ fn safety_flagged_prompts_drop_inert_persistent_allow_rows() {
         Some(&PersistentApprovalTarget::ToolLevel),
         true,
         false,
+        false,
     )
     .into_iter()
     .map(|item| item.title)
@@ -815,6 +823,7 @@ fn safety_flagged_skill_prompt_offers_named_permanent_approval_only() {
         Some(&PersistentApprovalTarget::ExactInvocation { display_label: "skill 'rust-skills'".to_string() }),
         true,
         true,
+        false,
     );
     let titles = items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>();
     assert!(titles.contains(&"Approve Once"));
@@ -828,8 +837,64 @@ fn safety_flagged_skill_prompt_offers_named_permanent_approval_only() {
         Some(&PersistentApprovalTarget::ToolLevel),
         true,
         true,
+        false,
     );
     assert!(!tool_level.iter().any(|item| item.title == "Always approve"));
+}
+
+#[test]
+fn safety_flagged_web_fetch_prompt_offers_domain_scoped_permanent_approval() {
+    // web_fetch is safety-flagged on every call (network risk), so without a
+    // domain-scoped exception the prompt can only ever offer Approve Once and
+    // re-prompts for every fetch. A parent-domain permanent target is the
+    // user's review of that domain, like the named-skill exception above.
+    let items = build_tool_permission_options(
+        ToolPermissionPromptKind::Standard,
+        Some(&PersistentApprovalTarget::LearnedPattern {
+            key: "web_fetch:example.com".to_string(),
+            display_label: "fetch from example.com and its subdomains".to_string(),
+        }),
+        true,
+        true,
+        true,
+    );
+    let titles = items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>();
+    assert!(titles.contains(&"Approve Once"));
+    assert!(titles.contains(&"Always approve"));
+    // Unlike the skill exception (permanent only), a domain Session grant is
+    // meaningful: it names one reviewed destination for this session.
+    assert!(titles.contains(&"Allow for Session"));
+    assert!(!titles.contains(&"Always Deny"));
+
+    // The exception must not leak to non-domain pattern keys (e.g. shell
+    // families), which stay inert under the safety flag.
+    let shell_pattern = build_tool_permission_options(
+        ToolPermissionPromptKind::Standard,
+        Some(&PersistentApprovalTarget::LearnedPattern {
+            key: "shell-pattern:ls".to_string(),
+            display_label: "safe `ls` commands".to_string(),
+        }),
+        true,
+        true,
+        false,
+    );
+    assert!(!shell_pattern.iter().any(|item| item.title == "Always approve"));
+    assert!(!shell_pattern.iter().any(|item| item.title == "Allow for Session"));
+
+    // A shell target whose label mimics the web-fetch label must not inherit
+    // the exception: the domain flag is typed on the learning target, and a
+    // shell learning target is never a web-fetch domain.
+    let spoofed = build_tool_permission_options(
+        ToolPermissionPromptKind::Standard,
+        Some(&PersistentApprovalTarget::ExactInvocation {
+            display_label: "fetch from example.com".to_string(),
+        }),
+        true,
+        false,
+        false,
+    );
+    assert!(!spoofed.iter().any(|item| item.title == "Always approve"));
+    assert!(!spoofed.iter().any(|item| item.title == "Allow for Session"));
 }
 
 #[tokio::test]

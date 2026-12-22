@@ -32,6 +32,97 @@ fn web_fetch_domain_targets_match_cache_keys() {
 }
 
 #[test]
+fn web_fetch_permanent_target_widens_subdomains_to_the_parent_domain() {
+    // "Always approve" on a subdomain must cover its siblings: the permanent
+    // target is the parent domain (one label dropped), never the bare TLD.
+    for (tool_name, url, host_key, parent_key, parent_label) in [
+        (
+            "web_fetch",
+            "https://docs.example.com/page",
+            "web_fetch:docs.example.com",
+            "web_fetch:example.com",
+            "fetch from example.com and its subdomains",
+        ),
+        (
+            "fetch_url",
+            "https://a.b.example.co.uk/page",
+            "fetch_url:a.b.example.co.uk",
+            "fetch_url:b.example.co.uk",
+            "fetch from b.example.co.uk and its subdomains",
+        ),
+    ] {
+        let args = json!({ "url": url });
+        let learning = approval_learning_target(tool_name, Some(&args), "fallback", None);
+        assert_eq!(learning.approval_key, host_key);
+        assert!(
+            matches!(
+                persistent_approval_target(tool_name, Some(&args), "fallback", None),
+                PersistentApprovalTarget::LearnedPattern { key, display_label }
+                    if key == parent_key && display_label == parent_label
+            ),
+            "permanent target for {url} must widen to {parent_key}"
+        );
+    }
+}
+
+#[test]
+fn web_fetch_parent_domain_never_widens_to_a_bare_tld() {
+    // Two-label hosts (registrable domain or a public suffix like `co.uk`)
+    // have no safe parent to widen to: dropping a label would approve every
+    // domain under the TLD. The permanent target must stay exact-host.
+    for url in ["https://example.com/page", "https://example.co.uk/page"] {
+        let args = json!({ "url": url });
+        assert!(
+            matches!(
+                persistent_approval_target("web_fetch", Some(&args), "fallback", None),
+                PersistentApprovalTarget::ExactInvocation { .. }
+            ),
+            "permanent target for {url} must not widen past two labels"
+        );
+    }
+}
+
+#[test]
+fn web_fetch_session_keys_never_include_the_parent_domain() {
+    // Regression: the parent-domain key used to ride along in
+    // `session_approval_cache_keys`, so a single "Approve Once" (or
+    // "Allow for Session") on `docs.example.com` silently granted every
+    // host under `example.com` for the session. The parent key belongs
+    // only to the explicit permanent decision.
+    let args = json!({ "url": "https://docs.example.com/page" });
+    let learning = approval_learning_target("web_fetch", Some(&args), "fallback", None);
+    let exact = exact_shell_approval_target("web_fetch", Some(&args), "fallback", None);
+    let session_keys: Vec<&str> = super::super::approval_cache::session_approval_cache_keys(
+        "web_fetch",
+        "web_fetch:docs.example.com",
+        &learning,
+        exact.as_ref(),
+    )
+    .collect();
+    assert!(
+        !session_keys.contains(&"web_fetch:example.com"),
+        "session keys must not widen to the parent domain: {session_keys:?}"
+    );
+    assert!(session_keys.contains(&"web_fetch:docs.example.com"));
+
+    // The permanent decision is the only one that may carry the parent key.
+    let permanent_keys: Vec<&str> = super::super::approval_cache::permanent_web_fetch_cache_keys(&learning).collect();
+    assert_eq!(permanent_keys, vec!["web_fetch:example.com"]);
+    assert!(learning.is_web_fetch_domain());
+}
+
+#[test]
+fn shell_learning_target_is_never_a_web_fetch_domain() {
+    // The domain exception is typed on the approval key, not the display
+    // label: a shell target whose label reads "fetch from …" must not be
+    // classified as a web-fetch domain.
+    let shell = ApprovalLearningTarget::new("exec_command".to_string(), "fetch from example.com".to_string());
+    assert!(!shell.is_web_fetch_domain());
+    let web = ApprovalLearningTarget::new("web_fetch:example.com".to_string(), "fetch from example.com".to_string());
+    assert!(web.is_web_fetch_domain());
+}
+
+#[test]
 fn malformed_web_fetch_urls_keep_tool_level_fallback() {
     for tool_name in ["web_fetch", "fetch_url"] {
         for args in [
