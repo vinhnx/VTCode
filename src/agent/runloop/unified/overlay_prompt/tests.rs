@@ -136,6 +136,74 @@ async fn startup_overlay_defers_an_early_steer_instead_of_dropping_it() {
 }
 
 #[tokio::test]
+async fn high_frequency_overlay_events_do_not_flood_info_logs() {
+    use std::io;
+    use std::sync::{Arc, Mutex};
+    use tracing::instrument::WithSubscriber;
+    use vtcode_ui::tui::app::InlineListSelection;
+
+    #[derive(Clone, Default)]
+    struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for LogBuffer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().expect("capture log bytes").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+        type Writer = Self;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    let mut host = new_host_session();
+    let handle = host.session.handle.clone();
+    for _ in 0..64 {
+        host.input
+            .send(InlineEvent::ProcessLatestQueued)
+            .expect("queue passive UI event");
+    }
+    host.input
+        .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+            InlineListSelection::ToolApproval(true),
+        ))))
+        .expect("queue approval");
+
+    let logs = LogBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .without_time()
+        .with_ansi(false)
+        .with_writer(logs.clone())
+        .finish();
+    let outcome = wait_for_overlay_submission(
+        &handle,
+        &mut host.session,
+        &Arc::new(CtrlCState::new()),
+        &Arc::new(Notify::new()),
+        |_| Some(()),
+    )
+    .with_subscriber(subscriber)
+    .await
+    .expect("overlay result");
+
+    assert!(matches!(outcome, OverlayWaitOutcome::Submitted(())));
+    let output = String::from_utf8(logs.0.lock().expect("read captured logs").clone()).expect("UTF-8 logs");
+    assert_eq!(output.matches("submitted event").count(), 1, "only the terminal outcome belongs at INFO");
+    assert!(!output.contains("waiting for event"), "per-poll diagnostics must be DEBUG: {output}");
+    assert!(!output.contains("event received"), "per-event diagnostics must be DEBUG: {output}");
+    assert!(!output.contains("other event"), "ignored passive events must be DEBUG: {output}");
+}
+
+#[tokio::test]
 async fn cancelling_startup_question_preserves_the_early_submission() {
     let mut host = new_host_session();
     let handle = host.session.handle.clone();

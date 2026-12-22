@@ -240,7 +240,7 @@ where
         }
 
         let notify = ctrl_c_notify.clone();
-        tracing::info!(
+        tracing::debug!(
             target: "vtcode.planning_workflow",
             "wait_for_overlay_submission: waiting for event"
         );
@@ -248,10 +248,15 @@ where
             _ = notify.notified() => None,
             event = session.next_event() => event,
         };
-        tracing::info!(
+        let wake_source = if maybe_event.is_some() {
+            "event"
+        } else {
+            "control_notification"
+        };
+        tracing::debug!(
             target: "vtcode.planning_workflow",
-            event_received = true,
-            "wait_for_overlay_submission: event received"
+            wake_source,
+            "wait_for_overlay_submission: wait wake-up"
         );
 
         let Some(event) = maybe_event else {
@@ -354,7 +359,7 @@ where
             }
             InlineEvent::Transient(_) => {}
             _ => {
-                tracing::info!(
+                tracing::debug!(
                     target: "vtcode.planning_workflow",
                     event_type = "other",
                     "wait_for_overlay_submission: other event"
