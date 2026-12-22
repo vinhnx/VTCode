@@ -113,20 +113,8 @@ impl ProviderModelSupport for Provider {
             Provider::MiMo => models::mimo::SUPPORTED_MODELS.contains(&model),
             Provider::Mistral => models::mistral::SUPPORTED_MODELS.contains(&model),
             Provider::HuggingFace => models::huggingface::REASONING_MODELS.contains(&model),
-            Provider::OpenCodeZen => {
-                if models::opencode_zen::OPENAI_MODELS.contains(&model) {
-                    Provider::OpenAI.supports_reasoning_effort(model)
-                } else if models::opencode_zen::ANTHROPIC_MODELS.contains(&model) {
-                    Provider::Anthropic.supports_reasoning_effort(model)
-                } else {
-                    false
-                }
-            }
-            Provider::OpenCodeGo => false,
             Provider::Qwen => models::qwen::REASONING_MODELS.contains(&model),
             Provider::StepFun => models::stepfun::REASONING_MODELS.contains(&model),
-            Provider::Evolink => models::evolink::REASONING_MODELS.contains(&model),
-            Provider::Poolside => false,
             Provider::Vercel => !models::vercel::NON_REASONING_MODELS.contains(&model),
             Provider::XAI => models::xai::REASONING_MODELS.contains(&model),
             Provider::NVIDIA => models::nvidia::REASONING_MODELS.contains(&model),
@@ -162,12 +150,8 @@ impl ProviderModelSupport for Provider {
             | Provider::MiMo
             | Provider::Mistral
             | Provider::HuggingFace
-            | Provider::OpenCodeZen
-            | Provider::OpenCodeGo
             | Provider::Qwen
             | Provider::StepFun
-            | Provider::Evolink
-            | Provider::Poolside
             | Provider::XAI
             | Provider::NVIDIA
             | Provider::Vercel => true,

@@ -87,10 +87,6 @@ fn catalog_provider_key(provider: &str) -> &str {
         "huggingface"
     } else if provider.eq_ignore_ascii_case("stepfun") {
         "stepfun"
-    } else if provider.eq_ignore_ascii_case("evolink") {
-        "evolink"
-    } else if provider.eq_ignore_ascii_case("poolside") {
-        "poolside"
     } else if provider.eq_ignore_ascii_case("xai") {
         "xai"
     } else if provider.eq_ignore_ascii_case("nvidia") {
@@ -104,17 +100,7 @@ fn catalog_provider_key(provider: &str) -> &str {
     }
 }
 
-fn catalog_lookup_id<'a>(provider: &str, id: &'a str) -> &'a str {
-    let provider_key = catalog_provider_key(provider);
-    if provider_key == "evolink"
-        && let Some((prefix, model_id)) = id.split_once('/')
-        && prefix.eq_ignore_ascii_case(provider_key)
-    {
-        // Evolink namespaces its ModelId values to avoid collisions with
-        // first-class providers, while its catalog stores the upstream model
-        // id that the gateway receives (for example, `deepseek-v4-pro`).
-        return model_id;
-    }
+fn catalog_lookup_id<'a>(_provider: &str, id: &'a str) -> &'a str {
     id
 }
 
@@ -377,10 +363,8 @@ impl ModelId {
                 | ModelId::ClaudeOpus56
                 | ModelId::MinimaxM4
                 | ModelId::MistralLarge4
-                | ModelId::OpenCodeGoGlm53
                 | ModelId::MiMoV26Pro
                 | ModelId::MiMoV26ProUltraspeed
-                | ModelId::OpenCodeGoMinimaxM3
                 | ModelId::MergeGatewayDeepseekFlash
                 | ModelId::VercelDeepseekFlash
                 | ModelId::MetaMuseSpark13
@@ -511,13 +495,9 @@ impl ModelId {
             ModelId::MergeGatewayGoogleGemini4Carbon => "4",
             ModelId::MergeGatewayGoogleGemini4Neon => "4",
             ModelId::MergeGatewayGoogleGemini4Hydrogen => "4",
-            ModelId::OpenCodeGoGlm53 => "5.3",
-            ModelId::OpenCodeGoGpt56Luna => "5.6-luna",
-            ModelId::OpenCodeGoKimiK3 => "k3",
             ModelId::MiMoV26Pro | ModelId::MiMoV26Flash | ModelId::MiMoV26ProUltraspeed => "v2.6",
             ModelId::MergeGatewayXiaomimimoMimoV26Pro | ModelId::MergeGatewayXiaomimimoMimoV26Flash => "v2.6",
             ModelId::MergeGatewayMistralLarge4 => "4",
-            ModelId::OpenCodeGoMinimaxM3 => "m3",
             ModelId::OllamaGptOss20b => "oss",
             ModelId::OllamaGptOss20bCloud => "oss-cloud",
             ModelId::OllamaGptOss120bCloud => "oss-cloud",

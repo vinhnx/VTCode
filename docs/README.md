@@ -61,7 +61,7 @@ VT Code represents a modern approach to AI-powered software development, featuri
 - **Error Recovery & Resilience** - Intelligent error handling with pattern detection and context preservation
 - **Conversation Summarization** - Automatic compression when exceeding thresholds with quality assessment
 - **Multi-Provider LLM Support** - 27+ providers including Gemini, OpenAI, Anthropic, Meta AI, xAI, DeepSeek,
-  OpenRouter, Vercel AI Gateway, Merge Gateway, Evolink, Qwen, StepFun, Poolside, NVIDIA, Ollama, LM Studio, Xiaomi
+  OpenRouter, Vercel AI Gateway, Merge Gateway, Qwen, StepFun, NVIDIA, Ollama, LM Studio, Xiaomi
   MiMo, Z.AI, Moonshot, MiniMax, HuggingFace
 - **LLM-Native Code Understanding** - Precise semantic analysis across all modern languages
 - **Bash Safety Parsing** - Accurate shell command validation via tree-sitter-bash
@@ -76,7 +76,7 @@ VT Code represents a modern approach to AI-powered software development, featuri
 | Category        | Providers                                                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cloud LLMs      | Gemini, OpenAI, Anthropic, Meta AI, xAI, DeepSeek, Z.AI, Moonshot, MiniMax, Mistral, Qwen, StepFun                                                                                                                                                       |
-| Gateways        | OpenRouter, **[Vercel AI Gateway](./providers/vercel-ai-gateway.md)**, **[Merge Gateway](./providers/merge-gateway.md)**, Evolink, HuggingFace, Atlas Cloud, OmniRoute, **[OpenLLM](./providers/openllm.md)**, **[Hopscotch](./providers/hopscotch.md)** |
+| Gateways        | OpenRouter, **[Vercel AI Gateway](./providers/vercel-ai-gateway.md)**, **[Merge Gateway](./providers/merge-gateway.md)**, HuggingFace |
 | Local inference | Ollama, LM Studio, llama.cpp                                                                                                                                                                                                                             |
 
 See the complete [Provider Guides](./providers/provider_guides.md) index for authentication, endpoints, model catalogs,

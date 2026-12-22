@@ -12,20 +12,18 @@ use super::factory::LLMFactory;
 use super::factory::ProviderConfig as FactoryProviderConfig;
 use super::provider::LLMProvider;
 use super::provider_config::{
-    AnthropicProviderConfig, CopilotProviderConfig, DeepSeekProviderConfig, EvolinkProviderConfig,
-    GeminiProviderConfig, HuggingFaceProviderConfig, LlamaCppProviderConfig, LmStudioProviderConfig,
-    MergeGatewayProviderConfig, MetaProviderConfig, MiMoProviderConfig, MinimaxProviderConfig, MistralProviderConfig,
-    MoonshotProviderConfig, NvidiaProviderConfig, OllamaCloudProviderConfig, OllamaProviderConfig,
-    OpenAIProviderConfig, OpenCodeGoProviderConfig, OpenCodeZenProviderConfig, OpenResponsesProviderConfig,
-    OpenRouterProviderConfig, PoolsideProviderConfig, QwenProviderConfig, StepFunProviderConfig, VercelProviderConfig,
-    XAIProviderConfig, ZAIProviderConfig,
+    AnthropicProviderConfig, CopilotProviderConfig, DeepSeekProviderConfig, GeminiProviderConfig,
+    HuggingFaceProviderConfig, LlamaCppProviderConfig, LmStudioProviderConfig, MergeGatewayProviderConfig,
+    MetaProviderConfig, MiMoProviderConfig, MinimaxProviderConfig, MistralProviderConfig, MoonshotProviderConfig,
+    NvidiaProviderConfig, OllamaCloudProviderConfig, OllamaProviderConfig, OpenAIProviderConfig,
+    OpenResponsesProviderConfig, OpenRouterProviderConfig, QwenProviderConfig, StepFunProviderConfig,
+    VercelProviderConfig, XAIProviderConfig, ZAIProviderConfig,
 };
 use super::providers::{
-    AnthropicProvider, CopilotProvider, DeepSeekProvider, EvolinkProvider, GeminiProvider, HuggingFaceProvider,
-    LlamaCppProvider, LmStudioProvider, MergeGatewayProvider, MetaProvider, MiMoProvider, MinimaxProvider,
-    MistralProvider, MoonshotProvider, NvidiaProvider, OllamaProvider, OpenCodeGoProvider, OpenCodeZenProvider,
-    OpenResponsesProvider, OpenRouterProvider, PoolsideProvider, QwenProvider, StepFunProvider, VercelProvider,
-    XAIProvider, ZAIProvider,
+    AnthropicProvider, CopilotProvider, DeepSeekProvider, GeminiProvider, HuggingFaceProvider, LlamaCppProvider,
+    LmStudioProvider, MergeGatewayProvider, MetaProvider, MiMoProvider, MinimaxProvider, MistralProvider,
+    MoonshotProvider, NvidiaProvider, OllamaProvider, OpenResponsesProvider, OpenRouterProvider, QwenProvider,
+    StepFunProvider, VercelProvider, XAIProvider, ZAIProvider,
 };
 use vtcode_commons::cgp::{ComponentProvider, HasComponent};
 use vtcode_config::TimeoutsConfig;
@@ -299,12 +297,8 @@ impl_standard_provider_wiring!(
     LlamaCppProvider => LlamaCppProviderConfig,
     LmStudioProvider => LmStudioProviderConfig,
     ZAIProvider => ZAIProviderConfig,
-    OpenCodeZenProvider => OpenCodeZenProviderConfig,
-    OpenCodeGoProvider => OpenCodeGoProviderConfig,
     QwenProvider => QwenProviderConfig,
     StepFunProvider => StepFunProviderConfig,
-    EvolinkProvider => EvolinkProviderConfig,
-    PoolsideProvider => PoolsideProviderConfig,
     XAIProvider => XAIProviderConfig,
     NvidiaProvider => NvidiaProviderConfig,
     MergeGatewayProvider => MergeGatewayProviderConfig,
@@ -374,12 +368,8 @@ pub fn register_builtin_cgp_providers(factory: &mut LLMFactory) {
     factory.register_cgp_provider::<LlamaCppProviderConfig>();
     factory.register_cgp_provider::<ZAIProviderConfig>();
     factory.register_cgp_provider::<MistralProviderConfig>();
-    factory.register_cgp_provider::<OpenCodeZenProviderConfig>();
-    factory.register_cgp_provider::<OpenCodeGoProviderConfig>();
     factory.register_cgp_provider::<QwenProviderConfig>();
     factory.register_cgp_provider::<StepFunProviderConfig>();
-    factory.register_cgp_provider::<EvolinkProviderConfig>();
-    factory.register_cgp_provider::<PoolsideProviderConfig>();
     factory.register_cgp_provider::<XAIProviderConfig>();
     factory.register_cgp_provider::<NvidiaProviderConfig>();
     factory.register_cgp_provider::<MergeGatewayProviderConfig>();
@@ -480,7 +470,6 @@ mod tests {
                 "anthropic",
                 "copilot",
                 "deepseek",
-                "evolink",
                 "gemini",
                 "huggingface",
                 "llamacpp",
@@ -495,11 +484,8 @@ mod tests {
                 "ollama",
                 "ollama-cloud",
                 "openai",
-                "opencode-go",
-                "opencode-zen",
                 "openresponses",
                 "openrouter",
-                "poolside",
                 "qwen",
                 "stepfun",
                 "vercel",

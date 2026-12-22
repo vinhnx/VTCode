@@ -178,12 +178,6 @@ protocol = "https"
 notes    = "RDU fast inference"
 
 [[ai_providers.cloud]]
-name     = "Poolside"
-domain   = "api.poolside.ai"
-protocol = "https"
-notes    = "Laguna model; code-focused"
-
-[[ai_providers.cloud]]
 name     = "MiMo"
 domain   = "api.mimo.ai"
 protocol = "https"
@@ -194,13 +188,6 @@ notes    = "MiMo V2.6 Pro/Flash/UltraSpeed"
 [[ai_providers.cloud]]
 name     = "Atlas Cloud"
 domain   = "api.atlas.ai"
-protocol = "https"
-verify   = true
-notes    = "Verify domain before use"
-
-[[ai_providers.cloud]]
-name     = "EvoLink AI"
-domain   = "api.evokeai.com"
 protocol = "https"
 verify   = true
 notes    = "Verify domain before use"

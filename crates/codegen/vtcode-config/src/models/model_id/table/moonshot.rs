@@ -32,6 +32,4 @@ model_id_table! {
         display: "Kimi K3 (Moonshot)",
         description: "Kimi K3 - Moonshot.ai's 2.8T parameter flagship with Delta Attention, native vision, 1M context, and always-on deep reasoning",
     },
-    // OpenCode Zen models (parse only via the `opencode/`/`opencode-zen/` prefix)
-    // OpenCode Go models (parse only via the `opencode-go/` prefix)
 }

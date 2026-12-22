@@ -157,7 +157,6 @@ AI_GATEWAY_API_KEY=your_vercel_ai_gateway_api_key
 # Optional Vercel AI Gateway endpoint override:
 # VERCEL_AI_GATEWAY_BASE_URL=https://ai-gateway.vercel.sh/v1
 MIMO_API_KEY=your_mimo_api_key
-EVOLINK_API_KEY=your_evolink_api_key
 STEPFUN_API_KEY=your_stepfun_api_key
 QWEN_API_KEY=your_qwen_api_key
 NVIDIA_API_KEY=your_nvidia_api_key

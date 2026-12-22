@@ -205,7 +205,7 @@ In corporate or air-gapped environments, use `providers_whitelist` to prevent ac
 
 ```toml
 # vtcode.toml
-providers_whitelist = ["opencode-zen", "opencode-go", "gemini"]
+providers_whitelist = ["openai", "anthropic", "gemini"]
 ```
 
 When set, the `/model` picker, first-run wizard, and config validator all respect the list. Leave it empty (the default)

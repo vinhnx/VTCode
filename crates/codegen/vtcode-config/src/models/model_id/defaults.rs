@@ -45,21 +45,14 @@ impl ModelId {
             }
             Provider::LlamaCpp => ModelId::LlamaCppInkling2Mini,
             Provider::ZAI => ModelId::ZaiGlm54,
-            Provider::OpenCodeZen => ModelId::Custom(
-                "opencode-zen".to_string(),
-                crate::constants::models::opencode_zen::DEFAULT_MODEL.to_string(),
-            ),
-            Provider::OpenCodeGo => ModelId::OpenCodeGoMinimaxM3,
             Provider::Qwen => {
                 ModelId::Custom("qwen".to_string(), crate::constants::models::qwen::DEFAULT_MODEL.to_string())
             }
             Provider::StepFun => ModelId::StepFun5,
-            Provider::Evolink => ModelId::EvolinkGpt56,
             Provider::XAI => ModelId::XaiGrok47,
             Provider::NVIDIA => ModelId::NvidiaNemotron3Ultra550bA55b,
             Provider::MergeGateway => ModelId::MergeGatewayDefaultRouting,
             Provider::Vercel => ModelId::VercelAnthropicClaudeSonnet5,
-            Provider::Poolside => ModelId::Custom("poolside".to_string(), String::new()),
         }
     }
 
@@ -88,21 +81,14 @@ impl ModelId {
             }
             Provider::LlamaCpp => ModelId::LlamaCppInkling2Mini,
             Provider::ZAI => ModelId::ZaiGlm54,
-            Provider::OpenCodeZen => ModelId::Custom(
-                "opencode-zen".to_string(),
-                crate::constants::models::opencode_zen::DEFAULT_MODEL.to_string(),
-            ),
-            Provider::OpenCodeGo => ModelId::OpenCodeGoMinimaxM3,
             Provider::Qwen => {
                 ModelId::Custom("qwen".to_string(), crate::constants::models::qwen::DEFAULT_MODEL.to_string())
             }
             Provider::StepFun => ModelId::StepFun5,
-            Provider::Evolink => ModelId::EvolinkGpt56,
             Provider::XAI => ModelId::XaiGrok47,
             Provider::NVIDIA => ModelId::NvidiaNemotron3Ultra550bA55b,
             Provider::MergeGateway => ModelId::MergeGatewayDefaultRouting,
             Provider::Vercel => ModelId::VercelAnthropicClaudeSonnet5,
-            Provider::Poolside => ModelId::Custom("poolside".to_string(), String::new()),
         }
     }
 }

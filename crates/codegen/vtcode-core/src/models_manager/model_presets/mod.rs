@@ -188,15 +188,6 @@ pub fn builtin_model_presets() -> Vec<ModelPreset> {
     // MiniMax presets
     presets.extend(presets::minimax_presets());
 
-    // OpenCode Zen presets
-    presets.extend(presets::opencode_zen_presets());
-
-    // OpenCode Go presets
-    presets.extend(presets::opencode_go_presets());
-
-    // Poolside presets
-    presets.extend(presets::poolside_presets());
-
     // StepFun presets
     presets.extend(presets::stepfun_presets());
 
@@ -209,16 +200,13 @@ pub fn builtin_model_presets() -> Vec<ModelPreset> {
     // Merge Gateway presets
     presets.extend(presets::merge_gateway_presets());
 
-    // Evolink presets
-    presets.extend(presets::evolink_presets());
-
     // Vercel AI Gateway presets
     presets.extend(presets::vercel_presets());
 
     // Remaining providers in `Provider::all_providers` relative order. Every
     // provider needs presets here: the global manager seeds from this list,
     // and anything missing warns as unknown in `create_provider_for_model`.
-    // The `builtin_presets_cover_every_provider_except_poolside` test guards against drift.
+    // The `builtin_presets_cover_every_provider` test guards against drift.
     presets.extend(presets::mimo_presets());
     presets.extend(presets::mistral_presets());
     presets.extend(presets::huggingface_presets());
@@ -249,13 +237,9 @@ pub fn presets_for_provider(provider: Provider) -> Vec<ModelPreset> {
         Provider::Moonshot => presets::moonshot_presets(),
         Provider::Mistral => presets::mistral_presets(),
         Provider::HuggingFace => presets::huggingface_presets(),
-        Provider::OpenCodeZen => presets::opencode_zen_presets(),
-        Provider::OpenCodeGo => presets::opencode_go_presets(),
         Provider::MiMo => presets::mimo_presets(),
         Provider::Qwen => presets::qwen_presets(),
         Provider::StepFun => presets::stepfun_presets(),
-        Provider::Evolink => presets::evolink_presets(),
-        Provider::Poolside => presets::poolside_presets(),
         Provider::XAI => presets::xai_presets(),
         Provider::NVIDIA => presets::nvidia_presets(),
         Provider::MergeGateway => presets::merge_gateway_presets(),
@@ -275,16 +259,12 @@ mod tests {
             let cloud_alias = preset.provider == Provider::OllamaCloud
                 && (preset.model.ends_with(":cloud") || preset.model.ends_with("-cloud"));
             // Gateway presets intentionally declare cross-provider slugs
-            // (vendor-prefixed router ids, bare Evolink/Zen ids) that the
+            // (vendor-prefixed router ids) that the
             // provider-agnostic `ModelId` parser attributes to the underlying
             // model provider. Provider-scoped parsing would be needed to
             // tighten this further; the runtime `ModelsManager` checks and
             // the per-provider coverage/default tests remain the guards.
-            let gateway_alias = cloud_alias
-                || matches!(
-                    preset.provider,
-                    Provider::OpenCodeZen | Provider::Evolink | Provider::HuggingFace | Provider::OpenRouter
-                );
+            let gateway_alias = cloud_alias || matches!(preset.provider, Provider::HuggingFace | Provider::OpenRouter);
             if let Ok(model) = ModelId::from_str(&preset.model) {
                 if model.provider() != preset.provider {
                     assert!(
@@ -326,7 +306,7 @@ mod tests {
     /// here or its models warn as unknown in `create_provider_for_model`.
     /// Add new providers next to their `presets_for_provider` arm.
     #[test]
-    fn builtin_presets_cover_every_provider_except_poolside() {
+    fn builtin_presets_cover_every_provider() {
         let presets = builtin_model_presets();
         let mut uncovered = Vec::new();
         for provider in Provider::all_providers() {
@@ -334,10 +314,7 @@ mod tests {
                 uncovered.push(provider);
             }
         }
-        // Poolside's catalog was removed (Laguna deprecated): the enum variant
-        // stays for config compat but there are no models to preset. If the
-        // variant is ever removed, delete it from this expectation.
-        assert_eq!(uncovered, [Provider::Poolside]);
+        assert!(uncovered.is_empty(), "providers without presets: {uncovered:?}");
     }
 
     #[test]

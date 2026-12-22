@@ -163,6 +163,82 @@ class McpProviderDocsGateTests(unittest.TestCase):
         self.assertEqual(module._provider_key("docs/guides/sem-mcp.md"), "sem")
         self.assertEqual(module._provider_key("docs/examples/sem-mcp.toml"), "sem")
 
+    def test_new_docs_only_provider_guide_fails(self):
+        """PR #840 shape: docs/providers/<vendor>.md with no code."""
+        self.commit_all()
+        self.write("docs/providers/infer.md")
+        status, stderr = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("docs/providers/infer.md", stderr)
+
+    def test_code_backed_provider_guide_is_allowed(self):
+        """A built-in provider guide that ships with code documents itself."""
+        self.commit_all()
+        self.write("docs/providers/newbuiltin.md")
+        self.write("crates/newbuiltin/src/lib.rs", "pub fn x() {}\n")
+        status, stderr = self.run_main()
+        self.assertEqual((status, stderr), (0, ""))
+
+    def test_existing_provider_guide_edit_is_allowed(self):
+        self.write("docs/providers/hopscotch.md")
+        self.commit_all()
+        self.write("docs/providers/hopscotch.md", "# improved\n")
+        status, stderr = self.run_main()
+        self.assertEqual((status, stderr), (0, ""))
+
+    def test_generic_provider_guides_are_allowed(self):
+        self.commit_all()
+        self.write("docs/providers/provider_guides.md")
+        self.write("docs/providers/local-servers.md")
+        status, stderr = self.run_main()
+        self.assertEqual((status, stderr), (0, ""))
+
+    def test_resuffixed_mcp_guide_fails(self):
+        self.commit_all()
+        self.write("docs/guides/specstream-mcp-guide.md")
+        status, stderr = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("specstream-mcp-guide", stderr)
+
+    def test_nested_mcp_guide_fails(self):
+        self.commit_all()
+        self.write("docs/guides/vendors/specstream-mcp.md")
+        status, stderr = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("vendors/specstream-mcp", stderr)
+
+    def test_bare_example_toml_fails(self):
+        self.commit_all()
+        self.write("docs/examples/specstream.toml")
+        status, stderr = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("docs/examples/specstream.toml", stderr)
+
+    def test_mcp_guide_in_providers_dir_fails_even_with_code(self):
+        """Code cannot grandfather an MCP guide; only LLM provider guides exempt."""
+        self.commit_all()
+        self.write("docs/providers/specstream-mcp.md")
+        self.write("crates/specstream/src/lib.rs", "pub fn x() {}\n")
+        status, stderr = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("specstream-mcp", stderr)
+
+    def test_provider_key_covers_bypass_paths(self):
+        self.assertEqual(module._provider_key("docs/providers/infer.md"), "infer")
+        self.assertEqual(
+            module._provider_key("docs/guides/infer-mcp-guide.md"), "infer"
+        )
+        self.assertEqual(
+            module._provider_key("docs/guides/vendors/infer-mcp.md"), "infer"
+        )
+        self.assertEqual(module._provider_key("docs/examples/infer.toml"), "infer")
+        self.assertEqual(module._provider_key("docs/providers/infer-mcp.md"), "infer")
+        self.assertIsNone(module._provider_key("docs/providers/provider_guides.md"))
+        self.assertIsNone(module._provider_key("docs/providers/local-servers.md"))
+        self.assertIsNone(
+            module._provider_key("docs/examples/background-subagent-demo.md")
+        )
+
     def test_non_git_directory_is_an_error(self):
         with tempfile.TemporaryDirectory(prefix="vtcode-mcp-nogit-") as directory:
             stderr = io.StringIO()

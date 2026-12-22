@@ -130,17 +130,13 @@ it.
 | Moonshot          | Yes    | `moonshot`      | Full support                                                                                                                   |
 | Z.AI              | Yes    | `zai`           | GLM-5.3 support                                                                                                                |
 | Xiaomi MiMo       | Yes    | `mimo`          | Full support                                                                                                                   |
-| Evolink           | Yes    | `evolink`       | Full support                                                                                                                   |
 | StepFun           | Yes    | `stepfun`       | Native Responses API (`/responses`); streaming, tools, reasoning effort, image input, structured output                        |
 | MiniMax           | Yes    | `minimax`       | Full support                                                                                                                   |
-| Poolside          | Yes    | `poolside`      | Full support                                                                                                                   |
 | Qwen              | Yes    | `qwen`          | Alibaba Cloud                                                                                                                  |
 | HuggingFace       | Yes    | `huggingface`   | Inference Providers                                                                                                            |
 | xAI               | Yes    | `xai`           | Grok models                                                                                                                    |
 | NVIDIA            | Yes    | `nvidia`        | NVIDIA NIM, OpenAI compatible                                                                                                  |
 | Merge Gateway     | Yes    | `merge-gateway` | Native Merge Responses API and authenticated model catalog; explicit `/v1/openai` Chat compatibility                           |
-| OpenCode Zen      | Yes    | `opencode-zen`  | Full support                                                                                                                   |
-| OpenCode Go       | Yes    | `opencode-go`   | Full support                                                                                                                   |
 | Mistral           | Yes    | `mistral`       | Full support                                                                                                                   |
 | Vercel AI Gateway | Yes    | `vercel`        | Multi-model gateway; streaming, tools, structured output, and reasoning (all curated models except `alibaba/qwen3-coder-next`) |
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fail when a new third-party MCP provider guide or example is added.
+"""Fail when a new third-party provider guide or example is added.
 
 Policy: docs/CONTRIBUTING.md#out-of-scope-contributions. The project no longer
-accepts per-vendor MCP setup documentation because those guides rot as
-endpoints, auth flows, and tool catalogs change, and vendor-authored docs are
-indistinguishable from promotion.
+accepts per-vendor setup documentation — MCP server guides or LLM/custom
+provider guides — because those guides rot as endpoints, auth flows, and tool
+catalogs change, and vendor-authored docs are indistinguishable from promotion.
 
 This is a deterministic gate on purpose. The same rule also appears as review
 guidance in `.coderabbit.yaml`, but LLM review is advisory and, on the Free plan,
@@ -18,6 +18,13 @@ Scope is deliberately narrow so it cannot block legitimate work:
 - The generic MCP surface stays open: `docs/guides/mcp-integration.md`,
   `docs/guides/mcp-interop.md`, and the `mcp` docs directory are not matched.
 - Removing a stale guide is always allowed.
+- Renaming, relocating, or re-suffixing a guide does not create a new identity:
+  `docs/guides/<vendor>-mcp-guide.md`, `docs/guides/vendors/<vendor>-mcp.md`,
+  and `docs/examples/<vendor>.toml` are matched the same as the canonical names.
+- A new `docs/providers/<vendor>.md` guide is rejected only when the change is
+  docs-only. A guide that ships with code for a built-in provider is allowed,
+  because the code is the deliverable and the guide documents it. (PR #840 added
+  `docs/providers/infer.md` with no code and passed the old `*-mcp.md` gate.)
 
 Usage: python3 scripts/check_mcp_provider_docs.py [--root PATH]
 """
@@ -34,15 +41,33 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 GUIDE_DIR = "docs/guides"
 EXAMPLE_DIR = "docs/examples"
+PROVIDER_GUIDE_DIR = "docs/providers"
 GUIDE_SUFFIX = "-mcp.md"
 EXAMPLE_SUFFIX = "-mcp.toml"
+# Generic docs that share a watched directory but are not per-vendor guides.
+GENERIC_GUIDES = {
+    "docs/guides/mcp-integration.md",
+    "docs/guides/mcp-interop.md",
+}
+GENERIC_EXAMPLES = {
+    "docs/examples/background-subagent-demo.md",
+}
+GENERIC_PROVIDER_GUIDES = {
+    "docs/providers/provider_guides.md",
+    "docs/providers/local-servers.md",
+}
+# Suffixes that mark a provider guide/example regardless of where it sits.
+MCP_GUIDE_SUFFIXES = ("-mcp.md", "-mcp-guide.md", "-mcp_guide.md")
+MCP_EXAMPLE_SUFFIXES = ("-mcp.toml", ".toml")
 
 REMOVAL_HINT = (
     "Remediation:\n"
     "1. Move the setup guide to the vendor's own documentation site.\n"
-    "2. Point users at the generic [[mcp.providers]] configuration in\n"
-    "   docs/guides/mcp-integration.md instead.\n"
-    "3. See docs/CONTRIBUTING.md#out-of-scope-contributions for the policy."
+    "2. For MCP servers, point users at the generic [[mcp.providers]]\n"
+    "   configuration in docs/guides/mcp-integration.md instead.\n"
+    "3. For LLM/custom providers, document the generic custom-provider\n"
+    "   configuration instead of a per-vendor guide.\n"
+    "4. See docs/CONTRIBUTING.md#out-of-scope-contributions for the policy."
 )
 
 
@@ -122,19 +147,43 @@ def _provider_key(relative: str) -> str | None:
 
     Only a *new provider identity* is rejected. Guides and examples that already
     exist keep their key, so editing them is unaffected.
+
+    Matching is by directory tree and suffix, not exact parent, so a guide
+    cannot slip through by nesting (`docs/guides/vendors/<v>-mcp.md`),
+    re-suffixing (`<v>-mcp-guide.md`), dropping the suffix
+    (`docs/examples/<v>.toml`), or landing in the LLM provider directory
+    (`docs/providers/<v>.md`, `docs/providers/<v>-mcp.md`).
     """
     path = Path(relative)
-    parent = path.parent.as_posix()
+    parts = path.parts
     name = path.name
+    stem = path.stem
 
-    if parent == GUIDE_DIR and name.endswith(GUIDE_SUFFIX):
-        provider = name[: -len(GUIDE_SUFFIX)]
-    elif parent == EXAMPLE_DIR and name.endswith(EXAMPLE_SUFFIX):
-        provider = name[: -len(EXAMPLE_SUFFIX)]
-    else:
+    if relative in GENERIC_GUIDES or relative in GENERIC_EXAMPLES:
+        return None
+    if relative in GENERIC_PROVIDER_GUIDES:
         return None
 
-    return provider if provider else None
+    # MCP example config: any .toml under docs/examples/ is a provider example;
+    # the only non-provider file there is the generic demo above.
+    if parts[:2] == ("docs", "examples") and name.endswith(".toml"):
+        provider = stem[: -len("-mcp")] if stem.endswith("-mcp") else stem
+        return provider or None
+
+    # MCP guides: any *-mcp*.md under docs/guides/ or docs/providers/, at any depth.
+    if parts[:2] in (("docs", "guides"), ("docs", "providers")):
+        for suffix in MCP_GUIDE_SUFFIXES:
+            if name.endswith(suffix):
+                provider = name[: -len(suffix)]
+                return provider or None
+
+    # LLM/custom-provider guides: docs/providers/<vendor>.md (any depth).
+    # Grandfathered by identity in find_violations; docs-only additions are
+    # rejected there (see _has_code_change).
+    if parts[:2] == ("docs", "providers") and name.endswith(".md"):
+        return stem or None
+
+    return None
 
 
 def find_violations(
@@ -148,12 +197,86 @@ def find_violations(
     else:
         added = _added_paths_worktree(root)
 
+    has_code = _has_code_change(root, staged_only=staged_only, base=base)
+
     violations: list[str] = []
     for relative in added:
         key = _provider_key(relative)
-        if key and key not in existing:
-            violations.append(relative)
+        if not key or key in existing:
+            continue
+        # A new docs/providers/ guide is only out of scope when docs-only.
+        # Code-backed built-in provider docs ship with the code they document.
+        if (
+            relative.startswith(PROVIDER_GUIDE_DIR + "/")
+            and not _is_mcp_path(relative)
+            and has_code
+        ):
+            continue
+        violations.append(relative)
     return sorted(violations)
+
+
+def _is_mcp_path(relative: str) -> bool:
+    name = Path(relative).name
+    return name.endswith(MCP_GUIDE_SUFFIXES) or name.endswith(EXAMPLE_SUFFIX)
+
+
+def _has_code_change(
+    root: Path, staged_only: bool = False, base: str | None = None
+) -> bool:
+    """True when the change also touches code, not only docs.
+
+    A new `docs/providers/<vendor>.md` guide that arrives with code is a
+    built-in provider documenting itself; a docs-only one is the promotional
+    guide the policy rejects (PR #840). MCP paths are never exempted by code:
+    a code change cannot grandfather a new MCP guide.
+    """
+    if staged_only:
+        result = subprocess.run(
+            ["git", "diff", "--cached", "--name-only", "-z"],
+            cwd=root,
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            return False
+        paths = [
+            p for p in result.stdout.decode("utf-8", errors="ignore").split("\0") if p
+        ]
+        return any(_is_code_path(p) for p in paths)
+    else:
+        revision = _resolve_base(root, base)
+        if revision is None:
+            return False
+        result = subprocess.run(
+            ["git", "diff", "--name-only", "-z", revision],
+            cwd=root,
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            return False
+        paths = [
+            p
+            for p in result.stdout.decode("utf-8", errors="ignore").split("\0")
+            if p
+        ]
+        # `git diff <base>` omits untracked files; include them so an untracked
+        # code file counts the same way untracked provider docs do.
+        untracked = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+            cwd=root,
+            capture_output=True,
+        )
+        if untracked.returncode == 0:
+            paths += [
+                p
+                for p in untracked.stdout.decode("utf-8", errors="ignore").split("\0")
+                if p
+            ]
+        return any(_is_code_path(p) for p in paths)
+
+
+def _is_code_path(relative: str) -> bool:
+    return not relative.startswith("docs/")
 
 
 def _added_paths_staged(root: Path) -> list[str]:
@@ -261,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
 
     listing = "\n".join(f"- {path}" for path in violations)
     print(
-        "New third-party MCP provider documentation is out of scope:\n"
+        "New third-party provider documentation is out of scope:\n"
         f"{listing}\n\n"
         f"{REMOVAL_HINT}",
         file=sys.stderr,

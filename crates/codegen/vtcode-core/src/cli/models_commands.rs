@@ -102,7 +102,6 @@ fn is_provider_configured(config: &DotConfig, provider: &str) -> bool {
         "lmstudio" => (config.providers.lmstudio.as_ref(), true),
         "llamacpp" => (config.providers.llamacpp.as_ref(), true),
         "stepfun" => (config.providers.stepfun.as_ref(), false),
-        "evolink" => (config.providers.evolink.as_ref(), false),
         "merge-gateway" => (config.providers.merge_gateway.as_ref(), false),
         _ => return false,
     };
@@ -243,7 +242,7 @@ async fn handle_config_provider(
 
     match provider {
         "openai" | "anthropic" | "gemini" | "deepseek" | "meta" | "openrouter" | "ollama" | "lmstudio" | "llamacpp"
-        | "stepfun" | "evolink" | "merge-gateway" => {
+        | "stepfun" | "merge-gateway" => {
             configure_standard_provider(&mut config, provider, api_key, base_url, model)?;
         }
         _ => return Err(anyhow!("Unsupported provider: {provider}")),
@@ -282,7 +281,6 @@ fn configure_standard_provider(
         "llamacpp" => get_provider_config!(llamacpp),
         "minimax" => get_provider_config!(anthropic), // Note: maps to anthropic
         "stepfun" => get_provider_config!(stepfun),
-        "evolink" => get_provider_config!(evolink),
         "merge-gateway" => get_provider_config!(merge_gateway),
         _ => return Err(anyhow!("Unknown provider: {provider}")),
     };
@@ -370,7 +368,6 @@ fn get_provider_credentials(
         "lmstudio" => config.providers.lmstudio.as_ref(),
         "llamacpp" => config.providers.llamacpp.as_ref(),
         "stepfun" => config.providers.stepfun.as_ref(),
-        "evolink" => config.providers.evolink.as_ref(),
         "merge-gateway" => config.providers.merge_gateway.as_ref(),
         _ => return Err(anyhow!("Unknown provider: {provider}")),
     };

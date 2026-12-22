@@ -118,12 +118,6 @@ impl ModelId {
             ModelId::MoonshotKimiK31Pro,
             ModelId::MoonshotKimiK32Flash,
             ModelId::MoonshotKimiK3,
-            // OpenCode Zen models
-            // OpenCode Go models
-            ModelId::OpenCodeGoGlm53,
-            ModelId::OpenCodeGoGpt56Luna,
-            ModelId::OpenCodeGoKimiK3,
-            ModelId::OpenCodeGoMinimaxM3,
             // Ollama models
             ModelId::OllamaGptOss20b,
             ModelId::OllamaGptOss20bCloud,
@@ -162,15 +156,6 @@ impl ModelId {
             ModelId::HuggingFaceMinimaxM3Novita,
             ModelId::HuggingFaceMuseSparkOpenBaseten,
             ModelId::StepFun5,
-            ModelId::EvolinkGpt56,
-            ModelId::EvolinkGpt56Sol,
-            ModelId::EvolinkGemini37Flash,
-            ModelId::EvolinkMinimaxM3,
-            ModelId::EvolinkClaudeSonnet5,
-            ModelId::EvolinkClaudeSonnet56,
-            ModelId::EvolinkClaudeOpus5,
-            ModelId::EvolinkClaudeOpus55,
-            ModelId::EvolinkClaudeOpus56,
             ModelId::OpenRouterMoonshotaiKimiK3,
             ModelId::OpenRouterZaiGlm53Flash,
             ModelId::OpenRouterZaiGlm53Flashx,

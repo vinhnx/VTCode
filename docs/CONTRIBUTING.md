@@ -217,14 +217,17 @@ If your change pushes a file over the ceiling, split it instead of extending the
 
 Some changes are closed without review. Knowing them up front saves you a rejected pull request.
 
-### New MCP provider documentation
+### New third-party provider documentation
 
-The project no longer accepts documentation or example configuration for new third-party MCP providers. This covers:
+The project no longer accepts documentation or example configuration for new third-party providers — MCP servers or
+LLM/custom providers. This covers:
 
-- Setup guides under `docs/guides/<vendor>-mcp.md`
-- Runnable examples under `docs/examples/<vendor>-mcp.toml`
+- Setup guides under `docs/guides/<vendor>-mcp.md` (including `-mcp-guide.md` variants and nested paths)
+- Runnable examples under `docs/examples/<vendor>-mcp.toml` (including bare `<vendor>.toml`)
 - New sections in [MCP Integration Guide](./guides/mcp-integration.md) for a specific provider
 - Docs-map entries in `docs/modules/vtcode_docs_map.md` for the above
+- Docs-only guides under `docs/providers/<vendor>.md` for a new LLM/custom provider (a guide that ships with code
+  for a built-in provider is allowed)
 
 Vendor-authored documentation is indistinguishable from promotion, and per-vendor guides rot as endpoints, auth flows,
 and tool catalogs change. We cannot keep verifying them, so we stopped adding them.
@@ -249,8 +252,9 @@ Before opening a pull request for an MCP server you maintain, check it against t
   provider-docs gate (`scripts/check_mcp_provider_docs.py`), which rejects only new provider identities.
 
 This rule is enforced automatically. `scripts/check_mcp_provider_docs.py` runs in `./scripts/check-dev.sh` and fails when
-a new `docs/guides/<vendor>-mcp.md` or `docs/examples/<vendor>-mcp.toml` appears. Guides that already exist stay
-editable; only new provider identities are rejected. The check is deterministic rather than model-based so its verdict
+a new `docs/guides/<vendor>-mcp.md`, `docs/examples/<vendor>-mcp.toml`, or docs-only `docs/providers/<vendor>.md`
+appears. Guides that already exist stay editable; only new provider identities are rejected. The check is
+deterministic rather than model-based so its verdict
 does not depend on which tools or review plan a contributor has. Maintainers do not merge around a failing gate:
 accepting a new provider guide means changing this policy and the gate together first.
 

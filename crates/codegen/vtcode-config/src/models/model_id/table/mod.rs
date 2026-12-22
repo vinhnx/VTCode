@@ -9,15 +9,13 @@
 //! Deliberately NOT in the table:
 //! - Generated OpenRouter variants (served by `openrouter_metadata()`).
 //! - `Custom(provider, model)` (runtime strings).
-//! - Parse preamble rules (ZAI shadow guards, `opencode*/` prefix routing,
-//!   OpenRouter fallback) — those stay order-sensitive in `parse.rs`.
+//! - Parse preamble rules (ZAI shadow guards, OpenRouter fallback) — those stay
+//!   order-sensitive in `parse.rs`.
 //!
 //! A row omits `parse` when its canonical `id` is the string that parses to it
 //! (the common case); the macro then derives that parse arm from `id`. A
 //! non-empty `parse: [...]` replaces that arm: list the canonical `id` first,
 //! then aliases. Write `parse: []` only for picker-only or prefix-routed rows:
-//! - OpenCode Zen/Go variants parse only via their `opencode*/` prefixes; their
-//!   bare ids intentionally resolve to the native variants.
 //! - Qwen variants are picker-only; their ids resolve to the native
 //!   DeepSeek/ZAI variants.
 //!
@@ -37,7 +35,6 @@ mod macro_def;
 mod anthropic;
 mod copilot;
 mod deepseek;
-mod evolink;
 mod gemini;
 mod hugging_face;
 mod llama_cpp;
@@ -50,7 +47,6 @@ mod moonshot;
 mod nvidia;
 mod ollama;
 mod openai;
-mod opencode_go;
 mod stepfun;
 mod vercel;
 mod xai;
@@ -71,11 +67,9 @@ impl ModelId {
             .or_else(|| Self::table_id_mistral(self))
             .or_else(|| Self::table_id_hugging_face(self))
             .or_else(|| Self::table_id_stepfun(self))
-            .or_else(|| Self::table_id_evolink(self))
             .or_else(|| Self::table_id_zai(self))
             .or_else(|| Self::table_id_mimo(self))
             .or_else(|| Self::table_id_moonshot(self))
-            .or_else(|| Self::table_id_opencode_go(self))
             .or_else(|| Self::table_id_ollama(self))
             .or_else(|| Self::table_id_llama_cpp(self))
             .or_else(|| Self::table_id_minimax(self))
@@ -96,11 +90,9 @@ impl ModelId {
             .or_else(|| Self::table_display_mistral(self))
             .or_else(|| Self::table_display_hugging_face(self))
             .or_else(|| Self::table_display_stepfun(self))
-            .or_else(|| Self::table_display_evolink(self))
             .or_else(|| Self::table_display_zai(self))
             .or_else(|| Self::table_display_mimo(self))
             .or_else(|| Self::table_display_moonshot(self))
-            .or_else(|| Self::table_display_opencode_go(self))
             .or_else(|| Self::table_display_ollama(self))
             .or_else(|| Self::table_display_llama_cpp(self))
             .or_else(|| Self::table_display_minimax(self))
@@ -121,11 +113,9 @@ impl ModelId {
             .or_else(|| Self::table_description_mistral(self))
             .or_else(|| Self::table_description_hugging_face(self))
             .or_else(|| Self::table_description_stepfun(self))
-            .or_else(|| Self::table_description_evolink(self))
             .or_else(|| Self::table_description_zai(self))
             .or_else(|| Self::table_description_mimo(self))
             .or_else(|| Self::table_description_moonshot(self))
-            .or_else(|| Self::table_description_opencode_go(self))
             .or_else(|| Self::table_description_ollama(self))
             .or_else(|| Self::table_description_llama_cpp(self))
             .or_else(|| Self::table_description_minimax(self))
@@ -146,11 +136,9 @@ impl ModelId {
             .or_else(|| Self::table_provider_mistral(self))
             .or_else(|| Self::table_provider_hugging_face(self))
             .or_else(|| Self::table_provider_stepfun(self))
-            .or_else(|| Self::table_provider_evolink(self))
             .or_else(|| Self::table_provider_zai(self))
             .or_else(|| Self::table_provider_mimo(self))
             .or_else(|| Self::table_provider_moonshot(self))
-            .or_else(|| Self::table_provider_opencode_go(self))
             .or_else(|| Self::table_provider_ollama(self))
             .or_else(|| Self::table_provider_llama_cpp(self))
             .or_else(|| Self::table_provider_minimax(self))
@@ -172,11 +160,9 @@ impl ModelId {
             .or_else(|| Self::parse_table_mistral(s))
             .or_else(|| Self::parse_table_hugging_face(s))
             .or_else(|| Self::parse_table_stepfun(s))
-            .or_else(|| Self::parse_table_evolink(s))
             .or_else(|| Self::parse_table_zai(s))
             .or_else(|| Self::parse_table_mimo(s))
             .or_else(|| Self::parse_table_moonshot(s))
-            .or_else(|| Self::parse_table_opencode_go(s))
             .or_else(|| Self::parse_table_ollama(s))
             .or_else(|| Self::parse_table_llama_cpp(s))
             .or_else(|| Self::parse_table_minimax(s))

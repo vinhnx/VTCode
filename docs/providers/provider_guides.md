@@ -10,7 +10,7 @@ air-gapped setup.
 
 ```toml
 # Allow only corporate gateways + Gemini
-providers_whitelist = ["opencode-zen", "opencode-go", "gemini"]
+providers_whitelist = ["openai", "anthropic", "gemini"]
 ```
 
 When `providers_whitelist` is non-empty:
@@ -153,9 +153,8 @@ Run a simple request after configuration:
 vtcode ask "Summarize this repository"
 ```
 
-Worked examples: [Atlas Cloud](./atlascloud.md), [OmniRoute](./omniroute.md), [OpenLLM](./openllm.md), and
-[Hopscotch](./hopscotch.md). See the
-[Configuration guide](../config/models.md#custom_providers) for the complete field reference and precedence rules.
+See the [Configuration guide](../config/models.md#custom_providers) for the complete field reference and precedence
+rules.
 
 ## Collapsed tool-result disclosure
 
@@ -488,7 +487,6 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   `openrouter/moonshotai/kimi-k2.6`, `openrouter/moonshotai/kimi-k2.7-code`, `openrouter/qwen/qwen3.7-max`,
   `openrouter/tencent/hy3-preview`, `openrouter/x-ai/grok-build-0.1`, `openrouter/x-ai/grok-4.6`,
   `openrouter/xiaomi/mimo-v2.6-pro`, `openrouter/xiaomi/mimo-v2.6-flash`, `openrouter/xiaomi/mimo-v2.6-pro-ultraspeed`,
-  `openrouter/poolside/laguna-m.1:free`, `openrouter/poolside/laguna-s-2.1:free`,
   `openrouter/minimax/minimax-m3.1-flash:free`,
   `openrouter/google/gemini-3.5-flash-lite`, `openrouter/google/gemini-3.6-flash`, `openrouter/google/gemini-3.7-flash`,
   and `openrouter/qwen/qwen3.8-27b`
@@ -496,18 +494,6 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   - `xiaomi/mimo-v2.6-pro` — flagship agentic model, 1M context, reasoning + tool calls
   - `xiaomi/mimo-v2.6-flash` — efficient high-volume model, 1M context, reasoning + tool calls
   - `xiaomi/mimo-v2.6-pro-ultraspeed` — fastest flagship variant, 1M context, reasoning + tool calls
-
-## Atlas Cloud
-
-- **Guide:** [Atlas Cloud Integration](./atlascloud.md)
-- **Official docs:**
-  - [LLM / Chat](https://www.atlascloud.ai/docs/models/llm)
-  - [FAQ](https://www.atlascloud.ai/docs/en/faq)
-- **Integration mode:** configure Atlas Cloud through VT Code's `[[custom_providers]]` support because the LLM endpoint
-  is OpenAI-compatible.
-- **Base URL:** `https://api.atlascloud.ai/v1`
-- **Recommended model:** start with `deepseek-ai/deepseek-v4-flash` (DeepSeek's latest flash model, 1M context, $0.14/M
-  input tokens).
 
 ## Vercel AI Gateway
 
@@ -526,39 +512,6 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   `alibaba/qwen3-coder-next`), zero token markup, automatic failover, and unlisted gateway `vendor/model` IDs accepted
 - **Shared IDs:** several curated IDs also exist in OpenRouter's catalog; set `provider = "vercel"` explicitly when
   configuring the model string (picking from the `/model` picker always routes to Vercel)
-
-## OmniRoute
-
-- **Guide:** [OmniRoute Integration](./omniroute.md)
-- **Integration mode:** configure OmniRoute through `[[custom_providers]]` as an OpenAI-compatible gateway.
-- **Local base URL:** `http://localhost:20128/v1`
-- **Default model:** `auto` delegates model selection and fallback to OmniRoute.
-- **Features:** Chat Completions, optional Responses API routing for compatible models, streaming, and function tools
-  through VT Code's shared OpenAI-compatible transport.
-
-## OpenLLM
-
-- **Guide:** [OpenLLM Integration](./openllm.md)
-- **Official docs:** [OpenLLM documentation](https://docs.openllm.sh)
-- **Integration mode:** configure OpenLLM through `[[custom_providers]]` as a local-first gateway that routes API keys,
-  OAuth subscription accounts, and local models.
-- **Local base URL:** `http://127.0.0.1:8787/v1` (cloud origin: `https://www.openllm.sh/v1`)
-- **Auth:** `OPENLLM_API_KEY`. The local daemon uses your saved OpenLLM login, so any non-empty placeholder works there.
-  The cloud origin needs an `sk-llm-` key.
-- **Default model:** `plus`. The `ultra`, `plus`, and `lite` aliases are built-in chains that depend on the accounts you
-  have connected.
-- **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport.
-
-## Hopscotch
-
-- **Guide:** [Hopscotch Integration](./hopscotch.md)
-- **Official docs:** [Hopscotch documentation](https://docs.hopscotchlabs.ai)
-- **Integration mode:** configure Hopscotch through `[[custom_providers]]` as an OpenAI-compatible router.
-- **Base URL:** `https://api.hopscotchlabs.ai/v1`
-- **Auth:** `HOPSCOTCH_API_KEY`
-- **Default model:** `google-aistudio/gemini-4-neon`. Model IDs name the serving provider (`provider/model`).
-- **Features:** Chat Completions, streaming, and function tools through VT Code's shared OpenAI-compatible transport.
-  Hopscotch also serves `/v1/embeddings`, which this setup does not use.
 
 ## Xiaomi MiMo
 
@@ -611,27 +564,6 @@ disclosure does not replace the retained evidence or expose provider chain-of-th
   localhost and a GGUF path is configured
 - **Features:** Streaming, authenticated `/v1/models` discovery, multi-model router support, reasoning-content parsing,
   and OpenAI-compatible request handling
-
-## Evolink Multi-Model Gateway
-
-- **Provider key:** `evolink`
-- **Official docs:** [Evolink Docs](https://docs.evolink.ai/llms.txt)
-- **Base URL:** `https://direct.evolink.ai/v1`
-- **Auth:** `EVOLINK_API_KEY` environment variable
-- **Setup:** Set `EVOLINK_API_KEY` from [Evolink dashboard](https://evolink.ai/dashboard/keys), then configure
-  `provider = "evolink"` in `vtcode.toml`
-- **Models:**
-  - `evolink/gpt-5.6` (default)
-  - `evolink/gpt-5.6-sol`
-  - `evolink/gemini-3.7-flash`
-  - `evolink/MiniMax-M3`
-  - `evolink/claude-sonnet-5`
-  - `evolink/claude-opus-5`
-  - `evolink/claude-opus-5-5`
-  - `evolink/claude-haiku-4-5-20251001`
-- **Features:** OpenAI-compatible gateway exposing many upstream models behind one endpoint. Evolink serves models under
-  bare upstream names (e.g. `gpt-5.2`) that collide with VT Code's first-class providers, so curated model IDs are
-  namespaced as `evolink/<model>`. The provider strips the prefix before sending requests upstream.
 
 ## Anthropic API Compatibility Server
 
@@ -726,15 +658,6 @@ including tools like Claude Code.
 - **Features:** Access to various models through HuggingFace's inference API, including models from OpenAI, DeepSeek,
   Z.AI, Moonshot, MiniMax, Meta (Muse Spark Open via Baseten), and other providers
 
-## Poolside
-
-- **Provider key:** `poolside`
-- **Auth:** `POOLSIDE_API_KEY` environment variable
-- **Base URL:** `https://api.poolsi.de/openai/v1`, override with `POOLSIDE_BASE_URL`
-- **Default model:** `poolside/laguna-s-2.1`
-- **Curated picker models:** `poolside/laguna-s-2.1`, `poolside/laguna-m.1`, `poolside/laguna-xs.2`
-- **Setup:** Set `POOLSIDE_API_KEY` from Poolside platform, then configure `provider = "poolside"` in `vtcode.toml`
-
 ## Mistral
 
 - **Provider key:** `mistral`
@@ -753,29 +676,5 @@ including tools like Claude Code.
 - **Default model:** `qwen3.6-plus`
 - **Curated picker models:** `qwen3.6-plus`
 - **Features:** Streaming, tool calls, and reasoning support
-
-## OpenCode Zen
-
-- **Provider key:** `opencode-zen`
-- **Authentication:** `OPENCODE_ZEN_API_KEY` environment variable
-- **Base URL:** `https://opencode.ai/zen/v1`, override with `OPENCODE_ZEN_BASE_URL`
-- **Default model:** `gpt-5.6-sol`
-- **Curated picker models:** `gpt-5.6-sol`
-- **Setup:** Set `OPENCODE_ZEN_API_KEY` from the [OpenCode Zen console](https://opencode.ai/docs/zen/), then configure
-  `provider = "opencode-zen"` in `vtcode.toml`
-- **Features:** Curated pay-as-you-go gateway over flagship models
-
-## OpenCode Go
-
-- **Provider key:** `opencode-go`
-- **Authentication:** `OPENCODE_GO_API_KEY` environment variable
-- **Base URL:** `https://opencode.ai/zen/go/v1`, override with `OPENCODE_GO_BASE_URL`
-- **Default model:** `opencode-go/glm-5.1`
-- **Curated picker models:** `opencode-go/glm-5.1`, `opencode-go/glm-5.2`, `opencode-go/kimi-k2.7-code`,
-  `opencode-go/kimi-k2.6`, `opencode-go/minimax-m3`, `opencode-go/minimax-m2.7`, `opencode-go/qwen3.7-max`,
-  `opencode-go/qwen3.7-plus`, `opencode-go/qwen3.6-plus`, `opencode-go/deepseek-v4-pro`, `opencode-go/deepseek-v4-flash`
-- **Setup:** Set `OPENCODE_GO_API_KEY` from the [OpenCode Go console](https://opencode.ai/docs/go/), then configure
-  `provider = "opencode-go"` in `vtcode.toml`
-- **Features:** Subscription-based access to flagship open models for agentic coding
 
 > ℹ Additional provider-specific guides will be added as new integrations land in VT Code.

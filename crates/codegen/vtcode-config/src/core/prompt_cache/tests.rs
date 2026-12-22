@@ -151,25 +151,18 @@ fn map_prompt_cache_key_namespaces_providers() {
         "vtcode:openrouter:abc"
     );
     assert_eq!(map_prompt_cache_key_for_provider("xai", "vtcode:openai:abc".to_string()), "vtcode:xai:abc");
-    assert_eq!(
-        map_prompt_cache_key_for_provider("opencode-go", "vtcode:openai:abc".to_string()),
-        "vtcode:opencode-go:abc"
-    );
 }
 
 #[test]
 fn session_affinity_key_gate_covers_sticky_routing_providers() {
     assert!(session_affinity_key_enabled("openrouter", true, false));
     assert!(session_affinity_key_enabled("xai", true, false));
-    assert!(session_affinity_key_enabled("opencode-go", true, false));
     assert!(session_affinity_key_enabled("openai", true, true));
     assert!(!session_affinity_key_enabled("openai", true, false));
     assert!(!session_affinity_key_enabled("openrouter", false, true));
-    assert!(!session_affinity_key_enabled("opencode-go", false, true));
     assert!(!session_affinity_key_enabled("anthropic", true, true));
     assert!(session_affinity_provider("openrouter"));
     assert!(session_affinity_provider("xai"));
-    assert!(session_affinity_provider("opencode-go"));
     assert!(!session_affinity_provider("anthropic"));
 }
 
@@ -192,11 +185,7 @@ fn build_session_affinity_prompt_cache_key_namespaces_providers() {
         build_session_affinity_prompt_cache_key("xai", true, &mode, Some("lineage-1")).as_deref(),
         Some("vtcode:xai:lineage-1")
     );
-    assert_eq!(
-        build_session_affinity_prompt_cache_key("opencode-go", true, &mode, Some("lineage-1")).as_deref(),
-        Some("vtcode:opencode-go:lineage-1")
-    );
-    // OpenAI/Merge honor Off mode; OpenRouter/xAI/OpenCode Go ignore it for sticky routing.
+    // OpenAI/Merge honor Off mode; OpenRouter/xAI ignore it for sticky routing.
     assert_eq!(
         build_session_affinity_prompt_cache_key("openai", true, &OpenAIPromptCacheKeyMode::Off, Some("lineage-1")),
         None
@@ -205,11 +194,6 @@ fn build_session_affinity_prompt_cache_key_namespaces_providers() {
         build_session_affinity_prompt_cache_key("openrouter", true, &OpenAIPromptCacheKeyMode::Off, Some("lineage-1"))
             .as_deref(),
         Some("vtcode:openrouter:lineage-1")
-    );
-    assert_eq!(
-        build_session_affinity_prompt_cache_key("opencode-go", true, &OpenAIPromptCacheKeyMode::Off, Some("lineage-1"))
-            .as_deref(),
-        Some("vtcode:opencode-go:lineage-1")
     );
     // Disabled gate or blank lineage yields None.
     assert_eq!(build_session_affinity_prompt_cache_key("openrouter", false, &mode, Some("lineage-1")), None);
@@ -253,11 +237,11 @@ fn prompt_shaping_defaults_on_for_providers_without_settings_block() {
     let mut cfg = PromptCachingConfig { enabled: true, ..PromptCachingConfig::default() };
     cfg.cache_friendly_prompt_shaping = true;
 
-    // Unlisted providers (xAI, OpenCode Go, custom endpoints) have no
+    // Unlisted providers (xAI, custom endpoints) have no
     // per-provider cache settings: cache enablement stays off for advisory
     // surfaces, but wire-safe shaping defaults on so automatic upstream
     // prefix caches are not busted by volatile-in-prefix layout.
-    for provider in ["xai", "opencode-go", "custom-endpoint"] {
+    for provider in ["xai", "custom-endpoint"] {
         assert!(!cfg.is_provider_enabled(provider), "{provider}");
         assert!(cfg.is_prompt_shaping_enabled(provider), "{provider}");
     }
