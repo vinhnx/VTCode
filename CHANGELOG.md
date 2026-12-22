@@ -5,6 +5,41 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.193.0 - 2026-12-22
+
+### Highlights
+
+#### Bug Fixes
+
+- Route desktop shortcut diagnostics through common boundary (d2dbc823) (@vinhnx)
+- Block identical failed-patch retries and bound recovery reads (4e0aeb46)
+- Make per-path read cap overlap-aware (1d56122c)
+- Demote noisy overlay wait diagnostics to debug (53af80c3)
+
+#### Documentation
+
+- Add Health Vietnam keyless Streamable HTTP provider guide (65c12ef5) (@pluginmd)
+- Remove Health Vietnam provider guide (a9699589) (@vinhnx)
+- Add MCP provider pre-PR checklist (f2a4f069) (@vinhnx)
+- Require provider-docs gate in PR template (1a7b7542) (@vinhnx)
+- Refine overview, trust levels, and eval shorthand (38863b95)
+- Correct the Hopscotch embeddings note (a909a55d) (@robpalumbowow)
+
+#### Features
+
+- Add Claude Sonnet 5.6 and Opus 5.6 (52063d11)
+
+### Other Changes
+
+#### Performance
+
+- Animate loading indicators in retained scene (c0cb9d75) (@vinhnx)
+- Cut JSON overhead on the streaming boundary (7927e164)
+- Defer streaming markdown prep and background mention scan (15c35666)
+- Batch plan deltas per tick and scan mentions on first @ (cce4b2ad)
+- Make streaming appends O(delta) and throttle large-row reparses (5dae6ed1)
+- Defer message copy clone to click time (eb3bc555)
+
 ## 0.192.4 - 2026-12-20
 
 ### Highlights
