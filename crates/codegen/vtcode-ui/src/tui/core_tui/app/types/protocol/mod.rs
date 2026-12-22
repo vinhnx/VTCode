@@ -473,6 +473,13 @@ pub struct InlineSession {
 impl InlineSession {
     pub async fn next_event(&mut self) -> Option<InlineEvent> {
         loop {
+            // Deferred events are only re-served once no captured-input
+            // surface owns the bridge. While a transient is active the
+            // deferred head must stay queued: re-serving it here would hand
+            // the same event straight back to a caller that defers it again
+            // (the overlay wait), spinning without ever suspending and
+            // starving the UI task that has to render the surface and
+            // deliver its answer.
             if !self.handle.transient_active()
                 && let Some(event) = self.handle.take_deferred_event()
             {

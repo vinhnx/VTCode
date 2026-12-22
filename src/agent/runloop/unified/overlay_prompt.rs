@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -223,10 +224,19 @@ where
     S: UiSession + ?Sized,
     F: FnMut(TransientSubmission) -> Option<T>,
 {
-    loop {
+    // Non-answer events are stashed locally and re-deferred (in order) on
+    // exit instead of being pushed back into the session queue right away.
+    // `next_event` re-serves the deferred head immediately whenever the
+    // transient signal is inactive (e.g. the approval surface is suspended
+    // under the task panel), so deferring straight back made this wait
+    // spin at full CPU without ever suspending: the real answer was
+    // starved and the user was left with no actionable prompt. The cap
+    // mirrors the session deferred queue (`MAX_DEFERRED_EVENTS`).
+    const MAX_STASHED_DEFERRED_EVENTS: usize = 32;
+    let mut stashed_events: VecDeque<InlineEvent> = VecDeque::new();
+    let outcome: Result<OverlayWaitOutcome<T>> = 'wait: loop {
         if ctrl_c_state.is_cancel_requested() {
-            close_overlay(handle).await;
-            return Ok(OverlayWaitOutcome::Interrupted);
+            break 'wait Ok(OverlayWaitOutcome::Interrupted);
         }
         // An ordinary quit intent recorded elsewhere (second Ctrl+C /
         // Ctrl+D callback) interrupts this modal as a cancel — never as
@@ -235,8 +245,7 @@ where
         // dialog itself is exempt: it owns the decision.
         if ctrl_c_state.is_quit_requested() && !ctrl_c_state.is_quit_confirmed() && !ctrl_c_state.is_quit_dialog_open()
         {
-            close_overlay(handle).await;
-            return Ok(OverlayWaitOutcome::Interrupted);
+            break 'wait Ok(OverlayWaitOutcome::Interrupted);
         }
 
         let notify = ctrl_c_notify.clone();
@@ -260,15 +269,14 @@ where
         );
 
         let Some(event) = maybe_event else {
-            close_overlay(handle).await;
             if ctrl_c_state.is_cancel_requested()
                 || (ctrl_c_state.is_quit_requested()
                     && !ctrl_c_state.is_quit_confirmed()
                     && !ctrl_c_state.is_quit_dialog_open())
             {
-                return Ok(OverlayWaitOutcome::Interrupted);
+                break 'wait Ok(OverlayWaitOutcome::Interrupted);
             }
-            return Ok(OverlayWaitOutcome::Exit);
+            break 'wait Ok(OverlayWaitOutcome::Exit);
         };
 
         match event {
@@ -278,8 +286,7 @@ where
                     "wait_for_overlay_submission: interrupt event"
                 );
                 crate::agent::runloop::unified::stop_requests::request_local_cancel(ctrl_c_state, ctrl_c_notify);
-                close_overlay(handle).await;
-                return Ok(OverlayWaitOutcome::Interrupted);
+                break 'wait Ok(OverlayWaitOutcome::Interrupted);
             }
             InlineEvent::Transient(TransientEvent::Submitted(submission)) => {
                 tracing::info!(
@@ -291,13 +298,11 @@ where
                     // A stop arrived while the answer was in flight (desktop
                     // stop dual-delivers beside queued input): the stop wins,
                     // so preserve the latch instead of acting on the answer.
-                    close_overlay(handle).await;
-                    return Ok(OverlayWaitOutcome::Interrupted);
+                    break 'wait Ok(OverlayWaitOutcome::Interrupted);
                 }
                 ctrl_c_state.reset_handled_cancel();
                 if let Some(mapped) = map_submission(submission) {
-                    close_overlay(handle).await;
-                    return Ok(OverlayWaitOutcome::Submitted(mapped));
+                    break 'wait Ok(OverlayWaitOutcome::Submitted(mapped));
                 }
             }
             InlineEvent::Transient(TransientEvent::Cancelled) | InlineEvent::Cancel => {
@@ -310,12 +315,10 @@ where
                     // dismiss beside its out-of-band signal): report
                     // interruption without resetting the latch, so the turn
                     // stops instead of continuing as a plain denial.
-                    close_overlay(handle).await;
-                    return Ok(OverlayWaitOutcome::Interrupted);
+                    break 'wait Ok(OverlayWaitOutcome::Interrupted);
                 }
                 ctrl_c_state.reset_handled_cancel();
-                close_overlay(handle).await;
-                return Ok(OverlayWaitOutcome::Cancelled);
+                break 'wait Ok(OverlayWaitOutcome::Cancelled);
             }
             InlineEvent::Exit => {
                 tracing::info!(
@@ -326,22 +329,17 @@ where
                     // Second quit keypress at the quit dialog: the
                     // documented emergency escape.
                     ctrl_c_state.reset_handled_cancel();
-                    close_overlay(handle).await;
-                    return Ok(OverlayWaitOutcome::Exit);
+                    break 'wait Ok(OverlayWaitOutcome::Exit);
                 }
                 // Unrelated modal: defer the quit intent (no silent
                 // loss) and cancel this prompt safely; the idle guard
                 // confirms or stays once the modal is gone.
-                let deferred = session.defer_event(InlineEvent::Exit);
-                close_overlay(handle).await;
-                deferred?;
-                return Ok(OverlayWaitOutcome::Cancelled);
+                stashed_events.push_back(InlineEvent::Exit);
+                break 'wait Ok(OverlayWaitOutcome::Cancelled);
             }
             InlineEvent::WebmcpSubmit(input) => {
-                let deferral = session.defer_event(InlineEvent::WebmcpSubmit(input));
-                close_overlay(handle).await;
-                deferral?;
-                return Ok(OverlayWaitOutcome::Deferred);
+                stashed_events.push_back(InlineEvent::WebmcpSubmit(input));
+                break 'wait Ok(OverlayWaitOutcome::Deferred);
             }
             event @ (InlineEvent::Submit(_)
             | InlineEvent::QueueSubmit(_)
@@ -349,13 +347,14 @@ where
             | InlineEvent::RejectedSteerFallback { .. }
             | InlineEvent::GoalCommand(_)) => {
                 // A host can submit before it receives the startup overlay.
-                // InlineSession holds deferred events until the overlay closes.
-                // Steer must be deferred too: dropping it here silently loses
-                // a user's live input with no queue fallback.
-                if let Err(error) = session.defer_event(event) {
-                    close_overlay(handle).await;
-                    return Err(error);
+                // The event is stashed locally (see above) and re-deferred
+                // on exit, ahead of anything queued meanwhile. Steer must
+                // be preserved too: dropping it here silently loses a
+                // user's live input with no queue fallback.
+                if stashed_events.len() >= MAX_STASHED_DEFERRED_EVENTS {
+                    break 'wait Err(anyhow::anyhow!("deferred input queue is full"));
                 }
+                stashed_events.push_back(event);
             }
             InlineEvent::Transient(_) => {}
             _ => {
@@ -366,7 +365,22 @@ where
                 );
             }
         }
+    };
+    // Restore stashed events in their original order, then close the
+    // overlay exactly once (as every exit path did before). A restore
+    // failure surfaces as an error after the close, matching the old
+    // defer-then-close failure handling; events not yet restored are
+    // dropped, as the failed event was before.
+    let mut restore_result: Result<()> = Ok(());
+    for event in stashed_events {
+        if let Err(error) = session.defer_event(event) {
+            restore_result = Err(error);
+            break;
+        }
     }
+    close_overlay(handle).await;
+    restore_result?;
+    outcome
 }
 
 async fn close_overlay(handle: &InlineHandle) {

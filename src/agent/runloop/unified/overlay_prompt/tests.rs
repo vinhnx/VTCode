@@ -588,3 +588,73 @@ async fn stop_with_queued_answer_reports_interruption() {
         assert!(ctrl_c_state.is_cancel_requested(), "the answer must not reset a latched stop",);
     }
 }
+
+/// Regression: a submit queued ahead of the approval answer must not spin
+/// the overlay wait (the screenshot bug: "Waiting for approval" forever,
+/// no actionable HITL, agent stopped).
+///
+/// `InlineSession::next_event` re-serves the deferred head immediately
+/// whenever the transient signal is inactive (e.g. the approval surface
+/// is suspended under the task panel, or the UI has not synced it yet).
+/// The overlay wait used to push non-answer submits back with
+/// `defer_event`, so the same event was handed straight back forever: the
+/// wait never suspended, starving the delivery of the real answer. The
+/// wait must stash deferred events locally, park until the answer
+/// arrives, and re-defer them (in order) before returning.
+///
+/// Runs on a multi-thread runtime so the wait task can actually spin
+/// against the delivery task on the broken code; the timeout turns that
+/// spin into a fast failure instead of a hung test.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn deferred_non_answer_event_does_not_spin_the_overlay_wait() {
+    use std::time::Duration;
+    use vtcode_ui::tui::app::InlineListSelection;
+
+    let host = new_host_session();
+    let handle = host.session.handle.clone();
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let ctrl_c_notify = Arc::new(Notify::new());
+    // A non-answer submit already queued ahead of the approval answer.
+    host.input
+        .send(InlineEvent::Submit(SubmittedInput {
+            text: "early host submit".to_string(),
+            attachments: Vec::new(),
+            batchable: false,
+        }))
+        .expect("queue non-answer submit");
+    let input = host.input.clone();
+    let deliver = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        input
+            .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+                InlineListSelection::ToolApproval(true),
+            ))))
+            .expect("queue answer");
+    });
+    let mut session = host.session;
+    let wait = tokio::spawn(async move {
+        let outcome =
+            wait_for_overlay_submission(&handle, &mut session, &ctrl_c_state, &ctrl_c_notify, |answer| match answer {
+                TransientSubmission::Selection(InlineListSelection::ToolApproval(value)) => Some(value),
+                _ => None,
+            })
+            .await;
+        (outcome, session)
+    });
+    let (outcome, mut session) = tokio::time::timeout(Duration::from_secs(5), wait)
+        .await
+        .expect("the overlay wait must not spin on a deferred submit")
+        .expect("wait task must not panic");
+    deliver.await.expect("delivery task must not panic");
+    assert!(
+        matches!(outcome, Ok(OverlayWaitOutcome::Submitted(true))),
+        "the wait must resolve with the approval answer, got {outcome:?}",
+    );
+    // The deferred submit survives for the idle loop: the wait consumed
+    // it from the channel and must re-defer it before returning.
+    let next = tokio::time::timeout(Duration::from_secs(5), session.next_event()).await;
+    assert!(
+        matches!(next, Ok(Some(InlineEvent::Submit(_)))),
+        "the deferred submit must remain queued after the overlay closes, got {next:?}",
+    );
+}
