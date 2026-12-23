@@ -46,10 +46,12 @@ pub(super) enum CommandId {
     EditQueue,
     BrowseThreads,
     GoHome,
+    SidePane,
+    Terminal,
 }
 
 impl CommandId {
-    pub(super) const ALL: [Self; 33] = [
+    pub(super) const ALL: [Self; 35] = [
         Self::Commands,
         Self::ConversationSearch,
         Self::NewSession,
@@ -83,6 +85,8 @@ impl CommandId {
         Self::EditQueue,
         Self::BrowseThreads,
         Self::GoHome,
+        Self::SidePane,
+        Self::Terminal,
     ];
 
     pub(super) const fn as_str(self) -> &'static str {
@@ -120,6 +124,8 @@ impl CommandId {
             Self::EditQueue => "edit_queue",
             Self::BrowseThreads => "browse_threads",
             Self::GoHome => "go_home",
+            Self::SidePane => "side_pane",
+            Self::Terminal => "terminal",
         }
     }
 
@@ -214,6 +220,8 @@ pub(super) fn action(id: CommandId) -> Box<dyn gpui_kit::Action> {
         CommandId::EditQueue => Box::new(TakeLatestQueued),
         CommandId::BrowseThreads => Box::new(OpenThreadBrowser),
         CommandId::GoHome => Box::new(GoHome),
+        CommandId::SidePane => Box::new(ToggleSidePane),
+        CommandId::Terminal => Box::new(ToggleTerminal),
     }
 }
 

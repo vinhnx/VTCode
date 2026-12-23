@@ -29,6 +29,8 @@ pub(super) use custom::{
     CustomTheme, CustomThemeError, custom_id_for, deserialize_custom_themes, name_taken,
     validate as validate_custom_theme,
 };
+mod terminal;
+pub(super) use terminal::light_ansi_slots;
 mod toolbar;
 #[cfg(test)]
 pub(super) use toolbar::toolbar_band_surface;

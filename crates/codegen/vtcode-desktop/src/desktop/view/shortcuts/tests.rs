@@ -15,22 +15,22 @@ fn accessible_shortcut_labels_use_the_platform_formatted_key() {
 #[gpui_kit::test]
 fn rejects_conflicting_reserved_typing_and_unknown_shortcuts(cx: &mut TestAppContext) {
     cx.update(|cx| {
-        assert_eq!(bindings(&BTreeMap::new(), cx).unwrap().len(), 35);
+        assert_eq!(bindings(&BTreeMap::new(), cx).unwrap().len(), 37);
         assert!(bindings(&BTreeMap::from([("commands".into(), "ctrl-shift-k".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("settings_search".into(), "ctrl-alt-f".into())]), cx).is_ok());
         assert!(bindings(&BTreeMap::from([("zen_mode".into(), "ctrl-alt-z".into())]), cx).is_ok());
-        assert_eq!(bindings(&BTreeMap::from([("model".into(), String::new())]), cx).unwrap().len(), 34);
+        assert_eq!(bindings(&BTreeMap::from([("model".into(), String::new())]), cx).unwrap().len(), 36);
         assert_eq!(
             bindings(&BTreeMap::from([("settings_search".into(), String::new())]), cx)
                 .unwrap()
                 .len(),
-            33
+            35
         );
         assert_eq!(
             bindings(&BTreeMap::from([("settings".into(), String::new())]), cx)
                 .unwrap()
                 .len(),
-            33,
+            35,
             "unbinding Settings removes both its desktop and in-settings bindings"
         );
         assert!(bindings(&BTreeMap::from([("dismiss".into(), "x".into())]), cx).is_err());
@@ -265,6 +265,8 @@ fn command_ids_round_trip_and_pin_the_persisted_table() {
         "edit_queue",
         "browse_threads",
         "go_home",
+        "side_pane",
+        "terminal",
     ];
     assert_eq!(CommandId::ALL.map(CommandId::as_str), pinned);
     assert_eq!(COMMANDS.map(|command| command.id), CommandId::ALL);
@@ -380,7 +382,7 @@ fn secondary_alias_resolves_to_the_host_modifier(cx: &mut TestAppContext) {
         // Cmd+S preview save, `j` with the fixed Ctrl+J composer chord).
         let loaded = bindings(&BTreeMap::from([("model".into(), "secondary-y".into())]), cx)
             .expect("secondary- resolves on the host OS");
-        assert_eq!(loaded.len(), 35, "full table builds with the secondary override");
+        assert_eq!(loaded.len(), 37, "full table builds with the secondary override");
         #[cfg(target_os = "macos")]
         let expected = "cmd-y";
         #[cfg(not(target_os = "macos"))]

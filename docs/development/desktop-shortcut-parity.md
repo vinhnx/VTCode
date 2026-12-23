@@ -113,10 +113,10 @@ difference; **oos** = out of scope (terminal-only).
 | CLI | Desktop | Status |
 | --- | --- | --- |
 | Message-list `Up/Down` row nav | `VTCodeTranscript` context: highlight + reveal + `scroll_to_item`, clamps, skips hidden rows | done (`transcript_arrows…`, `transcript_nav_skips…` tests) |
-| Review route vim keys (`/`, `n/N`, `j/k`, `g/G`, `r`, `v`, `q`) | review route + `F7` nav only | gap |
+| Review route vim keys (`/`, `n/N`, `j/k`, `g/G`, `r`, `v`, `q`) | Changes tab + `F7` nav only | gap |
 | `PgUp/PgDn` scroll; `Ctrl+End` jump-to-last-change | scroll regions exist; no jump target | gap |
 | `Ctrl+L` clear screen | no transcript-clear surface | gap (needs product decision) |
-| `F8` diagnostics, `Alt+G` task panel, `Alt+S` subprocesses | inspector/terminal/output tabs exist | gap (needs command bindings) |
+| `F8` diagnostics, `Alt+G` task panel, `Alt+S` subprocesses | Activity tab in the side pane; `Cmd+J` terminal | partial (no `F8` diagnostics) |
 
 ### Threads / panels / experimental vim
 
@@ -124,7 +124,7 @@ difference; **oos** = out of scope (terminal-only).
 | --- | --- | --- |
 | Thread-list keyboard nav | `VTCodeSessions` context: `Up/Down/Home/End` highlight + focus rail, `Enter` loads via the row-click path (running-confirm guards shared) | done (`session_arrows…`, `session_enter…`, `session_click…` tests) |
 | Vim list motions | `j/k/g/G` in threads + transcript, gated on the experimental Settings toggle (off by default, persisted) | done (`vim_motions…`, `vim_keys_are_inert…` tests) |
-| Vim tab motions | `h/l` cycle the inspector + settings rails under the same gate | done (`vim_hl…` test) |
+| Vim tab motions | `h/l` cycle the settings rail under the same gate | done (`vim_hl…` test) |
 | Vim `i` / `/` | focus composer / open conversation search under the same gate; typing in inputs never triggers vim actions | done (`vim_i…`, `vim_keys_typed…` tests) |
 | Reset keyboard config | Reset restores shortcut defaults (staged, Save persists) and turns the vim toggle off (immediate, no draft) | done (`vim_toggle_persists…` test) |
 

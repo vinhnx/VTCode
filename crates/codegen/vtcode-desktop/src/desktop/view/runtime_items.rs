@@ -616,6 +616,7 @@ pub(super) use diff_lines::*;
 impl DesktopView {
     pub(super) fn push_restored_activity(&mut self, item: TranscriptItem) {
         self.restored_history.restored_activity.push(item);
+        self.restored_history.bump_activity_revision();
     }
 
     /// Append a restored session poll/wait row, merging it into the trailing
@@ -686,6 +687,7 @@ impl DesktopView {
         let before = self.restored_history.restored_activity.len();
         self.restored_history.restored_activity.retain(|item| keep(item));
         if self.restored_history.restored_activity.len() != before {
+            self.restored_history.bump_activity_revision();
             if !self.restored_history.restored_poll_redirects.is_empty() {
                 let remaining: HashSet<&str> = self
                     .restored_history
@@ -702,6 +704,7 @@ impl DesktopView {
 
     pub(super) fn clear_restored_activity(&mut self) {
         self.restored_history.restored_activity.clear();
+        self.restored_history.bump_activity_revision();
         self.restored_history.restored_poll_redirects.clear();
     }
 }

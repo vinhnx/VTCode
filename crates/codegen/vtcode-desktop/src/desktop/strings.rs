@@ -168,6 +168,12 @@ pub(super) mod key {
     pub const ENTER: &str = Named::Enter.as_str();
     pub const BACKSPACE: &str = Named::Backspace.as_str();
     pub const DELETE: &str = Named::Delete.as_str();
+    pub const SPACE: &str = Named::Space.as_str();
+    pub const PAGE_UP: &str = Named::PageUp.as_str();
+    pub const PAGE_DOWN: &str = Named::PageDown.as_str();
+    pub const C: &str = Named::C.as_str();
+    pub const A: &str = Named::A.as_str();
+    pub const V: &str = Named::V.as_str();
     pub const LEFT: &str = Named::Left.as_str();
     pub const RIGHT: &str = Named::Right.as_str();
     pub const UP: &str = Named::Up.as_str();

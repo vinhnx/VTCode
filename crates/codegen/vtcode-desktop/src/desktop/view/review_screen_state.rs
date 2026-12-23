@@ -7,7 +7,7 @@ use super::*;
 /// Retained per-view state owned by `DesktopView` as `review_screen`; field
 /// doc comments carry the invariants.
 pub(crate) struct ReviewScreenState {
-    /// Open workspace review; `None` while the Review route is closed.
+    /// Open workspace review; `None` until the Changes tab shows.
     pub(super) workspace_review: Option<WorkspaceReviewState>,
     /// Tab stop for the review screen.
     pub(super) review_focus: FocusHandle,

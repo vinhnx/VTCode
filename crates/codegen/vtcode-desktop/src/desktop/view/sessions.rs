@@ -288,7 +288,11 @@ impl DesktopView {
             );
             false
         } else {
-            self.load_session(session_id, cx)
+            let loading = self.load_session(session_id, cx);
+            if loading {
+                self.uncover_conversation(window, cx);
+            }
+            loading
         }
     }
 
@@ -539,6 +543,7 @@ impl DesktopView {
         self.session_load.restored_output_pages.clear();
         self.session_load.live_output_spools.clear();
         self.output_viewer = None;
+        self.activity.clear_session();
         self.output_viewer_trigger_focus.borrow_mut().clear();
         self.session_load.output_page_pending = None;
         self.session_load.output_page_task = None;
@@ -550,10 +555,6 @@ impl DesktopView {
         self.set_goal_snapshot(None);
         self.goal_bar.goal_expanded = false;
         self.goal_bar.goal_notified = None;
-        if self.current_route() == Route::Review {
-            self.teardown_current_route();
-            self.routes.route_history.dismiss_to_workspace();
-        }
         self.review_screen.workspace_review = None;
         self.last_usage = None;
         self.turn_lifecycle.finished_turn_id = None;

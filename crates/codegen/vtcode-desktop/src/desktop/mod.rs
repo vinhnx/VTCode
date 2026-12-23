@@ -1,7 +1,9 @@
+mod activity_tasks;
 mod app_icon;
 mod assets;
 mod build_info;
 mod diff_preferences;
+mod files;
 #[cfg(feature = "frame-metrics")]
 mod frame_metrics;
 mod localization;
@@ -15,6 +17,9 @@ mod project_tags;
 mod sidebar_organization;
 mod startup;
 mod strings;
+mod terminal_process;
+mod terminal_screen;
+mod terminal_tab;
 mod themes;
 mod transcript;
 mod transport;

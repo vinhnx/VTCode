@@ -110,11 +110,6 @@ impl DesktopView {
         cx.notify();
     }
 
-    pub(super) fn reload_cli_settings_from_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.reload_cli_settings(cx);
-        self.restore_focus_after_review_close(window, cx);
-    }
-
     pub(super) fn sync_cli_theme(&mut self, cx: &mut Context<Self>) {
         if !self.preferences.follow_cli_theme.unwrap_or(self.preferences.theme.is_none()) {
             return;

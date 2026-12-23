@@ -45,7 +45,7 @@ impl DesktopView {
     pub(super) fn dismiss_skills_consent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
         self.confirm_dialogs.skills_consent_open = false;
-        self.focus_composer(window, cx);
+        self.focus_workspace(window, cx);
         cx.notify();
     }
 
@@ -72,7 +72,7 @@ impl DesktopView {
             self.session_load.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
             self.status = rust_i18n::t!("app.configuration.saving_settings").to_string();
             self.error = None;
-            self.focus_composer(window, cx);
+            self.focus_workspace(window, cx);
         } else {
             self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
         }

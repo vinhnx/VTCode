@@ -6,8 +6,8 @@ use super::super::markdown::prepare_markdown;
 use super::activity_verbs::ToolCategory;
 use super::user_attachments::UserAttachment;
 use super::{
-    ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, ToolActivityStatus,
-    TranscriptRole, TurnFile, TurnWorkSummary,
+    ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, RunClock,
+    ToolActivityStatus, TranscriptRole, TurnFile, TurnWorkSummary,
 };
 
 /// How many ephemeral notices one callout absorbs before a fresh head starts.
@@ -154,6 +154,8 @@ pub(crate) struct TranscriptItem {
     /// Session poll/wait run this row survives, if any. `None` for every
     /// other row; set at projection and preserved across re-projections.
     pub session_poll: Option<SessionPollRun>,
+    /// Run time seen by this window. Tool items carry no start on the wire.
+    pub run_clock: Option<RunClock>,
 }
 
 impl TranscriptItem {
@@ -170,6 +172,20 @@ impl TranscriptItem {
             || self.output_item_id.as_deref().is_none_or(|id| id == output_id),
             |run| run.latest_call_id == call_id,
         )
+    }
+
+    /// Whether this command outlived its tool call: its capture is the
+    /// session output of a background process.
+    pub(in crate::desktop) fn captures_detached_command(&self) -> bool {
+        self.output_item_id
+            .as_deref()
+            .is_some_and(|id| id.ends_with(vtcode_exec_events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX))
+    }
+
+    /// Observed run time: live for a running row, final once it settles.
+    /// `None` for restored rows, whose start was never seen.
+    pub(in crate::desktop) fn observed_elapsed(&self) -> Option<std::time::Duration> {
+        self.run_clock.and_then(|clock| clock.elapsed(self.is_running_tool()))
     }
 
     fn has_role(&self, role: TranscriptRole) -> bool {
@@ -344,6 +360,7 @@ impl TranscriptItem {
             app_previews: Vec::new(),
             user_attachments: Vec::new(),
             session_poll: None,
+            run_clock: None,
         }
     }
 

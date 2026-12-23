@@ -99,7 +99,8 @@ impl DesktopView {
             .w_full()
             .flex()
             .justify_center()
-            .px_3()
+            .px(themes::layout::conversation::GUTTER)
+            .pt_2()
             .child(
                 div()
                     .id("workspace-trust-banner")
@@ -574,7 +575,7 @@ impl DesktopView {
             // explicit "Stay restricted" for a first-open prompt.
             self.record_stay_restricted(cx);
         }
-        self.focus_composer(window, cx);
+        self.focus_workspace(window, cx);
         self.maybe_open_skills_consent(window, cx);
         cx.notify();
     }
@@ -584,7 +585,7 @@ impl DesktopView {
             return;
         };
         self.disarm_double_escape();
-        self.focus_composer(window, cx);
+        self.focus_workspace(window, cx);
         if !state.acknowledged
             || self.workspace != state.workspace
             || self

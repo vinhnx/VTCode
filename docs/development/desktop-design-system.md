@@ -21,6 +21,10 @@ Transcript tokens live in `crates/codegen/vtcode-desktop/src/desktop/themes/layo
 - `typography::ROW` (14px): disclosure titles, row bodies, status labels, and small-button labels.
 - `typography::ACTION` (12px): quiet metadata and xsmall action labels.
 
+- `conversation::GUTTER` (12px): the only horizontal inset beside the centered conversation column. Layout and the
+  wrapping arithmetic in `conversation_column_width` both read it, so they cannot drift.
+- `conversation::BOTTOM_INSET` (16px): clearance under the composer.
+
 Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not restate the arithmetic in feature code.
 
 ## Transcript disclosure rows
@@ -89,11 +93,12 @@ Every badge, pill, and fill must communicate a state or guide an action; decorat
 
 ## Segmented choices
 
-Mutually exclusive choices use `desktop_segmented_tab_bar` and `segmented_choice_wrapper`. The shared bar uses a recessed,
-theme-derived capsule track and a contrasting rounded selection; the wrapper retains the single keyboard focus stop and
-arrow, Home, and End navigation. Document tabs remain folder tabs. Check both ends of a choice and font zoom when
-changing this recipe. Capsule height, selection height, padding, and gap scale with the UI font so the clipped label
-container retains a full line box; the selected indicator must match that container.
+Mutually exclusive choices use `desktop_segmented_tab_bar` and `segmented_choice_wrapper`. The shared bar uses a
+recessed, theme-derived capsule track and a contrasting rounded selection; the wrapper retains the single keyboard
+focus stop and arrow, Home, and End navigation. Document tabs remain folder tabs; the side pane uses compact chips so
+they center on its header row. Check both ends of a choice and font zoom when changing this recipe. Capsule height,
+selection height, padding, and gap scale with the UI font so the clipped label container retains a full line box; the
+selected indicator must match that container.
 
 ## Padding and nesting
 
@@ -101,7 +106,7 @@ container retains a full line box; the selected indicator must match that contai
 - Compare against the sibling card/row. The common owner, not an arbitrary negative margin, fixes the drift.
 - A panel header may use a wider chrome inset (currently `px_3`) than a nested card's content spine. Align siblings
   within the same surface; do not force equal insets across different hierarchy levels.
-- An inspector tab body owns its `p_3` inset. Nested chart headers and list rows must not add another horizontal pad.
+- A side pane tab body owns its inset. Nested chart headers and list rows must not add another horizontal pad.
 - Keep leading and trailing insets symmetric unless a trailing lane deliberately owns more space.
 - Rounded parents do not clip children in GPUI. Give nested surfaces their own radius or clip only when the design
   needs it.
@@ -137,7 +142,8 @@ These checks are part of the design system, not optional polish:
   stability, 24px font zoom, and the fixed icon slot around xsmall glyphs.
 - `view/tests/change_card_alignment.rs` pins the turn-files card's shared spine and 14px partial-status label.
 - `view/tests/design_system.rs` pins the compact-tag 12px type floor and segmented label/indicator geometry at font zoom.
-- `view/tests/activity_summary.rs` and `tasks_viewer.rs` pin the inspector tab-owned inset and header type scale.
+- `view/tests/flat_shell.rs` and `side_pane.rs` pin the single header row and the conversation width with the pane
+  closed, open, resized, and maximized.
 - `view/tests/turn_work_summary.rs` pins the turn completion header's shared label spine, one type tier for prose and
   counts, the Changes action tier, and stable control positions across disclosure.
 - `view/tests/queue_render.rs` pins the queue header to the entry-card content inset.

@@ -22,6 +22,7 @@ use super::session_load_state::SessionLoadState;
 use super::settings_page_state::SettingsPageState;
 use super::settings_selects_state::SettingsSelectsState;
 use super::shortcut_editor_state::ShortcutEditorState;
+use super::side_pane_state::SidePaneState;
 use super::submission_drafts_state::SubmissionDraftsState;
 use super::tag_panel_state::TagPanelState;
 use super::theme_picker_state::ThemePickerState;
@@ -413,6 +414,10 @@ impl DesktopView {
             attachment_panel: AttachmentPanelState::new(cx),
             palette_panel: PalettePanelState::new(cx),
             pane_layout,
+            side_pane: SidePaneState::new(cx),
+            activity: ActivityPaneState::default(),
+            files_pane: FilesPaneState::new(window, cx),
+            terminal_pane: TerminalPaneState::new(cx),
             routes: RouteNavigationState::default(),
             settings_page: SettingsPageState::new(cx),
             review_screen: ReviewScreenState::new(cx),
@@ -427,6 +432,7 @@ impl DesktopView {
                 tag_rename_input,
             ),
             git_branch: None,
+            git_branch_task: None,
             appearance_controls: AppearanceControlsState::new(
                 cx,
                 contrast_slider,

@@ -170,7 +170,7 @@ pub(super) fn turn_pending_row(status: String, content_width: f32, cx: &App) -> 
         .w_full()
         .flex()
         .justify_center()
-        .px_3()
+        .px(themes::layout::conversation::GUTTER)
         .child(
             div()
                 .w_full()

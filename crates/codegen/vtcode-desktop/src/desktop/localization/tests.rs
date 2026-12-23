@@ -441,10 +441,7 @@ fn composer_placeholder_matches_cli_bootstrap_lead() {
 fn workspace_review_surface_is_translated_and_interpolates_values() {
     assert_localized(
         &[
-            "app.workspace_review.review_working_tree",
             "app.workspace_review.title",
-            "app.workspace_review.description",
-            "app.workspace_review.close_review",
             "app.workspace_review.folder_optional",
             "app.workspace_review.include_untracked",
             "app.workspace_review.refresh_tooltip",

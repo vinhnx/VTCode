@@ -120,6 +120,7 @@ impl DesktopView {
         let Some(index) = self.transcript.position_by_id(item_id) else {
             return false;
         };
+        self.show_conversation(window, cx);
         if let Some(turn_id) = self
             .transcript
             .get(index)

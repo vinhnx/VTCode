@@ -147,15 +147,28 @@ impl DesktopView {
                 }),
             )
             .on_action(cx.listener(|view, _: &ToggleZenMode, window, cx| view.toggle_zen_mode(window, cx)))
-            .on_action(cx.listener(|view, _: &ToggleStatusBar, _, cx| view.toggle_status_bar(cx)))
-            .on_action(cx.listener(|view, _: &ReloadCliSettings, window, cx| {
-                view.reload_cli_settings_from_ui(window, cx);
+            .on_action(cx.listener(|view, _: &ToggleSidePane, window, cx| view.toggle_side_pane(window, cx)))
+            .on_action(cx.listener(|view, _: &OpenOverviewPane, window, cx| {
+                view.open_side_pane_tab(SidePaneTab::Overview, window, cx);
             }))
+            .on_action(cx.listener(|view, _: &OpenActivityPane, window, cx| {
+                view.open_side_pane_tab(SidePaneTab::Activity, window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ToggleTerminal, window, cx| view.toggle_terminal(window, cx)))
+            .on_action(cx.listener(|view, _: &OpenFilesPane, window, cx| {
+                view.open_side_pane_tab(SidePaneTab::Files, window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ToggleStatusBar, _, cx| view.toggle_status_bar(cx)))
+            .on_action(cx.listener(|view, _: &ReloadCliSettings, _, cx| view.reload_cli_settings(cx)))
             .on_action(cx.listener(|view, _: &SyncCliTheme, _, cx| view.sync_theme_to_cli(cx)))
             .on_action(cx.listener(|view, _: &FocusComposer, window, cx| view.activate_composer(window, cx)))
             .when(self.workspace.is_some(), |body| {
                 body.on_action(cx.listener(|view, _: &RefreshWorkspace, _, cx| {
-                    view.refresh_workspace_review(cx);
+                    if view.side_pane_shows(SidePaneTab::Files) {
+                        view.refresh_files(None, cx);
+                    } else {
+                        view.refresh_workspace_review(cx);
+                    }
                 }))
             })
             .when(self.backend.is_some() && self.service_info.is_some(), |body| {

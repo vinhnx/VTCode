@@ -31,7 +31,7 @@ fn opening_a_panel_replaces_an_open_panel() {
 #[test]
 fn opening_the_workspace_resets_to_the_base() {
     let mut history = RouteHistory::new();
-    history.open(Route::Review);
+    history.open(Route::Browser);
     history.open(Route::Workspace);
     assert_eq!(history.current(), Route::Workspace);
     assert_eq!(history.entries, vec![Route::Workspace]);

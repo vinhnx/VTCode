@@ -1,38 +1,10 @@
 //! Composer attachments: the workspace file picker flow and external file drops.
 use super::*;
+use crate::desktop::files;
 
 /// One loaded attachment candidate: the turn attachment (or read failure)
 /// plus, for images, the decoded-ready composer thumbnail.
 type AttachmentLoad = (Result<protocol::TurnAttachment, String>, Option<Arc<gpui_kit::Image>>);
-
-fn read_image_bounded(root: &Path, rel_path: &str) -> Option<Arc<gpui_kit::Image>> {
-    let format = match rel_path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
-        "png" => gpui_kit::ImageFormat::Png,
-        "jpg" | "jpeg" => gpui_kit::ImageFormat::Jpeg,
-        "gif" => gpui_kit::ImageFormat::Gif,
-        "webp" => gpui_kit::ImageFormat::Webp,
-        _ => return None,
-    };
-    let root = vtcode_commons::paths::canonicalize(root).ok()?;
-    // Mirror read_attachment's policy: relative paths stay inside the
-    // workspace; absolute paths (Finder drops/picker picks outside the
-    // workspace) resolve directly so their thumbnails still render.
-    let candidate = Path::new(rel_path);
-    let resolved = if candidate.is_absolute() {
-        vtcode_commons::paths::canonicalize(candidate).ok()?
-    } else {
-        let resolved = vtcode_commons::paths::canonicalize(root.join(candidate)).ok()?;
-        if resolved.strip_prefix(&root).is_err() {
-            return None;
-        }
-        resolved
-    };
-    let metadata = std::fs::metadata(&resolved).ok()?;
-    if !metadata.is_file() || metadata.len() > 16 * 1024 * 1024 {
-        return None;
-    }
-    Some(Arc::new(gpui_kit::Image::from_bytes(format, std::fs::read(&resolved).ok()?)))
-}
 
 /// Background read for one candidate attachment: the turn attachment plus,
 /// for images, bounded bytes for the composer thumbnail.
@@ -42,7 +14,7 @@ fn load_attachment(root: PathBuf, path: String) -> AttachmentLoad {
         .as_ref()
         .ok()
         .filter(|attachment| attachment_picker::is_image_path(&attachment.path))
-        .and_then(|attachment| read_image_bounded(&root, &attachment.path));
+        .and_then(|attachment| files::read_image(&root, &attachment.path));
     (attachment, thumbnail)
 }
 

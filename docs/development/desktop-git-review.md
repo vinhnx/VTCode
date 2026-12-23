@@ -2,9 +2,10 @@
 
 Part of the [VT Code Desktop Workspace](desktop-workspace.md).
 
-In the Changes inspector, choose **Review working tree**. Leave **Folder** empty
+Open **Changes** in the side pane (`Cmd-Shift-G`). Leave **Folder** empty
 for the selected workspace or enter a relative directory, then choose **Load changes**.
-No Git capture starts merely by opening the dialog. Folder resolution reuses the
+No Git capture starts merely by opening the tab. After the first capture the folder and
+untracked options fold away; the options button shows them again. Folder resolution reuses the
 shared workspace path resolver; missing folders, files, and paths escaping the
 workspace (including symlink escapes) are rejected.
 
@@ -48,8 +49,10 @@ same review snapshot.
 unsupported patch is shown as raw text with an explicit notice rather than as a
 complete structured diff. Clean tracked state is distinct from invalid or
 unavailable Git state. Use Refresh after edits; captures are snapshots, not a filesystem watcher.
+When an agent turn ends after a capture, the tab says that files may have changed, and the totals shown in Overview and
+the pane's list disappear until the next refresh. Opening a file from a transcript card refreshes such a capture first.
 
-The viewer reuses the session review dialog's focus trap and Escape restoration.
-Refresh retains the display mode. Request and workspace identities reject late
-captures after refresh, dismissal, or workspace changes. Service failures unblock
+The tab is not modal: the conversation stays usable, and maximizing the pane gives the
+diff the full width. Refresh retains the display mode. Request and workspace identities reject late
+captures after refresh or workspace changes. Service failures unblock
 retry. Captured Git changes never enter the agent transcript or session history.

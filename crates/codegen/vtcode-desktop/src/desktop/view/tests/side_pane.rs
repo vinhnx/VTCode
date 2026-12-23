@@ -1,0 +1,360 @@
+//! Side pane host: placement, tabs, keyboard, resize, and persistence.
+
+use super::super::side_pane_state::{CONVERSATION_MIN_WIDTH, SIDE_PANE_MAX_WIDTH, SIDE_PANE_MIN_WIDTH, SidePaneState};
+use super::super::{SidePanePlacement, ToggleSidePane};
+use super::*;
+
+/// Borrow the state out of a real view: its focus handles need a context.
+fn with_state(cx: &mut TestAppContext, check: impl FnOnce(&mut SidePaneState)) {
+    let (_, view) = open_desktop(cx);
+    view.update(cx, |view, _| check(&mut view.side_pane));
+}
+
+fn open_tab(view: &Entity<DesktopView>, tab: SidePaneTab, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
+    view.update(cx, |view, cx| view.open_side_pane_tab(tab, window, cx));
+    window.render_frame(cx);
+}
+
+fn composer_focused(view: &Entity<DesktopView>, window: &gpui_kit::Window, cx: &gpui_kit::App) -> bool {
+    view.read(cx)
+        .composer_panel
+        .composer
+        .read(cx)
+        .focus_handle(cx)
+        .is_focused(window)
+}
+
+#[gpui_kit::test]
+fn placement_docks_only_while_the_conversation_keeps_its_minimum(cx: &mut TestAppContext) {
+    with_state(cx, |pane| {
+        pane.width = 500.;
+        let fits = CONVERSATION_MIN_WIDTH + SIDE_PANE_MIN_WIDTH;
+        assert_eq!(pane.placement(false, 2000., false), SidePanePlacement::Hidden);
+        assert_eq!(pane.placement(true, 2000., false), SidePanePlacement::Beside(500.));
+        // The pane yields before the conversation does.
+        assert_eq!(pane.placement(true, CONVERSATION_MIN_WIDTH + 420., false), SidePanePlacement::Beside(420.));
+        assert_eq!(pane.placement(true, fits, false), SidePanePlacement::Beside(SIDE_PANE_MIN_WIDTH));
+        assert_eq!(pane.placement(true, fits - 1., false), SidePanePlacement::Full);
+        assert_eq!(pane.placement(true, 2000., true), SidePanePlacement::Full, "compact windows never dock");
+        pane.maximized = true;
+        assert_eq!(pane.placement(true, 2000., false), SidePanePlacement::Full);
+        assert_eq!(pane.placement(false, 2000., false), SidePanePlacement::Hidden);
+    });
+}
+
+#[gpui_kit::test]
+fn closing_the_active_tab_moves_to_a_neighbour_then_the_launcher(cx: &mut TestAppContext) {
+    with_state(cx, |pane| {
+        pane.select(SidePaneTab::Overview);
+        pane.select(SidePaneTab::Changes);
+        pane.select(SidePaneTab::Overview);
+        assert_eq!(pane.tabs, [SidePaneTab::Overview, SidePaneTab::Changes], "a tab opens at most once");
+        assert!(pane.close(SidePaneTab::Overview));
+        assert_eq!(pane.active, Some(SidePaneTab::Changes));
+        assert!(!pane.close(SidePaneTab::Overview), "already closed");
+        assert!(pane.close(SidePaneTab::Changes));
+        assert_eq!((pane.active, pane.highlighted), (None, None));
+    });
+}
+
+#[gpui_kit::test]
+fn saved_layouts_drop_unknown_and_repeated_tabs(cx: &mut TestAppContext) {
+    let saved: crate::desktop::preferences::Preferences = serde_json::from_value(json!({
+        "sidePaneWidth": 5.0,
+        "sidePaneOpen": true,
+        "sidePaneTabs": ["changes", "browser-from-the-future", "changes", "overview"],
+        "sidePaneActive": "browser-from-the-future",
+    }))
+    .unwrap();
+    let old: crate::desktop::preferences::Preferences = serde_json::from_str("{}").unwrap();
+    with_state(cx, |pane| {
+        pane.restore(&saved);
+        assert!(pane.open);
+        assert_eq!(pane.tabs, [SidePaneTab::Changes, SidePaneTab::Overview]);
+        assert_eq!(pane.active, Some(SidePaneTab::Changes));
+        assert!((pane.width - SIDE_PANE_MIN_WIDTH).abs() < f32::EPSILON);
+        let mut round_trip = old.clone();
+        pane.save_to(&mut round_trip);
+        assert_eq!(round_trip.side_pane_active.as_deref(), Some("changes"));
+
+        pane.restore(&old);
+        assert!(!pane.open && pane.tabs.is_empty() && pane.active.is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn the_pane_docks_beside_a_mounted_conversation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let before = window.find("conversation-column").bounds();
+        assert!(window.try_find("side-pane").is_none());
+        window.click("side-pane-toggle", cx);
+        window.render_frame(cx);
+        let conversation = window.find("conversation-column").bounds();
+        let pane = window.find("side-pane").bounds();
+        assert!(conversation.right() <= pane.left(), "{conversation:?} overlaps {pane:?}");
+        assert!(conversation.size.width < before.size.width);
+        assert_eq!(pane.top(), window.find("title-bar").bounds().top(), "both headers share one band");
+        assert_eq!(
+            window.find("side-pane-header").bounds().bottom(),
+            window.find("title-bar").bounds().bottom(),
+            "the hairline under both headers is one line"
+        );
+        // Nothing open yet: the launcher offers every destination.
+        for tab in SidePaneTab::ALL {
+            let name = window.find(gpui_kit::SharedString::from(format!("side-pane-launch-{}", tab.as_str())));
+            assert!(name.label().unwrap().starts_with(&tab.label()));
+        }
+        window.click("side-pane-launch-overview", cx);
+        window.render_frame(cx);
+        assert!(window.find("side-pane-overview").visible());
+        assert!(window.try_find("conversation-column").is_some());
+        assert!(view.read(cx).side_pane_contains_focus(window, cx));
+
+        window.click("side-pane-toggle", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_none());
+        assert_eq!(window.find("conversation-column").bounds(), before);
+        assert!(composer_focused(&view, window, cx), "hiding the pane returns to the composer");
+    })
+    .unwrap();
+}
+
+/// The transcript wraps by arithmetic, so it must match what layout resolves
+/// for every pane state and font size.
+#[gpui_kit::test]
+fn the_reading_column_matches_layout_in_every_pane_state(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1400., 900.);
+    for font_size in [16_u8, 22] {
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.preferences
+                    .set_chat_width(crate::desktop::preferences::ChatWidth::FullExtend);
+                view.side_pane.hide();
+                view.pane_layout.sidebar_open = false;
+                view.preferences.ui_font_size = Some(font_size);
+                view.apply_typography(cx);
+            });
+            for width in [None, Some(320.), Some(600.)] {
+                if let Some(width) = width {
+                    view.update(cx, |view, _| view.side_pane.width = width);
+                    open_tab(&view, SidePaneTab::Overview, window, cx);
+                }
+                window.render_frame(cx);
+                let expected = view.read(cx).conversation_width(window);
+                let column = window.find("conversation-column").bounds().size.width.as_f32();
+                assert!((column - expected).abs() <= 1., "pane {width:?} at {font_size}px: {column} vs {expected}");
+            }
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn narrow_windows_give_the_pane_the_whole_slot(cx: &mut TestAppContext) {
+    for (width, docks) in [(899., false), (1101., true)] {
+        let (window, view) = open_desktop_sized(cx, width, 700.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, _| view.pane_layout.sidebar_open = false);
+            open_tab(&view, SidePaneTab::Overview, window, cx);
+            assert_eq!(window.try_find("conversation-column").is_some(), docks, "{width}px");
+            assert_eq!(window.try_find("side-pane-maximize").is_some(), docks, "{width}px");
+            // Asking for the composer uncovers it when the pane is on top.
+            window.press("cmd-l", cx);
+            window.render_frame(cx);
+            assert!(window.try_find("conversation-column").is_some(), "{width}px");
+            assert_eq!(window.try_find("side-pane").is_some(), docks, "{width}px");
+            assert!(composer_focused(&view, window, cx));
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn maximize_covers_the_conversation_and_restores_the_docked_width(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        let docked = window.find("side-pane").bounds();
+        window.click("side-pane-maximize", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("conversation-column").is_none());
+        assert!(window.find("side-pane").bounds().size.width > docked.size.width);
+        assert!(window.try_find("title-bar").is_some(), "window chrome stays");
+        window.click("side-pane-maximize", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("side-pane").bounds(), docked);
+    })
+    .unwrap();
+}
+
+/// The strip is one tab stop. Arrows only move the highlight, so passing over
+/// a tab never starts what it does.
+#[gpui_kit::test]
+fn the_tab_strip_highlights_with_arrows_and_opens_with_enter(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        open_tab(&view, SidePaneTab::Changes, window, cx);
+        view.update(cx, |view, cx| view.side_pane.strip_focus.focus(window, cx));
+        window.render_frame(cx);
+        window.press("home", cx);
+        window.press("left", cx);
+        assert_eq!(view.read(cx).side_pane.highlighted, Some(SidePaneTab::Overview));
+        assert_eq!(view.read(cx).side_pane.active, Some(SidePaneTab::Changes));
+        window.press("enter", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).side_pane.active, Some(SidePaneTab::Overview));
+        view.update(cx, |view, cx| view.side_pane.strip_focus.focus(window, cx));
+        window.press("end", cx);
+        assert_eq!(view.read(cx).side_pane.highlighted, Some(SidePaneTab::Changes));
+
+        window.click("side-pane-close-overview", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).side_pane.tabs, [SidePaneTab::Changes], "close must not reopen its tab");
+    })
+    .unwrap();
+}
+
+/// The divider follows the pointer: left grows the pane, whichever side the
+/// navigation is on.
+#[gpui_kit::test]
+fn dragging_and_keys_resize_the_pane_within_bounds(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1800., 900.);
+    for navigation_on_right in [false, true] {
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, _| {
+                view.preferences.navigation_on_right = Some(navigation_on_right);
+                view.side_pane.width = 400.;
+            });
+            open_tab(&view, SidePaneTab::Overview, window, cx);
+            let handle = window.find("resize-side-pane").bounds().center();
+            window.drag(handle, point(handle.x - px(60.), handle.y), cx);
+            window.render_frame(cx);
+            let grown = view.read(cx).side_pane.width;
+            assert!((grown - 460.).abs() <= 2., "right={navigation_on_right}: {grown}");
+
+            view.update(cx, |view, cx| view.side_pane.resize_focus.focus(window, cx));
+            window.render_frame(cx);
+            window.press("right", cx);
+            assert!(view.read(cx).side_pane.width < grown, "Right shrinks a right-hand pane");
+            for (key, limit) in [
+                ("shift-right", SIDE_PANE_MIN_WIDTH),
+                ("shift-left", SIDE_PANE_MAX_WIDTH),
+            ] {
+                for _ in 0..20 {
+                    window.press(key, cx);
+                }
+                assert_eq!(view.read(cx).side_pane.width, limit, "{key} stops at the bound");
+            }
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn zen_hides_an_open_pane_until_asked_and_keeps_chrome_clear(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_none(), "focus mode starts clean");
+        window.dispatch_action(Box::new(ToggleSidePane), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    settle_fade_animations(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let pane = window.find("side-pane").bounds();
+        let toggle = window.find("side-pane-toggle").bounds();
+        assert!(toggle.right() <= pane.left(), "zen chrome stays over the conversation: {toggle:?} {pane:?}");
+        window.click("side-pane-maximize", cx);
+        window.render_frame(cx);
+        let header = window.find("side-pane-header").bounds();
+        assert!(window.find("side-pane-toggle").bounds().bottom() <= header.top(), "chrome clears a full pane");
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_some(), "leaving zen brings the pane back");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn opening_a_tab_from_settings_returns_to_the_conversation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_none(), "settings owns the slot");
+        window.press("cmd-alt-b", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).current_route() == Route::Workspace);
+        assert!(window.find("side-pane").visible());
+        window.press("cmd-alt-b", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn overview_shows_only_what_is_known(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.workspace = Some("/work/shop".into());
+            view.git_branch = None;
+        });
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        assert_eq!(window.find("overview-row-workspace").label(), Some("Workspace: /work/shop"));
+        for id in ["overview-row-branch", "overview-usage", "overview-progress"] {
+            assert!(window.try_find(id).is_none(), "{id} has nothing to say yet");
+        }
+        view.update(cx, |view, cx| {
+            view.git_branch = Some("fix/login".into());
+            view.last_usage = Some(vtcode_exec_events::Usage {
+                input_tokens: 12_500,
+                cached_input_tokens: 0,
+                cache_creation_tokens: 0,
+                output_tokens: 640,
+            });
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("overview-row-branch").label(), Some("Branch: fix/login"));
+        assert_eq!(window.find("overview-row-input").label(), Some("Input tokens: 12.5K"));
+        assert_eq!(window.find("overview-row-output").label(), Some("Output tokens: 640"));
+        assert!(window.try_find("overview-row-context").is_none(), "no window size, no percentage");
+        assert!(window.try_find("overview-row-cached").is_none());
+        window.click("overview-open-changes", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn every_tab_lines_up_with_the_header_and_three_fit_the_default_width(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            for tab in [SidePaneTab::Files, SidePaneTab::Changes, SidePaneTab::Terminal] {
+                view.side_pane.select(tab);
+            }
+            view.open_side_pane_tab(SidePaneTab::Files, window, cx);
+        });
+        window.render_frame(cx);
+        let header = window.find("side-pane-add").bounds();
+        let strip = window.find("side-pane-tabs").bounds();
+        for tab in ["files", "changes", "terminal"] {
+            let bounds = window.find(format!("side-pane-tab-{tab}")).bounds();
+            assert!((bounds.center().y - header.center().y).abs() <= px(1.), "{tab} sits off the header line");
+            assert!(bounds.right() <= strip.right(), "{tab} is cut off: {bounds:?} in {strip:?}");
+        }
+    })
+    .unwrap();
+}

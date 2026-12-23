@@ -2,32 +2,31 @@
 source: crates/codegen/vtcode-desktop/src/desktop/view/tests/mod.rs
 expression: dump
 ---
-transcript-scroll role=Some(Region) label=Some("Conversation") value=None bounds=(28,76,902,630) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
-conversation-column role=None label=None value=None bounds=(28,76,902,796) visible=true checked=None selected=None expanded=None focused=None disabled=None
-review-working-tree role=Some(Button) label=Some("Review working tree") value=None bounds=(40,80,194,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
-welcome role=Some(Group) label=Some("VT Code welcome") value=None bounds=(28,108,902,598) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-signature role=None label=None value=None bounds=(95,610,768,32) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-prompt role=Some(Heading) label=Some("VT Code") value=None bounds=(140,610,84,32) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-brand-glyph role=None label=None value=None bounds=(95,616,20,20) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-brand-mark role=None label=None value=None bounds=(95,616,20,20) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-signature-divider role=None label=None value=None bounds=(127,616,1,20) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-workspace role=Some(Button) label=Some("Change workspace, current: T") value=None bounds=(95,659,45,18) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
-welcome-workspace-label role=None label=None value=None bounds=(103,659,9,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-workspace-chevron role=None label=None value=None bounds=(120,662,12,12) visible=true checked=None selected=None expanded=None focused=None disabled=None
-message-composer role=Some(Group) label=Some("Message composer") value=None bounds=(95,714,768,150) visible=true checked=None selected=None expanded=None focused=None disabled=None
-message-composer-frame role=None label=None value=None bounds=(95,714,768,150) visible=true checked=None selected=None expanded=None focused=None disabled=None
-composer-focus-region role=None label=None value=None bounds=(95,714,768,150) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
-input-state role=Some(MultilineTextInput) label=Some("Message to VT Code") value=Some("") bounds=(85,722,778,100) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
-input role=None label=None value=None bounds=(85,722,778,100) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
-composer-actions role=None label=None value=None bounds=(95,822,768,38) visible=true checked=None selected=None expanded=None focused=None disabled=None
-send-prompt role=Some(Button) label=Some("Send message") value=None bounds=(831,828,32,32) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
-attach-files role=Some(Button) label=Some("Attach files") value=None bounds=(95,832,24,24) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
-composer-secondary-options role=None label=None value=None bounds=(95,832,261,24) visible=false checked=None selected=None expanded=None focused=None disabled=None
-composer-policy role=Some(Button) label=Some("Execution policy: Permissions unavailable") value=None bounds=(123,832,103,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
-composer-mode role=Some(Button) label=Some("Agent mode: Loading…") value=None bounds=(230,832,102,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
-pick-model role=Some(Button) label=Some("Choose a model") value=None bounds=(561,832,152,24) visible=false checked=None selected=None expanded=None focused=None disabled=Some(true)
-composer-effort role=Some(Button) label=Some("Reasoning effort: Loading…") value=None bounds=(721,832,102,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
-composer-expand role=Some(Button) label=Some("Expand composer") value=None bounds=(336,834,20,20) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
-composer-policy-label role=None label=None value=None bounds=(149,835,51,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
-composer-mode-label role=None label=None value=None bounds=(238,835,68,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
-composer-effort-label role=None label=None value=None bounds=(729,835,68,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome role=Some(Group) label=Some("VT Code welcome") value=None bounds=(0,49,958,669) visible=true checked=None selected=None expanded=None focused=None disabled=None
+transcript-scroll role=Some(Region) label=Some("Conversation") value=None bounds=(0,49,958,669) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+conversation-column role=None label=None value=None bounds=(0,49,958,835) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-signature role=None label=None value=None bounds=(95,622,768,32) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-prompt role=Some(Heading) label=Some("VT Code") value=None bounds=(140,622,84,32) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-brand-glyph role=None label=None value=None bounds=(95,628,20,20) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-brand-mark role=None label=None value=None bounds=(95,628,20,20) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-signature-divider role=None label=None value=None bounds=(127,628,1,20) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-workspace role=Some(Button) label=Some("Change workspace, current: T") value=None bounds=(95,671,45,18) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+welcome-workspace-label role=None label=None value=None bounds=(103,671,9,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-workspace-chevron role=None label=None value=None bounds=(120,674,12,12) visible=true checked=None selected=None expanded=None focused=None disabled=None
+message-composer role=Some(Group) label=Some("Message composer") value=None bounds=(95,726,768,150) visible=true checked=None selected=None expanded=None focused=None disabled=None
+message-composer-frame role=None label=None value=None bounds=(95,726,768,150) visible=true checked=None selected=None expanded=None focused=None disabled=None
+composer-focus-region role=None label=None value=None bounds=(95,726,768,150) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+input-state role=Some(MultilineTextInput) label=Some("Message to VT Code") value=Some("") bounds=(85,734,778,100) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+input role=None label=None value=None bounds=(85,734,778,100) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+composer-actions role=None label=None value=None bounds=(95,834,768,38) visible=true checked=None selected=None expanded=None focused=None disabled=None
+send-prompt role=Some(Button) label=Some("Send message") value=None bounds=(831,840,32,32) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+attach-files role=Some(Button) label=Some("Attach files") value=None bounds=(95,844,24,24) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+composer-secondary-options role=None label=None value=None bounds=(95,844,261,24) visible=false checked=None selected=None expanded=None focused=None disabled=None
+composer-policy role=Some(Button) label=Some("Execution policy: Permissions unavailable") value=None bounds=(123,844,103,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-mode role=Some(Button) label=Some("Agent mode: Loading…") value=None bounds=(230,844,102,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+pick-model role=Some(Button) label=Some("Choose a model") value=None bounds=(561,844,152,24) visible=false checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-effort role=Some(Button) label=Some("Reasoning effort: Loading…") value=None bounds=(721,844,102,24) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
+composer-expand role=Some(Button) label=Some("Expand composer") value=None bounds=(336,846,20,20) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+composer-policy-label role=None label=None value=None bounds=(149,847,51,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+composer-mode-label role=None label=None value=None bounds=(238,847,68,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+composer-effort-label role=None label=None value=None bounds=(729,847,68,18) visible=true checked=None selected=None expanded=None focused=None disabled=None

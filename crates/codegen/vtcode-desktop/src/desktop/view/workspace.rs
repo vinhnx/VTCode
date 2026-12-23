@@ -374,7 +374,6 @@ impl DesktopView {
         // never floats over the validation state or the next workspace.
         self.workspace_selection.workspace_picker_popover = None;
         self.select_workspace(path, cx);
-        self.restore_focus_after_review_close(window, cx);
     }
 
     pub(super) fn select_workspace(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -479,7 +478,7 @@ impl DesktopView {
             Some(format!("{error}\n\n{}", service_reconnect_guidance(self.submissions.retained_submission.is_some())));
     }
 
-    pub(super) fn prepare_workspace(&mut self, workspace: &Path, _cx: &mut Context<Self>) {
+    pub(super) fn prepare_workspace(&mut self, workspace: &Path, cx: &mut Context<Self>) {
         // A same-workspace restart reloads CLI configuration without losing draft sources.
         let same_workspace = self.workspace.as_deref() == Some(workspace);
         let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachment_panel.attachments));
@@ -537,7 +536,12 @@ impl DesktopView {
             self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
             self.mention_scan_task = None;
         }
-        self.git_branch = None;
+        if !same_workspace {
+            self.git_branch = None;
+            self.files_pane.clear_workspace(cx);
+            self.terminal_pane.close();
+        }
+        self.workspace_disk_changed(cx);
         self.models.clear();
     }
 

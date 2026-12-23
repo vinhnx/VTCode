@@ -155,7 +155,14 @@ impl DesktopView {
                 || self.session_load.history_page_loading
                 || self.session_load.history_page_error.is_some()
             {
-                let mut history_bar = div().w_full().flex().flex_col().items_center().gap_1().px_3().py_1();
+                let mut history_bar = div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .px(themes::layout::conversation::GUTTER)
+                    .py_1();
                 if let Some(error) = &self.session_load.history_page_error {
                     history_bar = history_bar.child(warning_alert("history-page-error", error.clone(), &colors));
                 }
@@ -246,34 +253,19 @@ impl DesktopView {
             .flex()
             .flex_col()
             .when(self.restored_history.restored_activity_history_incomplete, |wrap| {
-                wrap.child(div().pt_2().px_3().child(warning_alert(
+                wrap.child(div().pt_2().px(themes::layout::conversation::GUTTER).child(warning_alert(
                     "activity-history-warning",
                     rust_i18n::t!("app.inspector.partial_activity_history").to_string(),
                     &wrap_colors,
                 )))
             })
             .when(self.restored_history.restored_review_history_incomplete, |wrap| {
-                wrap.child(div().pt_2().px_3().child(warning_alert(
+                wrap.child(div().pt_2().px(themes::layout::conversation::GUTTER).child(warning_alert(
                     "review-history-warning",
                     rust_i18n::t!("app.inspector.partial_review_history").to_string(),
                     &wrap_colors,
                 )))
             })
-            .child(
-                div().flex().px_3().py_1().child(
-                    desktop_ghost_button("review-working-tree")
-                        .label(rust_i18n::t!("app.workspace_review.review_working_tree").to_string())
-                        .icon(IconName::GitCompare)
-                        .tooltip_with_action(
-                            rust_i18n::t!("app.workspace_review.review_working_tree").to_string(),
-                            &OpenWorkspaceReview,
-                            Some(key_context::DESKTOP),
-                        )
-                        .small()
-                        .desktop_disabled(self.backend.is_none() || self.service_info.is_none())
-                        .dispatches_desktop_action(OpenWorkspaceReview, self.focus_handle.clone()),
-                ),
-            )
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element();
         // The first transcript layout settles list readers; overlay

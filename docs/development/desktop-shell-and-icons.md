@@ -2,8 +2,9 @@
 
 ## Concept workspace layout
 
-The desktop uses a shared top toolbar above a recessed navigation pane, central
-conversation, and contextual inspector. Navigation selections use quiet surfaces;
+The desktop is one flat surface divided by hairlines: a single toolbar row with the
+thread title and its menu, a navigation rail, the conversation, and an optional side
+pane. Nothing floats in a card of its own. Navigation selections use quiet surfaces;
 the accent emphasizes primary actions. The gpui-kit textarea and model/attachment
 actions share one composer surface. Existing VT Code theme tokens drive all colors.
 
@@ -13,6 +14,8 @@ actions share one composer surface. Existing VT Code theme tokens drive all colo
 | Return to the workspace        | Navigation rail Home button             |
 | Collapse or restore navigation | `Cmd+B` or window-actions overflow menu |
 | Search commands                | Toolbar search button or `Cmd+K`        |
+| Show or hide the side pane     | Toolbar button or `Option+Cmd+B`        |
+| Show or hide the terminal      | `Cmd+J`                                 |
 <!-- markdownlint-enable MD060 -->
 
 Collapsing navigation retains the active session, draft, and pane width for the

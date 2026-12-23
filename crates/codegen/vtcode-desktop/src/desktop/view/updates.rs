@@ -482,7 +482,8 @@ impl DesktopView {
             .w_full()
             .flex()
             .justify_center()
-            .px_3()
+            .px(themes::layout::conversation::GUTTER)
+            .pt_2()
             .child(
                 div()
                     .id("release-notes-banner")

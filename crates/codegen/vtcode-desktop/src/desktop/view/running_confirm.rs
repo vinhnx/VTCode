@@ -68,6 +68,8 @@ impl DesktopView {
             return;
         };
         self.disarm_double_escape();
+        // Every switch ends in the conversation, as it does without a turn to stop.
+        self.uncover_conversation(window, cx);
         self.focus_route(self.current_route(), window, cx);
         // Unreachable in practice: workspace flows reset (clearing the modal)
         // and every service-loss arm interrupts it. Loud if that changes.

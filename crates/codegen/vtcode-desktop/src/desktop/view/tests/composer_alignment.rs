@@ -149,15 +149,14 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
             view.turn_lifecycle.finished_turn_id = None;
         });
         // Normal mode: header, pending row, and full button row visible.
-        // While the turn runs, the header row starts with the running
-        // indicator on the spine and the title follows after it; once
-        // idle, the title itself starts on the spine.
+        // Thread identity lives in the title bar, off the conversation spine.
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             let body = window.find("message-body-spine-answer").bounds();
             let tool_title = window.find("tool-title-spine-tool").bounds();
             let pending = window.find("turn-pending-label").bounds();
             let running_mark = window.find("thread-header-running").bounds();
+            assert!(window.find("title-bar").bounds().contains(&running_mark.center()));
             let frame = window.find("message-composer-frame").bounds();
             let attach = window.find("attach-files").bounds();
             let policy = window.find("composer-policy").bounds();
@@ -166,7 +165,7 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
             // header title spine. Only the row-leading button joins the
             // chrome spine; siblings follow after it with row gaps (center
             // line pinned below by the button-row test).
-            for (name, other) in [("pending", pending), ("running", running_mark), ("attach", attach)] {
+            for (name, other) in [("pending", pending), ("attach", attach)] {
                 assert!(
                     (other.origin.x - frame.origin.x).abs() <= px(1.),
                     "{name} starts on the chrome spine at {base_size}px: frame={frame:?} other={other:?}"
@@ -192,11 +191,10 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
             window.render_frame(cx);
             assert!(window.try_find("turn-pending").is_none());
             assert!(window.try_find("thread-header-running").is_none());
-            let idle_frame = window.find("message-composer-frame").bounds();
             let idle_title = window.find("thread-title").bounds();
             assert!(
-                (idle_title.origin.x - idle_frame.origin.x).abs() <= px(1.),
-                "idle title starts on the chrome spine at {base_size}px: frame={idle_frame:?} title={idle_title:?}"
+                window.find("title-bar").bounds().contains(&idle_title.center()),
+                "the title stays in the title bar at {base_size}px: {idle_title:?}"
             );
         })
         .unwrap();

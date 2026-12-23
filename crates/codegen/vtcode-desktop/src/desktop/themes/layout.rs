@@ -61,6 +61,20 @@ pub(in crate::desktop) mod padding {
     pub(in crate::desktop) const TITLE_SPINE: Rems = rems(2.);
 }
 
+/// Conversation column insets. The layout and the width arithmetic in
+/// `root_render` both read these, so the pixel width reported to fixed-width
+/// popups cannot drift from the column the user sees.
+pub(in crate::desktop) mod conversation {
+    use super::*;
+
+    /// 12px: the gutter on each side of the centered column. The canvas runs
+    /// to its hairlines, so this is the only horizontal inset.
+    pub(in crate::desktop) const GUTTER: Rems = rems(0.75);
+
+    /// 16px: clearance under the composer.
+    pub(in crate::desktop) const BOTTOM_INSET: Rems = rems(1.);
+}
+
 /// Fixed 16px lane that holds a tool indicator, a chevron, or a notice marker.
 /// Kept beside the spacing tokens because every title spine is measured from
 /// it and an accidental tier change would move all rows at once.

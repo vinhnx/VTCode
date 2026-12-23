@@ -107,12 +107,12 @@ pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
     colors.tab_foreground = inactive_tab_foreground(colors.foreground, track, &[track, colors.background, surface]);
     colors.tab_active_foreground = colors.foreground;
     // Folder TabBars paint their band from `tab_bar` and the selected tab
-    // from `tab_active`: a transparent band so the bar never stripes a
-    // non-canvas surface (the attachment picker sits on a popover), and a
-    // canvas tab so the selection joins the content below it. Both reconcile
-    // into the legacy `tokens` Kit reads at render time.
+    // from `tab_active`. The band is transparent, so the strip sits on whatever
+    // is below it, and the shell around it is one flat surface: the selected tab
+    // needs a fill of its own, the same readable one as the segmented track.
+    // Both reconcile into the legacy `tokens` Kit reads at render time.
     colors.tab_bar = gpui_kit::transparent_black();
-    colors.tab_active = colors.background;
+    colors.tab_active = track;
 }
 
 /// Paint the face highlight first, then mask its outer edge with a recessed

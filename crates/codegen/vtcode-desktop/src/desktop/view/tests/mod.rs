@@ -17,9 +17,9 @@ pub(super) use super::login_items::LoginItemStatus;
 pub(super) use super::navigation_history::{NavigationLocation, PendingNavigation};
 pub(super) use super::{
     ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, FixedRowSizeCache, MAX_UI_EVENTS_PER_TICK, Route,
-    SESSION_LIST_PAGE_SIZE, ThemeMode, WorkspacePickerSurface, append_restored_output_page, content_page_title,
-    eyebrow_label, group_box_title, opaque_path_element_id, panel_title, restored_output_for_copy, row_description,
-    row_title, scale_row_height_for_ui_font, section_label, workspace_picker_options,
+    SESSION_LIST_PAGE_SIZE, SidePaneTab, ThemeMode, WorkspacePickerSurface, append_restored_output_page,
+    content_page_title, eyebrow_label, group_box_title, opaque_path_element_id, panel_title, restored_output_for_copy,
+    row_description, row_title, scale_row_height_for_ui_font, section_label, workspace_picker_options,
 };
 pub(super) use crate::desktop::option_element_id;
 pub(super) use crate::desktop::transcript::MAX_TRANSCRIPT_ITEMS;
@@ -719,6 +719,7 @@ fn turn_completed_event(session_id: &str, turn_id: &str) -> BackendEvent {
 mod about_dialog;
 mod accessibility_controls;
 mod activity_labels;
+mod activity_pane;
 mod backend_drain_notify;
 mod browser_navigation;
 mod change_card_alignment;
@@ -742,6 +743,8 @@ mod diff_settings;
 mod effort_rail;
 mod exec_controls;
 mod file_drop;
+mod files_pane;
+mod flat_shell;
 mod full_access_confirm;
 mod go_home;
 mod goal_bar;
@@ -794,6 +797,8 @@ mod settings_navigation;
 mod settings_panes;
 mod settings_spacing;
 mod shortcuts_editor;
+mod side_pane;
+mod side_pane_cover;
 mod sidebar_organization;
 mod skills_consent;
 mod slash_options;
@@ -802,6 +807,7 @@ mod steer_result;
 mod storage_settings;
 mod tab_queue;
 mod take_latest;
+mod terminal_pane;
 mod theme_picker;
 mod themes_transcript;
 mod thread_tabs;

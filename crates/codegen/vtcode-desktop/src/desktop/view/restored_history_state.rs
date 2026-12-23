@@ -12,6 +12,9 @@ pub(crate) struct RestoredHistoryState {
     /// Restored history rows; mutate only through the `*_restored_activity`
     /// helpers so poll redirects stay in sync.
     pub(super) restored_activity: Vec<TranscriptItem>,
+    /// Cache key for projections of `restored_activity`: changes with every
+    /// row added, removed, or settled.
+    pub(super) restored_activity_revision: u64,
     /// Absorbed restored poll call ids → surviving restored row id. Restored
     /// counterpart of `Transcript::coalesced_call_rows`; cleared with the
     /// restored list. Restored and live id spaces never share entries.
@@ -26,4 +29,10 @@ pub(crate) struct RestoredHistoryState {
     /// times, review summaries, the tracker, and the goal; shared with
     /// history pages via `Arc`.
     pub(super) restored_timeline: Arc<Vec<vtcode_exec_events::VersionedThreadEvent>>,
+}
+
+impl RestoredHistoryState {
+    pub(super) fn bump_activity_revision(&mut self) {
+        self.restored_activity_revision = self.restored_activity_revision.wrapping_add(1);
+    }
 }

@@ -243,10 +243,6 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
             px(40.),
             "windowed-zen browser starts below the traffic lights: browser={browser:?}"
         );
-        view.update(cx, |view, cx| view.show_review(window, cx));
-        window.render_frame(cx);
-        let review = window.find("diff-review-panel").bounds();
-        assert_eq!(review.origin.y, px(40.), "windowed-zen review starts below the traffic lights: review={review:?}");
     })
     .unwrap();
     // Narrow windowed zen stacks the settings nav above the content; the
@@ -289,14 +285,6 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
             browser.origin.y,
             px(0.),
             "fullscreen hides the lights, so the browser reserves nothing: browser={browser:?}"
-        );
-        view.update(cx, |view, cx| view.show_review(window, cx));
-        window.render_frame(cx);
-        let review = window.find("diff-review-panel").bounds();
-        assert_eq!(
-            review.origin.y,
-            px(0.),
-            "fullscreen hides the lights, so review reserves nothing: review={review:?}"
         );
     })
     .unwrap();

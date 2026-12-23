@@ -58,6 +58,7 @@ impl DesktopView {
         let preferences = &mut self.preferences;
         preferences.follow_cli_theme = Some(preferences.follow_cli_theme.unwrap_or(preferences.theme.is_none()));
         self.pane_layout.sidebar_width = preferences.sidebar_width();
+        self.side_pane.restore(preferences);
         self.apply_typography(cx);
         self.refresh_dock_icon();
         cx.notify();
@@ -71,6 +72,7 @@ impl DesktopView {
         self.preferences.theme = Some(self.theme_id.clone());
         self.preferences.zen_mode = Some(self.pane_layout.zen_mode);
         self.preferences.sidebar_width = Some(self.pane_layout.sidebar_width);
+        self.side_pane.save_to(&mut self.preferences);
         self.preferences.save();
     }
 }

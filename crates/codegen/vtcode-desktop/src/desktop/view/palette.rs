@@ -136,6 +136,7 @@ pub(super) enum PaletteAction {
     },
     SelectSessionOptions(protocol::SessionOptionsSelectParams),
     ToggleZenMode,
+    OpenSidePane(SidePaneTab),
     AttachFiles,
     AttachFile(String),
     InsertFileMention(String),
@@ -228,6 +229,7 @@ impl DesktopView {
                 },
             ],
         ));
+        groups.push(self.side_pane_palette_group());
         groups.push((
             rust_i18n::t!("app.settings.search.group_settings").to_string(),
             vec![
@@ -269,14 +271,10 @@ impl DesktopView {
             ],
         ));
         if self.workspace.is_some() {
-            let mut workspace_rows = vec![suggested_shortcut(
+            let workspace_rows = vec![suggested_shortcut(
                 shortcuts::CommandId::RefreshWorkspace,
                 &self.preferences.shortcuts,
             )];
-            if self.backend.is_some() && self.service_info.is_some() {
-                workspace_rows
-                    .push(suggested_shortcut(shortcuts::CommandId::WorkspaceReview, &self.preferences.shortcuts));
-            }
             groups.push((rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string(), workspace_rows));
         }
         if let Some(session_id) = self.selected_session_id.clone()
@@ -475,14 +473,15 @@ impl DesktopView {
         // Composer-anchored transients are mutually exclusive: a palette
         // opening over the picker drops it first, mirroring
         // `open_attachment_picker` closing the palette.
-        if self.current_route() == Route::Review && kind != PaletteKind::ReviewFiles {
-            self.close_review(window, cx);
-        }
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
         }
         if self.current_route() == Route::Settings && kind != PaletteKind::SettingsSearch {
             self.close_settings(window, cx);
+        }
+        // These menus hang from the composer and render only with it.
+        if kind.is_composer_popup() {
+            self.show_conversation(window, cx);
         }
         self.palette_panel.palette_return_focus = window.focused(cx);
         self.disarm_double_escape();
@@ -630,6 +629,7 @@ impl DesktopView {
             }
             PaletteAction::BrowseThreads => self.open_thread_browser(window, cx),
             PaletteAction::ToggleZenMode => self.toggle_zen_mode(window, cx),
+            PaletteAction::OpenSidePane(tab) => self.open_side_pane_tab(tab, window, cx),
             PaletteAction::ToggleTheme => self.toggle_theme(window, cx),
             PaletteAction::ToggleComputerUse => self.toggle_computer_use(cx),
             PaletteAction::RunCommand(id) => {
@@ -746,7 +746,7 @@ impl DesktopView {
             PaletteAction::OpenInCli => self.selected_session_id.is_some(),
             PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),
             PaletteAction::SelectWorkspaceReviewFile(_) => {
-                self.current_route() == Route::Review
+                self.side_pane_shows(SidePaneTab::Changes)
                     && self
                         .review_screen
                         .workspace_review
@@ -761,6 +761,7 @@ impl DesktopView {
             PaletteAction::RefreshSessions => self.backend.is_some(),
             PaletteAction::BrowseThreads
             | PaletteAction::ToggleZenMode
+            | PaletteAction::OpenSidePane(_)
             | PaletteAction::ToggleTheme
             | PaletteAction::SelectFont { .. }
             | PaletteAction::SelectSettingsTab(_)
@@ -803,7 +804,7 @@ pub(super) fn command(label: impl Into<String>, action: PaletteAction) -> Palett
 /// come from the shortcut table, and the `RunCommand` action inherits
 /// the command's badge through `palette_action_command_id`, so a suggested
 /// row can never imply a chord that runs something else.
-fn suggested_shortcut(
+pub(super) fn suggested_shortcut(
     id: shortcuts::CommandId,
     overrides: &std::collections::BTreeMap<String, String>,
 ) -> PaletteCommand {

@@ -26,7 +26,7 @@ pub(super) use tool_summary::{activity_details_summary, activity_output_text, ac
 pub(super) use turn::{TurnWorkSummary, humanize_elapsed};
 pub(super) use types::{
     ActivityGroupSummary, ActivityState, ArchivedPhase, DiffCard, DiffFile, DiffFileKind, NoticePayload,
-    NoticeSeverity, ToolActivityStatus, TranscriptLayoutChange, TranscriptRole, TurnFile, status,
+    NoticeSeverity, RunClock, ToolActivityStatus, TranscriptLayoutChange, TranscriptRole, TurnFile, status,
 };
 pub(super) use user_attachments::UserAttachment;
 pub(super) use vtcode_commons::tool_headlines::harness_is_user_visible;
@@ -98,7 +98,6 @@ impl Transcript {
         self.revision
     }
 
-    #[cfg(test)]
     pub(super) fn activity_revision(&self) -> u64 {
         self.activity_revision
     }
@@ -281,6 +280,10 @@ impl Transcript {
         }
         let item_is_tool = item.is_tool();
         let item_status = ToolActivityStatus::from_text(&item.text);
+        // Restored rows arrive prepared; their start was never observed.
+        if prepare_render_content && item.is_running_tool() {
+            item.run_clock = Some(RunClock::start());
+        }
         if item_is_tool {
             item.activity_group_summary = ActivityGroupSummary::for_status(item_status);
         } else {
@@ -592,6 +595,11 @@ impl Transcript {
                 // them instead of rendering the stale clone forever.
                 item.render_dirty = existing.render_dirty;
             }
+            let running = item.is_running_tool();
+            item.run_clock = match existing.run_clock {
+                Some(clock) => Some(clock.observe(running)),
+                None => (running && !existing.is_running_tool()).then(RunClock::start),
+            };
             item.expanded = existing.expanded;
             // Per-surface disclosures are reader state, not projected content:
             // a streaming status/output update must not collapse a command or

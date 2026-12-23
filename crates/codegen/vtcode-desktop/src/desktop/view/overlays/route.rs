@@ -6,7 +6,6 @@ pub(crate) enum Route {
     Workspace,
     Settings,
     Browser,
-    Review,
 }
 
 /// Panel navigation history with a cursor: entries hold the workspace base

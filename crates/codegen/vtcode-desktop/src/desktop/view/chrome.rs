@@ -4,11 +4,25 @@
 use super::*;
 
 impl DesktopView {
-    /// Compact identity row for the zero/single-tab case with content or a
-    /// selection: one quiet title line plus the conversation-column new-thread
-    /// action. Multi-tab windows use the switch strip instead, so this row
-    /// never repeats it.
-    pub(super) fn render_thread_header(&self, theme: &Theme) -> impl IntoElement {
+    /// The band behind the toolbar and the side pane's header, which form one
+    /// row. It is chrome, not content: in translucent mode it floats fully
+    /// transparent on the window vibrancy instead of painting a band over it
+    /// (see `toolbar_chrome`).
+    pub(super) fn toolbar_surface(&self, cx: &App) -> gpui_kit::Hsla {
+        let colors = &cx.theme().colors;
+        themes::toolbar_chrome(
+            self.effective_translucent_sidebar(),
+            colors.background,
+            colors.secondary,
+            colors.foreground,
+        )
+        .band
+    }
+
+    /// Thread identity inside the title bar, shown while
+    /// [`Self::thread_header_visible`]: the title with its actions beside it.
+    /// Multi-tab windows use the switch strip instead, so this never repeats it.
+    fn render_thread_header(&self, theme: &Theme) -> impl IntoElement {
         let title_fallback = rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
         let title = self
             .session_list
@@ -32,84 +46,74 @@ impl DesktopView {
                 .is_thread_pinned(&session.workspace, &session.session_id)
         });
         let pin_label = if pinned { "Unpin thread" } else { "Pin thread" };
-        // Centered on the conversation spine: the title shares the transcript
-        // and composer column instead of hugging the workspace edge. The
-        // edge inset lives on the outer wrapper (mirroring the scroller's
-        // row wrapper), so the title starts on the spine.
-        div().w_full().flex().justify_center().px_3().child(
-            div()
-                .id("thread-header")
-                .test_support()
-                .w_full()
-                .max_w(px(self.content_width()))
-                .min_w_0()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .py_1()
-                .when(running, |header| {
-                    header
-                        .role(gpui_kit::Role::Group)
-                        .aria_label(rust_i18n::t!(i18n::SESSION_RUNNING_THREAD_LABEL, thread = title).to_string())
-                        .child(running_indicator("thread-header-running", &theme.colors))
-                        // The background action left the composer run
-                        // cluster; the thread header is its pointer home —
-                        // beside the marker naming the running state.
-                        .child(
-                            desktop_ghost_button("background-exec")
-                                .icon(IconName::ChevronsDown)
-                                .small()
-                                .accessibility_label(rust_i18n::t!("app.composer.background_operation").to_string())
-                                .tooltip(rust_i18n::t!("app.composer.background_operation_tooltip").to_string())
-                                .dispatches_desktop_action(BackgroundOperation, self.focus_handle.clone()),
-                        )
-                })
-                .child(
-                    div()
-                        .id("thread-title")
-                        .test_support()
-                        .min_w_0()
-                        .flex_1()
-                        .text_sm()
-                        .font_semibold()
-                        .truncate()
-                        .child(title.to_string()),
-                )
-                .child(
-                    desktop_ghost_button("thread-header-pin")
-                        .icon(IconName::Pin)
-                        .small()
-                        .desktop_selected(pinned, &theme.colors)
-                        .accessibility_label(pin_label)
-                        .tooltip(pin_label)
-                        .desktop_disabled(pin_target.is_none())
-                        .dispatches_desktop_action(TogglePinnedThread, self.focus_handle.clone()),
-                )
-                .child(
-                    desktop_ghost_button("thread-header-new")
-                        .icon(IconName::Plus)
-                        .small()
-                        .accessibility_label(rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string())
-                        .tooltip_with_action(
-                            rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string(),
-                            &NewSession,
-                            Some(key_context::DESKTOP),
-                        )
-                        .desktop_disabled(!self.new_thread_available())
-                        .dispatches_desktop_action(NewSession, self.focus_handle.clone()),
-                )
-                .child(
-                    desktop_ghost_button("thread-header-cli")
-                        .icon(IconName::Terminal)
-                        .small()
-                        .accessibility_label(rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string())
-                        .tooltip(rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string())
-                        .desktop_disabled(self.selected_session_id.is_none())
-                        .dispatches_desktop_action(OpenCliHandoff, self.focus_handle.clone()),
-                )
-                .fade_in("thread-header-fade", theme),
-        )
+        div()
+            .id("thread-header")
+            .test_support()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(running, |header| {
+                header
+                    .role(gpui_kit::Role::Group)
+                    .aria_label(rust_i18n::t!(i18n::SESSION_RUNNING_THREAD_LABEL, thread = title).to_string())
+                    .child(running_indicator("thread-header-running", &theme.colors))
+                    // The background action left the composer run
+                    // cluster; the thread header is its pointer home —
+                    // beside the marker naming the running state.
+                    .child(
+                        desktop_ghost_button("background-exec")
+                            .icon(IconName::ChevronsDown)
+                            .small()
+                            .accessibility_label(rust_i18n::t!("app.composer.background_operation").to_string())
+                            .tooltip(rust_i18n::t!("app.composer.background_operation_tooltip").to_string())
+                            .dispatches_desktop_action(BackgroundOperation, self.focus_handle.clone()),
+                    )
+            })
+            .child(
+                div()
+                    .id("thread-title")
+                    .test_support()
+                    .min_w_0()
+                    .text_sm()
+                    .font_semibold()
+                    .truncate()
+                    .child(title.to_string()),
+            )
+            .child(
+                desktop_ghost_button("thread-header-pin")
+                    .icon(IconName::Pin)
+                    .small()
+                    .desktop_selected(pinned, &theme.colors)
+                    .accessibility_label(pin_label)
+                    .tooltip(pin_label)
+                    .desktop_disabled(pin_target.is_none())
+                    .dispatches_desktop_action(TogglePinnedThread, self.focus_handle.clone()),
+            )
+            .child(
+                desktop_ghost_button("thread-header-new")
+                    .icon(IconName::Plus)
+                    .small()
+                    .accessibility_label(rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string())
+                    .tooltip_with_action(
+                        rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string(),
+                        &NewSession,
+                        Some(key_context::DESKTOP),
+                    )
+                    .desktop_disabled(!self.new_thread_available())
+                    .dispatches_desktop_action(NewSession, self.focus_handle.clone()),
+            )
+            .child(
+                desktop_ghost_button("thread-header-cli")
+                    .icon(IconName::Terminal)
+                    .small()
+                    .accessibility_label(rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string())
+                    .tooltip(rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string())
+                    .desktop_disabled(self.selected_session_id.is_none())
+                    .dispatches_desktop_action(OpenCliHandoff, self.focus_handle.clone()),
+            )
+            .fade_in("thread-header-fade", theme)
     }
 
     /// Back/Forward pair shared by the normal toolbar and the zen floating
@@ -165,17 +169,7 @@ impl DesktopView {
 
     pub(super) fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let workspace_foreground = theme.colors.foreground;
-        // The toolbar is chrome, not content: in translucent mode it floats
-        // fully transparent on the window vibrancy instead of painting a
-        // band over it (see `toolbar_chrome`).
-        let toolbar_surface = themes::toolbar_chrome(
-            self.effective_translucent_sidebar(),
-            theme.colors.background,
-            theme.colors.secondary,
-            theme.colors.foreground,
-        )
-        .band;
+        let toolbar_surface = self.toolbar_surface(cx);
         // Fullscreen hides the traffic lights, so the leading cluster hugs the
         // window edge; windowed mode keeps the 80px light clearance. The kit
         // adds its own fullscreen pl_3 on the inner bar, which stacks here.
@@ -185,7 +179,6 @@ impl DesktopView {
         // Zen drops the toolbar entirely (see `render_zen_floating_chrome`),
         // so this bar only renders in normal mode. The navigation pair is
         // shared with the zen floating chrome via `render_navigation_buttons`.
-        let navigation_visible = self.preferences.navigation_visible();
         let workspace = self
             .workspace
             .as_ref()
@@ -193,20 +186,8 @@ impl DesktopView {
             .and_then(|name| name.to_str())
             .map_or_else(|| rust_i18n::t!("app.navigation.workspace_fallback").to_string(), str::to_string);
         // Title-bar budgets follow the main column, not the viewport: the bar
-        // lives beside the navigation, so a wide sidebar starves it first.
-        // Mirrors the root layout's expanded predicate exactly.
-        let expanded = navigation_visible
-            && (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek)
-            && !compact_viewport(window);
-        let sidebar_footprint = if !navigation_visible {
-            0.
-        } else if expanded {
-            self.pane_layout.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
-        } else {
-            NAVIGATION_RAIL_WIDTH
-        };
-        let main_width = window.viewport_size().width - px(sidebar_footprint);
-        let show_details = main_width >= px(MAIN_COLUMN_DETAILS_BREAKPOINT);
+        // lives beside the navigation and the side pane, so either starves it.
+        let show_details = self.conversation_width(window) >= MAIN_COLUMN_DETAILS_BREAKPOINT;
         // The leading cluster shares the trailing toolbar's compact size, so the
         // whole title bar is one band: same frame, same center line.
         leading_inset(
@@ -224,18 +205,19 @@ impl DesktopView {
                         .items_center()
                         .gap_3()
                         .child(self.render_navigation_buttons())
-                        .child(div().text_sm().font_semibold().child(app::NAME))
-                        .when(show_details, |row| {
+                        .map(|row| {
+                            if self.thread_header_visible() {
+                                return row.child(self.render_thread_header(theme));
+                            }
                             row.child(
                                 div()
                                     .id("title-bar-workspace")
                                     .test_support()
                                     .min_w_0()
-                                    .max_w(px(WORKSPACE_LABEL_MAX_WIDTH))
                                     .truncate()
                                     .text_sm()
-                                    .text_color(workspace_foreground)
-                                    .child(format!("/ {workspace}")),
+                                    .font_semibold()
+                                    .child(workspace),
                             )
                         }),
                 )
@@ -254,11 +236,19 @@ impl DesktopView {
     /// own; double-click keeps the native zoom behavior. Transparent by
     /// design: it is window chrome, not content.
     pub(super) fn render_zen_drag_strip(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .id("zen-drag-strip")
-            .w_full()
-            .h(px(ZEN_DRAG_STRIP_HEIGHT))
-            .flex_shrink_0()
+        self.window_drag_region(div().id("zen-drag-strip").w_full().h(px(ZEN_DRAG_STRIP_HEIGHT)).flex_shrink_0(), cx)
+            .into_any_element()
+    }
+
+    /// Make `region` move the window, as Kit's `TitleBar` does. Chrome that
+    /// sits in the title-bar band without being part of it needs this:
+    /// `app_owns_titlebar_drag` turns native dragging off everywhere.
+    pub(super) fn window_drag_region(
+        &self,
+        region: gpui_kit::Stateful<gpui_kit::Div>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + ParentElement + use<> {
+        region
             // Before `test_support()`: `on_double_click` is implemented for
             // `Stateful` only (same ordering as Kit TitleBar).
             .on_double_click(|_, window, _| window.titlebar_double_click())
@@ -297,7 +287,6 @@ impl DesktopView {
                 #[cfg(test)]
                 let _ = window;
             }))
-            .into_any_element()
     }
 
     /// Floating zen chrome: New thread, Back/Forward, plus the zen exit,
@@ -335,6 +324,7 @@ impl DesktopView {
             // The trust CTA stays reachable in Zen even though the status bar
             // and most chrome are hidden there. The zen toggle remains last.
             .when(self.should_show_trust_chip(), |row| row.child(self.render_trust_chip(cx)))
+            .child(self.render_side_pane_toggle())
             .child(zen_mode_toggle(true, None, &self.focus_handle))
     }
 
@@ -367,7 +357,7 @@ impl DesktopView {
             group = group.child(chip);
         }
         // Redundant with the composer model pill: first to go when the main
-        // column narrows, together with the workspace suffix.
+        // column narrows.
         if show_details {
             if let Some(speed) = self.session_options().and_then(|options| options.speed.as_ref()) {
                 group = group.content(
@@ -384,6 +374,7 @@ impl DesktopView {
         group = group.content(
             self.render_chrome_menu("header-overflow", rust_i18n::t!("app.navigation.window_actions").to_string()),
         );
+        group = group.child(self.render_side_pane_toggle());
         // Share the toolbar's surface derivation with the band fill so the
         // quiet entry icon is always calibrated to the surface it paints on,
         // including the translucent window-vibrancy case modeled by the rail.

@@ -218,9 +218,7 @@ impl DesktopView {
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();
             }
             BackendEvent::UiProgress(progress) => return self.handle_ui_progress(progress, cx),
-            // No subagent surface remains; the retained protocol variant
-            // is accepted and ignored.
-            BackendEvent::Subagents(_) => return false,
+            BackendEvent::Subagents(changed) => return self.apply_subagents(changed),
             BackendEvent::UpdateInstallProgress(state) => {
                 // Download ticks are frequent and often identical; only a real
                 // phase change may dirty the whole window (FPS/INV lesson).
@@ -264,6 +262,7 @@ impl DesktopView {
                 self.running = false;
                 self.ui_progress_active = false;
                 self.background_activity_count = 0;
+                self.activity.clear_session();
                 self.tracker_snapshot = None;
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
@@ -329,6 +328,7 @@ impl DesktopView {
                 self.running = false;
                 self.ui_progress_active = false;
                 self.background_activity_count = 0;
+                self.activity.clear_session();
                 self.tracker_snapshot = None;
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
