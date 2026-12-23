@@ -140,6 +140,8 @@ pub(super) async fn enqueue_turn(
         if state.session_id.as_deref() != Some(session_id) {
             bail!("session is not selected");
         }
+        // A slash command leaves a paused queue paused, as in the TUI.
+        let keeps_pause = submission.text.trim_start().starts_with('/') && state.queue_is_paused();
         // A turn just ended and the queue driver has not taken the next prompt
         // yet. That prompt owns the next turn.
         let next_is_queued = !state.queue.is_empty() && !state.queue_is_paused();
@@ -166,37 +168,29 @@ pub(super) async fn enqueue_turn(
             // Clear the previous turn's handled stop before exposing the new
             // turn to cancellation, and preserve Submit/Cancel ordering.
             stop_requests::reset_handled_stop(&runtime.stop);
-            if mode.queueable() && !state.queue.is_empty() {
-                // A fresh submission joins the back and the oldest prompt runs
+            if mode.queueable() && !state.queue.is_empty() && !keeps_pause {
+                // A fresh prompt joins the back and the oldest prompt runs
                 // first. It also resumes a paused queue (same rule as the TUI's
-                // `InlineEvent::Submit` handling).
-                let was_paused = state.queue_paused;
-                let queued = QueuedInput::new(submission, None);
-                let entry_id = queued.entry_id();
-                let mut discarded_entry_ids = Vec::new();
-                if state.queue.len() >= MAX_QUEUED_INPUTS {
-                    discarded_entry_ids.extend(state.queue.front().map(QueuedInput::entry_id));
-                }
-                let dropped = push_capped(&mut state.queue, queued);
-                state.queue_dropped_total += dropped;
-                state.queue_paused = false;
+                // `InlineEvent::Submit` handling). The oldest prompt leaves
+                // first, so a full queue has room for the fresh one.
                 let next = pop_next_submission(&mut state.queue, &mut false)
                     .ok_or_else(|| anyhow!("the queue has no prompt to run"))?;
                 let next_entry_id = next.entry_id();
                 if input.send(InlineEvent::Submit(next.input.clone())).is_err() {
                     state.queue.push_front(next);
-                    state.queue.retain(|queued| queued.entry_id() != entry_id);
-                    state.queue_paused = was_paused;
                     bail!("selected session runtime has stopped; reload the session to continue");
                 }
+                let queued = QueuedInput::new(submission, None);
+                let entry_id = queued.entry_id();
+                state.queue.push_back(queued);
+                state.queue_paused = false;
                 state.cancel_requested_turn = None;
                 state.active_turn_id = Some(turn_id.clone());
                 let mut status = state.queue_status(session_id);
                 status.dispatched_entry_ids = Some(vec![next_entry_id]);
-                status.discarded_entry_ids = discarded_entry_ids;
                 publish_running_status_sync(notifications, session_id, &turn_id);
                 publish_queue_status_sync(notifications, &status);
-                EnqueuePlan::Queued { status, dropped, entry_id }
+                EnqueuePlan::Queued { status, dropped: 0, entry_id }
             } else {
                 input.send(InlineEvent::Submit(submission)).map_err(|_error| {
                     anyhow!("selected session runtime has stopped; reload the session to continue")
@@ -232,7 +226,7 @@ pub(super) async fn enqueue_turn(
             let dropped = push_capped(&mut state.queue, queued);
             state.queue_dropped_total += dropped;
             // A prompt sent after the stop is a fresh submission: it resumes.
-            state.queue_paused = false;
+            state.queue_paused = keeps_pause;
             let mut status = state.queue_status(session_id);
             status.discarded_entry_ids = discarded_entry_ids;
             publish_queue_status_sync(notifications, &status);

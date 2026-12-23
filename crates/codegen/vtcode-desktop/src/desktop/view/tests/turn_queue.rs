@@ -890,3 +890,45 @@ fn paused_queue_resumes_from_the_panel_and_queues_the_next_prompt(cx: &mut TestA
         ]
     );
 }
+
+#[gpui_kit::test]
+fn a_slash_command_runs_past_a_paused_queue(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.selected_session_id = Some("session".to_string());
+            view.running = true;
+            view.enqueue_queued_submission(
+                queued_draft("preserved"),
+                super::super::QueuedSubmissionIntent::Queue { batchable: false },
+                cx,
+            )
+            .expect("queue");
+            assert!(view.confirm_oldest_queued_submission(Some("qe-1".into())));
+            view.prompt_queue.queue_paused = true;
+            view.running = false;
+            assert!(view.queue_is_paused());
+
+            view.composer_panel
+                .composer
+                .update(cx, |input, cx| input.set_value("/compact", window, cx));
+            view.submit_prompt(window, cx);
+            assert_eq!(view.prompt_queue.queued_submissions.len(), 1, "only the preserved prompt waits");
+            assert_eq!(
+                view.submissions.pending_submission.as_ref().map(|draft| draft.prompt.as_str()),
+                Some("/compact")
+            );
+            assert!(view.queue_is_paused());
+        });
+    })
+    .unwrap();
+    let submits = std::iter::from_fn(|| requests.try_recv().ok())
+        .filter(|command| {
+            matches!(command, BackendCommand::Request { method, .. }
+                if *method == vtcode_desktop_protocol::method::TURN_SUBMIT)
+        })
+        .count();
+    assert_eq!(submits, 2);
+}

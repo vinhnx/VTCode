@@ -625,6 +625,82 @@ async fn fresh_submit_resumes_a_paused_queue_from_the_back() {
     assert_eq!(dispatched, json!([first.entry_id]));
 }
 
+/// Slash commands run at once and leave the pause alone, as in the TUI.
+#[tokio::test]
+async fn a_slash_command_leaves_a_paused_queue_paused() {
+    let mut harness = StopHarness::new().await;
+    harness.publish();
+    let submit = |prompt: &'static str| {
+        enqueue_turn(
+            &harness.context.state,
+            &harness.context.notifications,
+            "session",
+            prompt.into(),
+            Vec::new(),
+            EnqueueMode::Queueable { batchable: false },
+        )
+    };
+    submit("preserved").await.expect("queued");
+    let cancel = harness.cancel_request("session", "turn-1");
+    handle_request(&harness.context, &cancel).await.expect("stop accepted");
+
+    // The stopped turn still winds down, so this command has to wait.
+    assert!(submit("/status").await.expect("accepted").queued);
+    {
+        let mut state = harness.context.state.lock().await;
+        assert!(state.queue_is_paused(), "a waiting command must not resume the queue");
+        state.active_turn_id = None;
+        state.queue.pop_back();
+    }
+
+    let accepted = submit(" /compact").await.expect("accepted");
+    assert!(!accepted.queued, "the command runs now");
+    {
+        let mut state = harness.context.state.lock().await;
+        assert!(state.queue_is_paused());
+        assert_eq!(state.active_turn_id.as_deref(), Some(accepted.turn_id.as_str()));
+        state.active_turn_id = None;
+        assert!(state.pop_next_queued_turn().is_none(), "the preserved prompt still waits");
+    }
+    assert!(matches!(harness.input.recv().await, Some(InlineEvent::Cancel)));
+    let Some(InlineEvent::Submit(sent)) = harness.input.recv().await else {
+        panic!("the command is submitted");
+    };
+    assert_eq!(sent.text, " /compact");
+}
+
+/// The prompt that runs next frees a place, so a full queue loses nothing.
+#[tokio::test]
+async fn resuming_a_full_queue_drops_no_prompt() {
+    let harness = StopHarness::new().await;
+    let submit = |prompt: String| {
+        enqueue_turn(
+            &harness.context.state,
+            &harness.context.notifications,
+            "session",
+            prompt,
+            Vec::new(),
+            EnqueueMode::Queueable { batchable: false },
+        )
+    };
+    let cap = vtcode_ui::tui::queue::MAX_QUEUED_INPUTS;
+    for index in 0..cap {
+        submit(format!("prompt {index}")).await.expect("queued");
+    }
+    {
+        let mut state = harness.context.state.lock().await;
+        state.queue_paused = true;
+        state.active_turn_id = None;
+    }
+    let accepted = submit("fresh".into()).await.expect("accepted");
+    assert_eq!((accepted.dropped, accepted.discarded_entry_ids), (0, Vec::new()));
+    let state = harness.context.state.lock().await;
+    assert_eq!(state.queue_dropped_total, 0);
+    assert_eq!(state.queue.len(), cap);
+    assert_eq!(state.queue.front().map(|queued| queued.input.text.as_str()), Some("prompt 1"));
+    assert_eq!(state.queue.back().map(|queued| queued.input.text.as_str()), Some("fresh"));
+}
+
 /// Between the end of a turn and the queue driver's wake the session is idle
 /// with prompts still queued. A prompt sent then waits for its turn.
 #[tokio::test]
