@@ -397,6 +397,10 @@ mod tests {
         async fn next_event(&mut self) -> Option<InlineEvent> {
             self.events.recv().await
         }
+
+        async fn next_live_event(&mut self) -> Option<InlineEvent> {
+            self.next_event().await
+        }
     }
 
     fn test_session() -> (TestUiSession, UnboundedSender<InlineEvent>, UnboundedReceiver<InlineCommand>) {

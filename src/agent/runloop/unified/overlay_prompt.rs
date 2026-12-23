@@ -1,4 +1,3 @@
-use std::collections::VecDeque;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -224,16 +223,13 @@ where
     S: UiSession + ?Sized,
     F: FnMut(TransientSubmission) -> Option<T>,
 {
-    // Non-answer events are stashed locally and re-deferred (in order) on
-    // exit instead of being pushed back into the session queue right away.
-    // `next_event` re-serves the deferred head immediately whenever the
-    // transient signal is inactive (e.g. the approval surface is suspended
-    // under the task panel), so deferring straight back made this wait
-    // spin at full CPU without ever suspending: the real answer was
-    // starved and the user was left with no actionable prompt. The cap
-    // mirrors the session deferred queue (`MAX_DEFERRED_EVENTS`).
-    const MAX_STASHED_DEFERRED_EVENTS: usize = 32;
-    let mut stashed_events: VecDeque<InlineEvent> = VecDeque::new();
+    // Read only live UI events. The UI closes an answered surface before it
+    // emits the answer, and `next_event` serves deferred input as soon as no
+    // surface is active, so deferred input would outrank the answer: deferring
+    // it again span forever ("Waiting for approval" with no prompt left), and
+    // a deferred bridge prompt discarded the user's decision. Everything that
+    // is not an answer goes straight to the session queue, so it also survives
+    // a caller that drops this future on a timeout.
     let outcome: Result<OverlayWaitOutcome<T>> = 'wait: loop {
         if ctrl_c_state.is_cancel_requested() {
             break 'wait Ok(OverlayWaitOutcome::Interrupted);
@@ -255,7 +251,7 @@ where
         );
         let maybe_event = tokio::select! {
             _ = notify.notified() => None,
-            event = session.next_event() => event,
+            event = session.next_live_event() => event,
         };
         let wake_source = if maybe_event.is_some() {
             "event"
@@ -334,12 +330,12 @@ where
                 // Unrelated modal: defer the quit intent (no silent
                 // loss) and cancel this prompt safely; the idle guard
                 // confirms or stays once the modal is gone.
-                stashed_events.push_back(InlineEvent::Exit);
-                break 'wait Ok(OverlayWaitOutcome::Cancelled);
+                break 'wait session.defer_event(InlineEvent::Exit).map(|()| OverlayWaitOutcome::Cancelled);
             }
             InlineEvent::WebmcpSubmit(input) => {
-                stashed_events.push_back(InlineEvent::WebmcpSubmit(input));
-                break 'wait Ok(OverlayWaitOutcome::Deferred);
+                break 'wait session
+                    .defer_event(InlineEvent::WebmcpSubmit(input))
+                    .map(|()| OverlayWaitOutcome::Deferred);
             }
             event @ (InlineEvent::Submit(_)
             | InlineEvent::QueueSubmit(_)
@@ -347,14 +343,12 @@ where
             | InlineEvent::RejectedSteerFallback { .. }
             | InlineEvent::GoalCommand(_)) => {
                 // A host can submit before it receives the startup overlay.
-                // The event is stashed locally (see above) and re-deferred
-                // on exit, ahead of anything queued meanwhile. Steer must
-                // be preserved too: dropping it here silently loses a
-                // user's live input with no queue fallback.
-                if stashed_events.len() >= MAX_STASHED_DEFERRED_EVENTS {
-                    break 'wait Err(anyhow::anyhow!("deferred input queue is full"));
+                // InlineSession holds deferred events until the overlay closes.
+                // Steer must be deferred too: dropping it here silently loses
+                // a user's live input with no queue fallback.
+                if let Err(error) = session.defer_event(event) {
+                    break 'wait Err(error);
                 }
-                stashed_events.push_back(event);
             }
             InlineEvent::Transient(_) => {}
             _ => {
@@ -366,20 +360,7 @@ where
             }
         }
     };
-    // Restore stashed events in their original order, then close the
-    // overlay exactly once (as every exit path did before). A restore
-    // failure surfaces as an error after the close, matching the old
-    // defer-then-close failure handling; events not yet restored are
-    // dropped, as the failed event was before.
-    let mut restore_result: Result<()> = Ok(());
-    for event in stashed_events {
-        if let Err(error) = session.defer_event(event) {
-            restore_result = Err(error);
-            break;
-        }
-    }
     close_overlay(handle).await;
-    restore_result?;
     outcome
 }
 

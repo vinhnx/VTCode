@@ -157,7 +157,7 @@ pub(super) async fn show_threads_modal(mut ctx: SlashCommandContext<'_>) -> Resu
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct InspectorAction {
+pub(super) struct InspectorAction {
     kind: InspectorActionKind,
     selection: Option<InlineListSelection>,
 }
@@ -170,7 +170,7 @@ enum InspectorActionKind {
     ForceCancel,
 }
 
-async fn wait_for_inspector_action(
+pub(super) async fn wait_for_inspector_action(
     handle: &vtcode_ui::tui::app::InlineHandle,
     session: &mut vtcode_ui::tui::app::InlineSession,
     ctrl_c_state: &std::sync::Arc<crate::agent::runloop::unified::state::CtrlCState>,
@@ -201,7 +201,7 @@ async fn wait_for_inspector_action(
                     selection: current_selection.clone(),
                 });
             }
-            event = session.next_event() => event,
+            event = session.next_live_event() => event,
         };
 
         let Some(event) = maybe_event else {

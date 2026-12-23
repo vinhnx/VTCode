@@ -133,6 +133,14 @@ impl<'a> InlineEventContext<'a> {
         queue: &mut InlineQueueState<'_>,
     ) -> Result<InlineLoopAction> {
         let action = match event {
+            // The picker's answer may be an API key: never route it to a
+            // focused exec session or into the prompt queue.
+            InlineEvent::Submit(input) if self.modal.model_picker_is_open() => self.input_processor().submit(input),
+            // Deferred input is held until the picker closes.
+            event @ InlineEvent::WebmcpSubmit(_) if self.modal.model_picker_is_open() => {
+                self.handle.defer_event(event)?;
+                InlineLoopAction::Continue
+            }
             InlineEvent::Submit(text) => {
                 let action = self.submit_to_focused_exec_session(text).await?;
                 // A fresh plain-text submission resumes a queue preserved

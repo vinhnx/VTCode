@@ -97,6 +97,14 @@ pub(super) async fn process_submitted_input(
         }
     }
 
+    // Before the prompt hooks: a picker answer may be an API key, and hooks
+    // hand the text to external commands.
+    match handle_model_picker_input(ctx, state, &input_owned).await? {
+        PickerFlow::ContinueLoop => return Ok(SubmissionFlow::ContinueLoop),
+        PickerFlow::Finished(outcome) => return Ok(SubmissionFlow::Finished(outcome)),
+        PickerFlow::Proceed => {}
+    }
+
     if submitted_images_are_unsupported(
         &submitted_input,
         selected_model_supports_image_input(
@@ -134,12 +142,6 @@ pub(super) async fn process_submitted_input(
                     .line(MessageStyle::Error, &format!("Failed to run prompt hooks: {err}"))?;
             }
         }
-    }
-
-    match handle_model_picker_input(ctx, state, &input_owned).await? {
-        PickerFlow::ContinueLoop => return Ok(SubmissionFlow::ContinueLoop),
-        PickerFlow::Finished(outcome) => return Ok(SubmissionFlow::Finished(outcome)),
-        PickerFlow::Proceed => {}
     }
 
     let recent_follow_up_hint = if is_follow_up_prompt_like(input_owned.as_str()) {
