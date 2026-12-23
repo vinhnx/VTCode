@@ -154,6 +154,11 @@ pub(crate) async fn run_single_agent_loop(
     } else {
         EitherRuntime::Unified(crate::agent::runloop::unified::UnifiedSessionRuntime)
     };
+    if !matches!(runtime, EitherRuntime::Unified(_)) {
+        // These runtimes can print and read plain lines before any TUI starts.
+        // Until the probe is done it holds raw mode and would swallow keys.
+        crate::agent::probe::finish_terminal_palette_probe().await;
+    }
     let mut steering_receiver = None;
     let params = SessionRuntimeParams::new(
         &runtime_cfg,

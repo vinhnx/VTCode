@@ -81,6 +81,10 @@ pub(crate) async fn maybe_run_first_run_setup(args: &Cli, workspace: &Path, conf
         SetupMode::Interactive
     };
 
+    // The palette probe owns the terminal until its replies are in. Setup on
+    // top of it would echo late replies as text, and the probe would then
+    // turn off the raw mode that the prompts rely on.
+    crate::agent::probe::finish_terminal_palette_probe().await;
     let outcome = run_first_run_setup(workspace, config, mode).await?;
     Ok(outcome == SetupOutcome::Completed)
 }
