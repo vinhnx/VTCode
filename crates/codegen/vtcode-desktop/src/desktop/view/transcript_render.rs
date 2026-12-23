@@ -465,7 +465,7 @@ impl DesktopView {
             .when(show_item, |column| {
                 column.child(self.render_transcript_item(item, tool_tail.clone(), command_scroll.clone(), cx))
             })
-            .when(!item.is_diff() && !item.turn_files.is_empty(), |column| {
+            .when(item.shows_summary_card(), |column| {
                 column.child(
                     div()
                         .px(themes::layout::padding::TITLE_SPINE)

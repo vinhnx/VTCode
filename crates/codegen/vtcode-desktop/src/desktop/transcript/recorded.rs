@@ -23,6 +23,8 @@ pub(in crate::desktop) enum RecordedScope {
     Conversation,
     /// The turn that the row with this id belongs to.
     Turn(String),
+    /// The request that the row with this id belongs to, across its turns.
+    Request(String),
     /// One edit, by the id of its change row or of its call's tool row.
     Call(String),
 }
@@ -98,6 +100,16 @@ impl Transcript {
                 edits.partial |= self.evicted_edit_turn.as_ref().is_some_and(|evicted| evicted.contains(row));
                 edits
             }),
+            RecordedScope::Request(id) => {
+                let request = row(id).and_then(|row| row.request_id.as_ref());
+                let rows = self
+                    .items
+                    .iter()
+                    .filter(|item| request.is_some() && item.request_id.as_ref() == request);
+                let mut edits = collect(rows.filter_map(applied_diff));
+                edits.partial |= self.evicted_edit_turn.is_some();
+                edits
+            }
             RecordedScope::Call(id) => {
                 let change = row(id).filter(|row| row.is_diff());
                 collect(change.or_else(|| row(&format!("{id}:changes"))).and_then(applied_diff))

@@ -1,5 +1,6 @@
 //! Transcript row type: one rendered row plus its prepared render projections.
 
+use super::request_card::ChangedFiles;
 use gpui_kit::SharedString;
 
 use super::super::markdown::prepare_markdown;
@@ -85,6 +86,11 @@ pub(crate) struct TranscriptItem {
     pub turn_files_incomplete: bool,
     /// First file on the shown page of this row's changes card.
     pub changed_files_offset: usize,
+    /// The user-started turn whose request this row belongs to.
+    pub request_id: Option<SharedString>,
+    /// Files of the whole request, on the answer that shows its card. Set only
+    /// when the request's edits span several turns.
+    pub request_files: Option<Box<ChangedFiles>>,
     /// Whether the prepared Markdown contains a list. Lists need a definite
     /// bubble width (see `PreparedMarkdown::has_list`); kept beside the other
     /// render projections so every prepare/clone path carries it together.
@@ -244,15 +250,34 @@ impl TranscriptItem {
     /// Files a changes card lists before its first "show more".
     pub(in crate::desktop) const CHANGED_FILES_PREVIEW: usize = 3;
 
+    /// The files a summary card lists: the request's when it spans several
+    /// turns, else the turn's.
+    pub(in crate::desktop) fn card_files(&self) -> &[TurnFile] {
+        self.request_files.as_ref().map_or(&self.turn_files, |request| &request.files)
+    }
+
+    /// Line totals of the summary card, and whether its files are incomplete.
+    pub(in crate::desktop) fn card_totals(&self) -> (Option<(u64, u64)>, bool) {
+        self.request_files
+            .as_ref()
+            .map_or((self.turn_file_totals, self.turn_files_incomplete), |request| (request.totals, request.incomplete))
+    }
+
+    /// Whether an answer shows its changes card. The newest answer of a
+    /// request that spans several turns shows one card for all of them.
+    pub(in crate::desktop) fn shows_summary_card(&self) -> bool {
+        !self.is_diff() && !self.change_covered && !self.card_files().is_empty()
+    }
+
     /// Files behind this row's changes card: one edit's, or a whole turn's.
     pub(in crate::desktop) fn changed_files_len(&self) -> usize {
-        self.card_diff().map_or(self.turn_files.len(), |diff| diff.files.len())
+        self.card_diff().map_or(self.card_files().len(), |diff| diff.files.len())
     }
 
     pub(in crate::desktop) fn first_changed_path(&self) -> Option<&str> {
         match self.card_diff() {
             Some(diff) => diff.files.first().map(|file| file.path.as_str()),
-            None => self.turn_files.first().map(|entry| entry.file.path.as_str()),
+            None => self.card_files().first().map(|entry| entry.file.path.as_str()),
         }
     }
 
@@ -378,6 +403,8 @@ impl TranscriptItem {
             turn_file_totals: None,
             turn_files_incomplete: false,
             changed_files_offset: 0,
+            request_id: None,
+            request_files: None,
             has_list: false,
             expanded: false,
             output_expanded: false,

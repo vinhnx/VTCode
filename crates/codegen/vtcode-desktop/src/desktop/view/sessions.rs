@@ -550,6 +550,7 @@ impl DesktopView {
         self.session_load.output_page_error = None;
         self.restored_history.restored_review_history_incomplete = false;
         self.restored_history.restored_activity_history_incomplete = false;
+        self.restored_history.restored_change_turns.clear();
         self.restored_history.restored_timeline = Arc::new(Vec::new());
         self.tracker_snapshot = None;
         self.set_goal_snapshot(None);

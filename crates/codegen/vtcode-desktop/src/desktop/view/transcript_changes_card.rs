@@ -1,5 +1,5 @@
-//! The changed-files card. A finished turn shows one below its answer, or on
-//! its last edit when it was restored without an answer. Any other edit shows
+//! The changed-files card. A finished request shows one below its newest
+//! answer, or on its last edit when it was restored without an answer. Any other edit shows
 //! its own only while nothing else reaches it (see
 //! [`TranscriptItem::is_hidden_change`]). Files open in the Changes tab.
 
@@ -58,7 +58,7 @@ fn page_files(item: &TranscriptItem) -> Vec<CardFile<'_>> {
                 .collect()
         }
         None => item
-            .turn_files
+            .card_files()
             .iter()
             .skip(start)
             .take(count)
@@ -103,6 +103,7 @@ pub(super) fn render_changes_card(
     // A failed patch changed nothing, so there is nothing to open.
     let scope = (!failed).then(|| match item.card_diff() {
         Some(_) => RecordedScope::Call(item.id.clone()),
+        None if item.request_files.is_some() => RecordedScope::Request(item.id.clone()),
         None => RecordedScope::Turn(item.id.clone()),
     });
     let files = page_files(item);
@@ -164,7 +165,10 @@ fn render_header(
             (None, Some((rust_i18n::t!("app.transcript.patch_failed").to_string(), colors.danger)))
         }
         Some(diff) => (diff.additions.zip(diff.deletions), diff.incomplete.then(|| partial_status(muted))),
-        None => (item.turn_file_totals, item.turn_files_incomplete.then(|| partial_status(muted))),
+        None => {
+            let (totals, incomplete) = item.card_totals();
+            (totals, incomplete.then(|| partial_status(muted)))
+        }
     };
     div()
         .px(themes::layout::padding::CHANGE_CARD_SPINE)
@@ -242,8 +246,9 @@ fn render_undo(
     muted: gpui_kit::Hsla,
     cx: &mut Context<DesktopView>,
 ) -> Option<AnyElement> {
-    // Undo reverts a whole turn, so only the card below its answer offers it.
-    if item.is_diff() {
+    // Undo reverts exactly one turn, so only a card that lists one finished
+    // turn offers it.
+    if item.is_diff() || item.request_files.is_some() {
         return None;
     }
     let turn_id = undo_turn_id(item)?.to_owned();

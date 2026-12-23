@@ -155,7 +155,11 @@ impl DesktopView {
                 | ThreadEvent::AppSandboxDenied(_)
         );
         match notification.event.event() {
-            ThreadEvent::TurnStarted(_) => {
+            ThreadEvent::TurnStarted(event) => {
+                self.transcript.begin_request_turn(event.context.as_deref().map(|context| {
+                    let from_user = context.origin == vtcode_exec_events::InputOrigin::User;
+                    (context.turn_id.as_str(), from_user)
+                }));
                 self.submissions.clear_sent();
                 self.prune_attachment_thumbnails();
                 self.running = true;
@@ -174,6 +178,10 @@ impl DesktopView {
                 });
                 if let (Some(turn_id), Some(final_id)) = (notification.turn_id.as_deref(), resolved_final.as_deref()) {
                     self.transcript.complete_turn_group(turn_id, final_id);
+                }
+                if let Some(turn_id) = notification.turn_id.as_deref() {
+                    self.transcript.end_request_turn(turn_id);
+                    self.transcript.combine_request_cards(None, false);
                 }
                 let elapsed = self
                     .turn_lifecycle

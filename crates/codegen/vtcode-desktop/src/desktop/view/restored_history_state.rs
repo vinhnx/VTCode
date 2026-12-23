@@ -25,6 +25,9 @@ pub(crate) struct RestoredHistoryState {
     /// The loaded session dropped part of its activity history; the output
     /// viewer shows a partial-history warning.
     pub(super) restored_activity_history_incomplete: bool,
+    /// Turns whose edits were restored with the session. The bounded timeline
+    /// can be shorter, so it does not name all of them.
+    pub(super) restored_change_turns: HashSet<String>,
     /// Thread events loaded with the session, replayed to restore completion
     /// times, review summaries, the tracker, and the goal; shared with
     /// history pages via `Arc`.

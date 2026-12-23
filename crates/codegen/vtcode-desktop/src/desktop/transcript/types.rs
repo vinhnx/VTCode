@@ -259,7 +259,7 @@ pub(in crate::desktop) struct DiffFile {
     pub kind: DiffFileKind,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::desktop) struct TurnFile {
     pub file: DiffFile,
     pub counts: Option<(u64, u64)>,

@@ -65,8 +65,23 @@ impl DesktopView {
     pub(super) fn restore_review_summaries(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
         let mut completions: HashMap<&str, usize> = HashMap::new();
         let mut item_turns: HashMap<&str, Option<&str>> = HashMap::new();
+        // Turns in the order they ran, and the request each one worked on.
+        let mut turn_order: HashMap<&str, usize> = HashMap::new();
+        let mut turn_requests: HashMap<&str, &str> = HashMap::new();
+        let mut request = None;
         for event in events {
             match event.event() {
+                vtcode_exec_events::ThreadEvent::TurnStarted(started) => {
+                    request = started.context.as_deref().map(|context| {
+                        let turn = context.turn_id.as_str();
+                        let from_user = context.origin == vtcode_exec_events::InputOrigin::User;
+                        let request = request.filter(|_| !from_user).unwrap_or(turn);
+                        let next = turn_order.len();
+                        let _position = turn_order.entry(turn).or_insert(next);
+                        let _previous = turn_requests.insert(turn, request);
+                        request
+                    });
+                }
                 vtcode_exec_events::ThreadEvent::TurnCompleted(completed) => {
                     if let Some(id) = completed.final_response_item_id.as_deref() {
                         *completions.entry(id.as_str()).or_default() += 1;
@@ -122,10 +137,27 @@ impl DesktopView {
                 self.restored_history.restored_review_history_incomplete,
             );
         }
-        self.transcript.share_unanswered_change_cards(
-            self.turn_lifecycle.active_turn_id.as_deref(),
-            self.restored_history.restored_review_history_incomplete,
-        );
+        // Restored edits follow the loaded messages, so those of a turn before
+        // the newest loaded one are out of place.
+        let position = |turn: &str| turn_order.get(turn).copied();
+        let newest_loaded = self
+            .transcript
+            .items()
+            .filter_map(|item| position((*item_turns.get(item.canonical_item_id.as_deref()?)?)?))
+            .max();
+        let displaced: HashSet<&str> = self
+            .restored_history
+            .restored_change_turns
+            .iter()
+            .map(String::as_str)
+            .filter(|turn| newest_loaded.is_some_and(|newest| position(turn).is_none_or(|turn| turn < newest)))
+            .collect();
+        let running_turn = self.turn_lifecycle.active_turn_id.as_deref();
+        let incomplete = self.restored_history.restored_review_history_incomplete;
+        self.transcript.restore_requests(&turn_requests, request);
+        self.transcript
+            .share_unanswered_change_cards(running_turn, &displaced, incomplete);
+        self.transcript.combine_request_cards(running_turn, incomplete);
     }
 
     pub(super) fn restore_completion_times(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
@@ -206,7 +238,9 @@ impl DesktopView {
         self.prune_attachment_thumbnails();
         self.running = false;
         self.ui_progress_active = false;
-        self.turn_lifecycle.active_turn_id = None;
+        if let Some(turn_id) = self.turn_lifecycle.active_turn_id.take() {
+            self.transcript.end_request_turn(&turn_id);
+        }
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.transcript.turn_unverified").to_string();
@@ -533,6 +567,7 @@ impl DesktopView {
             if let Some(context) = item.context.as_deref() {
                 self.transcript.set_item_turn(&item.id, &context.turn_id);
                 self.transcript.set_item_canonical_turn(&item.id, &context.turn_id);
+                let _new = self.restored_history.restored_change_turns.insert(context.turn_id.clone());
             }
         }
     }

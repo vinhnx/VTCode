@@ -13,6 +13,7 @@ use interaction::ActivityGroupIdentity;
 mod item;
 mod output;
 mod recorded;
+mod request_card;
 mod session_poll;
 mod tool_summary;
 mod types;
@@ -82,6 +83,8 @@ pub(super) struct Transcript {
     /// Turn of the last applied edit that eviction removed. Rows leave oldest
     /// first, so no other turn on screen can have lost one.
     evicted_edit_turn: Option<recorded::RowTurn>,
+    /// Request of the newest turn; turns the agent starts next belong to it.
+    current_request: Option<SharedString>,
 }
 
 impl Transcript {
@@ -638,6 +641,8 @@ impl Transcript {
             item.turn_files.clone_from(&existing.turn_files);
             item.turn_file_totals = existing.turn_file_totals;
             item.turn_files_incomplete = existing.turn_files_incomplete;
+            item.request_id.clone_from(&existing.request_id);
+            item.request_files.clone_from(&existing.request_files);
             item.changed_files_offset = existing.changed_files_offset;
             item.change_covered = existing.change_covered;
             item.activity_expanded = existing.activity_expanded;

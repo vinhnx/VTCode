@@ -124,6 +124,7 @@ impl DesktopView {
         let mut note = match recorded.scope {
             RecordedScope::Conversation => rust_i18n::t!("app.side_pane.edits_note_conversation"),
             RecordedScope::Turn(_) => rust_i18n::t!("app.side_pane.edits_note_turn"),
+            RecordedScope::Request(_) => rust_i18n::t!("app.side_pane.edits_note_request"),
             RecordedScope::Call(_) => rust_i18n::t!("app.side_pane.edits_note_call"),
         }
         .to_string();
