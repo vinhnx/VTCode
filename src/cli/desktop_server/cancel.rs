@@ -163,6 +163,7 @@ pub(super) fn escalation_waits_for_force(state: &ServerState, force: bool) -> Es
 /// the request context so the watchdog task is `'static`.
 struct EscalationContext {
     startup: StartupContext,
+    live: LiveConfig,
     workspace: PathBuf,
     state: std::sync::Arc<Mutex<ServerState>>,
     notifications: mpsc::Sender<OutboundNotification>,
@@ -173,6 +174,7 @@ impl EscalationContext {
     fn service(&self) -> ServiceContext {
         ServiceContext {
             startup: self.startup.clone(),
+            live: self.live.clone(),
             workspace: self.workspace.clone(),
             state: self.state.clone(),
             notifications: self.notifications.clone(),
@@ -236,6 +238,7 @@ pub(super) fn spawn_cancel_watchdog(
 ) {
     let context = EscalationContext {
         startup: context.startup.clone(),
+        live: context.live.clone(),
         workspace: context.workspace.clone(),
         state: context.state.clone(),
         notifications: context.notifications.clone(),

@@ -125,8 +125,12 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     });
     let active_thread_label = resume_ref.map_or_else(|| "main".to_owned(), |request| request.thread_label().to_owned());
 
-    let stages::ThreadBootstrapParts { start_code_changes, thread_handle, session_archive } =
-        stages::bootstrap_thread(config, vt_cfg.as_ref(), resume_ref).await?;
+    let stages::ThreadBootstrapParts {
+        start_code_changes,
+        thread_handle,
+        session_archive,
+        resumed_route_switch,
+    } = stages::bootstrap_thread(config, vt_cfg.as_ref(), resume_ref).await?;
     let session_setup_phase = vtcode_commons::startup_trace::phase_started();
     let session_primary_agent_override = next_session_primary_agent.take();
     let stages::ShellFlow::Proceed(shell_parts) = stages::launch_shell_and_critical(
@@ -389,6 +393,8 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         )
         .await;
     }
+    session_stats.resumed_route_switch =
+        resumed_route_switch.map(|switch| switch.with_saved_messages(runtime.state.messages.len()));
     Ok(SetupFlow::Proceed(Box::new(Setup {
         config,
         session_skip_confirmations,

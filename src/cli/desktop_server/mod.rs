@@ -1,7 +1,9 @@
+mod command_output;
 mod composer_resources;
 mod computer_preview;
 mod config_settings;
 mod diagnostics;
+mod live_config;
 mod mcp_app;
 mod session_options;
 mod session_preferences;
@@ -22,12 +24,13 @@ use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, Notify, mpsc, oneshot};
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
+use vtcode_config::VTCodeConfig;
 use vtcode_config::models::{ModelId, model_catalog_entry};
 use vtcode_core::core::threads::ArchivedSessionIntent;
 use vtcode_core::tools::SpooledOutputReference;
 use vtcode_core::utils::session_archive::{
     SessionListing, find_session_by_identifier, generate_session_archive_identifier, history_persistence_enabled,
-    list_recent_session_summaries_in_workspace, reserve_session_archive_identifier, session_workspace_path,
+    list_recent_session_summaries_in_workspace, reserve_session_archive_identifier, session_listing_matches_workspace,
 };
 use vtcode_desktop_protocol as protocol;
 use vtcode_desktop_protocol::{
@@ -42,18 +45,20 @@ use vtcode_ui::tui::app::{
 use vtcode_webmcp::runtime::{
     AppliedChange, CheckResult, FileSnapshot, PatchProposal, RuntimeAdapter, RuntimeStatus, TurnResult, WorkspaceFile,
 };
-use vtcode_webmcp::{FileChange, FilesystemWorkspace, WebmcpServer, WebmcpServerConfig};
+use vtcode_webmcp::{FileChange, FilesystemWorkspace};
 
 use crate::agent::agents::{ResumeSession, load_resume_session};
 use crate::agent::runloop::unified::QueuedInput;
 use crate::agent::runloop::unified::stop_requests::StopHandleSlot;
 use crate::agent::runloop::unified::turn::run_single_agent_loop_unified_with_host;
+use crate::agent::runloop::unified::webmcp::{WebmcpListener, browser_workspace, configured_origins};
 use crate::startup::StartupContext;
 
 mod cancel;
 #[cfg(test)]
 use cancel::{CANCEL_ESCALATION, EscalationWaits};
 use cancel::{escalation_waits_for_force, spawn_cancel_refire, spawn_cancel_watchdog, spawn_late_stop_signal};
+use live_config::LiveConfig;
 mod catalog;
 mod dispatch;
 use dispatch::{
@@ -69,7 +74,7 @@ mod recent_prompts;
 use pump::{publish_interaction, sanitize_primary_agent_display};
 #[cfg(test)]
 use pump::{publish_primary_agent_changed, publish_thread_event};
-use pump::{respond_to_interaction, send_runtime_notification, spawn_session_pump};
+use pump::{respond_to_interaction, runtime_notification, spawn_session_pump};
 mod turn_queue;
 use turn_queue::{EnqueueMode, dispatch_drained_turn, enqueue_turn, publish_queue_status_sync};
 mod turn_undo;
@@ -85,7 +90,7 @@ mod storage;
 mod subagents;
 use catalog::{
     active_agent_config, catalog_models, configuration_snapshot, deferred_external_preset_error,
-    effective_speed_config, listing_matches_workspace, sanitize_public_error, update_status_snapshot, workspace_label,
+    effective_speed_config, sanitize_public_error, update_status_snapshot, workspace_label,
 };
 use restore::{RestoredInspectorHistory, read_restored_spool_page, restored_history_page, restored_inspector_history};
 #[cfg(test)]
@@ -122,6 +127,10 @@ struct ServerState {
     /// with CLI batching semantics. Desktop agent switches require an idle
     /// session, so every entry carries `primary_agent: None`.
     queue: VecDeque<QueuedInput>,
+    /// Set when a stop interrupts a turn with prompts queued behind it. FIFO
+    /// drain waits for an explicit resume or the next submission. Read it
+    /// through `queue_is_paused`, which ignores it once the queue is empty.
+    queue_paused: bool,
     /// Queue entry awaiting a live steering receipt. FIFO drain waits for its outcome.
     queued_steer_entry_id: Option<String>,
     /// Total oldest queued prompts discarded by the soft cap.
@@ -135,6 +144,9 @@ struct ServerState {
     /// once an override is active; `OverrideAuth::error` records a failed
     /// resolution so the snapshot reports `authenticated: false`.
     model_override_auth: Option<catalog::OverrideAuth>,
+    /// Route restored from the selected archived session. It outranks
+    /// `model_override` until a new session, another load, or `config/select`.
+    restored_route: Option<catalog::RestoredRoute>,
     /// Credentials saved via `config/secret/store` for the boot provider,
     /// re-resolved at save time so in-app key saves apply without a restart.
     secret_store_auth: Option<catalog::StoredSecretAuth>,
@@ -210,34 +222,13 @@ impl OutboundNotification {
 
 struct ServiceContext {
     startup: StartupContext,
+    /// Current workspace configuration. `startup.config` is the boot snapshot.
+    live: LiveConfig,
     workspace: PathBuf,
     state: std::sync::Arc<Mutex<ServerState>>,
     notifications: mpsc::Sender<OutboundNotification>,
     turn_finished: std::sync::Arc<Notify>,
-    webmcp: Mutex<Option<DesktopWebmcpBridge>>,
-}
-
-struct DesktopWebmcpBridge {
-    server: WebmcpServer,
-    task: tokio::task::JoinHandle<()>,
-    endpoint: String,
-}
-
-impl DesktopWebmcpBridge {
-    async fn stop(&mut self) {
-        if self.task.is_finished() {
-            return;
-        }
-        self.task.abort();
-        let _ = (&mut self.task).await;
-    }
-}
-
-impl Drop for DesktopWebmcpBridge {
-    fn drop(&mut self) {
-        self.server.revoke_all_pairings();
-        self.task.abort();
-    }
+    webmcp: Mutex<Option<WebmcpListener>>,
 }
 
 pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> Result<()> {
@@ -248,6 +239,7 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
         .with_context(|| format!("failed to resolve workspace {}", startup.workspace.display()))?;
     let (notifications, mut notification_rx) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
     let context = ServiceContext {
+        live: LiveConfig::new(startup.config.clone(), true),
         startup: startup.clone(),
         workspace,
         state: std::sync::Arc::new(Mutex::new(ServerState::default())),
@@ -441,12 +433,12 @@ async fn webmcp_status(context: &ServiceContext) -> protocol::WebmcpBridgeStatus
         .lock()
         .await
         .as_ref()
-        .filter(|bridge| !bridge.task.is_finished())
-        .map(|bridge| bridge.endpoint.clone());
+        .filter(|bridge| bridge.is_running())
+        .map(|bridge| bridge.endpoint().to_owned());
     protocol::WebmcpBridgeStatus {
         running: endpoint.is_some(),
         endpoint,
-        allowed_origins: context.startup.config.webmcp.allowed_origins.clone(),
+        allowed_origins: context.live.get().webmcp.allowed_origins.clone(),
         session_id,
         turns_available,
         workspace: context.workspace.to_string_lossy().into_owned(),
@@ -458,68 +450,30 @@ async fn pair_webmcp(
     params: protocol::WebmcpPairParams,
 ) -> Result<protocol::WebmcpPairResult> {
     reap_stopped_webmcp_bridge(context).await;
-    let settings = &context.startup.config.webmcp;
+    let settings = &context.live.get().webmcp;
     let origin = params.origin.trim();
     if origin != params.origin || !vtcode_commons::validation::is_valid_origin(origin) {
         bail!("enter an exact browser origin, such as https://example.test");
     }
-    let allowed_origins = crate::agent::runloop::unified::webmcp::configured_origins(settings, origin)?;
+    let allowed_origins = configured_origins(settings, origin)?;
 
     let mut bridge_slot = context.webmcp.lock().await;
-    if let Some(bridge) = bridge_slot.as_ref() {
-        let pairing = if params.replace {
-            bridge.server.replace_pairing_for_origin(origin.to_string())?
-        } else {
-            bridge.server.begin_pairing_for_origin(origin.to_string())?
-        };
-        return Ok(protocol::WebmcpPairResult {
-            endpoint: bridge.endpoint.clone(),
-            origin: origin.to_string(),
-            pairing_code: pairing.code().to_string(),
-            expires_in_secs: pairing.expires_in().as_secs(),
-        });
-    }
-
-    let workspace = FilesystemWorkspace::new(&context.workspace, [context.workspace.clone()], false)
-        .await
-        .context("failed to initialize the desktop WebMCP workspace")?;
-    let adapter = DesktopWebmcpRuntime {
-        workspace,
-        state: std::sync::Arc::clone(&context.state),
-        notifications: context.notifications.clone(),
-    };
-    let server = WebmcpServer::new(
-        std::sync::Arc::new(adapter),
-        WebmcpServerConfig {
-            host: settings.host.clone(),
-            port: settings.port,
-            allowed_origins,
-            pairing_ttl_secs: settings.pairing_ttl_secs,
-            max_frame_bytes: settings.max_frame_bytes,
-            max_in_flight_requests: settings.max_in_flight_requests,
-            ..Default::default()
-        },
-    )?;
-    let pairing = if params.replace {
-        server.replace_pairing_for_origin(origin.to_string())?
-    } else {
-        server.begin_pairing_for_origin(origin.to_string())?
-    };
-    let listener = server.bind().await.context("failed to bind the desktop WebMCP listener")?;
-    let address = listener
-        .local_addr()
-        .context("failed to determine the desktop WebMCP listener address")?;
-    let endpoint = format!("ws://{address}/webmcp");
-    let task_server = server.clone();
-    let task = tokio::spawn(async move {
-        if let Err(error) = task_server.serve_listener(listener).await {
-            tracing::error!(error = %error, "desktop WebMCP listener stopped unexpectedly");
+    let bridge = match bridge_slot.as_ref() {
+        Some(bridge) => bridge,
+        None => {
+            let adapter = DesktopWebmcpRuntime {
+                workspace: browser_workspace(&context.workspace).await?,
+                state: std::sync::Arc::clone(&context.state),
+                notifications: context.notifications.clone(),
+            };
+            let bridge = WebmcpListener::start(adapter, settings, allowed_origins).await?;
+            context.state.lock().await.webmcp_event_hub = Some(bridge.event_hub());
+            bridge_slot.insert(bridge)
         }
-    });
-    context.state.lock().await.webmcp_event_hub = Some(server.event_hub());
-    *bridge_slot = Some(DesktopWebmcpBridge { server, task, endpoint: endpoint.clone() });
+    };
+    let pairing = bridge.pair(origin, params.replace)?;
     Ok(protocol::WebmcpPairResult {
-        endpoint,
+        endpoint: bridge.endpoint().to_owned(),
         origin: origin.to_string(),
         pairing_code: pairing.code().to_string(),
         expires_in_secs: pairing.expires_in().as_secs(),
@@ -527,23 +481,23 @@ async fn pair_webmcp(
 }
 
 async fn stop_webmcp_bridge(context: &ServiceContext) {
-    let mut bridge = context.webmcp.lock().await.take();
+    let bridge = context.webmcp.lock().await.take();
     context.state.lock().await.webmcp_event_hub = None;
-    if let Some(bridge) = bridge.as_mut() {
+    if let Some(bridge) = bridge {
         bridge.stop().await;
     }
 }
 
 async fn reap_stopped_webmcp_bridge(context: &ServiceContext) {
-    let mut bridge = {
+    let bridge = {
         let mut slot = context.webmcp.lock().await;
-        if slot.as_ref().is_some_and(|bridge| bridge.task.is_finished()) {
+        if slot.as_ref().is_some_and(|bridge| !bridge.is_running()) {
             slot.take()
         } else {
             None
         }
     };
-    if let Some(bridge) = bridge.as_mut() {
+    if let Some(bridge) = bridge {
         context.state.lock().await.webmcp_event_hub = None;
         bridge.stop().await;
     }

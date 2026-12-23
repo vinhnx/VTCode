@@ -501,6 +501,8 @@ struct DesktopView {
     /// Opens the terminal chosen for the handoff.
     cli_handoff_launch: Option<Task<()>>,
     last_usage: Option<vtcode_exec_events::Usage>,
+    /// Tokens used and the budget they count against, from the runloop.
+    context_usage: Option<(u64, u64)>,
     theme_id: String,
     preferences: preferences::Preferences,
     /// Cached login-item status. None means the launch query can still apply.

@@ -35,10 +35,25 @@ use crate::agent::runloop::unified::turn::is_internal_harness_follow_up;
 use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     GOAL_ACHIEVED_MARKER, GOAL_AUTO_CONTINUE_PREFIX, GOAL_BLOCKED_MARKER, GOAL_COMPLETION_CONTRACT, SharedGoalTracker,
-    TURN_STOP_PAUSE_MESSAGE, goal_indicator_line,
+    TURN_STOP_PAUSE_MESSAGE, goal_activation_for_input, goal_indicator_line, goal_prompt_activation,
 };
 pub(super) use crate::agent::runloop::unified::turn::tool_outcomes::helpers::goal_cross_turn_turns;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::goal_stall_turns;
+
+/// The goal activation a turn's input requires, and the one the turn runs
+/// under. `admitted` is set for a turn the goal gate queued itself.
+pub(super) async fn turn_activations(
+    admitted: Option<uuid::Uuid>,
+    tracker: &SharedGoalTracker,
+    input: &str,
+) -> (Option<uuid::Uuid>, Option<uuid::Uuid>) {
+    let required = admitted.or_else(|| goal_prompt_activation(input));
+    let running = match admitted {
+        Some(activation) => Some(activation),
+        None => goal_activation_for_input(&*tracker.lock().await, input),
+    };
+    (required, running)
+}
 
 /// The goal binding of one turn, fixed when the turn is admitted.
 #[derive(Clone, Copy, Debug, Default)]

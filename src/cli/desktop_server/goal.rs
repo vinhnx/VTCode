@@ -1,10 +1,8 @@
 //! Quiet `/goal` execution for desktop clients.
 //!
-//! Typed slash commands submitted as turns would wedge: a non-turn slash
-//! produces no terminal turn event, so the client's pending turn never
-//! resolves. `goal/execute` instead applies the shared runloop core directly
-//! to the published tracker and returns render lines plus the fresh snapshot;
-//! a `submit` prompt starts a real turn when set.
+//! `goal/execute` applies the shared runloop core directly to the published
+//! tracker and returns render lines plus the fresh snapshot, so the goal panel
+//! updates without a submission. A `submit` prompt starts a real turn when set.
 
 use super::*;
 use vtcode_desktop_protocol::slash_command::{GoalSlashCommandParseError, parse_goal_slash_command};

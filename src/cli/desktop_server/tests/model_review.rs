@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn model_catalog_preserves_cli_recommended_model_order() {
     let recommended = ModelId::fallback_models();
-    let models = catalog_models("custom-provider", "custom-model");
+    let models = default_catalog("custom-provider", "custom-model");
 
     for (rank, model) in recommended.iter().enumerate() {
         let expected_provider = model.provider().as_ref().to_string();
@@ -26,7 +26,9 @@ fn model_catalog_preserves_cli_recommended_model_order() {
 }
 #[test]
 fn model_catalog_orders_generations_newest_first_within_each_provider() {
+    // The CLI picker lists one Copilot row; the others need a live sign-in.
     let mut expected_models = ModelId::all_models();
+    expected_models.retain(|model| model.provider().as_ref() != "copilot" || *model == ModelId::CopilotAuto);
     expected_models.sort_by_key(|model| model.generation_sort_key());
     let mut expected: Vec<(String, String)> = expected_models
         .into_iter()
@@ -38,7 +40,7 @@ fn model_catalog_orders_generations_newest_first_within_each_provider() {
             .map(|preset| (preset.as_str().to_string(), preset.as_str().to_string())),
     );
 
-    let actual: Vec<(String, String)> = catalog_models("", "")
+    let actual: Vec<(String, String)> = default_catalog("", "")
         .into_iter()
         .map(|model| (model.provider, model.id))
         .collect();
@@ -48,7 +50,7 @@ fn model_catalog_orders_generations_newest_first_within_each_provider() {
 
 #[test]
 fn model_catalog_lists_external_presets_with_availability() {
-    let catalog = catalog_models("antigravity", "");
+    let catalog = default_catalog("antigravity", "");
 
     let antigravity = catalog
         .iter()

@@ -1,7 +1,6 @@
 //! Composer behavior: slash actions, suggestions, and composer pickers.
 use super::composer_controls::{
-    ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, effort_slider_value_changed,
-    file_mention_token, position_at,
+    ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, effort_slider_value_changed, position_at,
 };
 use super::composer_render::COMPOSER_MIN_LINES;
 use super::*;

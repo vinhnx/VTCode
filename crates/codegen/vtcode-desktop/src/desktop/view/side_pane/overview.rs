@@ -1,17 +1,15 @@
 //! Overview tab: where this conversation runs and how far along it is, built
 //! only from state the window already holds.
 
+use super::context_format::format_token_total;
 use super::*;
 use gpui_kit::rems;
 
 impl DesktopView {
-    /// Share of the model's context window in use, when both sides are known.
+    /// Share of the model's context window in use, as the CLI status line counts it.
     pub(in crate::desktop::view) fn context_percent(&self) -> Option<u8> {
-        self.configuration
-            .as_ref()
-            .and_then(|config| config.context_window)
-            .zip(self.last_usage.as_ref())
-            .and_then(|(window, usage)| context_format::context_usage_percent(usage, window))
+        let (used, limit) = self.context_usage.filter(|(used, _)| *used > 0)?;
+        vtcode_commons::tokens::context_used_percent(used, limit)
     }
 
     pub(super) fn render_overview_pane(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -90,21 +88,16 @@ impl DesktopView {
                 rust_i18n::t!("app.side_pane.context"),
                 self.context_percent().map(|percent| format!("{percent}%")),
             ),
-            (
-                "input",
-                rust_i18n::t!("app.side_pane.input_tokens"),
-                Some(context_format::format_context_window(usage.input_tokens)),
-            ),
+            ("input", rust_i18n::t!("app.side_pane.input_tokens"), Some(format_token_total(usage.input_tokens))),
             (
                 "cached",
                 rust_i18n::t!("app.side_pane.cached_tokens"),
-                (usage.cached_input_tokens > 0)
-                    .then(|| context_format::format_context_window(usage.cached_input_tokens)),
+                (usage.cached_input_tokens > 0).then(|| format_token_total(usage.cached_input_tokens)),
             ),
             (
                 "output",
                 rust_i18n::t!("app.side_pane.output_tokens"),
-                Some(context_format::format_context_window(usage.output_tokens)),
+                Some(format_token_total(usage.output_tokens)),
             ),
         ];
         Some(overview_section(

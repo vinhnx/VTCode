@@ -1,6 +1,6 @@
 //! Command palette domain: entry types, search builders, and action dispatch.
 
-use super::context_format::format_context_window;
+use super::context_format::format_token_total;
 use super::*;
 use vtcode_commons::provider::Provider;
 
@@ -683,7 +683,7 @@ impl DesktopView {
             }
             PaletteAction::InsertFileMention(path) => self.complete_composer_trigger(
                 composer_controls::ComposerTriggerKind::FileMention,
-                match composer_controls::file_mention_token(&path) {
+                match vtcode_commons::at_pattern::file_mention_token(&path) {
                     Some(mention) => mention,
                     None => return,
                 },

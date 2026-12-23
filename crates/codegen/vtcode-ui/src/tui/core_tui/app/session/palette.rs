@@ -9,7 +9,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::ops::Range;
 use std::path::PathBuf;
 
-use vtcode_commons::at_pattern::file_reference_at;
+use vtcode_commons::at_pattern::{file_mention_token, file_reference_at};
 
 use super::{
     AppSession,
@@ -305,7 +305,7 @@ impl AppSession {
         if let Some(Range { start, end }) = file_reference_at(input, self.core.input_manager.cursor()) {
             let before = &input[..start];
             let after = &input[end..];
-            let reference_alias = format!("@{file_path}");
+            let reference_alias = file_mention_token(file_path).unwrap_or_else(|| format!("@{file_path}"));
             let new_content = format!("{before}{reference_alias} {after}");
             let new_cursor = start.saturating_add(reference_alias.len()).saturating_add(1);
 

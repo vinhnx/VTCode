@@ -77,6 +77,7 @@ pub(crate) enum BackendEvent {
     },
     ThreadEvent(ThreadEventNotification),
     PrimaryAgentChanged(protocol::PrimaryAgentChanged),
+    ContextUsage(protocol::ContextUsageChanged),
     Interaction(InteractionRequest),
     TurnStatus(Value),
     TurnQueueStatus(Value),
@@ -84,6 +85,8 @@ pub(crate) enum BackendEvent {
     UiProgress(Value),
     Subagents(protocol::SubagentsChanged),
     UpdateInstallProgress(protocol::UpdateInstallState),
+    /// The service discovered models since the last `config/models` answer.
+    ModelsChanged,
     Exited {
         status: Option<i32>,
         authentication_required: bool,
@@ -558,6 +561,10 @@ fn event_from_params_value(method: &str, params: Value) -> Result<Option<Backend
             .map(BackendEvent::PrimaryAgentChanged)
             .map(Some)
             .map_err(|_error| ProtocolDecodeError),
+        protocol::method::CONTEXT_USAGE_CHANGED => serde_json::from_value::<protocol::ContextUsageChanged>(params)
+            .map(BackendEvent::ContextUsage)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
         protocol::method::TURN_STATUS => Ok(Some(BackendEvent::TurnStatus(params))),
         protocol::method::TURN_QUEUE_STATUS => Ok(Some(BackendEvent::TurnQueueStatus(params))),
         protocol::method::TURN_STEER_RESULT => Ok(Some(BackendEvent::TurnSteerResult(params))),
@@ -570,6 +577,7 @@ fn event_from_params_value(method: &str, params: Value) -> Result<Option<Backend
             .map(BackendEvent::UpdateInstallProgress)
             .map(Some)
             .map_err(|_error| ProtocolDecodeError),
+        protocol::method::CONFIG_MODELS_CHANGED => Ok(Some(BackendEvent::ModelsChanged)),
         _ => Ok(None),
     }
 }
@@ -616,11 +624,18 @@ impl<'de> serde::de::Visitor<'de> for FrameVisitor<'_> {
                     Some(protocol::method::PRIMARY_AGENT_CHANGED) => {
                         event = Some(BackendEvent::PrimaryAgentChanged(access.next_value()?));
                     }
+                    Some(protocol::method::CONTEXT_USAGE_CHANGED) => {
+                        event = Some(BackendEvent::ContextUsage(access.next_value()?));
+                    }
                     Some(protocol::method::SUBAGENTS_CHANGED) => {
                         event = Some(BackendEvent::Subagents(access.next_value()?));
                     }
                     Some(protocol::method::UPDATE_INSTALL_PROGRESS) => {
                         event = Some(BackendEvent::UpdateInstallProgress(access.next_value()?));
+                    }
+                    Some(protocol::method::CONFIG_MODELS_CHANGED) => {
+                        let _ignored: IgnoredAny = access.next_value()?;
+                        event = Some(BackendEvent::ModelsChanged);
                     }
                     Some(protocol::method::TURN_STATUS) => {
                         event = Some(BackendEvent::TurnStatus(access.next_value()?));

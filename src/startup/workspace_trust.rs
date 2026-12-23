@@ -34,7 +34,7 @@ enum TrustSelection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EnvTrustOverride {
+pub(crate) enum EnvTrustOverride {
     FullAuto,
     Deny,
 }
@@ -53,7 +53,7 @@ pub(crate) async fn is_workspace_trusted(workspace: &Path) -> bool {
     if let Ok(Some(WorkspaceTrustLevel::FullAuto)) = load_workspace_trust_level(workspace).await {
         return true;
     }
-    matches!(parse_env_trust_override().ok().flatten(), Some(EnvTrustOverride::FullAuto))
+    matches!(env_trust_override().ok().flatten(), Some(EnvTrustOverride::FullAuto))
 }
 
 /// Grant full-auto trust for an already-running interactive TUI session.
@@ -67,7 +67,7 @@ pub(crate) async fn auto_grant_tui_full_auto_workspace_trust(workspace: &Path) -
         return Ok(());
     }
 
-    if matches!(parse_env_trust_override().ok().flatten(), Some(EnvTrustOverride::Deny)) {
+    if matches!(env_trust_override().ok().flatten(), Some(EnvTrustOverride::Deny)) {
         bail!("Workspace trust denied via {TRUST_OVERRIDE_ENV}=deny; auto agent switch cannot continue.");
     }
 
@@ -140,7 +140,7 @@ async fn resolve_full_auto_workspace_trust(workspace: &Path, command_name: &str)
         return Ok(TrustOutcome::Granted);
     }
 
-    if let Some(env_override) = parse_env_trust_override()? {
+    if let Some(env_override) = env_trust_override()? {
         return match env_override {
             EnvTrustOverride::FullAuto => {
                 update_workspace_trust(workspace, WorkspaceTrustLevel::FullAuto)
@@ -205,7 +205,8 @@ fn quiet_env_overrides() -> bool {
     vtcode_commons::utils::env_flag_enabled(QUIET_ENV)
 }
 
-fn parse_env_trust_override() -> Result<Option<EnvTrustOverride>> {
+/// The trust override of this process, shared with the desktop service.
+pub(crate) fn env_trust_override() -> Result<Option<EnvTrustOverride>> {
     let raw = match env::var(TRUST_OVERRIDE_ENV) {
         Ok(value) => value,
         Err(env::VarError::NotPresent) => return Ok(None),

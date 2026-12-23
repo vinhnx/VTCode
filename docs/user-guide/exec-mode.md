@@ -45,6 +45,7 @@ If the workspace has not been trusted yet, exec mode resolves trust in this orde
 1. **Already trusted.** Persisted `full_auto` trust from a previous run is reused.
 2. **`VTCODE_TRUST_WORKSPACE=full-auto`.** Grants and persists full-auto trust for the current workspace before running.
    Set `VTCODE_TRUST_WORKSPACE=deny` to explicitly refuse trust (the run aborts with an error instead of prompting).
+   The desktop service reads the same variable: `full-auto` counts as trusted, and `deny` refuses a new grant.
    Aliases `1`, `yes`, `on`, `trust`, `trusted` map to grant; `0`, `no`, `off`, `deny`, `denied` map to refuse. Add
    `VTCODE_TRUST_WORKSPACE_QUIET=1` to suppress the "trusted via env" confirmation line.
 3. **Interactive TTY prompt.** When stdin and stdout are both connected to a terminal, exec mode prompts you to trust

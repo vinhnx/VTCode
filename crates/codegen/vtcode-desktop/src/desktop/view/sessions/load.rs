@@ -14,16 +14,11 @@ impl DesktopView {
         self.configuration.as_ref().and_then(|config| config.secret_store.as_ref())
     }
 
-    /// Refresh the cached session options after a session boundary while Full
-    /// access was active. The mode is session-only: the service restores the
-    /// prior mode, so the client re-discovers to stay in sync.
-    pub(in crate::desktop::view) fn refresh_session_options_after_full_access(&self) {
-        if self
-            .session_options()
-            .is_some_and(|options| options.permission_mode == protocol::PermissionMode::FullAccess)
-        {
-            let _requested = self.request(protocol::method::CONFIG_DISCOVER, json!({}));
-        }
+    /// Re-discover the configuration after a session boundary. The service
+    /// restores the loaded session's model route and drops session-only Full
+    /// access, so the cached snapshot no longer describes the session.
+    pub(in crate::desktop::view) fn refresh_configuration_after_session_change(&self) {
+        let _requested = self.request(protocol::method::CONFIG_DISCOVER, json!({}));
     }
 
     /// Decode and prepare bounded historical content away from the UI thread.

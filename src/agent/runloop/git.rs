@@ -251,7 +251,10 @@ pub(crate) fn git_status_summary(workspace: &Path) -> Result<Option<GitStatusSum
         return Ok(None);
     }
 
-    let branch = String::from_utf8_lossy(&branch_output.stdout).trim().to_string();
+    // `rev-parse` prints a bare `HEAD` when detached; the shared reader names
+    // the commit, as the desktop does.
+    let branch = vtcode_commons::git_branch::git_branch(workspace)
+        .unwrap_or_else(|| String::from_utf8_lossy(&branch_output.stdout).trim().to_string());
     if branch.is_empty() {
         return Ok(None);
     }

@@ -205,6 +205,7 @@ impl<'a> InlineEventLoop<'a> {
         const BUFFERED_EVENTS_PER_YIELD: usize = 32;
         let mut drained_since_yield = 0usize;
         while let Ok(event) = session.events.try_recv() {
+            session.handle.release_answered_transient(&event);
             match self.process_buffered_event(event, session, ctrl_c_notify).await {
                 Ok(InlineLoopAction::Continue) => {}
                 Ok(action) => {

@@ -22,6 +22,8 @@ pub(super) async fn process_submitted_input(
             InlineLoopActionResolution::SubmitPrompt(input) => (input, false),
             InlineLoopActionResolution::Outcome(outcome) => return Ok(SubmissionFlow::Finished(outcome)),
         };
+    state.input_status_state.submission_open = true;
+    ctx.handle.set_submission_phase(SubmissionPhase::Accepted);
     let mut input_owned = submitted_input.text.clone();
 
     if submitted_input.is_empty() {

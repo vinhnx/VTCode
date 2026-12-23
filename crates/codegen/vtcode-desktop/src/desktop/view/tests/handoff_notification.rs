@@ -221,10 +221,7 @@ fn concurrent_handoffs_keep_a_banner_and_click_target_per_thread(cx: &mut TestAp
         action_id: None,
     });
     cx.run_until_parked();
-    let BackendCommand::Request { method, params } = requests.try_recv().expect("the first banner reloads its thread")
-    else {
-        panic!("the click must send session/load, not stop");
-    };
+    let (method, params) = next_request_after_refresh(&mut requests);
     assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
     assert_eq!(params, json!({ "sessionId": "thread-a" }));
 }

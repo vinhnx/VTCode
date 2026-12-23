@@ -44,11 +44,7 @@ pub(super) fn selection_from_external_preset(preset: ExternalAcpPresetId) -> Sel
 /// Every external ACP preset as a picker selection, filtered by the
 /// providers whitelist the same way custom providers are.
 pub(super) fn external_preset_selections(whitelist: &[String]) -> Vec<SelectionDetail> {
-    ExternalAcpPresetId::ALL
-        .into_iter()
-        .filter(|preset| {
-            whitelist.is_empty() || whitelist.iter().any(|allowed| allowed.eq_ignore_ascii_case(preset.as_str()))
-        })
+    super::catalog::external_preset_choices(whitelist)
         .map(selection_from_external_preset)
         .collect()
 }
@@ -191,12 +187,23 @@ pub(super) fn parse_model_selection(
         return Err(anyhow!("Provide both provider and model. Example: 'openai gpt-5'"));
     }
 
-    let provider_lower = provider_token.to_ascii_lowercase();
+    select_model(options, provider_token, model_token.trim(), vt_cfg)
+}
+
+/// Resolve one provider and model pair, whether or not it is a listed option.
+pub(super) fn select_model(
+    options: &[ModelOption],
+    provider: &str,
+    model: &str,
+    vt_cfg: Option<&VTCodeConfig>,
+) -> Result<SelectionDetail> {
+    let model_token = model.trim();
+    let provider_lower = provider.trim().to_ascii_lowercase();
     let provider_enum = Provider::from_str(&provider_lower).ok();
     let custom_provider = vt_cfg.and_then(|cfg| cfg.custom_provider(&provider_lower));
 
     if let Some(provider) = provider_enum
-        && let Some(option_index) = find_option_index(provider, model_token.trim(), options)
+        && let Some(option_index) = find_option_index(provider, model_token, options)
         && let Some(option) = options.get(option_index)
     {
         return Ok(selection_from_option_with_mode(option, storage_mode(vt_cfg)));
@@ -227,13 +234,13 @@ pub(super) fn parse_model_selection(
         })
         .unwrap_or_else(|| derive_env_key(&provider_lower));
     if custom_provider.is_some() && provider_enum.is_none() {
-        let profile = custom_provider.map(|provider| provider.resolved_profile(model_token.trim()));
+        let profile = custom_provider.map(|provider| provider.resolved_profile(model_token));
         return Ok(SelectionDetail {
             provider_key: provider_lower,
             provider_label,
             provider_enum: None,
-            model_id: model_token.trim().to_string(),
-            model_display: model_token.trim().to_string(),
+            model_id: model_token.to_string(),
+            model_display: model_token.to_string(),
             known_model: false,
             context_window: profile.as_ref().and_then(|profile| profile.context_window),
             reasoning_supported: profile.as_ref().and_then(|profile| profile.supports_reasoning).unwrap_or(false),
@@ -253,14 +260,14 @@ pub(super) fn parse_model_selection(
         let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
         let resolved = ModelResolver::resolve_with_mode_and_api_key_env(
             Some(provider.as_ref()),
-            model_token.trim(),
+            model_token,
             &[],
             None,
             Some(&env_key),
             storage_mode,
         )
         .ok_or_else(|| {
-            anyhow::anyhow!("unable to resolve model `{}` for provider `{}`", model_token.trim(), provider.as_ref())
+            anyhow::anyhow!("unable to resolve model `{}` for provider `{}`", model_token, provider.as_ref())
         })?;
         return Ok(selection_from_resolved(
             provider_lower,
@@ -277,8 +284,8 @@ pub(super) fn parse_model_selection(
         provider_key: provider_lower,
         provider_label,
         provider_enum,
-        model_id: model_token.trim().to_string(),
-        model_display: model_token.trim().to_string(),
+        model_id: model_token.to_string(),
+        model_display: model_token.to_string(),
         known_model: false,
         context_window: None,
         reasoning_supported: false,
@@ -493,42 +500,64 @@ impl SelectionDetail {
     /// catalog. Custom providers retain the documented generic effort set
     /// when their profile explicitly enables configurable reasoning.
     pub(super) fn reasoning_effort_levels(&self) -> Vec<ReasoningEffortLevel> {
-        let mut levels = Vec::new();
-        if supports_gpt5_none_reasoning(&self.model_id) {
-            levels.push(ReasoningEffortLevel::None);
-        }
-
-        if let Some(provider) = self.provider_enum {
-            if let Some(resolved) = ModelResolver::resolve(Some(provider.as_ref()), &self.model_id, &[], None) {
-                levels.extend(
-                    resolved
-                        .supported_reasoning_efforts()
-                        .iter()
-                        .filter_map(|level| ReasoningEffortLevel::parse(level)),
-                );
-            }
-        } else if self.reasoning_effort_supported {
-            levels.extend([
-                ReasoningEffortLevel::Low,
-                ReasoningEffortLevel::Medium,
-                ReasoningEffortLevel::High,
-            ]);
-        }
-
-        levels.sort_unstable_by_key(|level| match level {
-            ReasoningEffortLevel::None => 0,
-            ReasoningEffortLevel::Minimal => 1,
-            ReasoningEffortLevel::Low => 2,
-            ReasoningEffortLevel::Medium => 3,
-            ReasoningEffortLevel::High => 4,
-            ReasoningEffortLevel::XHigh => 5,
-            ReasoningEffortLevel::Max => 6,
-            ReasoningEffortLevel::Persistent => 7,
-            ReasoningEffortLevel::Unknown => usize::MAX,
-        });
-        levels.dedup();
-        levels
+        effort_levels_for_route(self.provider_enum, &self.model_id, self.reasoning_effort_supported)
     }
+
+    /// The effort to use when `inherited` moves onto this route.
+    ///
+    /// An unsupported effort maps to the nearest lower supported level, then
+    /// to the highest one, so `xhigh` on a low/medium/high route becomes
+    /// `high`. A route without configurable effort gets `None`, which keeps
+    /// the previous route's effort out of its requests.
+    pub(super) fn effective_reasoning(&self, inherited: ReasoningEffortLevel) -> ReasoningEffortLevel {
+        if !self.reasoning_effort_supported {
+            return ReasoningEffortLevel::None;
+        }
+        let levels = self.reasoning_effort_levels();
+        let level_names: Vec<&str> = levels.iter().map(|level| level.as_str()).collect();
+        crate::agent::runloop::unified::best_effort_reasoning(inherited, &level_names)
+            .or_else(|| crate::agent::runloop::unified::highest_supported_reasoning(&levels))
+            .unwrap_or(ReasoningEffortLevel::None)
+    }
+}
+
+/// Effort levels for a route, lowest first. `effort_supported` decides for
+/// custom providers, which have no catalog entry.
+pub(super) fn effort_levels_for_route(
+    provider: Option<Provider>,
+    model_id: &str,
+    effort_supported: bool,
+) -> Vec<ReasoningEffortLevel> {
+    let mut levels = Vec::new();
+    if supports_gpt5_none_reasoning(model_id) {
+        levels.push(ReasoningEffortLevel::None);
+    }
+
+    if let Some(provider) = provider {
+        let efforts = vtcode_config::models::model_catalog_entry(provider.as_ref(), model_id)
+            .map_or_else(|| provider.supported_reasoning_efforts(model_id), |entry| entry.reasoning_efforts);
+        levels.extend(efforts.iter().filter_map(|level| ReasoningEffortLevel::parse(level)));
+    } else if effort_supported {
+        levels.extend([
+            ReasoningEffortLevel::Low,
+            ReasoningEffortLevel::Medium,
+            ReasoningEffortLevel::High,
+        ]);
+    }
+
+    levels.sort_unstable_by_key(|level| match level {
+        ReasoningEffortLevel::None => 0,
+        ReasoningEffortLevel::Minimal => 1,
+        ReasoningEffortLevel::Low => 2,
+        ReasoningEffortLevel::Medium => 3,
+        ReasoningEffortLevel::High => 4,
+        ReasoningEffortLevel::XHigh => 5,
+        ReasoningEffortLevel::Max => 6,
+        ReasoningEffortLevel::Persistent => 7,
+        ReasoningEffortLevel::Unknown => usize::MAX,
+    });
+    levels.dedup();
+    levels
 }
 
 pub(super) fn reasoning_level_label(level: ReasoningEffortLevel) -> &'static str {

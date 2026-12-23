@@ -111,3 +111,54 @@ fn planning_model_selection_success_queues_one_tool_free_follow_up() {
     assert!(state.recovery.research_closed);
     assert_eq!(steering.pending_follow_up_intents_snapshot().len(), 1);
 }
+
+fn phases(
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<vtcode_ui::tui::app::InlineCommand>,
+) -> Vec<SubmissionPhase> {
+    std::iter::from_fn(|| receiver.try_recv().ok())
+        .filter_map(|command| match command {
+            vtcode_ui::tui::app::InlineCommand::SetSubmissionPhase(phase) => Some(phase),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_submission_settles_once_and_only_after_its_dialog_closes() {
+    use vtcode_ui::tui::app::{InlineEvent, TransientEvent};
+
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut status = status_line::InputStatusState::default();
+    settle_submission_without_turn(&mut status, &handle);
+    assert!(phases(&mut receiver).is_empty(), "nothing was submitted");
+
+    status.submission_open = true;
+    handle.show_modal("Log".into(), vec!["line".into()], None);
+    settle_submission_without_turn(&mut status, &handle);
+    assert!(phases(&mut receiver).is_empty(), "the command still waits for its answer");
+
+    handle.release_answered_transient(&InlineEvent::Transient(TransientEvent::Cancelled));
+    settle_submission_without_turn(&mut status, &handle);
+    settle_submission_without_turn(&mut status, &handle);
+    assert_eq!(phases(&mut receiver), [SubmissionPhase::Settled]);
+}
+
+#[test]
+fn only_outcomes_that_start_a_turn_take_over_the_submission() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut status = status_line::InputStatusState { submission_open: true, ..Default::default() };
+    let background = InteractionOutcome::DirectBackgroundToolHandled { completion_identity: "agent:exec".into() };
+    close_submission_for_turn(&mut status, &handle, &background);
+    assert!(status.submission_open);
+
+    let turn = InteractionOutcome::Continue {
+        input: "hi".into(),
+        prompt_message_index: None,
+        turn_id: "turn".into(),
+    };
+    close_submission_for_turn(&mut status, &handle, &turn);
+    settle_submission_without_turn(&mut status, &handle);
+    assert_eq!(phases(&mut receiver), [SubmissionPhase::TurnStarted]);
+}

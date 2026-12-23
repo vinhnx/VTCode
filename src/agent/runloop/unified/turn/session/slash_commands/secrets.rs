@@ -1,14 +1,11 @@
-use std::collections::BTreeMap;
 use std::path::Path;
-use std::str::FromStr;
 
 use anyhow::Result;
 use tokio::sync::Notify;
 use vtcode_auth::AuthCredentialsStoreMode;
 use vtcode_commons::ui_protocol::{InlineStatus, InlineTone};
 use vtcode_config::VTCodeConfig;
-use vtcode_config::api_keys::{CredentialSource, ResolvedCredential};
-use vtcode_core::config::models::Provider;
+use vtcode_config::api_keys::CredentialSource;
 use vtcode_core::config::types::AgentConfig;
 use vtcode_core::llm::provider::LLMProvider;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
@@ -19,22 +16,12 @@ use crate::agent::runloop::slash_commands::SecretCommandAction;
 use crate::agent::runloop::unified::session_setup::create_provider_client;
 use crate::agent::runloop::unified::settings_interactive::secrets::SECRETS_VIEW;
 use crate::agent::runloop::unified::state::CtrlCState;
+pub(crate) use crate::agent::secret_store::SecretTarget;
+use crate::agent::secret_store::{
+    SECURE_STORAGE_LABEL, StoredKey, group_by_env_key, migrate_workspace_key, source_label,
+};
 
-mod storage;
-use storage::SecretStorage;
-
-const SECURE_STORAGE_LABEL: &str = "OS keyring / encrypted file";
 pub(crate) const DELETE_CONFIRMATION: &str = "confirm";
-
-#[derive(Clone)]
-pub(crate) struct SecretTarget {
-    pub(crate) provider_name: String,
-    pub(crate) label: String,
-    provider: Option<Provider>,
-    pub(crate) env_key: String,
-    local: bool,
-    managed_auth: bool,
-}
 
 impl SecretTarget {
     pub(crate) fn static_key_hint(&self) -> Option<&'static str> {
@@ -66,20 +53,10 @@ impl SecretTarget {
         format!("Type `{DELETE_CONFIRMATION}` to delete the stored {} API key ({}).", self.label, self.env_key)
     }
 
-    fn resolve(&self, workspace: &Path, mode: AuthCredentialsStoreMode) -> Result<Option<ResolvedCredential>> {
-        vtcode_config::api_keys::resolve_credential_with_mode(&self.provider_name, &self.env_key, Some(workspace), mode)
-    }
-
     pub(crate) fn status(&self, workspace: &Path, mode: AuthCredentialsStoreMode) -> (&'static str, &'static str) {
-        let source = if self.local {
-            Some(CredentialSource::Local)
-        } else if self.managed_auth {
-            Some(CredentialSource::ManagedAuth)
-        } else {
-            match self.resolve(workspace, mode) {
-                Ok(resolved) => resolved.map(|credential| credential.source),
-                Err(_) => return ("Unavailable", "Could not read credential sources"),
-            }
+        let source = match self.source(workspace, mode) {
+            Ok(source) => source,
+            Err(_) => return ("Unavailable", "Could not read credential sources"),
         };
         match source {
             Some(source) => ("Ready", source_label(source)),
@@ -88,21 +65,9 @@ impl SecretTarget {
     }
 
     pub(crate) fn has_stored_key(&self, mode: AuthCredentialsStoreMode) -> Result<bool, String> {
-        SecretStorage::new(mode)
-            .load_stored(&self.provider_name, &self.env_key)
+        self.load_stored(mode)
             .map(|key| key.is_some())
-            .map_err(|_storage| format!("Could not inspect secure storage for {}.", self.label))
-    }
-}
-
-fn source_label(source: CredentialSource) -> &'static str {
-    match source {
-        CredentialSource::Env => "Environment variable",
-        CredentialSource::Workspace => "Workspace .env",
-        CredentialSource::SecureStorage => SECURE_STORAGE_LABEL,
-        CredentialSource::OAuth => "OAuth session",
-        CredentialSource::ManagedAuth => "Managed auth (external CLI)",
-        CredentialSource::Local => "Local — no key required",
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -130,92 +95,21 @@ pub(crate) async fn handle_manage_secrets(
         }
         SecretCommandAction::Migrate { provider } => {
             let targets = if let Some(name) = provider {
-                match resolve_secret_target(ctx.vt_cfg.as_ref(), &name, None) {
+                match SecretTarget::resolve_name(ctx.vt_cfg.as_ref(), &name, None) {
                     Ok(target) => vec![target],
                     Err(error) => {
-                        ctx.renderer.line(MessageStyle::Error, &error)?;
+                        ctx.renderer.line(MessageStyle::Error, &error.to_string())?;
                         return Ok(SlashCommandControl::Continue);
                     }
                 }
             } else {
-                all_secret_targets(ctx.vt_cfg.as_ref())
+                SecretTarget::all(ctx.vt_cfg.as_ref())
             };
             let result = migrate_env_core(&targets, ctx.config, ctx.vt_cfg.as_ref(), ctx.provider_client);
             render_operation_result(&mut ctx, Ok(result))?;
         }
     }
     Ok(SlashCommandControl::Continue)
-}
-
-pub(crate) fn resolve_secret_target(
-    vt_cfg: Option<&VTCodeConfig>,
-    name: &str,
-    key_name: Option<&str>,
-) -> Result<SecretTarget, String> {
-    let provider_name = name.trim().to_ascii_lowercase();
-    if provider_name.is_empty() {
-        return Err("Provider name cannot be empty.".to_string());
-    }
-    if let Ok(provider) = Provider::from_str(&provider_name) {
-        return Ok(SecretTarget {
-            provider_name: provider.as_ref().to_owned(),
-            label: provider.label().to_string(),
-            provider: Some(provider),
-            env_key: key_name
-                .filter(|key| !key.trim().is_empty())
-                .map(|key| key.trim().to_owned())
-                .or_else(|| vt_cfg.and_then(|cfg| cfg.configured_api_key_env(provider.as_ref())))
-                .unwrap_or_else(|| provider.default_api_key_env().to_string()),
-            local: provider.is_local(),
-            managed_auth: provider.uses_managed_auth(),
-        });
-    }
-    let Some(custom) = vt_cfg.and_then(|cfg| cfg.custom_provider(&provider_name)) else {
-        let configured = vt_cfg
-            .map(|cfg| {
-                cfg.custom_providers
-                    .iter()
-                    .map(|provider| provider.name.as_str())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let suffix = if configured.is_empty() {
-            String::new()
-        } else {
-            format!(" Configured custom providers: {}.", configured.join(", "))
-        };
-        return Err(format!("Unknown provider: {name}.{suffix}"));
-    };
-    Ok(SecretTarget {
-        provider_name,
-        label: custom.display_name.clone(),
-        provider: None,
-        env_key: if custom.uses_command_auth() {
-            String::new()
-        } else {
-            key_name
-                .filter(|key| !key.trim().is_empty())
-                .map(|key| key.trim().to_owned())
-                .unwrap_or_else(|| custom.resolved_api_key_env())
-        },
-        local: false,
-        managed_auth: custom.uses_command_auth(),
-    })
-}
-
-pub(crate) fn all_secret_targets(vt_cfg: Option<&VTCodeConfig>) -> Vec<SecretTarget> {
-    let mut targets = Provider::all_providers()
-        .into_iter()
-        .filter_map(|provider| resolve_secret_target(vt_cfg, provider.as_ref(), None).ok())
-        .collect::<Vec<_>>();
-    if let Some(cfg) = vt_cfg {
-        targets.extend(
-            cfg.custom_providers
-                .iter()
-                .filter_map(|provider| resolve_secret_target(Some(cfg), &provider.name, None).ok()),
-        );
-    }
-    targets
 }
 
 type SecretOperationResult = Result<InlineStatus, String>;
@@ -231,51 +125,18 @@ pub(crate) fn store_secret_core(
         return Err(format!("{} • {hint}.", target.label));
     }
     let saved = format!("{} API key stored in {SECURE_STORAGE_LABEL}.", target.label);
-    let verified = persist_secret(target, value, storage_mode(vt_cfg))?;
-    if !verified {
+    let stored = target
+        .store(value, &config.workspace, storage_mode(vt_cfg))
+        .map_err(|error| error.to_string())?;
+    let StoredKey::Verified { workspace_entry_remains } = stored else {
         return Ok(InlineStatus::warning(format!(
             "{saved} Could not verify the stored key. The running session kept its credential."
         )));
-    }
+    };
 
-    let warning = clean_workspace_entry(&config.workspace, &target.env_key)
-        .err()
-        .map(|()| format!("Could not remove {} from workspace .env.", target.env_key));
+    let warning = workspace_entry_remains.then(|| format!("Could not remove {} from workspace .env.", target.env_key));
     let (running, reload_warning) = reload_active_credential(target, config, vt_cfg, client);
     Ok(operation_status(saved, running, warning.into_iter().chain(reload_warning).collect()))
-}
-
-/// Returns false when the store reports success but the read-back could not verify it.
-fn persist_secret(target: &SecretTarget, value: &str, mode: AuthCredentialsStoreMode) -> Result<bool, String> {
-    let value = value.trim();
-    if value.is_empty() || value.chars().any(char::is_control) {
-        return Err(format!("Enter a single non-empty API key for {}.", target.label));
-    }
-    let storage = SecretStorage::new(mode);
-    storage
-        .store(&target.provider_name, &target.env_key, value)
-        .map_err(|_storage| {
-            format!("Could not store the {} API key. Check secure storage permissions.", target.label)
-        })?;
-    Ok(matches!(storage.load_stored(&target.provider_name, &target.env_key), Ok(Some(ref key)) if key == value))
-}
-
-fn clean_workspace_entry(workspace: &Path, env_key: &str) -> Result<(), ()> {
-    let Some(value) = vtcode_config::read_workspace_env_value(workspace, env_key).map_err(|_read| ())? else {
-        return Ok(());
-    };
-    // The workspace editor works on physical lines.
-    if value.contains(['\n', '\r']) {
-        return Err(());
-    }
-    vtcode_config::remove_workspace_env_value(workspace, env_key).map_err(|_remove| ())?;
-    if vtcode_config::read_workspace_env_value(workspace, env_key)
-        .map_err(|_verify| ())?
-        .is_some()
-    {
-        return Err(());
-    }
-    Ok(())
 }
 
 pub(crate) fn clear_secret_core(
@@ -294,9 +155,7 @@ pub(crate) fn clear_secret_core(
         return Err(format!("No stored API key found for {}.", target.label));
     }
 
-    SecretStorage::new(mode)
-        .clear(&target.provider_name, &target.env_key)
-        .map_err(|_storage| format!("Could not delete the stored {} API key.", target.label))?;
+    target.clear_stored(mode).map_err(|error| error.to_string())?;
 
     let deleted = format!("{} API key deleted from {SECURE_STORAGE_LABEL}.", target.label);
     let (running, warning) = reload_active_credential(target, config, vt_cfg, client);
@@ -309,45 +168,19 @@ pub(crate) fn migrate_env_core(
     vt_cfg: Option<&VTCodeConfig>,
     client: &mut Box<dyn LLMProvider>,
 ) -> InlineStatus {
-    let mut targets_by_env_key = BTreeMap::<&str, Vec<&SecretTarget>>::new();
-    for target in targets.iter().filter(|target| target.static_key_hint().is_none()) {
-        targets_by_env_key.entry(&target.env_key).or_default().push(target);
-    }
-
     let mode = storage_mode(vt_cfg);
     let mut migrated = Vec::new();
     let mut warnings = Vec::new();
     let mut running = None;
-    for (env_key, targets) in targets_by_env_key {
-        let value = match vtcode_config::read_workspace_env_value(&config.workspace, env_key) {
-            Ok(Some(value)) => value,
-            Ok(None) => continue,
-            Err(_) => {
-                warnings.push(format!("Could not read {env_key} from workspace .env."));
-                continue;
-            }
-        };
-
-        // A shared variable remains in .env until every destination is verified.
-        let mut stored = Vec::new();
-        for target in &targets {
-            match persist_secret(target, &value, mode) {
-                Ok(true) => stored.push(*target),
-                Ok(false) => warnings.push(format!("Could not verify the stored {} API key.", target.label)),
-                Err(error) => warnings.push(error),
-            }
-        }
-
-        if stored.is_empty() {
+    for (env_key, targets) in group_by_env_key(targets) {
+        let Some(migration) = migrate_workspace_key(&env_key, targets, &config.workspace, mode) else {
             continue;
+        };
+        if migration.removed {
+            migrated.extend(migration.stored.iter().map(|target| target.label.clone()));
         }
-        if stored.len() == targets.len() && clean_workspace_entry(&config.workspace, env_key).is_ok() {
-            migrated.extend(stored.iter().map(|target| target.label.as_str()));
-        } else {
-            let names = stored.iter().map(|target| target.label.as_str()).collect::<Vec<_>>().join(", ");
-            warnings.push(format!("Stored keys for {names} in {SECURE_STORAGE_LABEL}. {env_key} remains in workspace .env or its removal could not be verified."));
-        }
-        for target in stored {
+        warnings.extend(migration.warnings);
+        for target in &migration.stored {
             let (source, warning) = reload_active_credential(target, config, vt_cfg, client);
             running = source.or(running);
             warnings.extend(warning);
@@ -401,7 +234,7 @@ fn rebuild_active_credential(
     client: &mut Box<dyn LLMProvider>,
 ) -> Result<CredentialSource, ()> {
     let mode = storage_mode(vt_cfg);
-    let resolved = target.resolve(&config.workspace, mode).map_err(|_resolve| ())?;
+    let resolved = target.resolve_credential(&config.workspace, mode).map_err(|_resolve| ())?;
     let source = resolved.as_ref().map(|credential| credential.source).ok_or(())?;
     let mut replacement = config.clone();
     replacement.api_key_env.clone_from(&target.env_key);
@@ -419,9 +252,9 @@ async fn prompt_for_secret(
     key_name: Option<&str>,
     delete: bool,
 ) -> Result<()> {
-    let target = match resolve_secret_target(ctx.vt_cfg.as_ref(), name, key_name) {
+    let target = match SecretTarget::resolve_name(ctx.vt_cfg.as_ref(), name, key_name) {
         Ok(target) => target,
-        Err(error) => return ctx.renderer.line(MessageStyle::Error, &error),
+        Err(error) => return ctx.renderer.line(MessageStyle::Error, &error.to_string()),
     };
     if let Some(hint) = target.static_key_hint() {
         return ctx.renderer.line(MessageStyle::Info, &format!("{} • {hint}.", target.label));
@@ -563,11 +396,11 @@ pub(super) fn render_secret_status_table(
     key_name: Option<&str>,
 ) -> Result<()> {
     let targets = match filter {
-        Some(name) => match resolve_secret_target(ctx.vt_cfg.as_ref(), name, key_name) {
+        Some(name) => match SecretTarget::resolve_name(ctx.vt_cfg.as_ref(), name, key_name) {
             Ok(target) => vec![target],
-            Err(error) => return ctx.renderer.line(MessageStyle::Error, &error),
+            Err(error) => return ctx.renderer.line(MessageStyle::Error, &error.to_string()),
         },
-        None => all_secret_targets(ctx.vt_cfg.as_ref()),
+        None => SecretTarget::all(ctx.vt_cfg.as_ref()),
     };
 
     ctx.renderer.line(MessageStyle::Info, "API Key Status")?;

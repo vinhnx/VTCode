@@ -226,3 +226,38 @@ pub(super) async fn run_approved_plan_preamble(gate: Preamble<'_>) -> Result<boo
     }
     Ok(false)
 }
+
+/// Give subagents the current history, and show the matrix they work through.
+pub(super) async fn sync_subagent_matrix(
+    tool_registry: &ToolRegistry,
+    runtime: &AgentRuntime,
+    handle: &InlineHandle,
+    displayed_matrix_revision: &mut Option<(String, u64)>,
+    pending_matrix_note: &mut Option<String>,
+) {
+    if let Some(controller) = tool_registry.subagent_controller() {
+        controller.set_parent_messages(&runtime.state.messages).await;
+        if let Some(projection) = controller.matrix_tracker_projection().await {
+            let revision = (
+                projection["matrix_id"].as_str().unwrap_or_default().to_owned(),
+                projection["revision"].as_u64().unwrap_or_default(),
+            );
+            if displayed_matrix_revision.as_ref() != Some(&revision) {
+                let (rows, statuses, current) = crate::agent::runloop::tool_output::tracker_panel_rows(&projection);
+                handle.update_task_panel_with_statuses(
+                    rows,
+                    statuses,
+                    current,
+                    crate::agent::runloop::tool_output::tracker_panel_metadata(&projection),
+                );
+                *displayed_matrix_revision = Some(revision);
+            }
+        }
+        if let Some(snapshot) = controller.take_matrix_completion() {
+            *pending_matrix_note = Some(format!(
+                "Authoritative matrix completion: {} is {:?}. Use matrix status for task outcomes and verification evidence before reporting results.",
+                snapshot.spec.id, snapshot.lifecycle
+            ));
+        }
+    }
+}

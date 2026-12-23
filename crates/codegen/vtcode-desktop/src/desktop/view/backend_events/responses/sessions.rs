@@ -44,7 +44,7 @@ impl DesktopView {
                 }
             }
             protocol::method::SESSION_CLOSE => {
-                self.refresh_session_options_after_full_access();
+                self.refresh_configuration_after_session_change();
                 let pending_navigation = self.pending_navigation.take();
                 let new_thread = self.session_load.pending_new_thread;
                 let closing = self.selected_session_id.clone();
@@ -79,7 +79,7 @@ impl DesktopView {
                 };
             }
             protocol::method::SESSION_LOAD => {
-                self.refresh_session_options_after_full_access();
+                self.refresh_configuration_after_session_change();
                 self.begin_session_load(result.clone(), cx);
             }
             protocol::method::SESSION_HISTORY => self.begin_session_history_page(result.clone(), cx),

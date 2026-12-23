@@ -31,6 +31,21 @@ fn isolate_preferences() -> PathBuf {
     crate::desktop::preferences::install_test_preferences_path()
 }
 
+/// Next service request, past the configuration refresh that follows every
+/// session load or close and is not what navigation tests assert.
+fn next_request_after_refresh(
+    requests: &mut tokio::sync::mpsc::Receiver<BackendCommand>,
+) -> (String, serde_json::Value) {
+    loop {
+        let BackendCommand::Request { method, params } = requests.try_recv().expect("a pending service request") else {
+            panic!("expected a service request");
+        };
+        if method != vtcode_desktop_protocol::method::CONFIG_DISCOVER {
+            return (method.to_string(), params);
+        }
+    }
+}
+
 /// Settles Kit fade animations (e.g. `pick-model-fade`, 180ms) by moving the
 /// executor clock. Since gpui-kit 0.9.0, `Animation` follows the test clock,
 /// so a fade stays at opacity 0 — and its controls fail click visibility —
@@ -799,6 +814,7 @@ mod settings_kit_spike;
 mod settings_navigation;
 mod settings_panes;
 mod settings_spacing;
+mod settled_submission;
 mod shortcuts_editor;
 mod side_pane;
 mod side_pane_cover;

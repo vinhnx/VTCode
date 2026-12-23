@@ -462,6 +462,7 @@ impl DesktopView {
             cli_handoff: None,
             cli_handoff_launch: None,
             last_usage: None,
+            context_usage: None,
             theme_id: themes::canonical_selection(&start_theme, theme_mode, &preferences.custom_themes),
             preferences,
             login_item_status: None,

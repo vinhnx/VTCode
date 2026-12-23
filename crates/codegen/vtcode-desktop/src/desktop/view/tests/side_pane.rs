@@ -326,7 +326,7 @@ fn overview_shows_only_what_is_known(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         assert_eq!(window.find("overview-row-branch").label(), Some("Branch: fix/login"));
-        assert_eq!(window.find("overview-row-input").label(), Some("Input tokens: 12.5K"));
+        assert_eq!(window.find("overview-row-input").label(), Some("Input tokens: 12.5k"));
         assert_eq!(window.find("overview-row-output").label(), Some("Output tokens: 640"));
         assert!(window.try_find("overview-row-context").is_none(), "no window size, no percentage");
         assert!(window.try_find("overview-row-cached").is_none());

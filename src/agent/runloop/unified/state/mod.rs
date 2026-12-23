@@ -47,6 +47,8 @@ pub(crate) struct AutoPermissionDenial {
 pub(crate) struct SessionStats {
     /// One-shot proof that an explicit model selection completed successfully.
     accepted_model_selection: bool,
+    /// Route change of a resumed session, made when its first turn runs.
+    pub(crate) resumed_route_switch: Option<super::model_switch_compaction::ResumedRouteSwitch>,
     pub(crate) preflight_recovery: PreflightRecovery,
     pub(crate) navigation_recovery: NavigationRecovery,
     tools: std::collections::BTreeSet<String>,

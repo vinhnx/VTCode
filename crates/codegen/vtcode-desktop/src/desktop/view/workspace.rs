@@ -207,7 +207,9 @@ impl DesktopView {
     /// surface that tells the user a thread arrived while the window was in
     /// the background, and its click opens the handed-off thread.
     fn notify_handoff_received(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !super::super::notifications::handoff_allowed(&self.preferences.notifications) {
+        if self.notifications_disabled_in_config()
+            || !super::super::notifications::handoff_allowed(&self.preferences.notifications)
+        {
             return;
         }
         let system = !window.is_window_active();

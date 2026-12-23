@@ -304,6 +304,9 @@ impl DesktopView {
         let Some((activity, target, key)) = activity else {
             return;
         };
+        if self.notifications_disabled_in_config() {
+            return;
+        }
         if !super::super::notifications::activity_allowed(
             activity,
             &self.preferences.notifications,

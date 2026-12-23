@@ -1,16 +1,15 @@
 //! Bounded MCP app-resource reads for desktop static previews.
 //!
-//! Mirrors `vtcode mcp app`: workspace-layered configuration, a per-call client,
-//! and one `resources/read`. The service holds no long-lived MCP connections,
+//! Uses the read behind `vtcode mcp app`. The service holds no long-lived MCP connections,
 //! and previews are explicit on-expand fetches, so per-call construction keeps
 //! this honest without a client cache (a future step if profiling demands it).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use vtcode_core::cli::input_hardening::validate_agent_safe_text;
-use vtcode_core::config::loader::ConfigManager;
-use vtcode_core::mcp::{MCP_UI_RESOURCE_SCHEME, McpClient, McpResourceData, ResourceContents};
+use vtcode_core::mcp::cli::read_app_resource;
+use vtcode_core::mcp::{MCP_UI_RESOURCE_SCHEME, McpResourceData, ResourceContents};
 
 use super::protocol;
 
@@ -19,7 +18,7 @@ const MAX_REQUEST_ID_BYTES: usize = 128;
 
 pub(super) async fn read(workspace: PathBuf, params: protocol::McpAppReadParams) -> Result<protocol::McpAppReadResult> {
     validate_params(&params)?;
-    let data = read_resource(&workspace, &params.uri).await?;
+    let data = read_app_resource(&workspace, &params.uri).await?;
     Ok(bound_body(&params, &data))
 }
 
@@ -39,19 +38,6 @@ fn validate_params(params: &protocol::McpAppReadParams) -> Result<()> {
     }
     validate_agent_safe_text("resource uri", &params.uri)?;
     Ok(())
-}
-
-async fn read_resource(workspace: &Path, uri: &str) -> Result<McpResourceData> {
-    let config = ConfigManager::load_from_workspace(workspace)
-        .with_context(|| format!("failed to load configuration for {}", workspace.display()))?
-        .config()
-        .clone();
-    let mut client = McpClient::new(config.mcp.clone());
-    client.initialize().await?;
-    client
-        .read_resource(uri)
-        .await
-        .with_context(|| format!("failed to read MCP resource '{uri}'"))
 }
 
 /// Concatenate text blocks up to [`protocol::MAX_MCP_APP_BODY_BYTES`].

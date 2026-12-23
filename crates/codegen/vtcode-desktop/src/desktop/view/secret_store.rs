@@ -144,6 +144,7 @@ impl DesktopView {
         if stored.session_reset {
             self.clear_session_after_service_reset();
         }
+        let warning = stored.warning;
         // A provider switch may have landed while the save was in flight;
         // only adopt snapshots for the currently displayed provider.
         let provider_matches = self
@@ -153,6 +154,9 @@ impl DesktopView {
         if !provider_matches {
             self.config_page.secret_editor_error = None;
             self.status = rust_i18n::t!("app.secrets.saved").to_string();
+            if warning.is_some() {
+                self.error = warning;
+            }
             cx.notify();
             return;
         }
@@ -177,6 +181,9 @@ impl DesktopView {
         } else {
             rust_i18n::t!("app.secrets.saved_missing").to_string()
         };
+        if warning.is_some() {
+            self.error = warning;
+        }
         cx.notify();
     }
 

@@ -2,7 +2,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::tui::core_tui::app::types::SlashCommandItem;
 use crate::tui::core_tui::session::list_navigator::ListNavigator;
-use crate::tui::ui::search::{FuzzyQuery, normalize_query};
+use crate::tui::ui::search::normalize_query;
+use vtcode_commons::search::rank_commands;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlashCommandRange {
@@ -93,20 +94,6 @@ pub struct SlashPalette {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SlashPaletteSuggestion {
     Static(SlashCommandItem),
-}
-
-/// Byte position of an already-normalized needle in `haystack` under ASCII
-/// case folding, without allocating lowercased copies. This returns the
-/// same position `haystack.to_ascii_lowercase().find(needle)` would: both
-/// folds are length-preserving and compare non-ASCII bytes exactly.
-fn find_normalized_query(haystack: &str, needle: &str) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    haystack
-        .as_bytes()
-        .windows(needle.len())
-        .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
 impl SlashPalette {
@@ -289,88 +276,10 @@ impl SlashPalette {
     }
 
     fn suggestions_for(&self, prefix: &str) -> Vec<SlashCommandItem> {
-        struct ScoredCommand<'a> {
-            command: &'a SlashCommandItem,
-            name_match: bool,
-            name_prefix: bool,
-            name_pos: usize,
-            description_pos: usize,
-            name_score: u32,
-            description_score: u32,
-        }
-
-        let normalized_query = normalize_query(prefix);
-        if normalized_query.is_empty() {
-            return self.commands.clone();
-        }
-
-        let mut prefix_matches: Vec<&SlashCommandItem> = self
-            .commands
-            .iter()
-            .filter(|info| info.name.starts_with(normalized_query.as_str()))
-            .collect();
-        if !prefix_matches.is_empty() {
-            prefix_matches.sort_by(|a, b| a.name.cmp(&b.name));
-            return prefix_matches.into_iter().cloned().collect();
-        }
-
-        let mut query = FuzzyQuery::new(&normalized_query);
-        let mut scored: Vec<ScoredCommand<'_>> = self
-            .commands
-            .iter()
-            .filter_map(|info| {
-                let name_score = query.score(info.name.as_str());
-                let description_score = query.score(info.description.as_str());
-                if name_score.is_none() && description_score.is_none() {
-                    return None;
-                }
-
-                let name_pos = find_normalized_query(&info.name, &normalized_query);
-
-                Some(ScoredCommand {
-                    command: info,
-                    name_match: name_score.is_some(),
-                    name_prefix: name_pos == Some(0),
-                    name_pos: name_pos.unwrap_or(usize::MAX),
-                    description_pos: find_normalized_query(&info.description, &normalized_query).unwrap_or(usize::MAX),
-                    name_score: name_score.unwrap_or(0),
-                    description_score: description_score.unwrap_or(0),
-                })
-            })
-            .collect();
-
-        if scored.is_empty() {
-            return Vec::new();
-        }
-
-        scored.sort_by(|left, right| {
-            (
-                !left.name_match,
-                !left.name_prefix,
-                left.name_pos == usize::MAX,
-                std::cmp::Reverse(left.name_score),
-                left.name_pos,
-                left.description_pos == usize::MAX,
-                std::cmp::Reverse(left.description_score),
-                left.description_pos,
-                left.command.name.len(),
-                left.command.name.as_str(),
-            )
-                .cmp(&(
-                    !right.name_match,
-                    !right.name_prefix,
-                    right.name_pos == usize::MAX,
-                    std::cmp::Reverse(right.name_score),
-                    right.name_pos,
-                    right.description_pos == usize::MAX,
-                    std::cmp::Reverse(right.description_score),
-                    right.description_pos,
-                    right.command.name.len(),
-                    right.command.name.as_str(),
-                ))
-        });
-
-        scored.into_iter().map(|info| info.command.clone()).collect()
+        rank_commands(&self.commands, prefix, |info| (info.name.as_str(), info.description.as_str()))
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     fn ensure_selection(&mut self) -> bool {

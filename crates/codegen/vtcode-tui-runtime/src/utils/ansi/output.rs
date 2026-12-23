@@ -94,7 +94,7 @@ impl AnsiRenderer {
         if self.silent {
             let diagnostic_text = diagnostic.text();
             let text = labeled_diagnostic_text(diagnostic.severity, &diagnostic_text, self.screen_reader_mode);
-            transcript::append(text.as_ref());
+            self.record_silent_transcript(Self::message_kind(style), text.as_ref());
         } else if let Some(sink) = &self.sink {
             if persist && self.diagnostic_sink.is_none() {
                 // Secondary renderers retain their owning handle's canonical observer.
@@ -298,7 +298,7 @@ impl AnsiRenderer {
         let indent = self.indent_for_style(style);
         if self.silent {
             self.last_line_was_empty = self.buffer.is_empty() && indent.is_empty();
-            self.record_silent_transcript(&self.buffer);
+            self.record_silent_transcript(Self::message_kind(style), &self.buffer);
             self.buffer.clear();
             return Ok(());
         }
@@ -334,7 +334,7 @@ impl AnsiRenderer {
             return self.legacy_diagnostic(style, text);
         }
         if self.silent {
-            self.record_silent_transcript(text);
+            self.record_silent_transcript(Self::message_kind(style), text);
             self.last_line_was_empty = text.trim().is_empty();
             return Ok(());
         }
@@ -490,7 +490,7 @@ impl AnsiRenderer {
             return self.legacy_diagnostic(fallback, text);
         }
         if self.silent {
-            self.record_silent_transcript(text);
+            self.record_silent_transcript(Self::message_kind(fallback), text);
             self.last_line_was_empty = text.trim().is_empty();
             return Ok(());
         }

@@ -23,7 +23,7 @@ async fn protocol_writer_drops_a_buffered_old_runtime_notification() {
         .unwrap();
     let old_sender = sender.clone();
     let blocked = tokio::spawn(async move {
-        send_runtime_notification(
+        pump::send_runtime_notification(
             &old_sender,
             protocol::method::UI_PROGRESS,
             json!({ "sessionId": "session", "active": true }),
@@ -41,7 +41,7 @@ async fn protocol_writer_drops_a_buffered_old_runtime_notification() {
     write_runtime_checked_notification(&context, &mut output, stale).await.unwrap();
     assert!(output.is_empty(), "a buffered notification from the replaced runtime is not written");
 
-    send_runtime_notification(
+    pump::send_runtime_notification(
         &sender,
         protocol::method::UI_PROGRESS,
         json!({ "sessionId": "session", "active": false }),
@@ -279,41 +279,28 @@ async fn stopped_webmcp_listener_is_reported_and_can_be_repaired() {
     startup.config.webmcp.port = 0;
     startup.config.webmcp.allowed_origins = vec!["https://example.test".into()];
     let (context, _notifications) = test_service_context(startup, workspace.path().to_path_buf());
-    let server = test_webmcp_server(&context).await;
-    let listener = server.bind().await.expect("initial listener");
-    let address = listener.local_addr().expect("listener address");
-    let task_server = server.clone();
-    let task = tokio::spawn(async move {
-        let _ = task_server.serve_listener(listener).await;
-    });
-    context.state.lock().await.webmcp_event_hub = Some(server.event_hub());
-    *context.webmcp.lock().await = Some(DesktopWebmcpBridge {
-        server,
-        task,
-        endpoint: format!("ws://{address}/webmcp"),
-    });
-
-    {
-        let mut slot = context.webmcp.lock().await;
-        let bridge = slot.as_mut().expect("active bridge");
-        bridge.task.abort();
-        let _ = (&mut bridge.task).await;
-    }
+    let pair = || protocol::WebmcpPairParams {
+        origin: "https://example.test".into(),
+        replace: false,
+    };
+    pair_webmcp(&context, pair()).await.expect("initial listener");
+    context
+        .webmcp
+        .lock()
+        .await
+        .as_mut()
+        .expect("active bridge")
+        .fail_for_test()
+        .await;
 
     let stopped = webmcp_status(&context).await;
     assert!(!stopped.running, "a finished listener must not be reported as running");
     assert!(stopped.endpoint.is_none());
     assert!(context.state.lock().await.webmcp_event_hub.is_none());
 
-    let pairing = pair_webmcp(
-        &context,
-        protocol::WebmcpPairParams {
-            origin: "https://example.test".into(),
-            replace: false,
-        },
-    )
-    .await
-    .expect("pairing restarts a stopped listener");
+    let pairing = pair_webmcp(&context, pair())
+        .await
+        .expect("pairing restarts a stopped listener");
     let connected = webmcp_status(&context).await;
     assert!(connected.running);
     assert_eq!(connected.endpoint.as_deref(), Some(pairing.endpoint.as_str()));

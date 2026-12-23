@@ -133,28 +133,6 @@ fn command_palette_keeps_dialog_accessible_with_reduced_motion(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn context_usage_percent_handles_unknown_and_saturated_windows() {
-    use super::super::context_format::context_usage_percent;
-    use vtcode_exec_events::Usage;
-
-    let usage = Usage {
-        input_tokens: 30_000,
-        cached_input_tokens: 10_000,
-        cache_creation_tokens: 5_000,
-        output_tokens: 5_000,
-    };
-    assert_eq!(context_usage_percent(&usage, 200_000), Some(25));
-    assert_eq!(context_usage_percent(&usage, 0), None, "unknown window hides the field");
-    let huge = Usage {
-        input_tokens: u64::MAX,
-        cached_input_tokens: u64::MAX,
-        cache_creation_tokens: 0,
-        output_tokens: 0,
-    };
-    assert_eq!(context_usage_percent(&huge, 100), Some(100), "saturates at 100");
-}
-
-#[gpui_kit::test]
 fn pane_splitter_assistive_set_value_resizes_persists_and_clamps(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, _, cx| {

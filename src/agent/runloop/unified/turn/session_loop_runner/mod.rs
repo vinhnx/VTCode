@@ -22,4 +22,4 @@ pub(super) use orchestration::run_single_agent_loop_unified_impl;
 pub(crate) use blocked_handoff::VERIFICATION_AUTO_RECOVERY_PREFIX;
 pub(crate) use orchestration::BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX;
 pub(crate) use orchestration::MONITOR_CONTINUATION_PROMPT_PREFIX;
-pub(crate) use orchestration::clean_archived_prompts;
+pub(crate) use orchestration::load_recent_prompts;

@@ -557,6 +557,7 @@ impl DesktopView {
         self.goal_bar.goal_notified = None;
         self.review_screen.clear();
         self.last_usage = None;
+        self.context_usage = None;
         self.turn_lifecycle.finished_turn_id = None;
         self.clear_pending_interaction();
         self.turn_lifecycle.active_turn_id = None;
@@ -568,8 +569,7 @@ impl DesktopView {
         self.attachment_panel.attachments_task = None;
         self.attachment_panel.attachments_picker_open = false;
         self.attachment_panel.attachments.clear();
-        self.submissions.pending_submission = None;
-        self.submissions.pending_first_submission = false;
+        self.submissions.clear_sent();
         self.submissions.first_submission = None;
         self.clear_queue_state();
         self.session_load.session_request = None;

@@ -39,6 +39,8 @@ pub const TURN_CANCEL: &str = "turn/cancel";
 pub const TURN_QUEUE_TAKE_LATEST: &str = "turn/queue/take-latest";
 /// Remove one queued message by entry id.
 pub const TURN_QUEUE_REMOVE: &str = "turn/queue/remove";
+/// Resume a queue that a plain stop paused.
+pub const TURN_QUEUE_RESUME: &str = "turn/queue/resume";
 /// Replace the prompt text of one queued message in place, keeping its FIFO
 /// position and wire entry id.
 pub const TURN_QUEUE_EDIT: &str = "turn/queue/edit";
@@ -76,6 +78,9 @@ pub const CONFIG_OPEN_FILE: &str = "config/openFile";
 pub const COMPOSER_RESOURCES: &str = "composer/resources";
 /// List selectable models from the service's catalog.
 pub const CONFIG_MODELS: &str = "config/models";
+/// Tell the client that model discovery changed the catalog and `config/models`
+/// has new rows.
+pub const CONFIG_MODELS_CHANGED: &str = "config/modelsChanged";
 /// Select the provider/model for the selected session. The service restarts
 /// the session runtime under the same session id; the thread is preserved.
 pub const CONFIG_SELECT: &str = "config/select";
@@ -90,7 +95,10 @@ pub const THREAD_EVENT: &str = "thread/event";
 pub const INTERACTION_REQUESTED: &str = "interaction/requested";
 /// Publish the active primary agent for a live session.
 pub const PRIMARY_AGENT_CHANGED: &str = "session/primaryAgentChanged";
-/// Publish visible turn state.
+/// Publish how much of the model's context window a live session uses.
+pub const CONTEXT_USAGE_CHANGED: &str = "session/contextUsageChanged";
+/// Publish visible turn state. `settled` marks a submission, such as a slash
+/// command, that ended without a turn; `output` then holds what it printed.
 pub const TURN_STATUS: &str = "turn/status";
 /// Publish the authoritative queued-message snapshot.
 pub const TURN_QUEUE_STATUS: &str = "turn/queue-status";

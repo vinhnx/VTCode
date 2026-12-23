@@ -27,7 +27,9 @@ impl DesktopView {
         };
         self.git_branch_task = Some(cx.spawn(async move |view, cx| {
             let root = workspace.clone();
-            let branch = cx.background_spawn(async move { files::git_branch(&root) }).await;
+            let branch = cx
+                .background_spawn(async move { vtcode_commons::git_branch::git_branch(&root) })
+                .await;
             let _updated = view.update(cx, |view, cx| {
                 if view.workspace.as_ref() == Some(&workspace) && view.git_branch != branch {
                     view.git_branch = branch;
@@ -185,7 +187,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(mention) = composer_controls::file_mention_token(rel_path) else {
+        let Some(mention) = vtcode_commons::at_pattern::file_mention_token(rel_path) else {
             return;
         };
         let draft = self.composer_panel.composer.read(cx).value().to_string();
@@ -329,6 +331,7 @@ impl DesktopView {
     fn rebase_attachments(&mut self, old: &str, new: &str) {
         let drafts = [
             &mut self.submissions.pending_submission,
+            &mut self.submissions.accepted_submission,
             &mut self.submissions.first_submission,
             &mut self.submissions.retained_submission,
         ]

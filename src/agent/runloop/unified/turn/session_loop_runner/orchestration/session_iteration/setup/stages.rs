@@ -3,6 +3,7 @@
 //! `Setup` assembly (field order encodes guard drop order).
 
 use super::*;
+use crate::agent::runloop::unified::model_switch_compaction::ResumedRouteSwitch;
 use crate::agent::runloop::unified::session_setup::{SessionShell, SessionUISetup};
 
 /// Products of the thread-bootstrap stage.
@@ -10,6 +11,7 @@ pub(super) struct ThreadBootstrapParts {
     pub(super) start_code_changes: Option<HashMap<PathBuf, FileStat>>,
     pub(super) thread_handle: ThreadRuntimeHandle,
     pub(super) session_archive: Option<SessionArchive>,
+    pub(super) resumed_route_switch: Option<ResumedRouteSwitch>,
 }
 
 #[allow(
@@ -46,7 +48,8 @@ pub(super) async fn bootstrap_thread(
             history_enabled,
         )
     );
-    let session_bootstrap::SessionThreadBootstrap { thread_id, bootstrap, session_archive } = thread_bootstrap?;
+    let session_bootstrap::SessionThreadBootstrap { thread_id, bootstrap, mut session_archive } = thread_bootstrap?;
+    let resumed_route_switch = ResumedRouteSwitch::detect(resume_ref, config, &mut session_archive);
     let thread_handle =
         vtcode_core::core::threads::ThreadManager::new().start_thread_with_identifier(thread_id, bootstrap);
     crate::main_helpers::set_runtime_archive_session_id(Some(thread_handle.thread_id().to_string()));
@@ -55,7 +58,12 @@ pub(super) async fn bootstrap_thread(
     {
         tracing::warn!("Failed to checkpoint session archive at startup: {}", err);
     }
-    Ok(ThreadBootstrapParts { start_code_changes, thread_handle, session_archive })
+    Ok(ThreadBootstrapParts {
+        start_code_changes,
+        thread_handle,
+        session_archive,
+        resumed_route_switch,
+    })
 }
 
 /// Products of the shell+critical stage.

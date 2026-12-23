@@ -6,7 +6,7 @@ fn queued_row(echo_id: &str, entry_id: &str, prompt: &str) -> QueuedSubmission {
         echo_id: echo_id.to_string(),
         entry_id: Some(entry_id.to_string()),
         prompt: prompt.to_string(),
-        user_attachments: Vec::new(),
+        attachments: Vec::new(),
         acknowledged: true,
         intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
     }
@@ -53,7 +53,7 @@ fn a_second_steer_is_suppressed_while_a_receipt_is_pending(cx: &mut TestAppConte
                 echo_id: echo.into(),
                 entry_id: Some(entry.into()),
                 prompt: prompt.into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -75,7 +75,7 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
             echo_id: "echo-steer".into(),
             entry_id: Some("qe-1".into()),
             prompt: "ship it".into(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: true,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -83,7 +83,7 @@ fn steer_result_acceptance_removes_only_the_addressed_row(cx: &mut TestAppContex
             echo_id: "echo-other".into(),
             entry_id: Some("qe-2".into()),
             prompt: "stay queued".into(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: true,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -119,7 +119,7 @@ fn steer_result_that_overshoots_its_response_still_claims_the_pending_row(cx: &m
             echo_id: "echo-fast".into(),
             entry_id: Some("qe-1".into()),
             prompt: "ship it".into(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: true,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -161,7 +161,7 @@ fn steering_a_middle_row_then_the_snapshot_keeps_the_other_rows(cx: &mut TestApp
                 echo_id: echo.into(),
                 entry_id: Some(entry.into()),
                 prompt: prompt.into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -226,7 +226,7 @@ fn steer_rpc_error_releases_the_gate_and_resumes_pending_intents(cx: &mut TestAp
                 echo_id: echo_id.into(),
                 entry_id: Some(entry_id.into()),
                 prompt: echo_id.into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -269,7 +269,7 @@ fn steer_result_rejection_keeps_the_row_and_reports_reason(cx: &mut TestAppConte
             echo_id: "echo-steer".into(),
             entry_id: Some("qe-1".into()),
             prompt: "ship it".into(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: true,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });

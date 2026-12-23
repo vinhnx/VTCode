@@ -14,7 +14,7 @@ pub use overlay::{
 pub use plan::{PlanContent, PlanPhase, PlanStep};
 pub use protocol::{
     ArchivedPromptEntry, InlineCommand, InlineEvent, InlineEventCallback, InlineHandle, InlineSession, ProgressGuard,
-    SubmittedInput,
+    SubmissionPhase, SubmittedInput,
 };
 pub(crate) use protocol::{InlineCommandSender, TransientActivitySignal};
 pub use slash::SlashCommandItem;

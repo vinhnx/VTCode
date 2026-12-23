@@ -52,6 +52,30 @@ pub fn find_at_patterns(text: &str) -> Vec<AtPatternMatch<'_>> {
         .collect()
 }
 
+/// The `@` reference that [`find_at_patterns`] reads back as `path`, quoted
+/// when needed. `None` when no quoting can represent the path.
+#[must_use]
+pub fn file_mention_token(path: &str) -> Option<String> {
+    if path.chars().any(char::is_control) {
+        return None;
+    }
+    let needs_quotes = path.chars().any(|character| {
+        character.is_whitespace()
+            || matches!(character, '"' | '\'' | '[' | ']' | '(' | ')' | '{' | '}' | '<' | '>' | '|' | '\\' | '^' | '`')
+    });
+    if !needs_quotes {
+        return Some(format!("@{path}"));
+    }
+    let quote = if !path.contains('"') {
+        '"'
+    } else if !path.contains('\'') {
+        '\''
+    } else {
+        return None;
+    };
+    Some(format!("@{quote}{path}{quote}"))
+}
+
 /// Commands whose `@scope/name` arguments are package specifiers, not files.
 const PACKAGE_MANAGERS: [&str; 5] = ["npm", "npx", "yarn", "pnpm", "bun"];
 
@@ -178,6 +202,27 @@ mod tests {
             ("npmrc notes in @src", Some("src")),
         ] {
             assert_eq!(reference(input, input.len()), expected, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn file_mentions_quote_paths_for_the_cli_reference_parser() {
+        assert_eq!(file_mention_token("src/main.rs").as_deref(), Some("@src/main.rs"));
+        assert_eq!(file_mention_token("docs/guide notes.md").as_deref(), Some("@\"docs/guide notes.md\""));
+        assert_eq!(file_mention_token("docs/guide's notes.md").as_deref(), Some("@\"docs/guide's notes.md\""));
+        assert_eq!(file_mention_token("docs/guide\"s notes.md").as_deref(), Some("@'docs/guide\"s notes.md'"));
+        assert!(file_mention_token("docs/a'\"b notes.md").is_none());
+        assert!(file_mention_token("docs/line\nbreak.md").is_none());
+
+        for path in [
+            "src/main.rs",
+            "docs/guide notes.md",
+            "docs/guide's notes.md",
+            "docs/guide\"s notes.md",
+        ] {
+            let mention = file_mention_token(path).expect("the path has representable CLI mention syntax");
+            let parsed = find_at_patterns(&mention);
+            assert_eq!(parsed.first().map(|reference| reference.path), Some(path));
         }
     }
 }

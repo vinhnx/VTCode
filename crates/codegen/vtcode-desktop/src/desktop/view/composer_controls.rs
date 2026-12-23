@@ -272,27 +272,6 @@ pub(super) fn composer_trigger(input: &str, cursor: usize) -> Option<ComposerTri
     })
 }
 
-pub(super) fn file_mention_token(path: &str) -> Option<String> {
-    if path.chars().any(char::is_control) {
-        return None;
-    }
-    let needs_quotes = path.chars().any(|character| {
-        character.is_whitespace()
-            || matches!(character, '"' | '\'' | '[' | ']' | '(' | ')' | '{' | '}' | '<' | '>' | '|' | '\\' | '^' | '`')
-    });
-    if !needs_quotes {
-        return Some(format!("@{path}"));
-    }
-    let quote = if !path.contains('"') {
-        '"'
-    } else if !path.contains('\'') {
-        '\''
-    } else {
-        return None;
-    };
-    Some(format!("@{quote}{path}{quote}"))
-}
-
 pub(super) fn capitalize_agent_label(label: &str) -> String {
     let mut characters = label.chars();
     characters

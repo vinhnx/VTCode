@@ -70,8 +70,30 @@ pub struct ArchivedPromptEntry {
     pub in_workspace: bool,
 }
 
+/// Where a submission stands at the runloop's idle boundary.
+///
+/// Slash commands, rejected prompts, and similar input finish without starting
+/// a turn, so no terminal `ThreadEvent` marks their end. A host that tracks
+/// submissions needs these signals; the terminal UI ignores them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubmissionPhase {
+    /// The runloop took the submission. Output that follows belongs to it.
+    Accepted,
+    /// The submission became a turn; its terminal event ends it.
+    TurnStarted,
+    /// The submission ended without a turn and no dialog is waiting on it.
+    Settled,
+}
+
 define_inline_message_commands! {
     pub enum InlineCommand {
+        /// Report the progress of one submission. Handled by hosts.
+        SetSubmissionPhase(SubmissionPhase),
+        /// Report how much of the model's context window is in use. Handled by hosts.
+        SetContextUsage {
+            used_tokens: u64,
+            limit_tokens: u64,
+        },
         /// Retain one complete tool-call capture for the session-local viewer.
         RecordToolOutput {
             id: ToolOutputId,
@@ -408,6 +430,8 @@ pub struct InlineHandle {
     ui_owned_transient_activity: bool,
     next_tool_output_id: Arc<AtomicU64>,
     progress_operation: Arc<Mutex<Option<HandleProgress>>>,
+    /// A submission was accepted and has neither started a turn nor settled.
+    submission_open: Arc<AtomicBool>,
 }
 
 /// Return the deferred-input state for requests that own or release input.
@@ -486,7 +510,10 @@ impl InlineSession {
 
             tokio::select! {
                 event = self.events.recv() => match event {
-                    Some(event) => return Some(event),
+                    Some(event) => {
+                        self.handle.release_answered_transient(&event);
+                        return Some(event);
+                    }
                     None if self.handle.transient_active() && self.handle.has_deferred_event() => {
                         // A closed UI channel must not strand bridge input
                         // behind a captured-input surface. Wait for the
@@ -508,7 +535,11 @@ impl InlineSession {
     /// here would let it outrank an answer already in the channel. Returns
     /// `None` once the UI side is gone.
     pub async fn next_live_event(&mut self) -> Option<InlineEvent> {
-        self.events.recv().await
+        let event = self.events.recv().await;
+        if let Some(event) = event.as_ref() {
+            self.handle.release_answered_transient(event);
+        }
+        event
     }
 
     /// Wait for the TUI task to finish its own terminal teardown.

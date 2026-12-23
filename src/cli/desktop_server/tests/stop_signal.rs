@@ -428,8 +428,12 @@ async fn forced_repeat_cancel_escalates_without_waiting_for_grace() {
     );
     assert!(matches!(harness.input.recv().await, Some(InlineEvent::Cancel)));
     // Force is orthogonal to the queue: only an explicit clear discards.
-    assert_eq!(harness.context.state.lock().await.queue.len(), 1, "a forced stop keeps the queue (TUI parity)");
-    assert_eq!(harness.queue_depths(), [1], "no discard snapshot on a forced stop");
+    {
+        let state = harness.context.state.lock().await;
+        assert_eq!(state.queue.len(), 1, "a forced stop keeps the queue");
+        assert!(state.queue_is_paused(), "the pause from the first press survives the repeat");
+    }
+    assert_eq!(harness.queue_depths(), [1, 1], "only the first press publishes the paused snapshot");
 }
 
 #[tokio::test]
@@ -539,7 +543,7 @@ async fn flagged_cancel_discards_queued_turns_and_reports_empty_queue() {
 }
 
 #[tokio::test]
-async fn plain_cancel_preserves_queued_turns_for_auto_dispatch() {
+async fn plain_cancel_pauses_queued_turns_until_resumed() {
     let mut harness = StopHarness::new().await;
     harness.publish();
     let accepted = enqueue_turn(
@@ -557,13 +561,157 @@ async fn plain_cancel_preserves_queued_turns_for_auto_dispatch() {
     handle_request(&harness.context, &request).await.expect("plain cancel accepted");
     {
         let mut state = harness.context.state.lock().await;
-        assert_eq!(state.queue.len(), 1, "a plain stop keeps the queue (desktop stop; TUI Esc pauses instead)");
-        assert!(state.pop_next_queued_turn().is_none(), "the live turn still owns the slot");
+        assert_eq!(state.queue.len(), 1, "a plain stop keeps the queue");
+        assert!(state.queue_is_paused());
         state.active_turn_id = None;
-        let drained = state.pop_next_queued_turn().expect("queued batch dispatches after release");
-        assert_eq!(state.active_turn_id.as_deref(), Some(drained.turn_id.as_str()));
+        assert!(state.pop_next_queued_turn().is_none(), "a stop must not start the next queued prompt");
     }
-    assert_eq!(harness.queue_depths(), [1], "no discard snapshot on a plain stop");
+    assert_eq!(harness.queue_depths(), [1, 1], "the stop publishes the paused snapshot");
+
+    let resume = Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::Number(4),
+        method: protocol::method::TURN_QUEUE_RESUME.into(),
+        params: json!({ "sessionId": "session" }),
+    };
+    let (result, _) = handle_request(&harness.context, &resume).await.expect("resume accepted");
+    assert_eq!(result.get("paused"), None, "a running queue omits the flag");
+    let mut state = harness.context.state.lock().await;
+    let drained = state.pop_next_queued_turn().expect("resumed prompt dispatches");
+    assert_eq!(drained.batch.input.text, "queued prompt");
+}
+
+#[tokio::test]
+async fn fresh_submit_resumes_a_paused_queue_from_the_back() {
+    let mut harness = StopHarness::new().await;
+    harness.publish();
+    let submit = |prompt: &'static str| {
+        enqueue_turn(
+            &harness.context.state,
+            &harness.context.notifications,
+            "session",
+            prompt.into(),
+            Vec::new(),
+            EnqueueMode::Queueable { batchable: false },
+        )
+    };
+    let first = submit("first").await.expect("first queued");
+    submit("second").await.expect("second queued");
+    let cancel = harness.cancel_request("session", "turn-1");
+    handle_request(&harness.context, &cancel).await.expect("stop accepted");
+    harness.context.state.lock().await.active_turn_id = None;
+
+    let accepted = submit("third").await.expect("fresh prompt accepted");
+    assert!(accepted.queued, "the fresh prompt waits behind the preserved ones");
+    assert_eq!(accepted.queue_depth, 2);
+    {
+        let state = harness.context.state.lock().await;
+        assert!(!state.queue_is_paused());
+        assert!(state.active_turn_id.is_some(), "the oldest preserved prompt took the turn");
+        let waiting: Vec<_> = state.queue.iter().map(|queued| queued.input.text.as_str()).collect();
+        assert_eq!(waiting, ["second", "third"]);
+    }
+    assert!(matches!(harness.input.recv().await, Some(InlineEvent::Cancel)));
+    let Some(InlineEvent::Submit(sent)) = harness.input.recv().await else {
+        panic!("the oldest preserved prompt is submitted");
+    };
+    assert_eq!(sent.text, "first");
+    let mut dispatched = Value::Null;
+    while let Ok(notification) = harness.notifications.try_recv() {
+        if notification.method() == protocol::method::TURN_QUEUE_STATUS {
+            dispatched = notification.params()["dispatchedEntryIds"].clone();
+        }
+    }
+    assert_eq!(dispatched, json!([first.entry_id]));
+}
+
+/// Between the end of a turn and the queue driver's wake the session is idle
+/// with prompts still queued. A prompt sent then waits for its turn.
+#[tokio::test]
+async fn a_prompt_sent_before_the_queue_driver_wakes_keeps_the_order() {
+    let mut harness = StopHarness::new().await;
+    harness.publish();
+    let submit = |prompt: &'static str, mode: EnqueueMode| {
+        enqueue_turn(&harness.context.state, &harness.context.notifications, "session", prompt.into(), Vec::new(), mode)
+    };
+    submit("first", EnqueueMode::Queueable { batchable: false })
+        .await
+        .expect("first queued");
+    harness.context.state.lock().await.active_turn_id = None;
+
+    let error = submit("web", EnqueueMode::Immediate)
+        .await
+        .expect_err("a queued prompt owns the next turn");
+    assert!(error.to_string().contains("another turn is already running"));
+
+    let accepted = submit("second", EnqueueMode::Queueable { batchable: false })
+        .await
+        .expect("accepted");
+    assert!(accepted.queued);
+    assert_eq!(accepted.queue_depth, 1);
+    {
+        let state = harness.context.state.lock().await;
+        assert_eq!(state.queue.front().map(|queued| queued.input.text.as_str()), Some("second"));
+        assert!(state.active_turn_id.is_some());
+    }
+    let Some(InlineEvent::Submit(sent)) = harness.input.recv().await else {
+        panic!("the queued prompt is submitted");
+    };
+    assert_eq!(sent.text, "first");
+}
+
+/// A client drops the end of a turn that is no longer the active one, so a
+/// settling command keeps its slot until its output has room in the channel.
+#[tokio::test]
+async fn a_settling_command_keeps_its_turn_until_its_status_is_published() {
+    let harness = StopHarness::new().await;
+    let context = &harness.context;
+    let (sender, mut receiver) = mpsc::channel(1);
+    send_notification(&sender, "filler", json!({})).await.expect("fill the channel");
+    let settled = command_output::SettledSubmission { output: "status".into(), ..Default::default() };
+    let generation = context.state.lock().await.runtime_generation;
+    let settle = command_output::publish_settled_submission(
+        "session",
+        settled,
+        &context.state,
+        &sender,
+        &context.turn_finished,
+        generation,
+    );
+    tokio::pin!(settle);
+    assert!(futures::poll!(&mut settle).is_pending());
+    assert_eq!(context.state.lock().await.active_turn_id.as_deref(), Some("turn-1"));
+
+    let _filler = receiver.recv().await.expect("filler");
+    settle.await.expect("published");
+    assert!(context.state.lock().await.active_turn_id.is_none());
+    let Some(OutboundNotification::Value(status)) = receiver.recv().await else {
+        panic!("the settled status is published");
+    };
+    assert_eq!((&status.params["turnId"], &status.params["output"]), (&json!("turn-1"), &json!("status")));
+}
+
+#[tokio::test]
+async fn stop_with_an_empty_queue_does_not_pause_later_prompts() {
+    let mut harness = StopHarness::new().await;
+    harness.publish();
+    let cancel = harness.cancel_request("session", "turn-1");
+    handle_request(&harness.context, &cancel).await.expect("stop accepted");
+    enqueue_turn(
+        &harness.context.state,
+        &harness.context.notifications,
+        "session",
+        "after stop".into(),
+        Vec::new(),
+        EnqueueMode::Queueable { batchable: false },
+    )
+    .await
+    .expect("queued behind the stopping turn");
+    let mut state = harness.context.state.lock().await;
+    state.active_turn_id = None;
+    assert!(state.pop_next_queued_turn().is_some());
+    drop(state);
+    assert_eq!(harness.queue_depths(), [1]);
 }
 
 #[tokio::test]

@@ -211,14 +211,8 @@ impl ContextManager {
     }
 
     pub(crate) fn context_usage_percent(&self, max_context_tokens: usize) -> u8 {
-        if max_context_tokens == 0 {
-            return 0;
-        }
-        self.current_token_usage()
-            .saturating_mul(100)
-            .checked_div(max_context_tokens)
+        vtcode_commons::tokens::context_used_percent(self.current_token_usage() as u64, max_context_tokens as u64)
             .unwrap_or(0)
-            .min(100) as u8
     }
 
     pub(crate) fn reset_for_fresh_execution(&mut self) {

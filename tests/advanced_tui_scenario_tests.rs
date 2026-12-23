@@ -31,6 +31,8 @@ fn inline_command_variant_name(command: &InlineCommand) -> &'static str {
         InlineCommand::AppendCompactActivity(_) => "AppendCompactActivity",
         InlineCommand::ReplaceCompactActivity(_) => "ReplaceCompactActivity",
         InlineCommand::CollapsePtyBlock(_) => "CollapsePtyBlock",
+        InlineCommand::SetSubmissionPhase(_) => "SetSubmissionPhase",
+        InlineCommand::SetContextUsage { .. } => "SetContextUsage",
         InlineCommand::SetPrompt { .. } => "SetPrompt",
         InlineCommand::SetPlaceholder { .. } => "SetPlaceholder",
         InlineCommand::SetMessageLabels { .. } => "SetMessageLabels",

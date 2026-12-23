@@ -109,7 +109,7 @@ impl DesktopView {
                 let entries = files::rank_files(&self.mention_files, &query)
                     .into_iter()
                     .filter_map(|rel_path| {
-                        let mention = file_mention_token(rel_path)?;
+                        let mention = vtcode_commons::at_pattern::file_mention_token(rel_path)?;
                         let mut command = command(mention, PaletteAction::InsertFileMention(rel_path.to_owned()));
                         command.description =
                             Some(rust_i18n::t!("app.palette.command.workspace_file").to_string().into());
@@ -123,17 +123,11 @@ impl DesktopView {
                 )
             }
             ComposerTriggerKind::SlashCommand => {
-                let needle = query.to_lowercase();
-                let matching = self
-                    .composer_panel
-                    .slash_commands
-                    .iter()
-                    .filter(|entry| {
-                        needle.is_empty()
-                            || entry.name.to_lowercase().starts_with(&needle)
-                            || entry.name.to_lowercase().contains(&needle)
-                            || entry.description.to_lowercase().contains(&needle)
+                let matching =
+                    vtcode_commons::search::rank_commands(&self.composer_panel.slash_commands, &query, |entry| {
+                        (entry.name.as_str(), entry.description.as_str())
                     })
+                    .into_iter()
                     .map(|entry| {
                         let mut command = command(
                             format!("/{}", entry.name),

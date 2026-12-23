@@ -25,6 +25,108 @@ pub fn has_indexed_command_parts(args: &Value) -> bool {
     payload.contains_key("command.0") || payload.contains_key("command.1")
 }
 
+/// Determine the action for file_operation tool based on args.
+/// Returns the action string or a default if inference is possible.
+#[must_use]
+pub fn file_operation_action(args: &Value) -> Option<&str> {
+    args.get("action").and_then(|v| v.as_str()).or_else(|| {
+        let has_read_path = args.get("path").is_some()
+            || args.get("file_path").is_some()
+            || args.get("filepath").is_some()
+            || args.get("target_path").is_some()
+            || args.get("file").is_some()
+            || args.get("p").is_some();
+
+        if args.get("old_str").is_some() {
+            Some("edit")
+        } else if args.get("content").is_some() {
+            Some("write")
+        } else if args.get("destination").is_some() {
+            Some("move")
+        } else if has_read_path {
+            Some("read")
+        } else {
+            None
+        }
+    })
+}
+
+/// Whether `path` names a file in the tool-output spool directory, or the
+/// directory itself when `allow_directory` is set.
+#[must_use]
+pub fn is_tool_output_spool_path(path: &Path, allow_directory: bool) -> bool {
+    // Tool arguments can replay a Windows path on Unix (or the reverse), so
+    // recognize both separators while still comparing exact path components.
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    let absolute = normalized.starts_with('/')
+        || (normalized.as_bytes().get(1) == Some(&b':') && normalized.as_bytes().get(2) == Some(&b'/'));
+    let mut components = Vec::new();
+    for component in normalized.split('/') {
+        if component.is_empty() || component == "." {
+            continue;
+        }
+        if component == ".." {
+            return false;
+        }
+        components.push(component);
+    }
+
+    let needle = [".vtcode", "context", "tool_outputs"];
+    if let Some(directory_start) = components.len().checked_sub(needle.len() + 1)
+        && (absolute || directory_start == 0)
+        && components.get(directory_start..directory_start + needle.len()) == Some(needle.as_slice())
+    {
+        return true;
+    }
+    if !allow_directory {
+        return false;
+    }
+    let Some(directory_start) = components.len().checked_sub(needle.len()) else {
+        return false;
+    };
+    (absolute || directory_start == 0) && components.ends_with(&needle)
+}
+
+/// Path named by a read-file-style call, under any accepted argument name.
+#[must_use]
+pub fn read_file_path_arg(args: &Value) -> Option<&str> {
+    let obj = args.as_object()?;
+    for key in ["path", "file_path", "filepath", "target_path", "file"] {
+        if let Some(path) = obj.get(key).and_then(Value::as_str) {
+            let trimmed = path.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+    }
+    None
+}
+
+/// Whether a canonical tool call reads one file.
+#[must_use]
+pub fn is_read_file_style_call(canonical_tool_name: &str, args: &Value) -> bool {
+    match canonical_tool_name {
+        "read_file" => true,
+        "file_operation_internal" => file_operation_action(args).unwrap_or("read").eq_ignore_ascii_case("read"),
+        _ => false,
+    }
+}
+
+/// Spool path of a read-file-style call that pages a tool-output spool.
+#[must_use]
+pub fn spool_chunk_read_path<'a>(canonical_tool_name: &str, args: &'a Value) -> Option<&'a str> {
+    if !is_read_file_style_call(canonical_tool_name, args) {
+        return None;
+    }
+
+    let path = read_file_path_arg(args)?;
+    if is_tool_output_spool_path(Path::new(path), false) {
+        Some(path)
+    } else {
+        None
+    }
+}
+
 /// Determine the action for command-session calls based on args.
 ///
 /// Returns the action string or `None` when no inference is possible. An

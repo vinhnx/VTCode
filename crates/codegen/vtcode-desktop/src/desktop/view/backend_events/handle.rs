@@ -169,6 +169,12 @@ impl DesktopView {
                         display_name,
                     });
             }
+            BackendEvent::ContextUsage(usage) => {
+                if self.selected_session_id.as_deref() != Some(usage.session_id.as_str()) {
+                    return false;
+                }
+                self.context_usage = Some((usage.used_tokens, usage.limit_tokens));
+            }
             BackendEvent::Interaction(interaction) => {
                 if self.selected_session_id.as_deref() != Some(interaction.session_id.as_str())
                     || (interaction.turn_id != protocol::SESSION_START_TURN_ID
@@ -205,6 +211,10 @@ impl DesktopView {
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();
             }
             BackendEvent::UiProgress(progress) => return self.handle_ui_progress(progress, cx),
+            BackendEvent::ModelsChanged => {
+                let _ = self.request(protocol::method::CONFIG_MODELS, json!({}));
+                return false;
+            }
             BackendEvent::Subagents(changed) => return self.apply_subagents(changed),
             BackendEvent::UpdateInstallProgress(state) => {
                 // Download ticks are frequent and often identical; only a real
@@ -228,7 +238,14 @@ impl DesktopView {
                 };
                 self.apply_queued_steer_result(outcome, cx);
             }
-            BackendEvent::TurnStatus(status) => self.handle_turn_status(status),
+            BackendEvent::TurnStatus(status) => {
+                let was_running = self.running;
+                self.handle_turn_status(status);
+                if was_running && !self.running {
+                    self.drain_armed_running_switch(cx);
+                    self.handle_cancel_state_after_turn_event();
+                }
+            }
             BackendEvent::Exited { status, authentication_required } => {
                 self.cancel_session_load_task();
                 self.interrupt_cli_config_write();
@@ -245,6 +262,7 @@ impl DesktopView {
                     self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
+                self.submissions.accepted_submission = None;
                 self.backend = None;
                 self.running = false;
                 self.ui_progress_active = false;
@@ -307,6 +325,7 @@ impl DesktopView {
                     self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
+                self.submissions.accepted_submission = None;
                 self.report_service_launch_failure(error);
                 self.interrupt_cli_config_write();
                 self.interrupt_armed_running_switch();

@@ -1,16 +1,22 @@
 //! Reuse CLI capability validation and session startup flags for native controls.
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
+use vtcode_config::VTCodeConfig;
 use vtcode_core::core::interfaces::session::PlanningEntrySource;
 use vtcode_desktop_protocol::{PermissionMode, SessionOptionsSelectParams};
 
-pub(super) fn supported_efforts(provider: &str, model: &str) -> Vec<String> {
-    vtcode_config::models::model_catalog_entry(provider, model)
-        .map(|entry| entry.reasoning_efforts.iter().map(|effort| (*effort).to_owned()).collect())
-        .unwrap_or_default()
+use crate::agent::runloop::model_picker::supported_reasoning_efforts;
+
+/// The CLI picker's effort levels for the route, as wire names.
+pub(super) fn supported_efforts(config: &VTCodeConfig, provider: &str, model: &str) -> Vec<String> {
+    supported_reasoning_efforts(config, provider, model)
+        .into_iter()
+        .map(|level| level.as_str().to_owned())
+        .collect()
 }
 
 pub(super) fn validate(
+    config: &VTCodeConfig,
     params: &SessionOptionsSelectParams,
     provider: &str,
     model: &str,
@@ -26,11 +32,13 @@ pub(super) fn validate(
     }
     if let Some(effort) = params.reasoning_effort.as_deref()
         && (vtcode_commons::reasoning::ReasoningEffortLevel::parse(effort).is_none()
-            || !supported_efforts(provider, model).iter().any(|supported| supported == effort))
+            || !supported_efforts(config, provider, model)
+                .iter()
+                .any(|supported| supported == effort))
     {
         bail!("reasoning effort is not supported by the selected provider/model");
     }
-    if params.fast_mode.is_some() && !fast_mode_supported {
+    if params.fast_mode == Some(true) && !fast_mode_supported {
         bail!("fast processing is not supported by the selected provider/model route");
     }
     // The confirmation dialog is client UI; the attestation is enforced here
@@ -52,6 +60,7 @@ pub(super) fn validate(
 /// are left for `validate` to reject; a model with no catalog efforts keeps
 /// the requested value.
 pub(super) fn adjust_unsupported_reasoning_effort(
+    config: &VTCodeConfig,
     params: &mut SessionOptionsSelectParams,
     provider: &str,
     model: &str,
@@ -64,7 +73,7 @@ pub(super) fn adjust_unsupported_reasoning_effort(
     let Some(requested) = Level::parse(requested_name) else {
         return;
     };
-    let supported_names = supported_efforts(provider, model);
+    let supported_names = supported_efforts(config, provider, model);
     if supported_names.iter().any(|supported| supported == requested_name) {
         return;
     }
@@ -144,7 +153,7 @@ mod tests {
         for name in ["build", "plan", "auto", "duck", "coordinator", "custom-reviewer"] {
             assert!(modes.iter().any(|spec| spec.name == name), "missing mode {name}");
             let options = SessionOptionsSelectParams { mode: Some(name.into()), ..Default::default() };
-            assert!(validate(&options, "unknown", "unknown", false, &modes).is_ok());
+            assert!(validate(&VTCodeConfig::default(), &options, "unknown", "unknown", false, &modes).is_ok());
         }
         assert!(!modes.iter().any(|spec| spec.name == "explorer"), "delegated agents are not primary modes");
     }
@@ -173,16 +182,40 @@ mod tests {
         );
         assert!(!skip_confirmations(&options, true));
         assert_eq!(options.mode.as_deref(), Some("plan"));
-        assert!(validate(&options, "unknown", "unknown", false, &vtcode_config::builtin_subagents()).is_ok());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &options,
+                "unknown",
+                "unknown",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_ok()
+        );
         options.reasoning_effort = Some("high".into());
-        assert!(validate(&options, "unknown", "unknown", false, &vtcode_config::builtin_subagents()).is_err());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &options,
+                "unknown",
+                "unknown",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_err()
+        );
         options.reasoning_effort = None;
         options.mode = Some("build".into());
         assert_eq!(planning_source(&options, PlanningEntrySource::CliFlag), PlanningEntrySource::None);
         options.mode = Some("arbitrary-agent".into());
-        assert!(validate(&options, "openai", "gpt-5", false, &vtcode_config::builtin_subagents()).is_err());
+        assert!(
+            validate(&VTCodeConfig::default(), &options, "openai", "gpt-5", false, &vtcode_config::builtin_subagents())
+                .is_err()
+        );
         assert!(
             validate(
+                &VTCodeConfig::default(),
                 &SessionOptionsSelectParams::default(),
                 "openai",
                 "gpt-5",
@@ -195,33 +228,113 @@ mod tests {
             reasoning_effort: Some("high".into()),
             ..Default::default()
         };
-        assert!(validate(&effort, "openai", "gpt-5.6-sol", false, &vtcode_config::builtin_subagents()).is_ok());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &effort,
+                "openai",
+                "gpt-5.6-sol",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_ok()
+        );
         let invalid = SessionOptionsSelectParams {
             reasoning_effort: Some("maximum".into()),
             ..Default::default()
         };
-        assert!(validate(&invalid, "openai", "gpt-5.6-sol", false, &vtcode_config::builtin_subagents()).is_err());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &invalid,
+                "openai",
+                "gpt-5.6-sol",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_err()
+        );
         // A previously selected effort the new model does not support is
         // adjusted to the model's highest supported effort, not rejected.
         let mut carried = SessionOptionsSelectParams {
             reasoning_effort: Some("xhigh".into()),
             ..Default::default()
         };
-        adjust_unsupported_reasoning_effort(&mut carried, "google", "gemini-3.8-flash", true);
+        adjust_unsupported_reasoning_effort(&VTCodeConfig::default(), &mut carried, "google", "gemini-3.8-flash", true);
         assert_eq!(carried.reasoning_effort.as_deref(), Some("high"));
-        assert!(validate(&carried, "google", "gemini-3.8-flash", false, &vtcode_config::builtin_subagents()).is_ok());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &carried,
+                "google",
+                "gemini-3.8-flash",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_ok()
+        );
         // Without downgrade permission the unsupported value is left for
         // `validate` to reject, matching the CLI mapper's contract.
         let mut blocked = SessionOptionsSelectParams {
             reasoning_effort: Some("xhigh".into()),
             ..Default::default()
         };
-        adjust_unsupported_reasoning_effort(&mut blocked, "google", "gemini-3.8-flash", false);
+        adjust_unsupported_reasoning_effort(
+            &VTCodeConfig::default(),
+            &mut blocked,
+            "google",
+            "gemini-3.8-flash",
+            false,
+        );
         assert_eq!(blocked.reasoning_effort.as_deref(), Some("xhigh"));
-        assert!(validate(&blocked, "google", "gemini-3.8-flash", false, &vtcode_config::builtin_subagents()).is_err());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &blocked,
+                "google",
+                "gemini-3.8-flash",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_err()
+        );
         let fast = SessionOptionsSelectParams { fast_mode: Some(true), ..Default::default() };
-        assert!(validate(&fast, "openai", "gpt-6.1-sol", false, &vtcode_config::builtin_subagents()).is_err());
-        assert!(validate(&fast, "openai", "gpt-6.1-sol", true, &vtcode_config::builtin_subagents()).is_ok());
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &fast,
+                "openai",
+                "gpt-6.1-sol",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_err()
+        );
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &fast,
+                "openai",
+                "gpt-6.1-sol",
+                true,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_ok()
+        );
+        // `/fast off` clears a saved tier on any route, so a tier left behind
+        // by another model can always be removed.
+        let off = SessionOptionsSelectParams { fast_mode: Some(false), ..Default::default() };
+        assert!(
+            validate(
+                &VTCodeConfig::default(),
+                &off,
+                "anthropic",
+                "claude-sonnet-5",
+                false,
+                &vtcode_config::builtin_subagents()
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -231,19 +344,19 @@ mod tests {
             permission_mode: Some(PermissionMode::FullAccess),
             ..Default::default()
         };
-        assert!(validate(&unattested, "openai", "gpt-5", false, &modes).is_err());
+        assert!(validate(&VTCodeConfig::default(), &unattested, "openai", "gpt-5", false, &modes).is_err());
         let declined = SessionOptionsSelectParams {
             permission_mode: Some(PermissionMode::FullAccess),
             full_access_confirmed: Some(false),
             ..Default::default()
         };
-        assert!(validate(&declined, "openai", "gpt-5", false, &modes).is_err());
+        assert!(validate(&VTCodeConfig::default(), &declined, "openai", "gpt-5", false, &modes).is_err());
         let attested = SessionOptionsSelectParams {
             permission_mode: Some(PermissionMode::FullAccess),
             full_access_confirmed: Some(true),
             ..Default::default()
         };
-        assert!(validate(&attested, "openai", "gpt-5", false, &modes).is_ok());
+        assert!(validate(&VTCodeConfig::default(), &attested, "openai", "gpt-5", false, &modes).is_ok());
         // The attestation is one-shot: merges never carry it into stored options.
         let mut stored = SessionOptionsSelectParams::default();
         merge(&mut stored, attested);
@@ -254,6 +367,6 @@ mod tests {
             permission_mode: Some(PermissionMode::Ask),
             ..Default::default()
         };
-        assert!(validate(&ask, "openai", "gpt-5", false, &modes).is_ok());
+        assert!(validate(&VTCodeConfig::default(), &ask, "openai", "gpt-5", false, &modes).is_ok());
     }
 }

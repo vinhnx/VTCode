@@ -13,6 +13,7 @@ pub use args::{
 };
 use clap::Subcommand;
 pub use config_store::set_global_config_path_override_for_tests;
+pub use resources::read_app_resource;
 use std::path::Path;
 
 /// Subcommands exposed by the `vtcode mcp` entrypoint.

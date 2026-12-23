@@ -14,7 +14,7 @@ use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 
 use self::options::{MODEL_OPTIONS, build_filtered_options, find_option_index, option_indexes_for_provider};
-use super::selection::available_service_tiers;
+use super::selection::{available_service_tiers, selections_from_custom_provider};
 
 fn has_model(options: &[ModelOption], model: ModelId) -> bool {
     let id = model.as_str();

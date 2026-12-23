@@ -11,6 +11,7 @@ use vtcode_core::hooks::SessionEndReason;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::session::SessionId;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
+use vtcode_ui::tui::app::{InlineHandle, SubmissionPhase};
 
 use super::interaction_loop::{InteractionLoopContext, InteractionOutcome, InteractionState};
 use crate::agent::runloop::model_picker::ModelPickerProgress;
@@ -23,6 +24,7 @@ use crate::agent::runloop::unified::palettes::ActivePalette;
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 use crate::agent::runloop::unified::settings_interactive::{reload_state_from_disk, show_settings_palette};
 use crate::agent::runloop::unified::state::is_follow_up_prompt_like;
+use crate::agent::runloop::unified::status_line;
 use crate::agent::runloop::unified::turn::background_completion::{
     background_completion_thread_event, drain_background_completions, drain_exec_session_completions,
     format_completion_banner, monitor_wake_summary_line, render_monitor_wake_note,
@@ -76,6 +78,29 @@ fn idle_completion_outcome(
         .then_some(InteractionOutcome::BackgroundCompletionReady)
 }
 
+/// Tell the host that the last submission ended without a turn. A dialog the
+/// command opened keeps the submission open until the user answers it.
+fn settle_submission_without_turn(status: &mut status_line::InputStatusState, handle: &InlineHandle) {
+    if status.submission_open && !handle.transient_active() {
+        status.submission_open = false;
+        handle.set_submission_phase(SubmissionPhase::Settled);
+    }
+}
+
+/// Hand an open submission over to the turn it started. Outcomes that start no
+/// turn leave it open, so the next iteration settles it.
+fn close_submission_for_turn(
+    status: &mut status_line::InputStatusState,
+    handle: &InlineHandle,
+    outcome: &InteractionOutcome,
+) {
+    let starts_turn = matches!(outcome, InteractionOutcome::Continue { .. } | InteractionOutcome::PlanApproved { .. });
+    if status.submission_open && starts_turn {
+        status.submission_open = false;
+        handle.set_submission_phase(SubmissionPhase::TurnStarted);
+    }
+}
+
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(super) async fn run_interaction_loop_impl(
     ctx: &mut InteractionLoopContext<'_>,
@@ -83,6 +108,7 @@ pub(super) async fn run_interaction_loop_impl(
 ) -> Result<InteractionOutcome> {
     let mut locals = InteractionLoopLocals::new(ctx);
     loop {
+        settle_submission_without_turn(state.input_status_state, ctx.handle);
         if let Some(outcome) = refresh_iteration_head(ctx, state, &mut locals).await? {
             return Ok(outcome);
         }
@@ -91,7 +117,10 @@ pub(super) async fn run_interaction_loop_impl(
         }
         let inline_action = match poll_inline_action_phase(ctx, state, &locals).await? {
             PollFlow::Proceed(action) => action,
-            PollFlow::Finished(outcome) => return Ok(outcome),
+            PollFlow::Finished(outcome) => {
+                close_submission_for_turn(state.input_status_state, ctx.handle, &outcome);
+                return Ok(outcome);
+            }
         };
         if let Some(outcome) = drain_background_phase(ctx, &inline_action).await? {
             return Ok(outcome);
@@ -101,7 +130,10 @@ pub(super) async fn run_interaction_loop_impl(
         }
         match process_submitted_input(ctx, state, inline_action).await? {
             SubmissionFlow::ContinueLoop => continue,
-            SubmissionFlow::Finished(outcome) => return Ok(outcome),
+            SubmissionFlow::Finished(outcome) => {
+                close_submission_for_turn(state.input_status_state, ctx.handle, &outcome);
+                return Ok(outcome);
+            }
         }
     }
 }

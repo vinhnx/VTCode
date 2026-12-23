@@ -47,6 +47,10 @@ pub(super) mod keys {
     pub const ACTIVE: &str = "active";
     /// Whether a failed turn was recovered by a service restart.
     pub const RESTARTED: &str = "restarted";
+    pub const SETTLED: &str = "settled";
+    pub const OUTPUT: &str = "output";
+    pub const WARNING: &str = "warning";
+    pub const RESTORE_DRAFT: &str = "restoreDraft";
     /// Authoritative queue snapshot key on `turn/status`.
     pub const QUEUE_STATUS: &str = "queueStatus";
     /// Positional args key on `goal/execute`.

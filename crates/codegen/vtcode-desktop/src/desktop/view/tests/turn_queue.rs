@@ -145,7 +145,7 @@ fn immediate_ack_promotes_a_queued_entry_when_idle_first(cx: &mut TestAppContext
             echo_id: "echo-promoted".to_string(),
             entry_id: None,
             prompt: "promoted".to_string(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: false,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -181,7 +181,7 @@ fn delayed_immediate_ack_leaves_newer_queue_entries_unconfirmed(cx: &mut TestApp
             echo_id: "echo-newer".to_string(),
             entry_id: None,
             prompt: "newer".to_string(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: false,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -343,7 +343,7 @@ fn remove_button_sends_remove_request_and_drops_the_row(cx: &mut TestAppContext)
                 echo_id: "echo-older".into(),
                 entry_id: None,
                 prompt: "older".into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -351,7 +351,7 @@ fn remove_button_sends_remove_request_and_drops_the_row(cx: &mut TestAppContext)
                 echo_id: "echo-newer".into(),
                 entry_id: Some("qe-2".into()),
                 prompt: "newer".into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -402,7 +402,7 @@ fn steer_keeps_the_row_until_the_service_confirms(cx: &mut TestAppContext) {
                 echo_id: "echo-steer".into(),
                 entry_id: Some("qe-1".into()),
                 prompt: "ship it".into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -441,7 +441,7 @@ fn remove_without_a_bound_entry_id_is_suppressed(cx: &mut TestAppContext) {
             echo_id: "echo-optimistic".into(),
             entry_id: None,
             prompt: "optimistic".into(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: false,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -469,7 +469,7 @@ fn queue_panel_state_tracks_entries_and_depth(cx: &mut TestAppContext) {
             echo_id: "echo-1".to_string(),
             entry_id: None,
             prompt: "queued".to_string(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: false,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -487,7 +487,7 @@ fn bound_queued_entry(prompt: &str) -> QueuedSubmission {
         echo_id: format!("echo-{prompt}"),
         entry_id: Some(format!("qe-{prompt}")),
         prompt: prompt.to_string(),
-        user_attachments: Vec::new(),
+        attachments: Vec::new(),
         acknowledged: true,
         intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
     }
@@ -569,7 +569,7 @@ fn inline_edit_is_unavailable_for_unbound_rows(cx: &mut TestAppContext) {
                 echo_id: "echo-optimistic".into(),
                 entry_id: None,
                 prompt: "new".into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: false,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -709,7 +709,7 @@ fn queue_state_clears_on_session_reset_and_service_exit(cx: &mut TestAppContext)
             echo_id: "echo-1".to_string(),
             entry_id: None,
             prompt: "queued".to_string(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: true,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -730,7 +730,7 @@ fn queue_state_clears_on_session_reset_and_service_exit(cx: &mut TestAppContext)
             echo_id: "echo-2".to_string(),
             entry_id: None,
             prompt: "queued".to_string(),
-            user_attachments: Vec::new(),
+            attachments: Vec::new(),
             acknowledged: false,
             intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
         });
@@ -841,4 +841,52 @@ fn take_latest_overwrite_releases_the_replaced_draft_thumbnails(cx: &mut TestApp
         });
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn paused_queue_resumes_from_the_panel_and_queues_the_next_prompt(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, cx| {
+        view.backend = Some(BackendHandle { commands });
+        view.selected_session_id = Some("session".to_string());
+        view.running = true;
+        view.enqueue_queued_submission(
+            queued_draft("preserved"),
+            super::super::QueuedSubmissionIntent::Queue { batchable: false },
+            cx,
+        )
+        .expect("queue");
+        assert!(view.confirm_oldest_queued_submission(Some("qe-1".into())));
+        assert!(!view.queue_is_paused());
+        let snapshot = |paused: bool| {
+            BackendEvent::TurnQueueStatus(serde_json::json!({
+                "sessionId": "session",
+                "queueDepth": 1,
+                "previews": ["preserved"],
+                "entryIds": ["qe-1"],
+                "dispatchedEntryIds": [],
+                "paused": paused,
+            }))
+        };
+        view.handle_backend_event(snapshot(true), cx);
+        view.running = false;
+        assert!(view.queue_is_paused());
+        view.resume_queue(cx);
+        view.handle_backend_event(snapshot(false), cx);
+        assert!(!view.queue_is_paused());
+    });
+    let methods: Vec<_> = std::iter::from_fn(|| requests.try_recv().ok())
+        .filter_map(|command| match command {
+            BackendCommand::Request { method, .. } => Some(method),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            vtcode_desktop_protocol::method::TURN_SUBMIT,
+            vtcode_desktop_protocol::method::TURN_QUEUE_RESUME
+        ]
+    );
 }

@@ -6,48 +6,10 @@ use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::formatting::collapse_whitespace;
 use vtcode_commons::tool_headlines::{command_headline_single_line, command_text, relativize_to_workspace};
 
-/// Spool directory marker shared with the runloop spooler
-/// (`.vtcode/context/tool_outputs`).
-const TOOL_OUTPUT_SPOOL_MARKER: [&str; 3] = [".vtcode", "context", "tool_outputs"];
-
-/// Whether `path` names a file inside the tool-output spool directory.
-/// Mirrors the spooler's component-exact matching (both separators, no `..`
-/// escape) without depending on the runloop crate.
-fn is_tool_output_spool_file_path(path: &str) -> bool {
-    let normalized = path.replace('\\', "/");
-    let mut components = Vec::new();
-    for component in normalized.split('/') {
-        if component.is_empty() || component == "." {
-            continue;
-        }
-        if component == ".." {
-            return false;
-        }
-        components.push(component);
-    }
-    let Some(directory_start) = components.len().checked_sub(TOOL_OUTPUT_SPOOL_MARKER.len() + 1) else {
-        return false;
-    };
-    components.get(directory_start..directory_start + TOOL_OUTPUT_SPOOL_MARKER.len())
-        == Some(TOOL_OUTPUT_SPOOL_MARKER.as_slice())
-}
-
-/// Whether a tool invocation is a spool read that must not disturb the
-/// loading shimmer. Mirrors the CLI, which suppresses its progress spinner
-/// for read-file-style spool reads (`should_show_loading_ui_for_tool_call`
-/// only exempts `spool_chunk_read_path`, i.e. read-file calls — exec spool
-/// pages still flip the shimmer to "Running tools", just without raw args).
+/// Whether a tool invocation pages a tool-output spool. The CLI and the desktop
+/// both leave the loading label alone for these reads.
 fn is_spool_read_call(tool_name: &str, args: Option<&Value>) -> bool {
-    let Some(args) = args else {
-        return false;
-    };
-    match tool_name {
-        "read_file" => ["path", "file_path", "filepath", "target_path", "file"]
-            .iter()
-            .filter_map(|key| args.get(*key).and_then(|value| value.as_str()))
-            .any(|path| is_tool_output_spool_file_path(path.trim())),
-        _ => false,
-    }
+    args.is_some_and(|args| vtcode_commons::tool_intent::spool_chunk_read_path(tool_name, args).is_some())
 }
 
 /// Retain a bounded, UTF-8-safe tail of live deltas. Completion replaces this
@@ -236,8 +198,7 @@ impl DesktopView {
     }
 
     pub(super) fn finish_unverified_turn(&mut self, message: &str) {
-        self.submissions.pending_submission = None;
-        self.submissions.pending_first_submission = false;
+        self.submissions.clear_sent();
         self.prune_attachment_thumbnails();
         self.running = false;
         self.ui_progress_active = false;

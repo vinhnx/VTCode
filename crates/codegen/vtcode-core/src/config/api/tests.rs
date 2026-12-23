@@ -439,3 +439,63 @@ fn reset_rejects_dangling_workspace_symlink_instead_of_using_fallback() {
         assert_eq!(fs::read_to_string(&fallback).expect("fallback config"), "agent.provider = \"openai\"\n");
     });
 }
+
+#[test]
+#[serial]
+fn write_keeps_an_explicit_default_that_overrides_a_lower_layer() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let workspace = temp.path();
+    let home_config = workspace.join("home/vtcode.toml");
+    let workspace_config = workspace.join("vtcode.toml");
+    fs::create_dir_all(home_config.parent().expect("home parent")).expect("home dir");
+    let default_theme = VTCodeConfig::default().agent.theme;
+    let other_theme = if default_theme == "ciapre-blue" {
+        "ciapre"
+    } else {
+        "ciapre-blue"
+    };
+    fs::write(&home_config, format!("[agent]\ntheme = \"{other_theme}\"\n")).expect("home config");
+    fs::write(&workspace_config, "# keep this note\n[agent]\nprovider = \"openai\"\n").expect("workspace config");
+
+    let static_paths = StaticWorkspacePaths::new(workspace, workspace.join(".vtcode"));
+    let provider = WorkspacePathsDefaults::new(Arc::new(static_paths))
+        .with_home_paths(vec![home_config])
+        .with_system_config_paths(Vec::new());
+
+    with_config_defaults_provider_for_test(Arc::new(provider), || {
+        let response = ConfigService::write(ConfigWriteRequest {
+            workspace: workspace.to_path_buf(),
+            target: ConfigWriteTarget::Workspace,
+            path: "agent.theme".to_string(),
+            value: TomlValue::String(default_theme.clone()),
+            strategy: ConfigWriteStrategy::Replace,
+            expected_layer_version: None,
+        })
+        .expect("write response");
+
+        assert_eq!(response.effective_value, Some(TomlValue::String(default_theme)));
+        assert!(response.overridden_metadata.is_none());
+        assert!(
+            fs::read_to_string(&workspace_config)
+                .expect("workspace config")
+                .starts_with("# keep this note")
+        );
+    });
+}
+
+#[test]
+#[serial]
+fn storage_target_sends_only_protected_settings_to_the_user_layer() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let text = |value: &str| TomlValue::String(value.to_string());
+    for (path, value, expected) in [
+        ("provider_overrides.openai.base_url", text("https://proxy.example/v1"), ConfigWriteTarget::User),
+        ("ui.status_line.command", text("date"), ConfigWriteTarget::User),
+        ("debug.trace_level", text("debug"), ConfigWriteTarget::User),
+        ("agent.theme", text("ciapre-blue"), ConfigWriteTarget::Workspace),
+    ] {
+        let target = ConfigService::storage_target(temp.path(), ConfigWriteTarget::Workspace, path, &value)
+            .expect("storage target");
+        assert_eq!(target, expected, "{path}");
+    }
+}

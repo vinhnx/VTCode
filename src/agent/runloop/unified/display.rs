@@ -15,13 +15,28 @@ pub(crate) async fn persist_theme_preference(
     workspace: &Path,
     theme_id: &str,
 ) -> Result<()> {
-    if let Err(err) = update_theme_preference(theme_id).await {
-        renderer.line(MessageStyle::Error, &format!("Failed to persist theme preference: {err}"))?;
+    let saved = save_theme_selection(workspace, theme_id).await;
+    if let Err(err) = saved.preference {
+        renderer.line(MessageStyle::Error, &format!("Failed to persist theme preference: {err:#}"))?;
     }
-    if let Err(err) = persist_theme_config(workspace, theme_id) {
+    if let Err(err) = saved.config {
         renderer.line(MessageStyle::Error, &format!("Failed to persist theme in vtcode.toml: {err}"))?;
     }
     Ok(())
+}
+
+/// Outcome of saving a theme to its two homes. The user preference decides the
+/// theme of workspaces that set none, so both shells must write both.
+pub(crate) struct SavedTheme {
+    pub(crate) preference: Result<()>,
+    pub(crate) config: Result<()>,
+}
+
+pub(crate) async fn save_theme_selection(workspace: &Path, theme_id: &str) -> SavedTheme {
+    SavedTheme {
+        preference: update_theme_preference(theme_id).await.map_err(anyhow::Error::from),
+        config: persist_theme_config(workspace, theme_id),
+    }
 }
 
 pub(crate) fn sync_runtime_theme_selection(
