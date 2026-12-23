@@ -779,6 +779,7 @@ mod prompt_history_palette;
 mod queue_drain;
 mod queue_reconcile;
 mod queue_render;
+mod recorded_changes;
 mod restored_output_pages;
 mod running_confirm;
 mod search_config;

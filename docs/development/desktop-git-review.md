@@ -2,7 +2,10 @@
 
 Part of the [VT Code Desktop Workspace](desktop-workspace.md).
 
-Open **Changes** in the side pane (`Cmd-Shift-G`). Leave **Folder** empty
+This guide covers the **Working tree** source of the Changes tab. The tab's other source, **Agent edits**, shows the
+patches recorded in the conversation and needs no Git capture; see [Changes](desktop-workspace.md#changes).
+
+Open **Changes** in the side pane (`Cmd-Shift-G`) and select **Working tree**. Leave **Folder** empty
 for the selected workspace or enter a relative directory, then choose **Load changes**.
 No Git capture starts merely by opening the tab. After the first capture the folder and
 untracked options fold away; the options button shows them again. Folder resolution reuses the
@@ -50,7 +53,8 @@ unsupported patch is shown as raw text with an explicit notice rather than as a
 complete structured diff. Clean tracked state is distinct from invalid or
 unavailable Git state. Use Refresh after edits; captures are snapshots, not a filesystem watcher.
 When an agent turn ends after a capture, the tab says that files may have changed, and the totals shown in Overview and
-the pane's list disappear until the next refresh. Opening a file from a transcript card refreshes such a capture first.
+the pane's list disappear until the next refresh. Opening a file from a transcript
+card shows its recorded edit; when none was recorded, the card opens this source and refreshes such a capture first.
 
 The tab is not modal: the conversation stays usable, and maximizing the pane gives the
 diff the full width. Refresh retains the display mode. Request and workspace identities reject late

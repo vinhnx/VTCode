@@ -140,6 +140,11 @@ impl Transcript {
             item.turn_files = files;
             item.turn_file_totals = totals;
             item.turn_files_incomplete = partial;
+            // The card's Undo and View changes both name the turn, and the
+            // row itself carries only a synthetic archive id.
+            if item.canonical_turn_id.is_none() {
+                item.canonical_turn_id = Some(canonical_turn_id.to_owned().into());
+            }
         }
         self.bump_revision();
         self.layout_changes

@@ -244,6 +244,7 @@ use files_pane_state::FilesPaneState;
 use terminal_pane_state::TerminalPaneState;
 mod side_pane_state;
 use side_pane_state::{SidePanePlacement, SidePaneState, SidePaneTab};
+mod recorded_changes;
 mod review_screen_state;
 use review_screen_state::ReviewScreenState;
 mod composer_panel_state;

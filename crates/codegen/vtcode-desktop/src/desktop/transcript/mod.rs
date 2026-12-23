@@ -12,6 +12,7 @@ mod interaction;
 use interaction::ActivityGroupIdentity;
 mod item;
 mod output;
+mod recorded;
 mod session_poll;
 mod tool_summary;
 mod types;
@@ -21,6 +22,7 @@ pub(super) use activity_verbs::{
 };
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
 pub(super) use output::{ToolTailCacheEntry, cached_tool_tail, resolve_tool_tail};
+pub(super) use recorded::RecordedScope;
 pub(super) use session_poll::{SessionPollKey, session_poll_key, title_with_poll_count};
 pub(super) use tool_summary::{activity_details_summary, activity_output_text, activity_payload, activity_text};
 pub(super) use turn::{TurnWorkSummary, humanize_elapsed};
@@ -77,6 +79,9 @@ pub(super) struct Transcript {
     /// it conservatively (eviction shifts indices down by one, so the
     /// window starts at 0). `None` means no row is dirty.
     dirty_range: Option<Range<usize>>,
+    /// Turn of the last applied edit that eviction removed. Rows leave oldest
+    /// first, so no other turn on screen can have lost one.
+    evicted_edit_turn: Option<recorded::RowTurn>,
 }
 
 impl Transcript {
@@ -228,6 +233,7 @@ impl Transcript {
         self.items.clear();
         self.index_by_id.clear();
         self.dirty_range = None;
+        self.evicted_edit_turn = None;
         self.layout_changes.clear();
         self.trailing_tool_group_start = None;
         self.trailing_tool_group_identity = ActivityGroupIdentity::default();
@@ -303,6 +309,9 @@ impl Transcript {
                 // window's indices are stale, so widen to cover all rows.
                 self.mark_all_dirty();
                 evicted_work_turn_id = removed.turn_id.clone();
+                if recorded::applied_diff(&removed).is_some() {
+                    self.evicted_edit_turn = Some(recorded::RowTurn::of(&removed));
+                }
                 if removed.session_poll.is_some() {
                     self.coalesced_call_rows.retain(|_, survivor| survivor != &removed.id);
                 }

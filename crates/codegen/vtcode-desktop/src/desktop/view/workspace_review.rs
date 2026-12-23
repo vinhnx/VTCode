@@ -7,6 +7,7 @@ use gpui_kit::{App, Context, Entity, Window};
 use serde_json::json;
 use vtcode_desktop_protocol::{self as protocol, WorkspaceReviewResult};
 
+use super::review_screen_state::review_files;
 use super::{DesktopView, PaletteAction, PaletteKind, SidePaneTab, command, uuid_like_id};
 use crate::desktop::strings::{i18n, keys};
 
@@ -77,28 +78,23 @@ impl DesktopView {
         });
     }
 
-    /// Totals of the loaded diff, or `None` before one is available. Callers
+    /// Totals of the shown diff, or `None` before one is available. Callers
     /// outside the tab use [`Self::current_review_totals`].
     pub(super) fn workspace_review_totals(&self, cx: &App) -> Option<WorkspaceReviewTotals> {
-        let viewer = self.review_screen.workspace_review.as_ref()?.viewer.as_ref()?;
-        let files = viewer.read(cx).files();
-        Some(
-            files
-                .iter()
-                .fold(WorkspaceReviewTotals { files: files.len(), ..Default::default() }, |totals, file| {
-                    WorkspaceReviewTotals {
-                        additions: totals.additions.saturating_add(file.additions()),
-                        deletions: totals.deletions.saturating_add(file.deletions()),
-                        ..totals
-                    }
-                }),
-        )
+        let sections = self.review_screen.shown_viewer()?.read(cx).files();
+        Some(review_files(sections).fold(WorkspaceReviewTotals::default(), |totals, file| WorkspaceReviewTotals {
+            files: totals.files + 1,
+            additions: totals.additions.saturating_add(file.additions),
+            deletions: totals.deletions.saturating_add(file.deletions),
+        }))
     }
 
-    /// Totals to quote away from the diff, where nothing says they are old.
+    /// Totals to quote away from the diff, where nothing says that they are old
+    /// or cover only one turn or step.
     pub(super) fn current_review_totals(&self, cx: &App) -> Option<WorkspaceReviewTotals> {
-        let current = self.review_screen.workspace_review.as_ref().is_some_and(|review| !review.stale);
-        current.then(|| self.workspace_review_totals(cx)).flatten()
+        (!self.review_screen.shown_stale() && !self.review_screen.shows_excerpt())
+            .then(|| self.workspace_review_totals(cx))
+            .flatten()
     }
 
     /// Open the working-tree review from a transcript file action, selecting
@@ -106,6 +102,8 @@ impl DesktopView {
     /// an already-open review visible.
     pub(super) fn open_workspace_review_for_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.running;
+        self.review_screen.source_chosen = true;
+        self.review_screen.recorded = None;
         self.open_side_pane_tab(SidePaneTab::Changes, window, cx);
         let should_refresh = {
             let Some(review) = self.review_screen.workspace_review.as_mut() else {
@@ -134,6 +132,8 @@ impl DesktopView {
         let Some(review) = self.review_screen.workspace_review.as_mut().filter(|review| !review.pending) else {
             return;
         };
+        // Every capture is asked for, so the reader chose the working tree.
+        self.review_screen.source_chosen = true;
         let request_id = uuid_like_id();
         let scope = review.scope_input.read(cx).value().to_string();
         let include_untracked = review.include_untracked;
@@ -204,68 +204,44 @@ impl DesktopView {
     }
 
     pub(super) fn navigate_workspace_review_file(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let Some(review) = self.review_screen.workspace_review.as_mut() else {
+        let Some(viewer) = self.review_screen.shown_viewer().cloned() else {
             return;
         };
-        let Some(viewer) = &review.viewer else {
-            return;
+        let next = {
+            let paths: Vec<_> = review_files(viewer.read(cx).files()).map(|file| file.path).collect();
+            if paths.len() < 2 {
+                return;
+            }
+            let shown = self.review_screen.shown_file();
+            let current = paths.iter().position(|path| Some(*path) == shown).unwrap_or(0);
+            let step = if forward { 1 } else { paths.len() - 1 };
+            paths.get((current + step) % paths.len()).map(ToString::to_string)
         };
-        let files = viewer.read(cx).files();
-        if files.len() < 2 {
-            return;
+        if let Some(path) = next {
+            self.select_workspace_review_file(path, cx);
         }
-        let current = files
-            .iter()
-            .position(|file| Some(file.path().as_str()) == review.selected_file.as_deref())
-            .unwrap_or(0);
-        let next = if forward {
-            (current + 1) % files.len()
-        } else if current == 0 {
-            files.len() - 1
-        } else {
-            current - 1
-        };
-        let Some(file) = files.get(next) else {
-            return;
-        };
-        let path = file.path().to_string();
-        viewer.update(cx, |viewer, cx| viewer.scroll_to_file(&path, cx));
-        review.selected_file = Some(path);
-        cx.notify();
     }
 
     pub(super) fn open_workspace_review_file_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entries) = self
-            .review_screen
-            .workspace_review
-            .as_ref()
-            .and_then(|review| review.viewer.as_ref())
-            .map(|viewer| {
-                viewer
-                    .read(cx)
-                    .files()
-                    .iter()
-                    .map(|file| {
-                        let path = file.path().to_string();
-                        let mut entry = command(path.clone(), PaletteAction::SelectWorkspaceReviewFile(path));
-                        entry.description = Some(
-                            rust_i18n::t!(
-                                "app.workspace_review.file_stats",
-                                add = file.additions(),
-                                del = file.deletions()
-                            )
-                            .to_string()
-                            .into(),
-                        );
-                        entry.keywords = vec!["working tree".into(), "changed file".into()];
-                        entry
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .filter(|entries| !entries.is_empty())
-        else {
+        let Some(viewer) = self.review_screen.shown_viewer() else {
             return;
         };
+        let entries: Vec<_> = review_files(viewer.read(cx).files())
+            .map(|file| {
+                let path = file.path.to_owned();
+                let mut entry = command(path.clone(), PaletteAction::SelectWorkspaceReviewFile(path));
+                entry.description = Some(
+                    rust_i18n::t!("app.workspace_review.file_stats", add = file.additions, del = file.deletions)
+                        .to_string()
+                        .into(),
+                );
+                entry.keywords = vec!["working tree".into(), "changed file".into()];
+                entry
+            })
+            .collect();
+        if entries.is_empty() {
+            return;
+        }
         self.show_palette(
             PaletteKind::ReviewFiles,
             vec![(rust_i18n::t!("app.workspace_review.changed_files").to_string(), entries)],
@@ -275,31 +251,23 @@ impl DesktopView {
     }
 
     pub(super) fn select_workspace_review_file(&mut self, path: String, cx: &mut Context<Self>) {
-        let Some(viewer) = self
-            .review_screen
-            .workspace_review
-            .as_ref()
-            .and_then(|review| review.viewer.as_ref())
-            .cloned()
-        else {
+        let Some(viewer) = self.review_screen.shown_viewer().cloned() else {
             return;
         };
         if !viewer.read(cx).files().iter().any(|file| file.path().as_str() == path) {
             return;
         }
         viewer.update(cx, |viewer, cx| viewer.scroll_to_file(&path, cx));
-        if let Some(review) = self.review_screen.workspace_review.as_mut() {
-            review.selected_file = Some(path);
-        }
+        self.review_screen.set_shown_file(path);
         cx.notify();
     }
 
     pub(super) fn set_workspace_review_mode(&mut self, mode: DiffMode, cx: &mut Context<Self>) {
         if let Some(review) = self.review_screen.workspace_review.as_mut() {
             review.mode = mode;
-            if let Some(viewer) = &review.viewer {
-                viewer.update(cx, |viewer, cx| viewer.set_mode(mode, cx));
-            }
+        }
+        for viewer in self.review_screen.viewers() {
+            viewer.update(cx, |viewer, cx| viewer.set_mode(mode, cx));
         }
         self.preferences.set_diff_mode(mode);
         self.preferences.save();
@@ -307,12 +275,7 @@ impl DesktopView {
     }
 
     pub(super) fn navigate_review_change(&self, next: bool, cx: &mut Context<Self>) {
-        if let Some(viewer) = self
-            .review_screen
-            .workspace_review
-            .as_ref()
-            .and_then(|review| review.viewer.as_ref())
-        {
+        if let Some(viewer) = self.review_screen.shown_viewer() {
             viewer.update(cx, |viewer, cx| {
                 if next {
                     viewer.next_change(cx);

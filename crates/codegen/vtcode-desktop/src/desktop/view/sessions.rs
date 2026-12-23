@@ -555,7 +555,7 @@ impl DesktopView {
         self.set_goal_snapshot(None);
         self.goal_bar.goal_expanded = false;
         self.goal_bar.goal_notified = None;
-        self.review_screen.workspace_review = None;
+        self.review_screen.clear();
         self.last_usage = None;
         self.turn_lifecycle.finished_turn_id = None;
         self.clear_pending_interaction();

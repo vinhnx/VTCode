@@ -6,6 +6,7 @@ use super::{
 mod activity_revision;
 mod disclosure_state;
 mod notice_stack;
+mod recorded_edits;
 use vtcode_exec_events::{
     AgentMessageItem, CommandExecutionItem, CommandExecutionStatus, DecisionItem, ErrorItem, FileChangeItem,
     HarnessEventItem, HarnessEventKind, McpToolCallItem, PatchApplyStatus, PlanItem, ReasoningItem, ThreadItemDetails,

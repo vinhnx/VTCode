@@ -3,7 +3,7 @@ use crate::desktop::transcript::{DiffFile, DiffFileKind, TurnFile};
 
 const REVIEW_PATCH: &str = "diff --git a/src/first.rs b/src/first.rs\n--- a/src/first.rs\n+++ b/src/first.rs\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/second.rs b/src/second.rs\n--- a/src/second.rs\n+++ b/src/second.rs\n@@ -1 +1 @@\n-before\n+after\n";
 
-fn arm_review_backend(
+pub(super) fn arm_review_backend(
     view: &Entity<DesktopView>,
     cx: &mut gpui_kit::App,
 ) -> tokio::sync::mpsc::Receiver<BackendCommand> {

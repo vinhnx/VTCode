@@ -170,7 +170,7 @@ impl DesktopView {
                     if view.side_pane_shows(SidePaneTab::Files) {
                         view.refresh_files(None, cx);
                     } else {
-                        view.refresh_workspace_review(cx);
+                        view.refresh_changes(cx);
                     }
                 }))
             })

@@ -80,7 +80,7 @@ impl DesktopView {
         }
         match tab {
             SidePaneTab::Activity => self.output_viewer = None,
-            SidePaneTab::Changes => self.review_screen.workspace_review = None,
+            SidePaneTab::Changes => self.review_screen.clear(),
             SidePaneTab::Files => {
                 self.files_pane.open_file = None;
                 let _discarded = self.files_pane.rename.take_if(|rename| !rename.pending);
@@ -128,6 +128,7 @@ impl DesktopView {
             &self.side_pane.strip_focus,
             &self.side_pane.resize_focus,
             &self.review_screen.review_focus,
+            &self.review_screen.source_focus,
             &self.files_pane.preview_focus,
             &self.files_pane.tree.focus_handle(cx),
             &self.terminal_pane.focus,
@@ -206,6 +207,7 @@ impl DesktopView {
         // has no review yet. The service may only just have connected.
         if self.side_pane.active == Some(SidePaneTab::Changes) {
             self.ensure_workspace_review(window, cx);
+            self.default_changes_source(window, cx);
         }
         let content = match self.side_pane.active {
             None => self.render_side_pane_launcher(cx),

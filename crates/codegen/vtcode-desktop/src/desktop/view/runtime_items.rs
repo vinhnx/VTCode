@@ -600,6 +600,7 @@ impl DesktopView {
             card.patch.clone(),
         );
         item.diff = Some(card);
+        self.mark_recorded_changes_stale();
         // New cards arrive collapsed: the header (files, +/− counts, apply
         // status) summarizes the change, and the patch expands on demand.
         // `upsert` preserves the user's toggle on later updates to the card.
