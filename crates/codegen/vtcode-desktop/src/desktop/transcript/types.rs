@@ -273,12 +273,13 @@ pub(in crate::desktop) enum DiffFileKind {
 }
 
 impl DiffFileKind {
-    /// Stable kind slug shared by change-filter ids and diff cards.
-    pub(in crate::desktop) const fn as_str(self) -> &'static str {
+    /// Git's status letter for a file that was added or deleted. A plain edit
+    /// is the common case and shows none.
+    pub(in crate::desktop) const fn marker(self) -> Option<&'static str> {
         match self {
-            Self::Add => "added",
-            Self::Delete => "deleted",
-            Self::Update => "modified",
+            Self::Add => Some("A"),
+            Self::Delete => Some("D"),
+            Self::Update => None,
         }
     }
 }

@@ -146,6 +146,7 @@ impl Transcript {
                 item.canonical_turn_id = Some(canonical_turn_id.to_owned().into());
             }
         }
+        self.cover_summarized_changes(index);
         self.bump_revision();
         self.layout_changes
             .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
@@ -382,6 +383,7 @@ impl Transcript {
             final_item.turn_file_totals = totals;
             final_item.turn_files_incomplete = files_incomplete;
         }
+        self.cover_summarized_changes(final_index);
         let was_expanded = self
             .items
             .iter()
@@ -439,16 +441,14 @@ impl Transcript {
         }
     }
 
-    pub(in crate::desktop) fn toggle_turn_files(&mut self, id: &str) {
+    /// Show the next page of a changes card, or return to its preview.
+    pub(in crate::desktop) fn toggle_changed_files(&mut self, id: &str) {
         let Some(index) = self.position_by_id(id) else { return };
         let Some(item) = self.items.get_mut(index) else { return };
-        let end = if item.turn_files_offset == 0 {
-            3
-        } else {
-            item.turn_files_offset.saturating_add(50)
-        };
-        item.turn_files_offset = if end >= item.turn_files.len() { 0 } else { end };
+        let end = item.changed_files_offset.saturating_add(item.changed_files_page());
+        item.changed_files_offset = if end >= item.changed_files_len() { 0 } else { end };
         self.bump_revision();
+        self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);
         self.layout_changes
             .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
     }
@@ -485,7 +485,7 @@ fn close_archive_turn(rows: &mut [TranscriptItem], start_index: usize, end: usiz
     }
 }
 
-fn summarize_turn_files<'a>(
+pub(super) fn summarize_turn_files<'a>(
     items: impl Iterator<Item = &'a TranscriptItem>,
     incomplete: bool,
 ) -> (Vec<TurnFile>, Option<(u64, u64)>, bool) {

@@ -92,9 +92,7 @@ impl DesktopView {
                                 .child(Self::filename_dotted_underline(themes::muted_text(&colors))),
                         )
                         .on_click(cx.listener(move |view, _, window, cx| {
-                            if !view.open_recorded_changes(scope.clone(), Some(&path), window, cx) {
-                                view.open_workspace_review_for_file(path.clone(), window, cx);
-                            }
+                            view.open_changed_file(scope.clone(), &path, window, cx);
                         })),
                 )
                 .child(

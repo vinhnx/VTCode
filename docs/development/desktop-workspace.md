@@ -128,8 +128,9 @@ Every package writes Gatekeeper first-launch steps next to the bundle (`FIRST-LA
 The packaged GUI uses only its bundled `Contents/Helpers/vtcode`; if that helper is missing, it asks you to rebuild or
 reinstall instead of starting an unrelated workspace binary. Development runs prefer an adjacent `vtcode` binary, then
 check the workspace `target/release` and `target/debug` outputs. The GUI and helper must come from the same build: a
-protocol-compatible but older helper can miss newer runtime behavior such as detached completion updates for long-running
-commands. Settings → Connections shows the helper version; rebuild or reinstall the pair together when they differ.
+protocol-compatible but older helper can miss newer runtime behavior such as detached completion updates for
+long-running commands. Settings → Connections shows the helper version; rebuild or reinstall the pair together when they
+differ.
 
 Launch a packaged build by its exact path with `scripts/open-desktop-macos.sh "dist/VT Code.app"`. The launcher asks
 macOS to open a new instance of that bundle; this avoids selecting a different local copy when several development apps
@@ -156,9 +157,9 @@ The GUI crate is non-publishable and outside Cargo's default members. It uses th
 
 ## Runtime and session behavior
 
-The app owns one selected workspace, one local service process, and at most one active turn. Workspace or session changes
-wait for active work to cancel and its runloop to clean up. Closing the app or disconnecting the protocol also cancels
-owned work and pending interactions.
+The app owns one selected workspace, one local service process, and at most one active turn. Workspace or session
+changes wait for active work to cancel and its runloop to clean up. Closing the app or disconnecting the protocol also
+cancels owned work and pending interactions.
 
 At launch, the workspace window shows connection status in the conversation area while the service starts.
 Settings and other local controls are available during the handshake. Service-backed actions become available as
@@ -167,25 +168,22 @@ their data arrives.
 Session history is discovered from VT Code's existing durable stores. The recent-thread sidebar virtualizes its bounded
 session list and retains a themed scrollbar as history grows. The sidebar reuses its fixed-row geometry
 until row count or height changes; row content still renders only in the visible range. Selecting a previous session
-explicitly loads its bounded text projection and resume state. A restart does not replay a submitted prompt or an approval
-automatically.
-Until the archive persists its first-prompt preview, the sidebar names a new session from the first submitted prompt and
-keeps that name across session-list refreshes. The session list reloads whenever a turn ends. A Close button deselects
-the current session through `session/close` without starting a replacement.
-A thread row that needs you carries an attention badge and says why in its accessible name: a bell while the live
-session waits on an approval, question, or choice; a warning when its last turn was blocked; and a cross when its last
-turn failed. A running turn shows its spinner instead. The blocked and failed markers are saved with the session at each
-turn end, so they survive a restart, and the next clean turn clears them.
-A custom sidebar section with the **Needs attention** filter gathers every flagged thread at the top of the sidebar as
-a live inbox; a thread leaves it once its marker clears at the next session-list refresh.
-The transcript follows new output while it is at the latest position and preserves the reader's position after they
-scroll upward.
-Running commands start in their collapsed activity-group form — a lone command already shows its group header;
-expand a command and its activity group, if present, to see live stdout and stderr.
-The output viewport follows the latest eight lines; scroll or use the keyboard to read earlier captured output without
-interrupting the stream. Disclosure choices persist during updates. The inline capture is bounded; use the output viewer
-for the full available capture. A finished turn's collapsed work log summarizes its steps, duration, and added/deleted
-lines, with a **View changes** action into the side pane's Changes tab.
+explicitly loads its bounded text projection and resume state. A restart does not replay a submitted prompt or an
+approval automatically. Until the archive persists its first-prompt preview, the sidebar names a new session from the
+first submitted prompt and keeps that name across session-list refreshes. The session list reloads whenever a turn ends.
+A Close button deselects the current session through `session/close` without starting a replacement. A thread row that
+needs you carries an attention badge and says why in its accessible name: a bell while the live session waits on an
+approval, question, or choice; a warning when its last turn was blocked; and a cross when its last turn failed. A
+running turn shows its spinner instead. The blocked and failed markers are saved with the session at each turn end, so
+they survive a restart, and the next clean turn clears them. A custom sidebar section with the **Needs attention**
+filter gathers every flagged thread at the top of the sidebar as a live inbox; a thread leaves it once its marker clears
+at the next session-list refresh. The transcript follows new output while it is at the latest position and preserves the
+reader's position after they scroll upward. Running commands start in their collapsed activity-group form — a lone
+command already shows its group header; expand a command and its activity group, if present, to see live stdout and
+stderr. The output viewport follows the latest eight lines; scroll or use the keyboard to read earlier captured output
+without interrupting the stream. Disclosure choices persist during updates. The inline capture is bounded; use the
+output viewer for the full available capture. A finished turn's collapsed work log summarizes its steps, duration, and
+added/deleted lines, with a **View changes** action into the side pane's Changes tab.
 
 New Thread immediately shows a transition while the previous session closes, and the draft remains editable; a
 replacement runtime starts only when the first prompt is submitted. Attached sources remain available throughout.
@@ -238,9 +236,9 @@ each launch; its stored width is retained.
 | Switch models                        | The composer's Model button opens a searchable kit Command picker, grouped by provider. Search names, providers, or exact IDs; rows show context token counts and preselect the current model, including configured models outside the built-in catalog. Arrow keys and Enter choose a model through `config/select`; the switch restarts the runtime under the same session id and the thread keeps its history. The first prompt on the new model compacts that history (`agent.harness.compact_on_model_switch`); opening a saved session on another model sends and changes nothing until then. The selection persists to the workspace config and the inherited effort maps onto the new route's nearest supported level (CLI parity). Escape clears a nonempty query, then dismisses without changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Track the active agent               | The composer mode control follows primary-agent changes from live slash commands. Its picker lists the CLI-discovered primary agents and saves the workspace default for the next session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Expand tool details                  | The changed row is remeasured while the reading position is preserved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Review file changes | File-change events render inline as a diff card with per-file kind, available +/− counts, apply status, a collapsible line-colored unified diff, and Copy patch. File rows toggle the inline diff. Edited-file actions and the turn summary's View changes button open the Changes tab on the recorded edits and select the corresponding path. |
+| Review file changes | An edit's tool row links its file to the Changes tab. An edit keeps a card of its own only while nothing else reaches it: a multi-file change before its turn finishes, a failed patch, or an incomplete preview. Its file rows and View changes open that edit in the Changes tab, which also copies the patch. A failed patch changed nothing, so its rows open nothing. |
 | Follow a turn's work                 | Each completed turn reads as one unit: your message, a single collapsible work log with assistant/tool counts, and the final response with its completion time beneath it. The work log starts collapsed unless visible activity was already opened; an explicit collapse stays in effect. It expands inline with full keyboard and screen-reader support. No dividers separate the messages; failed, blocked, cancelled, and interrupted turns keep their work visible with its status instead of grouping it as a success. |
-| Review a turn's files | A turn that changed files shows the first three files with kind and available +/− counts, plus a partial marker when evidence is incomplete. View changes opens the Changes tab on the first file; an individual file row opens it on that path. It lists the edits recorded in that turn, so a commit does not empty it. |
+| Review a turn's files | A turn that changed files shows one card with its first three files: name, `A` or `D` for an added or deleted file, and a bar for the size of the change. Hovering a row shows its +/− counts, and files of one name also show their directory. A partial marker appears when evidence is incomplete. View changes opens the Changes tab on the first file; an individual file row opens it on that path. It lists the edits recorded in that turn, so a commit does not empty it. A reopened turn whose answer is not shown (blocked, failed, or on an earlier page) has the same card without Undo. |
 | Undo a turn's files                  | The file summary carries an Undo button that reverts exactly the changes that turn recorded. The button disables while the request is in flight; a confirmed undo flips the card to an Undone status and toasts once. Refusals (later edits, incomplete evidence, unverifiable deletes) toast the reason; the service rejects undos while a turn is running, and a flush that aborts midway keeps its already-reverted files.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Review current Git changes | ⌘⇧G or the side pane's Changes entry opens a read-only snapshot beside the conversation. Choose an optional folder and untracked-text inclusion, then Load changes; Refresh or ⌘R updates the capture. |
 | Keep secondary work beside the conversation | ⌥⌘B or the toolbar's side pane button shows a resizable pane with Overview, Activity, Changes, Files, and Terminal tabs. See [Side pane](#side-pane). |
@@ -319,9 +317,10 @@ result, a thread you open, or a composer menu. Closing Settings, the thread brow
   entries show none. **Stop all** cancels foreground commands only. A command launched in the background can read
   as completed until its first progress report, because its launching tool call has completed.
 - **Changes** shows the [agent's recorded edits or the working tree](#changes).
-- **Files** shows the workspace tree with a filter. A file opens in place of the tree, with Back. Rename, move to
-  Trash, mention in the composer, and open in the default app are available from the keyboard. Scans stop at
-  5,000 entries and 12 levels. The listing and an open file are read again after each turn and on Refresh. Paths that leave the workspace, including through symlinks, are refused.
+- **Files** shows the workspace tree with a filter. A file opens in place of the tree, with Back. Rename, move to Trash,
+  mention in the composer, and open in the default app are available from the keyboard. Scans stop at 5,000 entries and
+  12 levels. The listing and an open file are read again after each turn and on Refresh. Paths that leave the workspace,
+  including through symlinks, are refused.
 - **Terminal** is your own login shell; see the [terminal guide](desktop-terminal.md).
 
 A new approval request takes focus only when you are not working in the pane, because digit keys answer approvals.
@@ -535,11 +534,11 @@ toggle for the CLI's Ultrafast or Fast tier. Eligibility uses the same CLI rules
 saved through the CLI config writer, and applied when the next session starts. The control is a labeled accessible
 toggle and reports its active state. The header continues to reflect the CLI's effective processing tier.
 The searchable model panel is anchored above the growing composer and snaps inside the window. Model names appear above
-quieter provider, canonical ID, and context-window metadata; the current model has a checkmark and is selected initially.
-Search accepts display names, providers, and canonical IDs. The composer uses the catalog display name
-when available and preserves the canonical ID for service requests. Escape dismisses the panel and restores
-focus. The service exposes only CLI-advertised effort levels; the picker does not invent effort choices or a
-recommended/default model group.
+quieter provider, canonical ID, and context-window metadata; the current model has a checkmark and is selected
+initially. Search accepts display names, providers, and canonical IDs. The composer uses the catalog display name when
+available and preserves the canonical ID for service requests. Escape dismisses the panel and restores focus. The
+service exposes only CLI-advertised effort levels; the picker does not invent effort choices or a recommended/default
+model group.
 
 ### Conversation activity
 
@@ -599,11 +598,12 @@ it must not install Base's fixed light default over Kit's theme tokens.
 
 ## Preferences
 
-Comfort settings live in the resolved config directory's `desktop/preferences.json`: the selected theme, recent workspaces
-(at most 8), sidebar visibility and width, and the `notifications` block (master toggle, turn-completion mode,
-category toggles, and the last announced release version). The pre-XDG `~/.vtcode/desktop/preferences.json` is still read
-when the canonical file is absent, so existing installs keep their settings. A missing or corrupt canonical file falls back
-to defaults; write failures are ignored. The most recent workspace reopens on launch when it still exists.
+Comfort settings live in the resolved config directory's `desktop/preferences.json`: the selected theme, recent
+workspaces (at most 8), sidebar visibility and width, and the `notifications` block (master toggle, turn-completion
+mode, category toggles, and the last announced release version). The pre-XDG `~/.vtcode/desktop/preferences.json` is
+still read when the canonical file is absent, so existing installs keep their settings. A missing or corrupt canonical
+file falls back to defaults; write failures are ignored. The most recent workspace reopens on launch when it still
+exists.
 
 The file-open destination chooses the app for **Open in editor** in the Files tab: the default text editor, an
 installed editor, Finder (reveals the file), or a terminal (opens at the file's folder). The CLI terminal selector
@@ -640,20 +640,19 @@ Cancelling sends no answer drafts; oversized submissions remain editable instead
 
 ## Local service protocol
 
-`vtcode desktop-server` uses one UTF-8 JSON-RPC object per line on stdin/stdout. Diagnostics go to stderr. The client and
-server negotiate protocol version `1.54` (additive over 1.0–1.53; older fields are serde-defaulted). Incompatible ranges
-fail explicitly. The protocol crate caps a line at 1 MiB.
-Restored history keeps archive indices for model-only context but marks those rows hidden; desktop paging advances through
-hidden-only pages without displaying them. The CLI resume view uses the same context filter.
-The runtime-event, service-notification, host-command, and desktop-request queues each hold at most 128 entries; the
-GUI event bridge holds at most 256 events. The runtime-event queue is a bounded coalescing channel with one slot per
-item: `item.updated` snapshots replace the pending delta for that item, consecutive `plan.delta` and tool-output
-deltas merge, and a merged active stream moves to the back so ordered events displace quiet stale entries first.
-A slow GUI therefore degrades the stream instead of failing a healthy turn, and saturation cannot strand a
-long-running command's accumulated preview in a separate evicted slot; only a disconnected consumer is fatal, and
-displaced or dropped events are counted and logged by the service pump.
-The transcript appends incremental `plan.delta` chunks to their stable plan row; empty deltas that carry only recovery
-checkpoints remain persistence-only, and the completed plan snapshot replaces the accumulated stream.
+`vtcode desktop-server` uses one UTF-8 JSON-RPC object per line on stdin/stdout. Diagnostics go to stderr. The client
+and server negotiate protocol version `1.54` (additive over 1.0–1.53; older fields are serde-defaulted). Incompatible
+ranges fail explicitly. The protocol crate caps a line at 1 MiB. Restored history keeps archive indices for model-only
+context but marks those rows hidden; desktop paging advances through hidden-only pages without displaying them. The CLI
+resume view uses the same context filter. The runtime-event, service-notification, host-command, and desktop-request
+queues each hold at most 128 entries; the GUI event bridge holds at most 256 events. The runtime-event queue is a
+bounded coalescing channel with one slot per item: `item.updated` snapshots replace the pending delta for that item,
+consecutive `plan.delta` and tool-output deltas merge, and a merged active stream moves to the back so ordered events
+displace quiet stale entries first. A slow GUI therefore degrades the stream instead of failing a healthy turn, and
+saturation cannot strand a long-running command's accumulated preview in a separate evicted slot; only a disconnected
+consumer is fatal, and displaced or dropped events are counted and logged by the service pump. The transcript appends
+incremental `plan.delta` chunks to their stable plan row; empty deltas that carry only recovery checkpoints remain
+persistence-only, and the completed plan snapshot replaces the accumulated stream.
 
 <!-- markdownlint-disable MD060 -- intentionally unpadded long protocol cells -->
 | Method                                                                               | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -687,8 +686,8 @@ checkpoints remain persistence-only, and the completed plan snapshot replaces th
 | `desktop/shutdown`                                                                   | Cancel and clean up owned work before exit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 <!-- markdownlint-enable MD060 -->
 
-The service consumes an interaction response only after the active runtime accepts its typed event. Failed delivery leaves
-the interaction pending so the client can retry or let session cleanup dismiss it.
+The service consumes an interaction response only after the active runtime accepts its typed event. Failed delivery
+leaves the interaction pending so the client can retry or let session cleanup dismiss it.
 
 While a turn is running, Tab and Cmd+Enter queue drafts one per turn, and the Queue button queues a draft;
 none of those gestures steer. Plain Enter attempts live steering for text-only prompts after the service
@@ -735,8 +734,8 @@ after `turn/cancel` — or immediately when a repeat press carries `force: true`
 awaits bounded runtime shutdown, and rebuilds the session from durable history under the same session
 id. The stopped turn emits one terminal `turn/status` `failed`
 outcome carrying a `restarted` flag. A stop pauses the queue, as in the CLI: queued prompts are preserved and stay
-visible until the user resumes the queue or submits again. A resumed queue dispatches once the replacement runtime is
-ready.
+visible until the user resumes the queue or submits another prompt. A slash command runs at once and keeps the pause. A
+resumed queue dispatches once the replacement runtime is ready.
 Submissions stay blocked while the escalation runs, and if termination cannot be confirmed the session stays blocked
 until the service restarts instead of reporting a stop that never happened.
 
@@ -803,20 +802,20 @@ Settings → About checks for and installs updates in-app (`update/check` for a 
 check, `update/install` for a whole-bundle replace with streamed progress; protocol 1.34). Every release
 ships a prebuilt
 `vtcode-desktop-<version>-<macos-target>.zip` (+ `.sha256`) on GitHub Releases, built by `release.sh` Step 4 from
-`scripts/package-desktop-macos.sh`: ad hoc signed with `FIRST-LAUNCH.txt` Gatekeeper guidance by default, or Developer ID
-signed, notarized, and stapled when `VTCODE_MACOS_SIGNING_IDENTITY`/`VTCODE_MACOS_NOTARY_PROFILE` are configured (set
+`scripts/package-desktop-macos.sh`: ad hoc signed with `FIRST-LAUNCH.txt` Gatekeeper guidance by default, or Developer
+ID signed, notarized, and stapled when `VTCODE_MACOS_SIGNING_IDENTITY`/`VTCODE_MACOS_NOTARY_PROFILE` are configured (set
 `RELEASE_REQUIRE_DESKTOP=false` to ship a CLI-only release). Homebrew cask users upgrade the whole bundle explicitly
 with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. The asset name matches no CLI updater selector, so it rides
-the normal upload queue without affecting `vtcode update`, which still updates a standalone CLI executable rather than the
-desktop bundle and its bundled helper as one unit. The main-branch macOS workflow additionally uploads a seven-day CI
-artifact for development builds.
+the normal upload queue without affecting `vtcode update`, which still updates a standalone CLI executable rather than
+the desktop bundle and its bundled helper as one unit. The main-branch macOS workflow additionally uploads a seven-day
+CI artifact for development builds.
 
 The in-app controls follow [GPUI Kit's update guidance](https://gpui-kit.com/docs/auto-update/) for release identity, artifact
-verification, retryable checks, and recovery: the checksum is resolved from every published checksum file before the archive
-downloads, verification stays fail-closed, and a second concurrent install is refused. A checksum fetched beside an artifact
-does not authenticate its publisher. Ad hoc-signed builds (the default) need a one-time Gatekeeper approval after an in-app
-replace, so the finished state names the approval step instead of only prompting a restart; Developer ID signed, notarized,
-and stapled builds relaunch without it.
+verification, retryable checks, and recovery: the checksum is resolved from every published checksum file before the
+archive downloads, verification stays fail-closed, and a second concurrent install is refused. A checksum fetched beside
+an artifact does not authenticate its publisher. Ad hoc-signed builds (the default) need a one-time Gatekeeper approval
+after an in-app replace, so the finished state names the approval step instead of only prompting a restart; Developer ID
+signed, notarized, and stapled builds relaunch without it.
 
 The shell layout and app-icon packaging are detailed in [Desktop shell and icons](desktop-shell-and-icons.md).
 
@@ -913,9 +912,10 @@ The side pane's **Changes** tab is a read-only review beside the conversation. A
   default once the conversation has edits. Edits made by shell commands are not recorded; use the working tree for them.
 - **Working tree** compares files on disk with Git's HEAD, so it is empty after a commit.
 
-Opening the tab does not capture the working tree automatically: choose an optional folder and whether to include untracked text, then **Load changes**.
-**Refresh** (⌘R) sends a new `workspace/review` request. Responses must match the pending request id and workspace;
-stale responses are ignored, and a failed refresh keeps the last successful snapshot with a warning.
+Opening the tab does not capture the working tree automatically: choose an optional folder and whether to include
+untracked text, then **Load changes**. **Refresh** (⌘R) sends a new `workspace/review` request. Responses must match the
+pending request id and workspace; stale responses are ignored, and a failed refresh keeps the last successful snapshot
+with a warning.
 
 The service captures tracked staged and unstaged changes against HEAD (or an unborn branch's empty tree), with
 optional untracked text previews. The client shows file count and +/− totals, a searchable file list, previous/next
@@ -934,7 +934,7 @@ and navigation.
 ### Restored changes and output
 
 Reopening a session restores bounded file-change and tool/activity snapshots from the canonical `events.jsonl`
-through the same transcript projection used during a live turn. Inline diff cards, patch copying, and turn-file
+through the same transcript projection used during a live turn. Change cards, their recorded patches, and turn-file
 summaries remain available after reopening. Historical lifecycle and approval events are not dispatched as live
 runtime events, and archives without a canonical log still restore their messages.
 
@@ -966,8 +966,8 @@ arrives and collapses around its newest assistant row, which stays visible as
 the turn's summary. Failed, blocked, cancelled, and interrupted turns
 keep their work visible with its status instead of grouping it as a success.
 Turns that changed files add a file summary to the final response (first
-three files, kind and available +/− counts, partial marker, and a View changes action into the turn's recorded edits);
-only completed, parseable, same-turn change-sets count.
+three files, change bars with +/− counts on hover, partial marker, and a View changes action into the turn's recorded
+edits); only completed, parseable, same-turn change-sets count.
 
 ### GPUI reference review (2026-10-25)
 

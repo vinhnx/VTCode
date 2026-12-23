@@ -617,20 +617,6 @@ fn diff_marker_is_readable(background: Hsla, marker: Hsla, minimum_contrast: f32
         && contrast_ratio(marker, composite_status_surface(background, marker, 0.12)) >= minimum_contrast
 }
 
-/// Opaque, hue-tinted line surface with as much color as the foreground can
-/// retain while meeting WCAG AA. The strong marker color carries the semantic
-/// distinction when a palette has little contrast headroom for a larger tint.
-pub(super) fn diff_line_background(background: Hsla, foreground: Hsla, status: Hsla) -> Hsla {
-    for step in (8_u8..=22).rev() {
-        let opacity = f32::from(step) / 100.0;
-        let candidate = composite_status_surface(background, status, opacity);
-        if contrast_ratio(foreground, candidate) >= 4.5 && contrast_ratio(status, candidate) >= 4.5 {
-            return candidate;
-        }
-    }
-    background
-}
-
 pub(super) fn diff_text_foreground(background: Hsla, foreground: Hsla, addition: Hsla, deletion: Hsla) -> Hsla {
     const AA_RATIO: f32 = 4.5;
     let statuses = [addition, deletion];

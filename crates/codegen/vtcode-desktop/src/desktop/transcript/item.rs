@@ -83,7 +83,8 @@ pub(crate) struct TranscriptItem {
     pub turn_files: Vec<TurnFile>,
     pub turn_file_totals: Option<(u64, u64)>,
     pub turn_files_incomplete: bool,
-    pub turn_files_offset: usize,
+    /// First file on the shown page of this row's changes card.
+    pub changed_files_offset: usize,
     /// Whether the prepared Markdown contains a list. Lists need a definite
     /// bubble width (see `PreparedMarkdown::has_list`); kept beside the other
     /// render projections so every prepare/clone path carries it together.
@@ -139,6 +140,8 @@ pub(crate) struct TranscriptItem {
     /// Full shell command, retained separately from its compact title and output.
     pub command: Option<SharedString>,
     pub diff: Option<DiffCard>,
+    /// A tool row links to this change, or its turn has a summary card.
+    pub change_covered: bool,
     /// Raw aggregated command/tool output for the output viewer.
     pub output: Option<SharedString>,
     /// Canonical output item identity when capture is attached to an invocation.
@@ -219,6 +222,47 @@ impl TranscriptItem {
 
     pub(crate) fn is_diff(&self) -> bool {
         self.has_role(TranscriptRole::Diff)
+    }
+
+    /// Whether this change needs no card of its own. A failed or incomplete
+    /// change always keeps one, because only the card says so.
+    pub(in crate::desktop) fn is_hidden_change(&self) -> bool {
+        self.change_covered && self.is_applied_change()
+    }
+
+    /// Whether this row records an edit that applied, with its whole patch.
+    pub(in crate::desktop) fn is_applied_change(&self) -> bool {
+        self.diff.as_ref().is_some_and(|diff| !diff.failed && !diff.incomplete)
+    }
+
+    /// The one edit this row's changes card shows. `None` when the card sums
+    /// up a turn, which an edit row does while its turn has no answer.
+    pub(in crate::desktop) fn card_diff(&self) -> Option<&DiffCard> {
+        self.diff.as_ref().filter(|_| self.turn_files.is_empty())
+    }
+
+    /// Files a changes card lists before its first "show more".
+    pub(in crate::desktop) const CHANGED_FILES_PREVIEW: usize = 3;
+
+    /// Files behind this row's changes card: one edit's, or a whole turn's.
+    pub(in crate::desktop) fn changed_files_len(&self) -> usize {
+        self.card_diff().map_or(self.turn_files.len(), |diff| diff.files.len())
+    }
+
+    pub(in crate::desktop) fn first_changed_path(&self) -> Option<&str> {
+        match self.card_diff() {
+            Some(diff) => diff.files.first().map(|file| file.path.as_str()),
+            None => self.turn_files.first().map(|entry| entry.file.path.as_str()),
+        }
+    }
+
+    /// Files on the shown page of the changes card.
+    pub(in crate::desktop) const fn changed_files_page(&self) -> usize {
+        if self.changed_files_offset == 0 {
+            Self::CHANGED_FILES_PREVIEW
+        } else {
+            50
+        }
     }
 
     pub(crate) fn is_notice(&self) -> bool {
@@ -333,7 +377,7 @@ impl TranscriptItem {
             turn_files: Vec::new(),
             turn_file_totals: None,
             turn_files_incomplete: false,
-            turn_files_offset: 0,
+            changed_files_offset: 0,
             has_list: false,
             expanded: false,
             output_expanded: false,
@@ -353,6 +397,7 @@ impl TranscriptItem {
             tool_name: None,
             command: None,
             diff: None,
+            change_covered: false,
             output: None,
             output_item_id: None,
             pending_tool_output: None,

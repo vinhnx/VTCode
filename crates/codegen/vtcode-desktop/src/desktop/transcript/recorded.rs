@@ -23,7 +23,7 @@ pub(in crate::desktop) enum RecordedScope {
     Conversation,
     /// The turn that the row with this id belongs to.
     Turn(String),
-    /// The edit call shown by the tool row with this id.
+    /// One edit, by the id of its change row or of its call's tool row.
     Call(String),
 }
 
@@ -58,7 +58,7 @@ impl RowTurn {
         }
     }
 
-    fn contains(&self, row: &TranscriptItem) -> bool {
+    pub(super) fn contains(&self, row: &TranscriptItem) -> bool {
         match (&self.canonical, &row.canonical_turn_id) {
             (Some(turn), Some(row)) => turn == row,
             _ => self.live.is_some() && self.live == row.turn_id,
@@ -98,7 +98,10 @@ impl Transcript {
                 edits.partial |= self.evicted_edit_turn.as_ref().is_some_and(|evicted| evicted.contains(row));
                 edits
             }),
-            RecordedScope::Call(id) => collect(row(&format!("{id}:changes")).and_then(applied_diff)),
+            RecordedScope::Call(id) => {
+                let change = row(id).filter(|row| row.is_diff());
+                collect(change.or_else(|| row(&format!("{id}:changes"))).and_then(applied_diff))
+            }
         }
     }
 }

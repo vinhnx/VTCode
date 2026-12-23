@@ -443,7 +443,8 @@ impl DesktopView {
             .flatten()
             .map(|range| self.render_activity_group(range, cx));
         let show_turn_item = !item.turn_grouped || item.turn_group_expanded;
-        let show_item = show_turn_item && (!item.activity_grouped || item.activity_expanded);
+        let show_item =
+            show_turn_item && !item.is_hidden_change() && (!item.activity_grouped || item.activity_expanded);
         let turn_header = if item.turn_group_head {
             item.turn_id.as_ref().map(|turn_id| {
                 self.render_turn_work_header(turn_id, item.turn_group_expanded, item.turn_work.as_ref(), cx)
@@ -464,12 +465,12 @@ impl DesktopView {
             .when(show_item, |column| {
                 column.child(self.render_transcript_item(item, tool_tail.clone(), command_scroll.clone(), cx))
             })
-            .when(!item.turn_files.is_empty(), |column| {
+            .when(!item.is_diff() && !item.turn_files.is_empty(), |column| {
                 column.child(
                     div()
                         .px(themes::layout::padding::TITLE_SPINE)
                         .when(show_item, |slot| slot.pt_4())
-                        .child(transcript_changes_card::render_turn_files_card(self, item, cx)),
+                        .child(transcript_changes_card::render_changes_card(self, item, cx)),
                 )
             });
         let message_id = item.id.clone();
@@ -591,7 +592,10 @@ impl DesktopView {
             return self.render_tool_item(item, tool_tail, command_scroll, cx);
         }
         if item.is_diff() {
-            return self.render_diff_item(item, cx);
+            return div()
+                .px(themes::layout::padding::TITLE_SPINE)
+                .child(transcript_changes_card::render_changes_card(self, item, cx))
+                .into_any_element();
         }
 
         let colors = cx.theme().colors;

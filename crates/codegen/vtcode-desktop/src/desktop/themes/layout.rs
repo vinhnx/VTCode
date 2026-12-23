@@ -42,13 +42,13 @@ pub(in crate::desktop) mod padding {
     /// row is not a button, so it restates this inset explicitly.
     pub(in crate::desktop) const ROW_INSET: Rems = rems(0.5);
 
-    /// 4px: the change-summary card's outer horizontal inset. The header and
+    /// 4px: the changed-files card's outer horizontal inset. The header and
     /// file-row buttons add `ROW_INSET`, so visible content lands on the
     /// shared `CHANGE_CARD_SPINE` instead of double-padding the rows.
     pub(in crate::desktop) const CARD_INSET: Rems = rems(0.25);
 
     /// 12px: `CARD_INSET + ROW_INSET`, the leading/trailing content spine of
-    /// inline diff and turn-files cards.
+    /// the changed-files card.
     pub(in crate::desktop) const CHANGE_CARD_SPINE: Rems = rems(0.75);
 
     /// 24px: completes `ROW_INSET + ICON_SLOT + gap::TITLE` so a body under a
@@ -117,11 +117,11 @@ pub(in crate::desktop) mod radius {
         }
     }
 
-    /// 6px at a 16px rem: the app `rounded_md` tier change-summary cards use.
-    pub(in crate::desktop) const CARD: Rems = rems(0.375);
+    /// 8px at a 16px rem: the app `rounded_lg` tier changed-files cards use.
+    pub(in crate::desktop) const CARD: Rems = rems(0.5);
 
-    /// 2px at a 16px rem: `CARD − CARD_INSET`, the radius full-width row
-    /// buttons inside a change-summary card must carry so their hover fill
+    /// 4px at a 16px rem: `CARD − CARD_INSET`, the radius full-width row
+    /// buttons inside a changed-files card must carry so their hover fill
     /// stays concentric with the card corners.
     pub(in crate::desktop) const CHANGE_CARD_ROW: Rems = inner(CARD, padding::CARD_INSET);
 }

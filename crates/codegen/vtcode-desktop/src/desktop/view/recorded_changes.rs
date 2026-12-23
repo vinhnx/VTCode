@@ -37,6 +37,20 @@ impl DesktopView {
         found
     }
 
+    /// Show `path` from the recorded edits in `scope`, or from Git when none of
+    /// them covers it.
+    pub(super) fn open_changed_file(
+        &mut self,
+        scope: RecordedScope,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.open_recorded_changes(scope, Some(path), window, cx) {
+            self.open_workspace_review_for_file(path.to_owned(), window, cx);
+        }
+    }
+
     /// Switch between the conversation's edits and the working tree.
     pub(super) fn select_changes_source(&mut self, recorded: bool, cx: &mut Context<Self>) {
         self.review_screen.source_chosen = true;

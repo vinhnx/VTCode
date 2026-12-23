@@ -1,5 +1,5 @@
 //! Runtime item projection: ThreadItems into transcript rows, diff cards,
-//! activity summaries, and bounded diff classification.
+//! and activity summaries.
 
 use super::*;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
@@ -122,6 +122,10 @@ impl DesktopView {
                 self.restored_history.restored_review_history_incomplete,
             );
         }
+        self.transcript.share_unanswered_change_cards(
+            self.turn_lifecycle.active_turn_id.as_deref(),
+            self.restored_history.restored_review_history_incomplete,
+        );
     }
 
     pub(super) fn restore_completion_times(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
@@ -515,6 +519,7 @@ impl DesktopView {
                 edit_path_for_change(row, diff)
             });
         self.transcript.set_edit_path(id, path.as_deref());
+        self.transcript.set_change_linked(&format!("{id}:changes"), path.is_some());
     }
 
     /// Project restored file-change snapshots after a session load.
@@ -562,9 +567,6 @@ impl DesktopView {
         );
         item.diff = Some(card);
         self.mark_recorded_changes_stale();
-        // New cards arrive collapsed: the header (files, +/− counts, apply
-        // status) summarizes the change, and the patch expands on demand.
-        // `upsert` preserves the user's toggle on later updates to the card.
         self.transcript.upsert(item);
     }
 }
@@ -572,8 +574,6 @@ impl DesktopView {
 mod activity;
 use activity::invocation_tool_name;
 pub(super) use activity::{describe_activity, turn_activity_status};
-mod diff_lines;
-pub(super) use diff_lines::*;
 
 impl DesktopView {
     pub(super) fn push_restored_activity(&mut self, item: TranscriptItem) {

@@ -638,7 +638,8 @@ impl Transcript {
             item.turn_files.clone_from(&existing.turn_files);
             item.turn_file_totals = existing.turn_file_totals;
             item.turn_files_incomplete = existing.turn_files_incomplete;
-            item.turn_files_offset = existing.turn_files_offset;
+            item.changed_files_offset = existing.changed_files_offset;
+            item.change_covered = existing.change_covered;
             item.activity_expanded = existing.activity_expanded;
             item.activity_grouped = existing.activity_grouped;
             item.activity_group_head = existing.activity_group_head;

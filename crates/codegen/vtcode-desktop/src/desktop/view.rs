@@ -253,7 +253,6 @@ mod transcript_activity;
 use transcript_activity::{TRACKER_INLINE_MAX_ROWS, render_task_line, tracker_current_index};
 mod transcript_changes_card;
 mod transcript_command;
-mod transcript_diff;
 mod transcript_nav;
 mod transcript_notice;
 mod transcript_render;
