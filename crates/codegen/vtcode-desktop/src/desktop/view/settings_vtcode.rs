@@ -171,7 +171,7 @@ impl DesktopView {
                             })
                             .child(
                                 desktop_ghost_button("copy-credential-command")
-                                    .label(rust_i18n::t!("gpui_component.Input.Copy").to_string())
+                                    .label(rust_i18n::t!("app.menus.copy").to_string())
                                     .small()
                                     .on_click(move |_, window, app| {
                                         app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(

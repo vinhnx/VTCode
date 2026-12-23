@@ -105,6 +105,32 @@ impl DesktopView {
         self.main_column_width(window) - docked
     }
 
+    /// The forced trust wizard on the same centred column as the banner above
+    /// it. It takes only the room that is left, so a waiting request stays in
+    /// view.
+    fn render_forced_trust_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("workspace-trust-panel")
+            .test_support()
+            .w_full()
+            .min_h_0()
+            .flex()
+            .justify_center()
+            .overflow_hidden()
+            .px(themes::layout::conversation::GUTTER)
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(self.content_width()))
+                    .min_w_0()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(self.render_trust_wizard(true, cx)),
+            )
+            .into_any_element()
+    }
+
     fn render_workspace_route(
         &mut self,
         window: &mut Window,
@@ -123,7 +149,7 @@ impl DesktopView {
             .when(self.thread_tabs_visible(), |column| column.child(self.render_thread_tabs(cx)))
             .when(self.release_notes_banner_visible(), |column| column.child(self.render_release_notes_banner(cx)))
             .when(self.should_show_trust_banner(), |column| column.child(self.render_trust_banner(cx)))
-            .when(self.should_render_forced_trust_panel(), |column| column.child(self.render_trust_wizard(cx)))
+            .when(self.should_render_forced_trust_panel(), |column| column.child(self.render_forced_trust_panel(cx)))
             .when(self.pending_navigation.is_some() && !self.pending_blank_transition(), |column| {
                 column.child(self.render_navigation_loading(cx))
             })

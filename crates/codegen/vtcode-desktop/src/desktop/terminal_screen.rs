@@ -19,6 +19,8 @@ use rio_vt::event::{EventListener, RioEvent, WindowId};
 use rio_vt::performer::handler::Processor;
 use rio_vt::selection::{Selection, SelectionRange, SelectionType};
 
+use super::themes::{TEXT_CONTRAST, contrast_ratio};
+
 #[derive(Clone, Default)]
 struct TerminalEvents(Rc<RefCell<Vec<RioEvent>>>);
 
@@ -43,6 +45,8 @@ pub(super) struct TerminalScreen {
     /// Off while another part of the app has focus: the block cursor is what
     /// shows that typing goes to the shell.
     cursor_shown: bool,
+    /// Fill behind selected cells. `None` swaps their colors instead.
+    selection_fill: Option<Rgba>,
 }
 
 impl TerminalScreen {
@@ -56,6 +60,7 @@ impl TerminalScreen {
             events,
             revision: 0,
             cursor_shown: true,
+            selection_fill: None,
         }
     }
 
@@ -111,6 +116,13 @@ impl TerminalScreen {
     pub(super) fn set_cursor_shown(&mut self, shown: bool) {
         if self.cursor_shown != shown {
             self.cursor_shown = shown;
+            self.bump_revision();
+        }
+    }
+
+    pub(super) fn set_selection_fill(&mut self, fill: Rgba) {
+        if self.selection_fill != Some(fill) {
+            self.selection_fill = Some(fill);
             self.bump_revision();
         }
     }
@@ -183,7 +195,8 @@ impl TerminalScreen {
         self.bump_revision();
     }
 
-    /// Select the whole scrollback plus the visible viewport. Rio absolute
+    /// Select the whole scrollback plus the screen, down to the last row with
+    /// text: empty rows below the prompt stay unmarked. Rio absolute
     /// rows put history at negative `Line`s, so the anchor is the oldest
     /// history row; alternate-screen grids report no history and the
     /// selection naturally stays on screen. Scroll position never shrinks it.
@@ -192,11 +205,18 @@ impl TerminalScreen {
         if rows == 0 || columns == 0 {
             return;
         }
-        let (Some(last_row), Some(history)) =
+        let (Some(screen_end), Some(history)) =
             (i32::try_from(rows - 1).ok(), i32::try_from(self.terminal.history_size()).ok())
         else {
             return;
         };
+        let has_text = |row: &i32| {
+            (0..columns).any(|column| {
+                let mut glyphs = self.terminal.grid.cell_text(Pos::new(Line(*row), Column(column)));
+                glyphs.any(|glyph| glyph != '\0' && !glyph.is_whitespace())
+            })
+        };
+        let last_row = (0..=screen_end).rev().find(has_text).unwrap_or(0);
         let last_col = columns - 1;
         let first_row = if self.in_alternate_screen() { 0 } else { -history };
         self.terminal.selection =
@@ -238,8 +258,8 @@ fn size(columns: u16, rows: u16) -> CrosswordsSize {
 }
 
 /// One styled text run for the panel renderer: the logical row model shared
-/// by the grid projection and its tests. v1a honors bold and inverse; dim,
-/// italic, and underline render plain.
+/// by the grid projection and its tests. Inverse and dim are already in the
+/// colors, and concealed text is already blank. Blinking text stays still.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct TerminalRowRun {
     pub(super) text: String,
@@ -251,6 +271,10 @@ pub(super) struct TerminalRowRun {
     pub(super) fg: Rgba,
     pub(super) bg: Rgba,
     pub(super) bold: bool,
+    pub(super) italic: bool,
+    /// Every underline shape is drawn as one plain line.
+    pub(super) underline: bool,
+    pub(super) strikeout: bool,
     /// Default-background cell: the renderer leaves it transparent so the
     /// grid always matches the panel, no matter how stale the palette is.
     /// Only explicit SGR backgrounds (and inverse/cursor/selection swaps,
@@ -295,6 +319,9 @@ impl TerminalScreen {
                         fg,
                         bg,
                         bold: false,
+                        italic: false,
+                        underline: false,
+                        strikeout: false,
                         default_bg: true,
                     });
                 }
@@ -333,17 +360,45 @@ impl TerminalScreen {
         };
         let style = grid.style_of(square);
         let (mut fg, mut bg) = (self.resolve_color(style.fg, palette), self.resolve_color(style.bg, palette));
-        let swapped = style.flags.contains(StyleFlags::INVERSE) || Some(cell) == cursor || selected;
+        let at_cursor = Some(cell) == cursor;
+        let fill = self.selection_fill.filter(|_| selected && !at_cursor);
+        let swapped = style.flags.contains(StyleFlags::INVERSE) || at_cursor || (selected && fill.is_none());
         if swapped {
             std::mem::swap(&mut fg, &mut bg);
         }
+        let readable = |text: Rgba, ground: Rgba| contrast_ratio(text.into(), ground.into()) >= TEXT_CONTRAST;
+        if let Some(fill) = fill {
+            bg = fill;
+            // A color picked for another background may vanish on this one.
+            if !readable(fg, fill) {
+                fg = self.resolve_color(AnsiColor::Named(NamedColor::Foreground), palette);
+            }
+        } else if !swapped && style.fg == AnsiColor::Named(NamedColor::Foreground) && !readable(fg, bg) {
+            // A program that sets only the background leaves the text color to
+            // the terminal, so take whichever default reads on it.
+            let other = self.resolve_color(AnsiColor::Named(NamedColor::Background), palette);
+            if contrast_ratio(other.into(), bg.into()) > contrast_ratio(fg.into(), bg.into()) {
+                fg = other;
+            }
+        }
+        if style.flags.contains(StyleFlags::DIM) && readable(fg, bg) {
+            fg = dimmed(fg, bg);
+        }
         let bold = style.flags.contains(StyleFlags::BOLD);
+        let italic = style.flags.contains(StyleFlags::ITALIC);
+        let underline = style.flags.intersects(StyleFlags::ALL_UNDERLINES);
+        let strikeout = style.flags.contains(StyleFlags::STRIKEOUT);
+        // Concealed text shows while selected: copying it, or adding it to a
+        // message, must not hand over anything the user could not see.
+        let hidden = style.flags.contains(StyleFlags::HIDDEN) && !selected;
         // A swap repaints the cell with the foreground color, so even a
         // default-background cell stops being transparent once swapped.
-        let default_bg = matches!(style.bg, AnsiColor::Named(NamedColor::Background)) && !swapped;
+        let default_bg = matches!(style.bg, AnsiColor::Named(NamedColor::Background)) && !swapped && fill.is_none();
         // With its combining marks. Rio blanks cells with NUL; the renderer
         // wants spaces.
-        let glyphs = grid.cell_text(position).map(|glyph| if glyph == '\0' { ' ' } else { glyph });
+        let glyphs = grid
+            .cell_text(position)
+            .map(|glyph| if glyph == '\0' || hidden { ' ' } else { glyph });
         // A wide glyph stands alone, so its own box corrects its width before
         // the next cell.
         if columns == 1
@@ -352,6 +407,9 @@ impl TerminalScreen {
             && run.fg == fg
             && run.bg == bg
             && run.bold == bold
+            && run.italic == italic
+            && run.underline == underline
+            && run.strikeout == strikeout
             && run.default_bg == default_bg
         {
             run.text.extend(glyphs);
@@ -364,6 +422,9 @@ impl TerminalScreen {
                 fg,
                 bg,
                 bold,
+                italic,
+                underline,
+                strikeout,
                 default_bg,
             });
         }
@@ -382,6 +443,24 @@ impl TerminalScreen {
         };
         Rgba { r: red, g: green, b: blue, a: alpha }
     }
+}
+
+/// Faint text, as far toward its background as it stays readable.
+fn dimmed(text: Rgba, ground: Rgba) -> Rgba {
+    let blend = |amount: f32| {
+        let mix = |from: f32, to: f32| from + (to - from) * amount;
+        Rgba {
+            r: mix(text.r, ground.r),
+            g: mix(text.g, ground.g),
+            b: mix(text.b, ground.b),
+            a: text.a,
+        }
+    };
+    [0.4, 0.3, 0.2, 0.1]
+        .into_iter()
+        .map(blend)
+        .find(|faint| contrast_ratio((*faint).into(), ground.into()) >= TEXT_CONTRAST)
+        .unwrap_or(text)
 }
 
 /// Row-major membership for a normalized [`SelectionRange`]: the first line

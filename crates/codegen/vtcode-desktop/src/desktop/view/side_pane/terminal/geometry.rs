@@ -66,15 +66,27 @@ pub(super) fn terminal_cell_for_point(
     Some(cell)
 }
 
-/// GPUI default text line height as a multiple of font size
-/// (`gpui_pre::geometry::phi`, pinned crate). The laid-out test trips on drift.
-#[allow(clippy::approx_constant, reason = "must match the framework literal bitwise")]
-const TERMINAL_LINE_HEIGHT_FACTOR: f32 = 1.618_034;
+/// Terminal row height: the font's own ascent plus descent, on whole pixels.
+/// Box-drawing glyphs are as tall as that, so taller rows would cut frames
+/// and tables into dashes. Falls back to a common ratio without metrics.
+pub(super) fn terminal_row_height(
+    text_system: &gpui_kit::TextSystem,
+    mono_family: &gpui_kit::SharedString,
+    mono_size: Pixels,
+) -> f32 {
+    let font_id = text_system.resolve_font(&gpui_kit::font(mono_family.clone()));
+    // Platforms disagree on the sign of the descent.
+    let glyph_height = f32::from(text_system.ascent(font_id, mono_size)).abs()
+        + f32::from(text_system.descent(font_id, mono_size)).abs();
+    row_height_for_glyphs(glyph_height, mono_size.as_f32())
+}
 
-/// Terminal row height: GPUI's default line height for the mono size,
-/// mirroring style resolution exactly (factor times size, rounded).
-pub(super) fn terminal_row_height(mono_size: Pixels) -> f32 {
-    (mono_size.as_f32() * TERMINAL_LINE_HEIGHT_FACTOR).round()
+fn row_height_for_glyphs(glyph_height: f32, mono_size: f32) -> f32 {
+    if glyph_height.is_finite() && glyph_height >= mono_size {
+        glyph_height.round()
+    } else {
+        (mono_size * 1.2).round()
+    }
 }
 
 /// Grid rows for a height: floor toward fit (a partial row would clip),
@@ -112,7 +124,6 @@ pub(super) fn terminal_cols_for_width(width_px: f32, char_width_px: f32) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::px;
 
     #[test]
     fn terminal_rows_for_height_floors_and_guards() {
@@ -140,9 +151,13 @@ mod tests {
     }
 
     #[test]
-    fn terminal_row_height_scales_mono_size() {
-        assert_eq!(terminal_row_height(px(13.)), 21.0);
-        assert_eq!(terminal_row_height(px(16.)), 26.0);
+    fn rows_are_as_tall_as_the_glyphs() {
+        // Menlo at 13 px: rows any taller would split `│` between lines.
+        assert_eq!(row_height_for_glyphs(15.13, 13.0), 15.0);
+        assert_eq!(row_height_for_glyphs(18.62, 16.0), 19.0);
+        // Missing metrics must not collapse the grid.
+        assert_eq!(row_height_for_glyphs(0.0, 13.0), 16.0);
+        assert_eq!(row_height_for_glyphs(f32::NAN, 10.0), 12.0);
     }
 
     #[test]

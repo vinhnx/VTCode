@@ -406,6 +406,19 @@ fn terminal_screen_select_all_in_alternate_screen_stays_on_screen() {
     assert!(!text.contains("mainline"), "alternate screen has no scrollback to select: {text:?}");
 }
 
+/// Rows below the last text stay unmarked, whether empty or only spaces.
+#[test]
+fn select_all_ends_at_the_last_row_with_text() {
+    let mut screen = TerminalScreen::new(8, 5, 10);
+    let _events = screen.process(b"ab\r\n\r\ncd\r\n   ");
+    screen.select_all();
+    let range = screen.selection_range().unwrap();
+    assert_eq!((range.start.row.0, range.end.row.0), (0, 2));
+    let mut empty = TerminalScreen::new(8, 5, 10);
+    empty.select_all();
+    assert_eq!(empty.selected_text().map(|text| text.trim().to_owned()).unwrap_or_default(), "");
+}
+
 #[test]
 fn a_selection_keeps_its_start_while_output_scrolls() {
     let mut screen = TerminalScreen::new(8, 3, 10);
@@ -437,6 +450,103 @@ fn terminal_screen_display_rows_highlight_scrolled_selection() {
     assert_eq!(rows[0][0].bg, plain);
     assert_eq!(rows[0][1].fg, plain);
     assert_eq!(rows[1][0].fg, plain);
+}
+
+#[test]
+fn a_selection_fill_keeps_readable_colors_and_replaces_the_rest() {
+    let mut screen = TerminalScreen::new(8, 1, 0);
+    screen.set_cursor_shown(false);
+    let mut palette = List::from(&Colors::default());
+    palette[NamedColor::Foreground] = [0.0, 0.0, 0.0, 1.0];
+    palette[NamedColor::Background] = [1.0, 1.0, 1.0, 1.0];
+    palette[NamedColor::Red] = [0.5, 0.0, 0.0, 1.0];
+    palette[NamedColor::Yellow] = [0.9, 0.9, 0.5, 1.0];
+    let fill = Rgba { r: 0.8, g: 0.8, b: 0.8, a: 1.0 };
+    let revision = screen.revision();
+    screen.set_selection_fill(fill);
+    assert_ne!(screen.revision(), revision, "a cached projection must not survive the change");
+    let _events = screen.process(b"a\x1b[31mb\x1b[33mc\x1b[0md");
+    screen.start_selection(0, 0, Side::Left, SelectionType::Simple);
+    assert!(screen.extend_selection(0, 2));
+    let rows = screen.display_rows(&palette);
+    let cells: Vec<_> = rows[0]
+        .iter()
+        .map(|run| (run.text.trim_end(), run.fg, run.bg == fill))
+        .collect();
+    let black = rgba_of(&palette, NamedColor::Foreground);
+    assert_eq!(
+        cells,
+        [
+            ("a", black, true),
+            ("b", rgba_of(&palette, NamedColor::Red), true),
+            ("c", black, true),
+            ("d", black, false),
+        ]
+    );
+}
+
+#[test]
+fn text_styles_reach_the_renderer() {
+    let mut screen = TerminalScreen::new(12, 1, 0);
+    screen.set_cursor_shown(false);
+    let mut palette = List::from(&Colors::default());
+    palette[NamedColor::Foreground] = [0.0, 0.0, 0.0, 1.0];
+    palette[NamedColor::Background] = [1.0, 1.0, 1.0, 1.0];
+    let _events = screen.process(b"\x1b[3mi\x1b[0;4mu\x1b[0;4:3mw\x1b[0;9ms\x1b[0;2md\x1b[0;8mpw\x1b[0mx");
+    let rows = screen.display_rows(&palette);
+    let styles: Vec<_> = rows[0]
+        .iter()
+        .map(|run| (run.text.trim_end(), run.italic, run.underline, run.strikeout))
+        .collect();
+    assert_eq!(
+        styles,
+        [
+            ("i", true, false, false),
+            ("uw", false, true, false),
+            ("s", false, false, true),
+            ("d", false, false, false),
+            // Concealed text, such as a password, is never drawn.
+            ("  x", false, false, false),
+        ]
+    );
+    let black = rgba_of(&palette, NamedColor::Foreground);
+    let faint = rows[0][3].fg;
+    assert_ne!(faint, black);
+    assert!(contrast_ratio(faint.into(), rgba_of(&palette, NamedColor::Background).into()) >= TEXT_CONTRAST);
+}
+
+/// What a selection hands over is what it shows.
+#[test]
+fn selecting_concealed_text_reveals_it() {
+    let mut screen = TerminalScreen::new(8, 1, 0);
+    screen.set_cursor_shown(false);
+    let palette = List::from(&Colors::default());
+    let drawn = |screen: &TerminalScreen| -> String {
+        screen.display_rows(&palette)[0].iter().map(|run| run.text.as_str()).collect()
+    };
+    let _events = screen.process(b"a\x1b[8mpw\x1b[0mb");
+    assert_eq!(drawn(&screen).trim_end(), "a  b");
+    screen.start_selection(0, 0, Side::Left, SelectionType::Simple);
+    assert!(screen.extend_selection(0, 1));
+    assert_eq!(screen.selected_text().as_deref(), Some("ap"));
+    assert_eq!(drawn(&screen).trim_end(), "ap b", "only the selected cell is revealed");
+    screen.clear_selection();
+    assert_eq!(drawn(&screen).trim_end(), "a  b");
+}
+
+#[test]
+fn default_text_stays_readable_on_a_dark_colored_background() {
+    let mut screen = TerminalScreen::new(2, 1, 0);
+    screen.set_cursor_shown(false);
+    let mut palette = List::from(&Colors::default());
+    palette[NamedColor::Foreground] = [0.0, 0.0, 0.0, 1.0];
+    palette[NamedColor::Background] = [1.0, 1.0, 1.0, 1.0];
+    palette[NamedColor::Blue] = [0.0, 0.0, 0.4, 1.0];
+    palette[NamedColor::Yellow] = [1.0, 1.0, 0.0, 1.0];
+    let _events = screen.process(b"\x1b[44ma\x1b[43mb");
+    let rows = screen.display_rows(&palette);
+    assert_eq!(rows[0][0].fg, rgba_of(&palette, NamedColor::Background));
+    assert_eq!(rows[0][1].fg, rgba_of(&palette, NamedColor::Foreground));
 }
 
 #[test]

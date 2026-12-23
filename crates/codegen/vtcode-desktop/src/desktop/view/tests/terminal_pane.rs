@@ -326,6 +326,29 @@ fn a_command_never_reaches_a_running_program(cx: &mut TestAppContext) {
     assert!(!view.read_with(cx, |view, _| screen_text(view)).contains("zxqj9"));
 }
 
+#[gpui_kit::test]
+fn the_busy_notice_goes_when_the_program_ends(cx: &mut TestAppContext) {
+    let (window, view, _dir) = open_terminal(cx);
+    type_line(window, "cat", cx);
+    wait_until(&view, cx, "the running program", is_busy);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.type_in_terminal("echo zxqj9", window, cx));
+    })
+    .unwrap();
+    after_the_startup_wait(cx);
+    view.update(cx, |view, _| {
+        assert!(view.terminal_pane.notice.is_some());
+        view.terminal_pane.tab.as_ref().unwrap().input(vec![0x04]).unwrap();
+    });
+    wait_until(&view, cx, "the notice to go", |view| view.terminal_pane.notice.is_none());
+    // Another notice is not about the program, so output leaves it alone.
+    view.update(cx, |view, cx| {
+        view.terminal_pane.notice = Some("other".to_owned());
+        let _more = view.drain_terminal(cx);
+        assert_eq!(view.terminal_pane.notice.as_deref(), Some("other"));
+    });
+}
+
 /// A slow profile looks like a running program until the prompt appears.
 #[gpui_kit::test]
 fn a_command_waits_while_the_shell_is_starting(cx: &mut TestAppContext) {
@@ -461,6 +484,33 @@ fn adding_a_selection_shows_the_draft_or_the_reason(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+/// The kit's own table has no English, so its keys would show as they are.
+#[gpui_kit::test]
+fn the_right_click_menu_acts_on_the_selection(cx: &mut TestAppContext) {
+    let (window, view, _dir) = open_terminal(cx);
+    type_line(window, "echo zxqj9", cx);
+    wait_until(&view, cx, "the echo", shows_twice("zxqj9"));
+    cx.update_window(window, |_, window, cx| {
+        window.press("cmd-a", cx);
+        window.right_click("terminal-grid", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let items = window.within("popup-menu").elements();
+        for label in ["Add selection to message", "Copy", "Paste", "Select All"] {
+            assert!(items.iter().any(|item| item.label() == Some(label)), "{label}");
+        }
+        for key in ["down", "down", "enter"] {
+            window.press(key, cx);
+        }
+        let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+        assert!(copied.contains("zxqj9"), "{copied:?}");
+    })
+    .unwrap();
+}
+
 /// Both Settings buttons hand over the shown command and leave Settings. The
 /// commands never run here: the view closes before the prompt wait ends.
 #[gpui_kit::test]
@@ -493,6 +543,9 @@ fn settings_run_buttons_use_the_terminal(cx: &mut TestAppContext) {
             window.render_frame(cx);
             select_settings_category(window, category, cx);
             window.render_frame(cx);
+            if let Some(copy) = window.try_find("copy-credential-command") {
+                assert_eq!(copy.label(), Some("Copy"));
+            }
             window.click(button, cx);
             view.update(cx, |view, cx| {
                 assert!(view.side_pane_shows(SidePaneTab::Terminal), "{button} shows the terminal");

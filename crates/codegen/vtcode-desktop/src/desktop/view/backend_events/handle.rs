@@ -215,6 +215,8 @@ impl DesktopView {
                 self.interaction_panel.pending_interaction_response = None;
                 self.interaction_panel.interaction_edit_pending = false;
                 self.interaction_panel.interaction = Some(interaction);
+                // The request takes the room; Manage can open the page again.
+                self.trust_panel.workspace_trust_wizard_forced = false;
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();
             }
             BackendEvent::UiProgress(progress) => return self.handle_ui_progress(progress, cx),

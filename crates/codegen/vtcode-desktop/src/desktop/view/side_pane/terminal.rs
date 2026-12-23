@@ -99,6 +99,7 @@ impl DesktopView {
         let TerminalDrain { changed, more } = tab.drain();
         // Also without output: the end of a program wakes the pump too.
         self.settle_pending_command(cx);
+        self.retire_busy_notice(cx);
         if changed && self.side_pane_shows(SidePaneTab::Terminal) {
             cx.notify();
         }
@@ -195,6 +196,8 @@ impl DesktopView {
         let focused = self.terminal_pane.focus.is_focused(window) && self.terminal_pane.running();
         if let Some(tab) = self.terminal_pane.tab.as_mut() {
             tab.screen.set_cursor_shown(focused);
+            tab.screen
+                .set_selection_fill(themes::terminal_selection_fill(&cx.theme().colors).into());
         }
         let colors = cx.theme().colors;
         let ended = !self.terminal_pane.running();
@@ -270,7 +273,7 @@ impl DesktopView {
     fn render_terminal_grid(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let (font, font_size) = (theme.mono_font_family.clone(), theme.mono_font_size);
-        let row_height = terminal_row_height(font_size);
+        let row_height = terminal_row_height(cx.text_system(), &font, font_size);
         let char_width = terminal_column_width(cx.text_system(), &font, font_size);
         let painted = self.terminal_pane.grid.clone();
         let view = cx.entity().downgrade();
@@ -321,6 +324,9 @@ impl DesktopView {
                                             .h_full()
                                             .whitespace_nowrap()
                                             .when(run.bold, |cell| cell.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                                            .when(run.italic, |cell| cell.italic())
+                                            .when(run.underline, |cell| cell.underline())
+                                            .when(run.strikeout, |cell| cell.line_through())
                                             .text_color(gpui_kit::Hsla::from(run.fg))
                                             .when(!run.default_bg, |cell| cell.bg(gpui_kit::Hsla::from(run.bg)))
                                             .child(run.text.clone())

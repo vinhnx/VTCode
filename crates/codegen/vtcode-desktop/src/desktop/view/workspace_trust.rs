@@ -68,7 +68,8 @@ impl DesktopView {
     /// `Manage` opens the wizard from the banner even while a thread is
     /// selected. The welcome prelude owns the automatic first-open wizard; the
     /// forced copy mounts inline above the transcript instead, so reopening
-    /// never has to close the user's session.
+    /// never has to close the user's session. An arriving approval or question
+    /// closes it, and Manage opens it again beside the waiting request.
     pub(in crate::desktop::view) fn should_render_forced_trust_panel(&self) -> bool {
         self.trust_panel.workspace_trust_wizard_forced && self.should_show_trust_wizard()
     }
@@ -147,8 +148,9 @@ impl DesktopView {
     }
 
     /// Wizard body for the welcome prelude. Two comparison cards make the
-    /// current state and the consequence of trusting explicit.
-    pub(super) fn render_trust_wizard(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// current state and the consequence of trusting explicit. A `docked` copy
+    /// shares a window with the transcript, so it scrolls above its actions.
+    pub(super) fn render_trust_wizard(&self, docked: bool, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let title = rust_i18n::t!("app.trust.wizard_title").to_string();
         // The service rejects trust transitions during a turn; disable the
@@ -165,59 +167,70 @@ impl DesktopView {
             .flex_col()
             .gap_4()
             .mt_4()
+            .when(docked, |wizard| wizard.min_h_0())
             .child(
                 div()
-                    .id("workspace-trust-wizard-title")
+                    .id("workspace-trust-body")
                     .test_support()
-                    .role(gpui_kit::Role::Heading)
-                    .aria_label(title.clone())
                     .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(Icon::new(IconName::ShieldAlert).text_color(colors.warning))
-                    .child(panel_title(title, &colors)),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(colors.muted_foreground)
-                    .child(rust_i18n::t!("app.trust.wizard_description").to_string()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .text_size(themes::layout::typography::ROW)
-                    .text_color(colors.muted_foreground)
-                    .child(rust_i18n::t!("app.trust.wizard_settings_prefix").to_string())
+                    .flex_col()
+                    .gap_4()
+                    .when(docked, |body| body.min_h_0().overflow_y_scroll())
                     .child(
-                        desktop_ghost_button("workspace-trust-settings")
-                            .label(rust_i18n::t!("app.trust.wizard_settings_link").to_string())
-                            .small()
-                            .on_click(cx.listener(|view, _, window, cx| view.open_settings(window, cx))),
+                        div()
+                            .id("workspace-trust-wizard-title")
+                            .test_support()
+                            .role(gpui_kit::Role::Heading)
+                            .aria_label(title.clone())
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(Icon::new(IconName::ShieldAlert).text_color(colors.warning))
+                            .child(panel_title(title, &colors)),
                     )
-                    .child(rust_i18n::t!("app.trust.wizard_or").to_string())
                     .child(
-                        desktop_ghost_button("workspace-trust-wizard-learn-more")
-                            .label(rust_i18n::t!("app.trust.wizard_learn_more").to_string())
-                            .small()
-                            .role(gpui_kit::Role::Link)
-                            .on_click(|_, _, cx| cx.open_url(&trust_docs_url())),
-                    ),
+                        div()
+                            .text_sm()
+                            .text_color(colors.muted_foreground)
+                            .child(rust_i18n::t!("app.trust.wizard_description").to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_size(themes::layout::typography::ROW)
+                            .text_color(colors.muted_foreground)
+                            .child(rust_i18n::t!("app.trust.wizard_settings_prefix").to_string())
+                            .child(
+                                desktop_ghost_button("workspace-trust-settings")
+                                    .label(rust_i18n::t!("app.trust.wizard_settings_link").to_string())
+                                    .small()
+                                    .on_click(cx.listener(|view, _, window, cx| view.open_settings(window, cx))),
+                            )
+                            .child(rust_i18n::t!("app.trust.wizard_or").to_string())
+                            .child(
+                                desktop_ghost_button("workspace-trust-wizard-learn-more")
+                                    .label(rust_i18n::t!("app.trust.wizard_learn_more").to_string())
+                                    .small()
+                                    .role(gpui_kit::Role::Link)
+                                    .on_click(|_, _, cx| cx.open_url(&trust_docs_url())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .gap_3()
+                            .child(self.render_trust_card(true, cx))
+                            .child(self.render_trust_card(false, cx)),
+                    )
+                    .child(self.render_trusted_entries(cx)),
             )
             .child(
                 div()
-                    .w_full()
                     .flex()
-                    .gap_3()
-                    .child(self.render_trust_card(true, cx))
-                    .child(self.render_trust_card(false, cx)),
-            )
-            .child(self.render_trusted_entries(cx))
-            .child(
-                div()
-                    .flex()
+                    .flex_none()
                     .items_center()
                     .gap_2()
                     .child(
@@ -229,7 +242,8 @@ impl DesktopView {
                     .child(
                         desktop_secondary_button("workspace-trust-stay")
                             .label(rust_i18n::t!("app.trust.stay_restricted").to_string())
-                            .desktop_disabled(pending)
+                            // Local, so it can close the page during a turn.
+                            .desktop_disabled(self.trust_panel.workspace_trust_pending)
                             .on_click(cx.listener(|view, _, _, cx| view.stay_restricted(cx))),
                     ),
             )

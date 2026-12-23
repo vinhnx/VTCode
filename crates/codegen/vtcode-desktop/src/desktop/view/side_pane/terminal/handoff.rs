@@ -137,6 +137,21 @@ impl DesktopView {
         cx.notify();
     }
 
+    /// "Finish it, then try again" is over once the program has ended.
+    pub(super) fn retire_busy_notice(&mut self, cx: &mut Context<Self>) {
+        let busy = self.terminal_pane.tab.as_ref().is_some_and(TerminalTab::is_busy);
+        if !busy
+            && self
+                .terminal_pane
+                .notice
+                .as_deref()
+                .is_some_and(|notice| notice == rust_i18n::t!("app.side_pane.terminal_busy"))
+        {
+            self.terminal_pane.notice = None;
+            cx.notify();
+        }
+    }
+
     /// Add the selection to the draft message. Nothing is sent.
     pub(in crate::desktop::view) fn add_terminal_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.modal_open() {
@@ -210,13 +225,13 @@ pub(super) fn terminal_menu(menu: PopupMenu, view: &WeakEntity<DesktopView>, cx:
         },
     ))
     .separator()
-    .item(item(rust_i18n::t!("gpui_component.Input.Copy").to_string(), selected, |view, _, cx| {
+    .item(item(rust_i18n::t!("app.menus.copy").to_string(), selected, |view, _, cx| {
         let _copied = view.copy_terminal_selection(cx);
     }))
-    .item(item(rust_i18n::t!("gpui_component.Input.Paste").to_string(), running, |view, _, cx| {
+    .item(item(rust_i18n::t!("app.menus.paste").to_string(), running, |view, _, cx| {
         let _pasted = view.paste_into_terminal(cx);
     }))
-    .item(item(rust_i18n::t!("gpui_component.Input.Select All").to_string(), true, |view, _, cx| {
+    .item(item(rust_i18n::t!("app.menus.select_all").to_string(), true, |view, _, cx| {
         if let Some(tab) = view.terminal_pane.tab.as_mut() {
             tab.select_all();
             cx.notify();
