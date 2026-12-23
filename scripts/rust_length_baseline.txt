@@ -49,7 +49,6 @@ crates/codegen/vtcode-desktop/src/desktop/view/palette.rs=953
 crates/codegen/vtcode-llm/src/copilot/auth/mod.rs=975
 crates/codegen/vtcode-llm/src/providers/anthropic/api.rs=904
 crates/codegen/vtcode-llm/src/providers/anthropic/compat.rs=893
-crates/codegen/vtcode-llm/src/providers/anthropic/provider.rs=842
 crates/codegen/vtcode-llm/src/providers/anthropic_types.rs=844
 crates/codegen/vtcode-memory/src/explanation/projection.rs=833
 crates/codegen/vtcode-skills/src/types.rs=865

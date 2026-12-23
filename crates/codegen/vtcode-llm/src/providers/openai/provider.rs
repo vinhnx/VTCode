@@ -199,6 +199,7 @@ impl OpenAIProvider {
         Self::with_model_internal(api_key, model, None, None, TimeoutsConfig::default(), None, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn new_with_client(
         api_key: String,
         model: String,
