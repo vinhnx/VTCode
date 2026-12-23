@@ -299,7 +299,13 @@ fn lightweight_model_cycle_options(root: Option<&TomlValue>, current: &str) -> V
         deduped.push(option);
     }
 
-    if let Some(auto_index) = deduped.iter().position(|value| value.eq_ignore_ascii_case(auto_model.as_str())) {
+    // The empty "automatic" option stays first. It also matches when the provider
+    // has no known model, because the automatic model is then empty.
+    if let Some(auto_index) = deduped
+        .iter()
+        .position(|value| value.eq_ignore_ascii_case(auto_model.as_str()))
+        .filter(|index| *index > 0)
+    {
         let auto = deduped.remove(auto_index);
         deduped.insert(1, auto);
     }
