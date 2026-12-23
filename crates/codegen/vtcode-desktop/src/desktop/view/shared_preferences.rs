@@ -50,7 +50,6 @@ impl DesktopView {
         self.session_change_idle()
             && !self.has_unresolved_submission()
             && !self.attachment_panel.attachments_picker_open
-            && self.attachment_panel.attachments_task.is_none()
             && !self.workspace_selection.workspace_picker_open
             && self
                 .configuration
@@ -83,7 +82,6 @@ impl DesktopView {
             && self.interaction_panel.interaction.is_none()
             && !self.has_unresolved_submission()
             && !self.attachment_panel.attachments_picker_open
-            && self.attachment_panel.attachments_task.is_none()
             && !self.workspace_selection.workspace_picker_open
     }
 

@@ -1,6 +1,7 @@
 //! Saved-preference load/persist steps split from view construction.
 
 use super::*;
+use crate::desktop::files;
 
 pub(super) fn apply_initial_theme(
     preferences: &preferences::Preferences,
@@ -28,7 +29,7 @@ impl DesktopView {
             return;
         }
         self.settings_selects.destination_discovery_task = Some(cx.spawn_in(window, async move |view, cx| {
-            let detected: Vec<preferences::ExternalEditor> = Vec::new();
+            let detected = cx.background_spawn(async { files::installed_apps(&files::app_roots()) }).await;
             let _updated = view.update_in(cx, |view, window, cx| {
                 let destinations =
                     preferences::FileOpenDestination::offered(view.preferences.file_open_destination(), &detected);

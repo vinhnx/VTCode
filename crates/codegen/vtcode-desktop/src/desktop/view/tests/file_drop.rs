@@ -152,6 +152,91 @@ fn dropped_image_attaches_by_path_and_caches_a_thumbnail(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn picked_files_attach_like_dropped_ones(cx: &mut TestAppContext) {
+    let workspace = tempfile::TempDir::new().expect("temporary workspace");
+    let image = workspace.path().join("shot.png");
+    std::fs::write(&image, TINY_PNG).expect("fixture image");
+    let mut picked = vec![image];
+    for index in 0..5 {
+        let path = workspace.path().join(format!("{index}.md"));
+        std::fs::write(&path, "note").expect("fixture file");
+        picked.push(path);
+    }
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.workspace = Some(workspace.path().to_path_buf());
+            assert!(view.can_reload_cli_settings());
+            view.attach_files(window, cx);
+            assert!(!view.can_reload_cli_settings(), "a reload would discard the pick");
+        });
+    })
+    .unwrap();
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.files && options.multiple && !options.directories);
+        Some(picked)
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        let panel = &view.attachment_panel;
+        let paths: Vec<_> = panel.attachments.iter().map(|attachment| attachment.path.as_str()).collect();
+        assert_eq!(paths, ["shot.png", "0.md", "1.md", "2.md", "3.md"]);
+        assert!(panel.attachment_thumbnails.contains_key("shot.png"));
+        assert!(view.error.is_some(), "the sixth file is over the limit");
+        assert!(view.can_reload_cli_settings(), "finished reads release the settings actions");
+    });
+}
+
+#[gpui_kit::test]
+fn restarting_the_same_workspace_keeps_attachments_and_their_thumbnails(cx: &mut TestAppContext) {
+    let workspace = tempfile::TempDir::new().expect("temporary workspace");
+    let image = workspace.path().join("shot.png");
+    std::fs::write(&image, TINY_PNG).expect("fixture image");
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.workspace = Some(workspace.path().to_path_buf());
+        view.attach_dropped_files(&[image], cx);
+    });
+    cx.run_until_parked();
+    let other = tempfile::TempDir::new().expect("another workspace");
+    for (next, kept) in [(workspace.path(), 1), (other.path(), 0)] {
+        view.update(cx, |view, cx| {
+            view.prepare_workspace(next, cx);
+            assert_eq!(view.attachment_panel.attachments.len(), kept);
+            assert_eq!(view.attachment_panel.attachment_thumbnails.len(), kept);
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn files_already_attached_do_not_use_up_the_limit(cx: &mut TestAppContext) {
+    let workspace = tempfile::TempDir::new().expect("temporary workspace");
+    let files: Vec<PathBuf> = (0..5)
+        .map(|index| {
+            let path = workspace.path().join(format!("{index}.md"));
+            std::fs::write(&path, "note").expect("fixture file");
+            path
+        })
+        .collect();
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, _| view.workspace = Some(workspace.path().to_path_buf()));
+    for batch in [&files[..4], &files[3..], &files[4..]] {
+        view.update(cx, |view, cx| view.attach_dropped_files(batch, cx));
+        cx.run_until_parked();
+    }
+    view.read_with(cx, |view, _| {
+        let paths: Vec<_> = view
+            .attachment_panel
+            .attachments
+            .iter()
+            .map(|attachment| attachment.path.as_str())
+            .collect();
+        assert_eq!(paths, ["0.md", "1.md", "2.md", "3.md", "4.md"]);
+        assert!(view.error.is_none(), "nothing new was refused: {:?}", view.error);
+    });
+}
+
+#[gpui_kit::test]
 fn pasting_copied_files_attaches_them(cx: &mut TestAppContext) {
     let workspace = tempfile::TempDir::new().expect("temporary workspace");
     std::fs::write(workspace.path().join("notes.md"), "hello").expect("fixture file");

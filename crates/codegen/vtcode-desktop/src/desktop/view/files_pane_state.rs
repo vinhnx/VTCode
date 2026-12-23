@@ -158,7 +158,7 @@ impl FilesPaneState {
             let hits = files::fuzzy_search(&self.entries, &query, files::SEARCH_MAX_HITS);
             self.hits = Some(hits.len());
             hits.into_iter()
-                .map(|hit| TreeItem::new(hit.rel_path.clone(), hit.rel_path))
+                .map(|hit| TreeItem::new(hit.rel_path.clone(), hit.rel_path.clone()))
                 .collect()
         };
         let selected = selected.and_then(|path| find_file_tree_item(&items, &path)).cloned();

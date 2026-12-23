@@ -128,8 +128,7 @@ impl DesktopView {
                         ))
                         .child(settings_row(
                             terminal_row_title.clone(),
-                            "Terminal runs the handoff automatically; other terminals open with the command copied."
-                                .to_string(),
+                            "Continuing a thread opens this app at the workspace with the command copied.".to_string(),
                             Select::new(&props.cli_terminal_select)
                                 .id("cli-terminal-select")
                                 .accessibility_label(terminal_row_title)

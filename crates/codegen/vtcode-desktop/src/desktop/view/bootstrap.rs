@@ -460,6 +460,7 @@ impl DesktopView {
             prompt_queue: PromptQueueState::new(queue_edit_input, queue_edit_subscription),
             session_load: SessionLoadState::default(),
             cli_handoff: None,
+            cli_handoff_launch: None,
             last_usage: None,
             theme_id: themes::canonical_selection(&start_theme, theme_mode, &preferences.custom_themes),
             preferences,

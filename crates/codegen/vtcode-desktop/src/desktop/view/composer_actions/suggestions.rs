@@ -2,56 +2,7 @@
 //! suggestion list, keyboard selection, acceptance, and trigger completion.
 
 use super::*;
-
-/// Bounded workspace file walk for `@` mentions: skips VCS/build dirs and
-/// hidden entries, caps the result so a huge tree cannot stall the composer.
-/// The visit cap bounds total entries examined (including empty dirs),
-/// not just files kept, since this runs synchronously on the UI thread.
-pub(super) fn scan_mention_files(root: &Path) -> Vec<String> {
-    const MAX_RESULTS: usize = 2000;
-    const MAX_VISITS: usize = 100_000;
-
-    fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<String>, visits: &mut usize) {
-        if depth > 8 || out.len() >= MAX_RESULTS || *visits >= MAX_VISITS {
-            return;
-        }
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            *visits += 1;
-            if out.len() >= MAX_RESULTS || *visits >= MAX_VISITS {
-                return;
-            }
-            // Non-UTF-8 names can never resolve through the lossy mention
-            // text, so skip them (and their subtrees) outright.
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            if name.starts_with('.') {
-                continue;
-            }
-            let path = entry.path();
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => {
-                    if !matches!(name.as_str(), "target" | "node_modules" | "dist" | "__pycache__") {
-                        walk(&path, root, depth + 1, out, visits);
-                    }
-                }
-                Ok(kind) if kind.is_file() => {
-                    if let Ok(rel) = path.strip_prefix(root)
-                        && let Some(rel) = rel.to_str()
-                    {
-                        out.push(rel.replace('\\', "/"));
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(root, root, 0, &mut out, &mut 0);
-    out.sort();
-    out
-}
+use crate::desktop::files;
 
 impl DesktopView {
     pub(in crate::desktop::view) fn composer_resource_groups(&self) -> Vec<(String, Vec<PaletteCommand>)> {
@@ -155,16 +106,11 @@ impl DesktopView {
                 // the background scan (no-op once scanned or in flight).
                 // The completion refreshes suggestions when results land.
                 self.ensure_mention_scan(cx);
-                let needle = query.to_lowercase();
-                let entries = self
-                    .mention_files
-                    .iter()
+                let entries = files::rank_files(&self.mention_files, &query)
+                    .into_iter()
                     .filter_map(|rel_path| {
-                        if rel_path.chars().any(char::is_control) || !rel_path.to_lowercase().contains(&needle) {
-                            return None;
-                        }
                         let mention = file_mention_token(rel_path)?;
-                        let mut command = command(mention, PaletteAction::InsertFileMention(rel_path.clone()));
+                        let mut command = command(mention, PaletteAction::InsertFileMention(rel_path.to_owned()));
                         command.description =
                             Some(rust_i18n::t!("app.palette.command.workspace_file").to_string().into());
                         Some(command)
@@ -224,6 +170,41 @@ impl DesktopView {
             self.show_palette(kind, groups, window, cx);
             self.palette_panel.palette_query = query.into();
         }
+    }
+
+    /// Show a finished file scan in an open mention list. The highlight stays
+    /// on its file when the file's row moves.
+    pub(in crate::desktop::view) fn refresh_file_mentions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self
+            .palette_panel
+            .palette
+            .clone()
+            .filter(|_| self.palette_panel.palette_kind == PaletteKind::FileMentions)
+        else {
+            return;
+        };
+        let highlighted = self.selected_composer_suggestion(cx);
+        self.update_composer_suggestions(window, cx);
+        let Some(PaletteAction::InsertFileMention(path)) = highlighted else {
+            return;
+        };
+        let row = self
+            .palette_panel
+            .palette_groups
+            .iter()
+            .flat_map(|(_, entries)| entries.iter())
+            .position(|entry| matches!(&entry.action, PaletteAction::InsertFileMention(other) if *other == path));
+        let index = gpui_kit::component::IndexPath::new(row.unwrap_or(0));
+        if state.read(cx).selected_index() == Some(index) {
+            return;
+        }
+        // A palette resolves a highlight against the rows it last drew, which
+        // are the old ones. One without rows keeps it for its first draw.
+        self.palette_panel.palette = Some(cx.new(|cx| {
+            let mut state = CommandState::new(window, cx);
+            state.set_selected_index(Some(index), window, cx);
+            state
+        }));
     }
 
     pub(in crate::desktop::view) fn move_composer_suggestion(

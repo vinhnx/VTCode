@@ -10,21 +10,6 @@ impl DesktopView {
     }
 
     pub(super) fn handle_backend_event_tracked(&mut self, event: BackendEvent, cx: &mut Context<Self>) -> bool {
-        if let BackendEvent::Response { method, .. } = &event
-            && matches!(
-                method.as_str(),
-                protocol::method::SESSION_CREATE
-                    | protocol::method::SESSION_LOAD
-                    | protocol::method::SESSION_CLOSE
-                    | protocol::method::CONFIG_SELECT
-                    | protocol::method::CONFIG_OPTIONS
-                    | protocol::method::CONFIG_THEME
-                    | protocol::method::CONFIG_SETTINGS_WRITE
-                    | protocol::method::WORKSPACE_TRUST_UPDATE
-                    | protocol::method::CONFIG_SECRET_STORE
-                    | protocol::method::TURN_SUBMIT
-            )
-        {}
         match event {
             BackendEvent::TurnBlockedByStartupInteraction { session_id } => {
                 if self.selected_session_id.as_deref() != Some(session_id.as_str())

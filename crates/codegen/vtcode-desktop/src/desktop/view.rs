@@ -453,9 +453,9 @@ struct DesktopView {
     /// instead of recomputing per frame.
     tool_tail_cache: HashMap<String, ToolTailCacheEntry>,
     pub(super) mention_files: Vec<String>,
-    /// Whether `mention_files` already reflects a scan of the current
-    /// workspace, so an empty (or all-hidden) tree is not re-walked on
-    /// every `@` trigger. Reset whenever the workspace changes.
+    /// Whether `mention_files` reflects the workspace as last known, so the
+    /// tree is not re-walked on every `@` trigger. Reset whenever the
+    /// workspace or its files change.
     pub(super) mention_files_scanned: bool,
     /// In-flight background mention scan. The walk blocks for tens of
     /// milliseconds on large trees, so it runs off the UI thread; the
@@ -498,6 +498,8 @@ struct DesktopView {
     /// Mirrors `window.is_fullscreen()` for the native menu labels.
     menus_show_exit_full_screen: bool,
     cli_handoff: Option<CliHandoff>,
+    /// Opens the terminal chosen for the handoff.
+    cli_handoff_launch: Option<Task<()>>,
     last_usage: Option<vtcode_exec_events::Usage>,
     theme_id: String,
     preferences: preferences::Preferences,

@@ -564,6 +564,7 @@ impl DesktopView {
         self.turn_lifecycle.turn_undos.clear();
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
+        self.attachment_panel.attachments_picker_task = None;
         self.attachment_panel.attachments_task = None;
         self.attachment_panel.attachments_picker_open = false;
         self.attachment_panel.attachments.clear();

@@ -62,6 +62,7 @@ pub mod message_timestamp;
 pub mod misconfiguration;
 pub mod modal_hints;
 pub mod model_family;
+pub mod path_search;
 pub mod paths;
 pub mod preview;
 pub mod process_exit;

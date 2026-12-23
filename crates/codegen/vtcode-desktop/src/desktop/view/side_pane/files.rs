@@ -17,6 +17,7 @@ impl DesktopView {
     /// branch now, and the listing the next time the Files tab is on screen.
     pub(in crate::desktop::view) fn workspace_disk_changed(&mut self, cx: &mut Context<Self>) {
         self.files_pane.stale = true;
+        self.mention_files_changed(cx);
         if let Some(review) = self.review_screen.workspace_review.as_mut() {
             review.stale = review.snapshot.is_some();
             review.changed_during_capture = review.pending;
@@ -198,14 +199,15 @@ impl DesktopView {
         self.focus_composer(window, cx);
     }
 
-    fn open_file_externally(&mut self, rel_path: String, cx: &mut Context<Self>) {
+    pub(in crate::desktop::view) fn open_file_externally(&mut self, rel_path: String, cx: &mut Context<Self>) {
         let Some(workspace) = self.workspace.clone() else {
             return;
         };
+        let app = self.preferences.file_open_destination().external_editor();
         self.files_pane.error = None;
         self.files_pane.launch = Some(cx.spawn(async move |view, cx| {
             let result = cx
-                .background_spawn(async move { files::open_in_text_editor(&workspace, &rel_path) })
+                .background_spawn(async move { files::open_file(&workspace, &rel_path, app) })
                 .await;
             let _updated = view.update(cx, |view, cx| {
                 view.files_pane.error = result.err();

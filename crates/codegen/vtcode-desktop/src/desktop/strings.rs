@@ -192,6 +192,7 @@ pub(super) mod key {
 pub(super) mod bundle {
     pub const MACOS_DIR: &str = "MacOS";
     pub const CONTENTS_DIR: &str = "Contents";
+    pub const INFO_PLIST: &str = "Info.plist";
     pub const RESOURCES_DIR: &str = "Resources";
     pub const APP_EXTENSION: &str = "app";
     pub const HELPERS_VTCODE: &str = "Helpers/vtcode";

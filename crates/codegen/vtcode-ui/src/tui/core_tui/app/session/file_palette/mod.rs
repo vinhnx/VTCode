@@ -8,11 +8,8 @@ mod filtering;
 mod kind;
 mod listing;
 mod navigation;
-mod references;
-mod search;
 
 pub use kind::{DirEntryInfo, FileKind};
-pub(crate) use references::extract_file_reference;
 
 /// Lists the immediate children of a directory without recursing, so the picker
 /// only touches the directories the user actually opens. Returns [`DirEntryInfo`]

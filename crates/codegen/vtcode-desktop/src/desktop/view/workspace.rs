@@ -481,7 +481,6 @@ impl DesktopView {
     pub(super) fn prepare_workspace(&mut self, workspace: &Path, cx: &mut Context<Self>) {
         // A same-workspace restart reloads CLI configuration without losing draft sources.
         let same_workspace = self.workspace.as_deref() == Some(workspace);
-        let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachment_panel.attachments));
         self.workspace = Some(workspace.to_path_buf());
         self.mention_files.clear();
         self.mention_files_scanned = false;
@@ -493,12 +492,13 @@ impl DesktopView {
         self.session_list.session_list_received = false;
         self.session_list.session_list_has_older = false;
         self.selected_session_id = None;
-        self.reset_session_state();
+        if same_workspace {
+            self.reset_preserving_composer_attachments();
+        } else {
+            self.reset_session_state();
+        }
         if self.pending_navigation.is_none() {
             self.record_current_navigation();
-        }
-        if let Some(sources) = draft_sources {
-            self.attachment_panel.attachments = sources;
         }
         self.configuration = None;
         self.config_page.cli_config_settings = None;

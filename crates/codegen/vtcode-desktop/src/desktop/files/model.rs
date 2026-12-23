@@ -1,14 +1,15 @@
-//! Workspace snapshot: one gitignore-aware walk feeding the file tree.
+//! Workspace listings: one gitignore-aware walk feeding the file tree and the
+//! composer's file mentions.
 //!
 //! The walk uses the shared exclusion list, so the desktop agrees with the CLI
 //! about which files a workspace contains.
 
+use std::fs::FileType;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
-use nucleo_matcher::{Config, Matcher, Utf32Str};
+use vtcode_commons::path_search::rank_paths;
 
 use super::FileEntry;
 
@@ -23,12 +24,10 @@ pub(crate) const SNAPSHOT_MAX_DEPTH: usize = 12;
 /// Backstop against pathological trees. Collection stops here even before
 /// sorting; realistic workspaces never approach it.
 const SNAPSHOT_HARD_STOP: usize = 100_000;
-/// Desktop-only skips beyond [`vtcode_commons::walk::is_excluded_dir`], whose
-/// dependency-output entries (`vendor`, `.next`) stay hidden like
-/// `node_modules`/`target` so the browser shows project source, matching CLI
-/// search semantics. (`.venv` needs no entry: the hidden-name rule already
-/// skips it.)
-const EXTRA_SKIPPED_DIRS: &[&str] = &["build"];
+/// Files offered to `@` mentions. Larger than the tree's row ceiling because
+/// nothing tells the reader that a mention list was cut, yet small enough to
+/// rank on every keystroke.
+const MENTION_MAX_FILES: usize = 20_000;
 
 /// One workspace listing: sorted entries plus whether the walk hit a bound.
 ///
@@ -59,6 +58,44 @@ fn parent_key(rel_path: &str) -> Option<&str> {
 ///
 /// Call from a background task: the walk touches the filesystem.
 pub(crate) fn scan_snapshot(root: &Path, is_cancelled: impl Fn() -> bool) -> Option<WorkspaceSnapshot> {
+    let WorkspaceSnapshot { mut entries, mut truncated } =
+        walk_workspace(root, SNAPSHOT_MAX_DEPTH, is_cancelled, |_| true)?;
+    entries.sort_by(|a, b| {
+        parent_key(&a.rel_path)
+            .cmp(&parent_key(&b.rel_path))
+            .then(b.is_dir.cmp(&a.is_dir))
+            .then(a.rel_path.cmp(&b.rel_path))
+    });
+    if entries.len() > SNAPSHOT_MAX_ENTRIES {
+        entries.truncate(SNAPSHOT_MAX_ENTRIES);
+        truncated = true;
+    }
+    debug_assert!(entries.len() <= SNAPSHOT_MAX_ENTRIES);
+    Some(WorkspaceSnapshot { entries, truncated })
+}
+
+/// Files for `@` mentions, from the same walk as the tree. The ones nearest
+/// the root come first, so they lead an unfiltered list and survive the bound.
+///
+/// Call from a background task: the walk touches the filesystem.
+pub(crate) fn scan_mention_files(root: &Path) -> Vec<String> {
+    let Some(WorkspaceSnapshot { mut entries, .. }) = walk_workspace(root, usize::MAX, || false, |kind| kind.is_file())
+    else {
+        return Vec::new();
+    };
+    entries.sort_by(|a, b| a.depth.cmp(&b.depth).then_with(|| a.rel_path.cmp(&b.rel_path)));
+    entries.truncate(MENTION_MAX_FILES);
+    entries.into_iter().map(|entry| entry.rel_path).collect()
+}
+
+/// The walk behind every listing, in no particular order. `keep` picks the
+/// entries to collect; folders are entered either way, down to `max_depth`.
+fn walk_workspace(
+    root: &Path,
+    max_depth: usize,
+    is_cancelled: impl Fn() -> bool,
+    keep: impl Fn(FileType) -> bool,
+) -> Option<WorkspaceSnapshot> {
     let mut walker = vtcode_commons::walk::build_walker_single_threaded(root);
     // Search works outside git repos: `.gitignore` and global rules apply to
     // plain folders too, matching CLI file search.
@@ -75,14 +112,12 @@ pub(crate) fn scan_snapshot(root: &Path, is_cancelled: impl Fn() -> bool) -> Opt
         let Some(name) = entry.file_name().to_str() else {
             return false;
         };
-        if name.starts_with('.') {
-            return false;
-        }
-        if entry.file_type().is_some_and(|kind| kind.is_dir()) && EXTRA_SKIPPED_DIRS.contains(&name) {
+        let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+        if name.starts_with('.') || (!is_dir && !vtcode_commons::exclusions::is_listable_file_name(name)) {
             return false;
         }
         // Last, so that only a row the listing would have shown counts.
-        if entry.depth() > SNAPSHOT_MAX_DEPTH {
+        if entry.depth() > max_depth {
             pruned.store(true, Ordering::Relaxed);
             return false;
         }
@@ -105,7 +140,7 @@ pub(crate) fn scan_snapshot(root: &Path, is_cancelled: impl Fn() -> bool) -> Opt
         if entry.depth() == 0 {
             continue;
         }
-        if entry.file_name().to_str().is_none() {
+        if entry.file_name().to_str().is_none() || !entry.file_type().is_some_and(&keep) {
             continue;
         }
         let Some(rel) = entry.path().strip_prefix(root).ok().map(|path| path.display().to_string()) else {
@@ -119,142 +154,30 @@ pub(crate) fn scan_snapshot(root: &Path, is_cancelled: impl Fn() -> bool) -> Opt
             is_dir: entry.file_type().is_some_and(|kind| kind.is_dir()),
         });
     }
-    entries.sort_by(|a, b| {
-        parent_key(&a.rel_path)
-            .cmp(&parent_key(&b.rel_path))
-            .then(b.is_dir.cmp(&a.is_dir))
-            .then(a.rel_path.cmp(&b.rel_path))
-    });
-    if entries.len() > SNAPSHOT_MAX_ENTRIES {
-        entries.truncate(SNAPSHOT_MAX_ENTRIES);
-        truncated = true;
-    }
     truncated |= too_deep.load(Ordering::Relaxed);
-    debug_assert!(entries.len() <= SNAPSHOT_MAX_ENTRIES);
     Some(WorkspaceSnapshot { entries, truncated })
-}
-
-/// One ranked search hit over the workspace snapshot.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RankedPath {
-    pub(crate) rel_path: String,
-    pub(crate) score: usize,
-    pub(crate) is_dir: bool,
 }
 
 /// Cap on ranked hits handed to the tree. Hits are best-first, so typing
 /// more narrows instead of paging.
 pub(crate) const SEARCH_MAX_HITS: usize = 200;
 
-/// Ranking bonuses, mirroring the TUI `SearchScorer`
-/// (`vtcode-ui/src/tui/core_tui/app/session/file_palette/search.rs`).
-const ROOT_LEVEL_BONUS: usize = 1_000;
-const PATH_PREFIX_BONUS: usize = 1_000;
-const FILENAME_CONTAINS_BONUS: usize = 500;
-const FALLBACK_NAME_MATCH_BONUS: usize = 2_000;
-const FALLBACK_NAME_PREFIX_BONUS: usize = 200;
-const NAME_PREFIX_BONUS: usize = 2_000;
-const EXACT_NAME_BONUS: usize = 5_000;
-const EXACT_PATH_BONUS: usize = 10_000;
-const SEGMENT_MATCH_BONUS: usize = 50;
-const DEPTH_PENALTY: usize = 5;
-const OCCURRENCE_BONUS: usize = 10;
-
-/// Fuzzy-ranked snapshot search.
-///
-/// Nucleo path matching first, filename/exact/prefix bonuses next, substring
-/// scoring when fuzzy matching misses. Sorted directories-first, score
-/// descending, path ascending. The query is trimmed, so blank queries and
-/// zero limits yield no hits: browse mode owns the empty query.
-pub(crate) fn fuzzy_search(entries: &[FileEntry], query: &str, limit: usize) -> Vec<RankedPath> {
-    let query = query.trim().to_lowercase();
-    if query.is_empty() || limit == 0 {
-        return Vec::new();
-    }
-    let mut matcher = Matcher::new(Config::DEFAULT.match_paths());
-    let pattern = Pattern::parse(&query, CaseMatching::Ignore, Normalization::Smart);
-    let mut buffer = Vec::new();
-    let mut scored = Vec::new();
-    for entry in entries {
-        let path = entry.rel_path.to_lowercase();
-        let mut score = if let Some(fuzzy) = fuzzy_score(&path, &query, &pattern, &mut matcher, &mut buffer) {
-            fuzzy
-        } else if path.contains(&query) {
-            substring_score(&path, &query)
-        } else {
-            continue;
-        };
-        if !path.contains('/') {
-            score = score.saturating_add(ROOT_LEVEL_BONUS);
-        }
-        scored.push(RankedPath {
-            rel_path: entry.rel_path.clone(),
-            score,
-            is_dir: entry.is_dir,
-        });
-    }
-    scored.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then(b.score.cmp(&a.score))
-            .then(a.rel_path.cmp(&b.rel_path))
-    });
-    scored.truncate(limit);
-    scored
+/// Best `limit` snapshot rows for `query`, ranked like the CLI file palette. A
+/// blank query yields none: browse mode owns it.
+pub(crate) fn fuzzy_search<'a>(entries: &'a [FileEntry], query: &str, limit: usize) -> Vec<&'a FileEntry> {
+    let mut hits = rank_paths(entries, query, |entry| (entry.rel_path.as_str(), entry.is_dir));
+    hits.truncate(limit);
+    hits
 }
 
-/// Nucleo match plus filename bonuses, or `None` when the path misses.
-fn fuzzy_score(
-    path: &str,
-    query: &str,
-    pattern: &Pattern,
-    matcher: &mut Matcher,
-    buffer: &mut Vec<char>,
-) -> Option<usize> {
-    let mut score = pattern.score(Utf32Str::new(path, buffer), matcher)? as usize;
-    if let Some(filename) = path.rsplit('/').next()
-        && filename.contains(query)
-    {
-        score = score.saturating_add(FILENAME_CONTAINS_BONUS);
+/// Files matching `query`, ranked like the CLI file palette. A blank query
+/// keeps every path in its given order.
+pub(crate) fn rank_files<'a>(paths: &'a [String], query: &str) -> Vec<&'a str> {
+    let paths = paths.iter().map(String::as_str);
+    if query.trim().is_empty() {
+        return paths.collect();
     }
-    if path == query {
-        score = score.saturating_add(EXACT_PATH_BONUS);
-    } else if let Some(filename) = path.rsplit('/').next() {
-        if filename == query {
-            score = score.saturating_add(EXACT_NAME_BONUS);
-        } else if filename.starts_with(query) {
-            score = score.saturating_add(NAME_PREFIX_BONUS);
-        }
-    }
-    Some(score)
-}
-
-/// Substring fallback when fuzzy matching misses a path containing the query.
-fn substring_score(path: &str, query: &str) -> usize {
-    if path == query {
-        return EXACT_PATH_BONUS;
-    }
-    let mut score = 0_usize;
-    if path.starts_with(query) {
-        score = score.saturating_add(PATH_PREFIX_BONUS);
-    }
-    if let Some(file_name) = path.rsplit('/').next() {
-        if file_name == query {
-            score = score.saturating_add(FALLBACK_NAME_MATCH_BONUS);
-        } else if file_name.contains(query) {
-            score = score.saturating_add(FILENAME_CONTAINS_BONUS);
-        }
-        if file_name.starts_with(query) {
-            score = score.saturating_add(FALLBACK_NAME_PREFIX_BONUS);
-        }
-    }
-    for segment in path.split('/') {
-        if segment.contains(query) {
-            score = score.saturating_add(SEGMENT_MATCH_BONUS);
-        }
-    }
-    score = score.saturating_sub(path.matches('/').count().saturating_mul(DEPTH_PENALTY));
-    score.saturating_add(path.matches(query).count().saturating_mul(OCCURRENCE_BONUS))
+    rank_paths(paths, query, |path| (*path, false))
 }
 
 #[cfg(test)]
@@ -304,12 +227,13 @@ mod tests {
         );
         assert!(!paths.iter().any(|path| path.starts_with("ignored/")), "ignored/ is pruned");
         assert!(!paths.contains(&"debug.log"), "ignored patterns prune files too");
-        assert!(!paths.iter().any(|path| path.starts_with("target") || path.starts_with("build")));
+        assert!(!paths.iter().any(|path| path.starts_with("target")));
         assert!(
             !paths
                 .iter()
                 .any(|path| path.starts_with("node_modules") || path.starts_with(".git"))
         );
+        assert!(paths.contains(&"build/output"), "only the shared exclusion list applies, as in the CLI");
         assert!(!paths.contains(&".hidden-file"), "hidden files are skipped");
         assert!(
             !paths.iter().any(|path| path.starts_with(".hidden-dir")),
@@ -421,6 +345,66 @@ mod tests {
     }
 
     #[test]
+    fn mention_files_are_regular_files_nearest_the_root_first() {
+        let workspace = temp_workspace();
+        let root = workspace.path();
+        for dir in ["a/b", "z", "credentials", ".hidden"] {
+            fs::create_dir_all(root.join(dir)).expect("create dir");
+        }
+        for file in [
+            "a/b/deep.rs",
+            "a/near.rs",
+            "z/near.rs",
+            "top.rs",
+            "credentials/notes.md",
+            "credentials.json",
+            "a/ID_RSA",
+            ".hidden/x",
+        ] {
+            fs::write(root.join(file), b"").expect("write");
+        }
+        std::os::unix::fs::symlink(root.join("a"), root.join("link")).expect("symlink");
+        assert_eq!(
+            scan_mention_files(root),
+            [
+                "top.rs",
+                "a/near.rs",
+                "credentials/notes.md",
+                "z/near.rs",
+                "a/b/deep.rs"
+            ],
+            "secret files stay out, as in the CLI picker; a folder may share their name"
+        );
+    }
+
+    #[test]
+    fn mention_files_reach_past_the_tree_bounds() {
+        let workspace = temp_workspace();
+        let root = workspace.path();
+        fs::create_dir_all(root.join("crates")).expect("create dir");
+        fs::create_dir_all(root.join("src")).expect("create dir");
+        for index in 0..=SNAPSHOT_MAX_ENTRIES {
+            fs::write(root.join(format!("crates/{index:05}.rs")), b"").expect("write");
+        }
+        fs::write(root.join("src/main.rs"), b"").expect("write");
+        let deep = "a/b/c/d/e/f/g/h/i/j/k/l/m/Deep.java";
+        fs::create_dir_all(root.join(deep).parent().expect("parent")).expect("create deep dirs");
+        fs::write(root.join(deep), b"").expect("write");
+        let files = scan_mention_files(root);
+        for path in ["src/main.rs", deep] {
+            assert!(files.iter().any(|file| file == path), "{path}");
+        }
+    }
+
+    #[test]
+    fn ranked_files_keep_their_order_for_a_blank_query_and_drop_misses() {
+        let paths = ["z.rs", "src/main_test.rs", "src/main.rs"].map(String::from);
+        assert_eq!(rank_files(&paths, " "), ["z.rs", "src/main_test.rs", "src/main.rs"]);
+        assert_eq!(rank_files(&paths, "MAIN.rs"), ["src/main.rs", "src/main_test.rs"]);
+        assert!(rank_files(&paths, "no-such-file").is_empty());
+    }
+
+    #[test]
     fn small_snapshot_reports_no_truncation() {
         let workspace = temp_workspace();
         let root = workspace.path();
@@ -494,12 +478,10 @@ mod tests {
         }
     }
 
-    fn hit_paths(hits: &[RankedPath]) -> Vec<&str> {
+    fn hit_paths<'a>(hits: &[&'a FileEntry]) -> Vec<&'a str> {
         hits.iter().map(|hit| hit.rel_path.as_str()).collect()
     }
 
-    /// Fixture mirrors the TUI `test_exact_match_ranked_first` corpus so the
-    /// mirrored bonuses pin the same verified order.
     fn ranking_corpus() -> Vec<FileEntry> {
         [
             "src/domain/main_handler.rs",

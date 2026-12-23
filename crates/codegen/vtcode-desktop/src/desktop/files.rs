@@ -8,11 +8,16 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod launch;
 mod model;
 mod mutate;
 
+#[cfg(test)]
+pub(super) use launch::test_support as launch_test_support;
+pub(super) use launch::{app_roots, installed_apps, open_file, open_terminal};
 pub(super) use model::{
-    SEARCH_MAX_HITS, SNAPSHOT_MAX_DEPTH, SNAPSHOT_MAX_ENTRIES, WorkspaceSnapshot, fuzzy_search, scan_snapshot,
+    SEARCH_MAX_HITS, SNAPSHOT_MAX_DEPTH, SNAPSHOT_MAX_ENTRIES, WorkspaceSnapshot, fuzzy_search, rank_files,
+    scan_mention_files, scan_snapshot,
 };
 #[cfg(test)]
 pub(super) use mutate::trash_entry_into;
@@ -112,22 +117,6 @@ pub(super) fn read_preview(root: &Path, rel_path: &str) -> Option<FilePreview> {
     Some(FilePreview::Text { text: text.to_owned(), truncated })
 }
 
-/// Open one workspace file in the default text editor. `-t` matters: without
-/// it, opening a script or an app bundle from the workspace would run it.
-pub(super) fn open_in_text_editor(root: &Path, rel_path: &str) -> Result<(), String> {
-    let path = resolve_readable(root, Path::new(rel_path)).ok_or_else(missing_entry)?;
-    let output = std::process::Command::new("/usr/bin/open")
-        .arg("-t")
-        .arg(path)
-        .output()
-        .map_err(|error| rust_i18n::t!("app.files.launch_failed", error = error.to_string()).to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(rust_i18n::t!("app.files.open_failed").to_string())
-    }
-}
-
 fn missing_entry() -> String {
     rust_i18n::t!("app.files.missing").to_string()
 }
@@ -195,7 +184,6 @@ mod tests {
         fs::create_dir(root.join("folder")).unwrap();
         for path in ["link.txt", "../secret.txt", "folder", "folder/../../secret.txt"] {
             assert!(read_preview(&root, path).is_none(), "{path} must not resolve");
-            assert!(open_in_text_editor(&root, path).is_err(), "{path} must not open");
         }
     }
 

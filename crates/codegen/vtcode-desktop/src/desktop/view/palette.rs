@@ -323,7 +323,15 @@ impl DesktopView {
         if !sessions.is_empty() {
             groups.push((rust_i18n::t!("app.palette.sections.recent_sessions").to_string(), sessions));
         }
-        let file_commands: Vec<PaletteCommand> = self
+        groups.push(self.command_palette_files());
+
+        self.show_palette(PaletteKind::Commands, groups, window, cx);
+        self.ensure_mention_scan(cx);
+    }
+
+    /// The palette's last group. An empty group is not drawn.
+    fn command_palette_files(&self) -> (String, Vec<PaletteCommand>) {
+        let files = self
             .mention_files
             .iter()
             .take(MAX_FILE_ROWS)
@@ -334,11 +342,17 @@ impl DesktopView {
                 )
             })
             .collect();
-        if !file_commands.is_empty() {
-            groups.push((rust_i18n::t!("app.palette.sections.files").to_string(), file_commands));
-        }
+        (rust_i18n::t!("app.palette.sections.files").to_string(), files)
+    }
 
-        self.show_palette(PaletteKind::Commands, groups, window, cx);
+    /// Show a finished file scan in an open command palette.
+    pub(super) fn refresh_command_palette_files(&mut self) {
+        if self.palette_panel.palette.is_none() || self.palette_panel.palette_kind != PaletteKind::Commands {
+            return;
+        }
+        let files = share_palette_commands(vec![self.command_palette_files()]);
+        let _previous = self.palette_panel.palette_groups.pop();
+        self.palette_panel.palette_groups.extend(files);
     }
 
     pub(super) fn open_model_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
