@@ -24,7 +24,7 @@ pub(super) struct PaletteKey {
     pub(super) foreground: Hsla,
     pub(super) background: Hsla,
     pub(super) caret: Hsla,
-    pub(super) dark: bool,
+    pub(super) hues: [Hsla; 6],
 }
 
 pub(super) struct TerminalPaneState {

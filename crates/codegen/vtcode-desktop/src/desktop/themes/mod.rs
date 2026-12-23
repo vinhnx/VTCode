@@ -30,7 +30,7 @@ pub(super) use custom::{
     validate as validate_custom_theme,
 };
 mod terminal;
-pub(super) use terminal::{TEXT_CONTRAST, light_ansi_slots, terminal_selection_fill};
+pub(super) use terminal::{TEXT_CONTRAST, ansi_hues, ansi_slots, terminal_selection_fill};
 mod toolbar;
 #[cfg(test)]
 pub(super) use toolbar::toolbar_band_surface;

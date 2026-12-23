@@ -1,20 +1,14 @@
-//! ANSI colors for the terminal tab.
+//! ANSI colors for the terminal tab, derived from the active theme.
 //!
-//! Dark themes keep Rio's defaults; light themes use this table, which holds
-//! WCAG AA against every built-in light theme (proven by
-//! `terminal_tab::tests::terminal_palette_light_table_holds_contrast_on_every_light_theme`).
+//! Red, green and yellow are the app's own danger, success and warning, so
+//! terminal output reads as part of the window. Text slots hold WCAG AA on the
+//! terminal background (proven by
+//! `themes::contrast_tests::terminal_text_colors_follow_and_stay_readable_in_every_theme`).
 
-use super::{contrast_ratio, filled_state_pole};
+use super::contrast::{aa_muted, relative_luminance, text_at_contrast};
+use super::{contrast_ratio, filled_state_pole, readable_indicator_color};
 use gpui_kit::component::theme::ThemeColor;
 use gpui_kit::{Hsla, Rgba};
-use rio_vt::config::colors::{ColorArray, ColorBuilder, Format};
-
-/// Light-mode ANSI slots 0-15 as sRGB hex: darkened hues readable on
-/// light grounds.
-const LIGHT_ANSI_HEX: [&str; 16] = [
-    "#1A1A1A", "#B00020", "#006E31", "#7C5C00", "#0B57D0", "#7B1FA2", "#006A77", "#5A5A5A", "#5F5F5F", "#B02718",
-    "#296A2D", "#755A00", "#125AA9", "#9C27B0", "#006B76", "#616161",
-];
 
 /// WCAG AA for text, held for selected cells too.
 pub(crate) const TEXT_CONTRAST: f32 = 4.5;
@@ -53,16 +47,63 @@ pub(crate) fn terminal_selection_fill(colors: &ThemeColor) -> Hsla {
     .unwrap_or(colors.secondary)
 }
 
-/// Parse the table once: each `from_hex` compiles two regexes with no cache.
-/// The hex constants are valid; a parse failure falls back to black, which
-/// stays readable on light grounds.
-pub(crate) fn light_ansi_slots() -> [ColorArray; 16] {
-    static SLOTS: std::sync::LazyLock<[ColorArray; 16]> = std::sync::LazyLock::new(|| {
-        LIGHT_ANSI_HEX.map(|hex| {
-            ColorBuilder::from_hex(hex.to_owned(), Format::SRGB0_1)
-                .map(|built| built.to_arr())
-                .unwrap_or([0.0, 0.0, 0.0, 1.0])
-        })
-    });
-    *SLOTS
+/// Theme colors behind the hues, in ANSI order: red, green, yellow, blue,
+/// magenta, cyan.
+pub(crate) fn ansi_hues(colors: &ThemeColor) -> [Hsla; 6] {
+    [
+        colors.danger,
+        colors.success,
+        colors.warning,
+        colors.blue,
+        colors.magenta,
+        colors.cyan,
+    ]
+}
+
+/// ANSI slots 0-15 for the active theme.
+pub(crate) fn ansi_slots(colors: &ThemeColor) -> [Hsla; 16] {
+    let (ground, text) = (colors.background, colors.foreground);
+    let dark = relative_luminance(text) > relative_luminance(ground);
+    let muted = aa_muted(ground, text);
+    // Black is a surface on dark themes and ink on light ones; the reverse
+    // holds for white.
+    let black = if dark {
+        text_at_contrast(ground, text, 1.6)
+    } else {
+        text
+    };
+    let white = text_at_contrast(ground, text, 8.0);
+    let bright_white = if dark { text } else { muted };
+    let hues = ansi_hues(colors);
+    // Themes set only the first three; the rest must not outshine them.
+    let vivid = hues.iter().take(3).map(|hue| hue.s).fold(0.0, f32::max);
+    let hues = hues.map(|hue| Hsla { s: hue.s.min(vivid), a: 1.0, ..hue });
+    let readable = |hue: Hsla| readable_indicator_color(ground, text, hue);
+    let [red, green, yellow, blue, magenta, cyan] = hues.map(readable);
+    let [
+        bright_red,
+        bright_green,
+        bright_yellow,
+        bright_blue,
+        bright_magenta,
+        bright_cyan,
+    ] = hues.map(|hue| readable(Hsla { l: hue.l + (1.0 - hue.l) * 0.2, ..hue }));
+    [
+        black,
+        red,
+        green,
+        yellow,
+        blue,
+        magenta,
+        cyan,
+        white,
+        muted,
+        bright_red,
+        bright_green,
+        bright_yellow,
+        bright_blue,
+        bright_magenta,
+        bright_cyan,
+        bright_white,
+    ]
 }

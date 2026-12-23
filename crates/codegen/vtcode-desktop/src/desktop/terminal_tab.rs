@@ -40,27 +40,20 @@ fn default_list() -> List {
     *DEFAULT
 }
 
-pub(super) fn palette_for_theme(colors: &ThemeColor, dark: bool) -> List {
+/// Every named color follows the active theme; the 256-color cube stays Rio's.
+pub(super) fn palette_for_theme(colors: &ThemeColor) -> List {
     let mut palette = default_list();
-    if !dark {
-        for (slot, color) in super::themes::light_ansi_slots().into_iter().enumerate() {
-            palette[slot] = color;
-        }
-    }
-    apply_chrome_slots(&mut palette, colors);
-    palette
-}
-
-/// Default cells track the active theme in every palette: foreground,
-/// background, and caret follow the chrome, never the ANSI table.
-fn apply_chrome_slots(palette: &mut List, colors: &ThemeColor) {
     let rgba = |color: Hsla| {
         let color: Rgba = color.into();
         [color.r, color.g, color.b, color.a]
     };
+    for (slot, color) in super::themes::ansi_slots(colors).into_iter().enumerate() {
+        palette[slot] = rgba(color);
+    }
     palette[NamedColor::Foreground] = rgba(colors.foreground);
     palette[NamedColor::Background] = rgba(colors.background);
     palette[NamedColor::Cursor] = rgba(colors.caret);
+    palette
 }
 
 mod display;

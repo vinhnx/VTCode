@@ -71,12 +71,13 @@ last row with text.
 Drag to select, double-click for a word, triple-click for a line, and Shift-click to extend. The wheel scrolls the
 history, or sends arrow keys while a full-screen program runs. The block cursor is drawn only while the grid has focus.
 
-Colors follow the theme and text follows the Code font. Every run is placed by its column, and a wide character has
-its own run, so columns stay aligned whatever the font draws. Combining marks are drawn with their base character.
-Rows are as tall as the font's glyphs, so box-drawing lines join from row to row. Selected cells get the theme's
-selection color; text that would be unreadable on it uses the default text color. Bold, italic, faint, underline, and
-strikethrough are drawn, every underline shape as one plain line. Concealed text stays blank until it is selected, so a
-selection shows everything it copies or adds to a message. Blinking text is still. A program that sets only a background gets whichever default text color reads on it.
+Colors follow the theme: red, green, and yellow are the app's danger, success, and warning colors. Text follows the Code
+font. Every run is placed by its column, and a wide character has its own run, so columns stay aligned whatever the font
+draws. Combining marks are drawn with their base character. Rows are as tall as the font's glyphs, so box-drawing lines
+join from row to row. Selected cells get the theme's selection color; text that would be unreadable on it uses the
+default text color. Bold, italic, faint, underline, and strikethrough are drawn, every underline shape as one plain
+line. Concealed text stays blank until it is selected, so a selection shows everything it copies or adds to a message.
+Blinking text is still. A program that sets only a background gets whichever default text color reads on it.
 
 An app opened from Finder inherits no locale. The shell then gets `LANG=en_US.UTF-8` (`C.UTF-8` outside macOS), and an
 inherited `LC_ALL`, `LC_CTYPE`, or `LANG` is left alone.
@@ -107,4 +108,4 @@ Paths are relative to `crates/codegen/vtcode-desktop/src/desktop/`.
 - `terminal_shell.rs`: which shell runs, and which commands the app may run.
 - `view/side_pane/terminal/handoff.rs`: commands from the conversation and Settings, and selections for the draft.
 - `view/terminal_pane_state.rs`, `view/side_pane/terminal.rs`: focus, key handling, the pump, sizing, and rendering.
-- `themes/terminal.rs`: the light ANSI table.
+- `themes/terminal.rs`: the ANSI colors, derived from the theme, and the selection fill.

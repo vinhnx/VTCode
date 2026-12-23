@@ -112,14 +112,14 @@ impl DesktopView {
             foreground: colors.foreground,
             background: colors.background,
             caret: colors.caret,
-            dark: self.theme_mode == ThemeMode::Dark,
+            hues: themes::ansi_hues(&colors),
         }
     }
 
     fn terminal_palette(&mut self, cx: &App) -> rio_vt::config::colors::term::List {
         let key = self.terminal_palette_key(cx);
         self.terminal_pane.palette_key = Some(key);
-        palette_for_theme(&cx.theme().colors, key.dark)
+        palette_for_theme(&cx.theme().colors)
     }
 
     fn painted_terminal_size(&self) -> Option<PtySize> {

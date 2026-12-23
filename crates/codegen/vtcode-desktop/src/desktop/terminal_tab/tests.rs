@@ -54,12 +54,13 @@ fn display_rows_are_memoized_until_grid_or_palette_changes() {
 }
 
 #[test]
-fn terminal_palette_tracks_theme_without_replacing_ansi_colors() {
+fn terminal_palette_follows_the_theme() {
     let mut colors = ThemeColor::default();
     colors.foreground = gpui_kit::rgb(0xf0e0d0).into();
     colors.background = gpui_kit::rgb(0x102030).into();
     colors.caret = gpui_kit::rgb(0x80a0c0).into();
-    let palette = palette_for_theme(&colors, true);
+    colors.danger = gpui_kit::rgb(0xff9090).into();
+    let palette = palette_for_theme(&colors);
     let expected = |color: Hsla| {
         let color: Rgba = color.into();
         [color.r, color.g, color.b, color.a]
@@ -67,43 +68,8 @@ fn terminal_palette_tracks_theme_without_replacing_ansi_colors() {
     assert_eq!(palette[NamedColor::Foreground], expected(colors.foreground));
     assert_eq!(palette[NamedColor::Background], expected(colors.background));
     assert_eq!(palette[NamedColor::Cursor], expected(colors.caret));
-    assert_eq!(palette[NamedColor::Red], List::from(&Colors::default())[NamedColor::Red]);
-}
-
-#[test]
-fn terminal_palette_dark_table_keeps_rio_defaults() {
-    let colors = ThemeColor::default();
-    let palette = palette_for_theme(&colors, true);
-    let rio = List::from(&Colors::default());
-    for slot in 0..16 {
-        assert_eq!(palette[slot], rio[slot], "dark slot {slot} must stay Rio's default");
-    }
-}
-
-#[test]
-fn terminal_palette_light_table_holds_contrast_on_every_light_theme() {
-    use super::super::themes::{all_themes, contrast_ratio};
-    let lights: Vec<_> = all_themes()
-        .iter()
-        .filter(|theme| theme.mode == gpui_kit::component::theme::ThemeMode::Light)
-        .collect();
-    assert!(!lights.is_empty(), "expected at least one built-in light theme");
-    let colors = ThemeColor::default();
-    let palette = palette_for_theme(&colors, false);
-    let rio = List::from(&Colors::default());
-    for slot in 0..16 {
-        assert_ne!(palette[slot], rio[slot], "light slot {slot} must differ from dark");
-        let [r, g, b, _] = palette[slot];
-        let fg = Hsla::from(Rgba { r, g, b, a: 1.0 });
-        for theme in &lights {
-            let ratio = contrast_ratio(fg, theme.background);
-            assert!(ratio >= 4.5, "{} slot {slot} fails AA: {ratio}", theme.id);
-        }
-    }
-    // Theme chrome still wins for the default cells in both modes.
-    let dark = palette_for_theme(&colors, true);
-    assert_eq!(palette[NamedColor::Foreground], dark[NamedColor::Foreground]);
-    assert_eq!(palette[NamedColor::Background], dark[NamedColor::Background]);
+    assert_eq!(palette[NamedColor::Red], expected(colors.danger), "a readable theme color is used as it is");
+    assert_eq!(palette[196], List::from(&Colors::default())[196], "the color cube is not a theme color");
 }
 
 #[test]
