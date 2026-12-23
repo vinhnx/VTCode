@@ -163,6 +163,8 @@ impl DesktopView {
             .role(gpui_kit::Role::Group)
             .aria_label(title.clone())
             .w_full()
+            .max_w(px(self.content_width()))
+            .mx_auto()
             .flex()
             .flex_col()
             .gap_4()
@@ -340,7 +342,12 @@ impl DesktopView {
                             IconName::ShieldAlert
                         })
                         .small()
-                        .text_color(if trusted { colors.success } else { colors.muted }),
+                        .flex_shrink_0()
+                        .text_color(if trusted {
+                            colors.success
+                        } else {
+                            colors.muted_foreground
+                        }),
                     )
                     .child(div().min_w_0().child(bullet))
             })))

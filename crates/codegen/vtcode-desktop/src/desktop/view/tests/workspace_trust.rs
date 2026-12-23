@@ -53,6 +53,29 @@ fn restricted_mode_renders_banner_wizard_and_trusted_entries(cx: &mut TestAppCon
     .unwrap();
 }
 
+/// The wizard must stay on the same spine as the banner and the approval
+/// card at every chat-width preset, not just the comfortable default: a
+/// wide preset widens the shared column, but the wizard root must never
+/// escape it (the reported full-bleed layout).
+#[gpui_kit::test]
+fn trust_wizard_shares_the_banner_column_at_wide_chat_width(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, cx| view.set_chat_width(crate::desktop::preferences::ChatWidth::Wide, cx));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let wizard = window.find("workspace-trust-wizard").bounds();
+        let banner = window.find("workspace-trust-banner").bounds();
+        assert_eq!(
+            (wizard.left(), wizard.right()),
+            (banner.left(), banner.right()),
+            "wizard and banner share one column at the wide preset"
+        );
+    })
+    .unwrap();
+}
+
 #[gpui_kit::test]
 fn trust_grant_requires_acknowledgement_before_sending(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);

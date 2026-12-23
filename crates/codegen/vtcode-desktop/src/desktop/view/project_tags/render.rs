@@ -186,7 +186,7 @@ impl DesktopView {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(Icon::new(IconName::Folder).small().text_color(colors.muted))
+                            .child(Icon::new(IconName::Folder).small().text_color(colors.muted_foreground))
                             .child(
                                 div()
                                     .flex_1()
