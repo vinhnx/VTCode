@@ -1,21 +1,26 @@
 //! Terminal tab: the user's login shell beside the conversation.
 //!
-//! The shell belongs to the user. Nothing it prints reaches the agent, and the
-//! agent has no way to start it or type into it. While the grid has focus every
+//! The shell belongs to the user. Nothing it prints reaches the agent unless the
+//! user adds a selection to a message, and the agent has no way to start it or
+//! type into it. While the grid has focus every
 //! key goes to the shell except Cmd chords, which stay with the app.
 
 use super::super::terminal_pane_state::{PaintedGrid, PaletteKey};
 use super::*;
 use crate::desktop::terminal_tab::{TerminalDrain, TerminalTab, palette_for_theme};
 use futures::StreamExt as _;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use portable_pty::PtySize;
 use rio_vt::crosswords::grid::Scroll;
 
 mod geometry;
+mod handoff;
 mod input;
 mod mouse;
 
 use geometry::*;
+pub(in crate::desktop::view) use handoff::PendingCommand;
+use handoff::terminal_menu;
 use input::*;
 
 /// One drain per display frame keeps typing and flooding output smooth.
@@ -59,7 +64,7 @@ impl DesktopView {
         #[cfg(not(test))]
         let started = TerminalTab::spawn_login(
             &directory,
-            &crate::desktop::terminal_process::default_shell(),
+            &crate::desktop::terminal_shell::login_shell(self.config_page.cli_config_settings.as_deref()),
             size,
             palette,
             wake,
@@ -92,6 +97,8 @@ impl DesktopView {
             return false;
         };
         let TerminalDrain { changed, more } = tab.drain();
+        // Also without output: the end of a program wakes the pump too.
+        self.settle_pending_command(cx);
         if changed && self.side_pane_shows(SidePaneTab::Terminal) {
             cx.notify();
         }
@@ -143,17 +150,22 @@ impl DesktopView {
         keystroke: &gpui_kit::Keystroke,
         cx: &mut Context<Self>,
     ) {
-        let running = self.terminal_pane.running();
-        let Some(tab) = self.terminal_pane.tab.as_mut() else {
-            return;
-        };
         if is_copy(keystroke) {
-            if let Some(text) = copyable_text(tab.selected_text()) {
-                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+            if self.copy_terminal_selection(cx) {
                 cx.stop_propagation();
             }
             return;
         }
+        if is_paste(keystroke) {
+            if self.paste_into_terminal(cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
+        let running = self.terminal_pane.running();
+        let Some(tab) = self.terminal_pane.tab.as_mut() else {
+            return;
+        };
         if is_select_all(keystroke) {
             tab.select_all();
         } else if let Some(target) = scroll_target(keystroke) {
@@ -161,16 +173,11 @@ impl DesktopView {
         } else if !running {
             // Nobody is listening, so Escape and Tab work as they do elsewhere.
             return;
-        } else if is_paste(keystroke) {
-            let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
-                return;
-            };
-            tab.scroll_to(Scroll::Bottom);
-            let _sent = tab.paste(&text);
         } else if let Some(bytes) = key_bytes(keystroke, tab.app_cursor()) {
             let _cleared = tab.clear_selection();
             tab.scroll_to(Scroll::Bottom);
             let _sent = tab.input(bytes);
+            self.terminal_pane.user_typed();
         } else if keystroke.modifiers.platform {
             return;
         }
@@ -191,6 +198,7 @@ impl DesktopView {
         }
         let colors = cx.theme().colors;
         let ended = !self.terminal_pane.running();
+        let notice = self.terminal_pane.notice.clone();
         div()
             .id("side-pane-terminal")
             .test_support()
@@ -201,6 +209,19 @@ impl DesktopView {
             .flex()
             .flex_col()
             .when(self.terminal_pane.tab.is_some(), |pane| pane.child(self.render_terminal_grid(cx)))
+            .when_some(notice, |pane, notice| {
+                pane.child(
+                    div()
+                        .id("terminal-notice")
+                        .test_support()
+                        .role(gpui_kit::Role::Alert)
+                        .aria_label(notice.clone())
+                        .p_3()
+                        .text_sm()
+                        .text_color(themes::muted_text(&colors))
+                        .child(notice),
+                )
+            })
             .when(ended, |pane| {
                 let failure = self
                     .terminal_pane
@@ -253,6 +274,7 @@ impl DesktopView {
         let char_width = terminal_column_width(cx.text_system(), &font, font_size);
         let painted = self.terminal_pane.grid.clone();
         let view = cx.entity().downgrade();
+        let menu_view = view.clone();
         // Fills the rows area, so its bounds are the space available and not
         // the rows already drawn.
         let probe = gpui_kit::canvas(
@@ -338,6 +360,7 @@ impl DesktopView {
                     .child(probe)
                     .children(rows),
             )
+            .context_menu(move |menu, _, cx| terminal_menu(menu, &menu_view, cx))
             .into_any_element()
     }
 }

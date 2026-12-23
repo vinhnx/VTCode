@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::sync::mpsc::TryRecvError;
+use std::time::Instant;
 
 use anyhow::Result;
 use gpui_kit::{Hsla, Rgba, component::theme::ThemeColor};
@@ -72,6 +73,7 @@ pub(super) struct TerminalTab {
     palette_revision: u64,
     display_cache: RefCell<RowCache>,
     pub(super) screen: TerminalScreen,
+    pub(super) started: Instant,
     pub(super) exit_status: Option<String>,
     pub(super) error: Option<String>,
     pub(super) output_closed: bool,
@@ -108,6 +110,7 @@ impl TerminalTab {
             palette_revision: 0,
             display_cache: RefCell::new(RowCache::new()),
             screen: TerminalScreen::new(size.cols, size.rows, SCROLLBACK_LINES),
+            started: Instant::now(),
             exit_status: None,
             error: None,
             output_closed: false,
@@ -121,6 +124,11 @@ impl TerminalTab {
 
     pub(super) fn in_alternate_screen(&self) -> bool {
         self.screen.in_alternate_screen()
+    }
+
+    /// Whether keys go to a program other than the shell's prompt.
+    pub(super) fn is_busy(&self) -> bool {
+        self.process.has_foreground_job() || self.in_alternate_screen()
     }
 
     pub(super) fn app_cursor(&self) -> bool {

@@ -403,6 +403,12 @@ fn side_pane_copy_resolves_in_every_language() {
             "app.side_pane.terminal_idle",
             "app.side_pane.terminal_ended",
             "app.side_pane.terminal_start",
+            "app.side_pane.terminal_type_command",
+            "app.side_pane.terminal_add_selection",
+            "app.side_pane.terminal_add_selection_description",
+            "app.side_pane.terminal_busy",
+            "app.side_pane.terminal_not_typeable",
+            "app.side_pane.terminal_no_selection",
             "app.files.name_blank",
             "app.files.name_invalid",
         ] {

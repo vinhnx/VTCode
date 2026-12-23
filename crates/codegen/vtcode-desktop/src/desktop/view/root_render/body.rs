@@ -155,6 +155,9 @@ impl DesktopView {
                 view.open_side_pane_tab(SidePaneTab::Activity, window, cx);
             }))
             .on_action(cx.listener(|view, _: &ToggleTerminal, window, cx| view.toggle_terminal(window, cx)))
+            .on_action(cx.listener(|view, _: &AddTerminalSelection, window, cx| {
+                view.add_terminal_selection(window, cx);
+            }))
             .on_action(cx.listener(|view, _: &OpenFilesPane, window, cx| {
                 view.open_side_pane_tab(SidePaneTab::Files, window, cx);
             }))

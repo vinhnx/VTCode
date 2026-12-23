@@ -16,6 +16,8 @@ mod launcher;
 mod overview;
 mod terminal;
 
+pub(super) use terminal::PendingCommand;
+
 impl DesktopView {
     /// Resolve where the pane goes for this window. Settings and the thread
     /// browser own the whole slot, so the pane waits behind them.

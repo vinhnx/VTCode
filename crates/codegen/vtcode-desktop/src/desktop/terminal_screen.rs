@@ -129,6 +129,12 @@ impl TerminalScreen {
         self.terminal.mode()
     }
 
+    /// Whether the program takes a paste as text, so its line breaks do not
+    /// act as Return. Shells turn this on when their prompt is ready.
+    pub(super) fn brackets_paste(&self) -> bool {
+        self.mode().contains(Mode::BRACKETED_PASTE)
+    }
+
     /// Clipboard text as terminal input. Control characters are dropped so a
     /// paste cannot end its own bracket, send Ctrl-C, or drive the line editor;
     /// line breaks become the carriage return that Enter sends.
@@ -139,7 +145,7 @@ impl TerminalScreen {
             .chars()
             .filter(|character| !character.is_control() || matches!(character, '\t' | '\r'))
             .collect();
-        if self.mode().contains(Mode::BRACKETED_PASTE) {
+        if self.brackets_paste() {
             [b"\x1b[200~".as_slice(), text.as_bytes(), b"\x1b[201~"].concat()
         } else {
             text.into_bytes()

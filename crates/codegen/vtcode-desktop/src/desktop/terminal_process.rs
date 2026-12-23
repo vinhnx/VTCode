@@ -4,7 +4,7 @@
 //! the runloop, and the agent cannot start it or type into it.
 
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SendError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
@@ -47,6 +47,8 @@ pub(super) struct TerminalProcess {
     wake: SyncSender<()>,
     resize: Arc<Mutex<Option<PtySize>>>,
     closing: Arc<AtomicBool>,
+    /// A program other than the shell reads the keyboard.
+    foreground_job: Arc<AtomicBool>,
     /// Unbounded: the UI thread is the single producer and must never block or
     /// drop keystrokes; the writer drains continuously.
     input: Sender<Vec<u8>>,
@@ -71,14 +73,6 @@ fn ensure_locale(command: &mut CommandBuilder) {
     if !inherited {
         command.env("LANG", FALLBACK_LOCALE);
     }
-}
-
-/// Interactive shell for production sessions, honoring the user's `$SHELL`.
-pub(super) fn default_shell() -> PathBuf {
-    std::env::var_os("SHELL")
-        .filter(|shell| !shell.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/bin/sh"))
 }
 
 impl TerminalProcess {
@@ -118,6 +112,8 @@ impl TerminalProcess {
         let closing = Arc::new(AtomicBool::new(false));
         let worker_resize = Arc::clone(&resize);
         let worker_closing = Arc::clone(&closing);
+        let foreground_job = Arc::new(AtomicBool::new(false));
+        let worker_foreground_job = Arc::clone(&foreground_job);
         // Dropped once the kill signals are out, and set once the shell is reaped.
         let (killed_tx, killed_rx) = mpsc::channel::<()>();
         let finished = Arc::new(AtomicBool::new(false));
@@ -197,6 +193,13 @@ impl TerminalProcess {
                     let _wake = wake_rx.recv_timeout(PROCESS_POLL_INTERVAL);
                 }
                 if !worker_closing.load(Ordering::Acquire) {
+                    // The shell leads its session, so its group id is its pid.
+                    let group = master.process_group_leader().and_then(|id| u32::try_from(id).ok());
+                    let job = !reaped && group.is_some_and(|group| Some(group) != child.process_id());
+                    if worker_foreground_job.swap(job, Ordering::AcqRel) && !job {
+                        // A command may be waiting for the prompt to return.
+                        let _woken = events_out.wake.try_send(());
+                    }
                     let size = match worker_resize.lock() {
                         Ok(mut pending) => pending.take(),
                         Err(error) => error.into_inner().take(),
@@ -249,7 +252,21 @@ impl TerminalProcess {
             }
             finished.store(true, Ordering::Release);
         });
-        Ok(Self { wake, resize, closing, input, output, events })
+        Ok(Self {
+            wake,
+            resize,
+            closing,
+            foreground_job,
+            input,
+            output,
+            events,
+        })
+    }
+
+    /// Whether a program started from the shell reads the keyboard. Up to one
+    /// poll interval old.
+    pub(super) fn has_foreground_job(&self) -> bool {
+        self.foreground_job.load(Ordering::Acquire)
     }
 
     pub(super) fn input(&self, bytes: Vec<u8>) -> Result<(), SendError<Vec<u8>>> {
@@ -358,6 +375,7 @@ mod tests {
             wake: resize_wake,
             resize: Arc::new(Mutex::new(None)),
             closing: Arc::new(AtomicBool::new(false)),
+            foreground_job: Arc::new(AtomicBool::new(false)),
             input,
             output,
             events,
@@ -436,6 +454,27 @@ mod tests {
             process.input(vec![0x03]).unwrap();
             process.input(b"echo width''=$COLUMNS\r".to_vec()).unwrap();
             let _resized = collect_until(&mut process, "width=50");
+        }
+    }
+
+    /// The app must not type a command into a program that is still running.
+    #[test]
+    fn a_running_program_is_told_apart_from_the_prompt() {
+        for shell in ["/bin/bash", "/bin/sh"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (process, _woken) = ready_shell(dir.path(), shell);
+            let settles = |busy: bool| {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while process.has_foreground_job() != busy {
+                    assert!(Instant::now() < deadline, "{shell} never became busy={busy}");
+                    thread::sleep(Duration::from_millis(10));
+                }
+            };
+            assert!(!process.has_foreground_job());
+            process.input(b"cat\r".to_vec()).unwrap();
+            settles(true);
+            process.input(vec![0x04]).unwrap();
+            settles(false);
         }
     }
 
@@ -662,11 +701,6 @@ mod tests {
         assert_eq!(parse_marker("BG_PID:$!\nBG_PID:12345\r\n", "BG_PID:"), Some(12345));
         assert_eq!(parse_marker("noise BG_PID:123", "BG_PID:"), None);
         assert_eq!(parse_marker("BG_PID:", "BG_PID:"), None);
-    }
-
-    #[test]
-    fn default_shell_never_returns_empty() {
-        assert!(!default_shell().as_os_str().is_empty());
     }
 
     /// Accumulate output until one line shows the shell's own argv (`sh` plus

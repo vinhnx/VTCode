@@ -301,6 +301,7 @@ impl DesktopView {
             _ => None,
         };
         let has_tail = tail.is_some();
+        let typed_command = command.clone();
         div()
             .id(format!("activity-details-{}", task.key))
             .test_support()
@@ -337,16 +338,32 @@ impl DesktopView {
                         .child(rust_i18n::t!("app.side_pane.no_output").to_string()),
                 )
             })
-            .when_some(full_output, |details, row_id| {
+            .when(full_output.is_some() || typed_command.is_some(), |details| {
                 details.child(
-                    div().flex().child(
-                        desktop_ghost_button(format!("activity-open-output-{}", task.key))
-                            .label(rust_i18n::t!("app.side_pane.open_full_output").to_string())
-                            .xsmall()
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.open_output_viewer_for(row_id.clone(), window, cx);
-                            })),
-                    ),
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .when_some(full_output, |actions, row_id| {
+                            actions.child(
+                                desktop_ghost_button(format!("activity-open-output-{}", task.key))
+                                    .label(rust_i18n::t!("app.side_pane.open_full_output").to_string())
+                                    .xsmall()
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.open_output_viewer_for(row_id.clone(), window, cx);
+                                    })),
+                            )
+                        })
+                        .when_some(typed_command, |actions, command| {
+                            actions.child(
+                                desktop_ghost_button(format!("activity-type-command-{}", task.key))
+                                    .label(rust_i18n::t!("app.side_pane.terminal_type_command").to_string())
+                                    .xsmall()
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.type_in_terminal(&command, window, cx);
+                                    })),
+                            )
+                        }),
                 )
             })
             .into_any_element()

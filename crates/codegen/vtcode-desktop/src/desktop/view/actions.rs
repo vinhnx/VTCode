@@ -31,6 +31,7 @@ actions!(
         OpenActivityPane,
         OpenFilesPane,
         ToggleTerminal,
+        AddTerminalSelection,
         OpenSelectedFile,
         SelectFirstFile,
         SelectLastFile,

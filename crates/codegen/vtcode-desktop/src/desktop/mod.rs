@@ -19,6 +19,7 @@ mod startup;
 mod strings;
 mod terminal_process;
 mod terminal_screen;
+mod terminal_shell;
 mod terminal_tab;
 mod themes;
 mod transcript;

@@ -16,6 +16,7 @@ actions share one composer surface. Existing VT Code theme tokens drive all colo
 | Search commands                | Toolbar search button or `Cmd+K`        |
 | Show or hide the side pane     | Toolbar button or `Option+Cmd+B`        |
 | Show or hide the terminal      | `Cmd+J`                                 |
+| Add terminal selection to message | `Cmd+Shift+L`                        |
 <!-- markdownlint-enable MD060 -->
 
 Collapsing navigation retains the active session, draft, and pane width for the

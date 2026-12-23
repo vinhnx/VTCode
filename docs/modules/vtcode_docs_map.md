@@ -255,9 +255,10 @@ below based on the topic area.
 
 - **File**: `docs/development/desktop-terminal.md`
   - **Content**: Desktop terminal
-  - **Topics**: Open and close, Keys, Security boundary, Files
-  - **User Questions**: "What can you tell me about Desktop terminal?", "How does Open and close work?", "How does Keys
-    work?"
+  - **Topics**: Open and close, Which shell, Commands from the conversation and Settings, Terminal text in a message,
+    Keys
+  - **User Questions**: "What can you tell me about Desktop terminal?", "How does Open and close work?", "How does Which
+    shell work?"
 
 - **File**: `docs/development/desktop-shortcut-parity.md`
   - **Content**: Desktop⇄CLI Shortcut Parity Matrix

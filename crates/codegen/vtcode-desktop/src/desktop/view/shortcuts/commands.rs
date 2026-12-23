@@ -5,7 +5,7 @@
 
 use super::*;
 
-pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 35] = [
+pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 36] = [
     ShortcutCommand {
         id: CommandId::Commands,
         label_key: "app.shortcuts.commands_label",
@@ -216,5 +216,11 @@ pub(in crate::desktop::view) const COMMANDS: [ShortcutCommand; 35] = [
         label_key: "app.side_pane.tab_terminal",
         description_key: "app.side_pane.terminal_description",
         default_binding: "cmd-j",
+    },
+    ShortcutCommand {
+        id: CommandId::AddTerminalSelection,
+        label_key: "app.side_pane.terminal_add_selection",
+        description_key: "app.side_pane.terminal_add_selection_description",
+        default_binding: "cmd-shift-l",
     },
 ];

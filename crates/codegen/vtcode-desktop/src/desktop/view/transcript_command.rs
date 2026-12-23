@@ -193,7 +193,8 @@ impl DesktopView {
         command: &gpui_kit::SharedString,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let command_copy = command.clone();
+        let (command_copy, command_typed) = (command.clone(), command.clone());
+        let view = cx.entity().downgrade();
         let revealed = self.transcript_row_revealed(item.id.as_str());
         let colors = cx.theme().colors;
         let expanded = item.command_expanded;
@@ -236,22 +237,38 @@ impl DesktopView {
             .min_w_0()
             .flex()
             .flex_col()
-            .child(div().flex().justify_end().child(
-                // Unified with markdown fences: faded icon-only copy that
-                // idles at 0.1 opacity and restores on hover or focus.
-                // Kept above the code surface (not a pinned block action)
-                // so it stays above the first wrapped line without
-                // painting over it, and stays reachable by keyboard.
-                super::super::markdown::code_copy_button(
-                    format!("copy-tool-command-{}", item.id),
-                    rust_i18n::t!("app.markdown.copy_code").to_string(),
-                    revealed,
-                    move |window, app| {
-                        app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(command_copy.to_string()));
-                        super::super::notifications::copied_to_clipboard(window, app);
-                    },
-                ),
-            ))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap_1()
+                    .child(super::super::markdown::code_action_button(
+                        format!("terminal-tool-command-{}", item.id),
+                        IconName::Terminal,
+                        rust_i18n::t!("app.side_pane.terminal_type_command").to_string(),
+                        revealed,
+                        move |window, app| {
+                            let _typed = view.update(app, |view, cx| view.type_in_terminal(&command_typed, window, cx));
+                        },
+                    ))
+                    .child(
+                        // Unified with markdown fences: faded icon-only copy that
+                        // idles at 0.1 opacity and restores on hover or focus.
+                        // Kept above the code surface (not a pinned block action)
+                        // so it stays above the first wrapped line without
+                        // painting over it, and stays reachable by keyboard.
+                        super::super::markdown::code_action_button(
+                            format!("copy-tool-command-{}", item.id),
+                            IconName::Copy,
+                            rust_i18n::t!("app.markdown.copy_code").to_string(),
+                            revealed,
+                            move |window, app| {
+                                app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(command_copy.to_string()));
+                                super::super::notifications::copied_to_clipboard(window, app);
+                            },
+                        ),
+                    ),
+            )
             .child(
                 div()
                     .id(format!("tool-command-surface-{}", item.id))

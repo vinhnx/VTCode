@@ -136,6 +136,7 @@ impl DesktopView {
         if props.secret_store.is_none() && !props.credential_setup_command.is_empty() {
             let command = props.credential_setup_command.clone();
             let run_command = props.credential_setup_command.clone();
+            let run_view = view.clone();
             // English literal: the repo does not add locale keys without
             // full native-quality translations for every locale.
             let steps_hint = CREDENTIAL_SETUP_STEPS_HINT.clone();
@@ -164,10 +165,8 @@ impl DesktopView {
                                 desktop_primary_button("run-credential-command")
                                     .label(rust_i18n::t!("app.settings.connections.terminal_builtin_run").to_string())
                                     .small()
-                                    .on_click(move |_, _, app| {
-                                        app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                            run_command.clone(),
-                                        ));
+                                    .on_click(move |_, window, app| {
+                                        run_view.update(app, |view, cx| view.run_in_terminal(&run_command, window, cx));
                                     })
                             })
                             .child(

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui_kit::{Bounds, Context, FocusHandle, Hsla, Pixels, Subscription, Task};
 
 use super::DesktopView;
+use super::side_pane::PendingCommand;
 use crate::desktop::terminal_tab::TerminalTab;
 
 /// Painted cell metrics and where the grid sits in the window.
@@ -30,6 +31,10 @@ pub(super) struct TerminalPaneState {
     pub(super) tab: Option<TerminalTab>,
     /// Why the last shell could not start.
     pub(super) start_error: Option<String>,
+    /// A command from the conversation or Settings, waiting for the prompt.
+    pub(super) pending: Option<PendingCommand>,
+    /// Why the last request did nothing. The user's next input clears it.
+    pub(super) notice: Option<String>,
     pub(super) focus: FocusHandle,
     /// Drains the PTY for as long as the shell lives.
     pub(super) pump: Option<Task<()>>,
@@ -51,6 +56,8 @@ impl TerminalPaneState {
         Self {
             tab: None,
             start_error: None,
+            pending: None,
+            notice: None,
             focus: cx.focus_handle().tab_stop(true),
             pump: None,
             grid: Rc::default(),
@@ -74,8 +81,16 @@ impl TerminalPaneState {
         self.tab = None;
         self.pump = None;
         self.start_error = None;
+        self.pending = None;
+        self.notice = None;
         self.drag = None;
         self.wheel_remainder = 0.0;
+    }
+
+    /// The user sent input, so a waiting command no longer fits the line.
+    pub(super) fn user_typed(&mut self) {
+        self.pending = None;
+        self.notice = None;
     }
 
     pub(super) fn running(&self) -> bool {

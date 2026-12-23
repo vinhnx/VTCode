@@ -256,3 +256,26 @@ fn output_opened_over_a_narrow_conversation_gives_it_back(cx: &mut TestAppContex
     })
     .unwrap();
 }
+
+/// `/bin/sh` never announces its prompt, so the command is still waiting here.
+#[gpui_kit::test]
+fn a_task_command_goes_to_the_terminal_without_running(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (window, view) = open_activity(cx, 1280.);
+    let dir = tempfile::tempdir().unwrap();
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.workspace = Some(dir.path().to_path_buf());
+            view.transcript.upsert(command("build", "completed"));
+        });
+        window.render_frame(cx);
+        window.click("activity-task-command-build", cx);
+        window.render_frame(cx);
+        window.click("activity-type-command-command-build", cx);
+        let view = view.read(cx);
+        assert!(view.side_pane_shows(SidePaneTab::Terminal));
+        let pending = view.terminal_pane.pending.as_ref().expect("waiting for the prompt");
+        assert_eq!((pending.text.as_str(), pending.run), ("run build", false));
+    })
+    .unwrap();
+}
