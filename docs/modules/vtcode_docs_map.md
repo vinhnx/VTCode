@@ -253,6 +253,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Desktop shell and app icon?", "How does Concept workspace layout
     work?"
 
+- **File**: `docs/development/desktop-terminal.md`
+  - **Content**: Desktop terminal
+  - **Topics**: Open and close, Keys, Security boundary, Files
+  - **User Questions**: "What can you tell me about Desktop terminal?", "How does Open and close work?", "How does Keys
+    work?"
+
 - **File**: `docs/development/desktop-shortcut-parity.md`
   - **Content**: Desktop⇄CLI Shortcut Parity Matrix
   - **Topics**: Dispatch rules (verified against vendored source), Kit-native input keys (macOS, `Input` context),

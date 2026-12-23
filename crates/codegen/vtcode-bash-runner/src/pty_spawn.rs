@@ -3,12 +3,15 @@
 //! `portable-pty` launches every child through `pre_exec`, which forces
 //! `fork` + `exec`; that cost grows with VT Code's address space (about 11 ms
 //! per GiB of fragmented heap on macOS). When the launch can be reproduced
-//! exactly, [`spawn_in_pty`] uses [`crate::spawn_in_terminal`]
+//! exactly, [`spawn_in_pty`] uses `spawn_in_terminal`
 //! (new session, PTY as controlling terminal, the same signal resets, no
 //! inherited descriptors). Anything else, and any native launch error, uses
 //! `SlavePty::spawn_command` unchanged, so its behavior and messages remain the
 //! reference. Enabled by the `portable-pty` feature; used by VT Code's agent
 //! PTY sessions and the desktop terminal panel.
+//!
+//! macOS always uses `portable-pty`: its `posix_spawn` cannot give the child a
+//! controlling terminal, without which Ctrl-C, resizes, and job control fail.
 
 use anyhow::Result;
 use portable_pty::{Child, CommandBuilder, PtyPair};
@@ -18,14 +21,14 @@ use portable_pty::{Child, CommandBuilder, PtyPair};
 /// # Errors
 /// Returns `SlavePty::spawn_command`'s error when the fallback launch fails.
 pub fn spawn_in_pty(pair: &PtyPair, builder: CommandBuilder) -> Result<Box<dyn Child + Send + Sync>> {
-    #[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     if let Some(child) = native::spawn(pair, &builder) {
         return Ok(Box::new(child));
     }
     pair.slave.spawn_command(builder)
 }
 
-#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod native {
     use std::ffi::{OsStr, OsString};
     use std::io;
