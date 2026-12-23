@@ -126,6 +126,14 @@ impl ToolRegistry {
     pub(crate) fn resolve_public_tool_name(&self, name: &str) -> Result<String, ToolCallError> {
         self.resolve_public_tool_name_sync(name)
     }
+
+    /// Resolve a name the way harness dispatch does, including the file
+    /// helpers that have no public route. Callers must still decide whether
+    /// their surface may call the result.
+    pub(crate) fn resolve_harness_tool_name(&self, name: &str) -> Option<String> {
+        use super::execution_kernel::{DispatchMode, resolve_dispatch_target};
+        resolve_dispatch_target(self, name, DispatchMode::Harness).ok()
+    }
 }
 
 #[cfg(test)]

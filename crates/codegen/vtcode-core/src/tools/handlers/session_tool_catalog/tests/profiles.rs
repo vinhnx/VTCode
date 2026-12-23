@@ -191,19 +191,15 @@ fn default_profile_exposes_planning_tools_during_planning() {
 
     // Planning must expose the full read-only inspection surface plus the
     // interview tool — never collapse to a bare `code_search` catalog
-    // (turn_912/913 regression). The Interactive surface additionally
-    // hides read_file/list_files (they stay reachable on AgentRunner);
-    // interactive planners read files through exec_command per the
-    // planning read-only notice.
-    assert_eq!(
-        planning_names,
-        vec![
-            tools::EXEC_COMMAND.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            tools::GREP_FILE.to_string(),
-            tools::REQUEST_USER_INPUT.to_string(),
-        ]
-    );
+    // (turn_912/913 regression). Planners read files through exec_command
+    // per the planning read-only notice, so read_file/list_files stay hidden.
+    let expected = vec![
+        tools::EXEC_COMMAND.to_string(),
+        tools::CODE_SEARCH.to_string(),
+        tools::GREP_FILE.to_string(),
+        tools::REQUEST_USER_INPUT.to_string(),
+    ];
+    assert_eq!(planning_names, expected);
 
     let agent_runner_planning_names = catalog.public_tool_names(
         SessionToolsConfig::full_public(
@@ -214,17 +210,7 @@ fn default_profile_exposes_planning_tools_during_planning() {
         )
         .with_planning_active(true),
     );
-    assert_eq!(
-        agent_runner_planning_names,
-        vec![
-            tools::EXEC_COMMAND.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            tools::READ_FILE.to_string(),
-            tools::LIST_FILES.to_string(),
-            tools::GREP_FILE.to_string(),
-            tools::REQUEST_USER_INPUT.to_string(),
-        ]
-    );
+    assert_eq!(agent_runner_planning_names, expected);
 }
 /// Turn_912/913 end-to-end regression: compose the same three wire
 /// filters the binary runloop applies (catalog profile+surface, primary

@@ -57,9 +57,21 @@ fn restore_exact_file_read_output(mut output: Value) -> Value {
 
 impl AgentRunner {
     pub(super) async fn resolve_executable_tool_name(&self, tool_name: &str) -> Option<String> {
-        let canonical_name = self.tool_registry.resolve_public_tool_name(tool_name).ok()?;
+        let canonical_name = self.resolve_callable_tool_name(tool_name)?;
 
         self.is_tool_exposed(&canonical_name).await.then_some(canonical_name)
+    }
+
+    /// Canonical name of a tool this runner's surface may call.
+    ///
+    /// The file-read tools have no public route, so they resolve only on the
+    /// surface that offers them; every other surface keeps rejecting them.
+    fn resolve_callable_tool_name(&self, tool_name: &str) -> Option<String> {
+        self.tool_registry.resolve_public_tool_name(tool_name).ok().or_else(|| {
+            self.tool_registry
+                .resolve_harness_tool_name(tool_name)
+                .filter(|name| self.session_tools_config.surface.offers_file_read_tool(name))
+        })
     }
 
     pub(super) fn admit_tool_call(
@@ -75,9 +87,8 @@ impl AgentRunner {
 
     fn ensure_tool_call_permissions(&self, tool_name: &str, args: &Value) -> Result<()> {
         let normalized_tool_name = self
-            .tool_registry
-            .resolve_public_tool_name(tool_name)
-            .unwrap_or_else(|_| tool_name.to_string());
+            .resolve_callable_tool_name(tool_name)
+            .unwrap_or_else(|| tool_name.to_string());
 
         if let Some(active_primary_agent) = self.active_primary_agent.as_ref()
             && !primary_agent_allows_tool(active_primary_agent, &normalized_tool_name)

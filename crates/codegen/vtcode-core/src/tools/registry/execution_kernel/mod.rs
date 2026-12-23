@@ -29,9 +29,10 @@ pub(super) const PATH_ALIAS_KEYS: [&str; 5] = ["path", "file_path", "filepath", 
 /// The explicit set of model-hidden tools the harness path is allowed to
 /// dispatch when the public route lookup misses.
 ///
-/// These are registered as real builtins (`with_llm_visibility(false)`) but
-/// deliberately excluded from the public route table
-/// (`assembly::is_removed_public_tool_name`). Only names in this allowlist may
+/// These are registered as real builtins but deliberately excluded from the
+/// public route table (`assembly::is_removed_public_tool_name`). `read_file`
+/// and `list_files` are offered to models only on
+/// `SessionSurface::ReadOnlyChild`; the rest are always model-hidden. Only names in this allowlist may
 /// fall back to the inventory registration on the harness path; every other
 /// `with_llm_visibility(false)` helper stays inaccessible through the public
 /// execution entrypoint. This turns internal dispatch into an explicit,
@@ -49,7 +50,7 @@ const HARNESS_DISPATCHABLE_INTERNAL_TOOLS: [&str; 4] = [
 /// The public model surface exposes only the Codex baseline (apply_patch,
 /// exec_command, write_stdin, code_search). File helpers
 /// (read_file/write_file/list_files/edit_file) are registered builtins hidden
-/// from the model and excluded from the public route table, but remain
+/// from the model (except on the read-only child surface) and excluded from the public route table, but remain
 /// dispatchable for the harness path. `DispatchMode` encodes that distinction in
 /// the type system so the "public is strict, harness is the only fallback"
 /// invariant lives in exactly one place and cannot be re-derived incorrectly by

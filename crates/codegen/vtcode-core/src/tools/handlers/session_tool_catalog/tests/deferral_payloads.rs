@@ -118,11 +118,45 @@ fn catalog_would_benefit_from_deferral_detects_each_trigger() {
     );
 }
 #[test]
+fn read_only_child_read_tools_are_never_deferred() {
+    // The child has no `search_tools`, so a deferred definition is unreachable.
+    let names = [tools::READ_FILE, tools::LIST_FILES, tools::CODE_SEARCH];
+    let catalog = SessionToolCatalog::rebuild_from_registrations(
+        names
+            .into_iter()
+            .map(|name| {
+                registration(name)
+                    .with_description("child read tool")
+                    .with_parameter_schema(empty_object_schema())
+            })
+            .collect(),
+    );
+    for policy in [
+        DeferredToolPolicy::client_local(Vec::new()),
+        DeferredToolPolicy::openai_hosted(Vec::new()),
+    ] {
+        let definitions = catalog.model_tools(
+            SessionToolsConfig::full_public(
+                SessionSurface::ReadOnlyChild,
+                CapabilityLevel::CodeSearch,
+                ToolDocumentationMode::Full,
+                ToolModelCapabilities::default(),
+            )
+            .with_deferred_tool_policy(policy),
+        );
+        for name in names {
+            let definition = definitions
+                .iter()
+                .find(|definition| definition.function_name() == name)
+                .unwrap_or_else(|| panic!("missing child definition for {name}"));
+            assert_eq!(definition.defer_loading, None, "{name} must stay on the wire");
+        }
+    }
+}
+#[test]
 fn planning_read_tools_stay_core_with_mcp_deferral() {
     let registrations = [
         tools::EXEC_COMMAND,
-        tools::READ_FILE,
-        tools::LIST_FILES,
         tools::GREP_FILE,
         tools::CODE_SEARCH,
         tools::REQUEST_USER_INPUT,
@@ -152,12 +186,7 @@ fn planning_read_tools_stay_core_with_mcp_deferral() {
     .with_planning_active(true)
     .with_deferred_tool_policy(DeferredToolPolicy::client_local(Vec::new()));
     let planning_definitions = catalog.model_tools(planning_config);
-    for tool in [
-        tools::READ_FILE,
-        tools::LIST_FILES,
-        tools::GREP_FILE,
-        tools::CODE_SEARCH,
-    ] {
+    for tool in [tools::GREP_FILE, tools::CODE_SEARCH] {
         let definition = planning_definitions
             .iter()
             .find(|definition| definition.function_name() == tool)

@@ -37,7 +37,8 @@ use vtcode_utility_tool_specs::{
     EXEC_COMMAND_DESCRIPTION, LIST_SESSIONS_DESCRIPTION, MCP_DESCRIPTION, SEARCH_TOOLS_DESCRIPTION,
     WRITE_STDIN_DESCRIPTION, agent_parameters, answer_session_parameters, apply_patch_parameters,
     ask_session_parameters, code_search_parameters, computer_use_parameters, cron_parameters, exec_command_parameters,
-    list_files_parameters, list_sessions_parameters, mcp_parameters, search_tools_parameters, write_stdin_parameters,
+    list_files_parameters, list_sessions_parameters, mcp_parameters, read_file_parameters, search_tools_parameters,
+    write_stdin_parameters,
 };
 
 // ===========================================================================
@@ -472,12 +473,13 @@ impl ToolPack for InternalPtyPack {
         let registrations = vec![
             ToolRegistration::new(tools::READ_FILE, CapabilityLevel::CodeSearch, false, ToolRegistry::read_file_executor)
                 .with_description(
-                    "Read file contents with chunked ranges or indentation-aware block selection. Exposed as a first-class browse tool for the harness surface.",
+                    "Read one text file, or a line range of it with `offset` and `limit`. Prefer one wide read over many small ones.",
                 )
+                .with_parameter_schema(read_file_parameters())
                 .with_permission(ToolPolicy::Allow),
             ToolRegistration::new(tools::LIST_FILES, CapabilityLevel::CodeSearch, false, ToolRegistry::list_files_executor)
                 .with_description(
-                    "List files and directories with pagination. Exposed as a first-class browse tool for the harness surface.",
+                    "List files and directories to discover paths, with pagination through `page` and `per_page`.",
                 )
                 .with_parameter_schema(list_files_parameters())
                 .with_permission(ToolPolicy::Allow),

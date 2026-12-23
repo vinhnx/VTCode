@@ -234,7 +234,7 @@ fn apply_patch_stays_eager_for_json_and_native_models_under_deferral() {
     }
 }
 #[test]
-fn agent_runner_default_exposes_read_tools_interactive_hides_them() {
+fn only_the_read_only_child_surface_exposes_read_tools() {
     let read_file = registration(tools::READ_FILE)
         .with_description("Read file contents in chunks")
         .with_parameter_schema(empty_object_schema());
@@ -243,27 +243,31 @@ fn agent_runner_default_exposes_read_tools_interactive_hides_them() {
         .with_parameter_schema(list_files_parameters());
     let catalog = SessionToolCatalog::rebuild_from_registrations(vec![read_file, list_files]);
 
-    let interactive_names = catalog.public_tool_names(SessionToolsConfig::full_public(
-        SessionSurface::Interactive,
-        CapabilityLevel::CodeSearch,
-        ToolDocumentationMode::Full,
-        ToolModelCapabilities::default(),
-    ));
-    assert!(!interactive_names.contains(&tools::READ_FILE.to_string()));
-    assert!(!interactive_names.contains(&tools::LIST_FILES.to_string()));
-
-    // Subagents run on the AgentRunner surface outside planning. Their
-    // read-only toolset must include the file-read surface, or a
-    // "read this file/range" task can only be answered with repeated
-    // searches (the explorer loop failure).
-    let agent_runner_names = catalog.public_tool_names(SessionToolsConfig::full_public(
-        SessionSurface::AgentRunner,
-        CapabilityLevel::CodeSearch,
-        ToolDocumentationMode::Full,
-        ToolModelCapabilities::default(),
-    ));
-    assert!(agent_runner_names.contains(&tools::READ_FILE.to_string()));
-    assert!(agent_runner_names.contains(&tools::LIST_FILES.to_string()));
+    // A read-only child has no `exec_command`: without the file-read surface,
+    // a "read this file/range" task can only be answered with repeated
+    // searches (the explorer loop failure). Every other surface reads through
+    // `exec_command` and must not get near-duplicates of it.
+    for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
+        for (surface, offered) in [
+            (SessionSurface::Interactive, false),
+            (SessionSurface::AgentRunner, false),
+            (SessionSurface::Acp, false),
+            (SessionSurface::ReadOnlyChild, true),
+        ] {
+            let names = catalog.public_tool_names(
+                SessionToolsConfig::full_public(
+                    surface,
+                    CapabilityLevel::CodeSearch,
+                    ToolDocumentationMode::Full,
+                    ToolModelCapabilities::default(),
+                )
+                .with_tool_profile(profile),
+            );
+            for tool in [tools::READ_FILE, tools::LIST_FILES] {
+                assert_eq!(names.iter().any(|name| name == tool), offered, "{tool} on {surface:?} in {profile:?}");
+            }
+        }
+    }
 }
 #[test]
 fn parallel_support_comes_from_behavior_metadata() {

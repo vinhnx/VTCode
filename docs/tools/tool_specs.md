@@ -210,6 +210,9 @@ Use `code_search` for symbol definitions and usages, and `exec_command` with `rg
 The default profile has no public `read_file` or `write_file` tools. This matches the Codex core finding: file
 inspection uses shell commands, internal filesystem affordances, or MCP tools when present, and edits use `apply_patch`.
 
+Read-only delegated children, such as `explorer`, are the one exception. They have no `exec_command`, so they receive
+`read_file` and `list_files` next to `code_search`. No other session can see or call these two tools.
+
 Examples:
 
 ```json

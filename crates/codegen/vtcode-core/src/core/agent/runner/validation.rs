@@ -2,7 +2,7 @@ use super::AgentRunner;
 use crate::config::types::CapabilityLevel;
 use crate::core::agent::harness_kernel::SessionToolCatalogSnapshot;
 use crate::llm::provider::{LLMRequest, ToolDefinition};
-use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
+use crate::tools::handlers::{SessionToolsConfig, ToolModelCapabilities};
 use anyhow::{Result, anyhow};
 use hashbrown::HashSet;
 
@@ -14,7 +14,7 @@ impl AgentRunner {
     ) -> SessionToolsConfig {
         let provider = crate::llm::factory::infer_provider(Some(&self.config().agent.provider), &self.model);
         SessionToolsConfig {
-            surface: SessionSurface::AgentRunner,
+            surface: self.session_tools_config.surface,
             capability_level: CapabilityLevel::CodeSearch,
             documentation_mode: self.config().agent.tool_documentation_mode,
             planning_active,

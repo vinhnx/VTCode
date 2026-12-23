@@ -569,6 +569,13 @@ impl AgentRunner {
         self.loop_detector.lock().set_subagent_mode(is_subagent);
     }
 
+    /// Offer the read-only child toolset. Such a child has no `exec_command`,
+    /// so it needs the dedicated file-read tools; call this before building
+    /// the child's tool definitions.
+    pub fn set_read_only_child(&mut self) {
+        self.session_tools_config.surface = crate::tools::handlers::SessionSurface::ReadOnlyChild;
+    }
+
     /// Attach a subagent controller to this runner's tool registry so the
     /// subagent-lifecycle tools (`agent` and its aliases) become available to
     /// the model. Used to enable nested delegation: the attached controller

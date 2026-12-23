@@ -191,6 +191,14 @@ pub(super) fn profile_allows_tool(
     if tool_name == tools::MATRIX || tool_name == tools::AGENT {
         return true;
     }
+    // A read-only child has no `exec_command`. Without this read surface, a
+    // "read this file/range" task can only be answered with repeated searches,
+    // or with no tool at all, in every profile.
+    if surface == SessionSurface::ReadOnlyChild
+        && (surface.offers_file_read_tool(tool_name) || tool_name == tools::CODE_SEARCH)
+    {
+        return true;
+    }
     match profile {
         // Planning keeps every read-only inspection surface plus the
         // interview tool. A `code_search`-only catalog (turn_912/913) forced
@@ -204,8 +212,6 @@ pub(super) fn profile_allows_tool(
         ToolProfile::VtCode if planning_active => matches!(
             tool_name,
             tools::EXEC_COMMAND
-                | tools::READ_FILE
-                | tools::LIST_FILES
                 | tools::GREP_FILE
                 | tools::CODE_SEARCH
                 | tools::WEB_FETCH
@@ -214,24 +220,15 @@ pub(super) fn profile_allows_tool(
                 | tools::RECORD_DECISION
                 | tools::TASK_TRACKER
         ),
-        ToolProfile::VtCode => {
-            // Subagents run on the AgentRunner surface outside planning and
-            // have no `exec_command` in their read-only toolset. Without the
-            // file-read surface, a "read this file/range" task can only be
-            // answered with repeated searches (the explorer loop failure).
-            // The Interactive surface keeps the exec_command-only read path.
-            let agent_runner_read_surface =
-                surface == SessionSurface::AgentRunner && matches!(tool_name, tools::READ_FILE | tools::LIST_FILES);
-            matches!(
-                tool_name,
-                tools::EXEC_COMMAND
-                    | tools::WRITE_STDIN
-                    | tools::APPLY_PATCH
-                    | tools::SEARCH_TOOLS
-                    | tools::RECORD_DECISION
-                    | tools::MESSAGE_USER
-            ) || agent_runner_read_surface
-        }
+        ToolProfile::VtCode => matches!(
+            tool_name,
+            tools::EXEC_COMMAND
+                | tools::WRITE_STDIN
+                | tools::APPLY_PATCH
+                | tools::SEARCH_TOOLS
+                | tools::RECORD_DECISION
+                | tools::MESSAGE_USER
+        ),
         ToolProfile::AdvancedVtCode => !matches!(
             tool_name,
             tools::UNIFIED_EXEC
@@ -310,10 +307,9 @@ pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionTools
         // discovery path, so keep it eager only while planning. Outside
         // planning hosted policies may still defer it to save tokens.
         tools::RECORD_DECISION if config.planning_active => true,
-        // Planning keeps its read-only inspection surface on the wire even
-        // when MCP tools force deferral. Structured search (code_search) is
-        // always-eager above; read_file/list_files stay planning-only.
-        tools::READ_FILE | tools::LIST_FILES if config.planning_active => true,
+        // Only the read-only child surface offers these, and it has no
+        // `search_tools` to discover a deferred definition with.
+        tools::READ_FILE | tools::LIST_FILES => true,
         tools::MCP_SEARCH_TOOLS | tools::MCP_GET_TOOL_DETAILS | tools::MCP_LIST_SERVERS => {
             config.deferred_tool_policy.is_client_local()
         }
@@ -334,8 +330,10 @@ pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionTools
 
 pub(super) fn surface_allows_tool(surface: SessionSurface, tool_name: &str) -> bool {
     match surface {
-        SessionSurface::Interactive => !matches!(tool_name, tools::READ_FILE | tools::LIST_FILES),
-        SessionSurface::AgentRunner => true,
+        SessionSurface::Interactive | SessionSurface::AgentRunner => {
+            !matches!(tool_name, tools::READ_FILE | tools::LIST_FILES)
+        }
+        SessionSurface::ReadOnlyChild => true,
         SessionSurface::Acp => {
             matches!(tool_name, tools::EXEC_COMMAND | tools::WRITE_STDIN | tools::APPLY_PATCH | tools::CODE_SEARCH)
         }

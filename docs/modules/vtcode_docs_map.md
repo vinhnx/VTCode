@@ -239,7 +239,7 @@ below based on the topic area.
 
 - **File**: `docs/development/desktop-design-system.md`
   - **Content**: Desktop Design System
-  - **Topics**: Start from the spine, Transcript disclosure rows, Change-summary cards, Typography, Icons and actions
+  - **Topics**: Start from the spine, Transcript disclosure rows, Changed-files card, Typography, Icons and actions
   - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
     does Transcript disclosure rows work?"
 

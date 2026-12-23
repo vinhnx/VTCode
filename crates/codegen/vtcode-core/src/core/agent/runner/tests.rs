@@ -5,6 +5,7 @@
 
 pub use shared::*;
 
+mod child_tool_exposure;
 mod clearing;
 mod harness;
 mod runner_config;
