@@ -280,3 +280,44 @@ async fn auto_execute_false_corrective_continuation_is_capped() {
         result.turns_executed
     );
 }
+
+/// Live exec audit: a headless run denied `apply_patch` (policy `prompt`, with
+/// nobody to answer), and the denial itself advised "Use alternative tools
+/// that comply with policies", so the model rewrote the same file with a shell
+/// heredoc. The denial must carry the same rule as the runtime guidance: the
+/// outcome is denied, not only the tool.
+#[tokio::test]
+async fn policy_denial_does_not_send_the_model_to_another_tool() {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "denied-edit")).await;
+    runner
+        .enable_full_auto(&[tools::APPLY_PATCH.into(), tools::EXEC_COMMAND.into()])
+        .await;
+    runner
+        .tool_registry
+        .set_tool_policy(tools::APPLY_PATCH, ToolPolicy::Prompt)
+        .await
+        .unwrap();
+    let provider = RecordingQueuedProvider::new(vec![
+        tool_call_response(
+            tools::APPLY_PATCH,
+            json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
+        ),
+        text_response("Blocked: apply_patch is denied by policy."),
+        text_response("Blocked: apply_patch is denied by policy."),
+    ]);
+    runner.provider_client = Box::new(provider.clone());
+    Box::pin(runner.execute_task(&task("Add main.rs", "denied-edit"), &[]))
+        .await
+        .unwrap();
+
+    assert!(!workspace_root(&temp).join("main.rs").exists());
+    let requests = provider.recorded_requests();
+    let denial = requests[1].messages.last().unwrap().content.as_text().to_string();
+    assert!(denial.contains("denied by policy"), "{denial}");
+    assert!(!denial.contains("Use alternative tools"), "{denial}");
+    assert!(denial.contains("do not produce the same result with a shell command"), "{denial}");
+}
