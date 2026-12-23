@@ -3,6 +3,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use anyhow::Result;
+use tokio::sync::Notify;
 use vtcode_auth::AuthCredentialsStoreMode;
 use vtcode_commons::ui_protocol::{InlineStatus, InlineTone};
 use vtcode_config::VTCodeConfig;
@@ -11,12 +12,13 @@ use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::AgentConfig;
 use vtcode_core::llm::provider::LLMProvider;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
-use vtcode_ui::tui::app::{InlineEvent, TransientEvent};
+use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineSession, TransientEvent};
 
 use super::{SlashCommandContext, SlashCommandControl};
 use crate::agent::runloop::slash_commands::SecretCommandAction;
 use crate::agent::runloop::unified::session_setup::create_provider_client;
 use crate::agent::runloop::unified::settings_interactive::secrets::SECRETS_VIEW;
+use crate::agent::runloop::unified::state::CtrlCState;
 
 mod storage;
 use storage::SecretStorage;
@@ -453,7 +455,8 @@ async fn prompt_for_secret(
         ("Add or replace a key", target.add_question(), "API key")
     };
     ctx.renderer.show_secure_prompt_modal(title, vec![question], label.to_string());
-    let Some(value) = wait_for_secure_prompt_input(ctx).await else {
+    let Some(value) = wait_for_secure_prompt_input(ctx.handle, ctx.session, ctx.ctrl_c_state, ctx.ctrl_c_notify).await
+    else {
         return ctx.renderer.line(MessageStyle::Info, "Secret operation cancelled.");
     };
 
@@ -479,63 +482,69 @@ fn render_operation_result(ctx: &mut SlashCommandContext<'_>, result: SecretOper
     }
 }
 
-async fn wait_for_secure_prompt_input(ctx: &mut SlashCommandContext<'_>) -> Option<String> {
-    let _status_wait = ctx
-        .handle
-        .program_status_wait(vtcode_commons::program_status::InteractionKind::Auth);
+/// Wait for the masked value.
+///
+/// Reads only live UI events: a deferred prompt served here would be stored as
+/// the secret, leaving the real one queued to be sent to the model.
+async fn wait_for_secure_prompt_input(
+    handle: &InlineHandle,
+    session: &mut InlineSession,
+    ctrl_c_state: &CtrlCState,
+    ctrl_c_notify: &Notify,
+) -> Option<String> {
+    let _status_wait = handle.program_status_wait(vtcode_commons::program_status::InteractionKind::Auth);
     loop {
-        if ctx.ctrl_c_state.is_cancel_requested() {
-            dismiss_modal(ctx);
+        if ctrl_c_state.is_cancel_requested() {
+            dismiss_modal(handle);
             return None;
         }
 
-        let notify = ctx.ctrl_c_notify.clone();
         let maybe_event = tokio::select! {
-            _ = notify.notified() => None,
-            event = ctx.session.next_event() => event,
+            _ = ctrl_c_notify.notified() => None,
+            event = session.next_live_event() => event,
         };
 
         let Some(event) = maybe_event else {
-            dismiss_modal(ctx);
+            dismiss_modal(handle);
             return None;
         };
 
         match event {
             InlineEvent::Interrupt => {
-                ctx.ctrl_c_state.reset();
-                dismiss_modal(ctx);
+                ctrl_c_state.reset();
+                dismiss_modal(handle);
                 return None;
             }
             InlineEvent::Cancel => {
-                ctx.ctrl_c_state.reset();
-                dismiss_modal(ctx);
+                ctrl_c_state.reset();
+                dismiss_modal(handle);
                 return None;
             }
             InlineEvent::Transient(TransientEvent::Cancelled) => {
-                ctx.ctrl_c_state.reset();
-                dismiss_modal(ctx);
+                ctrl_c_state.reset();
+                dismiss_modal(handle);
                 return None;
             }
             InlineEvent::Submit(submitted) => {
-                ctx.ctrl_c_state.reset();
-                dismiss_modal(ctx);
+                ctrl_c_state.reset();
+                dismiss_modal(handle);
                 return Some(submitted.text);
             }
             InlineEvent::QueueSubmit(submitted) => {
-                ctx.ctrl_c_state.reset();
-                dismiss_modal(ctx);
+                ctrl_c_state.reset();
+                dismiss_modal(handle);
                 return Some(submitted.text);
             }
             InlineEvent::RejectedSteerFallback { seq, input } => {
                 // Re-defer for the driver: dropping it here would lose the
                 // rejected steer the watcher already reported as queued.
-                if let Err(error) = ctx.handle.defer_event(InlineEvent::RejectedSteerFallback { seq, input }) {
+                if let Err(error) = handle.defer_event(InlineEvent::RejectedSteerFallback { seq, input }) {
                     tracing::warn!(%error, "could not re-defer rejected steer fallback during secret prompt");
                 }
             }
             InlineEvent::Exit => {
-                ctx.ctrl_c_state.reset();
-                dismiss_modal(ctx);
+                ctrl_c_state.reset();
+                dismiss_modal(handle);
                 return None;
             }
             _ => {}
@@ -543,9 +552,9 @@ async fn wait_for_secure_prompt_input(ctx: &mut SlashCommandContext<'_>) -> Opti
     }
 }
 
-fn dismiss_modal(ctx: &mut SlashCommandContext<'_>) {
-    ctx.handle.close_modal();
-    ctx.handle.force_redraw();
+fn dismiss_modal(handle: &InlineHandle) {
+    handle.close_modal();
+    handle.force_redraw();
 }
 
 pub(super) fn render_secret_status_table(
@@ -585,3 +594,6 @@ pub(super) fn render_secret_status_table(
     };
     ctx.renderer.line(MessageStyle::Info, guidance)
 }
+
+#[cfg(test)]
+mod tests;

@@ -536,3 +536,5 @@ pub(crate) use self::subagent::{SubagentModelSelection, pick_subagent_model};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::open_picker_for_test;

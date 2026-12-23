@@ -357,6 +357,11 @@ fn step_one_header_lines_explain_codex_runtime_configuration() {
     assert!(lines.iter().any(|line| line.contains("/model")), "expected note to clarify /model scope");
 }
 
+/// A picker waiting for input, for tests of the loops that feed it.
+pub(crate) fn open_picker_for_test() -> ModelPickerState {
+    base_picker_state("openai", &ModelId::GPT56Sol.as_str())
+}
+
 fn base_picker_state(current_provider: &str, current_model: &str) -> ModelPickerState {
     ModelPickerState {
         settings: PickerSettings {

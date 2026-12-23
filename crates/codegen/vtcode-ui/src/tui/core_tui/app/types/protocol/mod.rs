@@ -474,12 +474,10 @@ impl InlineSession {
     pub async fn next_event(&mut self) -> Option<InlineEvent> {
         loop {
             // Deferred events are only re-served once no captured-input
-            // surface owns the bridge. While a transient is active the
-            // deferred head must stay queued: re-serving it here would hand
-            // the same event straight back to a caller that defers it again
-            // (the overlay wait), spinning without ever suspending and
-            // starving the UI task that has to render the surface and
-            // deliver its answer.
+            // surface owns the bridge. A prompt waiting for its own answer
+            // must use `next_live_event` instead: the UI releases ownership
+            // before it emits the answer, so this would serve the deferred
+            // head ahead of it.
             if !self.handle.transient_active()
                 && let Some(event) = self.handle.take_deferred_event()
             {
@@ -501,6 +499,16 @@ impl InlineSession {
                 _ = self.handle.wait_for_deferred_event() => {}
             }
         }
+    }
+
+    /// Receive the next event from the UI, never a deferred one.
+    ///
+    /// A prompt that blocks on its own answer reads through this. Deferred
+    /// input belongs to the loop that runs after the prompt closes; serving it
+    /// here would let it outrank an answer already in the channel. Returns
+    /// `None` once the UI side is gone.
+    pub async fn next_live_event(&mut self) -> Option<InlineEvent> {
+        self.events.recv().await
     }
 
     /// Wait for the TUI task to finish its own terminal teardown.

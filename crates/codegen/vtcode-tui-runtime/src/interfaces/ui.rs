@@ -21,6 +21,12 @@ pub trait UiSession {
 
     async fn next_event(&mut self) -> Option<InlineEvent>;
 
+    /// Receive the next event from the UI, never a deferred one. Prompts that
+    /// block on their own answer must use this instead of [`Self::next_event`],
+    /// which may serve deferred input ahead of the answer. Deliberately has no
+    /// default: falling back to `next_event` would hide that hazard.
+    async fn next_live_event(&mut self) -> Option<InlineEvent>;
+
     fn request_redraw(&self) {
         self.inline_handle().force_redraw();
     }
@@ -38,5 +44,9 @@ impl UiSession for InlineSession {
 
     async fn next_event(&mut self) -> Option<InlineEvent> {
         InlineSession::next_event(self).await
+    }
+
+    async fn next_live_event(&mut self) -> Option<InlineEvent> {
+        InlineSession::next_live_event(self).await
     }
 }

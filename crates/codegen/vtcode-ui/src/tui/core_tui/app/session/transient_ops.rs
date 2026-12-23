@@ -37,12 +37,12 @@ impl AppSession {
             // Only the user opens and closes the subagent viewer. Hosts send
             // this close for a prompt they showed, which the UI usually closed
             // already as it was answered; the viewer beneath must survive it.
-            Some(TransientSurface::SubagentTranscript) => {}
+            // The task panel is likewise persistent; hosts hide it explicitly.
+            Some(TransientSurface::SubagentTranscript | TransientSurface::TaskPanel) => {}
             Some(TransientSurface::HistoryPicker) => self.close_history_picker(),
             Some(TransientSurface::AgentPalette) => self.close_agent_palette(),
             Some(TransientSurface::FilePalette) => self.close_file_palette(),
             Some(TransientSurface::SlashPalette) => slash::clear_slash_suggestions(self),
-            Some(TransientSurface::TaskPanel) => self.set_task_panel_visible(false),
             Some(TransientSurface::LocalAgents) => {
                 self.close_local_agents_drawer(true);
             }
