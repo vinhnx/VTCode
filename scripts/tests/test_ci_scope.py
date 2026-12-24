@@ -150,6 +150,22 @@ class ScopeTests(unittest.TestCase):
             self.assertTrue(ci_scope.needs_mac([path]), path)
             self.assertTrue(ci_scope.needs_windows([path], on_main=False), path)
 
+    def test_every_file_that_uses_the_mac_sandbox_needs_the_mac_checks(self):
+        users = subprocess.check_output(
+            ["git", "grep", "-lE", "MacosSeatbelt", "--", "crates/*.rs", "src/*.rs"], cwd=ROOT, text=True
+        ).splitlines()
+        self.assertIn("crates/codegen/vtcode-core/src/tools/handlers/sandboxing.rs", users)
+        for path in users:
+            self.assertTrue(ci_scope.needs_mac([path]), path)
+
+    def test_a_rejected_provider_guide_stays_rejected_on_the_next_push(self):
+        # Compared with the previous push alone, a guide that already failed there would look accepted.
+        self.assertIn('echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"', job(CI, "scope"))
+        self.assertIn("      base: ${{ steps.scope.outputs.base }}\n", job(CI, "scope"))
+        gates = job(CI, "fast-gates")
+        self.assertIn("VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ needs.scope.outputs.base ||", gates)
+        self.assertIn("    needs: scope\n    if: ${{ !cancelled() }}\n", gates, "a failed scope job must not skip the gate")
+
     def test_pull_requests_leave_shared_code_on_windows_to_main(self):
         shared = ["crates/codegen/vtcode-core/src/lib.rs"]
         self.assertFalse(ci_scope.needs_windows(shared, on_main=False))

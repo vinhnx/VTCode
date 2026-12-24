@@ -276,6 +276,20 @@ class McpProviderDocsGateTests(unittest.TestCase):
         self.assertIn("specstream", stderr)
         self.assertNotIn("sem-mcp", stderr)
 
+    def test_explicit_base_older_than_the_parent_is_used(self):
+        with mock.patch.dict(os.environ, {module.BASE_SHA_ENV: ""}):
+            self.commit_all("root")
+            root = module._rev_parse(self.root, "HEAD")
+            self.write("docs/guides/sem-mcp.md")
+            self.commit_all("older guide")
+            self.write("docs/faq.md")
+            self.commit_all("unrelated")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = module.main(["--root", str(self.root), "--base", root])
+        self.assertEqual(status, 1)
+        self.assertIn("sem-mcp", stderr.getvalue())
+
     def test_env_base_sha_is_used(self):
         """CI passes the PR base SHA via env; it must beat the local fallback."""
         self.write("docs/guides/sem-mcp.md")

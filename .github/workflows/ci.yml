@@ -57,6 +57,7 @@ jobs:
       rust: ${{ steps.scope.outputs.rust }}
       web: ${{ steps.scope.outputs.web }}
       windows: ${{ steps.scope.outputs.windows }}
+      base: ${{ steps.scope.outputs.base }}
     permissions:
       contents: read
       actions: read # find the last run that passed on main
@@ -88,6 +89,7 @@ jobs:
             exit 0
           fi
           echo "Comparing with $BASE_SHA"
+          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           python3 scripts/ci_scope.py --base "$BASE_SHA" "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
@@ -131,6 +133,9 @@ jobs:
 
   fast-gates:
     name: Fast gates (fmt + governance)
+    # The gates run even when the scope job fails. It only supplies the commit to compare with.
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -169,9 +174,9 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         env:
-          # The provider-docs gate compares with what the change was added to: the
-          # PR base, or the commit main was at before this push.
-          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # The provider-docs gate compares with the PR base, or with the last commit
+          # that passed on main, so a guide it rejected stays rejected on the next push.
+          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ needs.scope.outputs.base || github.event.pull_request.base.sha || github.event.before }}
         run: |
           # shellcheck disable=SC1091
           source scripts/common.sh

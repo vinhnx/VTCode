@@ -215,7 +215,7 @@ def find_violations(
     if staged_only:
         added = _added_paths_staged(root)
     else:
-        added = _added_paths_worktree(root)
+        added = _added_paths_worktree(root, base)
 
     has_code = _has_code_change(root, staged_only=staged_only, base=base)
 
@@ -320,12 +320,12 @@ def _added_paths_staged(root: Path) -> list[str]:
     return [p for p in result.stdout.decode("utf-8", errors="ignore").split("\0") if p]
 
 
-def _added_paths_worktree(root: Path) -> list[str]:
+def _added_paths_worktree(root: Path, base: str | None = None) -> list[str]:
     """Paths added in the working tree, compared against the base when it exists."""
     args = ["git", "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z"]
-    base = _resolve_base(root, None)
-    if base is not None and _has_head(root):
-        args.append(base)
+    revision = _resolve_base(root, base)
+    if revision is not None and _has_head(root):
+        args.append(revision)
     result = subprocess.run(args, cwd=root, check=True, capture_output=True)
     added = [p for p in result.stdout.decode("utf-8", errors="ignore").split("\0") if p]
     # `git diff HEAD` omits untracked files; include them so a new untracked
