@@ -24,7 +24,8 @@ pub fn command_might_be_dangerous(command: &[String]) -> bool {
     // that does not unwrap is not runnable, so only a positive match counts.
     unwrapped_command_is_dangerous(unwrapped)
         || super::without_vanishing_words(command)
-            .is_some_and(|reduced| unwrap_command_prefix(&reduced).is_some_and(unwrapped_command_is_dangerous))
+            .iter()
+            .any(|reduced| unwrap_command_prefix(reduced).is_some_and(unwrapped_command_is_dangerous))
 }
 
 fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
@@ -119,7 +120,9 @@ pub(super) fn strip_nested_script_quotes(script: &str) -> &str {
 /// prove safe.
 pub fn command_requires_approval(command: &[String]) -> bool {
     literal_command_requires_approval(command)
-        || super::without_vanishing_words(command).is_some_and(|reduced| literal_command_requires_approval(&reduced))
+        || super::without_vanishing_words(command)
+            .iter()
+            .any(|reduced| literal_command_requires_approval(reduced))
 }
 
 fn literal_command_requires_approval(command: &[String]) -> bool {

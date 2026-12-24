@@ -1,25 +1,31 @@
-//! The reading of a command in which its unquoted expansions produce nothing.
+//! The readings of a command in which its unquoted expansions produce nothing.
 
-use std::iter::Peekable;
 use std::str::Chars;
 
-/// `command` as it runs when every expansion yields nothing, or `None` when it
-/// has no expansion that could change its words.
+/// `command` as it runs when every expansion yields nothing. Empty when it has
+/// no expansion that could change its words, and two readings when Bash and Zsh
+/// end one of them at different places.
 ///
 /// The shell drops an unquoted expansion that yields nothing, so
 /// `git ${X} reset --hard` and `git ${X}reset --hard` can both run
-/// `git reset --hard`. A check that reads words by position must hold for this
-/// reading as well as for the literal one.
-pub fn without_vanishing_words(command: &[String]) -> Option<Vec<String>> {
-    let kept: Vec<String> = command
-        .iter()
-        .filter_map(|word| match without_expansions(word) {
-            Reading::Same => Some(word.clone()),
-            Reading::Literal(rest) => Some(rest),
-            Reading::Gone => None,
-        })
-        .collect();
-    (kept != command).then_some(kept)
+/// `git reset --hard`. A check that reads words by position must hold for these
+/// readings as well as for the literal one.
+pub fn without_vanishing_words(command: &[String]) -> Vec<Vec<String>> {
+    let mut readings = Vec::new();
+    for shell in [Shell::Bash, Shell::Zsh] {
+        let kept: Vec<String> = command
+            .iter()
+            .filter_map(|word| match without_expansions(word, shell) {
+                Reading::Same => Some(word.clone()),
+                Reading::Literal(rest) => Some(rest),
+                Reading::Gone => None,
+            })
+            .collect();
+        if kept != command && !readings.contains(&kept) {
+            readings.push(kept);
+        }
+    }
+    readings
 }
 
 /// A word whose expansions yield nothing.
@@ -31,28 +37,28 @@ enum Reading {
     Gone,
 }
 
-fn without_expansions(word: &str) -> Reading {
-    let mut chars = word.chars().peekable();
+fn without_expansions(word: &str, shell: Shell) -> Reading {
+    let mut text = Scanner { chars: word.chars(), shell, nested: 0 };
     let mut rest = String::new();
     let (mut expands, mut quoted, mut in_double) = (false, false, false);
-    while let Some(character) = chars.next() {
+    while let Some(character) = text.chars.next() {
         match character {
             '\'' if !in_double => {
                 quoted = true;
-                rest.extend(chars.by_ref().take_while(|&inner| inner != '\''));
+                rest.extend(text.chars.by_ref().take_while(|&inner| inner != '\''));
             }
             '"' => {
                 quoted = true;
                 in_double = !in_double;
             }
-            '\\' => rest.extend(chars.next()),
+            '\\' => rest.extend(text.chars.next()),
             '`' => {
                 expands = true;
-                skip_backticks(&mut chars);
+                text.skip_until('`');
             }
             // `$'...'` and `$"..."` are quoted text.
-            '$' if !in_double && matches!(chars.peek(), Some('\'' | '"')) => {}
-            '$' if skip_expansion(&mut chars) => expands = true,
+            '$' if !in_double && matches!(text.peek(), Some('\'' | '"')) => {}
+            '$' if text.skip_expansion(in_double) => expands = true,
             other => rest.push(other),
         }
     }
@@ -64,51 +70,170 @@ fn without_expansions(word: &str) -> Reading {
     }
 }
 
-/// Skip what follows a `$`. Returns whether it was an expansion.
-fn skip_expansion(chars: &mut Peekable<Chars<'_>>) -> bool {
-    match chars.peek().copied() {
-        Some('{') => skip_group(chars, '{', '}'),
-        Some('(') => skip_group(chars, '(', ')'),
-        Some(first) if first.is_ascii_alphabetic() || first == '_' => {
-            while chars.next_if(|next| next.is_ascii_alphanumeric() || *next == '_').is_some() {}
-        }
-        Some(first) if first.is_ascii_digit() || "@*#?-$!".contains(first) => {
-            let _parameter = chars.next();
-        }
-        _ => return false,
-    }
-    true
+/// The shells that end `${...}` at different places.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shell {
+    /// Ends it at the first `}`, and pairs single quotes inside double ones.
+    Bash,
+    /// Pairs bare braces, and reads a single quote inside double ones as text.
+    Zsh,
 }
 
-/// Skip up to the bracket that closes the one coming next.
-fn skip_group(chars: &mut Peekable<Chars<'_>>, open: char, close: char) {
-    let mut depth = 0_usize;
-    while let Some(character) = chars.next() {
-        match character {
-            '\\' => {
-                let _escaped = chars.next();
+/// Deepest nesting that is followed. Beyond it the rest of the word is dropped,
+/// so a hostile word cannot exhaust the stack.
+const MAX_NESTING: usize = 64;
+
+/// Words after which a command, and so a `case`, can start.
+const COMMAND_FOLLOWS: &[&str] = &[
+    "{", "!", "if", "then", "elif", "else", "while", "until", "do", "in", "time",
+];
+
+/// Finds where an expansion ends. Quotes, comments, `case` patterns and other
+/// expansions in it can hold its closing bracket. One that never closes takes
+/// the rest of the word.
+///
+/// The Bash grammar cannot do this: it misreads forms that shells accept, such
+/// as `${X+ \}}`.
+struct Scanner<'a> {
+    chars: Chars<'a>,
+    shell: Shell,
+    nested: usize,
+}
+
+impl Scanner<'_> {
+    fn peek(&self) -> Option<char> {
+        self.chars.clone().next()
+    }
+
+    /// Skip what follows a `$`. Returns whether it was an expansion.
+    fn skip_expansion(&mut self, in_double: bool) -> bool {
+        let Some(first) = self.peek() else { return false };
+        match first {
+            '{' | '(' => {
+                let _open = self.chars.next();
+                self.nested += 1;
+                if self.nested > MAX_NESTING {
+                    self.chars = "".chars();
+                } else if first == '{' {
+                    self.skip_parameter(in_double);
+                } else {
+                    self.skip_command();
+                }
+                self.nested -= 1;
             }
-            '\'' => while chars.next().is_some_and(|inner| inner != '\'') {},
-            _ if character == open => depth += 1,
-            _ if character == close => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return;
+            _ if first.is_ascii_alphabetic() || first == '_' => {
+                while self.peek().is_some_and(|next| next.is_ascii_alphanumeric() || next == '_') {
+                    let _name = self.chars.next();
                 }
             }
+            _ if first.is_ascii_digit() || "@*#?-$!".contains(first) => {
+                let _parameter = self.chars.next();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Skip the rest of `${...}`.
+    fn skip_parameter(&mut self, in_double: bool) {
+        let single_quotes = !in_double || self.shell == Shell::Bash;
+        let pairs_braces = !in_double && self.shell == Shell::Zsh;
+        let mut depth = 1_usize;
+        while let Some(character) = self.chars.next() {
+            match character {
+                '{' if pairs_braces => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                '\'' if !single_quotes => {}
+                other => self.skip_quoted(other, in_double),
+            }
+        }
+    }
+
+    /// Skip the rest of `$(...)`.
+    fn skip_command(&mut self) {
+        let mut depth = 1_usize;
+        // The depth of each open `case`, whose patterns end with a lone `)`.
+        let mut cases = Vec::new();
+        let mut word = String::new();
+        let mut at_command = true;
+        while let Some(character) = self.chars.next() {
+            let ends_word = character.is_whitespace() || ";|&()<>".contains(character);
+            if ends_word && !word.is_empty() {
+                if at_command && word == "case" {
+                    cases.push(depth);
+                } else if at_command && word == "esac" && cases.last() == Some(&depth) {
+                    let _closed = cases.pop();
+                }
+                at_command = COMMAND_FOLLOWS.contains(&word.as_str());
+                word.clear();
+            }
+            at_command |= "\n;|&()".contains(character);
+            match character {
+                '#' if word.is_empty() => {
+                    let _comment = self.chars.by_ref().find(|&next| next == '\n');
+                    at_command = true;
+                }
+                '(' => depth += 1,
+                ')' if cases.last() == Some(&depth) => {}
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                _ if ends_word => {}
+                other => {
+                    word.push(other);
+                    self.skip_quoted(other, false);
+                }
+            }
+        }
+    }
+
+    /// Skip what `character` escapes, quotes or expands, if it does.
+    fn skip_quoted(&mut self, character: char, in_double: bool) {
+        match character {
+            '\\' => {
+                let _escaped = self.chars.next();
+            }
+            '\'' => {
+                let _text = self.chars.by_ref().find(|&next| next == '\'');
+            }
+            '"' => {
+                while let Some(inner) = self.chars.next() {
+                    match inner {
+                        '"' => return,
+                        '\'' => {}
+                        other => self.skip_quoted(other, true),
+                    }
+                }
+            }
+            '`' => self.skip_until('`'),
+            // `$'...'` knows escapes, unlike other single quotes.
+            '$' if !in_double && self.peek() == Some('\'') => {
+                let _quote = self.chars.next();
+                self.skip_until('\'');
+            }
+            '$' => {
+                let _expands = self.skip_expansion(in_double);
+            }
             _ => {}
         }
     }
-}
 
-fn skip_backticks(chars: &mut Peekable<Chars<'_>>) {
-    while let Some(character) = chars.next() {
-        match character {
-            '\\' => {
-                let _escaped = chars.next();
+    /// Skip up to the next `end` that has no backslash before it.
+    fn skip_until(&mut self, end: char) {
+        while let Some(character) = self.chars.next() {
+            if character == '\\' {
+                let _escaped = self.chars.next();
+            } else if character == end {
+                return;
             }
-            '`' => return,
-            _ => {}
         }
     }
 }
@@ -121,13 +246,15 @@ mod tests {
         command.iter().map(ToString::to_string).collect()
     }
 
+    const NONE: [Vec<String>; 0] = [];
+
     #[test]
     fn only_unquoted_expansions_are_removed() {
         assert_eq!(
             without_vanishing_words(&words(&["git", "$A", "${B}", "$(c)", "`d`", "$1", "push"])),
-            Some(words(&["git", "push"]))
+            [words(&["git", "push"])]
         );
-        assert_eq!(without_vanishing_words(&words(&["git", "\"$A\"", "'$B'", "$'c'", "$\"d\"", "$", "5$"])), None);
+        assert_eq!(without_vanishing_words(&words(&["git", "\"$A\"", "'$B'", "$'c'", "$\"d\"", "$", "5$"])), NONE);
     }
 
     #[test]
@@ -143,14 +270,44 @@ mod tests {
             "${X:-${Y}}reset",
             "$1reset",
             "re$@set",
+            // A bracket or quote inside quotes, a comment, or a `case` pattern
+            // does not close or open anything.
+            "${X+\"}\"}reset",
+            "${X+\"'\"}reset",
+            "${X+'}'}reset",
+            "\"${X+\"}\"}reset\"",
+            "$(echo \")\")reset",
+            "$(: \"'\")reset",
+            "\"$(: \")\")reset\"",
+            "$(: # )\n)reset",
+            "$(case x in x) ;; esac)reset",
+            // Bash ends this at the first brace, Zsh at the matching one.
+            "${X+a{b}reset",
+            "${X+a{b}c}reset",
+            "${X+{{}}}reset",
+            "\"${X+'}reset\"",
+            "\"${X+'}'}reset\"",
+            "${X+$'\\'}'}reset",
+            "$(if :; then case x in (x) ;; y) ;; esac; fi)reset",
+            "$(echo case)reset",
+            "$(echo a#b)reset",
+            "`echo \\`:\\``reset",
+            // Forms that the Bash grammar misreads.
+            "${X+ \\}}reset",
+            "\"${X+{\\}}\"reset",
+            "${X^^}reset",
+            "${X@Q}reset",
+            "${!X}reset",
+            "${=X}reset",
+            "${(j:,:)X}reset",
         ] {
-            assert_eq!(
-                without_vanishing_words(&words(&["git", word, "--hard"])),
-                Some(words(&["git", "reset", "--hard"])),
-                "{word}"
-            );
+            let readings = without_vanishing_words(&words(&["git", word, "--hard"]));
+            assert!(readings.contains(&words(&["git", "reset", "--hard"])), "{word}: {readings:?}");
         }
         // An expansion that never closes leaves nothing to read.
-        assert_eq!(without_vanishing_words(&words(&["git", "${X"])), Some(words(&["git"])));
+        assert_eq!(without_vanishing_words(&words(&["git", "${X"])), [words(&["git"])]);
+        // Nor does one that nests too deep to follow.
+        let deep = "$(".repeat(100_000);
+        assert_eq!(without_vanishing_words(&words(&["git", &deep])), [words(&["git"])]);
     }
 }

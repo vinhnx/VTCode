@@ -82,7 +82,7 @@ fn script_mentions_rm(script: &str) -> bool {
 /// remove, so `sudo -u $X root rm -r dir` cannot present `root` as the program.
 fn collect_argv_rm_targets(command: &[String], base: Option<&Path>, targets: &mut Vec<RmTarget>) {
     collect_literal_rm_targets(command, base, targets);
-    if let Some(reduced) = super::without_vanishing_words(command) {
+    for reduced in super::without_vanishing_words(command) {
         collect_literal_rm_targets(&reduced, base, targets);
     }
 }

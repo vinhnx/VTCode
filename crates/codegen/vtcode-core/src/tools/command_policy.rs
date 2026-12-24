@@ -320,9 +320,9 @@ fn shell_invocation_kind(lowered_basename: &str) -> Option<ShellInvocationKind> 
 struct PolicySegment {
     text: String,
     /// The text without the unquoted expansions that an unset variable would
-    /// remove. `git ${X} push` can run `git push`, so deny rules match this
-    /// reading too. Allow rules never do: that would widen them.
-    without_expansions: Option<String>,
+    /// remove. `git ${X} push` can run `git push`, so deny rules match these
+    /// readings too. Allow rules never do: that would widen them.
+    without_expansions: Vec<String>,
 }
 
 /// Split a command string into its shell segments so prefix/regex policy
@@ -343,13 +343,15 @@ fn policy_segments(command_text: &str) -> Vec<PolicySegment> {
                 PolicySegment {
                     text: words.join(" "),
                     without_expansions: crate::command_safety::without_vanishing_words(words)
-                        .map(|words| words.join(" ")),
+                        .iter()
+                        .map(|words| words.join(" "))
+                        .collect(),
                 }
             })
             .collect(),
         _ => vec![PolicySegment {
             text: command_text.to_string(),
-            without_expansions: None,
+            without_expansions: Vec::new(),
         }],
     }
 }
@@ -494,6 +496,9 @@ mod tests {
             "git $X push",
             "git status && git ${X} clean -fd",
             "git ${X} stash drop",
+            "git ${X+\"}\"}push origin main",
+            "git ${X+\"'\"}push origin main",
+            "git $(: \")\")push origin main",
         ] {
             assert!(!evaluator.allows_text(denied), "{denied}");
         }
