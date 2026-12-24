@@ -32,7 +32,8 @@
 - Cards react to the pointer: a faint light, a brighter edge, and the row under it is picked. Nothing moves or changes
   size, and hover never reveals information, since touch screens do not have it.
 - `--edge`, `--pad` and `--gap` in `styles/site.css` place everything.
-- Copy is short and plain: say what the visitor can do, in the present tense, with no slogans beyond the headline.
+- Copy is short and plain, with no slogans beyond the headline. A heading gets one short follow-up and an item one line;
+  details belong in the docs it links to.
 - The footer tells who makes VT Code and links to the docs. Its links mirror the root `README.md`; leave out pages the
   sections above already link to.
 - Say each thing once: one place per command, claim and icon. Only the install script appears twice, first and last.
