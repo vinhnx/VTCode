@@ -60,3 +60,10 @@ test("text is readable on every surface it sits on", () => {
     }
   }
 });
+
+test("the logo is drawn in the logo colour that Ciapre and Noir share", async () => {
+  const logo = await read("../../../resources/icons/vtcode-logo.svg");
+  const colour = logo.match(/stroke="(#[0-9a-f]{6})"/)?.[1] ?? "";
+  expect(colour).toBe(palette("ciapre", "logo_accent"));
+  expect(colour).toBe(palette("noir", "logo_accent"));
+});

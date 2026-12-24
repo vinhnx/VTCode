@@ -92,21 +92,23 @@ nav a:hover { color: var(--accent); }
 .grid dd code { font-size: 14px; color: var(--ink); }
 /* A heading in the first column, its content in the other two. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) calc((200% - var(--gap)) / 3); gap: 28px var(--gap); align-items: start; }
-/* The icon file has a margin around its shape: pull it out so the shape meets the text edge. */
-.app-icon { display: block; width: 88px; height: 88px; margin: 0 0 22px -9px; }
+.logo { display: block; width: 55px; height: 60px; margin-bottom: 26px; }
 .also .grid { margin-top: 36px; }
 .also dt a { text-decoration-color: var(--accent); }
 .also dt a:hover { color: var(--accent); }
 .intro { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--pad) clamp(20px, 2.4vw, 36px) var(--pad) var(--pad); }
 .brand { font-size: 18px; font-weight: 600; color: var(--ink); }
 .lead { margin-top: 16px; font-size: clamp(18px, 1.35vw, 21px); line-height: 1.4; max-width: 25em; text-wrap: balance; }
-/* How to get it: what to press first, then the exact command that gets copied. */
+/* How to get it, laid out like the Mac app's prompt box: the command where the prompt goes, quiet choices on the left
+   below it, and the one filled button on the right. */
 .get { margin-top: 30px; font-size: 14px; color: var(--quiet); }
-.get code { display: block; margin-top: 20px; font-size: 12.5px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
-.get p { margin-top: 8px; }
-.get p a:hover { color: var(--accent); }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.actions .button { min-height: 44px; padding: 0 18px; font-size: 16px; }
+.get p { margin: 10px 16px 0; }
+.composer { max-width: 620px; padding: 16px 8px 8px 16px; border-radius: var(--r-card); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
+.composer code { display: block; min-height: 40px; padding-right: 8px; font-size: 13px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 14px 0 0 -8px; }
+.actions a, .actions span:first-child { padding: 7px 8px; border-radius: var(--r-control); text-decoration: none; }
+.actions a:hover { background: #ffffff12; color: var(--ink); }
+.actions .button { min-height: 38px; margin-left: auto; padding: 0 14px; font-size: 15px; }
 .install { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 14px; border-radius: var(--r-card); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
 .install code { font-size: 13.5px; overflow-wrap: anywhere; padding-block: 8px; }
 .install button { flex: none; min-width: 68px; min-height: 34px; font-size: 14px; }
@@ -254,6 +256,9 @@ html { scroll-padding-top: 62px; }
   #share-label.flash { position: absolute; top: calc(100% + 14px); right: 0; padding: 6px 14px; white-space: nowrap; border-radius: var(--r-control); background: var(--raised); }
   header nav { flex-wrap: nowrap; gap: clamp(9px, 3.4vw, 14px); font-size: 14px; }
   .pairs { row-gap: 32px; }
+  /* One row for the choices and the button. */
+  .actions .button svg { display: none; }
+  .actions a { padding-inline: 6px; }
   footer nav { grid-template-columns: 1fr 1fr; }
   .turns button { font-size: 13px; }
   pre { padding: 16px; font-size: 12.5px; }

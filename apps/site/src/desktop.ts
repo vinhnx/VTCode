@@ -32,6 +32,7 @@ export function desktop(root: Element): (state: ReplayState) => void {
   const draft = part(root, "d-draft");
   const empty = part(root, "d-empty");
   const status = part(root, "d-status");
+  const send = part(root, "d-send");
   return (state) => {
     update(state.rows);
     const first = state.rows[0];
@@ -40,5 +41,7 @@ export function desktop(root: Element): (state: ReplayState) => void {
     draft.textContent = state.draft || "Type a request…";
     draft.classList.toggle("typed", state.draft !== "");
     status.textContent = state.busy ? "Working" : "";
+    send.textContent = state.busy ? "■" : "↑";
+    send.classList.toggle("ready", state.busy || state.draft !== "");
   };
 }

@@ -39,7 +39,11 @@
 - Say each thing once: one place per command, claim and icon. Only the install script appears twice, first and last.
 - Icons are the Mac app's own set, Lucide by way of GPUI Kit, in one colour with a 2 px stroke. Use the glyph the app
   uses for the same idea, copied from the `gpui-kit-assets` crate. `public/lucide-license.txt` ships with the page.
-- VT Code's mark comes straight from `resources/icons/`; the build bundles it. It appears once, above the headline.
+- VT Code's main logo is the outline V in the Ciapre accent, `resources/icons/vtcode-logo.svg`. Use that file wherever
+  the site shows the logo, never the sand tile: above the headline, in the app window, on the share card and as the
+  tab icon. `test/theme.test.ts` checks its colour.
+- The app window and the install boxes follow the Mac app's empty thread (`transcript_render/welcome.rs` and
+  `composer_render.rs`): the logo, a hairline and the name start on the same line as the prompt below them.
 - Glass (`.glass`) is for controls that float over content, which is the player. The header is a flat bar and text
   panels stay solid. Reduced transparency or increased contrast turns the glass solid.
 - Shell sandboxing is off by default (`sandbox.enabled`), so never describe commands as sandboxed out of the box.
