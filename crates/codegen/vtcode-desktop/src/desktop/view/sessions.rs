@@ -553,6 +553,7 @@ impl DesktopView {
         self.restored_history.restored_change_turns.clear();
         self.restored_history.restored_timeline = Arc::new(Vec::new());
         self.tracker_snapshot = None;
+        self.plan_pane = PlanPaneState::default();
         self.set_goal_snapshot(None);
         self.goal_bar.goal_expanded = false;
         self.goal_bar.goal_notified = None;

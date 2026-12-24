@@ -40,7 +40,7 @@ pub(super) struct TaskRow {
 pub(super) enum TaskState {
     Queued,
     Running,
-    /// Paused until a follow-up arrives; still live.
+    /// Paused until a follow-up or an approval arrives; still live.
     Waiting,
     Done,
     Failed {
@@ -59,6 +59,7 @@ impl TaskState {
     fn from_row(row: &TranscriptItem) -> Self {
         let label = row.text.lines().next().unwrap_or_default();
         match ActivityState::from_status(label) {
+            ActivityState::Running if row.awaiting_approval => Self::Waiting,
             ActivityState::Running => Self::Running,
             ActivityState::Completed => Self::Done,
             ActivityState::Interrupted => Self::Interrupted,
@@ -71,7 +72,7 @@ impl TaskState {
         }
     }
 
-    fn from_service(entry: &SubagentSummary) -> Self {
+    pub(super) fn from_service(entry: &SubagentSummary) -> Self {
         match entry.state {
             SubagentRunState::Queued => Self::Queued,
             SubagentRunState::Starting | SubagentRunState::Running => Self::Running,
@@ -97,6 +98,8 @@ pub(super) struct ActivityTasks {
     pub(super) finished: Vec<TaskRow>,
     /// Finished tasks before the cap.
     pub(super) finished_total: usize,
+    /// How many of those failed.
+    pub(super) failed_total: usize,
 }
 
 impl ActivityTasks {
@@ -105,23 +108,57 @@ impl ActivityTasks {
     }
 
     /// Whether the session-wide foreground stop would reach anything listed.
+    /// A command that waits for approval has nothing to stop yet.
     pub(super) fn has_foreground_command(&self) -> bool {
-        self.running
-            .iter()
-            .any(|task| matches!(task.source, TaskSource::Command { detached: false, .. }))
+        self.running.iter().any(|task| {
+            task.state == TaskState::Running && matches!(task.source, TaskSource::Command { detached: false, .. })
+        })
     }
 
-    /// Build the list. `rows` runs oldest first, restored rows before live
+    /// Running work that goes on beside the conversation.
+    pub(super) fn background_running(&self) -> usize {
+        self.running
+            .iter()
+            .filter(|task| !matches!(task.source, TaskSource::Command { detached: false, .. }))
+            .count()
+    }
+
+    /// Build the list, leaving out finished tasks in `cleared`.
+    pub(super) fn project<'a>(
+        rows: impl DoubleEndedIterator<Item = &'a TranscriptItem>,
+        entries: &[SubagentSummary],
+        cleared: &HashSet<String>,
+    ) -> Self {
+        let (running, mut finished) = Self::split(rows, entries);
+        finished.retain(|task| !cleared.contains(&task.key));
+        let finished_total = finished.len();
+        let failed_total = finished
+            .iter()
+            .filter(|task| matches!(task.state, TaskState::Failed { .. }))
+            .count();
+        finished.truncate(MAX_FINISHED_TASKS);
+        Self { running, finished, finished_total, failed_total }
+    }
+
+    /// Keys of every finished task, listed or beyond the cap.
+    pub(super) fn finished_keys<'a>(
+        rows: impl DoubleEndedIterator<Item = &'a TranscriptItem>,
+        entries: &[SubagentSummary],
+    ) -> impl Iterator<Item = String> {
+        Self::split(rows, entries).1.into_iter().map(|task| task.key)
+    }
+
+    /// Running and finished work. `rows` runs oldest first, restored rows before live
     /// ones.
     ///
     /// A background command appears both as its launch row and as a service
     /// entry, and no identifier on the wire joins the two. Ownership by phase
     /// keeps it to one row without comparing titles: the service lists it
     /// while it runs, and the launch row records how it ended.
-    pub(super) fn project<'a>(
+    fn split<'a>(
         rows: impl DoubleEndedIterator<Item = &'a TranscriptItem>,
         entries: &[SubagentSummary],
-    ) -> Self {
+    ) -> (Vec<TaskRow>, Vec<TaskRow>) {
         let is_command_entry = |entry: &SubagentSummary| entry.kind == SubagentKind::ExecSession;
         let service_runs_commands = entries
             .iter()
@@ -163,16 +200,20 @@ impl ActivityTasks {
             title: entry.display_label.clone().into(),
             state: TaskState::from_service(entry),
         });
-        let (running, mut finished): (Vec<_>, Vec<_>) = services.chain(commands).partition(|task| task.state.is_live());
-        let finished_total = finished.len();
-        finished.truncate(MAX_FINISHED_TASKS);
-        Self { running, finished, finished_total }
+        services.chain(commands).partition(|task| task.state.is_live())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn project<'a>(
+        rows: impl DoubleEndedIterator<Item = &'a TranscriptItem>,
+        entries: &[SubagentSummary],
+    ) -> ActivityTasks {
+        ActivityTasks::project(rows, entries, &HashSet::new())
+    }
 
     fn command(id: &str, status: &str) -> TranscriptItem {
         let mut item = TranscriptItem::new(id.into(), "tool".into(), format!("Ran {id}").into(), status.into());
@@ -199,6 +240,7 @@ mod tests {
             summary: None,
             preview: String::new(),
             updated_at_ms,
+            started_at_ms: None,
         }
     }
 
@@ -216,7 +258,7 @@ mod tests {
             command("three", "in progress"),
             command("four", "interrupted"),
         ];
-        let tasks = ActivityTasks::project(rows.iter(), &[]);
+        let tasks = project(rows.iter(), &[]);
         assert_eq!(keys(&tasks.running), ["command-three"]);
         assert_eq!(keys(&tasks.finished), ["command-four", "command-two", "command-one"]);
         assert_eq!(tasks.finished[1].state, TaskState::Failed { exit_code: Some(101) });
@@ -228,28 +270,28 @@ mod tests {
     fn a_background_command_is_listed_once_in_every_phase() {
         let running = [detached("launch", "in progress")];
         let live = [entry("run-1", SubagentKind::ExecSession, SubagentRunState::Running, 1)];
-        let tasks = ActivityTasks::project(running.iter(), &live);
+        let tasks = project(running.iter(), &live);
         assert_eq!(keys(&tasks.running), ["service-run-1"]);
         assert!(tasks.finished.is_empty());
         assert!(!tasks.has_foreground_command(), "the foreground stop cannot reach it");
 
         let ended = [detached("launch", "completed")];
         let exited = [entry("run-1", SubagentKind::ExecSession, SubagentRunState::Exited, 2)];
-        let tasks = ActivityTasks::project(ended.iter(), &exited);
+        let tasks = project(ended.iter(), &exited);
         assert!(tasks.running.is_empty());
         assert_eq!(keys(&tasks.finished), ["command-launch"]);
 
         // Either side can be missing: a pruned list, or a launch this window
         // never saw.
-        assert_eq!(keys(&ActivityTasks::project(running.iter(), &[]).running), ["command-launch"]);
-        assert_eq!(keys(&ActivityTasks::project([].iter(), &exited).finished), ["service-run-1"]);
+        assert_eq!(keys(&project(running.iter(), &[]).running), ["command-launch"]);
+        assert_eq!(keys(&project([].iter(), &exited).finished), ["service-run-1"]);
     }
 
     #[test]
     fn a_foreground_command_stays_listed_beside_a_background_one() {
         let rows = [command("foreground", "in progress")];
         let live = [entry("run-1", SubagentKind::ExecSession, SubagentRunState::Running, 1)];
-        let tasks = ActivityTasks::project(rows.iter(), &live);
+        let tasks = project(rows.iter(), &live);
         assert_eq!(keys(&tasks.running), ["service-run-1", "command-foreground"]);
         assert!(tasks.has_foreground_command());
     }
@@ -265,7 +307,7 @@ mod tests {
             entry("stopped", SubagentKind::Background, SubagentRunState::Stopped, 3),
             failed,
         ];
-        let tasks = ActivityTasks::project([].iter(), &entries);
+        let tasks = project([].iter(), &entries);
         assert_eq!(keys(&tasks.running), ["service-wait"]);
         assert_eq!(keys(&tasks.finished), ["service-exit", "service-new", "service-stopped", "service-old"]);
         assert_eq!(tasks.finished[0].state, TaskState::Failed { exit_code: Some(3) });
@@ -277,7 +319,7 @@ mod tests {
         let rows: Vec<_> = (0..MAX_FINISHED_TASKS + 5)
             .map(|index| command(&index.to_string(), "completed"))
             .collect();
-        let tasks = ActivityTasks::project(rows.iter(), &[]);
+        let tasks = project(rows.iter(), &[]);
         assert_eq!(tasks.finished.len(), MAX_FINISHED_TASKS);
         assert_eq!(tasks.finished_total, MAX_FINISHED_TASKS + 5);
         assert_eq!(tasks.finished[0].key, format!("command-{}", MAX_FINISHED_TASKS + 4));
@@ -293,8 +335,34 @@ mod tests {
             latest_call_id: "poll".into(),
         });
         let rows = [command("same", "in progress"), command("same", "completed"), poll];
-        let tasks = ActivityTasks::project(rows.iter(), &[]);
+        let tasks = project(rows.iter(), &[]);
         assert!(tasks.running.is_empty());
         assert_eq!(keys(&tasks.finished), ["command-same"], "the newer row wins");
+    }
+
+    #[test]
+    fn clearing_hides_every_finished_task_and_counts_only_what_is_left() {
+        let mut rows: Vec<_> = (0..MAX_FINISHED_TASKS + 5)
+            .map(|index| command(&index.to_string(), "failed (exit 1)"))
+            .collect();
+        rows.push(command("live", "in progress"));
+        assert_eq!(project(rows.iter(), &[]).failed_total, MAX_FINISHED_TASKS + 5);
+        let cleared: HashSet<_> = ActivityTasks::finished_keys(rows.iter(), &[]).collect();
+        rows.push(command("later", "completed"));
+        let tasks = ActivityTasks::project(rows.iter(), &[], &cleared);
+        assert_eq!(keys(&tasks.finished), ["command-later"], "older tasks do not move up into view");
+        assert_eq!((tasks.finished_total, tasks.failed_total), (1, 0));
+        assert_eq!(keys(&tasks.running), ["command-live"]);
+    }
+
+    #[test]
+    fn only_work_beside_the_conversation_counts_as_background() {
+        let rows = [command("foreground", "in progress")];
+        let live = [
+            entry("run-1", SubagentKind::ExecSession, SubagentRunState::Running, 1),
+            entry("agent-1", SubagentKind::Delegated, SubagentRunState::Waiting, 1),
+        ];
+        assert_eq!(project(rows.iter(), &live).background_running(), 2);
+        assert_eq!(project(rows.iter(), &[]).background_running(), 0);
     }
 }

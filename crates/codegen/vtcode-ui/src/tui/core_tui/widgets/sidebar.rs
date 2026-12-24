@@ -397,6 +397,7 @@ mod tests {
                 crate::tui::core_tui::types::LocalAgentEntry {
                     program_status: vtcode_commons::program_status::ProgramState::Idle,
                     updated_at: 0,
+                    started_at: None,
                     id: "thread-1".to_string(),
                     display_label: "rust-engineer".to_string(),
                     agent_name: "rust-engineer".to_string(),
@@ -411,6 +412,7 @@ mod tests {
                 crate::tui::core_tui::types::LocalAgentEntry {
                     program_status: vtcode_commons::program_status::ProgramState::Idle,
                     updated_at: 0,
+                    started_at: None,
                     id: "bg-1".to_string(),
                     display_label: "reviewer".to_string(),
                     agent_name: "reviewer".to_string(),
@@ -446,6 +448,7 @@ mod tests {
             .local_agents(vec![crate::tui::core_tui::types::LocalAgentEntry {
                 program_status: vtcode_commons::program_status::ProgramState::Idle,
                 updated_at: 0,
+                started_at: None,
                 id: "thread-1".to_string(),
                 display_label: "rust-engineer".to_string(),
                 agent_name: "rust-engineer".to_string(),

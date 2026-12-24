@@ -355,11 +355,12 @@ fn external_links_require_valid_credential_free_web_urls() {
 }
 
 #[test]
-fn transcript_link_filter_draws_only_web_links_as_links() {
+fn transcript_link_filter_draws_only_links_that_lead_somewhere() {
     use gpui_kit::base::text::Link;
 
-    use super::transcript_link_target;
+    let transcript_link_target = |link: &Link| super::links::drawable_link(link, "");
 
+    assert!(transcript_link_target(&Link::new("src/main.rs:12")).is_some(), "workspace file draws");
     let kept = transcript_link_target(&Link::new("https://example.test/docs")).expect("web link draws");
     assert_eq!(kept.url.to_string(), "https://example.test/docs");
     for raw in [
@@ -367,6 +368,7 @@ fn transcript_link_filter_draws_only_web_links_as_links() {
         "javascript:alert(1)",
         "https://user@example.test/path",
         "ftp://example.test/x",
+        "../outside.txt",
     ] {
         assert!(transcript_link_target(&Link::new(raw)).is_none(), "must drop {raw:?} to plain text");
     }
@@ -523,13 +525,13 @@ fn fenced_header_shows_language_beside_copy(cx: &mut TestAppContext) {
     // Header tags show the canonical language name, not the raw fence
     // token: `rs` renders as `rust`, `sh` as `bash`, matching the grammar
     // Kit's highlighter resolves.
-    assert_eq!(super::canonical_fence_language("rs").as_ref(), "rust");
-    assert_eq!(super::canonical_fence_language("sh").as_ref(), "bash");
+    assert_eq!(super::code_actions::canonical_fence_language("rs").as_ref(), "rust");
+    assert_eq!(super::code_actions::canonical_fence_language("sh").as_ref(), "bash");
     // Lookup is case-insensitive like Kit's `language_name`; unknown tokens
     // pass through lowercased so the tag agrees with the grammar lookup.
-    assert_eq!(super::canonical_fence_language("RS").as_ref(), "rust");
-    assert_eq!(super::canonical_fence_language("yaml").as_ref(), "yaml");
-    assert_eq!(super::canonical_fence_language("MyDSL").as_ref(), "mydsl");
+    assert_eq!(super::code_actions::canonical_fence_language("RS").as_ref(), "rust");
+    assert_eq!(super::code_actions::canonical_fence_language("yaml").as_ref(), "yaml");
+    assert_eq!(super::code_actions::canonical_fence_language("MyDSL").as_ref(), "mydsl");
 }
 
 /// The header language tag sits on the code fill (`secondary`), not the

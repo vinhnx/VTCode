@@ -17,6 +17,7 @@ mod project_tags;
 mod sidebar_organization;
 mod startup;
 mod strings;
+mod task_requests;
 mod terminal_process;
 mod terminal_screen;
 mod terminal_shell;

@@ -8,22 +8,20 @@ use std::path::Path;
 const MAX_FILES: usize = 80;
 const MAX_FILE_BYTES: usize = 64 * 1024;
 
-pub(super) async fn append(workspace: &Path, output: &mut GitOutput, max_bytes: usize) -> Result<()> {
+pub(super) async fn append(
+    workspace: &Path,
+    folder: &str,
+    pathspec: &str,
+    output: &mut GitOutput,
+    max_bytes: usize,
+) -> Result<()> {
     let (_directory, mut command) = crate::git::worktree::git_command_at(workspace)?;
     configure_read_only(&mut command);
-    command.args(["ls-files", "--others", "--exclude-standard", "-z", "--", "."]);
+    command.args(["ls-files", "--others", "--exclude-standard", "-z", "--", pathspec]);
     let listing = read_output(command, 64 * 1024).await?;
     if listing.truncated || !listing.success {
         bail!("Untracked file listing unavailable or exceeds the review limit");
     }
-    let (_directory, mut command) = crate::git::worktree::git_command_at(workspace)?;
-    configure_read_only(&mut command);
-    command.args(["rev-parse", "--show-prefix"]);
-    let prefix = read_output(command, 4096).await?;
-    if prefix.truncated || !prefix.success {
-        bail!("Untracked file prefix unavailable");
-    }
-    let prefix = prefix.text.trim_suffix('\n');
     for (index, path) in listing.text.split('\0').filter(|path| !path.is_empty()).enumerate() {
         let remaining = max_bytes.saturating_sub(output.text.len());
         let patch = if index >= MAX_FILES || remaining == 0 {
@@ -31,7 +29,7 @@ pub(super) async fn append(workspace: &Path, output: &mut GitOutput, max_bytes: 
         } else {
             let root = workspace.to_path_buf();
             let path = path.to_owned();
-            let display_path = format!("{prefix}{path}");
+            let display_path = format!("{folder}{path}");
             tokio::task::spawn_blocking(move || preview(&root, &path, &display_path, remaining))
                 .await
                 .context("read untracked preview worker")?

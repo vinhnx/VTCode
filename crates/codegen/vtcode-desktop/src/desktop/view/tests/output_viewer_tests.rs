@@ -428,3 +428,141 @@ fn event_channel_disconnect_interrupts_live_output_request(cx: &mut TestAppConte
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn an_open_viewer_follows_a_running_command_and_offers_the_rest_at_its_end(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let body = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find("output-viewer-body").label().unwrap().to_string()
+        })
+        .unwrap()
+    };
+    let publish = |status: &str, output: &str, cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| {
+            let mut row = TranscriptItem::new("run".into(), "tool".into(), "Command".into(), status.to_owned());
+            row.command = Some("make".into());
+            row.output = Some(output.to_owned().into());
+            view.transcript.upsert(row);
+            view.follow_live_output(cx);
+        });
+    };
+    view.update(cx, |view, _| view.selected_session_id = Some("session".into()));
+    publish("in progress", "one\n", cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_output_viewer_for("run".into(), window, cx));
+    })
+    .unwrap();
+    // This one lands while the first page is still being built.
+    publish("in progress", "one\ntwo\n", cx);
+    assert_eq!(body(cx).trim(), "one\ntwo");
+    publish("in progress", "one\ntwo\nthree\n", cx);
+    assert_eq!(body(cx).trim(), "one\ntwo\nthree");
+    publish("in progress", "three\nfour\n", cx);
+    assert_eq!(body(cx).trim(), "three\nfour", "the start was dropped to stay in bounds");
+
+    // Past one page: a reader at the end moves on with it, one who went back stays.
+    let long = "x".repeat(16 * 1024);
+    publish("in progress", &long, cx);
+    let _first = body(cx);
+    publish("in progress", &format!("{long}next"), cx);
+    assert_eq!(body(cx), "next");
+    cx.update_window(window, |_, window, cx| window.click("output-viewer-previous", cx))
+        .unwrap();
+    publish("in progress", &format!("{long}next one"), cx);
+    assert_eq!(body(cx).len(), long.len());
+    publish("in progress", "three\nfour\n", cx);
+
+    view.update(cx, |view, _| view.transcript.set_output_truncated("run", true));
+    publish("completed", "three\nfour\nfive\n", cx);
+    assert_eq!(body(cx).trim(), "three\nfour\nfive");
+    cx.update_window(window, |_, window, _| {
+        assert_eq!(window.find("output-viewer-next").label(), Some("Load full output"));
+    })
+    .unwrap();
+}
+
+/// The call's own completion comes before its last output, and a command that
+/// moved to the background runs on after both.
+#[gpui_kit::test]
+fn an_open_viewer_takes_output_that_arrives_after_the_call_ended(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let publish = |status: &str, output: Option<&str>, spool: Option<&str>, cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| {
+            let mut row = TranscriptItem::new("run".into(), "tool".into(), "Command".into(), status.to_owned());
+            row.command = Some("make".into());
+            row.output = output.map(|output| output.to_owned().into());
+            view.transcript.upsert(row);
+            if let Some(spool) = spool {
+                let _previous = view.session_load.live_output_spools.insert("run".into(), spool.into());
+            }
+            view.follow_live_output(cx);
+        });
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let next = window.try_find("output-viewer-next");
+            let body = window.find("output-viewer-body").label().unwrap().trim().to_owned();
+            (body, next.and_then(|next| next.label().map(str::to_owned)))
+        })
+        .unwrap()
+    };
+    view.update(cx, |view, _| {
+        view.selected_session_id = Some("session".into());
+        let mut row = TranscriptItem::new("run".into(), "tool".into(), "Command".into(), "in progress".into());
+        row.command = Some("make".into());
+        row.output = Some("one\n".into());
+        view.transcript.push(row);
+    });
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_output_viewer_for("run".into(), window, cx));
+    })
+    .unwrap();
+    assert_eq!(publish("completed", Some("one\n"), None, cx).0, "one");
+    let full = Some("Load full output".to_owned());
+    assert_eq!(publish("completed", Some("one\ntwo\n"), Some("run:output"), cx), ("one\ntwo".into(), full.clone()));
+    assert_ne!(
+        publish("in progress", Some("one\ntwo\nthree\n"), None, cx),
+        ("one\ntwo\nthree".into(), full.clone())
+    );
+    assert_eq!(publish("in progress", Some("one\ntwo\nfour\n"), None, cx).0, "one\ntwo\nfour");
+    assert_eq!(publish("completed", Some("one\ntwo\nfour\nend\n"), None, cx), ("one\ntwo\nfour\nend".into(), full));
+}
+
+#[gpui_kit::test]
+fn reading_back_in_a_long_live_output_stays_in_place(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let lines = |range: std::ops::Range<usize>| range.map(|line| format!("line {line:06}\n")).collect::<String>();
+    let publish = |output: String, cx: &mut TestAppContext| {
+        view.update(cx, |view, cx| {
+            let mut row = TranscriptItem::new("run".into(), "tool".into(), "Command".into(), "in progress".into());
+            row.command = Some("make".into());
+            row.output = Some(output.into());
+            view.transcript.upsert(row);
+            view.follow_live_output(cx);
+        });
+        cx.run_until_parked();
+    };
+    publish(lines(0..5000), cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_output_viewer_for("run".into(), window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let shown = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find("output-viewer-body").label().unwrap().to_owned()
+        })
+        .unwrap()
+    };
+    let read = shown(cx);
+    assert!(read.starts_with("line 000000\n"));
+    // The row now drops its start with every line.
+    for end in 5001..5004 {
+        publish(lines(end - 5000..end), cx);
+        assert_eq!(shown(cx), read);
+    }
+}

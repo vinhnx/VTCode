@@ -15,6 +15,8 @@ mod changes;
 mod files;
 mod launcher;
 mod overview;
+mod plan;
+mod subagent;
 mod tab_strip;
 mod terminal;
 
@@ -38,19 +40,21 @@ impl DesktopView {
             .placement(visible, self.main_column_width(window), compact_viewport(window))
     }
 
+    /// Whether the user sees the pane right now.
+    fn side_pane_shown(&self) -> bool {
+        self.current_route() == Route::Workspace && self.side_pane.visible(self.pane_layout.zen_mode)
+    }
+
     /// Whether `tab` is what the user sees in the pane right now.
     pub(super) fn side_pane_shows(&self, tab: &SidePaneTab) -> bool {
-        self.current_route() == Route::Workspace
-            && self.side_pane.visible(self.pane_layout.zen_mode)
-            && self.side_pane.active.as_ref() == Some(tab)
+        self.side_pane_shown() && self.side_pane.active.as_ref() == Some(tab)
     }
 
     pub(super) fn toggle_side_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.modal_open() {
             return;
         }
-        let showing = self.current_route() == Route::Workspace && self.side_pane.visible(self.pane_layout.zen_mode);
-        if showing {
+        if self.side_pane_shown() {
             self.side_pane.hide();
             self.focus_composer(window, cx);
         } else {
@@ -71,6 +75,7 @@ impl DesktopView {
             self.ensure_workspace_review(window, cx);
         }
         self.side_pane.select(tab);
+        self.follow_active_file(cx);
         self.focus_side_pane(window, cx);
         self.save_preferences();
         cx.notify();
@@ -86,13 +91,20 @@ impl DesktopView {
             return;
         }
         match tab {
-            SidePaneTab::Activity => self.output_viewer = None,
+            SidePaneTab::Activity => {
+                self.output_viewer = None;
+                self.activity.agent = None;
+            }
             SidePaneTab::Changes => self.review_screen.clear(),
             SidePaneTab::Files => {
-                self.files_pane.open_file = None;
                 let _discarded = self.files_pane.rename.take_if(|rename| !rename.pending);
             }
+            SidePaneTab::File(path) => {
+                let _content = self.files_pane.open_files.remove(path);
+                let _preview = self.files_pane.preview.take_if(|preview| preview == path);
+            }
             SidePaneTab::Terminal => self.terminal_pane.close(),
+            SidePaneTab::Plan => self.plan_pane.picked = None,
             SidePaneTab::Overview => {}
         }
     }
@@ -115,13 +127,17 @@ impl DesktopView {
     pub(super) fn focus_side_pane_content(&self, window: &mut Window, cx: &mut Context<Self>) {
         match &self.side_pane.active {
             Some(SidePaneTab::Terminal) if self.terminal_pane.tab.is_some() => &self.terminal_pane.focus,
-            Some(SidePaneTab::Files) => return self.focus_files_pane(window, cx),
+            Some(SidePaneTab::Files | SidePaneTab::File(_)) => return self.focus_files_pane(window, cx),
             Some(SidePaneTab::Changes) => &self.review_screen.review_focus,
             Some(SidePaneTab::Activity) => self
                 .output_viewer
                 .as_ref()
-                .map_or(&self.side_pane.content_focus, OutputViewer::focus),
-            Some(SidePaneTab::Overview | SidePaneTab::Terminal) | None => &self.side_pane.content_focus,
+                .map(OutputViewer::focus)
+                .or_else(|| self.activity.agent.as_ref().map(|agent| &agent.focus))
+                .unwrap_or(&self.side_pane.content_focus),
+            Some(SidePaneTab::Overview | SidePaneTab::Plan | SidePaneTab::Terminal) | None => {
+                &self.side_pane.content_focus
+            }
         }
         .focus(window, cx);
     }
@@ -139,6 +155,7 @@ impl DesktopView {
         ]
         .into_iter()
         .chain(self.output_viewer.as_ref().map(OutputViewer::focus))
+        .chain(self.activity.agent.as_ref().map(|agent| &agent.focus))
         .any(|focus| focus.contains_focused(window, cx))
     }
 
@@ -216,9 +233,11 @@ impl DesktopView {
         let content = match self.side_pane.active.clone() {
             None => self.render_side_pane_launcher(cx),
             Some(SidePaneTab::Overview) => self.render_overview_pane(cx),
+            Some(SidePaneTab::Plan) => self.render_plan_pane(cx),
             Some(SidePaneTab::Activity) => self.render_activity_pane(cx),
             Some(SidePaneTab::Changes) => self.render_changes_pane(cx),
-            Some(SidePaneTab::Files) => self.render_files_pane(cx),
+            Some(SidePaneTab::Files) => self.render_files_pane(window, cx),
+            Some(SidePaneTab::File(path)) => self.render_file_pane(&path, window, cx),
             Some(SidePaneTab::Terminal) => self.render_terminal_pane(window, cx),
         };
         let colors = cx.theme().colors;

@@ -453,6 +453,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                     patch: Some("partial patch\n".into()),
                     truncated: true,
                     note: "Tracked changes".into(),
+                    ..Default::default()
                 },
                 cx,
             );
@@ -477,6 +478,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                         patch: patch.clone(),
                         truncated: false,
                         note: "Scope or unavailable reason".into(),
+                        ..Default::default()
                     },
                     cx,
                 );

@@ -281,6 +281,26 @@ impl DesktopView {
                             crate::desktop::notifications::copied_to_clipboard(window, app);
                         }),
                 )
+                .when_some(item.read_path.as_ref(), |row, path| {
+                    row.child(pane_link(
+                        desktop_ghost_button(format!("tool-open-file-{}", item.id))
+                            .label("Open file")
+                            .accessibility_label(format!("Open file: {path}"))
+                            .xsmall(),
+                        PaneTarget::File { path: path.to_string() },
+                        self,
+                        cx,
+                    ))
+                })
+                .children(self.agent_links(item, cx))
+                .when(
+                    item.is_running_tool()
+                        && has_command
+                        && item.session_poll.is_none()
+                        && !item.captures_detached_command()
+                        && self.foreground_command_running(),
+                    |row| row.child(self.background_button(format!("tool-background-{}", item.id))),
+                )
                 .when(item.has_output() || item.has_archived_output(), |row| row.child(self.tool_output_cta(item, cx)))
                 .when(has_command, |row| {
                     let id = item.id.clone();

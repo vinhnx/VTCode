@@ -35,6 +35,7 @@ impl DesktopView {
             PaletteKind::SettingsSearch => rust_i18n::t!(i18n::SETTINGS_SEARCH_TITLE).to_string(),
             PaletteKind::ConfigSettings => rust_i18n::t!(i18n::PALETTE_TITLE_CONFIGURATION).to_string(),
             PaletteKind::ReviewFiles => rust_i18n::t!("app.palette.title.changed_file").to_string(),
+            PaletteKind::ReviewComparison => "Choose what to compare".to_string(),
             PaletteKind::Commands => rust_i18n::t!("app.palette.title.commands").to_string(),
             PaletteKind::GoTo => rust_i18n::t!(i18n::PALETTE_TITLE_GO_TO).to_string(),
         };
@@ -55,6 +56,8 @@ impl DesktopView {
             rust_i18n::t!("app.palette.placeholder.commands").to_string()
         } else if self.palette_panel.palette_kind == PaletteKind::ReviewFiles {
             rust_i18n::t!("app.palette.placeholder.changed_files").to_string()
+        } else if self.palette_panel.palette_kind == PaletteKind::ReviewComparison {
+            "Search branches and commits".to_string()
         } else if conversation_search {
             rust_i18n::t!("app.palette.placeholder.conversation").to_string()
         } else if prompt_history {

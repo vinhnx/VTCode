@@ -44,6 +44,17 @@ pub(crate) fn emit_tool_outcome_observation(
     let _ = emitter.emit(tool_outcome_observation_event(tool_name, outcome.attempts, duration_ms, category));
 }
 
+/// The session a finished launch call left running in the background. Its
+/// watcher reports the end, so the item this opens is always closed. A command
+/// that only yielded has no watcher and stays with the model's own polling.
+fn launched_background_session<'a>(tool_name: &str, args: &Value, output: &'a Value) -> Option<&'a str> {
+    let still_running = output.get("exit_code").is_none_or(Value::is_null);
+    let background = output.get("background").and_then(Value::as_bool) == Some(true);
+    (still_running && background && vtcode_core::tools::tool_intent::is_command_run_tool_call(tool_name, args))
+        .then(|| vtcode_core::tools::command_args::session_id_text(output))
+        .flatten()
+}
+
 fn tool_error_output_payload(error: &ToolExecutionError) -> ToolOutputPayload {
     let mut payload = tool_output_payload_from_value(&error.to_json_value());
     let user_message = error.user_message();
@@ -174,6 +185,13 @@ pub(crate) fn emit_tool_completion_for_status(
         && let ToolExecutionStatus::Success { output, .. } = tool_status
     {
         let _ = emitter.emit_exec_session_output(tool_item_id, tool_name, args, output);
+        // The call is over but its command is not. Say so now: the session
+        // watcher's own progress is published only between turns, and until
+        // then clients would show the command as done.
+        if let Some(session_id) = launched_background_session(tool_name, args, output) {
+            let captured = output.get("output").and_then(Value::as_str).unwrap_or_default();
+            let _ = emitter.emit_detached_exec_progress(session_id, captured.to_owned());
+        }
     }
     if tool_execution_started
         && tool_started_emitted
@@ -290,6 +308,53 @@ mod tests {
                 .collect::<Vec<_>>();
             assert_eq!(outputs, [expected], "{tool}");
         }
+    }
+
+    /// The output items a launch result produces, as `(id, status)`.
+    fn launch_output_items(output: Value) -> Vec<(String, String)> {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("events.jsonl");
+        let emitter = HarnessEventEmitter::new(path.clone()).unwrap();
+        emitter
+            .begin_task_turn("turn", "Start the server", vtcode_core::exec::events::InputOrigin::User)
+            .unwrap();
+        let args = json!({"cmd": "make serve"});
+        assert!(emit_tool_start_if_needed(Some(&emitter), false, "launch", "call", "exec_command", &args));
+        emit_tool_completion_for_status(
+            Some(&emitter),
+            true,
+            true,
+            "launch",
+            "call",
+            "exec_command",
+            &args,
+            &ToolExecutionStatus::Success {
+                output,
+                stdout: None,
+                modified_files: vec![],
+                command_success: true,
+            },
+        );
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .map(|line| line.get("event").cloned().unwrap_or(line)["item"].clone())
+            .filter(|item| item["type"] == "tool_output")
+            .map(|item| (item["id"].as_str().unwrap().to_owned(), item["status"].as_str().unwrap().to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn a_command_left_in_the_background_is_reported_as_running_when_its_call_ends() {
+        let done = ("launch:output".to_owned(), "completed".to_owned());
+        let running = ("launch:exec-session-output".to_owned(), "in_progress".to_owned());
+        let session = |background: bool, exit_code: Value| json!({"session_id": "run-1", "output": "ready", "background": background, "exit_code": exit_code});
+        assert_eq!(launch_output_items(session(true, Value::Null)), [done.clone(), running]);
+        // Nothing would close the item for a command that only yielded, and
+        // one that already ended is not running.
+        assert_eq!(launch_output_items(session(false, Value::Null)), std::slice::from_ref(&done));
+        assert_eq!(launch_output_items(session(true, json!(0))), [done]);
     }
 
     #[tokio::test]

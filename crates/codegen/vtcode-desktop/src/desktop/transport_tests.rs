@@ -52,17 +52,22 @@ fn protocol_responses_are_correlated_with_the_request_method() {
 
 #[test]
 fn workspace_review_errors_retain_request_identity() {
-    let mut pending = HashMap::from([(
-        RequestId::Number(12),
-        PendingRequest::new(protocol::method::WORKSPACE_REVIEW.into(), &json!({ "requestId": "review-old" })),
-    )]);
-    let event = decode_frame(br#"{"jsonrpc":"2.0","id":12,"error":{"message":"review failed"}}"#, &mut pending)
-        .expect("valid response")
-        .expect("decoded response");
-    assert!(
-        matches!(event, BackendEvent::WorkspaceReviewResponse { request_id, result: None, error: Some(error) }
-        if request_id == "review-old" && error == "review failed")
-    );
+    for method in [
+        protocol::method::WORKSPACE_REVIEW,
+        protocol::method::WORKSPACE_REVIEW_REFS,
+    ] {
+        let mut pending = HashMap::from([(
+            RequestId::Number(12),
+            PendingRequest::new(method.into(), &json!({ "requestId": "review-old" })),
+        )]);
+        let event = decode_frame(br#"{"jsonrpc":"2.0","id":12,"error":{"message":"review failed"}}"#, &mut pending)
+            .expect("valid response")
+            .expect("decoded response");
+        assert!(
+            matches!(event, BackendEvent::WorkspaceReviewResponse { request_id, result: None, error: Some(error) }
+            if request_id == "review-old" && error == "review failed")
+        );
+    }
 }
 
 #[test]

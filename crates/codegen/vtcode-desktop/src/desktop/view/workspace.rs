@@ -483,11 +483,23 @@ impl DesktopView {
     pub(super) fn prepare_workspace(&mut self, workspace: &Path, cx: &mut Context<Self>) {
         // A same-workspace restart reloads CLI configuration without losing draft sources.
         let same_workspace = self.workspace.as_deref() == Some(workspace);
+        // Saved file tabs are paths in the workspace this window last used.
+        let resumes = self.workspace.is_none()
+            && self
+                .preferences
+                .recent_workspaces
+                .first()
+                .is_some_and(|recent| Path::new(recent) == workspace);
+        if !same_workspace && !resumes {
+            self.close_all_files();
+        }
         self.workspace = Some(workspace.to_path_buf());
         self.mention_files.clear();
         self.mention_files_scanned = false;
         self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
         self.mention_scan_task = None;
+        // Saved together, or the tabs of one workspace would reopen in another.
+        self.side_pane.save_to(&mut self.preferences);
         self.remember_workspace(workspace);
         self.pending_workspace = None;
         self.session_list.sessions.clear();

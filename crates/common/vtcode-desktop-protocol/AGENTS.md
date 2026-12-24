@@ -22,6 +22,8 @@
 - `workspace/trust/update` grants or revokes shared CLI trust: grants target only the service workspace and require
   `confirmed` from the desktop consent modal; revoke carries an exact stored key that the service matches as opaque data,
   never as a filesystem path. Snapshot absence means restricted (fail closed).
+- `workspace/review` comparisons name a branch from `workspace/review/refs` or a full commit id; the service resolves both
+  to object ids, so client text never reaches Git as a revision.
 - Use `vtcode-exec-events` history types; review/activity snapshots never replay live lifecycle events.
 - Hidden model-only history rows retain archive indices; only system rows may be omitted from the visible transcript.
 - Shared scalar wire values (method names, sentinel ids like `SESSION_START_TURN_ID`) live as `pub const` here

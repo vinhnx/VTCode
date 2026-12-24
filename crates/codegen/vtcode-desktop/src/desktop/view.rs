@@ -72,9 +72,9 @@ use vtcode_desktop_protocol::{
 };
 
 use super::markdown::{
-    MarkdownViewHeight, code_block_style, has_viewable_plan_markdown, interaction_markdown_style, markdown_style,
-    prepared_markdown, render_code_preview, render_code_preview_with_style, render_markdown, render_markdown_view,
-    render_markdown_with_style, render_output_text, render_selectable_output_text,
+    code_block_style, has_viewable_plan_markdown, interaction_markdown_style, markdown_style, prepared_markdown,
+    render_code_preview, render_code_preview_with_style, render_markdown, render_markdown_with_style,
+    render_output_text, render_selectable_output_text,
 };
 use super::sidebar_organization::{
     CustomSection, CustomSectionFilter, MAX_CUSTOM_SECTIONS, SidebarOrganization, SidebarRow, SidebarSectionContext,
@@ -85,8 +85,9 @@ use super::transcript::{
     ActivityState, DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey,
     SessionPollRun, ToolCategory, ToolCategoryCounts, ToolTailCacheEntry, Transcript, TranscriptItem, TranscriptRole,
     TurnWorkSummary, UserAttachment, activity_details_summary, activity_output_text, activity_payload, activity_text,
-    cached_tool_tail, describe_activity_verbs, harness_is_user_visible, humanize_elapsed, resolve_tool_tail,
-    session_poll_key, split_tool_title_verb, status as tool_status, title_with_poll_count, tool_row_gist,
+    cached_tool_tail, describe_activity_verbs, harness_is_user_visible, humanize_elapsed, read_file_path,
+    resolve_tool_tail, session_poll_key, split_tool_title_verb, status as tool_status, title_with_poll_count,
+    tool_row_gist,
 };
 use super::transport::{
     BackendCommand, BackendEvent, BackendEventSender, BackendHandle, UI_EVENT_CAPACITY, launch_backend,
@@ -149,7 +150,9 @@ mod overlays;
 mod palette;
 mod palette_render;
 mod pane_target;
+mod plan_pane_state;
 use pane_target::{PaneTarget, pane_link};
+use plan_pane_state::PlanPaneState;
 mod pinned;
 mod project_tags;
 mod prompt_confirm;
@@ -238,8 +241,11 @@ use route_navigation_state::RouteNavigationState;
 mod transcript_view_state;
 use transcript_view_state::TranscriptViewState;
 mod activity_pane_state;
+mod agent_view_state;
+mod file_menu;
 mod file_tree;
 mod files_pane_state;
+mod task_actions;
 mod terminal_pane_state;
 use activity_pane_state::{ActivityKey, ActivityPaneState};
 use files_pane_state::FilesPaneState;
@@ -247,6 +253,8 @@ use terminal_pane_state::TerminalPaneState;
 mod side_pane_state;
 use side_pane_state::{SidePanePlacement, SidePaneState, SidePaneTab};
 mod recorded_changes;
+mod review_comparison;
+mod review_file_load;
 mod review_screen_state;
 use review_screen_state::ReviewScreenState;
 mod composer_panel_state;
@@ -481,6 +489,7 @@ struct DesktopView {
     /// transcript task block; reset on session switch and disconnect so
     /// another conversation cannot inherit it.
     tracker_snapshot: Option<vtcode_exec_events::tracker::TrackerSnapshot>,
+    plan_pane: PlanPaneState,
     error: Option<String>,
     configuration: Option<ConfigurationSnapshot>,
     pending_permission_choice: Option<protocol::PermissionMode>,

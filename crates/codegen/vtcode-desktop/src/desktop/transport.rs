@@ -14,6 +14,7 @@ use vtcode_desktop_protocol as protocol;
 use vtcode_desktop_protocol::{InteractionRequest, RequestId, ThreadEventNotification};
 
 use super::strings::{bundle, keys};
+use super::task_requests::TaskRequest;
 
 const CLIENT_QUEUE_CAPACITY: usize = 128;
 const MAX_PENDING_REQUESTS: usize = 128;
@@ -38,6 +39,13 @@ pub(crate) enum BackendCommand {
     reason = "transport constructs retained McpApp/ComputerPreview variants that dispatch intentionally ignores"
 )]
 pub(crate) enum BackendEvent {
+    /// The answer to a request about one running task or agent.
+    TaskResponse {
+        request: TaskRequest,
+        result: Option<Value>,
+        error: Option<String>,
+    },
+    /// The answer to a review capture, one file of it, or its branch list.
     WorkspaceReviewResponse {
         request_id: String,
         result: Option<Value>,
@@ -105,6 +113,7 @@ pub(crate) struct InteractionResponseIdentity {
 #[derive(Debug)]
 struct PendingRequest {
     method: String,
+    task: Option<TaskRequest>,
     workspace_review_request_id: Option<String>,
     interaction: Option<InteractionResponseIdentity>,
     session_history_request_id: Option<String>,
@@ -142,9 +151,13 @@ impl PendingRequest {
             .then(|| params.get(keys::SESSION_ID).and_then(Value::as_str).map(str::to_owned))
             .flatten();
         Self {
-            workspace_review_request_id: (method == protocol::method::WORKSPACE_REVIEW)
-                .then(|| params.get(keys::REQUEST_ID).and_then(Value::as_str).map(str::to_owned))
-                .flatten(),
+            task: TaskRequest::from_params(&method, params),
+            workspace_review_request_id: matches!(
+                method.as_str(),
+                protocol::method::WORKSPACE_REVIEW | protocol::method::WORKSPACE_REVIEW_REFS
+            )
+            .then(|| params.get(keys::REQUEST_ID).and_then(Value::as_str).map(str::to_owned))
+            .flatten(),
             method,
             interaction,
             session_history_request_id,
@@ -156,6 +169,9 @@ impl PendingRequest {
     }
 
     fn finish(self, result: Option<Value>, error: Option<String>) -> BackendEvent {
+        if let Some(request) = self.task {
+            return BackendEvent::TaskResponse { request, result, error };
+        }
         if let Some(request_id) = self.workspace_review_request_id {
             return BackendEvent::WorkspaceReviewResponse { request_id, result, error };
         }

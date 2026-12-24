@@ -237,6 +237,14 @@ pub(super) async fn handle_sessions_method(context: &ServiceContext, request: &R
             let params: protocol::SubagentHistoryParams = parse_params(&request.params)?;
             Ok((subagents::read_history(context, params).await?, false))
         }
+        method::SUBAGENT_MESSAGE => {
+            let params: protocol::SubagentMessageParams = parse_params(&request.params)?;
+            Ok((serde_json::to_value(tasks::message_agent(context, params).await?)?, false))
+        }
+        method::TASK_STOP => {
+            let params: protocol::TaskStopParams = parse_params(&request.params)?;
+            Ok((serde_json::to_value(tasks::stop(context, params).await?)?, false))
+        }
         method::MCP_APP_READ => {
             let params: protocol::McpAppReadParams = parse_params(&request.params)?;
             let result = mcp_app::read(context.workspace.clone(), params).await?;

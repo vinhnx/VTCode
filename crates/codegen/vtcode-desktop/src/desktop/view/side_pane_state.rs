@@ -3,6 +3,10 @@
 //! without a window.
 
 use super::*;
+use std::borrow::Cow;
+
+/// Prefix of a file tab's persisted id; the rest is its workspace path.
+const FILE_TAB_PREFIX: &str = "file:";
 
 /// Narrowest docked pane that still fits a diff line or a task row.
 pub(super) const SIDE_PANE_MIN_WIDTH: f32 = preferences::SIDE_PANE_MIN_WIDTH;
@@ -15,15 +19,20 @@ pub(super) const CONVERSATION_MIN_WIDTH: f32 = 380.;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in crate::desktop) enum SidePaneTab {
     Overview,
+    Plan,
     Activity,
     Changes,
     Files,
     Terminal,
+    /// One workspace file, by its path relative to the workspace.
+    File(Rc<str>),
 }
 
 impl SidePaneTab {
-    pub(in crate::desktop) const ALL: [Self; 5] = [
+    /// The fixed destinations. File tabs are opened by path instead.
+    pub(in crate::desktop) const ALL: [Self; 6] = [
         Self::Overview,
+        Self::Plan,
         Self::Activity,
         Self::Changes,
         Self::Files,
@@ -31,28 +40,38 @@ impl SidePaneTab {
     ];
 
     /// Stable id: persisted in preferences and used in element ids.
-    pub(in crate::desktop) const fn as_str(&self) -> &'static str {
-        match self {
+    pub(in crate::desktop) fn id(&self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Overview => "overview",
+            Self::Plan => "plan",
             Self::Activity => "activity",
             Self::Changes => "changes",
             Self::Files => "files",
             Self::Terminal => "terminal",
-        }
+            Self::File(path) => return Cow::Owned(format!("{FILE_TAB_PREFIX}{path}")),
+        })
     }
 
     /// Unknown ids come from a newer build's preferences file and are dropped.
     pub(in crate::desktop) fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|tab| tab.as_str() == id)
+        if let Some(path) = id.strip_prefix(FILE_TAB_PREFIX) {
+            // Reading confines the path too; this keeps a damaged file from
+            // naming anything but a workspace path.
+            let relative = !path.is_empty() && !path.starts_with('/') && path.split('/').all(|part| part != "..");
+            return relative.then(|| Self::File(path.into()));
+        }
+        Self::ALL.into_iter().find(|tab| tab.id() == id)
     }
 
     pub(super) fn label(&self) -> String {
         match self {
             Self::Overview => rust_i18n::t!("app.side_pane.tab_overview").to_string(),
+            Self::Plan => rust_i18n::t!(i18n::TRANSCRIPT_PLAN_TITLE).to_string(),
             Self::Activity => rust_i18n::t!("app.side_pane.tab_activity").to_string(),
             Self::Changes => rust_i18n::t!("app.side_pane.tab_changes").to_string(),
             Self::Files => rust_i18n::t!("app.side_pane.tab_files").to_string(),
             Self::Terminal => rust_i18n::t!("app.side_pane.tab_terminal").to_string(),
+            Self::File(path) => crate::desktop::files::file_name(path).to_owned(),
         }
     }
 
@@ -60,18 +79,20 @@ impl SidePaneTab {
     pub(super) const fn command(&self) -> Option<shortcuts::CommandId> {
         match self {
             Self::Terminal => Some(shortcuts::CommandId::Terminal),
-            Self::Overview | Self::Activity | Self::Files => None,
+            Self::Overview | Self::Plan | Self::Activity | Self::Files | Self::File(_) => None,
             Self::Changes => Some(shortcuts::CommandId::WorkspaceReview),
         }
     }
 
-    pub(super) const fn icon(&self) -> IconName {
+    pub(super) fn icon(&self) -> IconName {
         match self {
             Self::Overview => IconName::ListTree,
+            Self::Plan => IconName::NotebookText,
             Self::Activity => IconName::Activity,
             Self::Changes => IconName::GitCompare,
             Self::Files => IconName::Folder,
             Self::Terminal => IconName::SquareTerminal,
+            Self::File(path) => file_tree::file_icon(path),
         }
     }
 }
@@ -164,6 +185,26 @@ impl SidePaneState {
         self.strip_scroll.scroll_to_item(position);
         self.highlighted = Some(tab.clone());
         self.active = Some(tab);
+    }
+
+    /// Put `new` where `old` is, keeping its place in the strip.
+    pub(super) fn replace(&mut self, old: &SidePaneTab, new: &SidePaneTab) {
+        if let Some(open) = self.tabs.iter_mut().find(|open| *open == old) {
+            open.clone_from(new);
+        }
+        for current in [&mut self.active, &mut self.highlighted] {
+            if current.as_ref() == Some(old) {
+                *current = Some(new.clone());
+            }
+        }
+    }
+
+    /// The paths of the open file tabs, in strip order.
+    pub(super) fn file_paths(&self) -> impl Iterator<Item = &Rc<str>> {
+        self.tabs.iter().filter_map(|tab| match tab {
+            SidePaneTab::File(path) => Some(path),
+            _ => None,
+        })
     }
 
     /// Close one tab. The next neighbour takes over, else the previous one,
@@ -291,12 +332,15 @@ impl SidePaneState {
             .filter(|tab| self.tabs.contains(tab))
             .or_else(|| self.tabs.first().cloned());
         self.highlighted.clone_from(&self.active);
+        if let Some(position) = self.tabs.iter().position(|tab| Some(tab) == self.active.as_ref()) {
+            self.strip_scroll.scroll_to_item(position);
+        }
     }
 
     pub(super) fn save_to(&self, preferences: &mut preferences::Preferences) {
         preferences.side_pane_width = Some(self.width);
         preferences.side_pane_open = Some(self.open);
-        preferences.side_pane_tabs = Some(self.tabs.iter().map(|tab| tab.as_str().to_owned()).collect());
-        preferences.side_pane_active = self.active.as_ref().map(|tab| tab.as_str().to_owned());
+        preferences.side_pane_tabs = Some(self.tabs.iter().map(|tab| tab.id().into_owned()).collect());
+        preferences.side_pane_active = self.active.as_ref().map(|tab| tab.id().into_owned());
     }
 }

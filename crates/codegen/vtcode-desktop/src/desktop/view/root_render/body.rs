@@ -2,6 +2,7 @@
 //! every window-level action binding.
 
 use super::*;
+use crate::desktop::markdown::{OpenFileLink, TypeInTerminal};
 
 impl DesktopView {
     pub(super) fn root_body(
@@ -161,13 +162,19 @@ impl DesktopView {
             .on_action(cx.listener(|view, _: &OpenFilesPane, window, cx| {
                 view.open_side_pane_tab(SidePaneTab::Files, window, cx);
             }))
+            .on_action(cx.listener(|view, code: &TypeInTerminal, window, cx| {
+                view.type_in_terminal(&code.command, window, cx);
+            }))
+            .on_action(cx.listener(|view, link: &OpenFileLink, window, cx| view.open_file_link(link, window, cx)))
             .on_action(cx.listener(|view, _: &ToggleStatusBar, _, cx| view.toggle_status_bar(cx)))
             .on_action(cx.listener(|view, _: &ReloadCliSettings, _, cx| view.reload_cli_settings(cx)))
             .on_action(cx.listener(|view, _: &SyncCliTheme, _, cx| view.sync_theme_to_cli(cx)))
             .on_action(cx.listener(|view, _: &FocusComposer, window, cx| view.activate_composer(window, cx)))
             .when(self.workspace.is_some(), |body| {
-                body.on_action(cx.listener(|view, _: &RefreshWorkspace, _, cx| {
-                    if view.side_pane_shows(&SidePaneTab::Files) {
+                body.on_action(cx.listener(|view, _: &RefreshWorkspace, window, cx| {
+                    if matches!(view.side_pane.active, Some(SidePaneTab::Files | SidePaneTab::File(_)))
+                        && view.side_pane_placement(window) != SidePanePlacement::Hidden
+                    {
                         view.refresh_files(None, cx);
                     } else {
                         view.refresh_changes(cx);

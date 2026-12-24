@@ -19,21 +19,27 @@ impl DesktopView {
                     let thumbnail = self.attachment_panel.attachment_thumbnails.get(&path).cloned();
                     attachment_cards::base_attachment_card(&attachment.path, attachment.text.len(), is_image, thumbnail)
                         .actions(
-                            AttachmentActions::new().child(
-                                desktop_ghost_button(opaque_path_element_id("remove-attachment", &path))
-                                    .icon(IconName::X)
-                                    .accessibility_label(
-                                        rust_i18n::t!(
-                                            "app.composer.remove_attachment",
-                                            path = attachment.path.as_str()
+                            AttachmentActions::new()
+                                .children(self.attachment_view_button(
+                                    opaque_path_element_id("view-attachment", &path),
+                                    &path,
+                                    cx,
+                                ))
+                                .child(
+                                    desktop_ghost_button(opaque_path_element_id("remove-attachment", &path))
+                                        .icon(IconName::X)
+                                        .accessibility_label(
+                                            rust_i18n::t!(
+                                                "app.composer.remove_attachment",
+                                                path = attachment.path.as_str()
+                                            )
+                                            .to_string(),
                                         )
-                                        .to_string(),
-                                    )
-                                    .xsmall()
-                                    .on_click(
-                                        cx.listener(move |this, _, _, cx| this.remove_attachment(path.clone(), cx)),
-                                    ),
-                            ),
+                                        .xsmall()
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| this.remove_attachment(path.clone(), cx)),
+                                        ),
+                                ),
                         )
                 }))
                 .into_any_element(),

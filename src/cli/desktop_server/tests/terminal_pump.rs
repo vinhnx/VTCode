@@ -420,6 +420,7 @@ async fn session_pump_tracks_live_background_and_blocked_states() {
         kind: LocalAgentKind::ExecSession,
         program_status: vtcode_commons::program_status::ProgramState::Working,
         updated_at: 0,
+        started_at: None,
         status: LocalAgentStatus::Running,
         summary: None,
         preview: String::new(),

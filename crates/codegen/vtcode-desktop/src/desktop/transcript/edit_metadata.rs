@@ -54,6 +54,28 @@ impl Transcript {
         }
     }
 
+    /// Show a row as a plan card. Set right after the row is written, before
+    /// it is first drawn.
+    pub(in crate::desktop) fn mark_plan(&mut self, id: &str) {
+        if let Some(index) = self.position_by_id(id)
+            && let Some(item) = self.items.get_mut(index)
+        {
+            item.is_plan = true;
+        }
+    }
+
+    /// Record the file a read row opened. Shown only in the row's details,
+    /// which measure themselves when they expand.
+    pub(in crate::desktop) fn set_read_path(&mut self, id: &str, path: String) {
+        if let Some(index) = self.position_by_id(id)
+            && let Some(item) = self.items.get_mut(index)
+            && item.read_path.as_deref() != Some(path.as_str())
+        {
+            item.read_path = Some(path.into());
+            self.bump_revision();
+        }
+    }
+
     pub fn set_edit_path(&mut self, id: &str, path: Option<&str>) {
         if let Some(index) = self.position_by_id(id)
             && let Some(item) = self.items.get_mut(index)
@@ -113,6 +135,16 @@ impl Transcript {
             self.bump_revision();
             self.layout_changes
                 .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+        }
+    }
+
+    pub fn set_subagent_ids(&mut self, id: &str, subagent_ids: &[String]) {
+        if let Some(index) = self.position_by_id(id)
+            && let Some(item) = self.items.get_mut(index)
+            && item.subagent_ids != subagent_ids
+        {
+            item.subagent_ids = subagent_ids.to_vec();
+            self.bump_revision();
         }
     }
 

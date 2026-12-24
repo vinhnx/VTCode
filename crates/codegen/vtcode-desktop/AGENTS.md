@@ -13,6 +13,8 @@
 - Views stay free of service/runtime logic; thin response routers delegate to `apply_*`/`fail_*` beside each feature's request builders.
 - Transcript titles/details/labels delegate to `vtcode-commons::tool_headlines`; categories, collapse, renderers stay local — never mirror.
 - UI geometry follows [Desktop design system](../../../docs/development/desktop-design-system.md): use `themes/layout.rs` tokens, keep one type size per header, and never shrink a row button to shrink an icon.
+- A control that leads into the side pane opens a `PaneTarget` through `pane_link`; whether it looks selected is derived, never stored.
+- Conversation text is untrusted: code-block Run types into the terminal and never submits; file links resolve inside the workspace on click.
 - No I/O or unbounded loops in render; memoize projections per revision, page long lists, run blocking work via `background_spawn`.
 - Process launches stay behind a fixed-argv `std::process::Command` boundary (`/usr/bin/open` in `files/launch.rs` and `view/licenses.rs`; backend spawns use fixed args in `transport.rs`), except the user's own login shell, a PTY in `terminal_process.rs`; URL opens use GPUI's `cx.open_url`. The app bundle must never declare `NSIsTouchNative`.
 - Session changes during a running turn route through running-confirm; every `running = false` writer must drain or drop the armed wait.

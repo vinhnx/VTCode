@@ -14,8 +14,14 @@ pub(super) enum PaneTarget {
     /// The edits recorded in `scope`, at `file` when one is named. A file that
     /// no recording covers is looked up in the working tree instead.
     Changes { scope: RecordedScope, file: Option<String> },
+    /// The plan in one transcript row, or the newest plan.
+    Plan { row_id: Option<String> },
+    /// One workspace file.
+    File { path: String },
     /// The captured output of one transcript row.
     Output { row_id: String },
+    /// One agent's transcript.
+    Subagent { id: String },
 }
 
 impl DesktopView {
@@ -37,7 +43,13 @@ impl DesktopView {
                     None => self.open_side_pane_tab(SidePaneTab::Changes, window, cx),
                 }
             }
+            PaneTarget::Plan { row_id } => {
+                self.plan_pane.picked = row_id;
+                self.open_side_pane_tab(SidePaneTab::Plan, window, cx);
+            }
+            PaneTarget::File { path } => self.open_file(path, window, cx),
             PaneTarget::Output { row_id } => self.open_output_viewer_for(row_id, window, cx),
+            PaneTarget::Subagent { id } => self.open_agent_view(&id, window, cx),
         }
     }
 
@@ -48,11 +60,24 @@ impl DesktopView {
             PaneTarget::Changes { scope, file } => {
                 self.side_pane_shows(&SidePaneTab::Changes)
                     && self.review_screen.shows_scope(scope)
-                    && file.as_deref().is_none_or(|file| self.review_screen.shown_file() == Some(file))
+                    && file.as_deref().is_none_or(|file| self.review_screen.shows_file(file))
             }
+            PaneTarget::Plan { row_id } => {
+                self.side_pane_shows(&SidePaneTab::Plan)
+                    && self.shown_plan().is_some_and(|plan| match row_id {
+                        Some(row_id) => plan.row_id.as_ref() == Some(row_id),
+                        None => self.newest_plan().as_ref() == Some(&plan),
+                    })
+            }
+            PaneTarget::File { path } => self.side_pane_shows(&SidePaneTab::File(path.as_str().into())),
             PaneTarget::Output { row_id } => {
                 self.side_pane_shows(&SidePaneTab::Activity)
                     && self.output_viewer.as_ref().is_some_and(|viewer| viewer.row_id() == row_id)
+            }
+            PaneTarget::Subagent { id } => {
+                self.side_pane_shows(&SidePaneTab::Activity)
+                    && self.output_viewer.is_none()
+                    && self.activity.agent.as_ref().is_some_and(|agent| agent.id == *id)
             }
         }
     }

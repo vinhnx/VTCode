@@ -363,6 +363,7 @@ mod tests {
         LocalAgentEntry {
             program_status: vtcode_commons::program_status::ProgramState::Idle,
             updated_at: 0,
+            started_at: None,
             id: "thread-1".to_string(),
             display_label: "rust-engineer".to_string(),
             agent_name: "rust-engineer".to_string(),

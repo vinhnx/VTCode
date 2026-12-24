@@ -5,15 +5,11 @@ use crate::exec::events::{
 use crate::tools::tool_intent::{ShellActivity, classify_shell_activity};
 use std::collections::VecDeque;
 
-const MAX_TRACKED_EXEC_LAUNCHES: usize = 256;
-const MAX_EXEC_ID_BYTES: usize = 256;
+mod exec_launch;
 
-struct ExecSessionLaunch {
-    session_id: Option<String>,
-    call_item_id: String,
-    tool_call_id: Option<String>,
-    context: Box<ItemContext>,
-}
+use exec_launch::{ExecSessionLaunch, track_exec_launch};
+
+const MAX_EXEC_ID_BYTES: usize = 256;
 
 /// Validate public rationale bounds at the tool boundary, independent of schemas.
 pub fn validate_decision_input(args: serde_json::Value) -> anyhow::Result<crate::exec::events::DecisionItem> {
@@ -193,32 +189,6 @@ pub struct ExecutionContextTracker {
     /// command's activity class, without changing the result-event fan-out.
     detached_launches: VecDeque<ExecSessionLaunch>,
     lifecycle: crate::exec::events::LifecycleGuard,
-}
-
-/// Append a launch identity to one bounded index, deduplicating by call item
-/// and task/actor so re-annotated events cannot create a second mapping.
-fn track_exec_launch(
-    launches: &mut VecDeque<ExecSessionLaunch>,
-    call_item_id: String,
-    tool_call_id: Option<String>,
-    context: &ItemContext,
-) {
-    if launches.iter().any(|launch| {
-        launch.call_item_id == call_item_id
-            && launch.context.task_id == context.task_id
-            && launch.context.actor_id == context.actor_id
-    }) {
-        return;
-    }
-    if launches.len() == MAX_TRACKED_EXEC_LAUNCHES {
-        launches.pop_front();
-    }
-    launches.push_back(ExecSessionLaunch {
-        session_id: None,
-        call_item_id,
-        tool_call_id,
-        context: Box::new(context.clone()),
-    });
 }
 
 impl ExecutionContextTracker {
@@ -514,10 +484,19 @@ impl ExecutionContextTracker {
         {
             return None;
         }
-        let exit_code = output
-            .get("exit_code")
-            .and_then(serde_json::Value::as_i64)
-            .and_then(|code| i32::try_from(code).ok());
+        let code = |key: &str| {
+            output
+                .get(key)
+                .and_then(serde_json::Value::as_i64)
+                .and_then(|code| i32::try_from(code).ok())
+        };
+        let exit_code = code("exit_code");
+        if exit_code.is_none()
+            && output.get("success").and_then(serde_json::Value::as_bool) == Some(true)
+            && crate::tools::tool_intent::command_session_action_is(args, "close")
+        {
+            return self.closed_session_event(requested_session?, code("process_exit_code"));
+        }
         if is_launch {
             // Link the live session for detached observation in every activity
             // class. This emits no event, so non-verification commands do not
@@ -563,6 +542,13 @@ impl ExecutionContextTracker {
         }
         let payload = super::tool_output_payload_from_value(output);
         if let Some(position) = verifier_position {
+            if exit_code.is_some()
+                && let Some(verifier) = self.exec_launches.get(position)
+                && let Some(detached) = self.detached_launches.iter_mut().find(|launch| launch.is_same_call(verifier))
+            {
+                // This result ends the item that both lists follow.
+                detached.running_output = None;
+            }
             return Self::exec_session_completion_event(
                 &mut self.exec_launches,
                 position,
@@ -586,6 +572,30 @@ impl ExecutionContextTracker {
             payload.spool_path.as_deref(),
             payload.aggregated_output,
         )
+    }
+
+    /// End what still reports a closed session as running. Closing removes the
+    /// session together with the watcher that would have done so. A command
+    /// that was closed before it ended by itself did not complete.
+    fn closed_session_event(&mut self, session_id: &str, process_exit_code: Option<i32>) -> Option<ThreadEvent> {
+        let actor_id = self.current.as_ref()?.actor_id.clone();
+        let is_closed = |launch: &ExecSessionLaunch| {
+            launch.context.actor_id == actor_id && launch.session_id.as_deref() == Some(session_id)
+        };
+        let verifier = self.exec_launches.iter().position(is_closed);
+        let verifier = verifier.and_then(|position| self.exec_launches.remove(position));
+        // A launch that left this list was already reported as ended.
+        let position = self.detached_launches.iter().position(is_closed)?;
+        let launch = self.detached_launches.remove(position)?;
+        let output = launch
+            .running_output
+            .clone()
+            .or_else(|| verifier.and_then(|verifier| verifier.running_output))?;
+        let status = match process_exit_code {
+            Some(0) => crate::exec::events::ToolCallStatus::Completed,
+            _ => crate::exec::events::ToolCallStatus::Failed,
+        };
+        Some(launch.output_event(status, process_exit_code, None, output))
     }
 
     /// Emit a live non-delta progress snapshot on `{call_item_id}:exec-session-output`
@@ -662,28 +672,14 @@ impl ExecutionContextTracker {
         spool_path: Option<&str>,
         output: String,
     ) -> Option<ThreadEvent> {
-        let launch = launches.get(position)?;
+        let launch = launches.get_mut(position)?;
         let status = match exit_code {
             Some(0) => crate::exec::events::ToolCallStatus::Completed,
             Some(_) => crate::exec::events::ToolCallStatus::Failed,
             None => crate::exec::events::ToolCallStatus::InProgress,
         };
-        let mut event = super::tool_output_completed_event(
-            launch.call_item_id.clone(),
-            launch.tool_call_id.as_deref(),
-            status,
-            exit_code,
-            spool_path,
-            output,
-            Vec::new(),
-        );
-        if let ThreadEvent::ItemCompleted(completed) = &mut event {
-            completed.item.id =
-                format!("{}{}", launch.call_item_id, crate::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
-            let mut context = launch.context.clone();
-            context.timestamp = chrono::Utc::now().to_rfc3339();
-            completed.item.context = Some(context);
-        }
+        launch.running_output = exit_code.is_none().then(|| output.clone());
+        let event = launch.output_event(status, exit_code, spool_path, output);
         if exit_code.is_some() {
             launches.remove(position);
             return Some(event);

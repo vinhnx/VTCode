@@ -1,8 +1,8 @@
 //! Rendering for the Files tab.
 
 use super::*;
-use crate::desktop::diff_preferences::apply_diff_appearance;
-use gpui_kit::component::diff::Diff;
+use crate::desktop::view::file_menu::{file_copy_items, file_menu_item, file_open_items, file_reveal_item};
+use crate::desktop::view::file_tree::file_icon;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::tree::Tree;
@@ -11,55 +11,64 @@ use gpui_kit::rems;
 /// Indent per nesting level. Kit's tree reports depth and leaves the inset to
 /// the row.
 const TREE_INDENT_REM: f32 = 0.75;
+/// Row padding the indent guides cross, so they read as one line.
+const GUIDE_BLEED: Pixels = px(4.);
+/// Characters that stay visible at the end of a name too long for its row.
+const NAME_TAIL_CHARS: usize = 10;
+
+/// A name that gives way in the middle: its end holds the extension, and often
+/// what tells two files apart.
+fn middle_truncated(name: &str) -> gpui_kit::Div {
+    let tail_start = name.char_indices().rev().nth(NAME_TAIL_CHARS - 1).map_or(0, |(index, _)| index);
+    let (head, tail) = name.split_at(tail_start);
+    div()
+        .min_w_0()
+        .flex()
+        .when(!head.is_empty(), |row| row.child(div().min_w_0().truncate().child(head.to_owned())))
+        .child(div().flex_shrink_0().child(tail.to_owned()))
+}
 
 /// Actions on one entry, shared by the tree rows and the open file.
-fn entry_menu(menu: PopupMenu, rel_path: &str, is_dir: bool, view: &WeakEntity<DesktopView>) -> PopupMenu {
-    type Action = fn(&mut DesktopView, String, &mut Window, &mut Context<DesktopView>);
-    let item = |label: String, action: Action| {
-        let (view, path) = (view.clone(), rel_path.to_owned());
-        PopupMenuItem::new(label).on_click(move |_, window, cx| {
-            let _updated = view.update(cx, |view, cx| action(view, path.clone(), window, cx));
-        })
-    };
+pub(super) fn entry_menu(
+    menu: PopupMenu,
+    rel_path: &str,
+    is_dir: bool,
+    view: &WeakEntity<DesktopView>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let menu = if is_dir {
         menu
     } else {
-        menu.item(item(rust_i18n::t!("app.side_pane.open_file").to_string(), |view, path, window, cx| {
-            view.open_file(path, window, cx);
-        }))
-        .item(item(rust_i18n::t!("app.side_pane.open_in_editor").to_string(), |view, path, _, cx| {
-            view.open_file_externally(path, cx);
-        }))
-        .item(item(rust_i18n::t!("app.side_pane.mention_file").to_string(), |view, path, window, cx| {
-            view.mention_file(&path, window, cx);
-        }))
+        file_open_items(menu, rel_path, view, window, cx)
     };
-    menu.item(item(rust_i18n::t!("app.side_pane.reveal_in_finder").to_string(), |view, path, _, cx| {
-        if let Some(path) = view.absolute_file_path(&path) {
-            cx.reveal_path(&path);
-        }
-    }))
-    .item(item(rust_i18n::t!("app.side_pane.copy_path").to_string(), |view, path, _, cx| {
-        if let Some(path) = view.absolute_file_path(&path) {
-            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(path.display().to_string()));
-        }
-    }))
-    .separator()
-    .item(item(rust_i18n::t!("app.side_pane.rename_file").to_string(), |view, path, window, cx| {
-        view.start_file_rename(path, window, cx);
-    }))
-    .item(item(rust_i18n::t!("app.side_pane.delete_file").to_string(), |view, path, window, cx| {
-        view.confirm_delete_file(path, window, cx);
-    }))
+    file_copy_items(menu.item(file_reveal_item(rel_path, view)), rel_path, view)
+        .separator()
+        .item(file_menu_item(
+            rust_i18n::t!("app.side_pane.rename_file").to_string(),
+            rel_path,
+            view,
+            |view, path, window, cx| view.start_file_rename(path, window, cx),
+        ))
+        .item(file_menu_item(
+            rust_i18n::t!("app.side_pane.delete_file").to_string(),
+            rel_path,
+            view,
+            |view, path, window, cx| view.confirm_delete_file(path, window, cx),
+        ))
 }
 
 impl DesktopView {
-    pub(in crate::desktop::view::side_pane) fn render_files_pane(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::desktop::view::side_pane) fn render_files_pane(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.discover_launch_destinations(window, cx);
         if self.files_pane.stale && self.files_pane.scan.is_none() {
             self.refresh_files(None, cx);
         }
-        let colors = cx.theme().colors;
-        let tree_shown = self.files_pane.open_file.is_none() && self.files_pane.tree_has_rows();
+        let tree_shown = self.files_pane.tree_has_rows();
         let focus = if tree_shown {
             self.side_pane.content_focus.clone()
         } else {
@@ -74,22 +83,31 @@ impl DesktopView {
             .w_full()
             .flex()
             .flex_col()
-            .map(|pane| match self.files_pane.open_file.as_ref() {
-                Some(open) => pane.child(self.render_open_file_header(open, cx)),
-                None => pane.child(self.render_files_filter(cx)),
-            })
-            .when_some(self.files_pane.rename.as_ref(), |pane, rename| pane.child(self.render_file_rename(rename, cx)))
-            .when_some(self.files_pane.error.clone(), |pane, error| {
-                pane.child(div().px_3().pb_2().child(accessible_error("files-error", error, &colors)))
-            })
-            .map(|pane| match self.files_pane.open_file.as_ref() {
-                Some(open) => pane.child(self.render_open_file(open, cx)),
-                None => pane.child(self.render_file_list(cx)),
-            })
+            .child(self.render_files_filter(cx))
+            .children(self.render_file_notices(cx))
+            .child(self.render_file_list(cx))
             .into_any_element()
     }
 
-    fn render_files_filter(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// A rename in progress and the last failure, above the tree or a file.
+    pub(super) fn render_file_notices(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let colors = cx.theme().colors;
+        let rename = self
+            .files_pane
+            .rename
+            .as_ref()
+            .map(|rename| self.render_file_rename(rename, cx));
+        let error = self.files_pane.error.clone().map(|error| {
+            div()
+                .px_3()
+                .pb_2()
+                .child(accessible_error("files-error", error, &colors))
+                .into_any_element()
+        });
+        rename.into_iter().chain(error).collect()
+    }
+
+    pub(super) fn render_files_filter(&self, cx: &mut Context<Self>) -> AnyElement {
         let refresh = rust_i18n::t!("app.files.refresh_tooltip").to_string();
         div()
             .flex()
@@ -115,10 +133,48 @@ impl DesktopView {
                     .desktop_disabled(self.workspace.is_none() || self.files_pane.scan.is_some())
                     .on_click(cx.listener(|view, _, _, cx| view.refresh_files(None, cx))),
             )
+            .child(self.render_tree_options(cx))
             .into_any_element()
     }
 
-    fn render_file_list(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_tree_options(&self, cx: &mut Context<Self>) -> AnyElement {
+        let label = "File tree options";
+        let (view, show_hidden) = (cx.entity().downgrade(), self.files_pane.show_hidden);
+        let any_open = !self.files_pane.expanded.is_empty();
+        desktop_ghost_button("files-options")
+            .icon(IconName::Ellipsis)
+            .small()
+            .accessibility_label(label)
+            .tooltip(label)
+            .dropdown_menu(move |menu, _, _| {
+                let (collapse, hidden) = (view.clone(), view.clone());
+                menu.item(
+                    PopupMenuItem::new("Collapse all folders")
+                        .disabled(!any_open)
+                        .on_click(move |_, _, cx| {
+                            let _updated = collapse.update(cx, |view, cx| {
+                                view.files_pane.expanded.clear();
+                                view.files_pane.rebuild_tree(None, cx);
+                                cx.notify();
+                            });
+                        }),
+                )
+                .item(
+                    PopupMenuItem::new("Show hidden files")
+                        .checked(show_hidden)
+                        .on_click(move |_, _, cx| {
+                            let _updated = hidden.update(cx, |view, cx| {
+                                view.files_pane.show_hidden = !show_hidden;
+                                view.refresh_files(None, cx);
+                            });
+                        }),
+                )
+            })
+            .anchor(Anchor::TopRight)
+            .into_any_element()
+    }
+
+    pub(super) fn render_file_list(&self, cx: &mut Context<Self>) -> AnyElement {
         let muted = themes::muted_text(&cx.theme().colors);
         let message = |id: &'static str, title: String, description: String| {
             centered_empty_state(title, description, SidePaneTab::Files.icon())
@@ -226,12 +282,13 @@ impl DesktopView {
                     let path = entry.item().id.clone();
                     let is_dir = directories.contains(path.as_ref());
                     let muted = themes::muted_text(&cx.theme().colors);
+                    let guide = themes::soft_edge_color(&cx.theme().colors);
                     // Hits from different folders can share a name.
                     let parent = path.rsplit_once('/').filter(|_| searching).map(|(parent, _)| parent.to_owned());
                     let icon = match (is_dir, entry.is_expanded()) {
                         (true, true) => IconName::FolderOpen,
                         (true, false) => IconName::FolderClosed,
-                        (false, _) => IconName::FileText,
+                        (false, _) => file_icon(&path),
                     };
                     let label = if is_dir {
                         rust_i18n::t!("app.files.folder_accessibility", path = path.as_ref())
@@ -245,149 +302,47 @@ impl DesktopView {
                         .accessibility_label(label.to_string())
                         .child(
                             div()
+                                .relative()
                                 .pl(rems(entry.depth() as f32 * TREE_INDENT_REM))
+                                .children((0..entry.depth()).map(|level| {
+                                    // One line per open folder above, through the icons' centers.
+                                    div()
+                                        .absolute()
+                                        .top(-GUIDE_BLEED)
+                                        .bottom(-GUIDE_BLEED)
+                                        .left(rems((level as f32 + 0.6) * TREE_INDENT_REM))
+                                        .w(px(1.))
+                                        .bg(guide)
+                                }))
                                 .flex()
                                 .items_center()
                                 .gap_2()
                                 .text_sm()
                                 .child(Icon::new(icon).small().text_color(muted))
-                                .child(div().flex_shrink_0().child(file_name(&path).to_owned()))
+                                .child(middle_truncated(file_name(&path)))
                                 .children(parent.map(|parent| {
                                     div().min_w_0().truncate().text_xs().text_color(muted).child(parent)
                                 })),
                         )
-                        .on_click(move |_, window, cx| {
+                        .on_click(move |event, window, cx| {
+                            let keep = event.click_count() > 1;
                             if !is_dir {
                                 let _updated = view.update(cx, |view, cx| {
                                     view.files_pane.tree.update(cx, |tree, cx| tree.focus(window, cx));
                                     view.open_file(open_path.clone(), window, cx);
+                                    if keep {
+                                        view.keep_file_open(&open_path, cx);
+                                    }
                                 });
                             }
                         })
                 })
-                .context_menu(move |_, entry, menu, _, _| {
+                .context_menu(move |_, entry, menu, window, cx| {
                     let path = &entry.item().id;
-                    entry_menu(menu, path, menu_directories.contains(path.as_ref()), &menu_view)
+                    entry_menu(menu, path, menu_directories.contains(path.as_ref()), &menu_view, window, cx)
                 }),
             )
             .into_any_element()
-    }
-
-    fn render_open_file_header(&self, open: &OpenFile, cx: &mut Context<Self>) -> AnyElement {
-        let back = rust_i18n::t!("app.side_pane.back_to_files").to_string();
-        let actions = rust_i18n::t!("app.side_pane.file_actions").to_string();
-        let (view, path) = (cx.entity().downgrade(), open.rel_path.clone());
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .p_2()
-            .child(
-                desktop_ghost_button("close-file")
-                    .icon(IconName::ArrowLeft)
-                    .small()
-                    .accessibility_label(back.clone())
-                    .tooltip(back)
-                    .on_click(cx.listener(|view, _, window, cx| view.close_file(window, cx))),
-            )
-            .child(
-                div()
-                    .id("open-file-path")
-                    .test_support()
-                    .aria_label(open.rel_path.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_sm()
-                    .child(open.rel_path.clone()),
-            )
-            .child(
-                desktop_ghost_button("open-file-actions")
-                    .icon(IconName::Ellipsis)
-                    .small()
-                    .accessibility_label(actions.clone())
-                    .tooltip(actions)
-                    .dropdown_menu(move |menu, _, _| entry_menu(menu, &path, false, &view))
-                    .anchor(Anchor::TopRight),
-            )
-            .into_any_element()
-    }
-
-    fn render_open_file(&self, open: &OpenFile, cx: &mut Context<Self>) -> AnyElement {
-        let colors = cx.theme().colors;
-        let muted = themes::muted_text(&colors);
-        let unavailable =
-            || rust_i18n::t!("app.files.preview_unavailable", path = file_name(&open.rel_path)).to_string();
-        let body = div()
-            .id("open-file")
-            .test_support()
-            .track_focus(&self.files_pane.preview_focus)
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .flex()
-            .flex_col();
-        match &open.content {
-            OpenFileContent::Loading => body.child(div().p_3().child(loading_marker_row(
-                "open-file-loading",
-                rust_i18n::t!("app.configuration.loading_value").to_string(),
-                muted,
-                cx,
-            ))),
-            OpenFileContent::Unavailable => {
-                let message = unavailable();
-                body.child(
-                    div()
-                        .id("open-file-unavailable")
-                        .test_support()
-                        .role(gpui_kit::Role::Status)
-                        .aria_label(message.clone())
-                        .p_3()
-                        .text_sm()
-                        .text_color(muted)
-                        .child(message),
-                )
-            }
-            OpenFileContent::Text { viewer, truncated } => body
-                .when(*truncated, |body| {
-                    body.child(
-                        div()
-                            .id("open-file-capped")
-                            .test_support()
-                            .px_3()
-                            .pb_2()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(rust_i18n::t!("app.side_pane.preview_capped").to_string()),
-                    )
-                })
-                .child(
-                    div().id("open-file-text").test_support().flex_1().min_h_0().w_full().child(
-                        // The tab's own header already names the file.
-                        apply_diff_appearance(
-                            Diff::new(viewer),
-                            &self.preferences.diff,
-                            self.preferences.diff.soft_wrap(),
-                        )
-                        .header_visible(false)
-                        .border_0(),
-                    ),
-                ),
-            OpenFileContent::Image(image) => {
-                let message = unavailable();
-                body.items_center().justify_center().p_3().overflow_hidden().child(
-                    // The id keeps animated images advancing past frame 0.
-                    img(image.clone())
-                        .id("open-file-image")
-                        .max_w_full()
-                        .max_h_full()
-                        .object_fit(gpui_kit::ObjectFit::Contain)
-                        .with_fallback(move || div().text_sm().child(message.clone()).into_any_element())
-                        .test_support(),
-                )
-            }
-        }
-        .into_any_element()
     }
 
     fn render_file_rename(&self, rename: &FileRename, cx: &mut Context<Self>) -> AnyElement {

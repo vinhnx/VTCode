@@ -214,6 +214,7 @@ impl DesktopView {
         let timeline = Arc::clone(&self.restored_history.restored_timeline);
         self.restore_review_summaries(&timeline);
         self.restore_tracker_snapshot(&timeline);
+        self.restore_plan(&timeline);
         self.restore_goal_snapshot(&timeline);
         for item in &loaded.activity_items {
             use vtcode_exec_events::ThreadItemDetails;

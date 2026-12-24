@@ -236,11 +236,11 @@ fn a_workspace_change_drops_the_previous_listing(cx: &mut TestAppContext) {
     frame(cx, window);
     view.update(cx, |view, cx| {
         assert!(matches!(
-            view.files_pane.open_file.as_ref().map(|open| &open.content),
+            view.files_pane.open_files.get("notes.md").map(|open| &open.content),
             Some(OpenFileContent::Text { truncated: false, .. })
         ));
         view.files_pane.clear_workspace(cx);
-        assert!(view.files_pane.open_file.is_none());
+        assert!(view.files_pane.open_files.is_empty());
         assert!(view.files_pane.entries.is_empty());
         assert!(view.files_pane.stale && !view.files_pane.scanned);
     });
@@ -265,7 +265,7 @@ fn enter_opens_and_closes_a_folder(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_open_file_follows_the_disk_after_a_turn(cx: &mut TestAppContext) {
     fn shown(view: &DesktopView, cx: &gpui_kit::App) -> Option<String> {
-        match view.files_pane.open_file.as_ref().map(|open| &open.content) {
+        match view.files_pane.open_files.get("notes.md").map(|open| &open.content) {
             Some(OpenFileContent::Text { viewer, .. }) => {
                 let lines = viewer.read(cx).files()[0].source_lines().map(|(_, text)| text.to_string());
                 Some(lines.collect::<Vec<_>>().join("\n"))
@@ -371,6 +371,248 @@ fn back_from_a_file_opened_by_its_menu_returns_to_the_tree(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("open-file").is_none());
         assert!(view.read(cx).files_pane.tree.focus_handle(cx).is_focused(window));
+    })
+    .unwrap();
+}
+
+fn file_tabs(view: &DesktopView) -> Vec<String> {
+    view.side_pane.file_paths().map(ToString::to_string).collect()
+}
+
+fn open_path(view: &Entity<DesktopView>, path: &str, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
+    view.update(cx, |view, cx| view.open_file(path.into(), window, cx));
+    window.render_frame(cx);
+}
+
+#[gpui_kit::test]
+fn opening_files_reuses_one_tab_until_it_is_kept(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| {
+        open_path(&view, "notes.md", window, cx);
+        open_path(&view, "src/main.rs", window, cx);
+        assert_eq!(file_tabs(view.read(cx)), ["src/main.rs"], "the preview tab is reused");
+        view.update(cx, |view, cx| view.keep_file_open("src/main.rs", cx));
+        open_path(&view, "notes.md", window, cx);
+        assert_eq!(file_tabs(view.read(cx)), ["src/main.rs", "notes.md"]);
+        open_path(&view, "src/main.rs", window, cx);
+        assert_eq!(file_tabs(view.read(cx)), ["src/main.rs", "notes.md"], "an open file keeps its tab");
+        assert_eq!(view.read(cx).files_pane.open_files.len(), 2);
+        window.click("side-pane-close-file:src/main.rs", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).files_pane.open_files.len(), 1, "closing drops the contents");
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::File("notes.md".into())));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_file_link_opens_the_file_at_its_line(cx: &mut TestAppContext) {
+    use crate::desktop::markdown::OpenFileLink;
+    let (_dir, root) = fixture();
+    let text = (1..=40).map(|line| format!("line {line}\n")).collect::<String>();
+    std::fs::write(root.join("long.md"), text).unwrap();
+    let (window, view) = open_files(cx, &root);
+    let link = |path: String, line| OpenFileLink { path, line };
+    cx.update_window(window, |_, window, cx| {
+        // Absolute, as an agent often writes it. A line means the source.
+        let path = root.join("long.md").display().to_string();
+        window.dispatch_action(Box::new(link(path, Some(31))), cx);
+    })
+    .unwrap();
+    frame(cx, window);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.find("open-file-text").visible());
+        let state = view.read(cx);
+        assert!(state.side_pane_shows(&SidePaneTab::File("long.md".into())));
+        let Some(OpenFileContent::Text { viewer, .. }) =
+            state.files_pane.open_files.get("long.md").map(|open| &open.content)
+        else {
+            panic!("the file is text");
+        };
+        let selected = viewer.read(cx).selected_lines().expect("the line is marked");
+        assert_eq!(selected.start(), 31);
+
+        view.update(cx, |view, cx| view.open_file_link(&link("/etc/hosts".into(), None), window, cx));
+        assert_eq!(file_tabs(view.read(cx)), ["long.md"], "a file outside the workspace opens nothing");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_link_that_leaves_through_a_symlink_shows_nothing(cx: &mut TestAppContext) {
+    let (dir, root) = fixture();
+    std::fs::write(dir.path().join("secret.txt"), "secret").unwrap();
+    std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("alias.txt")).unwrap();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| open_path(&view, "alias.txt", window, cx))
+        .unwrap();
+    frame(cx, window);
+    cx.update_window(window, |_, window, _| assert!(window.find("open-file-unavailable").visible()))
+        .unwrap();
+}
+
+#[gpui_kit::test]
+fn markdown_shows_a_preview_with_its_source_one_press_away(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| open_path(&view, "notes.md", window, cx))
+        .unwrap();
+    frame(cx, window);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.find("open-file-preview").visible());
+        window.click("open-file-source", cx);
+        window.render_frame(cx);
+        assert!(window.find("open-file-text").visible());
+        window.click("open-file-copy", cx);
+        assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("notes\n"));
+        open_path(&view, "src/main.rs", window, cx);
+        assert!(window.try_find("open-file-source").is_none(), "code has no preview");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_tree_docks_beside_a_file_only_when_it_fits(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| {
+        open_path(&view, "src/main.rs", window, cx);
+        assert!(window.try_find("open-file-tree").is_none(), "the default pane is too narrow");
+        window.click("open-file-tree-toggle", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Files));
+        assert_eq!(view.read(cx).files_pane.selected_path(cx).as_deref(), Some("src/main.rs"));
+
+        open_path(&view, "src/main.rs", window, cx);
+        view.update(cx, |view, _| view.side_pane.maximized = true);
+        window.render_frame(cx);
+        assert!(window.find("open-file-tree").visible());
+        window.click("open-file-tree-toggle", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("open-file-tree").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn renaming_a_folder_moves_its_open_files(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| {
+        open_path(&view, "src/main.rs", window, cx);
+        std::fs::rename(root.join("src"), root.join("lib")).unwrap();
+        view.update(cx, |view, cx| view.finish_file_rename("src", Ok("lib".into()), window, cx));
+    })
+    .unwrap();
+    frame(cx, window);
+    cx.update_window(window, |_, window, cx| {
+        assert_eq!(window.find("open-file-path").label(), Some("lib/main.rs"));
+        assert!(window.find("open-file-text").visible());
+        assert_eq!(view.read(cx).files_pane.preview.as_deref(), Some("lib/main.rs"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn file_tabs_return_after_a_restart_and_go_with_the_workspace(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| {
+        open_path(&view, "src/main.rs", window, cx);
+        view.update(cx, |view, _| {
+            let mut saved = crate::desktop::preferences::Preferences::default();
+            view.side_pane.save_to(&mut saved);
+            saved.side_pane_tabs.as_mut().unwrap().extend([
+                "file:../up".into(),
+                "file:/etc/hosts".into(),
+                "file:".into(),
+            ]);
+            view.files_pane.open_files.clear();
+            view.side_pane.restore(&saved);
+            assert_eq!(file_tabs(view), ["src/main.rs"], "damaged ids are dropped");
+        });
+    })
+    .unwrap();
+    frame(cx, window);
+    cx.update_window(window, |_, window, cx| {
+        assert!(window.find("open-file-text").visible(), "a restored tab reads its file when shown");
+        view.update(cx, |view, cx| view.prepare_workspace(&root.join("src"), cx));
+        assert!(file_tabs(view.read(cx)).is_empty(), "the paths belong to the old workspace");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_file_opens_in_the_app_that_was_chosen(cx: &mut TestAppContext) {
+    use crate::desktop::files::launch_test_support::take_launches;
+    use crate::desktop::preferences::{ExternalEditor, FileOpenDestination};
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    view.update(cx, |view, cx| {
+        view.files_pane.installed_apps = vec![ExternalEditor::Xcode];
+        let offered = view.file_destinations();
+        assert!(offered.contains(&FileOpenDestination::Xcode) && !offered.contains(&FileOpenDestination::VsCode));
+        view.open_file_in("src/main.rs".into(), ExternalEditor::Xcode, cx);
+    });
+    frame(cx, window);
+    let target = vtcode_commons::canonicalize(root.join("src/main.rs"))
+        .unwrap()
+        .display()
+        .to_string();
+    assert_eq!(take_launches(), [["-b".to_owned(), "com.apple.dt.Xcode".into(), target]]);
+}
+
+/// The tree marks the file on screen, whichever way its tab came forward.
+#[gpui_kit::test]
+fn the_tree_selection_follows_the_active_file_tab(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    std::fs::create_dir(root.join("docs")).unwrap();
+    std::fs::write(root.join("docs/guide.md"), "# Guide\n").unwrap();
+    let (window, view) = open_desktop(cx);
+    let saved: crate::desktop::preferences::Preferences = serde_json::from_value(json!({
+        "sidePaneOpen": true,
+        "sidePaneTabs": ["file:docs/guide.md", "file:src/main.rs"],
+        "sidePaneActive": "file:src/main.rs",
+    }))
+    .unwrap();
+    view.update(cx, |view, cx| {
+        view.workspace = Some(root.clone());
+        view.side_pane.restore(&saved);
+        cx.notify();
+    });
+    frame(cx, window);
+    frame(cx, window);
+    let selected = |cx: &mut TestAppContext| view.read_with(cx, |view, cx| view.files_pane.selected_path(cx));
+    assert_eq!(selected(cx).as_deref(), Some("src/main.rs"), "a restored tab, once the first scan lands");
+
+    let guide = SidePaneTab::File("docs/guide.md".into());
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_side_pane_tab(guide.clone(), window, cx));
+    })
+    .unwrap();
+    assert_eq!(selected(cx).as_deref(), Some("docs/guide.md"), "a tab picked in the strip");
+
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.close_side_pane_tab(&guide, window, cx));
+    })
+    .unwrap();
+    assert_eq!(selected(cx).as_deref(), Some("src/main.rs"), "the tab a close uncovers");
+}
+
+#[gpui_kit::test]
+fn another_workspace_never_saves_the_file_tabs_of_the_last_one(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_file("src/main.rs".into(), window, cx);
+            view.save_preferences();
+            let saved = |view: &DesktopView| view.preferences.side_pane_tabs.clone().unwrap_or_default();
+            assert!(saved(view).contains(&"file:src/main.rs".to_owned()));
+            view.prepare_workspace(Path::new("/work/other"), cx);
+            assert!(saved(view).iter().all(|tab| !tab.starts_with("file:")), "{:?}", saved(view));
+        });
     })
     .unwrap();
 }

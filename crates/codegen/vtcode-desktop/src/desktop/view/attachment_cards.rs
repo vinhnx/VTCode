@@ -44,6 +44,30 @@ pub(super) fn base_attachment_card(
 }
 
 impl DesktopView {
+    /// Open an attached workspace file beside the conversation. A file dropped
+    /// from elsewhere has no tab to open.
+    pub(super) fn attachment_view_button(
+        &self,
+        id: impl Into<gpui_kit::ElementId>,
+        path: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Button> {
+        if Path::new(path).is_absolute() {
+            return None;
+        }
+        let label = format!("Open file: {path}");
+        Some(pane_link(
+            desktop_ghost_button(id)
+                .icon(IconName::Eye)
+                .accessibility_label(label.clone())
+                .tooltip(label)
+                .xsmall(),
+            PaneTarget::File { path: path.to_owned() },
+            self,
+            cx,
+        ))
+    }
+
     /// Attachment stack for a user echo row: one card per attachment, grouped
     /// for tests and assistive tech. The caller renders the stack above the
     /// prompt text inside the user bubble. Cards offer the same in-app View
@@ -54,7 +78,7 @@ impl DesktopView {
         &self,
         item_id: &str,
         attachments: &[UserAttachment],
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         debug_assert!(!attachments.is_empty(), "the caller renders the stack only for attachment echoes");
         div()
@@ -67,7 +91,14 @@ impl DesktopView {
             .min_w_0()
             .gap_2()
             .children(attachments.iter().map(|attachment| {
-                base_attachment_card(&attachment.path, attachment.byte_len, attachment.is_image, None).max_w_full()
+                let view = self.attachment_view_button(
+                    opaque_path_element_id(&format!("view-attachment-{item_id}"), &attachment.path),
+                    &attachment.path,
+                    cx,
+                );
+                base_attachment_card(&attachment.path, attachment.byte_len, attachment.is_image, None)
+                    .max_w_full()
+                    .when_some(view, |card, view| card.actions(AttachmentActions::new().child(view)))
             }))
             .into_any_element()
     }

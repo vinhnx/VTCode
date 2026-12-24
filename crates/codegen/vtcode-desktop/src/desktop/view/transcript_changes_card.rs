@@ -3,9 +3,11 @@
 //! its own only while nothing else reaches it (see
 //! [`TranscriptItem::is_hidden_change`]). Files open in the Changes tab.
 
+use super::file_menu::{file_copy_items, file_open_items, file_reveal_item};
 use super::turn_undo::{TurnUndoState, undo_turn_id};
 use super::*;
 use crate::desktop::transcript::RecordedScope;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::theme::ThemeColor;
 use gpui_kit::{Rems, rems};
 use std::collections::HashMap;
@@ -304,7 +306,7 @@ fn render_file_row(
         .gap(themes::layout::gap::TITLE)
         .text_size(themes::layout::typography::ROW)
         .child(
-            transcript_icon_slot(Icon::new(IconName::FileCode).xsmall().text_color(muted))
+            transcript_icon_slot(Icon::new(file_tree::file_icon(&path)).xsmall().text_color(muted))
                 .id(format!("turn-file-icon-{}-{path}", item.id))
                 .test_support(),
         )
@@ -362,13 +364,30 @@ fn render_file_row(
             .child(content)
             .into_any_element(),
     };
-    div()
+    let card = div()
         .id(format!("turn-file-card-{}-{path}", item.id))
         .test_support()
         .group(group)
         .w_full()
-        .child(row)
-        .into_any_element()
+        .child(row);
+    let Some(target) = scope.map(|scope| PaneTarget::Changes { scope: scope.clone(), file: Some(path.clone()) }) else {
+        return card.into_any_element();
+    };
+    let (view, deleted) = (cx.entity().downgrade(), file.kind == DiffFileKind::Delete);
+    card.context_menu(move |menu, window, cx| {
+        let (diff_view, target) = (view.clone(), target.clone());
+        let menu = menu.item(PopupMenuItem::new("Open diff").on_click(move |_, window, cx| {
+            let _updated = diff_view.update(cx, |view, cx| view.open_pane_target(target.clone(), window, cx));
+        }));
+        if deleted {
+            return file_copy_items(menu.separator(), &path, &view);
+        }
+        let menu = file_open_items(menu, &path, &view, window, cx)
+            .item(file_reveal_item(&path, &view))
+            .separator();
+        file_copy_items(menu, &path, &view)
+    })
+    .into_any_element()
 }
 
 /// A bar at rest and the counts while the row is hovered. The counts always

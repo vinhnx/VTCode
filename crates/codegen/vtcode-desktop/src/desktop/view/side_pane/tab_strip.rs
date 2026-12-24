@@ -2,6 +2,9 @@
 
 use super::super::side_pane_state::CloseTabs;
 use super::*;
+use crate::desktop::notifications;
+use gpui_kit::ClickEvent;
+use gpui_kit::ClipboardItem;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
 
 /// What a tab's menu can do, decided when the strip renders.
@@ -12,6 +15,8 @@ struct TabMenu {
     has_right: bool,
     can_move_left: bool,
     can_move_right: bool,
+    /// A file in the reusable preview tab.
+    preview: bool,
 }
 
 impl TabMenu {
@@ -37,6 +42,26 @@ impl TabMenu {
             .separator()
             .item(reorder("Move left", false).disabled(!self.can_move_left))
             .item(reorder("Move right", true).disabled(!self.can_move_right))
+            .when_some(self.file_path(), |menu, path| {
+                let (keep_view, keep_path) = (view.clone(), path.clone());
+                menu.separator()
+                    .when(self.preview, |menu| {
+                        menu.item(PopupMenuItem::new("Keep open").on_click(move |_, _, cx| {
+                            let _updated = keep_view.update(cx, |view, cx| view.keep_file_open(&keep_path, cx));
+                        }))
+                    })
+                    .item(PopupMenuItem::new("Copy relative path").on_click(move |_, window, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(path.to_string()));
+                        notifications::copied_to_clipboard(window, cx);
+                    }))
+            })
+    }
+
+    fn file_path(&self) -> Option<Rc<str>> {
+        match &self.tab {
+            SidePaneTab::File(path) => Some(path.clone()),
+            _ => None,
+        }
     }
 }
 
@@ -88,6 +113,7 @@ impl DesktopView {
         for closed in &closing {
             self.release_side_pane_tab(closed);
         }
+        self.follow_active_file(cx);
         self.focus_side_pane(window, cx);
         self.save_preferences();
         cx.notify();
@@ -100,6 +126,10 @@ impl DesktopView {
         }
     }
 
+    fn is_preview_tab(&self, tab: &SidePaneTab) -> bool {
+        matches!(tab, SidePaneTab::File(path) if self.files_pane.preview.as_ref() == Some(path))
+    }
+
     fn side_pane_tab_menu(&self, tab: &SidePaneTab) -> TabMenu {
         TabMenu {
             tab: tab.clone(),
@@ -107,6 +137,7 @@ impl DesktopView {
             has_right: self.side_pane.tabs.last() != Some(tab),
             can_move_left: self.side_pane.can_reorder(tab, false),
             can_move_right: self.side_pane.can_reorder(tab, true),
+            preview: self.is_preview_tab(tab),
         }
     }
 
@@ -130,17 +161,23 @@ impl DesktopView {
             .overflow_x_scroll()
             .track_scroll(&self.side_pane.strip_scroll);
         for tab in &self.side_pane.tabs {
-            let label = tab.label();
+            let title = tab.label();
+            // Files in different folders can share a name.
+            let label = match tab {
+                SidePaneTab::File(path) => path.to_string(),
+                _ => title.clone(),
+            };
+            let preview = self.is_preview_tab(tab);
             let active = self.side_pane.active.as_ref() == Some(tab);
             let highlighted = self.side_pane.highlighted.as_ref() == Some(tab);
             let menu = self.side_pane_tab_menu(tab);
             let menu_view = cx.entity().downgrade();
             let (close, open) = (tab.clone(), tab.clone());
-            let group = format!("side-pane-tab-group-{}", tab.as_str());
+            let group = format!("side-pane-tab-group-{}", tab.id());
             let close_shown = active || (highlighted && keyboard_inside);
             bar = bar.child(
                 div()
-                    .id(format!("side-pane-tab-{}", tab.as_str()))
+                    .id(format!("side-pane-tab-{}", tab.id()))
                     .test_support()
                     .group(group.clone())
                     .role(gpui_kit::Role::Tab)
@@ -178,14 +215,14 @@ impl DesktopView {
                             .when(highlighted && keyboard_here, |rail| rail.bg(colors.tab_active_foreground)),
                     )
                     .child(Icon::new(tab.icon()).small())
-                    .child(label.clone())
+                    .child(div().when(preview, |title| title.italic()).child(title))
                     // Hidden by opacity: the button keeps its width and its place
                     // in the accessibility tree.
                     .child(
                         div()
                             .when(!close_shown, |close| close.opacity(0.).group_hover(group, |close| close.opacity(1.)))
                             .child(
-                                desktop_ghost_button(format!("side-pane-close-{}", tab.as_str()))
+                                desktop_ghost_button(format!("side-pane-close-{}", tab.id()))
                                     .icon(IconName::X)
                                     .xsmall()
                                     .tab_stop(close_shown)
@@ -199,7 +236,14 @@ impl DesktopView {
                                     })),
                             ),
                     )
-                    .on_click(cx.listener(move |view, _, window, cx| view.open_side_pane_tab(open.clone(), window, cx)))
+                    .on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
+                        if event.click_count() > 1
+                            && let SidePaneTab::File(path) = &open
+                        {
+                            view.keep_file_open(path, cx);
+                        }
+                        view.open_side_pane_tab(open.clone(), window, cx);
+                    }))
                     .context_menu(move |popup, _, _| menu.build(popup, &menu_view)),
             );
         }

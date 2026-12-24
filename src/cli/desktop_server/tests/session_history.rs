@@ -251,6 +251,7 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
             include_untracked: true,
             request_id: "review-1".into(),
             scope: Some("src".into()),
+            ..Default::default()
         })
         .expect("review params"),
     };
@@ -259,7 +260,7 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
     let review: protocol::WorkspaceReviewResult = serde_json::from_value(result).expect("review result");
     assert_eq!(review.request_id, "review-1");
     assert_eq!(review.workspace, workspace.to_string_lossy());
-    assert_eq!(review.scope, "src");
+    assert_eq!((review.scope.as_str(), review.path_prefix.as_str()), ("src", ""));
     assert!(review.include_untracked);
     let patch = review.patch.expect("Git snapshot available");
     assert!(patch.contains("+after"));
@@ -275,6 +276,7 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
             include_untracked: false,
             request_id: "review-2".into(),
             scope: Some("../outside".into()),
+            ..Default::default()
         })
         .expect("invalid scope params"),
     };
@@ -285,6 +287,36 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
     assert_eq!(invalid.request_id, "review-2");
     assert!(invalid.patch.is_none(), "an escaped scope must never capture files");
     assert!(invalid.note.contains("Git review unavailable"));
+
+    let refs_request = Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::String("refs-1".into()),
+        method: protocol::method::WORKSPACE_REVIEW_REFS.into(),
+        params: serde_json::to_value(protocol::WorkspaceReviewRefsParams { request_id: "refs-1".into() })
+            .expect("refs params"),
+    };
+    let (result, _) = handle_request(&context, &refs_request).await.expect("refs request");
+    let refs: protocol::WorkspaceReviewRefsResult = serde_json::from_value(result).expect("refs result");
+    assert_eq!((refs.request_id.as_str(), refs.branches.len()), ("refs-1", 1));
+    assert_eq!(refs.commits[0].subject, "baseline");
+
+    let commit_request = Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::String("review-3".into()),
+        method: protocol::method::WORKSPACE_REVIEW.into(),
+        params: serde_json::to_value(protocol::WorkspaceReviewParams {
+            request_id: "review-3".into(),
+            compare: protocol::WorkspaceReviewComparison::Commit { id: refs.commits[0].id.clone() },
+            path: Some("src/tracked.rs".into()),
+            ..Default::default()
+        })
+        .expect("commit params"),
+    };
+    let (result, _) = handle_request(&context, &commit_request).await.expect("commit review");
+    let commit: protocol::WorkspaceReviewResult = serde_json::from_value(result).expect("commit result");
+    assert_eq!(commit.path.as_deref(), Some("src/tracked.rs"));
+    let patch = commit.patch.expect("commit patch");
+    assert!(patch.contains("+before") && !patch.contains("after"), "a commit excludes later edits: {patch}");
 }
 
 #[test]

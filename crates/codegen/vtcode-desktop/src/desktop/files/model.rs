@@ -50,16 +50,20 @@ fn parent_key(rel_path: &str) -> Option<&str> {
 ///
 /// Respects `.gitignore`/`.ignore`/`.git/exclude` even outside git checkouts,
 /// plus the shared exclusion
-/// list, skips hidden entries, prunes past [`SNAPSHOT_MAX_DEPTH`], and caps
+/// list, skips hidden entries unless `show_hidden`, prunes past [`SNAPSHOT_MAX_DEPTH`], and caps
 /// the sorted listing at [`SNAPSHOT_MAX_ENTRIES`]. Walk errors (unreadable
 /// directories, non-UTF-8 names) skip their entry; a missing root scans as
 /// empty. Returns `None` only when `is_cancelled` trips, in which case no
 /// partial listing is published.
 ///
 /// Call from a background task: the walk touches the filesystem.
-pub(crate) fn scan_snapshot(root: &Path, is_cancelled: impl Fn() -> bool) -> Option<WorkspaceSnapshot> {
+pub(crate) fn scan_snapshot(
+    root: &Path,
+    show_hidden: bool,
+    is_cancelled: impl Fn() -> bool,
+) -> Option<WorkspaceSnapshot> {
     let WorkspaceSnapshot { mut entries, mut truncated } =
-        walk_workspace(root, SNAPSHOT_MAX_DEPTH, is_cancelled, |_| true)?;
+        walk_workspace(root, SNAPSHOT_MAX_DEPTH, show_hidden, is_cancelled, |_| true)?;
     entries.sort_by(|a, b| {
         parent_key(&a.rel_path)
             .cmp(&parent_key(&b.rel_path))
@@ -79,7 +83,8 @@ pub(crate) fn scan_snapshot(root: &Path, is_cancelled: impl Fn() -> bool) -> Opt
 ///
 /// Call from a background task: the walk touches the filesystem.
 pub(crate) fn scan_mention_files(root: &Path) -> Vec<String> {
-    let Some(WorkspaceSnapshot { mut entries, .. }) = walk_workspace(root, usize::MAX, || false, |kind| kind.is_file())
+    let Some(WorkspaceSnapshot { mut entries, .. }) =
+        walk_workspace(root, usize::MAX, false, || false, |kind| kind.is_file())
     else {
         return Vec::new();
     };
@@ -93,6 +98,7 @@ pub(crate) fn scan_mention_files(root: &Path) -> Vec<String> {
 fn walk_workspace(
     root: &Path,
     max_depth: usize,
+    show_hidden: bool,
     is_cancelled: impl Fn() -> bool,
     keep: impl Fn(FileType) -> bool,
 ) -> Option<WorkspaceSnapshot> {
@@ -113,7 +119,8 @@ fn walk_workspace(
             return false;
         };
         let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
-        if name.starts_with('.') || (!is_dir && !vtcode_commons::exclusions::is_listable_file_name(name)) {
+        // Files that usually hold secrets stay out either way.
+        if (!show_hidden && name.starts_with('.')) || (!is_dir && vtcode_commons::exclusions::is_sensitive_file(name)) {
             return false;
         }
         // Last, so that only a row the listing would have shown counts.
@@ -194,6 +201,23 @@ mod tests {
     }
 
     #[test]
+    fn hidden_entries_are_opt_in_and_secrets_stay_out() {
+        let workspace = temp_workspace();
+        let root = workspace.path();
+        fs::create_dir_all(root.join(".github")).unwrap();
+        for name in [".github/ci.yml", ".editorconfig", ".env", "a.rs"] {
+            fs::write(root.join(name), "").unwrap();
+        }
+        let listed = |hidden| {
+            let snapshot = scan_snapshot(root, hidden, || false).expect("scan succeeds");
+            snapshot.entries.into_iter().map(|entry| entry.rel_path).collect::<Vec<_>>()
+        };
+        assert_eq!(listed(false), ["a.rs"]);
+        assert_eq!(listed(true), [".github", ".editorconfig", "a.rs", ".github/ci.yml"]);
+        assert_eq!(scan_mention_files(root), ["a.rs"], "mentions never change");
+    }
+
+    #[test]
     fn snapshot_respects_gitignore_and_skips_hidden_and_excluded_dirs() {
         let workspace = temp_workspace();
         let root = workspace.path();
@@ -217,7 +241,7 @@ mod tests {
         fs::write(root.join("debug.log"), b"").expect("write");
         fs::write(root.join(".hidden-file"), b"").expect("write");
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         let paths = snapshot_paths(&snapshot);
         assert!(paths.contains(&"src"));
         assert!(paths.contains(&"src/main.rs"));
@@ -262,7 +286,7 @@ mod tests {
         fs::write(root.join("ignored/nested.rs"), b"").expect("write");
         fs::write(root.join("src/main.rs"), b"").expect("write");
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         let paths = snapshot_paths(&snapshot);
         assert!(paths.contains(&"src/main.rs"));
         assert!(!paths.iter().any(|path| path.starts_with("ignored/")), "gitignore applies outside git checkouts");
@@ -275,7 +299,7 @@ mod tests {
         fs::create_dir_all(root.join("src/nested")).expect("create dirs");
         fs::write(root.join("src/nested/mod.rs"), b"").expect("write");
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         let depth_of = |path: &str| {
             snapshot
                 .entries
@@ -299,7 +323,7 @@ mod tests {
             fs::write(root.join(name), b"x").expect("write file");
         }
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         assert_eq!(snapshot_paths(&snapshot), ["a-dir", "z-dir", "a.txt", "z.txt"]);
     }
 
@@ -312,7 +336,7 @@ mod tests {
         fs::write(root.join("b-dir/a-child.txt"), b"x").expect("write");
         fs::write(root.join("a-file.txt"), b"x").expect("write");
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         assert_eq!(
             snapshot_paths(&snapshot),
             [
@@ -333,7 +357,7 @@ mod tests {
             fs::write(root.join(format!("file-{index:05}.txt")), b"x").expect("write");
         }
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         assert_eq!(snapshot.entries.len(), SNAPSHOT_MAX_ENTRIES, "entry count is capped");
         assert!(snapshot.truncated, "dropping rows sets the truncation flag");
         assert_eq!(snapshot.entries.first().map(|entry| entry.rel_path.as_str()), Some("file-00000.txt"));
@@ -410,7 +434,7 @@ mod tests {
         let root = workspace.path();
         fs::write(root.join("only.txt"), b"x").expect("write");
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         assert_eq!(snapshot.entries.len(), 1);
         assert!(!snapshot.truncated);
     }
@@ -425,7 +449,7 @@ mod tests {
         fs::create_dir_all(root.join(beyond_bound)).expect("create deep dirs");
         fs::write(root.join(beyond_bound).join("buried.txt"), b"x").expect("write");
 
-        let snapshot = scan_snapshot(root, || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(root, false, || false).expect("scan succeeds");
         let paths = snapshot_paths(&snapshot);
         assert!(paths.contains(&visible_directory), "directory at the depth boundary is visible");
         assert!(!paths.contains(&beyond_bound), "directories beyond the depth bound are omitted");
@@ -434,13 +458,16 @@ mod tests {
 
         fs::remove_dir_all(root.join(beyond_bound)).expect("remove deep dir");
         fs::create_dir(root.join("a/b/c/d/e/f/g/h/i/j/k/l/.hidden")).expect("create hidden dir");
-        assert!(!scan_snapshot(root, || false).expect("scan succeeds").truncated, "hidden rows were never listed");
+        assert!(
+            !scan_snapshot(root, false, || false).expect("scan succeeds").truncated,
+            "hidden rows were never listed"
+        );
     }
 
     #[test]
     fn missing_root_scans_as_empty_not_cancelled() {
         let workspace = temp_workspace();
-        let snapshot = scan_snapshot(&workspace.path().join("no-such-dir"), || false).expect("scan succeeds");
+        let snapshot = scan_snapshot(&workspace.path().join("no-such-dir"), false, || false).expect("scan succeeds");
         assert!(snapshot.entries.is_empty());
         assert!(!snapshot.truncated, "None is reserved for cancellation");
     }
@@ -453,7 +480,7 @@ mod tests {
         }
 
         let checks = std::cell::Cell::new(0);
-        let snapshot = scan_snapshot(workspace.path(), || {
+        let snapshot = scan_snapshot(workspace.path(), false, || {
             let checked = checks.get();
             checks.set(checked + 1);
             checked >= 5
@@ -467,7 +494,7 @@ mod tests {
     fn precancelled_snapshot_returns_none() {
         let workspace = temp_workspace();
         fs::write(workspace.path().join("file.txt"), b"x").expect("write file");
-        assert!(scan_snapshot(workspace.path(), || true).is_none());
+        assert!(scan_snapshot(workspace.path(), false, || true).is_none());
     }
 
     fn search_entry(rel_path: &str, is_dir: bool) -> FileEntry {

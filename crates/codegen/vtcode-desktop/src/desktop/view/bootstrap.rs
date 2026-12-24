@@ -384,6 +384,7 @@ impl DesktopView {
             ui_progress_active: false,
             background_activity_count: 0,
             tracker_snapshot: None,
+            plan_pane: PlanPaneState::default(),
             goal_bar: GoalBarState::default(),
             error: None,
             configuration: None,

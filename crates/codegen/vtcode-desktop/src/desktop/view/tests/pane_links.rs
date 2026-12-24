@@ -38,15 +38,24 @@ fn every_target_is_selected_only_while_the_pane_shows_it(cx: &mut TestAppContext
     cx.update_window(window, |_, window, cx| {
         let _requests = arm_review_backend(&view, cx);
         view.update(cx, |view, cx| {
+            view.workspace = Some("/workspace".into());
             push_edit(view, "a");
             let mut tool = TranscriptItem::new("run".into(), "tool".into(), "Run".into(), "completed".into());
             tool.output = Some("all good".into());
             view.transcript.push(tool);
+            let plan = TranscriptItem::new("plan".into(), "assistant".into(), "Plan".into(), "Do it.".into());
+            view.transcript.push(plan);
+            view.note_plan_row("plan");
+            agent_view::publish_agent(view, vtcode_desktop_protocol::SubagentRunState::Running, 1, cx);
             let targets = [
+                PaneTarget::Plan { row_id: None },
+                PaneTarget::Plan { row_id: Some("plan".into()) },
                 PaneTarget::Tab(SidePaneTab::Overview),
                 call("a", None),
                 call("a", Some("src/lib.rs")),
+                PaneTarget::File { path: "src/lib.rs".into() },
                 PaneTarget::Output { row_id: "run".into() },
+                PaneTarget::Subagent { id: "agent-1".into() },
             ];
             for target in targets {
                 assert!(!view.pane_target_selected(&target), "{target:?} before it opens");
@@ -80,7 +89,7 @@ fn only_the_card_that_was_asked_for_is_selected(cx: &mut TestAppContext) {
 
             // The working tree at the same path is neither card's edit.
             view.open_workspace_review_for_file("src/lib.rs".into(), window, cx);
-            assert_eq!(view.review_screen.shown_file(), Some("src/lib.rs"));
+            assert!(view.review_screen.shows_file("src/lib.rs"));
             assert!(!view.pane_target_selected(&first) && !view.pane_target_selected(&second));
         });
     })

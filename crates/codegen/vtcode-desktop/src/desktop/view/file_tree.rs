@@ -3,7 +3,9 @@
 //! Free of view state, so ordering and nesting are testable on plain data.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::tree::TreeItem;
 
 use crate::desktop::files::FileEntry;
@@ -48,6 +50,17 @@ fn file_tree_items_grouped(
             })
             .collect()
     })
+}
+
+/// Icon for a file, by what the viewer makes of it.
+pub(super) fn file_icon(path: &str) -> IconName {
+    if vtcode_commons::image::has_supported_image_extension(Path::new(path)) {
+        IconName::FileImage
+    } else if crate::desktop::markdown::code_fence_language(path).is_some() {
+        IconName::FileCode
+    } else {
+        IconName::FileText
+    }
 }
 
 /// The tree row for `path`, searched depth-first through the nested rows.

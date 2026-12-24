@@ -245,16 +245,11 @@ impl DesktopView {
         for (detail_index, detail) in interaction.details.iter().enumerate() {
             body = body.child(render_interaction_detail(detail, detail_index, detail_index == 0, cx));
         }
-        // The details are the collapsed preview; the toggle below reveals the
-        // full proposal in the shared viewer before the choice rows, and Edit
-        // plan signals the service to open its editor.
+        // The details are the short form; the Plan tab beside the conversation
+        // has the full proposal, and Edit plan signals the service to open its
+        // editor.
         if has_viewable_plan_markdown(interaction.plan_markdown.as_deref()) {
-            let expanded = self.interaction_panel.interaction_plan_expanded;
-            let toggle_label = if expanded {
-                rust_i18n::t!("app.interaction.hide_full_plan").to_string()
-            } else {
-                rust_i18n::t!("app.interaction.show_full_plan").to_string()
-            };
+            let open_label = rust_i18n::t!("app.interaction.show_full_plan").to_string();
             let edit_label = rust_i18n::t!("app.interaction.edit_plan").to_string();
             body = body.child(
                 div()
@@ -264,19 +259,16 @@ impl DesktopView {
                     .items_center()
                     .gap_2()
                     .w_full()
-                    .child(
-                        desktop_ghost_button("interaction-plan-toggle")
-                            .label(toggle_label.clone())
-                            .accessibility_label(toggle_label)
-                            .toggled(expanded)
-                            .child(transcript_chevron_lane(expanded))
-                            .small()
-                            .desktop_disabled(submitting)
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.interaction_panel.interaction_plan_expanded.toggle();
-                                cx.notify();
-                            })),
-                    )
+                    .child(pane_link(
+                        desktop_ghost_button("interaction-plan-open")
+                            .label(open_label.clone())
+                            .accessibility_label(open_label)
+                            .icon(SidePaneTab::Plan.icon())
+                            .small(),
+                        PaneTarget::Plan { row_id: None },
+                        self,
+                        cx,
+                    ))
                     .child(
                         desktop_ghost_button("interaction-plan-edit")
                             .label(edit_label.clone())
@@ -287,14 +279,6 @@ impl DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.submit_interaction_hotkey(cx))),
                     ),
             );
-            if expanded && let Some(markdown) = interaction.plan_markdown.as_deref() {
-                body = body.child(render_markdown_view(
-                    "interaction-plan-proposal".to_string(),
-                    markdown.into(),
-                    MarkdownViewHeight::Panel,
-                    cx,
-                ));
-            }
         }
         if submitting {
             let (status_aria, status_text) = if self.interaction_panel.interaction_edit_pending {

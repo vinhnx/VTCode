@@ -56,6 +56,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
 
     match request.method.as_str() {
         method::WORKSPACE_REVIEW
+        | method::WORKSPACE_REVIEW_REFS
         | method::DIAGNOSTICS_CHECKUP
         | method::DIAGNOSTICS_APPLY
         | method::WEBMCP_STATUS
@@ -81,6 +82,8 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
         | method::SESSION_LOAD
         | method::SESSION_HISTORY
         | method::SUBAGENT_HISTORY
+        | method::SUBAGENT_MESSAGE
+        | method::TASK_STOP
         | method::MCP_APP_READ
         | method::COMPUTER_PREVIEW_READ
         | method::SESSION_CLOSE => sessions::handle_sessions_method(context, request).await,

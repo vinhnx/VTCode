@@ -92,9 +92,8 @@ impl DesktopView {
                     self.activity.clear_session();
                     self.clear_pending_turn_undos();
                     self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
-                    let disconnected = rust_i18n::t!("app.service.review_disconnected").to_string();
                     self.reset_update_state_on_disconnect();
-                    self.fail_workspace_review(disconnected);
+                    self.interrupt_review_requests(&rust_i18n::t!("app.service.review_disconnected"));
                     self.running = false;
                     self.clear_queue_state();
                     self.status = rust_i18n::t!("app.service.disconnected").to_string();
@@ -118,6 +117,9 @@ impl DesktopView {
     /// Returns whether processing this event changed view state, so the drain
     /// can skip a whole-window invalidation for events that did nothing.
     fn process_drained_event(&mut self, event: BackendEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if let BackendEvent::TaskResponse { request, result, error } = event {
+            return self.handle_task_response(request, result, error, window, cx);
+        }
         let accepted_decision = matches!(&event,
             BackendEvent::InteractionResponded { identity, error: None }
                 if self.interaction_panel.pending_interaction_response.as_deref() == Some(identity.interaction_id.as_str()))
@@ -150,6 +152,7 @@ impl DesktopView {
         );
         let was_running = self.running;
         let mut changed = self.handle_backend_event_tracked(event, cx);
+        self.follow_live_output(cx);
         if was_running && !self.running {
             self.workspace_disk_changed(cx);
         }

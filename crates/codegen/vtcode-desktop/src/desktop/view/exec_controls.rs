@@ -3,29 +3,31 @@ use super::*;
 
 impl DesktopView {
     pub(super) fn background_foreground_session(&mut self, cx: &mut Context<Self>) {
-        self.request_exec_command(protocol::method::EXEC_BACKGROUND, cx);
+        // A second press would find the command gone and say so.
+        if self.activity.background_pending {
+            return;
+        }
+        self.activity.background_pending = self.request_exec_command(protocol::method::EXEC_BACKGROUND, cx);
     }
 
     pub(super) fn force_cancel_foreground_sessions(&mut self, cx: &mut Context<Self>) {
-        self.request_exec_command(protocol::method::EXEC_FORCE_CANCEL, cx);
+        let _queued = self.request_exec_command(protocol::method::EXEC_FORCE_CANCEL, cx);
     }
 
-    fn request_exec_command(&mut self, method: &'static str, cx: &mut Context<Self>) {
+    fn request_exec_command(&mut self, method: &'static str, cx: &mut Context<Self>) -> bool {
         let Some(session_id) = self.selected_session_id.clone() else {
-            return;
+            return false;
         };
-        if !self.request(method, json!({ keys::SESSION_ID: session_id })) {
+        let queued = self.request(method, json!({ keys::SESSION_ID: session_id }));
+        if !queued {
             self.error = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
         }
         cx.notify();
+        queued
     }
 
-    pub(super) fn apply_exec_command_response(&mut self, method: &str) {
+    pub(super) fn apply_force_cancel_response(&mut self) {
         self.clear_error();
-        self.status = if method == protocol::method::EXEC_FORCE_CANCEL {
-            rust_i18n::t!("app.service.force_cancel_accepted").to_string()
-        } else {
-            rust_i18n::t!("app.service.background_accepted").to_string()
-        };
+        self.status = rust_i18n::t!("app.service.force_cancel_accepted").to_string();
     }
 }

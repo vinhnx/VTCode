@@ -139,6 +139,10 @@ pub(crate) struct TranscriptItem {
     pub edit_totals: Option<EditTotals>,
     /// Unambiguous path associated with this edit call's change record.
     pub edit_path: Option<SharedString>,
+    /// A plan, shown as a card that opens the Plan tab.
+    pub is_plan: bool,
+    /// Workspace file a read call names in its arguments.
+    pub read_path: Option<SharedString>,
     /// Raw tool name for an invocation row (`exec_command`), kept verbatim so
     /// search matches snake_case queries the prettified title cannot. `None`
     /// for rows without an invoking tool (messages, executions, diffs).
@@ -158,6 +162,8 @@ pub(crate) struct TranscriptItem {
     pub output_truncated: bool,
     /// MCP Apps referenced by this output, for preview cards. Empty for non-app results.
     pub app_previews: Vec<AppPreviewItem>,
+    /// Agents this call started or spoke to, as its result names them.
+    pub subagent_ids: Vec<String>,
     /// Structured attachments for user echo rows; history rows and other roles leave this empty.
     pub user_attachments: Vec<UserAttachment>,
     /// Session poll/wait run this row survives, if any. `None` for every
@@ -165,6 +171,11 @@ pub(crate) struct TranscriptItem {
     pub session_poll: Option<SessionPollRun>,
     /// Run time seen by this window. Tool items carry no start on the wire.
     pub run_clock: Option<RunClock>,
+    /// Provider call id, which permission events name.
+    pub tool_call_id: Option<String>,
+    /// The call waits for the user's approval and has not started, although
+    /// the wire already reports it as in progress.
+    pub awaiting_approval: bool,
 }
 
 impl TranscriptItem {
@@ -421,6 +432,8 @@ impl TranscriptItem {
             activity_category: None,
             edit_totals: None,
             edit_path: None,
+            is_plan: false,
+            read_path: None,
             tool_name: None,
             command: None,
             diff: None,
@@ -430,9 +443,12 @@ impl TranscriptItem {
             pending_tool_output: None,
             output_truncated: false,
             app_previews: Vec::new(),
+            subagent_ids: Vec::new(),
             user_attachments: Vec::new(),
             session_poll: None,
             run_clock: None,
+            tool_call_id: None,
+            awaiting_approval: false,
         }
     }
 

@@ -15,11 +15,11 @@ use crate::agent::runloop::ResumeSession;
 #[path = "session_loop_runner/mod.rs"]
 mod session_loop_runner;
 
-pub(crate) use session_loop_runner::load_recent_prompts;
 pub(crate) use session_loop_runner::{
     BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX, MONITOR_CONTINUATION_PROMPT_PREFIX,
     VERIFICATION_AUTO_RECOVERY_PREFIX,
 };
+pub(crate) use session_loop_runner::{exec_task_description, is_harness_authored_prompt, load_recent_prompts};
 
 const RECENT_MESSAGE_LIMIT: usize = 16;
 

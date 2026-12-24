@@ -105,7 +105,7 @@ fn the_pane_docks_beside_a_mounted_conversation(cx: &mut TestAppContext) {
         );
         // Nothing open yet: the launcher offers every destination.
         for tab in SidePaneTab::ALL {
-            let name = window.find(gpui_kit::SharedString::from(format!("side-pane-launch-{}", tab.as_str())));
+            let name = window.find(gpui_kit::SharedString::from(format!("side-pane-launch-{}", tab.id())));
             assert!(name.label().unwrap().starts_with(&tab.label()));
         }
         window.click("side-pane-launch-overview", cx);
@@ -151,6 +151,36 @@ fn the_reading_column_matches_layout_in_every_pane_state(cx: &mut TestAppContext
         })
         .unwrap();
     }
+}
+
+/// With more tabs than fit, the one whose content shows must be in the strip's
+/// view after a restart too, not only after a click.
+#[gpui_kit::test]
+fn a_restored_active_tab_is_scrolled_into_view(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let saved: crate::desktop::preferences::Preferences = serde_json::from_value(json!({
+        "sidePaneWidth": SIDE_PANE_MIN_WIDTH,
+        "sidePaneOpen": true,
+        "sidePaneTabs": ["overview", "plan", "changes", "files", "terminal", "activity"],
+        "sidePaneActive": "activity",
+    }))
+    .unwrap();
+    view.update(cx, |view, cx| {
+        view.workspace = Some(std::env::temp_dir());
+        view.side_pane.restore(&saved);
+        cx.notify();
+    });
+    for _ in 0..2 {
+        cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
+        cx.run_until_parked();
+    }
+    cx.update_window(window, |_, window, _| {
+        let strip = window.find("side-pane-header").bounds();
+        let active = window.find("side-pane-tab-activity").bounds();
+        assert!(active.left() >= strip.left() && active.right() <= strip.right(), "{active:?} in {strip:?}");
+        assert!(window.find("side-pane-tab-overview").bounds().left() < strip.left(), "the strip overflows");
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
@@ -362,7 +392,8 @@ fn every_tab_lines_up_with_the_header_and_three_fit_the_default_width(cx: &mut T
 }
 
 fn open_all(pane: &mut SidePaneState) {
-    pane.tabs = SidePaneTab::ALL.into();
+    use SidePaneTab::{Activity, Changes, Files, Overview, Terminal};
+    pane.tabs = vec![Overview, Activity, Changes, Files, Terminal];
 }
 
 #[gpui_kit::test]
@@ -375,7 +406,7 @@ fn a_tab_menu_closes_exactly_the_tabs_it_names(cx: &mut TestAppContext) {
         assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::ToTheRight), [Files, Terminal]);
         assert_eq!(pane.tabs_to_close(&Overview, CloseTabs::ToTheRight), [Activity, Changes, Files, Terminal]);
         assert!(pane.tabs_to_close(&Terminal, CloseTabs::ToTheRight).is_empty());
-        assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::All), SidePaneTab::ALL);
+        assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::All), pane.tabs);
         assert!(pane.close(&Changes));
         assert!(pane.tabs_to_close(&Changes, CloseTabs::All).is_empty(), "a closed tab has no menu");
     });

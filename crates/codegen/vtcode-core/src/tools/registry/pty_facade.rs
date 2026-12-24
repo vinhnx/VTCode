@@ -13,6 +13,10 @@ use crate::tools::pty::PtyManager;
 use super::ToolRegistry;
 use super::pty;
 
+/// How long one stopped command may take to report its exit.
+const STOP_CONFIRM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+const STOP_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(20);
+
 impl ToolRegistry {
     pub fn pty_manager(&self) -> &PtyManager {
         self.pty_sessions.manager()
@@ -118,6 +122,37 @@ impl ToolRegistry {
         let counts = self.exec_sessions.force_cancel_all_sessions().await;
         self.observe_terminated_exec_sessions(before).await;
         counts
+    }
+
+    /// Stop one background command and leave every other session running, then
+    /// retire its verification bookkeeping. The ended session stays listed, so
+    /// its exit is reported like any other.
+    ///
+    /// Only commands the user can see as background work are accepted. A
+    /// managed background agent owns its session and is stopped through its
+    /// controller; stopping the session here would strand that record.
+    pub async fn stop_background_exec_session_and_observe_cleanup(&self, session_id: &str) -> Result<()> {
+        let listed = self.exec_sessions.background_session_snapshots().await;
+        anyhow::ensure!(
+            listed.iter().any(|session| session.metadata.id.as_str() == session_id),
+            "background command not found"
+        );
+        if self.exec_sessions.is_session_completed(session_id).await?.is_none() {
+            self.exec_sessions.force_terminate_session(session_id).await?;
+            // The kill is delivered; the exit is recorded by the session's own
+            // waiter. Bookkeeping may only be retired once it has.
+            let exit = async {
+                while self.exec_sessions.is_session_completed(session_id).await?.is_none() {
+                    tokio::time::sleep(STOP_POLL_INTERVAL).await;
+                }
+                anyhow::Ok(())
+            };
+            tokio::time::timeout(STOP_CONFIRM_TIMEOUT, exit)
+                .await
+                .map_err(|_elapsed| anyhow::anyhow!("the command was told to stop but has not ended yet"))??;
+        }
+        self.observe_completion_exec_sessions_terminated(&[session_id.to_owned()]);
+        Ok(())
     }
 
     /// Snapshot the ids of in-scope exec sessions (foreground only when

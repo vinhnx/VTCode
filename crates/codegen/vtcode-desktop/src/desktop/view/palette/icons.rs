@@ -39,6 +39,7 @@ pub(in crate::desktop::view) fn palette_action_icon(action: &PaletteAction) -> O
         PaletteAction::CompleteSlashCommand(_) | PaletteAction::InsertDraft(_) => IconName::Slash.into(),
         PaletteAction::InsertHistoryPrompt(_) => IconName::Clock.into(),
         PaletteAction::SelectWorkspaceReviewFile(_) => IconName::GitCompare.into(),
+        PaletteAction::SelectReviewComparison(_) => IconName::GitBranch.into(),
         PaletteAction::RunCommand(_) => IconName::SquareTerminal.into(),
     };
     Some(icon)
@@ -108,6 +109,7 @@ mod tests {
             (PaletteAction::InsertHistoryPrompt("old prompt".to_string()), Some(IconName::Clock)),
             (PaletteAction::InsertDraft("/plan ".to_string()), Some(IconName::Slash)),
             (PaletteAction::SelectWorkspaceReviewFile("x.rs".to_string()), Some(IconName::GitCompare)),
+            (PaletteAction::SelectReviewComparison(Default::default()), Some(IconName::GitBranch)),
             (PaletteAction::RunCommand(shortcuts::CommandId::GoHome), Some(IconName::SquareTerminal)),
             (PaletteAction::OpenGoTo, Some(IconName::Search)),
         ]

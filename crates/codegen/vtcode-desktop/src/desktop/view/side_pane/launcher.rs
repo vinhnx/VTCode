@@ -43,7 +43,7 @@ impl DesktopView {
             .chain(shortcut.as_deref())
             .collect::<Vec<_>>()
             .join(", ");
-        desktop_ghost_button(format!("side-pane-launch-{}", tab.as_str()))
+        desktop_ghost_button(format!("side-pane-launch-{}", tab.id()))
             .w_full()
             .accessibility_label(name)
             .child(
@@ -78,7 +78,7 @@ impl DesktopView {
             SidePaneTab::Changes => self
                 .current_review_totals(cx)
                 .map(|totals| format!("+{} −{}", totals.additions, totals.deletions)),
-            SidePaneTab::Files | SidePaneTab::Terminal => None,
+            SidePaneTab::Plan | SidePaneTab::Files | SidePaneTab::File(_) | SidePaneTab::Terminal => None,
         }
     }
 

@@ -28,7 +28,7 @@ impl DesktopView {
             return tasks.clone();
         }
         let rows = self.restored_history.restored_activity.iter().chain(self.transcript.items());
-        let tasks = Rc::new(ActivityTasks::project(rows, self.activity.entries()));
+        let tasks = Rc::new(ActivityTasks::project(rows, self.activity.entries(), self.activity.cleared()));
         *memo = Some((key, tasks.clone()));
         tasks
     }
@@ -36,12 +36,20 @@ impl DesktopView {
     /// Accept a list for the selected session only. A late notification for a
     /// session the user left must not show its work under another thread.
     pub(in crate::desktop::view) fn apply_subagents(&mut self, changed: protocol::SubagentsChanged) -> bool {
-        self.selected_session_id.as_deref() == Some(changed.session_id.as_str()) && self.activity.apply(changed)
+        let applied =
+            self.selected_session_id.as_deref() == Some(changed.session_id.as_str()) && self.activity.apply(changed);
+        if applied {
+            self.follow_agent();
+        }
+        applied
     }
 
     pub(super) fn render_activity_pane(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.output_viewer.is_some() {
             return self.render_output_viewer(cx);
+        }
+        if self.activity.agent.is_some() {
+            return self.render_agent_view(cx);
         }
         let tasks = self.activity_tasks();
         let colors = cx.theme().colors;
@@ -66,6 +74,12 @@ impl DesktopView {
         if !tasks.running.is_empty() {
             self.ensure_activity_tick(cx);
         }
+        let pane = pane.children(
+            self.activity
+                .notice
+                .clone()
+                .map(|notice| warning_alert("activity-notice", notice, &colors)),
+        );
         let mut content = div().w_full().flex().flex_col().gap_1().p_2();
         if !tasks.running.is_empty() {
             content = content.child(self.render_running_header(&tasks, cx));
@@ -116,6 +130,7 @@ impl DesktopView {
             .child(section_label(
                 rust_i18n::t!("app.side_pane.running_section").to_string(),
                 tasks.running.len(),
+                None,
                 cx.theme().colors,
             ))
             .child(
@@ -132,24 +147,49 @@ impl DesktopView {
     fn render_finished_header(&self, tasks: &ActivityTasks, cx: &mut Context<Self>) -> AnyElement {
         let expanded = !self.activity.finished_collapsed;
         let label = rust_i18n::t!("app.side_pane.finished_section").to_string();
-        desktop_ghost_button("activity-finished-toggle")
-            .w_full()
+        let failed = (tasks.failed_total > 0).then(|| format!("{} failed", tasks.failed_total));
+        let name = [
+            Some(label.clone()),
+            Some(tasks.finished_total.to_string()),
+            failed.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+        let toggle = desktop_ghost_button("activity-finished-toggle")
+            .flex_1()
+            .min_w_0()
             .small()
             .aria_expanded(expanded)
-            .accessibility_label(format!("{label}, {}", tasks.finished_total))
+            .accessibility_label(name)
             .child(
                 div()
                     .w_full()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(section_label(label, tasks.finished_total, cx.theme().colors))
+                    .child(section_label(label, tasks.finished_total, failed, cx.theme().colors))
                     .child(transcript_chevron_lane(expanded)),
             )
             .on_click(cx.listener(|view, _, _, cx| {
                 view.activity.finished_collapsed = !view.activity.finished_collapsed;
                 cx.notify();
-            }))
+            }));
+        div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(toggle)
+            .child(
+                desktop_ghost_button("activity-clear-finished")
+                    .label("Clear")
+                    .accessibility_label("Clear finished")
+                    .tooltip("Take finished tasks off this list. The conversation keeps them.")
+                    .xsmall()
+                    .on_click(cx.listener(|view, _, window, cx| view.clear_finished_tasks(window, cx))),
+            )
             .into_any_element()
     }
 
@@ -192,7 +232,8 @@ impl DesktopView {
         );
         let mono = cx.theme().mono_font_family.clone();
         let header = desktop_ghost_button(format!("activity-task-{}", task.key))
-            .w_full()
+            .flex_1()
+            .min_w_0()
             .small()
             .aria_expanded(expanded)
             .accessibility_label(name)
@@ -242,13 +283,73 @@ impl DesktopView {
                 }
                 cx.notify();
             }));
+        let live = task.state.is_live();
+        let stop = self.stop_task_button(format!("activity-stop-{}", task.key), task, cx);
+        let movable = live
+            && matches!(task.source, TaskSource::Command { detached: false, .. })
+            && self.foreground_command_running();
+        let agent = match &task.source {
+            TaskSource::Service { id, .. } if self.agent_has_view(id) => Some(id.clone()),
+            _ => None,
+        };
         div()
             .w_full()
             .flex()
             .flex_col()
-            .child(header)
+            .when(live, |card| {
+                card.rounded_lg()
+                    .border_1()
+                    .border_color(themes::soft_edge_color(colors))
+                    .bg(colors.popover)
+            })
+            .child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(header)
+                    .children(agent.map(|id| {
+                        desktop_ghost_button(format!("activity-open-agent-{id}"))
+                            .label("Open")
+                            .accessibility_label(format!("Open agent: {}", task.title))
+                            .xsmall()
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.open_pane_target(PaneTarget::Subagent { id: id.clone() }, window, cx);
+                            }))
+                    }))
+                    .children(movable.then(|| self.background_button(format!("activity-background-{}", task.key))))
+                    .children(stop),
+            )
             .children(details)
             .into_any_element()
+    }
+
+    /// Stop for one task the service can end by itself.
+    pub(super) fn stop_task_button(
+        &self,
+        id: impl Into<gpui_kit::ElementId>,
+        task: &TaskRow,
+        cx: &mut Context<Self>,
+    ) -> Option<Button> {
+        let TaskSource::Service { id: entry, .. } = &task.source else {
+            return None;
+        };
+        if !task.state.is_live() {
+            return None;
+        }
+        let stopping = self.activity.stopping.contains(entry);
+        let label = if stopping { "Stopping…" } else { "Stop" };
+        let task = task.clone();
+        Some(
+            desktop_ghost_button(id)
+                .label(label)
+                .accessibility_label(format!("{label} {}", task.title))
+                .xsmall()
+                .desktop_disabled(stopping || self.backend.is_none())
+                .on_click(cx.listener(move |view, _, window, cx| view.confirm_stop_task(&task, window, cx))),
+        )
     }
 
     fn render_task_details(
@@ -369,7 +470,7 @@ impl DesktopView {
             .into_any_element()
     }
 
-    fn task_elapsed(&self, source: &TaskSource) -> Option<Duration> {
+    pub(super) fn task_elapsed(&self, source: &TaskSource) -> Option<Duration> {
         match source {
             TaskSource::Command { row_id, .. } => {
                 let index = self.transcript.position_by_id(row_id)?;
@@ -381,7 +482,7 @@ impl DesktopView {
 
     /// Redraw durations once a second while the tab shows running work. The
     /// task ends itself, so a hidden or idle tab costs nothing.
-    fn ensure_activity_tick(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn ensure_activity_tick(&mut self, cx: &mut Context<Self>) {
         if self.activity.tick.is_some() {
             return;
         }
@@ -407,7 +508,12 @@ impl DesktopView {
     }
 }
 
-fn section_label(label: String, count: usize, colors: gpui_kit::component::theme::ThemeColor) -> AnyElement {
+fn section_label(
+    label: String,
+    count: usize,
+    failed: Option<String>,
+    colors: gpui_kit::component::theme::ThemeColor,
+) -> AnyElement {
     div()
         .flex()
         .items_center()
@@ -416,10 +522,11 @@ fn section_label(label: String, count: usize, colors: gpui_kit::component::theme
         .font_medium()
         .child(label)
         .child(div().text_color(themes::muted_text(&colors)).child(count.to_string()))
+        .children(failed.map(|failed| div().text_xs().text_color(colors.danger).child(failed)))
         .into_any_element()
 }
 
-fn task_state_label(state: TaskState) -> String {
+pub(super) fn task_state_label(state: TaskState) -> String {
     match state {
         TaskState::Queued => rust_i18n::t!("app.side_pane.state_queued").to_string(),
         TaskState::Running => rust_i18n::t!("app.side_pane.status_running").to_string(),

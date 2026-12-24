@@ -5,11 +5,12 @@ use super::change_navigation::arm_review_backend;
 use super::*;
 use crate::desktop::transcript::{DiffCard, DiffFile, DiffFileKind, RecordedScope};
 
-const FIRST_EDIT: &str = "--- a/src/first.rs\n+++ b/src/first.rs\n@@ -1 +1 @@\n-old\n+new\n";
+pub(super) const FIRST_EDIT: &str = "--- a/src/first.rs\n+++ b/src/first.rs\n@@ -1 +1 @@\n-old\n+new\n";
 const FIRST_REVERT: &str = "--- a/src/first.rs\n+++ b/src/first.rs\n@@ -1 +1 @@\n-new\n+old\n";
-const SECOND_EDIT: &str = "--- a/src/second.rs\n+++ b/src/second.rs\n@@ -3 +3,2 @@\n-before\n+after\n+more\n";
+pub(super) const SECOND_EDIT: &str =
+    "--- a/src/second.rs\n+++ b/src/second.rs\n@@ -3 +3,2 @@\n-before\n+after\n+more\n";
 
-fn push_edit(view: &mut DesktopView, id: &str, turn: &str, path: &str, patch: &str) {
+pub(super) fn push_edit(view: &mut DesktopView, id: &str, turn: &str, path: &str, patch: &str) {
     let mut row = TranscriptItem::new(id.into(), "diff".into(), "Edit".into(), String::new());
     row.turn_id = Some(turn.to_owned().into());
     row.diff = Some(DiffCard {

@@ -31,8 +31,6 @@ pub(crate) struct InteractionPanelState {
     /// the service default (selected row, else first row). Clicking a card
     /// moves this; digits still commit immediately and Confirm submits it.
     pub(super) interaction_immediate_choice_id: Option<String>,
-    /// Approval panel's full-plan visibility; reset on every interaction.
-    pub(super) interaction_plan_expanded: bool,
 }
 
 impl InteractionPanelState {
@@ -49,7 +47,6 @@ impl InteractionPanelState {
             interaction_answer_texts: Vec::new(),
             interaction_step_index: 0,
             interaction_immediate_choice_id: None,
-            interaction_plan_expanded: false,
         }
     }
 }

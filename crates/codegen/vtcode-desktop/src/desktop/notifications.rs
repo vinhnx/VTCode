@@ -4,6 +4,8 @@ use gpui_kit::{Anchor, App, ClickEvent, Window};
 use super::strings::app;
 
 struct ClipboardCopyNotification;
+struct FileLinkNotification;
+struct BackgroundCommandNotification;
 struct BackgroundAgentActivityNotification;
 struct UpdateAvailableNotification;
 /// A thread handed off from the CLI into the desktop app.
@@ -63,6 +65,26 @@ pub(super) fn copied_to_clipboard(window: &mut Window, cx: &mut App) {
     window.push_notification(
         Notification::success(rust_i18n::t!("app.notifications.copied").to_string())
             .id::<ClipboardCopyNotification>()
+            .placement(Anchor::BottomRight),
+        cx,
+    );
+}
+
+/// "Run in background" moved nothing, and why.
+pub(super) fn background_not_moved(reason: &'static str, window: &mut Window, cx: &mut App) {
+    window.push_notification(
+        Notification::warning(reason)
+            .id::<BackgroundCommandNotification>()
+            .placement(Anchor::BottomRight),
+        cx,
+    );
+}
+
+/// A link named a file the viewer does not show.
+pub(super) fn file_outside_workspace(window: &mut Window, cx: &mut App) {
+    window.push_notification(
+        Notification::warning("This file is outside the workspace.")
+            .id::<FileLinkNotification>()
             .placement(Anchor::BottomRight),
         cx,
     );

@@ -61,6 +61,33 @@ impl Transcript {
             }
         }
     }
+
+    pub fn set_tool_call_id(&mut self, id: &str, tool_call_id: &str) {
+        if let Some(index) = self.position_by_id(id)
+            && let Some(item) = self.items.get_mut(index)
+        {
+            item.tool_call_id = Some(tool_call_id.to_owned());
+        }
+    }
+
+    /// Follow the user's approval of one call. Its run time counts from the
+    /// decision, not from when the call was proposed.
+    pub fn set_awaiting_approval(&mut self, tool_call_id: &str, awaiting: bool) {
+        let Some(item) = self
+            .items
+            .iter_mut()
+            .rev()
+            .find(|item| item.tool_call_id.as_deref() == Some(tool_call_id))
+        else {
+            return;
+        };
+        if item.awaiting_approval == awaiting || !item.is_running_tool() {
+            return;
+        }
+        item.awaiting_approval = awaiting;
+        item.run_clock = (!awaiting).then(RunClock::start);
+        self.bump_revision();
+    }
 }
 
 /// One memoized output tail for an expanded transcript tool row.
