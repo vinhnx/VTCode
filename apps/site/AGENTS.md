@@ -29,8 +29,12 @@
 - Keep colour scarce, above all in the first view: grey frames, icons and controls. The accent is for commands and the
   two buttons that copy the install script. The timeline shows red and green only while the visitor uses the controls,
   and diff rows are faint tints. Security is one step lighter than the other panels.
+- Cards react to the pointer: a faint light, a brighter edge, and the row under it is picked. Nothing moves or changes
+  size, and hover never reveals information, since touch screens do not have it.
 - `--edge`, `--pad` and `--gap` in `styles/site.css` place everything.
 - Copy is short and plain: say what the visitor can do, in the present tense, with no slogans beyond the headline.
+- The footer tells who makes VT Code and links to the docs. Its links mirror the root `README.md`; leave out pages the
+  sections above already link to.
 - Say each thing once: one place per command, claim and icon. Only the install script appears twice, first and last.
 - Icons are the Mac app's own set, Lucide by way of GPUI Kit, in one colour with a 2 px stroke. Use the glyph the app
   uses for the same idea, copied from the `gpui-kit-assets` crate. `public/lucide-license.txt` ships with the page.

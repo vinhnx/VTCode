@@ -75,6 +75,15 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")
   });
 }
 
+// The light on a card follows the pointer; the style sheet draws it.
+for (const card of document.querySelectorAll<HTMLElement>(".panel:not(.film, .intro)")) {
+  card.addEventListener("pointermove", (event) => {
+    const box = card.getBoundingClientRect();
+    card.style.setProperty("--x", `${event.clientX - box.left}px`);
+    card.style.setProperty("--y", `${event.clientY - box.top}px`);
+  }, { passive: true });
+}
+
 /** The system share sheet where there is one, otherwise a copied link. */
 byId("share").addEventListener("click", async () => {
   const label = byId("share-label");

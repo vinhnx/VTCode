@@ -173,7 +173,7 @@ pre { margin: 0; padding: 20px 22px; border-radius: var(--r-card); background: v
 pre em { font-style: normal; color: var(--alert); }
 
 /* One step lighter than the other panels. */
-.security { background: var(--raised); }
+.security { --surface: var(--raised); background: var(--surface); }
 .security .grid { margin: clamp(32px, 4vw, 56px) 0 28px; }
 dt { font-weight: 600; }
 dd { margin-top: 3px; }
@@ -188,7 +188,32 @@ dd { margin-top: 3px; }
 .methods { display: grid; gap: 16px; }
 .methods dt { margin-bottom: 6px; }
 .methods small { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--quiet); }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 26px calc(var(--edge) + var(--pad)); font-size: 14px; color: var(--quiet); }
+/* About the project, and the way into its docs. Lines up with the panels' text. */
+footer { display: grid; grid-template-columns: minmax(0, 1fr) calc((200% - var(--gap)) / 3); gap: 40px var(--gap); padding: clamp(36px, 4vw, 56px) calc(var(--edge) + var(--pad)) 32px; font-size: 14px; color: var(--quiet); }
+footer a:hover { color: var(--ink); }
+.about { max-width: 26em; }
+.about p + p { margin-top: 12px; }
+footer nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; }
+footer h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--ink); }
+footer li a { display: block; padding-block: 4px; }
+.legal { grid-column: 1 / -1; padding-top: 20px; border-top: 1px solid var(--line); }
+
+/* Cards answer the pointer: a soft light follows it, the edge brightens, and the row under it is picked, as in the app.
+   src/main.ts sets --x and --y. Touch screens have no hover, so nothing here carries information. */
+@property --glow { syntax: "<color>"; inherits: false; initial-value: #fff0; }
+@media (hover: hover) {
+  .panel:not(.film, .intro) { transition: --glow 0.3s, box-shadow 0.3s;
+    background: radial-gradient(420px circle at var(--x, 50%) var(--y, 0%), var(--glow), transparent), var(--surface, var(--panel)); }
+  .panel:not(.film, .intro):hover { --glow: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff2b; }
+  .scene li { transition: background 0.15s, box-shadow 0.15s; }
+  .scene :is(ol, ul):hover li:first-child:not(:hover) { background: none; box-shadow: none; }
+  .scene :is(ol, ul) li:hover { background: #ffffff12; box-shadow: inset 2px 0 var(--accent); }
+  .grid .icon { transition: stroke 0.2s; }
+  .grid > div:hover .icon { stroke: var(--accent); }
+}
+/* The whole tile opens its guide, not only the title. */
+.also .grid > div { position: relative; }
+.also dt a::after { content: ""; position: absolute; inset: -12px; border-radius: var(--r-card); }
 
 /* The controls step back while a video plays. Pointing at them, tapping them or reaching them by keyboard brings them back. */
 .timeline { transition: opacity 0.2s; }
@@ -213,7 +238,7 @@ html { scroll-padding-top: 62px; }
 }
 @media (max-width: 900px) {
   .win { height: 560px; }
-  .split { grid-template-columns: minmax(0, 1fr); }
+  .split, footer { grid-template-columns: minmax(0, 1fr); }
   .scene { font-size: 12.5px; line-height: 20px; }
   .scene p, .scene li { padding-inline: 14px; }
 }
@@ -229,6 +254,7 @@ html { scroll-padding-top: 62px; }
   #share-label.flash { position: absolute; top: calc(100% + 14px); right: 0; padding: 6px 14px; white-space: nowrap; border-radius: var(--r-control); background: var(--raised); }
   header nav { flex-wrap: nowrap; gap: clamp(9px, 3.4vw, 14px); font-size: 14px; }
   .pairs { row-gap: 32px; }
+  footer nav { grid-template-columns: 1fr 1fr; }
   .turns button { font-size: 13px; }
   pre { padding: 16px; font-size: 12.5px; }
 }
