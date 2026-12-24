@@ -1,6 +1,8 @@
 # Pull-request and main-branch quality gate: formatting, workspace lint, the
 # full nextest suite on Linux, and a bounded nextest smoke matrix on macOS and
-# Windows, as four parallel jobs with no `needs:` edges.
+# Windows, plus the website and WebMCP editor checks. A short `scope` job reads
+# the diff first, so a change that cannot reach Rust starts no Rust, macOS or
+# Windows runner (scripts/ci_scope.py). Fast gates always run.
 #
 # Design contract (docs/development/ci-cd.md):
 # - Same gates as the local scripts: `cargo fmt --all -- --check`,
@@ -37,6 +39,70 @@ env:
   INSTA_UPDATE: "no"
 
 jobs:
+  scope:
+    name: Select jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+      web: ${{ steps.scope.outputs.web }}
+    steps:
+      - name: Check out source
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Pushes to main and manual runs leave the outputs empty, which runs every job.
+      - name: Read the diff
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          python3 scripts/ci_scope.py --base "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
+
+  web:
+    name: Website and WebMCP editor
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.web != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.3.14
+
+      - name: Install browser dependencies
+        working-directory: apps/webmcp
+        run: bun install --frozen-lockfile
+
+      # The same checks and build as webmcp.yml, without the deployment.
+      - name: Check and build the browser editor
+        working-directory: apps/webmcp
+        run: |
+          bun run typecheck
+          bun run test
+          bun run build
+
+      - name: Check and build the website
+        if: ${{ !cancelled() }}
+        working-directory: apps/site
+        run: |
+          ../webmcp/node_modules/.bin/tsc -p .
+          bun test
+          ./build.sh
+
   fast-gates:
     name: Fast gates (fmt + governance)
     runs-on: ubuntu-latest
@@ -65,6 +131,7 @@ jobs:
         run: |
           bash scripts/tests/test_repo_hooks.sh
           python3 -m unittest discover -s scripts/tests -p test_select_tests.py
+          python3 -m unittest discover -s scripts/tests -p test_ci_scope.py
           python3 -m unittest \
             scripts/tests/test_check_no_unwrap_expect_prod.py \
             scripts/tests/test_check_no_panic_in_result_fn.py \
@@ -95,6 +162,8 @@ jobs:
 
   clippy:
     name: Clippy (workspace, -D warnings)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -130,6 +199,8 @@ jobs:
 
   tests:
     name: Tests (nextest)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -240,6 +311,8 @@ jobs:
   # (tool schemas, TUI rendering, sandbox path policy, PTY sessions) should.
   platform-smoke:
     name: Platform smoke (${{ matrix.os }})
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

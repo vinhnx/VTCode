@@ -14,6 +14,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31'
+        - 'oven-sh/setup-bun@v2.2.0'
         - 'swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266'
         - 'taiki-e/install-action@v2.90.13'
     '.github/workflows/deny.yml':
