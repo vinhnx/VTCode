@@ -48,10 +48,10 @@ Use `--port 5174` if port `5173` is already in use. Use the same port in the bro
 
 The maintained app is published at both of these URLs:
 
-| Deployment   | URL                                   | Exact origin                         | Role                                 |
-| ------------ | ------------------------------------- | ------------------------------------ | ------------------------------------ |
-| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/> | `https://vtcode.vinhnx.chatgpt.site` | Hosted WebMCP demonstration          |
-| GitHub Pages | <https://vinhnx.github.io/VTCode/>    | `https://vinhnx.github.io`           | Static fallback and reference client |
+| Deployment   | URL                                       | Exact origin                         | Role                                 |
+| ------------ | ----------------------------------------- | ------------------------------------ | ------------------------------------ |
+| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/>     | `https://vtcode.vinhnx.chatgpt.site` | Hosted WebMCP demonstration          |
+| GitHub Pages | <https://vinhnx.github.io/VTCode/webmcp/> | `https://vinhnx.github.io`           | Static fallback and reference client |
 
 Both deployments start in safe in-memory fallback mode. The page derives its pairing origin from
 `window.location.origin`, so the URL path is never copied into the origin allowlist. See the
@@ -76,7 +76,7 @@ session. Use `--replace` only when you want to revoke current sessions and issue
 
 Paste the newest WebSocket URL and one-time code into **Settings**. A bridge started with `http://localhost:5173` will
 reject either deployed page's origin, which the browser can report as the generic **WebSocket connection failed**
-message. The GitHub Pages `/VTCode/` path is not part of its origin.
+message. The GitHub Pages `/VTCode/webmcp/` path is not part of its origin.
 
 The printed `ws://127.0.0.1:<port>/webmcp` URL is reachable only from a browser that can reach the same machine. A
 remote or sandboxed in-app browser needs a TLS-terminating reverse proxy and a reachable `wss://` endpoint; the GitHub
@@ -208,8 +208,8 @@ Then use `http://localhost:5174` consistently in the browser and pairing command
 Make sure the bridge or active VT Code session is still running. Paste the newest WebSocket URL and one-time code from
 that same process. Its origin must exactly match the browser origin; `localhost` and `127.0.0.1` are different origins.
 For the ChatGPT Site, pair with `https://vtcode.vinhnx.chatgpt.site`. For GitHub Pages, pair with
-`https://vinhnx.github.io`, not the full `https://vinhnx.github.io/VTCode/` URL. If an existing active bridge was paired
-for another configured origin, run `/webmcp pair <exact-browser-origin>` to issue a code without revoking the other
+`https://vinhnx.github.io`, not the full `https://vinhnx.github.io/VTCode/webmcp/` URL. If an existing active bridge was
+paired for another configured origin, run `/webmcp pair <exact-browser-origin>` to issue a code without revoking the other
 session; use `--replace` only when intentionally revoking it, then paste the newly printed values.
 
 ### The TUI prints no URL or pairing code

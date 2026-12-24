@@ -230,7 +230,7 @@ openai_api_key = "your_openai_api_key_here"
 The repository's GitHub Actions workflows:
 
 - `build-linux-windows.yml` - Release binary builds (Linux/Windows)
-- `webmcp.yml` - WebMCP browser editor typecheck, tests, and deploy
+- `webmcp.yml` - Website and WebMCP browser editor typecheck, tests, and deploy
 
 ## Pre-commit Hooks
 

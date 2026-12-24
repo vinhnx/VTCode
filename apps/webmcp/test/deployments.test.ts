@@ -14,7 +14,7 @@ test("published WebMCP deployments keep exact URLs and origins", () => {
       },
       {
         id: "github-pages",
-        url: "https://vinhnx.github.io/VTCode/",
+        url: "https://vinhnx.github.io/VTCode/webmcp/",
         origin: "https://vinhnx.github.io",
       },
     ],

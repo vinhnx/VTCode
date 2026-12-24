@@ -207,14 +207,14 @@ compiled clap command tree as `--help`; there is no separately maintained comman
 errors propagate to the caller. Existing files with matching names are overwritten; other files
 in the directory are retained, so use a fresh staging directory when packaging.
 
-### 2. WebMCP application (`webmcp.yml`)
+### 2. Website and WebMCP application (`webmcp.yml`)
 
-**Triggers:** push to `main` touching `apps/webmcp/**` or the workflow itself, plus manual
+**Triggers:** push to `main` touching `apps/site/**`, `apps/webmcp/**` or the workflow itself, plus manual
 `workflow_dispatch`.
 
 **Jobs:** one `deploy` job sets up Bun, installs the browser dependencies with a frozen lockfile,
-runs the editor typecheck and tests in `parallel:`, builds the Vite app, and publishes it to
-GitHub Pages.
+typechecks and tests the website and the editor in `parallel:`, builds both, and publishes one
+artifact to GitHub Pages: the website at `/VTCode/` and the editor at `/VTCode/webmcp/`.
 
 ### hotpath Cloud benchmark (`hotpath-benchmark.yml`, `hotpath-relay.yml`)
 

@@ -15,13 +15,13 @@ TLS; remote access must go through a TLS-terminating reverse proxy.
 
 The maintained browser app is published at two exact origins:
 
-| Deployment   | URL                                   | Origin                               |
-| ------------ | ------------------------------------- | ------------------------------------ |
-| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/> | `https://vtcode.vinhnx.chatgpt.site` |
-| GitHub Pages | <https://vinhnx.github.io/VTCode/>    | `https://vinhnx.github.io`           |
+| Deployment   | URL                                       | Origin                               |
+| ------------ | ----------------------------------------- | ------------------------------------ |
+| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/>     | `https://vtcode.vinhnx.chatgpt.site` |
+| GitHub Pages | <https://vinhnx.github.io/VTCode/webmcp/> | `https://vinhnx.github.io`           |
 
 The bridge does not hardcode these deployments. A caller must explicitly add the origins it intends to accept; the
-GitHub Pages `/VTCode/` path is not part of the origin. Multiple exact origins may share one listener. Calling
+GitHub Pages `/VTCode/webmcp/` path is not part of the origin. Multiple exact origins may share one listener. Calling
 `begin_pairing_for_origin` for another allowed origin replaces only the pending one-time code, while existing
 authenticated sessions remain valid; `replace_pairing_for_origin` intentionally revokes all sessions.
 

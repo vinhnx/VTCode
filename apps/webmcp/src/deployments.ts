@@ -15,7 +15,7 @@ export const WEBMCP_DEPLOYMENTS: readonly WebMcpDeployment[] = Object.freeze([
   {
     id: "github-pages",
     label: "GitHub Pages",
-    url: "https://vinhnx.github.io/VTCode/",
+    url: "https://vinhnx.github.io/VTCode/webmcp/",
     origin: "https://vinhnx.github.io",
   },
 ]);

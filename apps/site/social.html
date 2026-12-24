@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VT Code share card</title>
+<link rel="stylesheet" href="./styles/site.css">
+<link rel="stylesheet" href="./styles/window.css">
+<link rel="stylesheet" href="./styles/desk.css">
+<style>
+/* 1280x640: the 2:1 shape that GitHub and X both use. Text is sized to stay readable in a 500px wide preview. */
+body { width: 1280px; height: 640px; padding: 14px; overflow: hidden; display: grid; grid-template-columns: 560px 1fr; gap: 14px; }
+body .panel { border-radius: 34px; }
+body .words { padding: 44px 46px; display: flex; flex-direction: column; }
+body .words .brand { display: flex; align-items: center; gap: 16px; font-size: 32px; font-weight: 600; color: var(--ink); }
+body .words h1 { margin-top: auto; font-size: 86px; line-height: 0.99; }
+body .words .lead { margin-top: 26px; font-size: 30px; line-height: 1.32; letter-spacing: -0.012em; text-wrap: balance; }
+body .words .url { margin-top: auto; font-size: 23px; color: var(--accent); }
+/* The window runs off the right and bottom edges, so its text can be larger than life. */
+body .shot { padding: 0; position: relative; background: linear-gradient(155deg, var(--raised), var(--panel)); }
+body .shot .win { position: absolute; left: 40px; top: 40px; width: 640px; height: 520px; zoom: 1.42; }
+body .shot .d-column { margin: 0; width: 560px; }
+body .shot .d-rows { overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="panel words">
+  <div class="brand"><img src="../../resources/icons/vtcode-app-light-128.png" width="54" height="54" alt="">VT Code</div>
+  <h1>Let it code. <span>Keep control.</span></h1>
+  <p class="lead">An open-source coding agent for your Mac and your terminal.</p>
+  <div class="url">vinhnx.github.io/VTCode</div>
+</div>
+<div class="panel shot"></div>
+<script type="module" src="./src/social.ts"></script>
+</body>
+</html>

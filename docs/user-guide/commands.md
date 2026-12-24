@@ -462,8 +462,8 @@ Use `/webmcp connect <origin>` (or its `/webmcp pair` alias) when the browser mu
 VT Code session. The printed WebSocket URL and one-time pairing code belong to that running TUI process.
 
 For the published WebMCP app, use `https://vtcode.vinhnx.chatgpt.site` for the ChatGPT Site or
-`https://vinhnx.github.io` for the GitHub Pages page at `https://vinhnx.github.io/VTCode/`. The path is not part of the
-origin. Add both exact origins to `[webmcp].allowed_origins` when one listener should serve both pages.
+`https://vinhnx.github.io` for the GitHub Pages page at `https://vinhnx.github.io/VTCode/webmcp/`. The path is not part
+of the origin. Add both exact origins to `[webmcp].allowed_origins` when one listener should serve both pages.
 
 Pair from the two sides in this order:
 
