@@ -75,3 +75,34 @@ test("a video started by hand gives way once it leaves the screen", () => {
   expect(scroll(1, 0.05)).toEqual([false, true]);
   expect(scroll(1, 0)).toEqual([true, false]);
 });
+
+test("a video resumes on return even beside a larger one the visitor paused", () => {
+  const { app, terminal, scroll } = setup();
+  scroll(1, 0.6);
+  app.stop();
+  terminal.play();
+  expect(scroll(1, 0)).toEqual([false, false]);
+  expect(scroll(1, 0.24)).toEqual([false, false]);
+  expect(scroll(1, 0.25)).toEqual([false, true]);
+  terminal.stop();
+  scroll(1, 0);
+  expect(scroll(1, 0.6)).toEqual([false, false]);
+});
+
+test("a video keeps playing when one the visitor paused becomes the larger", () => {
+  const { app, scroll } = setup();
+  scroll(1, 0);
+  app.stop();
+  expect(scroll(0.4, 0.8)).toEqual([false, true]);
+  expect(scroll(0.8, 0.4)).toEqual([false, true]);
+  expect(scroll(1, 0.05)).toEqual([false, true]);
+  expect(scroll(1, 0)).toEqual([false, false]);
+});
+
+test("pausing one video does not start a larger one that is beside it", () => {
+  const { app, scroll } = setup();
+  scroll(0.5, 0.8);
+  app.play();
+  app.stop();
+  expect(scroll(0.45, 0.85)).toEqual([false, false]);
+});

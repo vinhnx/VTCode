@@ -10,6 +10,8 @@ const ENOUGH = 0.25;
 export class Spotlight<T extends Playable> {
   #current: T | undefined;
   #inView: T | undefined;
+  /** The current video was stopped because the visitor scrolled, not because they paused it. */
+  #away = false;
   readonly #shares = new Map<T, number>();
   readonly #held = new Set<T>();
 
@@ -21,12 +23,19 @@ export class Spotlight<T extends Playable> {
     for (const [candidate, shown] of this.#shares) {
       if (shown >= ENOUGH && shown > most) [best, most] = [candidate, shown];
     }
-    // A video the visitor started keeps playing beside a larger one until it has left the screen.
-    const currentShows = this.#current !== undefined && (this.#shares.get(this.#current) ?? 0) > 0;
-    if (best === this.#inView && (currentShows || best === undefined)) return;
+    const current = this.#current;
+    const shown = current ? this.#shares.get(current) ?? 0 : 0;
+    // What the visitor chose, playing or paused, stands beside a larger video until it has left the screen.
+    if (best === this.#inView && shown > 0 && !this.#away) return;
     this.#inView = best;
-    if (best && !this.#held.has(best)) best.play();
-    else this.#current?.pause();
+    let next = best;
+    if (best && this.#held.has(best)) next = current && !this.#held.has(current) && shown >= ENOUGH ? current : undefined;
+    if (next) {
+      if (next !== current || this.#away) next.play();
+    } else if (!this.#away) {
+      current?.pause();
+      this.#away = true;
+    }
   }
 
   /** `video` started, whoever started it. */
@@ -49,6 +58,7 @@ export class Spotlight<T extends Playable> {
   #take(video: T): void {
     const previous = this.#current;
     this.#current = video;
+    this.#away = false;
     if (previous !== video) previous?.pause();
   }
 }
