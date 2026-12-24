@@ -5,6 +5,45 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.194.0 - 2026-12-24
+
+### Highlights
+
+#### Bug Fixes
+
+- Avoid unwrap on missing workspace in mention scan (c083f41b) (@vinhnx)
+- Publish releases after upload, and keep website videos at a fixed height (983ceb85) (@vinhnx)
+- Keep every shell word and close expansion and heredoc gaps (28812b67)
+- Stop losing subagent reads and blocking edit-test cycles (2eebdbb6)
+- Answer every tool call and stop delaying local reads (5c3183f3)
+- Read the text glued to a vanishing expansion (9d5fe8b2)
+- End each expansion where the shell ends it (436e2f72)
+- Let the button go when a click or drag fails (4eb99c4f)
+- Kill every command VT Code started when it exits (6b0a2784)
+- Report each output chunk once (a7097558)
+
+#### Documentation
+
+- Show both apps with films (7d5eccf3) (@vinhnx)
+
+#### Features
+
+- Add the VT Code landing page (b95fbd04) (@vinhnx)
+- Simpler share card, and sound shown as on (c75d7ca4) (@vinhnx)
+- Follow the Mac app's Zen mode (e8916113) (@vinhnx)
+- Let cards and video fill the page width (46dddf2f) (@vinhnx)
+- Run on the CLI's shared core and rebuild the layout (cc8b86e2) (@vinhnx)
+- One command style, and a faster first paint (3225b090) (@vinhnx)
+- Link every control to its side pane view (e1923a1c) (@vinhnx)
+- Add a live browser that the agent can use (bdd64574)
+- Guard quits, steer live turns, and count output lines live (d73596e1)
+
+### Other Changes
+
+#### CI
+
+- Run only what a change can break, with the Mac checks local (acef6f45) (@vinhnx)
+
 ## 0.193.0 - 2026-12-22
 
 ### Highlights
