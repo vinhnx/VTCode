@@ -92,11 +92,11 @@ pub(super) fn reject_policy_denied(
         .push_tool_error(tool_call_id.to_string(), tool_name, &serde_json::Value::String(detail), is_gemini);
 }
 
-/// Settle a tool call that a hard loop stop kept from running.
+/// Settle a tool call that never ran because the batch ended before it.
 ///
 /// Every call the model made needs a response; without one the history
 /// normalizer can only insert a placeholder that hides why the call never ran.
-pub(super) fn reject_loop_stopped(
+pub(super) fn reject_unexecuted(
     runtime: &mut AgentRuntime,
     event_recorder: &mut ExecEventRecorder,
     tool_name: &str,

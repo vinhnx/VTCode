@@ -171,6 +171,9 @@ pub struct SafetyGatewayConfig {
     pub approval_risk_threshold: RiskLevel,
     /// Enforce short-window rate limiting (per-second/per-minute).
     pub enforce_rate_limits: bool,
+    /// Whether local reads take slots in the one-second window. They always
+    /// count toward the per-minute limit.
+    pub pace_local_reads: bool,
 }
 
 impl Default for SafetyGatewayConfig {
@@ -184,6 +187,7 @@ impl Default for SafetyGatewayConfig {
             workspace_trust: WorkspaceTrust::Trusted,
             approval_risk_threshold: RiskLevel::Medium,
             enforce_rate_limits: true,
+            pace_local_reads: true,
         }
     }
 }
@@ -267,6 +271,19 @@ impl SafetyGateway {
         self.config.write().enforce_rate_limits = enabled;
     }
 
+    /// Choose whether local reads take slots in the one-second window.
+    pub fn set_local_read_pacing(&self, enabled: bool) {
+        self.config.write().pace_local_reads = enabled;
+    }
+
+    /// Whether a call takes a slot in the one-second window. Only the named
+    /// built-in reads can be exempt: commands, network reads, MCP tools, and
+    /// anything unknown stay paced.
+    fn takes_burst_slot(&self, tool_name: &str) -> bool {
+        self.config.read().pace_local_reads
+            || !matches!(tool_name, tools::READ_FILE | tools::LIST_FILES | tools::CODE_SEARCH)
+    }
+
     /// Reset rate-limiter windows (call at start of new turn)
     pub fn start_turn(&self) {
         let mut state = self.rate_state.lock();
@@ -322,7 +339,7 @@ impl SafetyGateway {
             "SafetyGateway: checking safety"
         );
 
-        if let Err(err) = self.check_rate_limits() {
+        if let Err(err) = self.check_rate_limits(self.takes_burst_slot(tool_name)) {
             tracing::warn!(
                 invocation_id = %inv_id,
                 error = %err,
@@ -363,11 +380,12 @@ impl SafetyGateway {
             return SafetyCheckResult { decision, retry_after: None, violation: None };
         }
 
+        let takes_burst_slot = self.takes_burst_slot(tool_name);
         let now = Instant::now();
         let mut state = self.rate_state.lock();
-        match self.check_rate_limits_locked(&mut state, now) {
+        match self.check_rate_limits_locked(&mut state, now, takes_burst_slot) {
             Ok(()) => {
-                self.record_execution_locked(&mut state, now);
+                self.record_execution_locked(&mut state, now, takes_burst_slot);
                 SafetyCheckResult { decision, retry_after: None, violation: None }
             }
             Err(err) => {
@@ -474,21 +492,26 @@ impl SafetyGateway {
     /// Record that a tool call was executed (for rate limiting)
     pub fn record_execution(&self) {
         let mut state = self.rate_state.lock();
-        self.record_execution_locked(&mut state, Instant::now());
+        self.record_execution_locked(&mut state, Instant::now(), true);
     }
 
     /// Check rate limits without recording
-    fn check_rate_limits(&self) -> Result<(), SafetyError> {
+    fn check_rate_limits(&self, takes_burst_slot: bool) -> Result<(), SafetyError> {
         let mut state = self.rate_state.lock();
-        self.check_rate_limits_locked(&mut state, Instant::now())
+        self.check_rate_limits_locked(&mut state, Instant::now(), takes_burst_slot)
     }
 
-    fn check_rate_limits_locked(&self, state: &mut RateLimiterState, now: Instant) -> Result<(), SafetyError> {
+    fn check_rate_limits_locked(
+        &self,
+        state: &mut RateLimiterState,
+        now: Instant,
+        takes_burst_slot: bool,
+    ) -> Result<(), SafetyError> {
         let config = self.config.read();
         self.prune_rate_windows(state, now);
 
         if config.enforce_rate_limits {
-            if state.calls_per_second.len() >= config.rate_limit_per_second {
+            if takes_burst_slot && state.calls_per_second.len() >= config.rate_limit_per_second {
                 return Err(SafetyError::RateLimitExceeded {
                     current: state.calls_per_second.len(),
                     max: config.rate_limit_per_second,
@@ -510,8 +533,10 @@ impl SafetyGateway {
         Ok(())
     }
 
-    fn record_execution_locked(&self, state: &mut RateLimiterState, now: Instant) {
-        state.calls_per_second.push_back(now);
+    fn record_execution_locked(&self, state: &mut RateLimiterState, now: Instant, takes_burst_slot: bool) {
+        if takes_burst_slot {
+            state.calls_per_second.push_back(now);
+        }
         state.calls_per_minute.push_back(now);
     }
 

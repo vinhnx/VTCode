@@ -13,21 +13,31 @@ use tokio::time::Duration;
 use tracing::{info, warn};
 
 impl AgentRunner {
-    pub(super) async fn throttle_repeated_tool(&self, name: &str) {
-        let repeat_count = self.loop_detector.lock().get_call_count(name);
-        if repeat_count > 1 {
-            let delay_ms = (LOOP_THROTTLE_BASE_MS * repeat_count as u64).min(LOOP_THROTTLE_MAX_MS);
-            if !self.quiet {
-                info!(
-                    agent = %self.agent_type,
-                    tool = %name,
-                    repeat_count,
-                    delay_ms,
-                    "Throttling repeated tool call"
-                );
-            }
-            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+    pub(super) async fn throttle_repeated_tool(&self, name: &str, args: &serde_json::Value) {
+        let Some(delay) = self.repeat_throttle_delay(name, args) else {
+            return;
+        };
+        if !self.quiet {
+            info!(
+                agent = %self.agent_type,
+                tool = %name,
+                delay_ms = delay.as_millis() as u64,
+                "Throttling repeated tool call"
+            );
         }
+        tokio::time::sleep(delay).await;
+    }
+
+    /// Pause before a call that repeats an earlier one, growing with each repeat.
+    pub(in super::super) fn repeat_throttle_delay(&self, name: &str, args: &serde_json::Value) -> Option<Duration> {
+        let repeat_count = self.loop_detector.lock().identical_call_count(name, args);
+        (repeat_count > 1).then(|| {
+            Duration::from_millis(
+                LOOP_THROTTLE_BASE_MS
+                    .saturating_mul(repeat_count as u64)
+                    .min(LOOP_THROTTLE_MAX_MS),
+            )
+        })
     }
 
     pub(super) async fn try_execute_fallback(

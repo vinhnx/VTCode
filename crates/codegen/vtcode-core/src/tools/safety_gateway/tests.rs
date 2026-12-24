@@ -162,6 +162,41 @@ async fn test_atomic_check_and_record_rate_limited() {
 }
 
 #[tokio::test]
+async fn unpaced_local_reads_leave_burst_slots_to_other_calls() {
+    let config = SafetyGatewayConfig {
+        rate_limit_per_second: 1,
+        rate_limit_per_minute: Some(5),
+        pace_local_reads: false,
+        ..Default::default()
+    };
+    let gateway = SafetyGateway::with_config(config);
+    let ctx = make_ctx();
+    let args = serde_json::json!({});
+    let limited_window = |result: SafetyCheckResult| match result.violation {
+        Some(SafetyError::RateLimitExceeded { window, .. }) => Some(window),
+        _ => None,
+    };
+
+    for tool in [tools::READ_FILE, tools::LIST_FILES, tools::CODE_SEARCH] {
+        assert_eq!(limited_window(gateway.check_and_record(&ctx, tool, &args).await), None, "{tool}");
+    }
+    // The reads took no slot, so the first other call still gets the only one.
+    assert_eq!(limited_window(gateway.check_and_record(&ctx, tools::WEB_FETCH, &args).await), None);
+    for tool in [
+        tools::WEB_FETCH,
+        tools::EXEC_COMMAND,
+        tools::WRITE_FILE,
+        "mcp::demo::read_file",
+    ] {
+        assert_eq!(limited_window(gateway.check_and_record(&ctx, tool, &args).await), Some("1s"), "{tool}");
+    }
+    // Reads keep running past a full burst window but not past the minute quota.
+    assert!(!gateway.check_safety(&ctx, tools::READ_FILE, &args).await.is_denied());
+    assert_eq!(limited_window(gateway.check_and_record(&ctx, tools::READ_FILE, &args).await), None);
+    assert_eq!(limited_window(gateway.check_and_record(&ctx, tools::READ_FILE, &args).await), Some("60s"));
+}
+
+#[tokio::test]
 async fn test_command_policy_enforcement() {
     let mut commands_config = CommandsConfig::default();
     commands_config.deny_list.push("rm".to_string());

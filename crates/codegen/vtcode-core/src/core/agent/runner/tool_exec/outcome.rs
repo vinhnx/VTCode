@@ -224,18 +224,20 @@ fn classify_halt_decision(category: ErrorCategory) -> ToolHaltDecision {
     }
 }
 
+/// Apply the halt policy for a failed call. Returns the reason when the
+/// failure stops the calls that have not started yet.
 pub(super) fn apply_tool_failure_halt_policy(
     session_state: &mut crate::core::agent::session::AgentSessionState,
     category: ErrorCategory,
-) -> bool {
+) -> Option<&'static str> {
     match classify_halt_decision(category) {
-        ToolHaltDecision::Continue => false,
+        ToolHaltDecision::Continue => None,
         ToolHaltDecision::Halt { warning, safeguard_halt } => {
             session_state.push_warning(warning);
             if safeguard_halt {
                 session_state.outcome = crate::core::agent::task::TaskOutcome::tool_safeguard_halt(0);
             }
-            true
+            Some(warning)
         }
     }
 }

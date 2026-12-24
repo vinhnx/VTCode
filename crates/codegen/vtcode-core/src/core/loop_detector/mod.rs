@@ -544,6 +544,16 @@ impl LoopDetector {
         self.tool_counts.get(tool_name).copied().unwrap_or(0)
     }
 
+    /// How many recorded calls in the window match this one's tool and
+    /// normalized arguments.
+    pub(crate) fn identical_call_count(&self, tool_name: &str, args: &serde_json::Value) -> usize {
+        let args_hash = hash_normalized_args(tool_name, args);
+        self.recent_calls
+            .iter()
+            .filter(|call| call.tool_name == tool_name && call.args_hash == args_hash)
+            .count()
+    }
+
     /// Get cumulative read-only call count since last reset.
     pub fn total_readonly_calls(&self) -> usize {
         self.total_readonly_calls

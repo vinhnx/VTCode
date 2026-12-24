@@ -472,7 +472,10 @@ async fn sequential_policy_failure_halts_following_tool_calls() {
 
     let events = recorder.into_events();
     assert!(completed_tool_invocation_item_id(&events, "call-blocked").is_some());
-    assert!(completed_tool_invocation_item_id(&events, "call-patch").is_none());
+    // The skipped call is closed as failed, never left open, and never ran.
+    let skipped = completed_tool_invocation_item_id(&events, "call-patch").expect("skipped call is closed");
+    assert_eq!(completed_tool_output_count(&events, "call-patch", ToolCallStatus::Failed, &skipped), 1);
+    assert_eq!(fs::read_to_string(temp.path().join("note.txt")).expect("note"), "hello\n");
 }
 
 #[tokio::test]
@@ -592,9 +595,84 @@ async fn steer_stop_closes_open_tool_calls_with_failed_output_items() {
         .await
         .expect("tool execution should finish");
 
+    let response = tool_response_texts(&runtime, &tool_call_id);
+    assert_eq!(response.len(), 1, "{response:?}");
+    assert!(response[0].contains("not executed"), "{response:?}");
     let events = recorder.into_events();
     let call_item_id = completed_tool_invocation_item_id(&events, &tool_call_id).expect("completed invocation");
     assert_eq!(completed_tool_output_count(&events, &tool_call_id, ToolCallStatus::Failed, &call_item_id), 1);
+}
+
+fn tool_response_texts(runtime: &AgentRuntime, call_id: &str) -> Vec<String> {
+    runtime
+        .state
+        .messages
+        .iter()
+        .filter(|message| message.tool_call_id.as_deref() == Some(call_id))
+        .map(|message| message.content.as_text().into_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn halting_failure_answers_the_calls_it_kept_from_running() {
+    let temp = TempDir::new().expect("tempdir");
+    let mut config = VTCodeConfig::default();
+    config.commands.deny_regex = vec!["^blocked-cmd$".to_string()];
+    let mut runner = Box::pin(make_runner(&temp, config, "thread-halt-answers")).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.to_string()]).await;
+    let calls = [("cmd-a", "blocked-cmd"), ("cmd-b", "printf b"), ("cmd-c", "printf c")]
+        .map(|(id, cmd)| {
+            ToolCall::function(id.to_string(), tools::EXEC_COMMAND.to_string(), json!({"cmd": cmd}).to_string())
+        })
+        .to_vec();
+    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-halt".to_string(), 16, 128_000), None, None);
+    // Providers may reuse ids between turns: an answer to an earlier `cmd-b`
+    // must not count for this one.
+    let history = runtime.state.messages_mut();
+    history.push(Message::assistant_with_tools(String::new(), vec![calls[1].clone()]));
+    history.push(Message::tool_response("cmd-b".to_string(), "earlier turn".to_string()));
+    history.push(Message::assistant_with_tools(String::new(), calls.clone()));
+    let mut recorder = ExecEventRecorder::new("thread-halt-answers", None, None);
+
+    runner
+        .execute_tool_call_batches(calls, &mut runtime, &mut recorder, "[halt]", false, false)
+        .await
+        .expect("tool execution should finish");
+
+    let blocked = tool_response_texts(&runtime, "cmd-a");
+    assert_eq!(blocked.len(), 1, "{blocked:?}");
+    assert!(!blocked[0].contains("not executed"), "{blocked:?}");
+    for (id, responses) in [("cmd-b", 2), ("cmd-c", 1)] {
+        let texts = tool_response_texts(&runtime, id);
+        assert_eq!(texts.len(), responses, "{texts:?}");
+        let skipped = &texts[responses - 1];
+        assert!(skipped.contains("not executed") && skipped.contains("denied by policy"), "{skipped}");
+    }
+    let order: Vec<_> = runtime
+        .state
+        .messages
+        .iter()
+        .skip(3)
+        .filter_map(|message| message.tool_call_id.as_deref())
+        .collect();
+    assert_eq!(order, ["cmd-a", "cmd-b", "cmd-c"]);
+}
+
+#[tokio::test]
+async fn only_identical_calls_are_throttled_as_repeats() {
+    let temp = TempDir::new().expect("tempdir");
+    let runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-throttle")).await;
+    let read = |path: &str| json!({"path": path});
+    {
+        let mut detector = runner.loop_detector.lock();
+        for path in ["c.rs", "a.rs", "b.rs", "c.rs"] {
+            drop(detector.record_call(tools::READ_FILE, &read(path)));
+        }
+    }
+    let delay = |path: &str| runner.repeat_throttle_delay(tools::READ_FILE, &read(path));
+
+    assert_eq!(delay("a.rs"), None, "independent reads are not repeats");
+    assert_eq!(delay("c.rs"), Some(Duration::from_millis(150)), "twice the 75 ms base");
 }
 
 #[tokio::test]

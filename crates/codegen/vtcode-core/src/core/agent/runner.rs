@@ -373,6 +373,11 @@ impl AgentRunner {
             Some(session_config.effective()),
         );
         let tool_registry = ToolRegistry::new(workspace.clone()).await;
+        // `max_parallel_tool_calls` already bounds local reads, so the default
+        // burst limit only delays them. A limit the operator set covers them too.
+        tool_registry
+            .safety_gateway()
+            .set_local_read_pacing(crate::tools::rate_limit_config::tool_calls_per_second_from_env().is_some());
         tool_registry.set_inspection_mode(session_config.effective().agent.harness.inspection.mode);
         tool_registry.set_harness_session(session_id.clone());
         tool_registry.set_matrix_coordinator(

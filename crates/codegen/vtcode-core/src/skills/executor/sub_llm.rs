@@ -279,7 +279,8 @@ async fn execute_skill_tool_calls(
     let mut force_tool_free_synthesis_reason = None;
 
     // Execute each tool call
-    for tool_call in tool_calls {
+    let mut tool_calls = tool_calls.into_iter();
+    for tool_call in tool_calls.by_ref() {
         // Extract function name and arguments
         if let Some(tool_name) = tool_call.tool_name() {
             let tool_name = tool_name.to_string();
@@ -347,7 +348,18 @@ async fn execute_skill_tool_calls(
             }
         } else {
             warn!("Tool call has no function: {:?}", tool_call.call_type);
+            Arc::make_mut(&mut request.messages).push(Message::tool_response(
+                tool_call.id.clone(),
+                "The call was not executed. It names no function.".to_string(),
+            ));
         }
+    }
+    // Providers reject a request that leaves a tool call without a response.
+    for unexecuted in tool_calls {
+        Arc::make_mut(&mut request.messages).push(Message::tool_response(
+            unexecuted.id,
+            "The call was not executed. An earlier call stopped this batch.".to_string(),
+        ));
     }
     force_tool_free_synthesis_reason
 }

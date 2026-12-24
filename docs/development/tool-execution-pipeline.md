@@ -29,11 +29,19 @@ prevalidated, then dispatches through the existing harness route. Dispatch retai
 the supplied execution settlement mode.
 
 A call over the safety gateway's one-second limit waits for a free slot and keeps
-its attempts; the per-minute quota and policy denials are returned at once. Other
+its attempts; the per-minute quota and policy denials are returned at once. Headless
+runs exempt `read_file`, `list_files`, and `code_search` from that one-second limit,
+because `max_parallel_tool_calls` already bounds them, unless
+`VTCODE_TOOL_RATE_LIMIT_PER_SECOND` is set. Other
 safety denials, structured error outputs, and dispatch errors use one retry step.
 It preserves category-specific recovery guidance and retry hints. Success reports
 the actual attempt count and the last recovered category; terminal failure keeps
 the final error context. The facade retains handler history and timeout metadata.
+
+Every call in a model response gets exactly one tool response. When a halting
+failure, a hard loop stop, or an operator stop ends a headless batch early, the calls
+that never ran are answered with that reason. The interactive runloop and the skill
+sub-LLM do the same for their batches.
 
 Argument preparation normalizes through the existing kernel, then classifies
 verification commands and resolves their preview budgets before stripping

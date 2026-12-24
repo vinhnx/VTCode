@@ -531,3 +531,88 @@ async fn test_skill_adapter_without_metrics_runs_unrecorded() {
     let result = adapter.execute(json!({})).await.expect("unmetered execution succeeds");
     assert_eq!(result["skill_name"], "test-skill");
 }
+
+/// The batch stops at its first call; the synthesis request must still pair
+/// every call with one response, or providers reject it.
+struct BlockedBatchThenFinalizeProvider {
+    calls: Mutex<usize>,
+}
+
+#[async_trait]
+impl LLMProvider for BlockedBatchThenFinalizeProvider {
+    fn name(&self) -> &str {
+        "blocked-batch-then-finalize"
+    }
+
+    fn supported_models(&self) -> Vec<String> {
+        vec!["gpt-5.1-codex".to_string()]
+    }
+
+    fn validate_request(&self, _request: &LLMRequest) -> Result<(), LLMError> {
+        Ok(())
+    }
+
+    async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
+        let mut calls = self.calls.lock().expect("provider calls mutex");
+        *calls += 1;
+        if *calls == 1 {
+            let call = |id: &str, tool: &str| ToolCall::function(id.to_string(), tool.to_string(), "{}".to_string());
+            return Ok(LLMResponse {
+                content: Some(String::new()),
+                model: request.model,
+                tool_calls: Some(vec![
+                    call("blocked", "not_a_skill_tool"),
+                    call("later", tool_constants::READ_FILE),
+                ]),
+                finish_reason: FinishReason::ToolCalls,
+                ..Default::default()
+            });
+        }
+        let responses: Vec<_> = request
+            .messages
+            .iter()
+            .filter_map(|message| Some((message.tool_call_id.clone()?, message.content.as_text().into_owned())))
+            .collect();
+        let ids: Vec<_> = responses.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["blocked", "later"]);
+        assert!(responses[1].1.contains("not executed"), "{}", responses[1].1);
+        Ok(LLMResponse {
+            content: Some("finalized with paired calls".to_string()),
+            model: request.model,
+            finish_reason: FinishReason::Stop,
+            ..Default::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn skill_executor_answers_calls_left_after_a_blocked_one() {
+    let manifest = SkillManifest {
+        name: "test-skill".to_string(),
+        description: "Test skill".to_string(),
+        vtcode_native: Some(true),
+        ..Default::default()
+    };
+    let skill =
+        Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).expect("failed to create skill");
+    let workspace = tempdir().expect("temp workspace");
+    let mut registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    registry.allow_all_tools().await.expect("allow tools");
+
+    let result = execute_skill_with_sub_llm(
+        &skill,
+        "review".to_string(),
+        &BlockedBatchThenFinalizeProvider { calls: Mutex::new(0) },
+        &mut registry,
+        vec![ToolDefinition::function(
+            tool_constants::READ_FILE.to_string(),
+            "Read".to_string(),
+            json!({"type": "object"}),
+        )],
+        "gpt-5.1-codex".to_string(),
+    )
+    .await
+    .expect("the blocked batch should end in a synthesis");
+
+    assert_eq!(result, "finalized with paired calls");
+}

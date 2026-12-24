@@ -3,8 +3,8 @@
 use super::super::AgentRunner;
 use super::super::tool_access::PreparedToolExecution;
 use super::super::tool_execution_guard::ToolExecutionGuard;
-use super::super::tool_rejection::{emit_failed_tool_outputs_for_completed_invocations, reject_loop_stopped};
-use super::super::tool_types::{LoopStop, PreparedRunnerToolCall, RunnerCallAdmission};
+use super::super::tool_rejection::{emit_failed_tool_outputs_for_completed_invocations, reject_unexecuted};
+use super::super::tool_types::{PreparedRunnerToolCall, RunnerCallAdmission};
 use super::admission::align_prepared_batches;
 use super::outcome::{
     apply_tool_failure_halt_policy, apply_tool_success, complete_tool_invocation, record_circuit_transition,
@@ -17,11 +17,39 @@ use crate::exec::events::ToolCallStatus;
 use crate::llm::provider::ToolCall;
 use crate::tools::registry::{ToolErrorType, ToolExecutionError};
 use anyhow::Result;
-use std::collections::VecDeque;
+use std::borrow::Cow;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use tokio::time::Duration;
 use tracing::{info, warn};
 use vtcode_commons::ErrorCategory;
+
+/// Why a batch of tool calls ended.
+enum BatchEnd {
+    /// Every call was admitted or rejected on its own merits.
+    Finished,
+    /// A failure stopped the calls that had not started yet.
+    Halted(&'static str),
+    /// A call hit a hard loop limit.
+    LoopStopped(String),
+    /// The operator stopped the turn.
+    Interrupted,
+}
+
+impl BatchEnd {
+    /// Model-facing reason for a call that this ending left without a response.
+    fn unexecuted_reason(&self) -> Cow<'_, str> {
+        match self {
+            // Admission answers every call it can name.
+            Self::Finished => "The call names no function.".into(),
+            Self::Halted(warning) => format!("An earlier call stopped this batch: {warning}").into(),
+            Self::LoopStopped(reason) => reason.as_str().into(),
+            Self::Interrupted => INTERRUPTED_DETAIL.into(),
+        }
+    }
+}
+
+const INTERRUPTED_DETAIL: &str = "Tool execution interrupted by steering signal.";
 
 impl AgentRunner {
     async fn execute_prepared_parallel_tool_calls(
@@ -31,7 +59,7 @@ impl AgentRunner {
         event_recorder: &mut ExecEventRecorder,
         agent_prefix: &str,
         is_gemini: bool,
-    ) -> Result<bool> {
+    ) -> Result<Option<&'static str>> {
         use futures::future::join_all;
 
         // Extract fallback recommendations before consuming the Vec.  Only
@@ -100,14 +128,14 @@ impl AgentRunner {
                 } else {
                     None
                 };
-                runner.throttle_repeated_tool(&name).await;
+                runner.throttle_repeated_tool(&name, &args).await;
                 let execution = runner.execute_prepared_tool_internal(&prepared).await;
                 (name, tool_call_id, args, tool_call_item, execution, circuit_before)
             });
         }
 
         let results = join_all(futures).await;
-        let mut halt_turn = false;
+        let mut halt = None;
         for (name, call_id, args, tool_call_item, execution, circuit_before) in results {
             record_tool_execution_observation(&mut runtime.state, &name, &execution);
             record_circuit_transition(self, &runtime.state.error_recovery, &name, circuit_before);
@@ -130,7 +158,9 @@ impl AgentRunner {
                 Err(e) => {
                     // Try fallback first before declaring failure, unless a
                     // sibling already halted further tool execution.
-                    let fallback_outcome = if !halt_turn && let Some(fallback) = fallback_map.get(&call_id) {
+                    let fallback_outcome = if halt.is_none()
+                        && let Some(fallback) = fallback_map.get(&call_id)
+                    {
                         self.try_execute_fallback(fallback, runtime, agent_prefix, &name).await
                     } else {
                         None
@@ -172,13 +202,13 @@ impl AgentRunner {
                         self.record_tool_failure(&mut failure_ctx, &name, &e, Some(call_id.as_str()));
                         // Every sibling has already run, so keep recording:
                         // the halt only stops calls not yet started.
-                        halt_turn |= should_halt;
+                        halt = halt.or(should_halt);
                     }
                 }
             }
         }
 
-        Ok(halt_turn)
+        Ok(halt)
     }
 
     async fn execute_prepared_sequential_tool_call(
@@ -188,7 +218,7 @@ impl AgentRunner {
         event_recorder: &mut ExecEventRecorder,
         agent_prefix: &str,
         is_gemini: bool,
-    ) -> Result<bool> {
+    ) -> Result<Option<&'static str>> {
         let name = call.prepared.canonical_name.clone();
         let args = call.prepared.effective_args.clone();
 
@@ -200,7 +230,7 @@ impl AgentRunner {
         event_recorder.tool_output_started(&tool_call_item.call_item_id, Some(&call.tool_call_id));
         let circuit_before = snapshot_circuit_diagnostics(self, &name);
 
-        self.throttle_repeated_tool(&name).await;
+        self.throttle_repeated_tool(&name, &args).await;
 
         let mut guard = ToolExecutionGuard::new(&name, &call.tool_call_id, runtime.state.error_recovery.clone());
         let tool_execution = self.execute_prepared_tool_internal(&call.prepared).await;
@@ -221,7 +251,7 @@ impl AgentRunner {
                     result,
                     is_gemini,
                 );
-                Ok(false)
+                Ok(None)
             }
             Err(e) => {
                 // Try fallback first before declaring failure.
@@ -245,7 +275,7 @@ impl AgentRunner {
                         &tool_call_item,
                         is_gemini,
                     )?;
-                    Ok(false)
+                    Ok(None)
                 } else {
                     // Main failure and fallback failed / not present
                     guard.mark_completed();
@@ -279,6 +309,10 @@ impl AgentRunner {
         }
     }
 
+    /// Run the calls of one model response and answer every one of them.
+    ///
+    /// However the batch ends, a call without a response would leave the
+    /// history normalizer to insert a placeholder that hides why it never ran.
     pub(in super::super) async fn execute_tool_call_batches(
         &mut self,
         tool_calls: Vec<ToolCall>,
@@ -288,21 +322,68 @@ impl AgentRunner {
         is_gemini: bool,
         previous_response_chain_present: bool,
     ) -> Result<()> {
-        let mut pending: VecDeque<ToolCall> = tool_calls.into();
-        let mut deferred: Option<PreparedRunnerToolCall> = None;
+        let calls: Vec<(String, String)> = tool_calls
+            .iter()
+            .map(|call| (call.id.clone(), call.tool_name().unwrap_or("unknown").to_owned()))
+            .collect();
+        let history_len = runtime.state.messages.len();
+        let end = self
+            .run_tool_call_batches(
+                tool_calls,
+                runtime,
+                event_recorder,
+                agent_prefix,
+                is_gemini,
+                previous_response_chain_present,
+            )
+            .await?;
 
-        while deferred.is_some() || !pending.is_empty() {
-            if matches!(runtime.poll_tool_control().await, RuntimeControl::StopRequested) {
+        // Only this batch's responses count: providers may reuse call ids.
+        let answered: HashSet<String> = runtime
+            .state
+            .messages
+            .iter()
+            .skip(history_len)
+            .filter_map(|message| message.tool_call_id.clone())
+            .collect();
+        for (id, name) in calls.iter().filter(|(id, _)| !answered.contains(id)) {
+            reject_unexecuted(runtime, event_recorder, name, id, &end.unexecuted_reason(), is_gemini);
+        }
+
+        match end {
+            BatchEnd::Finished | BatchEnd::Halted(_) => {}
+            BatchEnd::LoopStopped(reason) => self.stop_for_loop(reason, &mut runtime.state),
+            BatchEnd::Interrupted => {
+                // Close items the model opened without completing a call.
                 runtime.complete_open_tool_calls(ToolCallStatus::Failed);
                 let lifecycle_events = runtime.take_emitted_events();
                 event_recorder.record_thread_events(lifecycle_events.clone());
                 emit_failed_tool_outputs_for_completed_invocations(
                     event_recorder,
                     &lifecycle_events,
-                    "Tool execution interrupted by steering signal.",
+                    INTERRUPTED_DETAIL,
                 );
                 warn!(agent = %agent_prefix, "Stopped by steering signal");
-                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    async fn run_tool_call_batches(
+        &mut self,
+        tool_calls: Vec<ToolCall>,
+        runtime: &mut AgentRuntime,
+        event_recorder: &mut ExecEventRecorder,
+        agent_prefix: &str,
+        is_gemini: bool,
+        previous_response_chain_present: bool,
+    ) -> Result<BatchEnd> {
+        let mut pending: VecDeque<ToolCall> = tool_calls.into();
+        let mut deferred: Option<PreparedRunnerToolCall> = None;
+
+        while deferred.is_some() || !pending.is_empty() {
+            if matches!(runtime.poll_tool_control().await, RuntimeControl::StopRequested) {
+                return Ok(BatchEnd::Interrupted);
             }
 
             let first_call = if let Some(call) = deferred.take() {
@@ -317,10 +398,7 @@ impl AgentRunner {
                 {
                     RunnerCallAdmission::Prepared(call) => *call,
                     RunnerCallAdmission::Rejected => continue,
-                    RunnerCallAdmission::StopTurn(stop) => {
-                        self.settle_loop_stop(stop, pending, runtime, event_recorder, is_gemini);
-                        return Ok(());
-                    }
+                    RunnerCallAdmission::StopTurn(reason) => return Ok(BatchEnd::LoopStopped(reason)),
                 }
             };
 
@@ -344,8 +422,8 @@ impl AgentRunner {
                         RunnerCallAdmission::Rejected => {}
                         // The calls admitted so far passed every check: run
                         // them before stopping so their results are not lost.
-                        RunnerCallAdmission::StopTurn(stop) => {
-                            loop_stop = Some(stop);
+                        RunnerCallAdmission::StopTurn(reason) => {
+                            loop_stop = Some(reason);
                             break;
                         }
                     }
@@ -380,7 +458,7 @@ impl AgentRunner {
                 maximum_group_size,
                 "turn metric"
             );
-            let mut halted = false;
+            let mut halt = None;
             for batch in planned_batches {
                 self.emit_tool_batch(
                     &self.get_selected_model(),
@@ -393,7 +471,7 @@ impl AgentRunner {
                 // A long call would otherwise hide the commentary and results
                 // that precede it until the next turn boundary.
                 self.publish_history(&runtime.state.messages);
-                halted = match batch.kind {
+                halt = match batch.kind {
                     PreparedToolBatchKind::ParallelReadonly => {
                         self.execute_prepared_parallel_tool_calls(
                             batch.calls,
@@ -405,12 +483,12 @@ impl AgentRunner {
                         .await?
                     }
                     PreparedToolBatchKind::Sequential => {
-                        let mut halted = false;
+                        let mut halt = None;
                         for (index, call) in batch.calls.into_iter().enumerate() {
                             if index > 0 {
                                 self.publish_history(&runtime.state.messages);
                             }
-                            if self
+                            halt = self
                                 .execute_prepared_sequential_tool_call(
                                     call,
                                     runtime,
@@ -418,47 +496,26 @@ impl AgentRunner {
                                     agent_prefix,
                                     is_gemini,
                                 )
-                                .await?
-                            {
-                                halted = true;
+                                .await?;
+                            if halt.is_some() {
                                 break;
                             }
                         }
-                        halted
+                        halt
                     }
                 };
-                if halted {
+                if halt.is_some() {
                     break;
                 }
             }
-            if let Some(stop) = loop_stop {
-                self.settle_loop_stop(stop, pending, runtime, event_recorder, is_gemini);
-                return Ok(());
+            if let Some(reason) = loop_stop {
+                return Ok(BatchEnd::LoopStopped(reason));
             }
-            if halted {
-                return Ok(());
+            if let Some(warning) = halt {
+                return Ok(BatchEnd::Halted(warning));
             }
         }
 
-        Ok(())
-    }
-
-    /// Answer the refused call and every call after it, then stop tool use.
-    fn settle_loop_stop(
-        &self,
-        stop: LoopStop,
-        unprocessed: VecDeque<ToolCall>,
-        runtime: &mut AgentRuntime,
-        event_recorder: &mut ExecEventRecorder,
-        is_gemini: bool,
-    ) {
-        let LoopStop { tool_call_id, tool_name, reason } = stop;
-        reject_loop_stopped(runtime, event_recorder, &tool_name, &tool_call_id, &reason, is_gemini);
-        for call in unprocessed {
-            if let Some(name) = call.tool_name() {
-                reject_loop_stopped(runtime, event_recorder, name, &call.id, &reason, is_gemini);
-            }
-        }
-        self.stop_for_loop(reason, &mut runtime.state);
+        Ok(BatchEnd::Finished)
     }
 }

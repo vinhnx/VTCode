@@ -31,14 +31,7 @@ pub(super) enum RunnerCallAdmission {
     /// Tool call rejected (invalid args, denied, etc).
     Rejected,
     /// The call hit a hard loop limit: it must not run, and the turn stops once
-    /// the calls admitted before it have finished.
-    StopTurn(LoopStop),
-}
-
-/// A tool call refused by a hard loop limit.
-pub(super) struct LoopStop {
-    pub(super) tool_call_id: String,
-    pub(super) tool_name: String,
-    /// Model-facing reason from the loop detector.
-    pub(super) reason: String,
+    /// the calls admitted before it have finished. Carries the loop detector's
+    /// model-facing reason.
+    StopTurn(String),
 }
