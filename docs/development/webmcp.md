@@ -18,14 +18,15 @@ writes. The repository's `apps/webmcp` project is the maintained WebMCP browser 
 
 The maintained app is published at two URLs:
 
-| Deployment   | URL                                   | Exact origin                         | Purpose                              |
-| ------------ | ------------------------------------- | ------------------------------------ | ------------------------------------ |
-| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/> | `https://vtcode.vinhnx.chatgpt.site` | Hosted WebMCP demonstration          |
-| GitHub Pages | <https://vinhnx.github.io/VTCode/>    | `https://vinhnx.github.io`           | Static fallback and reference client |
+| Deployment   | URL                                       | Exact origin                         | Purpose                              |
+| ------------ | ----------------------------------------- | ------------------------------------ | ------------------------------------ |
+| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/>     | `https://vtcode.vinhnx.chatgpt.site` | Hosted WebMCP demonstration          |
+| GitHub Pages | <https://vinhnx.github.io/VTCode/webmcp/> | `https://vinhnx.github.io`           | Static fallback and reference client |
 
-The browser app derives the pairing origin from `window.location.origin`. The GitHub Pages `/VTCode/` path is not part
-of the origin. The bridge must still receive explicit, exact origins; it never uses a wildcard or treats these two hosts
-as interchangeable. Configure both origins when one active or headless listener should accept both published pages.
+The browser app derives the pairing origin from `window.location.origin`. The GitHub Pages `/VTCode/webmcp/` path is not
+part of the origin. The bridge must still receive explicit, exact origins; it never uses a wildcard or treats these two
+hosts as interchangeable. Configure both origins when one active or headless listener should accept both published
+pages.
 
 ## Boundaries
 

@@ -14,10 +14,10 @@ For the click-by-click setup and fallback/connected workflow, see the [WebMCP ap
 
 The same app is published at two public origins:
 
-| Deployment   | URL                                   | Origin used for pairing              |
-| ------------ | ------------------------------------- | ------------------------------------ |
-| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/> | `https://vtcode.vinhnx.chatgpt.site` |
-| GitHub Pages | <https://vinhnx.github.io/VTCode/>    | `https://vinhnx.github.io`           |
+| Deployment   | URL                                       | Origin used for pairing              |
+| ------------ | ----------------------------------------- | ------------------------------------ |
+| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/>     | `https://vtcode.vinhnx.chatgpt.site` |
+| GitHub Pages | <https://vinhnx.github.io/VTCode/webmcp/> | `https://vinhnx.github.io`           |
 
 The page derives its pairing command from `window.location.origin`, so the same build works at both sites without
 weakening the bridge's exact-origin allowlist. Use the ChatGPT Site for the hosted demonstration and GitHub Pages for
@@ -272,10 +272,10 @@ Code protocol, so this WebMCP app does not claim that the WebSocket itself is th
 ## Published deployment
 
 The repository workflow at `../../.github/workflows/webmcp.yml` runs `bun install --frozen-lockfile`, typechecks and
-tests the Vite app, then builds and publishes `dist/` when the `main` branch is pushed or the workflow is started
-manually. Configure Pages to use **GitHub Actions**.
+tests the Vite app, then builds and publishes `dist/` under `webmcp/`, below the [website](../site/README.md), when the
+`main` branch is pushed or the workflow is started manually. Configure Pages to use **GitHub Actions**.
 
-The resulting browser app is available at <https://vinhnx.github.io/VTCode/> with the exact origin
+The resulting browser app is available at <https://vinhnx.github.io/VTCode/webmcp/> with the exact origin
 `https://vinhnx.github.io`. The hosted ChatGPT Site deployment is available at <https://vtcode.vinhnx.chatgpt.site/>
 with the exact origin `https://vtcode.vinhnx.chatgpt.site`. Both deployments start in fallback mode; use the
 [WebMCP deployment reference](../../docs/reference/webmcp.md) for pairing, origin-trial, and verification details.
