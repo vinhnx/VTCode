@@ -29,7 +29,8 @@ Closing several tabs asks first when that would end a program running in Termina
   but only that session can stop it. An agent with a transcript opens in the same tab, with its prompt, its messages,
   and a box to send it more; `Escape` goes back to the list. A message that is not delivered stays in the box, and is
   reported in the list when you have left that agent. A command launched in the background can read as completed until
-  its first progress report, because its launching tool call has completed.
+  its first progress report, because its launching tool call has completed. One that ends or is stopped during a turn
+  reads as ended here at once; its row in the conversation follows when the turn ends.
 - **Changes** shows the [agent's recorded edits or the working tree](desktop-workspace.md#changes).
 - **Plan** shows the plan waiting for approval, or the newest one in the conversation, and says when it was not updated
   since your last message.

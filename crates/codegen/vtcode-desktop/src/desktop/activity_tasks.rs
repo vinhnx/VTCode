@@ -4,7 +4,7 @@
 //! `session/subagents` list. Reads, searches and edits stay in the transcript;
 //! listing them here would rebuild the raw tool log this tab replaces.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use gpui_kit::SharedString;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
@@ -153,8 +153,9 @@ impl ActivityTasks {
     ///
     /// A background command appears both as its launch row and as a service
     /// entry, and no identifier on the wire joins the two. Ownership by phase
-    /// keeps it to one row without comparing titles: the service lists it
-    /// while it runs, and the launch row records how it ended.
+    /// keeps it to one row: the service lists it while it runs, and the launch
+    /// row records how it ended. That row learns of the end only between
+    /// turns; until then the service's entry stands in, see [`unreported_ends`].
     fn split<'a>(
         rows: impl DoubleEndedIterator<Item = &'a TranscriptItem>,
         entries: &[SubagentSummary],
@@ -164,17 +165,36 @@ impl ActivityTasks {
             .iter()
             .any(|entry| is_command_entry(entry) && TaskState::from_service(entry).is_live());
         let mut seen = HashSet::new();
-        let mut any_detached = false;
+        // A poll row waits on a command that already has its own row.
+        let rows: Vec<_> = rows
+            .rev()
+            .filter(|row| {
+                row.is_tool() && row.is_command_run_row() && row.session_poll.is_none() && seen.insert(&row.id)
+            })
+            .map(|row| (row, TaskState::from_row(row), row.captures_detached_command()))
+            .collect();
+        let any_detached = rows.iter().any(|(_, _, detached)| *detached);
+        let mut services: Vec<&SubagentSummary> = entries.iter().collect();
+        services.sort_by_key(|entry| std::cmp::Reverse(entry.updated_at_ms));
+
+        let mut entries_to_show = unreported_ends(&rows, entries);
+        let mut rows_to_hide = entries_to_show.clone();
+        services.retain(|entry| {
+            !is_command_entry(entry)
+                || TaskState::from_service(entry).is_live()
+                || !any_detached
+                || take_one(&mut entries_to_show, &entry.display_label)
+        });
         let mut commands = Vec::new();
-        for row in rows.rev() {
-            // A poll row waits on a command that already has its own row.
-            if !row.is_tool() || !row.is_command_run_row() || row.session_poll.is_some() || !seen.insert(&row.id) {
-                continue;
-            }
-            let state = TaskState::from_row(row);
-            let detached = row.captures_detached_command();
-            any_detached |= detached;
-            if detached && state.is_live() && service_runs_commands {
+        for (row, state, detached) in rows {
+            if detached
+                && state.is_live()
+                && (service_runs_commands
+                    || row
+                        .command
+                        .as_deref()
+                        .is_some_and(|command| take_one(&mut rows_to_hide, command)))
+            {
                 continue;
             }
             commands.push(TaskRow {
@@ -189,11 +209,6 @@ impl ActivityTasks {
                 state,
             });
         }
-        let mut services: Vec<&SubagentSummary> = entries
-            .iter()
-            .filter(|entry| !is_command_entry(entry) || TaskState::from_service(entry).is_live() || !any_detached)
-            .collect();
-        services.sort_by_key(|entry| std::cmp::Reverse(entry.updated_at_ms));
         let services = services.into_iter().map(|entry| TaskRow {
             key: format!("service-{}", entry.id),
             source: TaskSource::Service { id: entry.id.clone(), kind: entry.kind },
@@ -201,6 +216,65 @@ impl ActivityTasks {
             state: TaskState::from_service(entry),
         });
         services.chain(commands).partition(|task| task.state.is_live())
+    }
+}
+
+/// How many runs of each background command ended without their launch row
+/// knowing yet.
+///
+/// The service keeps ended commands on its list, so an entry proves such an end
+/// only beyond the runs whose rows already ended. Counting per command text
+/// keeps an earlier run from answering for a new one. When the counts leave
+/// doubt, the launch row stays.
+fn unreported_ends<'a>(
+    rows: &[(&'a TranscriptItem, TaskState, bool)],
+    entries: &'a [SubagentSummary],
+) -> HashMap<&'a str, usize> {
+    #[derive(Default)]
+    struct Runs {
+        live: usize,
+        ended: usize,
+    }
+    impl Runs {
+        fn add(&mut self, state: TaskState) {
+            *(if state.is_live() {
+                &mut self.live
+            } else {
+                &mut self.ended
+            }) += 1;
+        }
+    }
+    let mut launched: HashMap<&str, Runs> = HashMap::new();
+    for (row, state, detached) in rows {
+        if let (true, Some(command)) = (*detached, row.command.as_deref()) {
+            launched.entry(command).or_default().add(*state);
+        }
+    }
+    let mut listed: HashMap<&str, Runs> = HashMap::new();
+    for entry in entries.iter().filter(|entry| entry.kind == SubagentKind::ExecSession) {
+        listed
+            .entry(&entry.display_label)
+            .or_default()
+            .add(TaskState::from_service(entry));
+    }
+    launched
+        .into_iter()
+        .filter_map(|(command, rows)| {
+            let entries = listed.get(command)?;
+            let not_running = rows.live.saturating_sub(entries.live);
+            Some((command, not_running.min(entries.ended.saturating_sub(rows.ended))))
+        })
+        .collect()
+}
+
+/// Use up one of `command`'s runs. Returns whether there was one.
+fn take_one(runs: &mut HashMap<&str, usize>, command: &str) -> bool {
+    match runs.get_mut(command) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            true
+        }
+        _ => false,
     }
 }
 
@@ -285,6 +359,64 @@ mod tests {
         // never saw.
         assert_eq!(keys(&project(running.iter(), &[]).running), ["command-launch"]);
         assert_eq!(keys(&project([].iter(), &exited).finished), ["service-run-1"]);
+    }
+
+    fn exec_entry(id: &str, command: &str, state: SubagentRunState, updated_at_ms: i64) -> SubagentSummary {
+        let mut entry = entry(id, SubagentKind::ExecSession, state, updated_at_ms);
+        entry.display_label = command.into();
+        entry
+    }
+
+    /// The launch row hears about the end only between turns.
+    #[test]
+    fn a_background_command_that_ends_during_a_turn_stops_running_at_once() {
+        use SubagentRunState::{Exited, Running};
+        let rows = [detached("build", "in progress"), detached("serve", "in progress")];
+        let one_left = [
+            exec_entry("b", "run build", Running, 1),
+            exec_entry("s", "run serve", Exited, 2),
+        ];
+        let tasks = project(rows.iter(), &one_left);
+        assert_eq!(keys(&tasks.running), ["service-b"]);
+        assert_eq!(keys(&tasks.finished), ["service-s"]);
+
+        let mut stopped = one_left;
+        stopped[0].state = Exited;
+        stopped[0].exit_code = Some(-1);
+        let tasks = project(rows.iter(), &stopped);
+        assert!(tasks.running.is_empty());
+        assert_eq!(tasks.background_running(), 0);
+        assert_eq!(keys(&tasks.finished), ["service-s", "service-b"]);
+        assert_eq!(tasks.finished[1].state, TaskState::Failed { exit_code: Some(-1) });
+
+        // Between turns the launch rows take over again.
+        let reported = [detached("build", "failed (exit -1)"), detached("serve", "completed")];
+        assert_eq!(keys(&project(reported.iter(), &stopped).finished), ["command-serve", "command-build"]);
+    }
+
+    /// Ended sessions stay on the service's list, so an earlier run must not
+    /// answer for a new one that the list does not have yet.
+    #[test]
+    fn an_earlier_run_does_not_end_a_new_run_of_the_same_command() {
+        use SubagentRunState::{Exited, Running};
+        let again = |id: &str, status: &str| {
+            let mut row = detached(id, status);
+            row.command = Some("make test".into());
+            row
+        };
+        let rows = [again("first", "completed"), again("second", "in progress")];
+        let first = exec_entry("1", "make test", Exited, 1);
+        let tasks = project(rows.iter(), std::slice::from_ref(&first));
+        assert_eq!(keys(&tasks.running), ["command-second"]);
+        assert_eq!(keys(&tasks.finished), ["command-first"]);
+
+        let tasks = project(rows.iter(), &[first.clone(), exec_entry("2", "make test", Running, 2)]);
+        assert_eq!(keys(&tasks.running), ["service-2"]);
+        assert_eq!(keys(&tasks.finished), ["command-first"]);
+
+        let tasks = project(rows.iter(), &[first, exec_entry("2", "make test", Exited, 3)]);
+        assert!(tasks.running.is_empty());
+        assert_eq!(keys(&tasks.finished), ["service-2", "command-first"]);
     }
 
     #[test]
