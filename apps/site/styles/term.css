@@ -1,6 +1,6 @@
 /* The terminal in Noir with the Ciapre accent, from captures of VT Code 0.193.0. One monospace size on a character grid; rows are told apart by
    colour and rules, never by boxes. Terminal output elsewhere on the page wears it too. */
-.term, .scene .card, pre { --ground: #0a0a0b; --ink: #f4f4f5; --quiet: #a0a0a6; --accent: #bfb38f; --alert: #e08f8c; --red: #c16a68; --green: #63c779; --detail: #a5afaa; --raised: #131315; --line: #2c2c30; }
+.term, .scene .card, pre { color: var(--ink); --ground: #0a0a0b; --ink: #f4f4f5; --quiet: #a0a0a6; --accent: #bfb38f; --alert: #e08f8c; --red: #c16a68; --green: #63c779; --detail: #a5afaa; --raised: #131315; --line: #2c2c30; }
 .term { background: var(--ground); font: 13.5px/20px var(--mono); }
 .t-bar { flex: none; height: 32px; padding: 0 12px; background: #1c1c1e; color: var(--quiet); font: 12px var(--sans); }
 .t-bar span { flex: 1; text-align: center; padding-right: 47px; }
@@ -25,5 +25,6 @@
 .t-caret.off { background: none; color: var(--quiet); }
 .t-foot { display: flex; justify-content: space-between; padding-top: 5px; color: var(--accent); }
 .t-foot b { color: #73a18e; }
-pre, .scene .card { color: var(--ink); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+pre { color: var(--detail); }
+pre, .scene .card { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 .scene .card { border-radius: var(--r-card); }

@@ -120,6 +120,13 @@ nav a:hover { color: var(--accent); }
 .install { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 14px; border-radius: var(--r-card); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
 .install code { font-size: 13.5px; overflow-wrap: anywhere; padding-block: 8px; }
 .install button { flex: none; min-width: 68px; min-height: 34px; font-size: 14px; }
+/* One look for every command on the page, the terminal window's: accent prompt, white command, grey output (.out, pre),
+   red error (pre em). The prompt is drawn, not text, so selecting a command never copies it, and wrapped lines start
+   after it. */
+.composer code, .install code, kbd { padding-left: 2ch; text-indent: -2ch; color: var(--ink); }
+kbd { display: block; font: inherit; }
+.composer code::before, .install code::before, kbd::before, .note:not(:empty)::before { content: "$ "; content: "$ " / ""; color: var(--accent); }
+.install .powershell::before { content: "> "; content: "> " / ""; }
 @container (max-width: 330px) { .install code { font-size: 12px; letter-spacing: -0.03em; } }
 .keep { white-space: nowrap; }
 .install.main { flex-wrap: wrap; }
@@ -160,7 +167,7 @@ nav a:hover { color: var(--accent); }
 .controls [aria-pressed="true"] { color: var(--ink); }
 .controls [aria-pressed="false"] { color: #8a8a90; }
 .playhead { margin-left: 8px; }
-.note { font: 600 14px var(--mono); color: var(--accent); }
+.note { font: 14px var(--mono); color: var(--ink); }
 .note:not(:empty) { padding-top: 6px; }
 
 /* The Mac app's icon set: Lucide, one colour, 2 px on a 24 px grid. */
@@ -170,7 +177,8 @@ nav a:hover { color: var(--accent); }
 .scene .card { height: 100%; }
 .card { overflow: hidden; padding: 16px 0 12px; }
 .scene p, .scene li { padding-inline: 20px; }
-.scene b, pre b { color: var(--accent); }
+.scene b { color: var(--accent); }
+.scene .out { color: var(--detail); }
 .scene small { display: block; font-size: inherit; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scene .s-rule { margin: 10px 0; padding-block: 7px; border-block: 1px solid var(--line); }
 .scene li { padding-block: 4px; }

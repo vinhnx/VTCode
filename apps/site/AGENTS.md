@@ -38,6 +38,10 @@
   size, and hover never reveals information, since touch screens do not have it.
 - Copy is short and plain, with no slogans beyond the headline. A heading gets one short follow-up and an item one line;
   details belong in the docs it links to.
+- Commands look the same in every box: accent prompt, white command (`kbd`, or `code` beside a copy button), grey output,
+  red error. CSS draws the prompt, `$` or `>` for PowerShell, so it is never copied.
+- `build.sh` puts the style sheet inside the page (`inline-css.ts`), so the first paint needs one request. Keep
+  `index.html` under 14 KB compressed, and add no web fonts, libraries or images to the first view.
 - The provider list links each name to its guide in `docs/providers/`: the largest AI labs first, then other labs, then
   gateways and local servers.
 - The footer tells who makes VT Code and links to the docs. Its links mirror the root `README.md`; leave out pages the
