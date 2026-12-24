@@ -615,15 +615,15 @@ pub(crate) async fn refresh_tool_snapshot(
         &config.model,
         vt_cfg,
     );
-    let next = tool_registry
-        .model_tools(interactive_session_base_tools_config(
-            &config.model,
-            vt_cfg,
-            tool_documentation_mode,
-            deferred_tool_policy.clone(),
-            anthropic_native_memory_enabled,
-        ))
-        .await;
+    let next = interactive_session_base_tools(
+        tool_registry,
+        &config.model,
+        vt_cfg,
+        tool_documentation_mode,
+        deferred_tool_policy.clone(),
+        anthropic_native_memory_enabled,
+    )
+    .await;
     *tools.write().await = next;
 }
 
@@ -647,23 +647,27 @@ fn interactive_session_tools_config(
     .with_tool_profile(vt_cfg.map(|cfg| cfg.tools.profile).unwrap_or_default())
 }
 
-fn interactive_session_base_tools_config(
+/// The attached list is a stable superset of both workflow modes. Each turn
+/// filters it with the registry's current planning state before exposing tools
+/// to the model.
+async fn interactive_session_base_tools(
+    tool_registry: &ToolRegistry,
     model: &str,
     vt_cfg: Option<&VTCodeConfig>,
     tool_documentation_mode: vtcode_core::config::ToolDocumentationMode,
     deferred_tool_policy: DeferredToolPolicy,
     anthropic_native_memory_enabled: bool,
-) -> SessionToolsConfig {
-    // The attached list is a stable superset. Each turn filters it with the
-    // registry's current planning state before exposing tools to the model.
-    interactive_session_tools_config(
-        model,
-        vt_cfg,
-        tool_documentation_mode,
-        deferred_tool_policy,
-        anthropic_native_memory_enabled,
-        true,
-    )
+) -> Vec<uni::ToolDefinition> {
+    tool_registry
+        .model_tools_for_all_modes(interactive_session_tools_config(
+            model,
+            vt_cfg,
+            tool_documentation_mode,
+            deferred_tool_policy,
+            anthropic_native_memory_enabled,
+            tool_registry.is_planning_active(),
+        ))
+        .await
 }
 
 async fn maybe_attach_mcp_client(

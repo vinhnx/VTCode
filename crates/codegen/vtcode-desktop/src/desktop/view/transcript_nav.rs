@@ -31,11 +31,13 @@ pub(super) struct TranscriptFlash {
 }
 
 impl DesktopView {
-    /// Rows the renderer hides (collapsed activity members) are also skipped by
-    /// keyboard navigation, so the highlight never lands on an invisible row.
+    /// Rows the renderer hides (collapsed activity members and changes shown
+    /// elsewhere) are also skipped by keyboard navigation, so the highlight
+    /// never lands on an invisible row.
     pub(super) fn transcript_row_visible(item: &TranscriptItem) -> bool {
         item.turn_group_head
             || (!(item.turn_grouped && !item.turn_group_expanded)
+                && !item.is_hidden_change()
                 && !(item.activity_grouped && !item.activity_group_head && !item.activity_expanded))
     }
 
@@ -120,6 +122,7 @@ impl DesktopView {
         let Some(index) = self.transcript.position_by_id(item_id) else {
             return false;
         };
+        self.show_conversation(window, cx);
         if let Some(turn_id) = self
             .transcript
             .get(index)

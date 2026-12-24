@@ -35,8 +35,8 @@ macOS app. Both surfaces share one runloop, provider config, tool policy, and
 session store, under **MIT OR Apache-2.0** (see [License](#license)).
 
 The model surface stays lean by design: six default tools (`apply_patch`,
-`exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`)
-backed by 33 builtin registrations in 9 packs. The advanced profile adds
+`exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`),
+backed by nine builtin packs. The advanced profile adds
 read/search/web tools such as `code_search`; skills, MCP servers, subagents,
 and planning load on demand via `search_tools`. See
 [Tool Specifications](./docs/tools/tool_specs.md) and start with
@@ -74,9 +74,13 @@ Review the installer first: [scripts/install.sh](https://github.com/vinhnx/vtcod
 Then verify with `vtcode --version`. If `vtcode` is not found, reopen your
 shell to refresh `PATH`. For the desktop app, see [Desktop app](#desktop-app).
 
+Windows builds are best-effort and may lag macOS/Linux. After any install,
+`vtcode dependencies install search-tools` is optional.
+
 ### 2. Configure
 
-In your project directory, scaffold config and authenticate:
+In your project directory, scaffold config and authenticate. `vtcode init`
+preserves existing files unless `--force` is passed:
 
 ```bash
 cd path/to/your/project
@@ -117,14 +121,14 @@ Core commands (full list in [command reference](./docs/user-guide/commands.md)):
 
 ### Trust levels
 
-- `ask` never runs tools.
-- `review` inspects uncommitted changes without the agent loop.
-- `exec` runs the full tool loop and needs workspace trust. Resolution order:
-  already trusted → `VTCODE_TRUST_WORKSPACE=full-auto` (grants and persists;
-  aliases `full_auto`, `fullauto`, `1`, `yes`, `on`, `trust`, `trusted`) →
-  interactive TTY prompt → hard error. Set `VTCODE_TRUST_WORKSPACE=deny`
-  (aliases `0`, `no`, `off`, `denied`) to refuse and abort instead of
-  prompting — use it in CI to fail closed.
+- **`ask`** never runs tools.
+- **`review`** inspects uncommitted changes without the agent loop.
+- **`exec`** runs the full tool loop and needs workspace trust. Resolution
+  order: already trusted → `VTCODE_TRUST_WORKSPACE=full-auto` (grants and
+  persists; aliases `full_auto`, `fullauto`, `1`, `yes`, `on`, `trust`,
+  `trusted`) → interactive TTY prompt → hard error. Set
+  `VTCODE_TRUST_WORKSPACE=deny` (aliases `0`, `no`, `off`, `denied`) to
+  refuse and abort instead of prompting — use it in CI to fail closed.
 
 For larger tasks, start read-only and review each turn diff before committing.
 See
@@ -164,9 +168,9 @@ brew install --cask vinhnx/tap/vtcode-desktop
 
 Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without
 Homebrew, `vtcode update --with-desktop` or `vtcode desktop --install`
-downloads the latest release; then launch with `vtcode desktop` or from
-Finder. The cask ships Apple Silicon builds; Intel Macs install from source.
-See the [installation guide](./docs/installation/README.md).
+reinstalls the latest release in place; then launch with `vtcode desktop`
+or from Finder. The cask ships Apple Silicon builds; Intel Macs install
+from source. See the [installation guide](./docs/installation/README.md).
 
 > [!WARNING]
 > **One-time approval on first launch** (ad hoc-signed builds, cask included): open the app from
@@ -229,7 +233,8 @@ graph LR
     CORE --> SKILLS["vtcode-skills"]
 ```
 
-Build with Rust 1.100.1+ (edition 2024); CI pins dependencies with `--locked`:
+Build with Rust 1.100.1+ (edition 2024) across the 28-crate workspace; CI
+pins dependencies with `--locked`:
 
 ```bash
 git clone https://github.com/vinhnx/vtcode.git

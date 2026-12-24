@@ -259,7 +259,7 @@ pub struct VTCodeConfig {
 
     /// Built-in provider overrides for model lists and endpoint configuration.
     ///
-    /// Maps provider key (e.g., "opencode-zen", "opencode-go") to override
+    /// Maps provider key (e.g., "openai", "anthropic") to override
     /// config that extends the provider's hardcoded model list with custom
     /// models, and optionally overrides the base URL or API key env var.
     #[serde(default)]
@@ -400,8 +400,8 @@ impl VTCodeConfig {
                     "provider_overrides: unknown provider `{provider_name}`; \
                      must be one of: gemini, openai, anthropic, copilot, deepseek, meta, \
                      openrouter, ollama, lmstudio, llamacpp, moonshot, zai, minimax, \
-                     mimo, mistral, huggingface, opencodezen, opencodego, qwen, \
-                     stepfun, evolink, poolside, nvidia, merge-gateway, vercel"
+                     mimo, mistral, huggingface, qwen, \
+                     stepfun, nvidia, merge-gateway, vercel"
                 );
             }
         }

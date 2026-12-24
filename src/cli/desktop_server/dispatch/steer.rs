@@ -12,10 +12,10 @@ use anyhow::{Result, bail};
 use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteerRejection, SteeringMessage};
 
 /// Maximum time a steer may hold the FIFO drain hostage while waiting for the
-/// runtime to admit or refuse it. The runtime resolves receipts only at
-/// tool/turn boundaries, so a hung tool can otherwise keep the reservation
-/// alive indefinitely and block every queued prompt. Matches the cancel
-/// watchdog's escalation window.
+/// runtime to admit or refuse it. Normal tool/provider waits admit receipts
+/// promptly; this remains a safety net for a wedged runtime so one hung tool
+/// cannot block every queued prompt. Matches the cancel watchdog's escalation
+/// window.
 #[cfg(not(test))]
 const STEER_RECEIPT_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(test)]
@@ -226,22 +226,48 @@ pub(super) async fn handle_turn_steer(context: &ServiceContext, params: protocol
                         let state = context.state.clone();
                         let notifications = context.notifications.clone();
                         let turn_finished = context.turn_finished.clone();
+                        let receipt_started = Instant::now();
                         tokio::spawn(async move {
-                            // A hung tool never reaches a steering boundary, so
-                            // the receipt may stay unresolved past the lease.
-                            // Pin it so a timeout does not consume it: release
-                            // the reservation at 5 s to unblock the FIFO, then
-                            // keep waiting for the real outcome. A late
-                            // admission still changed model history, so its
-                            // paired queued row must be consumed then.
+                            tracing::debug!(
+                                target: "vtcode.desktop",
+                                session_id = %pending.session_id,
+                                turn_id = %pending.turn_id,
+                                receipt_id = %pending.receipt_id,
+                                entry_id = %pending.entry_id,
+                                text_bytes = pending.text.len(),
+                                "steer handed to runtime"
+                            );
+                            // A wedged runtime may never reach a steering
+                            // boundary. Pin the receipt so a timeout does not
+                            // consume it: release the reservation at 5 s to
+                            // unblock the FIFO, then keep waiting for the real
+                            // outcome. A late admission still changed model
+                            // history, so its paired queued row must be consumed.
                             let mut receipt = std::pin::pin!(receipt);
                             match timeout(STEER_RECEIPT_TIMEOUT, &mut receipt).await {
                                 Ok(outcome) => {
                                     let outcome = outcome
                                         .unwrap_or(SteerOutcome::Rejected { reason: SteerRejection::Superseded });
+                                    tracing::debug!(
+                                        target: "vtcode.desktop",
+                                        session_id = %pending.session_id,
+                                        turn_id = %pending.turn_id,
+                                        receipt_id = %pending.receipt_id,
+                                        elapsed_ms = receipt_started.elapsed().as_millis() as u64,
+                                        outcome = ?outcome,
+                                        "steer receipt resolved"
+                                    );
                                     resolve_steer_receipt(state, notifications, turn_finished, pending, outcome).await;
                                 }
                                 Err(_) => {
+                                    tracing::warn!(
+                                        target: "vtcode.desktop",
+                                        session_id = %pending.session_id,
+                                        turn_id = %pending.turn_id,
+                                        receipt_id = %pending.receipt_id,
+                                        elapsed_ms = receipt_started.elapsed().as_millis() as u64,
+                                        "steer receipt lease expired; releasing queue reservation"
+                                    );
                                     let late = pending.clone();
                                     resolve_steer_receipt(
                                         state.clone(),
@@ -252,6 +278,13 @@ pub(super) async fn handle_turn_steer(context: &ServiceContext, params: protocol
                                     )
                                     .await;
                                     if matches!(receipt.await, Ok(SteerOutcome::Accepted { .. })) {
+                                        tracing::warn!(
+                                            target: "vtcode.desktop",
+                                            session_id = %late.session_id,
+                                            turn_id = %late.turn_id,
+                                            receipt_id = %late.receipt_id,
+                                            "steer admitted after receipt lease expiry; consuming queued row"
+                                        );
                                         consume_late_steer_row(&state, &notifications, &turn_finished, &late).await;
                                     }
                                 }

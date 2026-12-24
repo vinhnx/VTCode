@@ -109,7 +109,7 @@ impl DesktopView {
         let prelude = prelude
             .when(self.should_show_onboarding(), |prelude| prelude.child(self.render_onboarding_panel(cx)))
             .when(self.should_show_trust_wizard() && !self.trust_panel.workspace_trust_wizard_forced, |prelude| {
-                prelude.child(self.render_trust_wizard(cx))
+                prelude.child(self.render_trust_wizard(false, cx))
             });
 
         div()

@@ -105,7 +105,7 @@ fn enter_steers_only_after_ack_and_uses_the_exact_entry_id(cx: &mut TestAppConte
                 echo_id: "echo-older".into(),
                 entry_id: Some("qe-older".into()),
                 prompt: "same text".into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });

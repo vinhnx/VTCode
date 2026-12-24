@@ -1,5 +1,10 @@
 use super::*;
 
+/// What a model should do after a policy denial. Same rule as the runtime
+/// guidance: suggesting another tool here made models redo a denied edit
+/// through the shell.
+pub const POLICY_DENIED_NEXT_ACTION: &str = "The outcome is denied, not only this tool: do not produce the same result with a shell command, script, or other tool. Finish what is allowed, then report what is blocked.";
+
 impl ErrorCategory {
     /// Get recovery suggestions for this error category.
     /// Returns static strings to avoid allocation.
@@ -56,7 +61,7 @@ impl ErrorCategory {
             ],
             ErrorCategory::PolicyViolation => vec![
                 Cow::Borrowed("Review workspace policies and restrictions"),
-                Cow::Borrowed("Use alternative tools that comply with policies"),
+                Cow::Borrowed(POLICY_DENIED_NEXT_ACTION),
             ],
             ErrorCategory::PlanningPolicyViolation => vec![
                 Cow::Borrowed("This operation is not allowed in the Planning workflow with read-only permissions"),

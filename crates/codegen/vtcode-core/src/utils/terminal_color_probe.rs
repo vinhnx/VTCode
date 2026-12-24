@@ -48,6 +48,12 @@ use vtcode_commons::color256_theme::set_harmonious_runtime_hint;
 const DA1_RESPONSE_PREFIX: [u8; 3] = [ESC_BYTE, b'[', b'?'];
 #[cfg(unix)]
 const RESPONSE_SETTLE_WINDOW: Duration = Duration::from_millis(40);
+/// How long raw mode is held for a terminal that has not answered yet. A
+/// remote or busy terminal can need more than 100 ms, and replies that arrive
+/// after raw mode ends are echoed as text. Together with the final drain this
+/// stays under the 500 ms that process exit waits for the probe.
+#[cfg(unix)]
+const REPLY_TIMEOUT: Duration = Duration::from_millis(300);
 
 /// Run OSC probe once at startup and cache results in shared runtime hints.
 pub fn probe_and_cache_terminal_palette_harmony() {
@@ -57,8 +63,7 @@ pub fn probe_and_cache_terminal_palette_harmony() {
             return;
         }
 
-        let timeout = Duration::from_millis(50);
-        match probe_terminal_colors(timeout) {
+        match probe_terminal_colors(REPLY_TIMEOUT) {
             Ok(result) => {
                 // The Contour color-scheme report is an explicit answer from the
                 // terminal; fall back to foreground/background luminance inference
@@ -475,6 +480,22 @@ mod tests {
         assert!(!has_complete_da1_response(b"\x1b[?62;22"));
         assert!(has_complete_da1_response(b"\x1b[?62;22;52c"));
         assert!(has_complete_da1_response(b"noise\x1b[?1;2cmore"));
+    }
+
+    #[test]
+    fn a_late_reply_is_read_instead_of_left_for_the_shell() {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        let mut tty = File::from(std::os::fd::OwnedFd::from(ours));
+        let expected = format!("{}{}", bg(), da1());
+        let reply = expected.clone();
+        let terminal = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(160));
+            (&theirs).write_all(reply.as_bytes()).unwrap();
+            theirs
+        });
+        let response = read_until_da1(&mut tty, REPLY_TIMEOUT).unwrap();
+        assert_eq!(response, expected.as_bytes());
+        drop(terminal.join().unwrap());
     }
 
     #[test]

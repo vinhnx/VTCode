@@ -284,8 +284,15 @@ Three-tier approval system for tool execution:
 3. **Always approve** - Saved for this workspace until it expires (30 days) or you clear it with `/approvals clear`
 
 When the safety gateway flags a call as needing review, the session and permanent allow rows are hidden: a saved
-approval cannot satisfy a review the gateway explicitly demanded. `load_skill` is the narrow exception. Its dialog shows
-the requested skill, and **Always approve** persists a content-scoped approval (`load_skill:<name>@<sha256>`) that is
+approval cannot satisfy a review the gateway explicitly demanded. `load_skill` and `web_fetch` are the narrow
+exceptions. For `web_fetch`, its dialog shows the requested host, and **Allow for Session** remembers that exact host
+for the session while **Always approve** remembers the parent domain (`docs.example.com` approves `example.com` and
+its subdomains) in this workspace until it expires. A grant made this way is the user's own review of that
+destination, so a later fetch to the same host (or a subdomain of an approved parent) satisfies the safety gate
+without prompting again; an unapproved domain still prompts, and explicit denies and policy gates still win. The
+parent-domain widening drops exactly one label and never reaches a bare TLD or a two-label public suffix such as
+`co.uk`. For `load_skill`, its dialog shows the requested skill, and **Always approve** persists a content-scoped
+approval (`load_skill:<name>@<sha256>`) that is
 honored only for that skill at that content. The digest covers every file in the skill directory (symlinks are recorded,
 never followed), so a different skill, or the same skill after any edit to its `SKILL.md` or bundled scripts, prompts
 again. **Allow for Session** grants are scoped the same way. Legacy tool-level `load_skill` and name-only

@@ -16,8 +16,10 @@ impl Transcript {
             && let Some(item) = self.items.get_mut(index)
             && item.output_item_id.as_deref() != output_id
         {
+            // The identity says whether the command went to the background,
+            // which the Activity projection reads.
             item.output_item_id = output_id.map(str::to_owned);
-            self.bump_output_revision();
+            self.bump_revision();
         }
     }
     /// Attach or replace human-projected output and remeasure an expanded transcript row.

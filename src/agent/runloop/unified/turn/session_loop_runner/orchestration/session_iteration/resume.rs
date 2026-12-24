@@ -134,5 +134,50 @@ pub(super) async fn restore_session_follow_ups(
     Ok(())
 }
 
+/// Install the route of an in-chat `/resume`. Call it after the session tail,
+/// which still belongs to the finished session.
+pub(super) fn apply_resumed_route(
+    config: &mut vtcode_core::config::types::AgentConfig,
+    vt_cfg: Option<&mut VTCodeConfig>,
+    resumed: Option<vtcode_core::config::types::AgentConfig>,
+) {
+    if let Some(resumed) = resumed {
+        *config = resumed;
+        crate::agent::agents::apply_runtime_overrides(vt_cfg, config);
+    }
+}
+
+/// Resolve the route for an in-chat `/resume`. This loop keeps running, so an
+/// archived route it cannot use leaves the current one in place and says so.
+pub(super) async fn restore_in_chat_resume_route(
+    config: &vtcode_core::config::types::AgentConfig,
+    vt_cfg: Option<&VTCodeConfig>,
+    metadata: &vtcode_core::utils::session_archive::SessionArchiveMetadata,
+    renderer: &mut AnsiRenderer,
+) -> anyhow::Result<Option<vtcode_core::config::types::AgentConfig>> {
+    use crate::agent::resume_route::{ResumeRoute, SessionRuntimeKind, restore_resume_route};
+
+    let mut restored = config.clone();
+    let vt_cfg = vt_cfg.cloned().unwrap_or_default();
+    let reason = match restore_resume_route(&mut restored, &vt_cfg, metadata, |kind| {
+        kind == SessionRuntimeKind::Unified
+    })
+    .await
+    {
+        Ok(ResumeRoute::Restored) => return Ok(Some(restored)),
+        Ok(ResumeRoute::Unchanged) => return Ok(None),
+        Ok(ResumeRoute::Unavailable(reason)) => reason,
+        Err(error) => format!("{error:#}"),
+    };
+    renderer.line(
+        MessageStyle::Warning,
+        &format!(
+            "Continuing with {}/{} instead of the saved session's {}/{}: {reason}",
+            config.provider, config.model, metadata.provider, metadata.model
+        ),
+    )?;
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests;

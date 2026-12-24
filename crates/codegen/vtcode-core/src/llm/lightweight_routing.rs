@@ -389,12 +389,8 @@ fn catalog_lightweight_model(provider: Provider, active_model: &str) -> Option<S
     None
 }
 
-fn normalize_catalog_target(provider: Provider, target: &str) -> String {
-    let target = target.trim();
-    if provider == Provider::Evolink && !target.contains('/') {
-        return format!("evolink/{target}");
-    }
-    target.to_string()
+fn normalize_catalog_target(_provider: Provider, target: &str) -> String {
+    target.trim().to_string()
 }
 
 #[cfg(test)]
@@ -662,11 +658,6 @@ mod tests {
     #[test]
     fn auto_lightweight_model_keeps_unmapped_model_for_known_provider() {
         assert_eq!(auto_lightweight_model("openai", "custom-model-v1"), "custom-model-v1");
-    }
-
-    #[test]
-    fn auto_lightweight_model_keeps_unmapped_evolink_route() {
-        assert_eq!(auto_lightweight_model("evolink", "evolink/deepseek-v4-pro"), "evolink/deepseek-v4-pro");
     }
 
     #[test]

@@ -274,6 +274,7 @@ pub(super) fn palette_action_command_id(action: &PaletteAction) -> Option<shortc
         // new `cmd-t` binding dispatches, so it earns a badge too.
         PaletteAction::BrowseThreads => Some(shortcuts::CommandId::BrowseThreads),
         PaletteAction::RunCommand(id) => Some(*id),
+        PaletteAction::OpenSidePane(tab) => tab.command(),
         _ => None,
     }
 }
@@ -328,6 +329,7 @@ pub(super) fn palette_entry_element_id(action: &PaletteAction) -> String {
             options.fast_mode.hash(&mut hasher);
         }
         PaletteAction::RunCommand(id) => id.as_str().hash(&mut hasher),
+        PaletteAction::OpenSidePane(tab) => tab.hash(&mut hasher),
         PaletteAction::NewSession
         | PaletteAction::CloseSession
         | PaletteAction::CopyThreadTitle

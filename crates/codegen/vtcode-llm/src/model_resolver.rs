@@ -426,13 +426,9 @@ fn provider_precedence(provider: Provider) -> usize {
         Provider::OllamaCloud => 13,
         Provider::LmStudio => 14,
         Provider::LlamaCpp => 15,
-        Provider::OpenCodeZen => 16,
-        Provider::OpenCodeGo => 17,
         Provider::MiMo => 18,
         Provider::Qwen => 19,
         Provider::StepFun => 20,
-        Provider::Evolink => 21,
-        Provider::Poolside => 22,
         Provider::XAI => 23,
         Provider::NVIDIA => 24,
         Provider::MergeGateway => 25,
@@ -503,12 +499,6 @@ pub fn heuristic_provider_from_model(model: &str) -> Option<Provider> {
         Some(Provider::StepFun)
     } else if model.starts_with("moonshot-") || model.starts_with("kimi-") {
         Some(Provider::Moonshot)
-    } else if model.starts_with("opencode/") || model.starts_with("opencode-zen/") {
-        Some(Provider::OpenCodeZen)
-    } else if model.starts_with("opencode-go/") {
-        Some(Provider::OpenCodeGo)
-    } else if model.starts_with("poolside/") {
-        Some(Provider::Poolside)
     } else if model.starts_with("nvidia/") {
         Some(Provider::NVIDIA)
     } else if model.starts_with("deepseek-ai/")
@@ -563,37 +553,11 @@ mod tests {
     }
 
     #[test]
-    fn resolver_uses_model_id_to_disambiguate_shared_opencode_slugs() {
-        let bare = ModelResolver::resolve(None, "glm-5.1", &[], None).expect("bare model");
-        assert_eq!(bare.provider, Provider::ZAI);
-
-        let zen = ModelResolver::resolve(None, "opencode/glm-5.1", &[], None).expect("opencode zen");
-        assert_eq!(zen.provider, Provider::OpenCodeZen);
-        assert!(!zen.known_model(), "OpenCode Zen models are not in the generated catalog");
-        assert_eq!(zen.display_name(), "opencode/glm-5.1");
-
-        let go = ModelResolver::resolve(None, "opencode-go/glm-5.1", &[], None).expect("opencode go");
-        assert_eq!(go.provider, Provider::OpenCodeGo);
-        assert!(!go.known_model(), "OpenCode Go models are not in the generated catalog");
-        assert_eq!(go.display_name(), "opencode-go/glm-5.1");
-    }
-
-    #[test]
     fn resolver_routes_nvidia_namespace_to_nvidia_provider() {
         let resolved = ModelResolver::resolve(None, "nvidia/nemotron-3-ultra-550b-a55b", &[], None).expect("model");
 
         assert_eq!(resolved.provider, Provider::NVIDIA);
         assert!(resolved.known_model());
-    }
-
-    #[test]
-    fn resolver_uses_catalog_metadata_for_namespaced_evolink_models() {
-        let resolved = ModelResolver::resolve(None, "evolink/MiniMax-M3", &[], None).expect("model");
-
-        assert_eq!(resolved.provider, Provider::Evolink);
-        assert!(resolved.known_model());
-        assert_eq!(resolved.context_window(), Some(1_000_000));
-        assert!(resolved.supported_reasoning_efforts().is_empty());
     }
 
     #[test]

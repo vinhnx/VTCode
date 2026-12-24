@@ -11,6 +11,7 @@ use vtcode_commons::tool_headlines::{
     describe_computer_use, describe_grep_file, describe_list_files, search_headline, session_followup_title,
     strip_mcp_prefix, verb_callout_headline,
 };
+use vtcode_commons::tool_intent::{command_session_action, file_operation_action};
 use vtcode_exec_events::{ThreadItemDetails, ToolInvocationItem};
 
 use super::super::strings::display;
@@ -74,7 +75,7 @@ impl ToolCategory {
             "task_tracker" => Self::Tracker,
             // Internal unified tools dispatch on their action arg; a missing
             // action reads (file) or runs (exec), matching `tool_action_label`.
-            "file_operation_internal" => match unified_action(args).unwrap_or("read") {
+            "file_operation_internal" => match args.and_then(file_operation_action).unwrap_or("read") {
                 op if op.eq_ignore_ascii_case("read") => Self::Read,
                 op if ["write", "edit", "patch", "delete", "move", "copy"]
                     .iter()
@@ -84,7 +85,7 @@ impl ToolCategory {
                 }
                 _ => Self::Other,
             },
-            "command_session_internal" => match unified_action(args).unwrap_or("run") {
+            "command_session_internal" => match args.and_then(command_session_action).unwrap_or("run") {
                 op if op.eq_ignore_ascii_case("run") || op.eq_ignore_ascii_case("code") => Self::Run,
                 op if op.eq_ignore_ascii_case("poll") => Self::Read,
                 _ => Self::Other,
@@ -92,11 +93,6 @@ impl ToolCategory {
             _ => Self::Other,
         }
     }
-}
-
-/// Action arg shared by the internal unified tools.
-fn unified_action(args: Option<&serde_json::Value>) -> Option<&str> {
-    args?.get("action")?.as_str()
 }
 
 /// Per-verb totals folded over one group at render time. Plain `usize`

@@ -190,6 +190,9 @@ pub struct SharedUiPreferences {
     /// Absent on older services; the desktop falls back to `balanced`.
     #[serde(default = "default_communication_style")]
     pub communication_style: String,
+    /// Effective `ui.notifications.enabled`. Absent on older services.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notifications_enabled: Option<bool>,
     /// Desktop command ID to normalized native key combinations; an empty list unbinds it.
     #[serde(default)]
     pub shortcuts: std::collections::BTreeMap<String, Vec<String>>,

@@ -2,7 +2,7 @@ use crate::exec::events::ThreadEvent;
 use crate::llm::provider::Message;
 use crate::utils::session_archive::{
     SessionArchive, SessionArchiveMetadata, SessionForkMode, SessionListing, list_recent_sessions,
-    reserve_session_archive_identifier, session_listing_matches_workspace,
+    list_recent_sessions_in_workspace, reserve_session_archive_identifier,
 };
 use crate::utils::session_debug::runtime_archive_session_id;
 use anyhow::{Result, anyhow};
@@ -304,10 +304,12 @@ impl ThreadManager {
 }
 
 pub async fn list_recent_sessions_in_scope(limit: usize, scope: &SessionQueryScope) -> Result<Vec<SessionListing>> {
-    let mut listings = list_recent_sessions(limit.saturating_mul(4).max(limit)).await?;
-    if let SessionQueryScope::CurrentWorkspace(workspace) = scope {
-        listings.retain(|listing| session_listing_matches_workspace(listing, workspace));
-    }
+    // Over-fetch: empty archives and the running session are dropped below.
+    let fetch = limit.saturating_mul(4).max(limit);
+    let mut listings = match scope {
+        SessionQueryScope::CurrentWorkspace(workspace) => list_recent_sessions_in_workspace(fetch, workspace).await?,
+        SessionQueryScope::All => list_recent_sessions(fetch).await?,
+    };
     let current_id = runtime_archive_session_id();
     listings.retain(|listing| {
         if listing.snapshot.total_messages == 0 {

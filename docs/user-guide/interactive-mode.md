@@ -54,8 +54,6 @@ Ctrl+Enter retains submission/queueing behavior. Palettes and other overlays ret
 
 ### Clipboard Paste
 
-- `Ctrl+V` and `Alt+V` are VT Code shortcuts for image paste. They read a clipboard image and attach it to the current
-  draft when the selected session supports image input.
 - `Shift+Ctrl+V` (or `Shift+Alt+V`) pastes clipboard text verbatim into the draft — full raw content with no collapse
   marker, even for large pastes.
 - Text paste also flows through the terminal bracketed paste path. In many terminals this is `Ctrl+Shift+V`; use the
@@ -66,20 +64,15 @@ Ctrl+Enter retains submission/queueing behavior. Palettes and other overlays ret
 - Attached images must be JPEG, PNG, GIF, or WebP — the set every supported vision API accepts. SVG files are read as
   text (they are XML, not raster images), while BMP and TIFF are rejected with a warning instead of being attached.
   `@file` references are recognized as images only for `.png`, `.jpg`, `.jpeg`, `.gif`, and `.webp`.
-- If the selected model does not support image input, VT Code rejects both image paste and image submission, then shows
-  a warning.
+- Clipboard images cannot be pasted; reference the file with `@` instead. If the selected model does not support image
+  input, VT Code rejects the submission and shows a warning.
 - Video files (`.mp4`, `.mov`, `.webm`, `.mkv`, `.m4v`) are not attached directly. When the model reads one with
   `read_file`, VT Code first returns metadata (duration, dimensions, frame rate, whether audio exists); a follow-up
   read with `start_seconds`/`end_seconds`/`fps`/`max_frames`/`width` samples frames from that segment as images. This
   needs `ffmpeg` and `ffprobe` on `PATH`; frames are extracted locally and the video is never uploaded. Audio is not
   extracted yet, and the native OpenAI video tool (GPT-6.3 Astra only) is not used. Any vision-capable model can
   inspect the sampled frames.
-- On WSL, VT Code first tries direct Linux clipboard access. If that cannot read an image, it tries a Windows clipboard
-  image fallback through PowerShell.
-- Over SSH and other sessions where the OS clipboard is unreachable, image paste falls back to a terminal-mediated read
-  (Kitty OSC 5522) when the terminal reports support for it at startup: VT Code lists the clipboard MIME types, then reads
-  the first JPEG, PNG, GIF, or WebP image. The terminal may ask permission on the first read; later reads reuse the
-  session authorization. Set `VTCODE_CLIPBOARD_5522=off` to disable the fallback or `=on` to force it.
+- On WSL, `Shift+Ctrl+V` falls back to reading Windows clipboard text through PowerShell.
 
 ### Quick Commands
 
@@ -338,11 +331,12 @@ When a task is already running, VT Code keeps the active turn alive and queues f
   completion, verification recovery) stay quiet and never echo their full internal prompt.
 - Set `ui.busy_enter_behavior = "steer"` (via `/config` or `vtcode.toml`) to inject busy plain-Enter text into the
   live turn instead of queueing it. Each steer carries a one-shot receipt: the runtime is authoritative and sends a
-  single accepted-or-rejected outcome at the moment it admits the input to model-facing history. Accepted steers apply
-  at the next model/tool boundary mid-turn (including the final-response boundary, which schedules one more request);
-  a rejected steer, a closing turn, or an unavailable steering channel falls through to the ordinary queue instead of
-  vanishing or being delivered twice. Slash commands and attachments always queue, even in steer mode, and
-  `Ctrl+Enter`/`Tab` keep their explicit queue role. The default is `"queue"`.
+  single accepted-or-rejected outcome when it admits or refuses the intent. Admission is acknowledged even while an
+  ordinary tool or the primary provider request is blocked; accepted steers still apply at the next model/tool boundary
+  mid-turn (including the final-response boundary, which schedules one more request). A rejected steer, a closing turn,
+  or an unavailable steering channel falls through to the ordinary queue instead of vanishing or being delivered twice.
+  Slash commands and attachments always queue, even in steer mode, and `Ctrl+Enter`/`Tab` keep their explicit queue role.
+  The default is `"queue"`.
 - `Ctrl+Enter` queues the current draft for its own turn, the same FIFO drain as `Enter` and `Tab`. Every queued
   message — plain text, slash command, or attachment-bearing — dispatches alone on its own turn; queued messages are
   never merged. Slash commands other than `/stop`, `/pause`, `/resume`, and `/model` are queued so their intent is

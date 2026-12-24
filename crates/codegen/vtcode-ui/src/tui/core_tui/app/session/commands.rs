@@ -32,6 +32,8 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         | InlineCommand::AppendCompactActivity(_)
         | InlineCommand::ReplaceCompactActivity(_)
         | InlineCommand::CollapsePtyBlock(_)
+        | InlineCommand::SetSubmissionPhase(_)
+        | InlineCommand::SetContextUsage { .. }
         | InlineCommand::SetKeyBindings { .. } => return None,
         InlineCommand::SetPrompt { prefix, style } => {
             CoreCommand::SetPrompt { prefix: prefix.clone(), style: style.clone() }

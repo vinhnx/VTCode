@@ -159,6 +159,33 @@ impl ActivityState {
     }
 }
 
+/// Client-side stopwatch for work whose start the wire does not report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::desktop) struct RunClock {
+    started: std::time::Instant,
+    settled: Option<std::time::Duration>,
+}
+
+impl RunClock {
+    pub(in crate::desktop) fn start() -> Self {
+        Self { started: std::time::Instant::now(), settled: None }
+    }
+
+    /// Follow a state change. A task that resumes keeps its original start.
+    pub(in crate::desktop) fn observe(mut self, running: bool) -> Self {
+        self.settled = if running {
+            None
+        } else {
+            self.settled.or_else(|| Some(self.started.elapsed()))
+        };
+        self
+    }
+
+    pub(in crate::desktop) fn elapsed(self, running: bool) -> Option<std::time::Duration> {
+        self.settled.or_else(|| running.then(|| self.started.elapsed()))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::desktop) struct ActivityGroupSummary {
     pub total: u16,
@@ -232,7 +259,7 @@ pub(in crate::desktop) struct DiffFile {
     pub kind: DiffFileKind,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::desktop) struct TurnFile {
     pub file: DiffFile,
     pub counts: Option<(u64, u64)>,
@@ -246,12 +273,13 @@ pub(in crate::desktop) enum DiffFileKind {
 }
 
 impl DiffFileKind {
-    /// Stable kind slug shared by change-filter ids and diff cards.
-    pub(in crate::desktop) const fn as_str(self) -> &'static str {
+    /// Git's status letter for a file that was added or deleted. A plain edit
+    /// is the common case and shows none.
+    pub(in crate::desktop) const fn marker(self) -> Option<&'static str> {
         match self {
-            Self::Add => "added",
-            Self::Delete => "deleted",
-            Self::Update => "modified",
+            Self::Add => Some("A"),
+            Self::Delete => Some("D"),
+            Self::Update => None,
         }
     }
 }

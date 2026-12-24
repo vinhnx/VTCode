@@ -34,13 +34,10 @@ these fixes do not prove why a model returned no content.
 | Mistral | Keep catalog with explicit none | `mistral.rs` choice override preserves explicit none |
 | Moonshot | Keep catalog with explicit none | `moonshot.rs` uses shared compat builder |
 | NVIDIA | Keep catalog with explicit none | `nvidia.rs` uses shared compat builder |
-| Poolside | Keep catalog with explicit none | `poolside.rs` uses shared compat builder |
 | Qwen | Keep catalog with explicit none | `qwen.rs` uses shared compat builder |
 | Vercel AI Gateway | Keep catalog with explicit none | `vercel.rs` uses shared compat builder |
 | xAI | Keep catalog with explicit none | `xai.rs` uses shared compat builder |
 | OpenCode Go / Zen | Keep catalog with explicit none | `opencode_shared.rs` delegates to shared compat builder |
-| Evolink Chat | Keep catalog with explicit none | `evolink.rs` uses shared compat builder |
-| Evolink Anthropic route | Never advertises callable tools | Existing text-only serializer; broader tool support is outside this fix |
 | LM Studio / llama.cpp | Same as OpenAI Chat | Wrappers delegate to `OpenAIProvider` |
 | Custom profiles | Same as selected backend | `custom_provider.rs` preserves requested choice |
 | Copilot prompt sessions | Omit custom tools and disable built-ins with an explicit empty allowlist in CLI and session payloads; distinguish tool-free cached clients | `copilot.rs`, `copilot/command.rs`, `copilot/acp_client.rs`; feature-gated. Ordinary requests reject inline VT Code tool definitions |

@@ -473,9 +473,9 @@ impl DesktopView {
     }
 }
 
-const TRACKER_INLINE_MAX_ROWS: usize = 30;
+pub(super) const TRACKER_INLINE_MAX_ROWS: usize = 30;
 
-pub(in super::super) fn tracker_current_index(items: &[TrackerItemState]) -> Option<usize> {
+pub(super) fn tracker_current_index(items: &[TrackerItemState]) -> Option<usize> {
     // One pass over the index paths collects every ancestor prefix, so each
     // leaf test is O(1) instead of rescanning all items per candidate status.
     // A grandchild makes *both* its parent and its grandparent non-leaves.
@@ -509,7 +509,7 @@ pub(in super::super) fn tracker_current_index(items: &[TrackerItemState]) -> Opt
 /// Styled task description line shared by the panel rows and the inline
 /// transcript block. Completed rows read dim italic struck-through; the
 /// current row reads semibold primary; other rows read by status color.
-fn render_task_line(
+pub(super) fn render_task_line(
     item: &TrackerItemState,
     is_current: bool,
     colors: &gpui_kit::component::theme::ThemeColor,

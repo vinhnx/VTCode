@@ -257,10 +257,7 @@ impl DesktopView {
             .map(|config| format!("{} · {}", config.provider, config.model))
             .unwrap_or_else(|| "No provider configured".to_string());
         let sandbox = configuration.and_then(|config| config.sandbox.clone());
-        let context_percent = configuration
-            .and_then(|config| config.context_window)
-            .zip(self.last_usage.as_ref())
-            .and_then(|(window, usage)| context_format::context_usage_percent(usage, window));
+        let context_percent = self.context_percent();
         let workspace_details = div()
             .flex()
             .items_center()

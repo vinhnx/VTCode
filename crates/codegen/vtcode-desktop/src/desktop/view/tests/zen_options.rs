@@ -201,17 +201,19 @@ fn zen_surface_spans_the_window_edge_to_edge(cx: &mut TestAppContext) {
         assert!(window.try_find("title-bar").is_none(), "zen drops the toolbar");
         let surface = window.find("workspace-surface").bounds();
         assert_eq!(surface.origin, point(px(0.), px(40.)), "zen content starts below the drag strip");
-        // Exiting zen restores the toolbar and the windowed pane rhythm.
+        // Exiting zen restores the toolbar and its hairline; the canvas stays flush.
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
         let title_bar = window.find("title-bar").bounds();
         let windowed = window.find("workspace-surface").bounds();
-        assert_eq!(windowed.origin.y, title_bar.bottom() + px(12.), "windowed mode keeps the top rhythm");
-        assert!(windowed.origin.x > surface.origin.x, "windowed mode keeps the side rhythm");
+        let divider = window.find("toolbar-divider").bounds();
+        assert_eq!(divider.origin.y, title_bar.bottom());
+        assert_eq!(windowed.origin.y, divider.bottom(), "the canvas starts at the toolbar hairline");
+        assert_eq!(windowed.origin.x, title_bar.origin.x, "the canvas has no side gutter");
     })
     .unwrap();
     cx.update(|cx| {
-        assert!(!view.read(cx).pane_layout.zen_mode, "the toggle must have exited zen for the rhythm comparison");
+        assert!(!view.read(cx).pane_layout.zen_mode, "the toggle must have exited zen for the edge comparison");
     });
 }
 

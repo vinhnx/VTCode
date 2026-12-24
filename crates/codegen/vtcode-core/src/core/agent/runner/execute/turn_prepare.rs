@@ -8,11 +8,25 @@ use crate::core::agent::events::{ExecEventRecorder, SessionStoreSinkHandle};
 use crate::core::agent::runtime::AgentRuntime;
 use crate::core::agent::task::{Task, TaskOutcome};
 use crate::exec::events::planning::PlanningRecoverySnapshot;
+use crate::llm::provider::{Message, MessageRole};
 use crate::utils::colors::style;
 use anyhow::Result;
 
 use super::super::headless_planning;
 use super::pre_request::TurnRequestInputs;
+
+/// Asks an idle model to act or settle when nothing else follows its reply.
+const IDLE_FOLLOW_UP_PROMPT: &str =
+    "If work remains, continue with a tool call. If the request is complete, restate your final answer.";
+
+/// Whether the next request would end on the model's own reply. Several
+/// providers reject that as assistant prefill, and none gains new input from
+/// it. An assistant message with tool calls is an in-flight call, not a reply.
+fn ends_on_assistant_reply(messages: &[Message]) -> bool {
+    messages.last().is_some_and(|message| {
+        message.role == MessageRole::Assistant && message.tool_calls.as_ref().is_none_or(|calls| calls.is_empty())
+    })
+}
 
 /// Parameters for [`AgentRunner::prepare_turn`], following the
 /// `CompletionGate` / `TaskFinalization` param-struct precedent.
@@ -127,6 +141,8 @@ impl AgentRunner {
             runtime.state.add_synthetic_user_message(
                 "This is a tool-free planning synthesis within the configured budget. Return a concise, complete plan now using only evidence already collected. Fit the entire plan within the response token limit; shorten detail rather than repeating a truncated draft. Make no tool calls. State missing evidence explicitly; do not claim implementation or verification.".to_string(),
             );
+        } else if ends_on_assistant_reply(&runtime.state.messages) {
+            runtime.state.add_synthetic_user_message(IDLE_FOLLOW_UP_PROMPT.to_string());
         }
         Ok(PrepareOutcome::Proceed(PreparedTurn { turn_model, provider_name, turn_inputs }))
     }

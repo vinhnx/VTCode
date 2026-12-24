@@ -8,9 +8,9 @@ use super::ModelId;
 /// Providers whose model ids intentionally do not round-trip through
 /// `from_str`: their `as_str()` values are bare ids that collide with (and
 /// resolve to) native provider variants. They are reachable only through
-/// picker selection or provider prefixes (`opencode*/`).
+/// picker selection.
 fn round_trip_exempt(model: &ModelId) -> bool {
-    matches!(model.provider(), Provider::OpenCodeZen | Provider::OpenCodeGo | Provider::Qwen)
+    matches!(model.provider(), Provider::Qwen)
         || *model == ModelId::LlamaCppGptOss20b
         // HF GPT-OSS rows keep synthetic `:huggingface` identities because bare
         // ids resolve to OpenRouter first; bare ids parse via parse aliases.
@@ -102,19 +102,6 @@ fn derived_parse_resolves_rows_that_omit_parse() {
         let id = model.as_str();
         assert_eq!(ModelId::from_str(&id).expect("derived parse"), model, "{id}");
     }
-
-    // Picker-only: the OpenCode Go bare id is not in the table's parse arms,
-    // so it resolves to the native Moonshot variant instead of OpenCode Go.
-    // Only the `opencode-go/` prefix reaches the OpenCode Go row.
-    assert_eq!(
-        ModelId::from_str(models::opencode_go::KIMI_K3).unwrap(),
-        ModelId::MoonshotKimiK3,
-        "a bare picker-only id must not resolve to the OpenCode Go row"
-    );
-    assert_eq!(
-        ModelId::from_str(&format!("opencode-go/{}", models::opencode_go::KIMI_K3)).unwrap(),
-        ModelId::OpenCodeGoKimiK3
-    );
 }
 
 #[test]

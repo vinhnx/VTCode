@@ -31,7 +31,6 @@ fn affinity_namespace(provider_name: &str) -> Option<&'static str> {
         "merge-gateway" => Some("merge"),
         "openrouter" => Some("openrouter"),
         "xai" => Some("xai"),
-        "opencode-go" => Some("opencode-go"),
         _ => None,
     }
 }

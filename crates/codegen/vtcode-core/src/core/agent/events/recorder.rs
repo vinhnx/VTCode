@@ -36,6 +36,8 @@ pub struct ExecEventRecorder {
     final_response_item_id: Option<String>,
     /// Text of a final `message_user` post the runner has not assessed yet.
     pending_final_post_text: Option<String>,
+    /// Text of the latest completed agent message.
+    last_agent_message: Option<String>,
 }
 
 impl ExecEventRecorder {
@@ -56,6 +58,7 @@ impl ExecEventRecorder {
             lifecycle: SharedLifecycleEmitter::default(),
             final_response_item_id: None,
             pending_final_post_text: None,
+            last_agent_message: None,
         };
         recorder.record_with_context(None, None, ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id }));
         recorder
@@ -90,6 +93,11 @@ impl ExecEventRecorder {
 
     fn dispatch_event(&mut self, submission_id: Option<SubmissionId>, turn_id: Option<String>, mut event: ThreadEvent) {
         self.context.annotate(&mut event);
+        if let ThreadEvent::ItemCompleted(completed) = &event
+            && let ThreadItemDetails::AgentMessage(message) = &completed.item.details
+        {
+            self.last_agent_message = Some(message.text.clone());
+        }
         let structured_item = structured_item_completed_event(&event);
         let exec_completion = self.context.background_exec_output_event(&mut event);
         if let Some(sink) = &self.event_sink {
@@ -317,6 +325,17 @@ impl ExecEventRecorder {
     pub fn agent_message(&mut self, text: &str) {
         self.lifecycle.emit_completed_agent_message(text);
         self.record_pending_lifecycle_events();
+    }
+
+    /// Publish the run's result unless the model's own message already did.
+    pub(crate) fn final_agent_message(&mut self, text: &str) {
+        let published = self
+            .last_agent_message
+            .as_deref()
+            .is_some_and(|message| message.trim() == text.trim());
+        if !published {
+            self.agent_message(text);
+        }
     }
 
     pub fn agent_message_stream_update(&mut self, text: &str) -> bool {

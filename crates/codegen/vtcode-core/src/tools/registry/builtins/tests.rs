@@ -365,6 +365,8 @@ async fn tool_descriptions_satisfy_documented_contract() {
         tools::TASK_TRACKER,
         tools::START_PLANNING,
         tools::CODE_SEARCH,
+        tools::READ_FILE,
+        tools::LIST_FILES,
     ];
 
     for allowed in rule3_allowlist {
@@ -495,9 +497,8 @@ async fn default_config_exposed_tool_count_within_cap() {
         }
     }
 
-    // Measured 5 across every surface, planning mode, and documentation mode.
-    // Headroom admits one more always-eager tool without letting the count
-    // creep back toward the pre-deferral surface.
+    // Headroom is deliberately small so the count cannot creep back toward
+    // the pre-deferral surface.
     assert!(
         worst <= 8,
         "the model receives {worst} builtin tools in the widest configuration; expected <= 8. \

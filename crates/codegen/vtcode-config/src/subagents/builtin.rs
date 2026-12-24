@@ -343,10 +343,9 @@ fn builtin_readonly_tool_ids() -> Vec<String> {
     // tools to it. `code_search` is the live read path; `exec_command` survives
     // here for surfaces that keep it (read-only agents deny `bash`, so the
     // wire shaper hides it for them). `read_file`/`list_files` are registered
-    // but model-hidden, so they take effect only if a surface ever exposes
-    // them (turn_912/913: the planning profile admits the read surface; this
-    // list keeps agents from re-hiding it). `grep_file` has no registration
-    // and is intentionally absent (see the harness audit ledger).
+    // LLM-visible but offered only on the read-only child surface, which has
+    // no `exec_command` (this list keeps agents from re-hiding them). `grep_file` has no
+    // registration and is intentionally absent (see the harness audit ledger).
     vec![
         tools::CODE_SEARCH.to_string(),
         tools::EXEC_COMMAND.to_string(),

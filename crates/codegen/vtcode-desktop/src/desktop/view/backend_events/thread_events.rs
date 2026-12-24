@@ -33,6 +33,10 @@ impl DesktopView {
         }) {
             return;
         }
+        if status.get(keys::SETTLED).and_then(Value::as_bool) == Some(true) {
+            self.finish_submission_without_turn(&status);
+            return;
+        }
         if let Some(label) = status.get(keys::STATUS).and_then(Value::as_str) {
             self.status = if label.eq_ignore_ascii_case(tool_status::RUNNING) {
                 rust_i18n::t!("app.service.running").to_string()
@@ -70,6 +74,43 @@ impl DesktopView {
             if terminal && self.interaction_panel.interaction_edit_pending && turn_matches {
                 self.clear_pending_interaction();
             }
+        }
+    }
+
+    /// End a submission, such as a slash command, that started no turn, and
+    /// show what it printed.
+    fn finish_submission_without_turn(&mut self, status: &Value) {
+        let flag = |key: &str| status.get(key).and_then(Value::as_bool) == Some(true);
+        // The acknowledgement may arrive before or after this status.
+        self.submissions.accept_pending();
+        if flag(keys::RESTORE_DRAFT)
+            && let Some(draft) = self.submissions.accepted_submission.take()
+        {
+            self.transcript.remove(&draft.echo_id);
+            self.submissions.retain_refused(draft);
+        }
+        self.submissions.clear_sent();
+        self.prune_attachment_thumbnails();
+        self.running = false;
+        self.ui_progress_active = false;
+        self.turn_lifecycle.finished_turn_id = status.get(keys::TURN_ID).and_then(Value::as_str).map(str::to_owned);
+        self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.active_turn_started_at = None;
+        self.turn_lifecycle.cancel_requested = false;
+        self.turn_lifecycle.cancel_request_sent = false;
+        self.status = rust_i18n::t!("app.service.completed_status").to_string();
+        let output = status.get(keys::OUTPUT).and_then(Value::as_str).unwrap_or_default();
+        if !output.is_empty() {
+            self.transcript.push(TranscriptItem::notice(
+                format!("event-{}", uuid_like_id()),
+                "Command output".into(),
+                output.to_owned(),
+                if flag(keys::WARNING) {
+                    NoticeSeverity::Warning
+                } else {
+                    NoticeSeverity::Info
+                },
+            ));
         }
     }
 
@@ -114,9 +155,12 @@ impl DesktopView {
                 | ThreadEvent::AppSandboxDenied(_)
         );
         match notification.event.event() {
-            ThreadEvent::TurnStarted(_) => {
-                self.submissions.pending_submission = None;
-                self.submissions.pending_first_submission = false;
+            ThreadEvent::TurnStarted(event) => {
+                self.transcript.begin_request_turn(event.context.as_deref().map(|context| {
+                    let from_user = context.origin == vtcode_exec_events::InputOrigin::User;
+                    (context.turn_id.as_str(), from_user)
+                }));
+                self.submissions.clear_sent();
                 self.prune_attachment_thumbnails();
                 self.running = true;
                 self.turn_content_seen = false;
@@ -135,6 +179,10 @@ impl DesktopView {
                 if let (Some(turn_id), Some(final_id)) = (notification.turn_id.as_deref(), resolved_final.as_deref()) {
                     self.transcript.complete_turn_group(turn_id, final_id);
                 }
+                if let Some(turn_id) = notification.turn_id.as_deref() {
+                    self.transcript.end_request_turn(turn_id);
+                    self.transcript.combine_request_cards(None, false);
+                }
                 let elapsed = self
                     .turn_lifecycle
                     .active_turn_started_at
@@ -148,8 +196,7 @@ impl DesktopView {
                     self.transcript
                         .set_completion_time(turn_id, final_id, local_time.into(), elapsed.map(Into::into));
                 }
-                self.submissions.pending_submission = None;
-                self.submissions.pending_first_submission = false;
+                self.submissions.clear_sent();
                 self.prune_attachment_thumbnails();
                 self.running = false;
                 self.turn_lifecycle.active_turn_id = None;
@@ -296,6 +343,7 @@ impl DesktopView {
                 // Pre-boundary usage no longer describes the live context; the
                 // next completed turn reports fresh post-boundary usage.
                 self.last_usage = None;
+                self.context_usage = None;
                 self.push_turn_notice(
                     TranscriptItem::notice(
                         format!("compact-boundary-{}", uuid_like_id()),
@@ -315,6 +363,7 @@ impl DesktopView {
             }
             ThreadEvent::ContextReset(event) => {
                 self.last_usage = None;
+                self.context_usage = None;
                 let trigger = match event.trigger {
                     vtcode_exec_events::ContextResetTrigger::PlanApproval => "plan approval",
                     vtcode_exec_events::ContextResetTrigger::Unknown => "unknown",

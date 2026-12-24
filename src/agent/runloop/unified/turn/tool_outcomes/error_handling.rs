@@ -1,4 +1,5 @@
 use vtcode_commons::ErrorCategory;
+use vtcode_commons::error_category::POLICY_DENIED_NEXT_ACTION;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::tools::error_messages::agent_execution;
 use vtcode_core::tools::recovery_guidance::{
@@ -144,6 +145,20 @@ pub(crate) const TIMEOUT_FAILURE_KIND: &str = "timeout";
 pub(crate) const REPEATED_READ_FAMILY_FAILURE_KIND: &str = "repeated_read_family";
 pub(crate) const REPEATED_READ_PATH_FAILURE_KIND: &str = "repeated_read_path";
 
+const SWITCH_TOOL_OR_MODE: &str = "Switch to an allowed tool or mode.";
+
+/// Only a planning gate is lifted by changing tool or mode. Any other policy
+/// denial covers the outcome, so the model must not look for another route.
+fn blocked_next_action(error_msg: &str) -> &'static str {
+    if agent_execution::is_planning_active_denial(error_msg)
+        || error_msg.to_ascii_lowercase().contains("planning workflow")
+    {
+        SWITCH_TOOL_OR_MODE
+    } else {
+        POLICY_DENIED_NEXT_ACTION
+    }
+}
+
 fn failure_guidance(error_msg: &str, failure_kind: &'static str) -> (&'static str, bool, &'static str) {
     if failure_kind == TIMEOUT_FAILURE_KIND {
         return (TIMEOUT_FAILURE_KIND, true, "Retry with smaller scope or higher timeout.");
@@ -170,7 +185,7 @@ fn failure_guidance(error_msg: &str, failure_kind: &'static str) -> (&'static st
     }
 
     if is_blocked_or_denied_failure(error_msg) {
-        return ("policy_blocked", false, "Switch to an allowed tool or mode.");
+        return ("policy_blocked", false, blocked_next_action(error_msg));
     }
 
     ("execution_failure", true, "Try an alternative tool or narrower scope.")
@@ -197,7 +212,11 @@ fn structured_failure_guidance(
         ErrorCategory::PermissionDenied | ErrorCategory::PolicyViolation | ErrorCategory::PlanningPolicyViolation
     ) || is_blocked_or_denied_failure(&error.message)
     {
-        return ("policy_blocked", false, "Switch to an allowed tool or mode.");
+        let next_action = match error.category {
+            ErrorCategory::PermissionDenied | ErrorCategory::PlanningPolicyViolation => SWITCH_TOOL_OR_MODE,
+            _ => blocked_next_action(&error.message),
+        };
+        return ("policy_blocked", false, next_action);
     }
 
     if matches!(error.category, ErrorCategory::CircuitOpen) {

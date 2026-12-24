@@ -17,6 +17,7 @@ use super::super::continuation::{
 use crate::config::constants::tools;
 use crate::core::agent::completion::{
     check_completion_candidate, check_for_response_loop, idle_reply_is_answer, is_repeated_response,
+    review_reply_is_answer,
 };
 use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::runtime::AgentRuntime;
@@ -98,7 +99,11 @@ impl AgentRunner {
             // Its successful repair is progress, even when the public text matches.
             let repeated_reply = planning_recovery.outcome != PlanningOutcome::AwaitingApproval
                 && is_repeated_response(response.content_text(), &runtime.state);
-            let reply_is_answer = idle_reply_is_answer(response.content_text());
+            let reply_is_answer = if self.tool_registry.is_inspection_only() {
+                review_reply_is_answer(response.content_text())
+            } else {
+                idle_reply_is_answer(response.content_text())
+            };
             // A restated answer is usually the model repeating itself because
             // nothing accepted it: assess it once (below) and only stop as a
             // loop if it repeats after that. A restated non-answer (question,
@@ -130,9 +135,17 @@ impl AgentRunner {
             // stuck reports, and safety handoffs out, because an assessment
             // that skips continuation (no adopted tracker, continuation off)
             // accepts the reply as success without further gates.
+            //
+            // A run that nothing will continue (continuation off, review,
+            // planning) takes its first finished answer: asking again could
+            // only make the model repeat it.
+            let settles_now = !continuation_controller.continuation_enabled()
+                && matches!(response.finish_reason, crate::llm::provider::FinishReason::Stop);
             let idle_limit = self.config().agent.idle_turn_limit;
             let final_idle_reply = !runtime.state.idle_completion_assessed
-                && (repeated_reply || runtime.state.consecutive_idle_turns.saturating_add(1) >= idle_limit)
+                && (repeated_reply
+                    || settles_now
+                    || runtime.state.consecutive_idle_turns.saturating_add(1) >= idle_limit)
                 && reply_is_answer;
             if final_idle_reply {
                 runtime.state.idle_completion_assessed = true;

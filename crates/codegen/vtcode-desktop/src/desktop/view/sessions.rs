@@ -288,7 +288,11 @@ impl DesktopView {
             );
             false
         } else {
-            self.load_session(session_id, cx)
+            let loading = self.load_session(session_id, cx);
+            if loading {
+                self.uncover_conversation(window, cx);
+            }
+            loading
         }
     }
 
@@ -539,23 +543,22 @@ impl DesktopView {
         self.session_load.restored_output_pages.clear();
         self.session_load.live_output_spools.clear();
         self.output_viewer = None;
+        self.activity.clear_session();
         self.output_viewer_trigger_focus.borrow_mut().clear();
         self.session_load.output_page_pending = None;
         self.session_load.output_page_task = None;
         self.session_load.output_page_error = None;
         self.restored_history.restored_review_history_incomplete = false;
         self.restored_history.restored_activity_history_incomplete = false;
+        self.restored_history.restored_change_turns.clear();
         self.restored_history.restored_timeline = Arc::new(Vec::new());
         self.tracker_snapshot = None;
         self.set_goal_snapshot(None);
         self.goal_bar.goal_expanded = false;
         self.goal_bar.goal_notified = None;
-        if self.current_route() == Route::Review {
-            self.teardown_current_route();
-            self.routes.route_history.dismiss_to_workspace();
-        }
-        self.review_screen.workspace_review = None;
+        self.review_screen.clear();
         self.last_usage = None;
+        self.context_usage = None;
         self.turn_lifecycle.finished_turn_id = None;
         self.clear_pending_interaction();
         self.turn_lifecycle.active_turn_id = None;
@@ -563,11 +566,11 @@ impl DesktopView {
         self.turn_lifecycle.turn_undos.clear();
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
+        self.attachment_panel.attachments_picker_task = None;
         self.attachment_panel.attachments_task = None;
         self.attachment_panel.attachments_picker_open = false;
         self.attachment_panel.attachments.clear();
-        self.submissions.pending_submission = None;
-        self.submissions.pending_first_submission = false;
+        self.submissions.clear_sent();
         self.submissions.first_submission = None;
         self.clear_queue_state();
         self.session_load.session_request = None;

@@ -205,6 +205,7 @@ impl<'a> InlineEventLoop<'a> {
         const BUFFERED_EVENTS_PER_YIELD: usize = 32;
         let mut drained_since_yield = 0usize;
         while let Ok(event) = session.events.try_recv() {
+            session.handle.release_answered_transient(&event);
             match self.process_buffered_event(event, session, ctrl_c_notify).await {
                 Ok(InlineLoopAction::Continue) => {}
                 Ok(action) => {
@@ -255,6 +256,12 @@ impl<'a> InlineEventLoop<'a> {
             return Ok(action);
         }
 
+        // Nobody is left to answer the picker once the UI is gone; drop it so
+        // held input can drain below.
+        if session.events.is_closed() {
+            *self.model_picker_state = None;
+        }
+
         // If the TUI event stream has been dropped the session cannot produce
         // further input; polling would spin a 100% CPU busy-loop because
         // next_event() resolves to None instantly on a closed channel. Exit.
@@ -262,10 +269,15 @@ impl<'a> InlineEventLoop<'a> {
             return Ok(InlineLoopAction::Exit(vtcode_core::hooks::SessionEndReason::Exit));
         }
 
+        // An open picker takes the next submission as its answer, possibly an
+        // API key, so only live UI events may reach it.
+        let picker_open = self.model_picker_state.is_some();
         let maybe_event = tokio::select! {
             biased;
 
-            event = session.next_event() => event,
+            event = async {
+                if picker_open { session.next_live_event().await } else { session.next_event().await }
+            } => event,
             notice = recv_startup_update_notice(self.startup_update_notice_rx) => {
                 match notice {
                     StartupUpdateEvent::Notice(notice) => {
@@ -275,7 +287,7 @@ impl<'a> InlineEventLoop<'a> {
                 }
                 None
             }
-            prompt = recv_webmcp_prompt(self.webmcp_prompt_receiver) => {
+            prompt = recv_webmcp_prompt(self.webmcp_prompt_receiver), if !picker_open => {
                 prompt.map(|prompt| InlineEvent::WebmcpSubmit(prompt.into()))
             }
             _ = wait_for_background_completion(
@@ -409,7 +421,8 @@ impl<'a> InlineEventLoop<'a> {
         // resumes it in `process_event`. A pending quit confirmation
         // likewise holds dispatch: work started during the dialog must
         // not escape the warning, and Stay resumes it untouched.
-        if self.ctrl_c_state.is_quit_pending() {
+        // An open model picker would consume the prompt as its answer.
+        if self.ctrl_c_state.is_quit_pending() || self.model_picker_state.is_some() {
             return None;
         }
         if self.queue.is_paused()
@@ -522,276 +535,4 @@ async fn wait_for_background_completion(controller_notify: Option<&Arc<Notify>>,
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use async_trait::async_trait;
-    use semver::Version;
-    use std::collections::VecDeque;
-    use tokio::sync::Notify;
-    use vtcode_core::config::core::PromptCachingConfig;
-    use vtcode_core::config::models::Provider;
-    use vtcode_core::config::types::{
-        AgentConfig as CoreAgentConfig, ModelSelectionSource, ReasoningEffortLevel, UiSurfacePreference,
-    };
-    use vtcode_core::core::agent::snapshots::{
-        DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS,
-    };
-    use vtcode_core::llm::provider::{LLMError, LLMRequest, LLMResponse};
-    use vtcode_ui::tui::app::InlineEvent;
-
-    #[derive(Clone)]
-    struct DummyProvider;
-
-    #[async_trait]
-    impl uni::LLMProvider for DummyProvider {
-        fn name(&self) -> &str {
-            "dummy"
-        }
-
-        async fn generate(&self, _request: LLMRequest) -> Result<LLMResponse, LLMError> {
-            Ok(LLMResponse {
-                content: None,
-                model: "dummy-model".to_string(),
-                tool_calls: None,
-                usage: None,
-                finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: vec![],
-                compaction: None,
-            })
-        }
-
-        fn supported_models(&self) -> Vec<String> {
-            vec!["dummy-model".to_string()]
-        }
-
-        fn validate_request(&self, _request: &LLMRequest) -> Result<(), LLMError> {
-            Ok(())
-        }
-    }
-
-    #[tokio::test]
-    async fn background_completion_wait_consumes_retained_controller_permit() {
-        let controller_notify = Arc::new(Notify::new());
-        controller_notify.notify_one();
-
-        tokio::time::timeout(Duration::from_millis(50), wait_for_background_completion(Some(&controller_notify), None))
-            .await
-            .expect("a completion published before the idle wait must still wake it");
-    }
-
-    #[tokio::test]
-    async fn raw_exec_completion_wakes_when_both_sources_are_installed() {
-        let controller_notify = Arc::new(Notify::new());
-        let exec_notify = Arc::new(Notify::new());
-        exec_notify.notify_one();
-
-        tokio::time::timeout(
-            Duration::from_millis(50),
-            wait_for_background_completion(Some(&controller_notify), Some(&exec_notify)),
-        )
-        .await
-        .expect("either completion source must wake the idle loop");
-    }
-
-    fn runtime_config() -> CoreAgentConfig {
-        CoreAgentConfig {
-            model: vtcode_core::config::constants::models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
-            api_key: "test-key".to_string(),
-            provider: "gemini".to_string(),
-            api_key_env: Provider::Gemini.default_api_key_env().to_string(),
-            workspace: std::env::current_dir().expect("current_dir"),
-            verbose: false,
-            quiet: false,
-            theme: vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
-            reasoning_effort: ReasoningEffortLevel::default(),
-            ui_surface: UiSurfacePreference::default(),
-            prompt_cache: PromptCachingConfig::default(),
-            model_source: ModelSelectionSource::WorkspaceConfig,
-            custom_api_keys: std::collections::BTreeMap::new(),
-            checkpointing_enabled: DEFAULT_CHECKPOINTS_ENABLED,
-            checkpointing_storage_dir: None,
-            checkpointing_max_snapshots: DEFAULT_MAX_SNAPSHOTS,
-            checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
-            max_conversation_turns: 1000,
-            model_behavior: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn closed_update_receiver_is_cleared() {
-        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        drop(tx);
-        let mut receiver = Some(rx);
-
-        let event = recv_startup_update_notice(&mut receiver).await;
-        assert!(matches!(event, StartupUpdateEvent::Closed));
-        assert!(receiver.is_none());
-    }
-
-    #[tokio::test]
-    async fn notice_receiver_returns_notice_without_clearing_channel() {
-        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        let updater = crate::updater::Updater::new("0.111.0").expect("updater");
-        tx.send(updater.notice_for_version(Version::parse("0.113.0").expect("version")))
-            .expect("send notice");
-        let mut receiver = Some(rx);
-
-        let event = recv_startup_update_notice(&mut receiver).await;
-        assert!(matches!(event, StartupUpdateEvent::Notice(_)));
-        assert!(receiver.is_some());
-    }
-
-    #[tokio::test]
-    async fn poll_inline_loop_action_respects_idle_wake_delay() {
-        let (command_tx, _command_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel::<InlineEvent>();
-        let handle = InlineHandle::new_for_tests(command_tx);
-        let mut session = InlineSession {
-            handle: handle.clone(),
-            events: event_rx,
-            worker: None,
-        };
-        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-        let ctrl_c_state = Arc::new(CtrlCState::new());
-        let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-        let mut ctrl_c_notice_displayed = false;
-        let mut queued_inputs = VecDeque::new();
-        let mut prefer_latest_queued_input_once = false;
-        let mut queue_paused_after_interrupt = false;
-        let mut model_picker_state = None;
-        let mut palette_state = None;
-        let mut config = runtime_config();
-        let mut vt_cfg = None;
-        let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-        let session_bootstrap = SessionBootstrap::default();
-        let mut startup_update_notice_rx = None;
-        let mut header_context = InlineHeaderContext::default();
-        let ctrl_c_notify = Arc::new(Notify::new());
-        let (editor_open_sender, _editor_open_receiver) =
-            crate::agent::runloop::unified::session_setup::bounded_editor_open_requests();
-        let mut webmcp_prompt_receiver = None;
-
-        let resources = InlineEventLoopResources {
-            renderer: &mut renderer,
-            handle: &handle,
-            interrupts,
-            ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
-            queued_inputs: &mut queued_inputs,
-            prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
-            queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
-            model_picker_state: &mut model_picker_state,
-            palette_state: &mut palette_state,
-            config: &mut config,
-            vt_cfg: &mut vt_cfg,
-            provider_client: &mut provider_client,
-            session_bootstrap: &session_bootstrap,
-            full_auto: false,
-            startup_update_notice_rx: &mut startup_update_notice_rx,
-            header_context: &mut header_context,
-            conversation_history: &mut Vec::new(),
-            session_stats: &mut SessionStats::default(),
-            context_manager: &mut ContextManager::default_for_test(),
-            session_id: "test-session",
-            thread_id: "test-thread",
-            lifecycle_hooks: None,
-            harness_emitter: None,
-            editor_open_sender: &editor_open_sender,
-            editor_open_dispatcher: Arc::new(EditorOpenDispatcher::new(true)),
-            exec_sessions: None,
-            tool_registry: None,
-            background_completion_notify: None,
-            exec_completion_notify: None,
-            webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
-            idle_wake_delay: Duration::from_millis(5),
-            ctrl_c_state: &ctrl_c_state,
-        };
-
-        let action = tokio::time::timeout(
-            Duration::from_millis(50),
-            poll_inline_loop_action(&mut session, &ctrl_c_notify, resources),
-        )
-        .await
-        .expect("idle wake should return promptly")
-        .expect("poll should succeed");
-
-        assert!(matches!(action, InlineLoopAction::Continue));
-        drop(event_tx);
-    }
-
-    #[tokio::test]
-    async fn poll_inline_loop_action_exits_when_event_stream_is_closed() {
-        let (command_tx, _command_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel::<InlineEvent>();
-        drop(event_tx); // drop the sender so the stream is closed from the start
-        let handle = InlineHandle::new_for_tests(command_tx);
-        let mut session = InlineSession {
-            handle: handle.clone(),
-            events: event_rx,
-            worker: None,
-        };
-        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-        let ctrl_c_state = Arc::new(CtrlCState::new());
-        let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-        let mut ctrl_c_notice_displayed = false;
-        let mut queued_inputs = VecDeque::new();
-        let mut prefer_latest_queued_input_once = false;
-        let mut queue_paused_after_interrupt = false;
-        let mut model_picker_state = None;
-        let mut palette_state = None;
-        let mut config = runtime_config();
-        let mut vt_cfg = None;
-        let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-        let session_bootstrap = SessionBootstrap::default();
-        let mut startup_update_notice_rx = None;
-        let mut header_context = InlineHeaderContext::default();
-        let ctrl_c_notify = Arc::new(Notify::new());
-        let (editor_open_sender, _editor_open_receiver) =
-            crate::agent::runloop::unified::session_setup::bounded_editor_open_requests();
-        let mut webmcp_prompt_receiver = None;
-
-        let resources = InlineEventLoopResources {
-            renderer: &mut renderer,
-            handle: &handle,
-            interrupts,
-            ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
-            queued_inputs: &mut queued_inputs,
-            prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
-            queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
-            model_picker_state: &mut model_picker_state,
-            palette_state: &mut palette_state,
-            config: &mut config,
-            vt_cfg: &mut vt_cfg,
-            provider_client: &mut provider_client,
-            session_bootstrap: &session_bootstrap,
-            full_auto: false,
-            startup_update_notice_rx: &mut startup_update_notice_rx,
-            header_context: &mut header_context,
-            conversation_history: &mut Vec::new(),
-            session_stats: &mut SessionStats::default(),
-            context_manager: &mut ContextManager::default_for_test(),
-            session_id: "test-session",
-            thread_id: "test-thread",
-            lifecycle_hooks: None,
-            harness_emitter: None,
-            editor_open_sender: &editor_open_sender,
-            editor_open_dispatcher: Arc::new(EditorOpenDispatcher::new(true)),
-            exec_sessions: None,
-            tool_registry: None,
-            background_completion_notify: None,
-            exec_completion_notify: None,
-            webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
-            idle_wake_delay: Duration::from_millis(5),
-            ctrl_c_state: &ctrl_c_state,
-        };
-
-        let action = poll_inline_loop_action(&mut session, &ctrl_c_notify, resources)
-            .await
-            .expect("poll should succeed");
-
-        assert!(matches!(action, InlineLoopAction::Exit(_)), "a closed event stream must exit rather than spin");
-    }
-}
+mod tests;

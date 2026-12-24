@@ -1,13 +1,14 @@
 //! Transcript row type: one rendered row plus its prepared render projections.
 
+use super::request_card::ChangedFiles;
 use gpui_kit::SharedString;
 
 use super::super::markdown::prepare_markdown;
 use super::activity_verbs::ToolCategory;
 use super::user_attachments::UserAttachment;
 use super::{
-    ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, ToolActivityStatus,
-    TranscriptRole, TurnFile, TurnWorkSummary,
+    ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, RunClock,
+    ToolActivityStatus, TranscriptRole, TurnFile, TurnWorkSummary,
 };
 
 /// How many ephemeral notices one callout absorbs before a fresh head starts.
@@ -83,7 +84,13 @@ pub(crate) struct TranscriptItem {
     pub turn_files: Vec<TurnFile>,
     pub turn_file_totals: Option<(u64, u64)>,
     pub turn_files_incomplete: bool,
-    pub turn_files_offset: usize,
+    /// First file on the shown page of this row's changes card.
+    pub changed_files_offset: usize,
+    /// The user-started turn whose request this row belongs to.
+    pub request_id: Option<SharedString>,
+    /// Files of the whole request, on the answer that shows its card. Set only
+    /// when the request's edits span several turns.
+    pub request_files: Option<Box<ChangedFiles>>,
     /// Whether the prepared Markdown contains a list. Lists need a definite
     /// bubble width (see `PreparedMarkdown::has_list`); kept beside the other
     /// render projections so every prepare/clone path carries it together.
@@ -139,6 +146,8 @@ pub(crate) struct TranscriptItem {
     /// Full shell command, retained separately from its compact title and output.
     pub command: Option<SharedString>,
     pub diff: Option<DiffCard>,
+    /// A tool row links to this change, or its turn has a summary card.
+    pub change_covered: bool,
     /// Raw aggregated command/tool output for the output viewer.
     pub output: Option<SharedString>,
     /// Canonical output item identity when capture is attached to an invocation.
@@ -154,6 +163,8 @@ pub(crate) struct TranscriptItem {
     /// Session poll/wait run this row survives, if any. `None` for every
     /// other row; set at projection and preserved across re-projections.
     pub session_poll: Option<SessionPollRun>,
+    /// Run time seen by this window. Tool items carry no start on the wire.
+    pub run_clock: Option<RunClock>,
 }
 
 impl TranscriptItem {
@@ -170,6 +181,20 @@ impl TranscriptItem {
             || self.output_item_id.as_deref().is_none_or(|id| id == output_id),
             |run| run.latest_call_id == call_id,
         )
+    }
+
+    /// Whether this command outlived its tool call: its capture is the
+    /// session output of a background process.
+    pub(in crate::desktop) fn captures_detached_command(&self) -> bool {
+        self.output_item_id
+            .as_deref()
+            .is_some_and(|id| id.ends_with(vtcode_exec_events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX))
+    }
+
+    /// Observed run time: live for a running row, final once it settles.
+    /// `None` for restored rows, whose start was never seen.
+    pub(in crate::desktop) fn observed_elapsed(&self) -> Option<std::time::Duration> {
+        self.run_clock.and_then(|clock| clock.elapsed(self.is_running_tool()))
     }
 
     fn has_role(&self, role: TranscriptRole) -> bool {
@@ -203,6 +228,66 @@ impl TranscriptItem {
 
     pub(crate) fn is_diff(&self) -> bool {
         self.has_role(TranscriptRole::Diff)
+    }
+
+    /// Whether this change needs no card of its own. A failed or incomplete
+    /// change always keeps one, because only the card says so.
+    pub(in crate::desktop) fn is_hidden_change(&self) -> bool {
+        self.change_covered && self.is_applied_change()
+    }
+
+    /// Whether this row records an edit that applied, with its whole patch.
+    pub(in crate::desktop) fn is_applied_change(&self) -> bool {
+        self.diff.as_ref().is_some_and(|diff| !diff.failed && !diff.incomplete)
+    }
+
+    /// The one edit this row's changes card shows. `None` when the card sums
+    /// up a turn, which an edit row does while its turn has no answer.
+    pub(in crate::desktop) fn card_diff(&self) -> Option<&DiffCard> {
+        self.diff.as_ref().filter(|_| self.turn_files.is_empty())
+    }
+
+    /// Files a changes card lists before its first "show more".
+    pub(in crate::desktop) const CHANGED_FILES_PREVIEW: usize = 3;
+
+    /// The files a summary card lists: the request's when it spans several
+    /// turns, else the turn's.
+    pub(in crate::desktop) fn card_files(&self) -> &[TurnFile] {
+        self.request_files.as_ref().map_or(&self.turn_files, |request| &request.files)
+    }
+
+    /// Line totals of the summary card, and whether its files are incomplete.
+    pub(in crate::desktop) fn card_totals(&self) -> (Option<(u64, u64)>, bool) {
+        self.request_files
+            .as_ref()
+            .map_or((self.turn_file_totals, self.turn_files_incomplete), |request| (request.totals, request.incomplete))
+    }
+
+    /// Whether an answer shows its changes card. The newest answer of a
+    /// request that spans several turns shows one card for all of them.
+    pub(in crate::desktop) fn shows_summary_card(&self) -> bool {
+        !self.is_diff() && !self.change_covered && !self.card_files().is_empty()
+    }
+
+    /// Files behind this row's changes card: one edit's, or a whole turn's.
+    pub(in crate::desktop) fn changed_files_len(&self) -> usize {
+        self.card_diff().map_or(self.card_files().len(), |diff| diff.files.len())
+    }
+
+    pub(in crate::desktop) fn first_changed_path(&self) -> Option<&str> {
+        match self.card_diff() {
+            Some(diff) => diff.files.first().map(|file| file.path.as_str()),
+            None => self.card_files().first().map(|entry| entry.file.path.as_str()),
+        }
+    }
+
+    /// Files on the shown page of the changes card.
+    pub(in crate::desktop) const fn changed_files_page(&self) -> usize {
+        if self.changed_files_offset == 0 {
+            Self::CHANGED_FILES_PREVIEW
+        } else {
+            50
+        }
     }
 
     pub(crate) fn is_notice(&self) -> bool {
@@ -317,7 +402,9 @@ impl TranscriptItem {
             turn_files: Vec::new(),
             turn_file_totals: None,
             turn_files_incomplete: false,
-            turn_files_offset: 0,
+            changed_files_offset: 0,
+            request_id: None,
+            request_files: None,
             has_list: false,
             expanded: false,
             output_expanded: false,
@@ -337,6 +424,7 @@ impl TranscriptItem {
             tool_name: None,
             command: None,
             diff: None,
+            change_covered: false,
             output: None,
             output_item_id: None,
             pending_tool_output: None,
@@ -344,6 +432,7 @@ impl TranscriptItem {
             app_previews: Vec::new(),
             user_attachments: Vec::new(),
             session_poll: None,
+            run_clock: None,
         }
     }
 

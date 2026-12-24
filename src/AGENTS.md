@@ -14,6 +14,7 @@
 - Exit latch is session-terminal, but ordinary interactive quit starts as a reversible gate intent (`quit_guard`): confirm against live owned work before committing; check stop state before recovery, tool admission, and autonomous follow-ups.
 - Updater asset URLs stay on HTTPS GitHub release paths, downloads never use API credentials, and missing or invalid checksums abort installation.
 - Companion setup preserves operator CLI/config policy, never grants trust or inherits proxy credentials, and keeps raw stderr private.
+- `cli/desktop_server` handlers parse and render only: call the CLI's function, or move it to a shared home first ([ownership table](../docs/development/desktop-workspace.md#shared-core-separate-shells)).
 - Internal harness follow-ups use `try_queue_synthetic_follow_up_input` and preserve recovery budgets; never classify them as fresh user requests.
 
 ## Gotchas
@@ -24,7 +25,10 @@
 - `history.persistence = "none"` is ephemeral; trajectory/ATIF/Open Responses off; workspace MCP needs trusted config.
 - Desktop-server startup is auth-tolerant: missing credentials are recorded in `provider_auth_error`, never fatal.
 - Initialization exit must carry `terminal_enabled`; host sessions keep stdout protocol-only, so terminal restoration and the plain-text postamble are terminal-only. See [maintainer notes](../docs/development/maintainer-notes/vtcode-binary.md).
+- An accepted submission ends with a turn event or `SubmissionPhase::Settled`, never both: commands and runtime events reach the desktop pump on separate channels with no mutual order.
 - Async checkpointing acknowledges consumed steering intents only after a `Persisted` history result, never after a throttled checkpoint.
+- Blocked-wait steering pumps belong after forward-progress branches in biased selects; deferred pause/resume/stop controls must replay before early text-response exits as well as normal completion.
+- Prompts that block on their own answer read `next_live_event`, never `next_event`: the UI closes a surface before emitting its answer, so `next_event` would serve deferred input first (hung approvals, prompts stored as secrets). An open model picker owns the next submission the same way: hold queued, deferred, and WebMCP input until it closes.
 - The stop signal carries a force bit: a forced stop widens exec-session teardown to every session where the stop is observed, while the idle escape hatch queues only (an unhandled stop signal belongs to the next submitted turn).
 - A turn still active 5s after cancel — or immediately on a forced repeat — escalates to force-stop and restart from history, and unconfirmed termination holds `session_transitioning` instead of reporting a stop.
 - `session/recent_prompts` serves Everywhere/Project scopes from archives via `clean_archived_prompts`; Session answers empty since the client's live thread owns it.

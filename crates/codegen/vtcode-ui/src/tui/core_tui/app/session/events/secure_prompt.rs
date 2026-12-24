@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Drop the typed secret, close the prompt and tell the host. The host takes the
+/// next submission for the secret until it learns of the cancel, so a silent
+/// close would store the user's next message as a credential.
+fn cancel_secure_prompt(session: &mut Session) -> InlineEvent {
+    session.core.input_manager.clear();
+    session.close_overlay();
+    session.mark_dirty();
+    InlineEvent::Transient(TransientEvent::Cancelled)
+}
+
 /// Key handler for a secure-prompt modal (text-only, masked input such as an
 /// API-key entry). See `process_key_with_clipboard_readers` for why this
 /// exists separately from the normal composer handler.
@@ -21,10 +31,7 @@ pub(crate) fn handle_secure_prompt_key(
     match key.code {
         KeyCode::Esc => {
             session.core.last_escape_press = None;
-            session.core.input_manager.clear();
-            session.close_overlay();
-            session.mark_dirty();
-            None
+            Some(cancel_secure_prompt(session))
         }
         // Plain Enter and Cmd+Enter submit. Shift/Ctrl+Alt line-feed combos are
         // not meaningful for a single-line secret, so require no shift/alt/control.
@@ -96,10 +103,7 @@ pub(crate) fn handle_secure_prompt_key(
         // character), behind the structural keys so a pathological rebind
         // can never shadow Esc/Enter.
         _ if session.core.resolve_rebindable_action(&key) == Some(Action::FocusInput) => {
-            session.core.input_manager.clear();
-            session.close_overlay();
-            session.mark_dirty();
-            None
+            Some(cancel_secure_prompt(session))
         }
         KeyCode::Char(ch) => {
             // Readline-style Ctrl+<ch> editing/navigation (no Alt/Cmd).

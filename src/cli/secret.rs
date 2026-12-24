@@ -3,26 +3,14 @@ use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
-use std::str::FromStr;
 use unicode_width::UnicodeWidthChar;
 use vtcode_config::VTCodeConfig;
-use vtcode_config::api_keys::{
-    CredentialSource, clear_credential_with_mode, load_stored_credential_with_mode, resolve_credential_with_mode,
-    store_credential_with_mode,
-};
+use vtcode_config::api_keys::CredentialSource;
 use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_config::workspace_env::{read_workspace_env_value, remove_workspace_env_value, workspace_env_path};
 use vtcode_core::cli::args::{MigrateArgs, SecretSubcommand};
-use vtcode_core::config::models::Provider;
 
-#[derive(Clone)]
-pub(crate) struct SecretTarget {
-    pub(crate) provider_name: String,
-    pub(crate) label: String,
-    pub(crate) env_key: String,
-    pub(crate) local: bool,
-    pub(crate) managed_auth: bool,
-}
+use crate::agent::secret_store::{SecretTarget, StoredKey, group_by_env_key, migrate_workspace_key, source_label};
 
 pub async fn handle_secret_command(
     command: SecretSubcommand,
@@ -36,81 +24,15 @@ pub async fn handle_secret_command(
             render_secret_status_table(config, workspace, provider_name.as_deref(), key_name.as_deref(), storage_mode)
         }
         SecretSubcommand::Add { provider_name, key_name } => {
-            let target = secret_target(config, &provider_name, key_name.as_deref())?;
+            let target = SecretTarget::resolve_name(Some(config), &provider_name, key_name.as_deref())?;
             handle_add(target, workspace, storage_mode).await
         }
         SecretSubcommand::Delete { provider_name, key_name } => {
-            let target = secret_target(config, &provider_name, key_name.as_deref())?;
+            let target = SecretTarget::resolve_name(Some(config), &provider_name, key_name.as_deref())?;
             handle_delete(target, workspace, storage_mode).await
         }
         SecretSubcommand::Migrate(args) => handle_migrate(args, config, workspace, storage_mode).await,
     }
-}
-
-pub(crate) fn secret_target(config: &VTCodeConfig, name: &str, key_name: Option<&str>) -> Result<SecretTarget> {
-    let provider_name = name.trim().to_ascii_lowercase();
-    if provider_name.is_empty() {
-        anyhow::bail!("Provider name cannot be empty.");
-    }
-
-    if let Ok(provider) = Provider::from_str(&provider_name) {
-        let env_key = key_name
-            .filter(|key| !key.trim().is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| config.configured_api_key_env(&provider_name))
-            .unwrap_or_else(|| provider.default_api_key_env().to_string());
-        return Ok(SecretTarget {
-            provider_name,
-            label: provider.label().to_string(),
-            env_key,
-            local: provider.is_local(),
-            managed_auth: provider.uses_managed_auth(),
-        });
-    }
-
-    let Some(custom) = config.custom_provider(&provider_name) else {
-        let configured = config
-            .custom_providers
-            .iter()
-            .map(|provider| provider.name.as_str())
-            .collect::<Vec<_>>();
-        let suffix = if configured.is_empty() {
-            String::new()
-        } else {
-            format!(" Configured custom providers: {}.", configured.join(", "))
-        };
-        anyhow::bail!("Unknown provider: {name}.{suffix}");
-    };
-
-    let env_key = if custom.uses_command_auth() {
-        String::new()
-    } else {
-        key_name
-            .filter(|key| !key.trim().is_empty())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| custom.resolved_api_key_env())
-    };
-    Ok(SecretTarget {
-        provider_name,
-        label: custom.display_name.clone(),
-        env_key,
-        local: false,
-        managed_auth: custom.uses_command_auth(),
-    })
-}
-
-fn all_secret_targets(config: &VTCodeConfig) -> Vec<SecretTarget> {
-    let mut targets = Provider::all_providers()
-        .into_iter()
-        .filter_map(|provider| secret_target(config, provider.as_ref(), None).ok())
-        .collect::<Vec<_>>();
-    targets.extend(
-        config
-            .custom_providers
-            .iter()
-            .filter_map(|provider| secret_target(config, &provider.name, None).ok()),
-    );
-    targets
 }
 
 fn render_secret_status_table(
@@ -124,29 +46,14 @@ fn render_secret_status_table(
     println!();
 
     let targets = match filter {
-        Some(name) => vec![secret_target(config, name, key_name)?],
-        None => all_secret_targets(config),
+        Some(name) => vec![SecretTarget::resolve_name(Some(config), name, key_name)?],
+        None => SecretTarget::all(Some(config)),
     };
 
     let mut has_oauth_or_managed = false;
     for target in &targets {
-        let source = if target.local {
-            Some(CredentialSource::Local)
-        } else if target.managed_auth {
-            Some(CredentialSource::ManagedAuth)
-        } else {
-            resolve_credential_with_mode(&target.provider_name, &target.env_key, Some(workspace), storage_mode)?
-                .map(|resolved| resolved.source)
-        };
-        let source_label = match source {
-            Some(CredentialSource::Env) => "Environment variable",
-            Some(CredentialSource::Workspace) => "Workspace .env",
-            Some(CredentialSource::SecureStorage) => "OS keyring / encrypted file",
-            Some(CredentialSource::OAuth) => "OAuth session",
-            Some(CredentialSource::ManagedAuth) => "Managed auth (external CLI)",
-            Some(CredentialSource::Local) => "Local — no key required",
-            None => "Not configured",
-        };
+        let source = target.source(workspace, storage_mode)?;
+        let source_label = source.map_or("Not configured", source_label);
         let status = if source.is_some() { "Ready" } else { "Missing" };
         if matches!(source, Some(CredentialSource::OAuth | CredentialSource::ManagedAuth)) {
             has_oauth_or_managed = true;
@@ -175,7 +82,7 @@ fn render_secret_status_table(
 }
 
 async fn handle_add(target: SecretTarget, workspace: &Path, storage_mode: AuthCredentialsStoreMode) -> Result<()> {
-    if target.local || target.managed_auth || target.env_key.is_empty() {
+    if !target.takes_static_key() {
         println!("{} does not use a static API key. Use its configured authentication flow instead.", target.label);
         return Ok(());
     }
@@ -206,15 +113,15 @@ async fn handle_add(target: SecretTarget, workspace: &Path, storage_mode: AuthCr
         anyhow::bail!("API key cannot be empty.");
     }
 
-    store_credential_with_mode(&target.provider_name, env_key, &key, storage_mode)?;
-
-    // Purge stale entry from workspace .env so it doesn't shadow the
-    // keyring entry (env var takes priority in get_api_key resolution).
-    if !env_key.is_empty() {
-        if read_workspace_env_value(workspace, env_key)?.is_some() {
-            remove_workspace_env_value(workspace, env_key)?;
-            println!("Removed stale {env_key} from workspace .env to avoid conflicts.");
+    match target.store(&key, workspace, storage_mode)? {
+        StoredKey::Unverified => {
+            println!("API key for {label} was stored, but could not be read back. Check secure storage permissions.");
+            return Ok(());
         }
+        StoredKey::Verified { workspace_entry_remains: true } => {
+            println!("Warning: could not remove {env_key} from workspace .env. It overrides the stored key.");
+        }
+        StoredKey::Verified { workspace_entry_remains: false } => {}
     }
 
     println!();
@@ -224,14 +131,14 @@ async fn handle_add(target: SecretTarget, workspace: &Path, storage_mode: AuthCr
 }
 
 async fn handle_delete(target: SecretTarget, workspace: &Path, storage_mode: AuthCredentialsStoreMode) -> Result<()> {
-    if target.local || target.managed_auth || target.env_key.is_empty() {
+    if !target.takes_static_key() {
         println!("{} does not use a static API key. Use its configured authentication flow instead.", target.label);
         return Ok(());
     }
     let label = target.label.as_str();
     let env_key = target.env_key.as_str();
 
-    let stored = load_stored_credential_with_mode(&target.provider_name, env_key, storage_mode)?;
+    let stored = target.load_stored(storage_mode)?;
     let workspace_value = read_workspace_env_value(workspace, env_key)?;
     if stored.is_none() && workspace_value.is_none() {
         println!("No stored API key found for {label}.");
@@ -251,7 +158,7 @@ async fn handle_delete(target: SecretTarget, workspace: &Path, storage_mode: Aut
     }
 
     if stored.is_some() {
-        clear_credential_with_mode(&target.provider_name, env_key, storage_mode)?;
+        target.clear_stored(storage_mode)?;
     }
 
     // Also purge the env var from workspace .env to prevent stale entries.
@@ -286,24 +193,20 @@ async fn handle_migrate(
     println!();
 
     let targets = if let Some(name) = args.provider_name {
-        vec![secret_target(config, &name, None)?]
+        vec![SecretTarget::resolve_name(Some(config), &name, None)?]
     } else {
-        all_secret_targets(config)
-            .into_iter()
-            .filter(|target| !target.local && !target.managed_auth && !target.env_key.is_empty())
-            .collect::<Vec<_>>()
+        SecretTarget::all(Some(config))
     };
-    let targets = targets
-        .into_iter()
-        .filter(|target| !target.local && !target.managed_auth && !target.env_key.is_empty())
-        .collect::<Vec<_>>();
+    let groups = group_by_env_key(&targets);
 
     if args.dry_run {
         println!("[dry-run] Would migrate the following keys from .env to secure storage:");
         println!();
-        for target in &targets {
-            if read_workspace_env_value(workspace, &target.env_key)?.is_some() {
-                println!("  {} ({})", target.label, target.env_key);
+        for (env_key, targets) in &groups {
+            if read_workspace_env_value(workspace, env_key)?.is_some() {
+                for target in targets {
+                    println!("  {} ({env_key})", target.label);
+                }
             }
         }
         println!();
@@ -315,9 +218,7 @@ async fn handle_migrate(
     let mut skipped = 0u32;
     let mut failed = 0u32;
 
-    for target in targets {
-        let env_key = target.env_key.as_str();
-
+    for (env_key, targets) in groups {
         if !args.force && !args.all && io::stdin().is_terminal() {
             print!("Migrate {} from .env to secure storage? [Y/n] ", env_key);
             io::stdout().flush()?;
@@ -331,23 +232,18 @@ async fn handle_migrate(
             }
         }
 
-        let Some(value) = read_workspace_env_value(workspace, env_key)? else {
+        let Some(migration) = migrate_workspace_key(&env_key, targets, workspace, storage_mode) else {
             skipped += 1;
             continue;
         };
-        match store_credential_with_mode(&target.provider_name, env_key, value.trim(), storage_mode) {
-            Ok(Some(_)) => {
-                remove_workspace_env_value(workspace, env_key)?;
-                println!("Migrated {} to secure storage.", env_key);
-                migrated += 1;
-            }
-            Ok(None) => {
-                skipped += 1;
-            }
-            Err(err) => {
-                vtcode_commons::diagnostics::stderr(format_args!("Failed to migrate {}: {}", env_key, err));
-                failed += 1;
-            }
+        for warning in &migration.warnings {
+            vtcode_commons::diagnostics::stderr(format_args!("{warning}"));
+        }
+        if migration.removed {
+            println!("Migrated {env_key} to secure storage.");
+            migrated += 1;
+        } else {
+            failed += 1;
         }
     }
 

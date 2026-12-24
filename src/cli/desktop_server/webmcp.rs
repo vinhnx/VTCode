@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::resume_route::SessionRuntimeKind;
 use crate::agent::runloop::unified::stop_requests;
 
 #[derive(Clone)]
@@ -109,7 +110,14 @@ pub(super) async fn start_session(
     let config = active_agent_config(context).await;
     // External ACP agents run their own loop; the host session drives it in
     // place of the unified runloop.
-    let external_preset = vtcode_commons::provider::ExternalAcpPresetId::from_provider_id(&config.provider);
+    let external_preset = match SessionRuntimeKind::for_provider(&config.provider) {
+        SessionRuntimeKind::ExternalAcp(preset) => Some(preset),
+        SessionRuntimeKind::Unified => None,
+        // The Codex sidecar loop owns a terminal and has no host session.
+        SessionRuntimeKind::Codex => bail!(
+            "The `codex` provider runs only in the VT Code CLI. Choose another model, or select the Codex external agent."
+        ),
+    };
     let vtcode_ui::tui::app::HostSession { session, input, commands } = new_host_session();
     let stop = stop_requests::new_stop_handle_slot();
     let (command_sender, command_receiver) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
@@ -120,7 +128,10 @@ pub(super) async fn start_session(
     crate::main_helpers::set_runtime_archive_session_id(Some(session_id.clone()));
     let (event_sender, event_receiver) = protocol::live_event_channel(protocol::DEFAULT_QUEUE_CAPACITY);
     let mut vt_config = effective_speed_config(context, &config).await;
-    vt_config.agent.theme.clone_from(&config.theme);
+    // Same config the CLI hands its runloop. The model is explicit because a
+    // `config/select` choice is newer than the config loaded at startup.
+    crate::agent::agents::apply_runtime_overrides(Some(&mut vt_config), &config);
+    vt_config.agent.default_model.clone_from(&config.model);
     let options = context.state.lock().await.session_options.clone();
     let skip_confirmations = session_options::skip_confirmations(&options, context.startup.skip_confirmations);
     if options.permission_mode == Some(protocol::PermissionMode::FullAccess) {

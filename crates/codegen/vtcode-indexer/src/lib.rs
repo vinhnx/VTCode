@@ -518,6 +518,8 @@ impl SimpleIndexer {
         let filter = Arc::clone(&self.filter);
 
         let mut builder = vtcode_commons::walk::build_default_walker(dir_path);
+        // `.gitignore` applies outside Git repositories too, as in file search.
+        builder.require_git(false);
         builder.filter_entry(move |entry| should_visit_entry(entry, walk_root.as_path(), &config, filter.as_ref()));
         builder.build()
     }
@@ -528,6 +530,8 @@ impl SimpleIndexer {
         let filter = Arc::clone(&self.filter);
 
         let mut builder = vtcode_commons::walk::build_default_walker(dir_path);
+        // `.gitignore` applies outside Git repositories too, as in file search.
+        builder.require_git(false);
         // Only immediate children — directory navigation lists one level at a time.
         builder.max_depth(Some(1));
         builder.filter_entry(move |entry| should_visit_entry(entry, walk_root.as_path(), &config, filter.as_ref()));

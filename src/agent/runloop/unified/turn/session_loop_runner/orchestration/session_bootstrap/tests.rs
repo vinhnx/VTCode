@@ -532,3 +532,31 @@ fn monitor_continuation_prompt_describes_running_commands() {
     assert!(!prompt.contains("Do not poll"), "monitor wake must invite follow-up reads: {prompt}");
     assert!(!prompt.contains("completed tasks"), "nothing completed on a monitor wake: {prompt}");
 }
+
+#[test]
+fn project_prompts_stay_visible_when_other_workspaces_are_busier() {
+    let workspace = Path::new("/work/project");
+    let user = |text: &str| SessionMessage::new(MessageRole::User, text.to_string());
+    let foreign = vec![archived_listing(
+        "busy",
+        "/work/other",
+        vec![user("foreign"), user("shared")],
+    )];
+    let project = vec![archived_listing(
+        "mine",
+        "/work/project",
+        vec![user("shared"), user("mine only")],
+    )];
+
+    let merged = super::merge_project_prompts(
+        clean_archived_prompts(&foreign, workspace, 20),
+        clean_archived_prompts(&project, workspace, 20),
+    );
+    assert_eq!(
+        merged
+            .iter()
+            .map(|entry| (entry.content.as_str(), entry.in_workspace))
+            .collect::<Vec<_>>(),
+        [("foreign", false), ("shared", true), ("mine only", true)]
+    );
+}

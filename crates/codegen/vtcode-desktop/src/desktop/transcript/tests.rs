@@ -6,6 +6,7 @@ use super::{
 mod activity_revision;
 mod disclosure_state;
 mod notice_stack;
+mod recorded_edits;
 use vtcode_exec_events::{
     AgentMessageItem, CommandExecutionItem, CommandExecutionStatus, DecisionItem, ErrorItem, FileChangeItem,
     HarnessEventItem, HarnessEventKind, McpToolCallItem, PatchApplyStatus, PlanItem, ReasoningItem, ThreadItemDetails,
@@ -443,7 +444,6 @@ fn revision_bumps_on_item_mutations_but_not_layout_only_changes() {
     assert!(transcript.revision() > before, "toggles on live rows must bump");
     let before = transcript.revision();
     transcript.toggle_tool("missing");
-    transcript.toggle_diff("missing");
     assert_eq!(transcript.revision(), before, "toggles on missing rows must not bump");
 
     // Structural mutations bump; empty prepends do not.

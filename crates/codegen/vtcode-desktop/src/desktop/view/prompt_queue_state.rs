@@ -26,6 +26,9 @@ pub(crate) struct PromptQueueState {
     pub(super) queue_previews: Vec<String>,
     /// Total oldest queued prompts the service discarded via the soft cap.
     pub(super) queue_dropped_total: usize,
+    /// Whether a stop paused the service queue (from its latest snapshot).
+    /// Paused rows wait for Resume or the next submission.
+    pub(super) queue_paused: bool,
     /// Whether a take-latest request is in flight.
     pub(super) take_latest_pending: bool,
     /// Queued-row echo id to receipt id for steers whose runtime outcome is
@@ -60,6 +63,7 @@ impl PromptQueueState {
             unmatched_dispatch_ids: std::collections::VecDeque::new(),
             queue_previews: Vec::new(),
             queue_dropped_total: 0,
+            queue_paused: false,
             take_latest_pending: false,
             steer_pending: std::collections::BTreeMap::new(),
             steer_response_pending: false,

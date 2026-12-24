@@ -477,14 +477,19 @@ fn build_tool_permission_options(
     persistent_approval_target: Option<&PersistentApprovalTarget>,
     safety_requires_prompt: bool,
     allow_persistent_skill_approval: bool,
+    allow_domain_scoped_approval: bool,
 ) -> Vec<vtcode_ui::tui::app::InlineListItem> {
     use vtcode_ui::tui::app::InlineListSelection;
 
     // A named skill approval is the user's own review of that skill's content,
     // so it remains offerable even when the gateway demanded this prompt.
-    // Saved approvals stay inert for every other safety-flagged tool.
+    // A named web-fetch domain approval is likewise offerable: the user is
+    // approving one named destination (host or parent domain), not the whole
+    // tool. Saved approvals stay inert for every other safety-flagged tool.
     let skill_scoped_allow = allow_persistent_skill_approval
         && matches!(persistent_approval_target, Some(PersistentApprovalTarget::ExactInvocation { .. }));
+    let domain_scoped_allow = allow_domain_scoped_approval
+        && persistent_approval_target.is_some_and(super::shell_approval::is_web_fetch_domain_persistent_target);
 
     let mut options = vec![
         ui_list::action(
@@ -497,9 +502,13 @@ fn build_tool_permission_options(
         .with_search_value("approve yes allow once y 1".to_string()),
     ];
     // Inert under a safety flag: saved approvals can never satisfy that
-    // review, so session/permanent ALLOW rows are hidden. Deny rows stay:
-    // denials apply regardless of the flag.
-    if !safety_requires_prompt {
+    // review, so session/permanent ALLOW rows are hidden — except for the
+    // named scopes above, where the grant itself is the review. Skill
+    // approvals stay permanent-only (their reuse path is persisted-only);
+    // a domain Session grant is meaningful because the session cache is
+    // consulted for safety-flagged fetches.
+    // Deny rows stay: denials apply regardless of the flag.
+    if !safety_requires_prompt || domain_scoped_allow {
         // Scope badge is load-bearing: "Always" rows persist, "Session" does not.
         options.push(
             ui_list::action(
@@ -522,7 +531,7 @@ fn build_tool_permission_options(
     }
 
     if let Some(target) = persistent_approval_target
-        && (!safety_requires_prompt || skill_scoped_allow)
+        && (!safety_requires_prompt || skill_scoped_allow || domain_scoped_allow)
     {
         let short_label = match target {
             PersistentApprovalTarget::ToolLevel => "this tool".to_string(),
@@ -673,11 +682,17 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
 
     let allow_persistent_skill_approval = tool_name == tools::LOAD_SKILL
         && matches!(persistent_approval_target, Some(PersistentApprovalTarget::ExactInvocation { .. }));
+    // Typed on the learning target's approval key (tool prefix + parsed
+    // host), never on the display label: a shell target whose label reads
+    // "fetch from …" must not inherit the domain exception.
+    let allow_domain_scoped_approval = learning_target.is_web_fetch_domain()
+        && persistent_approval_target.is_some_and(super::shell_approval::is_web_fetch_domain_persistent_target);
     let options = build_tool_permission_options(
         prompt_kind,
         persistent_approval_target,
         safety_requires_prompt,
         allow_persistent_skill_approval,
+        allow_domain_scoped_approval,
     );
     let hotkeys = source_thread_label
         .map(|_| {

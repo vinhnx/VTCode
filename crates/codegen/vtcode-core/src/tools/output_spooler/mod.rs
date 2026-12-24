@@ -182,7 +182,7 @@ pub struct SpooledOutputReference<'a> {
 impl<'a> SpooledOutputReference<'a> {
     #[must_use]
     pub fn recognizes_path(path: &Path) -> bool {
-        is_workspace_tool_output_path(path, true)
+        vtcode_commons::tool_intent::is_tool_output_spool_path(path, true)
     }
 
     /// Return whether `path` names a direct child spool file rather than the
@@ -191,7 +191,7 @@ impl<'a> SpooledOutputReference<'a> {
     /// directory through [`Self::recognizes_path`].
     #[must_use]
     pub fn recognizes_file_path(path: &Path) -> bool {
-        is_workspace_tool_output_path(path, false)
+        vtcode_commons::tool_intent::is_tool_output_spool_path(path, false)
     }
 
     #[must_use]
@@ -224,7 +224,7 @@ impl<'a> SpooledOutputReference<'a> {
         let expected_bytes = self.original_bytes.context("completed spool is missing byte count")?;
         let expected_sha256 = self.sha256.context("completed spool is missing SHA-256 digest")?;
         anyhow::ensure!(
-            is_workspace_tool_output_path(Path::new(self.spool_path), false),
+            vtcode_commons::tool_intent::is_tool_output_spool_path(Path::new(self.spool_path), false),
             "unrecognized tool output spool path"
         );
 
@@ -238,7 +238,7 @@ impl<'a> SpooledOutputReference<'a> {
             path
         };
         anyhow::ensure!(
-            is_workspace_tool_output_path(relative, false),
+            vtcode_commons::tool_intent::is_tool_output_spool_path(relative, false),
             "spool path is outside the tool output directory"
         );
 
@@ -261,7 +261,7 @@ impl<'a> SpooledOutputReference<'a> {
         anyhow::ensure!(self.state == SpoolState::Pending, "spool is not marked pending");
         anyhow::ensure!(max_bytes > 0, "pending spool read limit must be positive");
         anyhow::ensure!(
-            is_workspace_tool_output_path(Path::new(self.spool_path), false),
+            vtcode_commons::tool_intent::is_tool_output_spool_path(Path::new(self.spool_path), false),
             "unrecognized tool output spool path"
         );
         let canonical_root = vtcode_commons::canonicalize(workspace_root)
@@ -302,39 +302,6 @@ fn decode_pending_snapshot(bytes: Vec<u8>) -> String {
             }
         }
     }
-}
-
-fn is_workspace_tool_output_path(path: &Path, allow_directory: bool) -> bool {
-    // Tool arguments can replay a Windows path on Unix (or the reverse), so
-    // recognize both separators while still comparing exact path components.
-    let normalized = path.to_string_lossy().replace('\\', "/");
-    let absolute = normalized.starts_with('/')
-        || (normalized.as_bytes().get(1) == Some(&b':') && normalized.as_bytes().get(2) == Some(&b'/'));
-    let mut components = Vec::new();
-    for component in normalized.split('/') {
-        if component.is_empty() || component == "." {
-            continue;
-        }
-        if component == ".." {
-            return false;
-        }
-        components.push(component);
-    }
-
-    let needle = [".vtcode", "context", "tool_outputs"];
-    if let Some(directory_start) = components.len().checked_sub(needle.len() + 1)
-        && (absolute || directory_start == 0)
-        && components[directory_start..directory_start + needle.len()] == needle
-    {
-        return true;
-    }
-    if !allow_directory {
-        return false;
-    }
-    let Some(directory_start) = components.len().checked_sub(needle.len()) else {
-        return false;
-    };
-    (absolute || directory_start == 0) && components[directory_start..] == needle
 }
 
 /// Fill in the bounded metadata required by a model-facing spool reference.

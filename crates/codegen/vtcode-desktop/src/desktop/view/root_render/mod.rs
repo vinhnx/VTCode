@@ -44,13 +44,29 @@ impl DesktopView {
             .unwrap_or(app::NAME)
     }
 
+    /// Several open tabs get the switch strip above the conversation.
+    pub(super) fn thread_tabs_visible(&self) -> bool {
+        self.session_list.open_tabs.len() > 1 && !self.pane_layout.zen_mode
+    }
+
+    /// Whether the title bar names the thread. The strip already does while it
+    /// is visible, and a thread with neither content nor a selection stays on
+    /// the welcome or pending states, which own their own calls to action.
+    pub(super) fn thread_header_visible(&self) -> bool {
+        self.current_route() == Route::Workspace
+            && !self.thread_tabs_visible()
+            && !self.pane_layout.zen_mode
+            && (!self.transcript.is_empty() || self.selected_session_id.is_some())
+            && !self.pending_blank_transition()
+    }
+
     /// Use one horizontal inset and width cap for the composer and its empty state.
     pub(super) fn conversation_content_column(&self, content: Div) -> Div {
         div()
             .w_full()
             .flex()
             .justify_center()
-            .px_3()
+            .px(themes::layout::conversation::GUTTER)
             .child(content.w_full().min_w_0().max_w(px(self.content_width())))
     }
 
@@ -61,11 +77,13 @@ impl DesktopView {
     pub(super) fn conversation_column_width(&self, window: &Window) -> f32 {
         // All Kit spacing here is rem-based; fixed pixels would drift with
         // the user's text-size setting.
-        let rem = window.rem_size().as_f32();
-        let workspace_padding = 2. * rem; // workspace-surface `p_4`
-        let pane_padding = if self.pane_layout.zen_mode { 0. } else { 1.5 * rem }; // pane-root `p_3` (Zen uses `p_0`)
-        let content_padding = 1.5 * rem; // centering wrapper `px_3`
+        let gutters = themes::layout::conversation::GUTTER.0 * 2. * window.rem_size().as_f32();
 
+        (self.conversation_width(window) - gutters).min(self.content_width())
+    }
+
+    /// Window width left for the main column beside the navigation.
+    pub(super) fn main_column_width(&self, window: &Window) -> f32 {
         let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_footprint = if !navigation_visible {
             0.
@@ -74,8 +92,43 @@ impl DesktopView {
         } else {
             NAVIGATION_RAIL_WIDTH
         };
-        let pane = window.viewport_size().width - px(navigation_footprint) - px(workspace_padding) - px(pane_padding);
-        (pane - px(content_padding)).min(px(self.content_width())).as_f32()
+        window.viewport_size().width.as_f32() - navigation_footprint
+    }
+
+    /// Main-column width left for the title bar and conversation once the side
+    /// pane has taken its share.
+    pub(super) fn conversation_width(&self, window: &Window) -> f32 {
+        let docked = match self.side_pane_placement(window) {
+            SidePanePlacement::Beside(width) => width,
+            SidePanePlacement::Hidden | SidePanePlacement::Full => 0.,
+        };
+        self.main_column_width(window) - docked
+    }
+
+    /// The forced trust wizard on the same centred column as the banner above
+    /// it. It takes only the room that is left, so a waiting request stays in
+    /// view.
+    fn render_forced_trust_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("workspace-trust-panel")
+            .test_support()
+            .w_full()
+            .min_h_0()
+            .flex()
+            .justify_center()
+            .overflow_hidden()
+            .px(themes::layout::conversation::GUTTER)
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(self.content_width()))
+                    .min_w_0()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(self.render_trust_wizard(true, cx)),
+            )
+            .into_any_element()
     }
 
     fn render_workspace_route(
@@ -85,13 +138,6 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors;
-        // One identity row: several tabs get the switch strip, while zero or one
-        // tab gets the compact header for a thread with content or a selection
-        // (a lone tab would only repeat the window title). The header carries
-        // the conversation-column new-thread action the hidden strip would
-        // otherwise take with it. Threads with neither stay on the welcome or
-        // pending states, which own their own calls to action.
-        let multi_tab = self.session_list.open_tabs.len() > 1;
         let conversation = div()
             .id("conversation-column")
             .test_support()
@@ -100,41 +146,31 @@ impl DesktopView {
             .h_full()
             .flex()
             .flex_col()
-            .when(multi_tab && !self.pane_layout.zen_mode, |column| column.child(self.render_thread_tabs(cx)))
-            .when(
-                !multi_tab
-                    && (!self.transcript.is_empty() || self.selected_session_id.is_some())
-                    && !self.pane_layout.zen_mode
-                    && !self.pending_blank_transition(),
-                |column| column.child(self.render_thread_header(cx.theme())),
-            )
+            .when(self.thread_tabs_visible(), |column| column.child(self.render_thread_tabs(cx)))
             .when(self.release_notes_banner_visible(), |column| column.child(self.render_release_notes_banner(cx)))
             .when(self.should_show_trust_banner(), |column| column.child(self.render_trust_banner(cx)))
-            .when(self.should_render_forced_trust_panel(), |column| column.child(self.render_trust_wizard(cx)))
+            .when(self.should_render_forced_trust_panel(), |column| column.child(self.render_forced_trust_panel(cx)))
             .when(self.pending_navigation.is_some() && !self.pending_blank_transition(), |column| {
                 column.child(self.render_navigation_loading(cx))
             })
             .child(self.render_transcript(route_changed, window, cx))
             .child(self.render_composer(window, cx));
-        let workspace = workspace_surface("workspace-surface", colors.background)
+        // The conversation is the window's canvas, not a card on it: it runs
+        // edge to edge between the chrome hairlines in every mode.
+        div()
+            .id("workspace-surface")
             .test_support()
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.navigation.conversation_workspace").to_string())
             .relative()
             .flex_1()
-            .rounded_xl()
-            // Zen is the distraction-free surface: the card runs edge to edge,
-            // so square corners meet the title bar and window sides flush.
-            .when(self.pane_layout.zen_mode, |card| card.rounded_none())
-            .child(conversation);
-        div()
-            .flex_1()
             .min_w_0()
             .min_h_0()
             .h_full()
             .flex()
-            .gap_3()
-            .child(workspace)
+            .pb(themes::layout::conversation::BOTTOM_INSET)
+            .bg(colors.background)
+            .child(conversation)
             .into_any_element()
     }
 }
@@ -150,7 +186,7 @@ impl Render for DesktopView {
 
         let colors = cx.theme().colors;
         let content = self.render_pane_root(layout.center, layout.navigation_visible, colors, window);
-        let main = self.render_main_column(content, layout.navigation_visible, window, cx);
+        let main = self.render_main_column(content, window, cx);
         let body = self.root_body(window, cx, layout.navigation_visible, colors);
         self.render_root_overlays(
             body,

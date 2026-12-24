@@ -109,7 +109,10 @@ fn focus_input_cancels_secure_prompt_like_escape() {
 
     let event = session.process_key(focus_key());
 
-    assert!(event.is_none(), "cancel is silent like Esc, got {event:?}");
+    assert!(
+        matches!(event, Some(InlineEvent::Transient(TransientEvent::Cancelled))),
+        "the host must learn of the cancel, as with Esc, got {event:?}"
+    );
     assert!(!session.has_active_overlay(), "secure prompt closed");
     assert!(session.core.input_manager.content().is_empty(), "secret scratch cleared");
 }

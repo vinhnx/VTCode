@@ -2,9 +2,11 @@ use super::AgentRunner;
 use crate::config::types::CapabilityLevel;
 use crate::core::agent::harness_kernel::SessionToolCatalogSnapshot;
 use crate::llm::provider::{LLMRequest, ToolDefinition};
-use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
+use crate::tools::handlers::{SessionToolsConfig, ToolModelCapabilities};
 use anyhow::{Result, anyhow};
 use hashbrown::HashSet;
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
 impl AgentRunner {
     fn session_tools_config_for_snapshot(
@@ -14,7 +16,7 @@ impl AgentRunner {
     ) -> SessionToolsConfig {
         let provider = crate::llm::factory::infer_provider(Some(&self.config().agent.provider), &self.model);
         SessionToolsConfig {
-            surface: SessionSurface::AgentRunner,
+            surface: self.session_tools_config.surface,
             capability_level: CapabilityLevel::CodeSearch,
             documentation_mode: self.config().agent.tool_documentation_mode,
             planning_active,
@@ -37,22 +39,10 @@ impl AgentRunner {
     async fn build_exposed_tool_snapshot(&self) -> Result<SessionToolCatalogSnapshot> {
         let planning_active = self.tool_registry.is_planning_active();
         let request_user_input_enabled = false;
-        // Keep definitions stable across runtime mode transitions by retaining
-        // both projections. Use the planning projection first so multi-action
-        // schemas stay masked to their planning-safe shape when a tool exists
-        // in both modes. Active names still follow the current profile, mode,
-        // permissions, and allow-list.
-        let mut config = self.session_tools_config_for_snapshot(true, true);
-        let mut definitions = self.tool_registry.model_tools(config.clone()).await;
-        let mut definition_names: HashSet<String> =
-            definitions.iter().map(|tool| tool.function_name().to_string()).collect();
-        config.planning_active = false;
-        for tool in self.tool_registry.model_tools(config.clone()).await {
-            if definition_names.insert(tool.function_name().to_string()) {
-                definitions.push(tool);
-            }
-        }
-        config.planning_active = planning_active;
+        // Keep definitions stable across runtime mode transitions. Active names
+        // still follow the current profile, mode, permissions, and allow-list.
+        let mut config = self.session_tools_config_for_snapshot(planning_active, true);
+        let mut definitions = self.tool_registry.model_tools_for_all_modes(config.clone()).await;
         config.request_user_input_enabled = request_user_input_enabled;
         let runtime_tools = self.tool_registry.model_tools(config).await;
         if let Some(runtime_task_tracker) = runtime_tools
@@ -180,14 +170,32 @@ impl AgentRunner {
     }
 
     pub(crate) async fn build_universal_tool_snapshot(&self) -> Result<SessionToolCatalogSnapshot> {
-        if let Some(definitions) = self.tool_definitions_override.read().clone() {
-            return Ok(self.tool_registry.tool_catalog_state().snapshot_for_defs(
+        let definitions_override = self.tool_definitions_override.read().clone();
+        let snapshot = match definitions_override {
+            Some(definitions) => self.tool_registry.tool_catalog_state().snapshot_for_defs(
                 definitions,
                 self.tool_registry.is_planning_active(),
                 false,
-            ));
-        }
-        self.build_exposed_tool_snapshot().await
+            ),
+            None => self.build_exposed_tool_snapshot().await?,
+        };
+        self.attach_searchable_tools(&snapshot);
+        Ok(snapshot)
+    }
+
+    /// Give `search_tools` the tools this run can call, as the interactive
+    /// runloop does for its own list.
+    fn attach_searchable_tools(&self, snapshot: &SessionToolCatalogSnapshot) {
+        let callable: HashSet<&str> = snapshot.active_tool_names.iter().map(String::as_str).collect();
+        let definitions = snapshot
+            .snapshot
+            .iter()
+            .flat_map(|definitions| definitions.iter())
+            .filter(|tool| callable.contains(tool.function_name()))
+            .cloned()
+            .collect();
+        self.tool_registry
+            .attach_session_model_tools(Arc::new(RwLock::new(definitions)));
     }
 
     /// Validate LLM request before sending to provider.

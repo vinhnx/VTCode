@@ -377,6 +377,9 @@ async fn execute_parallel_group_inner<'a, 'b>(
                 continue;
             }
             result = execution_futures.next() => result,
+            () = t_ctx.ctx.runtime_steering.pump_steering_while_blocked() => {
+                continue;
+            }
         };
 
         let Some((call_id, name, args, outcome, start_time, circuit_before)) = next_result else {
@@ -722,8 +725,8 @@ async fn execute_and_handle_tool_call_inner<'a>(
         let lifecycle_hooks = ctx.lifecycle_hooks;
         let vt_cfg = ctx.vt_cfg;
         let turn_index = ctx.working_history.len();
-        let mut run_loop_ctx = ctx.as_run_loop_context();
-        run_tool_call_with_args(
+        let (mut run_loop_ctx, runtime_steering) = ctx.as_run_loop_context_with_steering();
+        let tool_future = run_tool_call_with_args(
             &mut run_loop_ctx,
             tool_call_id.clone(),
             tool_name,
@@ -736,8 +739,15 @@ async fn execute_and_handle_tool_call_inner<'a>(
             vt_cfg,
             turn_index,
             true,
-        )
-        .await?
+        );
+        tokio::pin!(tool_future);
+        loop {
+            tokio::select! {
+                biased;
+                result = &mut tool_future => break result?,
+                () = runtime_steering.pump_steering_while_blocked() => {}
+            }
+        }
     };
     if let Some(batch_tracker) = batch_tracker {
         batch_tracker.record(&pipeline_outcome.status);

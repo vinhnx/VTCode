@@ -48,7 +48,7 @@ use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
 use crate::agent::runloop::unified::ui_interaction::{PlaceholderSpinner, StreamProgressEvent, StreamSpinnerOptions};
 use crate::agent::runloop::unified::ui_interaction_stream::{
-    FirstProgressTimeout, render_stream_with_options_and_copilot_runtime_impl,
+    FirstProgressTimeout, render_stream_with_options_and_copilot_runtime_impl_with_steering,
     stream_and_render_response_with_options_impl_first_progress_timeout,
 };
 use crate::agent::runloop::unified::wait_feedback::{
@@ -93,6 +93,7 @@ async fn run_standard_stream_attempt(
         ctx.ctrl_c_notify,
         stream_options,
         Some(progress),
+        Some(ctx.runtime_steering),
     )
     .await
     .map_err(anyhow::Error::new)

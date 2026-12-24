@@ -68,6 +68,12 @@ impl<'a> InlineModalProcessor<'a> {
         Self { model_picker, palette }
     }
 
+    /// Whether an open model picker owns the next submission, which may be an
+    /// API key.
+    pub(crate) fn model_picker_is_open(&self) -> bool {
+        self.model_picker.state.is_some()
+    }
+
     pub(crate) fn active_primary_agent_name(&self) -> Option<String> {
         self.model_picker.header_context.primary_agent.clone()
     }

@@ -37,8 +37,20 @@ pub enum SessionSurface {
     Interactive,
     /// Non-interactive agent runner.
     AgentRunner,
+    /// Read-only delegated child. It has no `exec_command`, so it is the only
+    /// surface that receives the dedicated file-read tools.
+    ReadOnlyChild,
     /// Agent Client Protocol (ACP) session.
     Acp,
+}
+
+impl SessionSurface {
+    /// Whether this surface offers, and may call, the dedicated file-read
+    /// tools. They stay out of the public route table because every other
+    /// surface reads files through `exec_command`.
+    pub(crate) fn offers_file_read_tool(self, tool_name: &str) -> bool {
+        self == Self::ReadOnlyChild && matches!(tool_name, tools::READ_FILE | tools::LIST_FILES)
+    }
 }
 
 /// Model-specific capabilities that affect tool catalog generation.

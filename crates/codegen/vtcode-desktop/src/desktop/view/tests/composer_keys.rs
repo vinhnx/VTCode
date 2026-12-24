@@ -579,13 +579,13 @@ fn focus_composer_shortcut_lands_from_every_route(cx: &mut TestAppContext) {
         );
     })
     .unwrap();
-    // Working-tree review route.
+    // The side pane is not a route: focus moves, the pane stays.
     cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.show_review(window, cx));
+        view.update(cx, |view, cx| view.open_side_pane_tab(SidePaneTab::Changes, window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Review);
+        assert!(view.read(cx).side_pane_contains_focus(window, cx));
         window.press("cmd-l", cx);
-        assert!(view.read(cx).current_route() == Route::Workspace, "cmd-l leaves review");
+        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes), "cmd-l keeps a docked pane open");
         assert!(
             view.read(cx)
                 .composer_panel

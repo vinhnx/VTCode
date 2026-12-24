@@ -338,3 +338,109 @@ fn workspace_trust_copy_resolves_in_every_language() {
     }
     assert_eq!(rust_i18n::t!("app.trust.wizard_title", locale = "en").to_string(), "You are in Restricted Mode");
 }
+
+#[test]
+fn side_pane_copy_resolves_in_every_language() {
+    // English literals by design until full translations ship: this pins
+    // resolution (no assert_ne).
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for key in [
+            "app.side_pane.environment",
+            "app.side_pane.workspace",
+            "app.side_pane.no_workspace",
+            "app.side_pane.branch",
+            "app.side_pane.model",
+            "app.side_pane.sandbox",
+            "app.side_pane.trust",
+            "app.side_pane.trust_restricted",
+            "app.side_pane.trust_trusted",
+            "app.side_pane.trust_full_auto",
+            "app.side_pane.usage",
+            "app.side_pane.context",
+            "app.side_pane.input_tokens",
+            "app.side_pane.cached_tokens",
+            "app.side_pane.output_tokens",
+            "app.side_pane.changes_not_loaded",
+            "app.side_pane.review_changes",
+            "app.side_pane.review_waiting",
+            "app.side_pane.review_waiting_hint",
+            "app.side_pane.review_options",
+            "app.side_pane.empty_activity_description",
+            "app.side_pane.running_section",
+            "app.side_pane.finished_section",
+            "app.side_pane.stop_commands",
+            "app.side_pane.stop_commands_hint",
+            "app.side_pane.open_full_output",
+            "app.side_pane.no_output",
+            "app.side_pane.state_waiting",
+            "app.side_pane.state_queued",
+            "app.side_pane.kind_agent",
+            "app.side_pane.kind_background_agent",
+            "app.side_pane.kind_command",
+            "app.side_pane.kind_background_command",
+            "app.side_pane.back_to_activity",
+            "app.side_pane.filter_files",
+            "app.side_pane.no_matching_files",
+            "app.side_pane.preview_capped",
+            "app.side_pane.back_to_files",
+            "app.side_pane.open_file",
+            "app.side_pane.open_in_editor",
+            "app.side_pane.reveal_in_finder",
+            "app.side_pane.copy_path",
+            "app.side_pane.mention_file",
+            "app.side_pane.rename_file",
+            "app.side_pane.delete_file",
+            "app.side_pane.file_actions",
+            "app.side_pane.rename_action",
+            "app.side_pane.rename_cancel",
+            "app.side_pane.delete_detail",
+            "app.side_pane.delete_action",
+            "app.side_pane.show_request",
+            "app.side_pane.review_stale",
+            "app.side_pane.source_edits",
+            "app.side_pane.source_tree",
+            "app.side_pane.edits_without_preview",
+            "app.side_pane.edits_note_conversation",
+            "app.side_pane.edits_note_turn",
+            "app.side_pane.edits_note_call",
+            "app.side_pane.edits_partial",
+            "app.side_pane.terminal_description",
+            "app.side_pane.terminal_hint",
+            "app.side_pane.terminal_idle",
+            "app.side_pane.terminal_ended",
+            "app.side_pane.terminal_start",
+            "app.side_pane.terminal_type_command",
+            "app.side_pane.terminal_add_selection",
+            "app.side_pane.terminal_add_selection_description",
+            "app.side_pane.terminal_busy",
+            "app.side_pane.terminal_not_typeable",
+            "app.side_pane.terminal_no_selection",
+            "app.files.name_blank",
+            "app.files.name_invalid",
+        ] {
+            let text = rust_i18n::t!(key, locale = locale).to_string();
+            assert!(!text.is_empty(), "{locale}/{key}");
+            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
+        }
+        let running = rust_i18n::t!("app.side_pane.running_count", locale = locale, count = 4).to_string();
+        assert!(running.contains('4'), "{locale} dropped the count");
+        let capped = rust_i18n::t!("app.side_pane.finished_capped", locale = locale, count = 8, total = 9).to_string();
+        assert!(["8", "9"].iter().all(|part| capped.contains(part)), "{locale} dropped a total: {capped}");
+        for (key, text) in [
+            ("name_taken", rust_i18n::t!("app.files.name_taken", locale = locale, name = "a.rs")),
+            ("rename_title", rust_i18n::t!("app.side_pane.rename_title", locale = locale, name = "a.rs")),
+            ("delete_title", rust_i18n::t!("app.side_pane.delete_title", locale = locale, name = "a.rs")),
+        ] {
+            assert!(text.contains("a.rs"), "{locale} {key} dropped the name: {text}");
+        }
+        let files = rust_i18n::t!("app.side_pane.files_capped", locale = locale, count = 5000, depth = 12).to_string();
+        assert!(["5000", "12"].iter().all(|part| files.contains(part)), "{locale} dropped a limit: {files}");
+        let more = rust_i18n::t!("app.side_pane.more_tasks", locale = locale, count = 7).to_string();
+        assert!(more.contains('7'), "{locale} dropped the count");
+        let totals =
+            rust_i18n::t!("app.side_pane.changes_totals", locale = locale, count = 3, additions = 12, deletions = 5)
+                .to_string();
+        assert!(["3", "12", "5"].iter().all(|part| totals.contains(part)), "{locale} dropped a total: {totals}");
+    }
+}

@@ -1,12 +1,13 @@
 //! Persist desktop runtime preference changes (mode, fast-mode, reasoning
 //! effort, model selection) through the CLI's layered config writer.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use vtcode_config::types::ReasoningEffortLevel;
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_core::config::types::AgentConfig;
 
+use crate::agent::runloop::model_picker::{persist_selection, resolve_model_choice};
 use crate::agent::runloop::unified::fast_mode::set_fast_mode_preference;
 
 pub(super) async fn persist(
@@ -37,35 +38,29 @@ pub(super) async fn persist(
     .context("CLI runtime preference persistence task failed")?
 }
 
-/// Persist a desktop provider/model selection (CLI
-/// `model_picker::config_persistence::persist_selection` parity:
-/// `agent.provider`, `agent.default_model`, `agent.reasoning_effort`) so the
-/// choice survives service restarts instead of living as a memory-only
-/// override. A `None` effort leaves the stored effort untouched: the new
-/// route supports nothing mappable, so there is nothing to persist.
+/// Save a provider/model choice exactly as the CLI picker does and return the
+/// effort that applies on the new route. Settings the choice does not touch,
+/// such as the service tier, keep their saved values.
 pub(super) async fn persist_model_selection(
-    workspace: PathBuf,
-    provider: String,
-    model: String,
-    effort: Option<ReasoningEffortLevel>,
-) -> Result<()> {
-    tokio::task::spawn_blocking(move || {
-        let mut manager = ConfigManager::load_from_workspace(&workspace)
-            .context("failed to load CLI config for model selection synchronization")?;
-        let config = manager.config();
-        crate::agent::runloop::ensure_provider_whitelisted(config, &provider)?;
-        let mut config = config.clone();
-        config.agent.provider = provider;
-        config.agent.default_model = model;
-        if let Some(effort) = effort {
-            config.agent.reasoning_effort = effort;
-        }
-        manager
-            .save_config(&config)
-            .context("failed to save model selection to CLI configuration")
-    })
-    .await
-    .context("CLI model selection persistence task failed")?
+    workspace: &Path,
+    provider: &str,
+    model: &str,
+    current_effort: ReasoningEffortLevel,
+) -> Result<ReasoningEffortLevel> {
+    let saved = {
+        let workspace = workspace.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            crate::main_helpers::load_workspace_config(&workspace).map(|manager| manager.config().clone())
+        })
+        .await
+        .context("CLI model selection task failed")?
+        .context("failed to load CLI config for the model selection")?
+    };
+    let selection = resolve_model_choice(&saved, provider, model, current_effort)?;
+    persist_selection(workspace, &selection)
+        .await
+        .context("failed to save model selection to CLI configuration")?;
+    Ok(selection.reasoning)
 }
 
 #[cfg(test)]

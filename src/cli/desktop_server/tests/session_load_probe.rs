@@ -129,3 +129,72 @@ async fn a_forked_handoff_loads_while_the_cli_holds_the_live_thread() {
     assert_eq!(result["session"]["sessionId"], fork_id, "the fork is the selected thread");
     assert_eq!(result["messages"].as_array().map(Vec::len), Some(1), "the fork carries the transcript");
 }
+
+fn session_request(method: &str, session_id: &str) -> Request {
+    Request { method: method.into(), ..load_request(session_id) }
+}
+
+#[test]
+#[serial_test::serial(session_dir_override)]
+fn loading_a_session_restores_its_route_until_it_closes() {
+    block_on_with_desktop_stack(async {
+        let sessions = IsolatedSessionStore::new();
+        let workspace = tempfile::tempdir().expect("workspace");
+        let workspace = vtcode_commons::paths::canonicalize(workspace.path()).expect("canonical workspace");
+        let (context, _notifications) = test_service_context(test_startup_context(&workspace), workspace.clone());
+        context.state.lock().await.initialized = true;
+        let boot = active_agent_config(&context).await;
+        let messages = vec![vtcode_core::utils::session_archive::SessionMessage::new(
+            vtcode_core::llm::provider::MessageRole::User,
+            "hello",
+        )];
+        seed_archive_on_route(sessions.path(), "routed", &workspace, messages, ("ollama", "archived-model")).await;
+
+        handle_request(&context, &load_request("routed")).await.expect("load");
+        let active = active_agent_config(&context).await;
+        assert_eq!((active.provider.as_str(), active.model.as_str()), ("ollama", "archived-model"));
+        assert_ne!(active.api_key_env, boot.api_key_env);
+        let snapshot = configuration_snapshot(&context, &active).await.expect("snapshot");
+        assert_eq!((snapshot.provider.as_str(), snapshot.model.as_str()), ("ollama", "archived-model"));
+        assert!(snapshot.authenticated, "a local provider needs no credential");
+
+        let close = session_request(protocol::method::SESSION_CLOSE, "routed");
+        handle_request(&context, &close).await.expect("close");
+        let active = active_agent_config(&context).await;
+        assert_eq!((active.provider, active.model), (boot.provider, boot.model), "a new session starts on the default");
+    });
+}
+
+#[tokio::test]
+async fn codex_provider_is_refused_instead_of_running_the_wrong_loop() {
+    let workspace = tempfile::tempdir().expect("workspace");
+    let mut startup = test_startup_context(workspace.path());
+    startup.agent_config.provider = "codex".into();
+    let (context, _) = test_service_context(startup, workspace.path().to_path_buf());
+    let error = start_session(&context, "codex-session".into(), None)
+        .await
+        .expect_err("codex needs the CLI");
+    assert!(error.to_string().contains("only in the VT Code CLI"), "{error:#}");
+    assert!(context.state.lock().await.runtime.is_none());
+}
+
+#[tokio::test]
+#[serial_test::serial(session_dir_override)]
+async fn delete_is_refused_while_another_process_holds_the_session() {
+    let sessions = IsolatedSessionStore::new();
+    let workspace = tempfile::tempdir().expect("workspace");
+    let (context, _) = test_service_context(test_startup_context(workspace.path()), workspace.path().to_path_buf());
+    context.state.lock().await.initialized = true;
+    seed_archive(sessions.path(), "held", workspace.path(), Vec::new()).await;
+    let held = hold_session_lock_externally(workspace.path(), "held");
+    let delete = session_request(protocol::method::SESSION_DELETE, "held");
+
+    let error = handle_request(&context, &delete).await.expect_err("held session survives");
+    assert!(error.to_string().contains("already open in another process"), "{error:#}");
+    assert!(sessions.path().join("held.json").exists());
+
+    drop(held);
+    let (result, _) = handle_request(&context, &delete).await.expect("released session deletes");
+    assert_eq!(result["deleted"], true);
+    assert!(!sessions.path().join("held.json").exists());
+}

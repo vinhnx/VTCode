@@ -74,7 +74,7 @@ pub(super) async fn read_history(context: &ServiceContext, params: protocol::Sub
     if listing.snapshot.metadata.parent_session_id.as_deref() != Some(params.session_id.as_str()) {
         bail!("session is not a subagent of the selected session");
     }
-    if !listing_matches_workspace(&listing, &context.workspace) {
+    if !session_listing_matches_workspace(&listing, &context.workspace) {
         bail!("subagent session belongs to a different workspace");
     }
     let messages = &listing.snapshot.messages;

@@ -9,7 +9,10 @@ pub(crate) struct AttachmentPanelState {
     pub(super) attachments: Vec<protocol::TurnAttachment>,
     /// Decoded-ready thumbnails for image attachments, keyed by attach path.
     pub(super) attachment_thumbnails: HashMap<String, Arc<gpui_kit::Image>>,
+    /// Set from opening the picker or starting a read until it settles.
     pub(super) attachments_picker_open: bool,
+    /// Waits for the native picker, then hands its files to `attachments_task`.
+    pub(super) attachments_picker_task: Option<Task<()>>,
     pub(super) attachments_task: Option<Task<()>>,
 }
 
@@ -19,6 +22,7 @@ impl AttachmentPanelState {
             attachments: Vec::new(),
             attachment_thumbnails: HashMap::new(),
             attachments_picker_open: false,
+            attachments_picker_task: None,
             attachments_task: None,
         }
     }

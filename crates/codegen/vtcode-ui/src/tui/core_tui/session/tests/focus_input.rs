@@ -109,7 +109,10 @@ fn focus_input_clears_secure_scratch_like_escape() {
 
     let event = action::dispatch_rebindable_action(&mut session, Action::FocusInput);
 
-    assert!(event.is_none(), "secure cancel is silent, got {event:?}");
+    assert!(
+        matches!(event, Some(InlineEvent::Overlay(OverlayEvent::Cancelled))),
+        "the host must learn of the cancel, got {event:?}"
+    );
     assert!(!session.has_active_overlay(), "secure prompt closed");
     assert!(session.input_manager.content().is_empty(), "secret must not strand in the draft");
 }

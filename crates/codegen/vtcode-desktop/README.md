@@ -19,7 +19,7 @@ plain output is unavailable. Streaming updates retain group and detail expansion
 tail following, so inspecting earlier work does not pull the conversation away. Original events and inspector history
 remain unchanged; this is a presentation grouping over the measured transcript rows. A completed turn's collapsed
 work header reads `Completed N steps in Mm Ss` with green `+added` and red `−deleted` line counts, followed by a
-**View changes** action into the Changes inspector. Counts are omitted when the turn's diff is partial and duration is
+**View changes** action into the side pane's Changes tab. Counts are omitted when the turn's diff is partial and duration is
 omitted when the session has no start stamp; failures stay visible on the expanded rows and in the Activity tab.
 
 Expanded command rows and the Output inspector offer **Open output viewer**, a larger read-only, selectable surface.

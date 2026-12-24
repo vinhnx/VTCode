@@ -86,6 +86,9 @@ pub(super) async fn execute(
         .await?;
         runner.set_quiet(true);
         runner.set_subagent_mode(true);
+        if spec.is_read_only() {
+            runner.set_read_only_child();
+        }
         // Attach the worker spec's own tool/permission policy so concrete
         // tool admission evaluates worker-local denies, not just globals.
         runner.set_active_primary_agent(ActivePrimaryAgent::from_spec(&spec));

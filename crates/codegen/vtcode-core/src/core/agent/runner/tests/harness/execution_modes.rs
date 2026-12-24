@@ -433,14 +433,14 @@ async fn review_non_openai_request_exposes_only_read_only_inspection_tools() {
     let request =
         record_review_request(&temp, ModelId::default(), "queued-test-provider", "thread-review-non-openai-tools")
             .await;
-    assert_review_request_exposes_only_code_search(&request);
+    assert_review_request_exposes_only_inspection_tools(&request);
     assert!(request.tool_choice.is_none());
 }
 #[tokio::test]
 async fn review_openai_compatible_request_filters_inactive_tools() {
     let temp = TempDir::new().expect("tempdir");
     let request = record_review_request(&temp, ModelId::GPT56Sol, "openai", "thread-review-openai-compatible").await;
-    assert_review_request_exposes_only_code_search(&request);
+    assert_review_request_exposes_only_inspection_tools(&request);
 }
 #[tokio::test]
 async fn review_openai_non_responses_request_filters_inactive_tools() {
@@ -449,7 +449,7 @@ async fn review_openai_non_responses_request_filters_inactive_tools() {
     let expected_model = model.as_str().into_owned();
     let request = record_review_request(&temp, model, "openai", "thread-review-openai-non-responses").await;
     assert_eq!(request.model, expected_model);
-    assert_review_request_exposes_only_code_search(&request);
+    assert_review_request_exposes_only_inspection_tools(&request);
 }
 #[tokio::test]
 async fn planning_workflow_runs_skip_continuation_and_finish_single_pass() {
@@ -519,6 +519,105 @@ async fn last_idle_turn_is_assessed_as_the_final_answer() {
     assert!(result.outcome.is_success(), "{:?}", result.outcome);
     assert_eq!(result.final_answer.as_deref(), Some(answer));
     assert_eq!(provider.recorded_requests().len(), idle_limit + 1, "no extra turn after the assessed answer");
+}
+
+/// Runs one real action, then `replies`, and returns the outcome plus the
+/// role of the last message in every request the provider received.
+async fn idle_run_last_roles(
+    session: &str,
+    policy: vtcode_config::core::agent::ContinuationPolicy,
+    replies: &[&str],
+) -> (TaskResults, Vec<crate::llm::provider::MessageRole>) {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = policy;
+    let mut runner = Box::pin(make_runner(&temp, cfg, session)).await;
+    runner.enable_full_auto(&[tools::EXEC_COMMAND.into()]).await;
+    let mut responses = vec![tool_call_response(tools::EXEC_COMMAND, json!({"cmd": "echo probe"}))];
+    responses.extend(replies.iter().map(|reply| text_response(reply)));
+    let provider = RecordingQueuedProvider::new(responses);
+    runner.provider_client = Box::new(provider.clone());
+    let result = Box::pin(runner.execute_task(&task("Report failures", session), &[]))
+        .await
+        .unwrap();
+    let roles = provider
+        .recorded_requests()
+        .iter()
+        .map(|request| request.messages.last().expect("request has messages").role)
+        .collect();
+    (result, roles)
+}
+
+#[tokio::test]
+async fn idle_follow_up_request_never_ends_with_an_assistant_message() {
+    // Live exec audit: a correct answer without a completion phrase is asked
+    // for again. With no tracker nag, that request ended on the answer itself,
+    // and providers that reject assistant prefill (Meta) failed finished work.
+    use crate::llm::provider::MessageRole;
+    use vtcode_config::core::agent::ContinuationPolicy;
+
+    let answer = "`cargo test` fails: `tests::punctuation` at `src/lib.rs:17`.";
+    let (result, roles) =
+        idle_run_last_roles("idle-prefill-on", ContinuationPolicy::ExecOnly, &[answer, answer, "unreachable"]).await;
+    assert_eq!(roles, [MessageRole::User, MessageRole::Tool, MessageRole::User]);
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert_eq!(result.final_answer.as_deref(), Some(answer));
+
+    // A question skips the tracker nag even when continuation is on.
+    let (result, roles) = idle_run_last_roles(
+        "idle-prefill-question",
+        ContinuationPolicy::All,
+        &[
+            "Which crate should I test?",
+            "Should I test every crate?",
+            "Is there one crate to test?",
+            "unreachable",
+        ],
+    )
+    .await;
+    assert_eq!(result.outcome, TaskOutcome::StoppedNoAction);
+    assert!(!roles.contains(&MessageRole::Assistant), "{roles:?}");
+}
+
+fn published_count(result: &TaskResults, text: &str) -> usize {
+    result
+        .thread_events
+        .iter()
+        .filter(|event| {
+            matches!(event, ThreadEvent::ItemCompleted(done)
+                if matches!(&done.item.details, ThreadItemDetails::AgentMessage(message) if message.text == text))
+        })
+        .count()
+}
+
+#[tokio::test]
+async fn one_answer_ends_a_single_pass_run_and_is_published_once() {
+    // Nothing continues a run with continuation off, so asking for the answer
+    // again only made the model repeat it, and the harness then published the
+    // same text a third time.
+    use vtcode_config::core::agent::ContinuationPolicy;
+
+    let answer = "`cargo test` fails: `tests::punctuation` at `src/lib.rs:17`.";
+    let (result, roles) = idle_run_last_roles("single-pass", ContinuationPolicy::Off, &[answer, "unreachable"]).await;
+    assert_eq!(roles.len(), 2, "one tool turn and one answer turn: {roles:?}");
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert_eq!(result.final_answer.as_deref(), Some(answer));
+    assert_eq!(published_count(&result, answer), 1);
+
+    // A question is not an answer: it still gets the bounded idle retries.
+    let (result, roles) = idle_run_last_roles(
+        "single-pass-question",
+        ContinuationPolicy::Off,
+        &[
+            "Which crate should I test?",
+            "The failing test is `tests::punctuation`.",
+            "unreachable",
+        ],
+    )
+    .await;
+    assert_eq!(roles.len(), 3, "{roles:?}");
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
 }
 
 #[tokio::test]

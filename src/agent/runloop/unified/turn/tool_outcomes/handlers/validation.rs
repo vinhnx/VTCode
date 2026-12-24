@@ -132,15 +132,24 @@ pub(crate) async fn validate_tool_call<'a>(
     // gateway, and permission evaluation so rewritten arguments are what every
     // downstream check sees (read-after-write, repeated-read-only, mutation
     // bookkeeping, parallel grouping). Mirrors the pipeline path.
-    let hook_phase = match crate::agent::runloop::unified::tool_routing::pipeline_pre_tool_hooks(
-        ctx.lifecycle_hooks,
-        ctx.renderer,
-        &canonical_tool_name,
-        effective_args,
-        tool_call_id,
-    )
-    .await
-    {
+    let hook_phase = {
+        let hook_future = crate::agent::runloop::unified::tool_routing::pipeline_pre_tool_hooks(
+            ctx.lifecycle_hooks,
+            ctx.renderer,
+            &canonical_tool_name,
+            effective_args,
+            tool_call_id,
+        );
+        tokio::pin!(hook_future);
+        loop {
+            tokio::select! {
+                biased;
+                result = &mut hook_future => break result,
+                () = ctx.runtime_steering.pump_steering_while_blocked() => {}
+            }
+        }
+    };
+    let hook_phase = match hook_phase {
         Ok(Some(PreToolHookPhaseResult::Deny)) => {
             ctx.harness_state.record_denied_tool_call();
             // Surface the denial to the model so it does not silently retry

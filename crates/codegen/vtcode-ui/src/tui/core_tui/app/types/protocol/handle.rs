@@ -45,6 +45,7 @@ impl InlineHandle {
             ui_owned_transient_activity,
             next_tool_output_id: Arc::new(AtomicU64::new(0)),
             progress_operation: Arc::new(Mutex::new(None)),
+            submission_open: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -75,8 +76,52 @@ impl InlineHandle {
         self.deferred_events.lock().is_ok_and(|events| !events.is_empty())
     }
 
-    pub(crate) fn transient_active(&self) -> bool {
+    /// Whether a dialog that captures input is open.
+    pub fn transient_active(&self) -> bool {
         self.transient_activity.is_active()
+    }
+
+    /// Mark a host's dialog closed once its answer arrives.
+    ///
+    /// The terminal UI releases ownership itself before it emits an answer. A
+    /// host has no UI to do that, and most answer paths never close the dialog
+    /// explicitly, so deferred input would wait forever.
+    pub fn release_answered_transient(&self, event: &InlineEvent) {
+        if !self.ui_owned_transient_activity
+            && matches!(event, InlineEvent::Transient(TransientEvent::Submitted(_) | TransientEvent::Cancelled))
+        {
+            self.transient_activity.set_active(false);
+        }
+    }
+
+    pub fn set_submission_phase(&self, phase: SubmissionPhase) {
+        self.submission_open
+            .store(phase == SubmissionPhase::Accepted, Ordering::Release);
+        self.send_command(InlineCommand::SetSubmissionPhase(phase));
+    }
+
+    /// Send a host one printed text of a submission that has not started a turn.
+    ///
+    /// A host renders turns from their events, so its renderer sends no
+    /// transcript lines. A slash command has no events; without this its output
+    /// would be lost.
+    pub fn report_submission_output(&self, kind: InlineMessageKind, text: &str) {
+        if !self.submission_open.load(Ordering::Acquire) {
+            return;
+        }
+        let text = vtcode_commons::sanitizer::redact_secrets(vtcode_commons::ansi::strip_ansi(text));
+        let lines = text
+            .split('\n')
+            .map(|line| InlineTranscriptLine {
+                kind,
+                segments: vec![InlineSegment { text: line.to_owned(), style: Arc::default() }],
+            })
+            .collect();
+        self.send_command(InlineCommand::AppendLines { lines });
+    }
+
+    pub fn set_context_usage(&self, used_tokens: u64, limit_tokens: u64) {
+        self.send_command(InlineCommand::SetContextUsage { used_tokens, limit_tokens });
     }
 
     pub(crate) async fn wait_for_transient_activity_change(&self) {

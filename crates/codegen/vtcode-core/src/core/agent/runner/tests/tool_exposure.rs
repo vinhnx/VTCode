@@ -853,7 +853,7 @@ async fn review_tool_allowlist_expands_wildcard_read_only() {
     let allowlist = runner.review_tool_allowlist(&[tools::WILDCARD_ALL.to_string()]).await;
     assert!(allowlist.contains(&tools::CODE_SEARCH.to_string()));
 
-    runner.enable_full_auto(&allowlist).await;
+    runner.enable_review(&[tools::WILDCARD_ALL.to_string()]).await;
 
     assert!(!runner.is_tool_exposed(tools::UNIFIED_FILE).await);
     assert!(!runner.is_tool_exposed(tools::UNIFIED_EXEC).await);

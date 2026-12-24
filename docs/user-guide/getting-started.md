@@ -68,7 +68,7 @@ Choose one of the supported LLM providers:
 
 - **Moonshot (Kimi)**: `export MOONSHOT_API_KEY=your_key_here`
   - Get from [Moonshot Platform](https://platform.moonshot.ai/docs)
-  - Models: Kimi K3.1 Pro, K3, K2.7 Code, K2.5
+  - Models: Kimi K3.1 Pro, K3.2 Flash, K3, K2.7 Code, K2.5
   - Default model: `kimi-k3`; see the [Moonshot provider guide](../providers/provider_guides.md#moonshot-kimi)
 
 - **StepFun**: `export STEPFUN_API_KEY=your_key_here`
@@ -205,7 +205,7 @@ In corporate or air-gapped environments, use `providers_whitelist` to prevent ac
 
 ```toml
 # vtcode.toml
-providers_whitelist = ["opencode-zen", "opencode-go", "gemini"]
+providers_whitelist = ["openai", "anthropic", "gemini"]
 ```
 
 When set, the `/model` picker, first-run wizard, and config validator all respect the list. Leave it empty (the default)

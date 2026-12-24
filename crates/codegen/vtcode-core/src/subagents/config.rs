@@ -466,7 +466,8 @@ Use `- None` for empty sections. Keep it concise and grounded in the work you ac
 If your agent instructions or the task define their own response format, follow that format instead.";
 
 const READ_ONLY_TOOL_REMINDER: &str = "Tool reminder: this child has a read-only tool set, and calls outside it are \
-denied. Use advanced `code_search` for a focused literal query with bounded filters, and `list_skills` / \
+denied. Use `read_file` for a wide read of a named file or range and `list_files` to discover paths; use advanced \
+`code_search` for a focused literal query with bounded filters, and `list_skills` / \
 `load_skill_resource` for repository skills that are already loaded. If these tools cannot answer the task, report what \
 is missing in your final response.";
 
@@ -618,6 +619,8 @@ mod slice4_tests {
             &spec,
             vec![
                 definition(tools::CODE_SEARCH),
+                definition(tools::READ_FILE),
+                definition(tools::LIST_FILES),
                 definition(tools::LOAD_SKILL),
                 definition(tools::EXEC_COMMAND),
                 definition(tools::APPLY_PATCH),
@@ -628,12 +631,21 @@ mod slice4_tests {
         );
         let names = filtered.iter().map(ToolDefinition::function_name).collect::<Vec<_>>();
 
-        assert_eq!(names, vec![tools::CODE_SEARCH]);
+        // The explorer must keep its named read surface: `code_search` alone
+        // cannot answer "read this file/range" tasks and drove subagents
+        // into search loops that the loop detector then killed.
+        assert_eq!(names, vec![tools::CODE_SEARCH, tools::READ_FILE, tools::LIST_FILES]);
     }
 
     #[test]
     fn read_only_tool_reminder_names_only_exposed_read_only_tools() {
-        for tool in ["code_search", "list_skills", "load_skill_resource"] {
+        for tool in [
+            "code_search",
+            "read_file",
+            "list_files",
+            "list_skills",
+            "load_skill_resource",
+        ] {
             assert!(READ_ONLY_TOOL_REMINDER.contains(&format!("`{tool}`")));
         }
         assert!(!READ_ONLY_TOOL_REMINDER.contains("`load_skill`"));

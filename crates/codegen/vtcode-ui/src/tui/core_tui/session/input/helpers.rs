@@ -19,7 +19,7 @@ use crate::tui::config::constants::ui;
 use crate::tui::core_tui::blocked_status::is_git_status;
 
 use super::CompactInputPreview;
-use super::tokenizer::{InputTokenKind, tokenize_input};
+use vtcode_commons::prompt_tokens::{InputTokenKind, tokenize_input};
 
 pub(super) fn inline_prompt_suggestion_suffix(current: &str, suggestion: &str) -> Option<String> {
     if current.trim().is_empty() {

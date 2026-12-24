@@ -7,7 +7,6 @@ use ratatui::{
 };
 
 mod helpers;
-mod tokenizer;
 
 #[cfg(test)]
 pub(crate) use helpers::InputWidgetData;
@@ -19,7 +18,7 @@ use helpers::{
 };
 pub(crate) use helpers::{should_track_compact_paste, status_requires_shimmer};
 
-pub(super) use tokenizer::{InputTokenKind, tokenize_input};
+pub(super) use vtcode_commons::prompt_tokens::{InputTokenKind, tokenize_input};
 
 /// Paint pre-wrapped lines into `area` without Paragraph wrapping.
 /// `base` is the Paragraph base style; span styles patch on top.

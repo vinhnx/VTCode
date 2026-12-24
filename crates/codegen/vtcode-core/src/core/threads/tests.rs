@@ -199,6 +199,49 @@ fn list_recent_sessions_in_scope_filters_by_workspace() {
     assert_eq!(all.len(), 1);
 }
 
+#[cfg(unix)]
+#[test]
+#[serial_test::serial(session_dir_override)]
+fn workspace_scope_survives_newer_sessions_elsewhere_and_symlinks() {
+    let _guard = SESSION_DIR_TEST_GUARD.lock().expect("session dir test guard");
+    let tmp = TempDir::new().expect("temp dir");
+    let sessions = tmp.path().join("sessions");
+    let workspace = tmp.path().join("workspace");
+    let link = tmp.path().join("workspace-link");
+    std::fs::create_dir_all(&sessions).expect("sessions");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    std::os::unix::fs::symlink(&workspace, &link).expect("link");
+    override_sessions_dir_for_tests(&sessions);
+
+    let write = |name: String, workspace: String, age_minutes: i64| {
+        let ended_at = Utc::now() - chrono::Duration::minutes(age_minutes);
+        let snapshot = SessionSnapshot {
+            metadata: SessionArchiveMetadata::new("ws", workspace, "model", "provider", "theme", "medium"),
+            started_at: ended_at,
+            ended_at,
+            total_messages: 1,
+            distinct_tools: Vec::new(),
+            transcript: Vec::new(),
+            messages: vec![SessionMessage::new(MessageRole::User, "hello")],
+            progress: None,
+            error_logs: Vec::new(),
+        };
+        std::fs::write(sessions.join(name), serde_json::to_string(&snapshot).expect("snapshot")).expect("archive");
+    };
+    write("session-mine.json".into(), workspace.display().to_string(), 60);
+    // One more than the over-fetch window for a limit of 1.
+    for index in 0..5 {
+        write(format!("session-other-{index}.json"), "/elsewhere".into(), index);
+    }
+
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let found = runtime.block_on(list_recent_sessions_in_scope(1, &SessionQueryScope::CurrentWorkspace(link)));
+    clear_sessions_dir_override_for_tests();
+
+    let ids: Vec<_> = found.expect("scoped listing").iter().map(SessionListing::identifier).collect();
+    assert_eq!(ids, ["session-mine"]);
+}
+
 #[test]
 #[serial_test::serial(session_dir_override)]
 fn prepare_archived_session_resume_reuses_source_identifier_and_archive() {

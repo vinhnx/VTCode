@@ -33,7 +33,6 @@ pub(crate) const FIXED_RESERVED_CHORDS: &[&str] = &[
     "ctrl-s",
     "ctrl-g",
     "cmd-s",
-    "cmd-j",
 ];
 
 pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferences) {
@@ -64,6 +63,13 @@ pub(crate) fn init_keybindings(cx: &mut App, preferences: &preferences::Preferen
         KeyBinding::new(key::UP, PreviousSettingsTab, Some(key_context::SETTINGS)),
         KeyBinding::new(key::HOME, FirstSettingsTab, Some(key_context::SETTINGS)),
         KeyBinding::new(key::END, LastSettingsTab, Some(key_context::SETTINGS)),
+        KeyBinding::new(key::ENTER, OpenSelectedFile, Some(gpui_kit::base::tree_key_context())),
+        // Kit's tree binds arrows but no edge jumps.
+        KeyBinding::new(key::HOME, SelectFirstFile, Some(gpui_kit::base::tree_key_context())),
+        KeyBinding::new(key::END, SelectLastFile, Some(gpui_kit::base::tree_key_context())),
+        KeyBinding::new("f2", RenameSelectedFile, Some(gpui_kit::base::tree_key_context())),
+        KeyBinding::new(key::DELETE, DeleteSelectedFile, Some(gpui_kit::base::tree_key_context())),
+        KeyBinding::new(key::BACKSPACE, DeleteSelectedFile, Some(gpui_kit::base::tree_key_context())),
         // No fixed `cmd-[`: the configurable NavigateBack default owns that
         // chord with superset behavior (route-back, then session history),
         // so a fixed twin would be dead weight — the old twin never

@@ -3,29 +3,29 @@
 //!
 //! One shared action behind the thread-header button, `/cli`, and the ⌘K
 //! palette entry. The command comes from the settings terminal row builder so
-//! both surfaces can never disagree. Terminal.app runs it automatically via a
-//! `.command` script; anything else opens at the workspace with the command
-//! copied for pasting.
+//! both surfaces can never disagree. The terminal chosen in Settings opens at
+//! the workspace with the command copied for pasting.
 use super::*;
+use crate::desktop::files;
 
 /// Hints under the fork command. English literals: the repo does not add
 /// locale keys without full native-quality translations, and the command
 /// itself is locale-independent.
 const HANDOFF_PASTE_HINT: &str =
     "Paste in any terminal to continue this thread as an independent copy. Opening a terminal copies it automatically.";
+const HANDOFF_COPIED_STATUS: &str = "Copied \u{2014} paste it in the terminal to continue this thread.";
 const HANDOFF_RUNNING_SUFFIX: &str = " A turn is running; the copy includes only completed turns.";
 
-/// Hint for the chosen terminal: auto-run terminals promise execution,
-/// the rest promise copy+open. A running turn discloses that the fork is
-/// cut from the last archive, not the in-flight turn.
-fn handoff_hint(_terminal: preferences::CliTerminal, running: bool) -> String {
-    let base = HANDOFF_PASTE_HINT;
+/// A running turn discloses that the fork is cut from the last archive, not
+/// the in-flight turn.
+fn handoff_hint(running: bool) -> String {
     if running {
-        format!("{base}{HANDOFF_RUNNING_SUFFIX}")
+        format!("{HANDOFF_PASTE_HINT}{HANDOFF_RUNNING_SUFFIX}")
     } else {
-        base.to_string()
+        HANDOFF_PASTE_HINT.to_string()
     }
 }
+
 const NO_SESSION_ERROR: &str = "Select a thread first to continue it in the CLI.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,22 +78,33 @@ impl DesktopView {
         }
     }
 
-    /// Run the fork command in Terminal via an auto-run `.command` script,
-    /// falling back to copy+open when the script cannot be built (unresolved
-    /// binary, non-UTF-8 paths) or the terminal cannot run scripts. The
-    /// clipboard always receives the command first so a failed auto-run still
-    /// leaves a working paste. A missing workspace is a silent no-op
-    /// (unreachable: a selection implies a workspace); a missing selection
-    /// reports through the refresh.
-    pub(super) fn open_cli_handoff_terminal(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// Copy the fork command, then open the chosen terminal at the workspace.
+    /// The copy comes first, so a failed launch still leaves a working paste.
+    /// A missing selection reports through the refresh.
+    pub(super) fn open_cli_handoff_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_cli_handoff(cx);
         let Some(handoff) = self.cli_handoff.clone() else {
             return;
         };
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(handoff.command));
-        super::super::notifications::copied_to_clipboard(_window, cx);
-        self.status = "Copied \u{2014} paste it in any terminal to continue this thread.".to_string();
+        super::super::notifications::copied_to_clipboard(window, cx);
+        self.status = HANDOFF_COPIED_STATUS.to_string();
         cx.notify();
+        let Some(workspace) = self.workspace.clone() else {
+            return;
+        };
+        let terminal = self.preferences.cli_terminal().external_editor();
+        self.cli_handoff_launch = Some(cx.spawn(async move |view, cx| {
+            let result = cx
+                .background_spawn(async move { files::open_terminal(&workspace, terminal) })
+                .await;
+            let _updated = view.update(cx, |view, cx| {
+                if let Err(error) = result {
+                    view.error = Some(error);
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     /// Composer card mirroring the retained-submission panel: title, command,
@@ -101,7 +112,7 @@ impl DesktopView {
     pub(super) fn render_cli_handoff_card(&self, handoff: &CliHandoff, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let copy_command = handoff.command.clone();
-        let hint = handoff_hint(self.preferences.cli_terminal(), self.running);
+        let hint = handoff_hint(self.running);
         div()
             .w_full()
             .rounded_md()

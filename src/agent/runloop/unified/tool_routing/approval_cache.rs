@@ -138,3 +138,15 @@ pub(super) fn session_approval_cache_keys<'a>(
         .chain(approval_learning_target.pattern.iter().map(|pattern| pattern.key.as_str()))
         .chain(exact_shell_approval_target.map(|target| target.approval_key.as_str()))
 }
+
+/// Cache keys a permanent web-fetch approval may grant beyond the exact
+/// host: the parent-domain key, so "fetch from <parent> and its subdomains"
+/// covers sibling subdomains for the rest of the session. Kept out of
+/// [`session_approval_cache_keys`] so an "Approve Once" / "Allow for
+/// Session" decision on one host can never silently widen to the parent
+/// domain — only the explicit permanent row carries that scope.
+pub(super) fn permanent_web_fetch_cache_keys(
+    approval_learning_target: &ApprovalLearningTarget,
+) -> impl Iterator<Item = &str> {
+    approval_learning_target.parent_domain_key.iter().map(|key| key.as_str())
+}

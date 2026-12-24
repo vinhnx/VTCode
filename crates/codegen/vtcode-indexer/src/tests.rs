@@ -3,6 +3,7 @@ use std::fs;
 use std::sync::{Arc, Mutex};
 use tempfile::tempdir;
 
+mod gitignore;
 mod metadata_build;
 mod subdirectory_diff;
 

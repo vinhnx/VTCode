@@ -104,10 +104,9 @@ pub struct TurnCancelParams {
     /// Exact turn identity to cancel.
     pub turn_id: String,
     /// Discard queued turns behind the cancelled one (running-switch flow:
-    /// the terminal pump auto-dispatches the queue, so a deferred session
-    /// switch can only land on an empty queue). Absent (legacy clients)
-    /// means keep the queue: a plain stop lets queued prompts run
-    /// afterwards (TUI parity).
+    /// a deferred session switch can only land on an empty queue). Absent
+    /// means keep the queue but pause it, like an interrupt in the TUI:
+    /// queued prompts wait for `turn/queue/resume` or the next submission.
     #[serde(default)]
     pub clear_queue: bool,
     /// Skip the cooperative-cancellation grace period and start the
@@ -222,6 +221,10 @@ pub struct TurnQueueStatus {
     /// Total oldest messages discarded by the queue cap so far.
     #[serde(default)]
     pub dropped_total: usize,
+    /// Whether a stop paused the queue. Paused entries stay queued until
+    /// `turn/queue/resume` or the next submission. Absent means running.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
 }
 
 /// Parameters for removing one queued message by entry id.

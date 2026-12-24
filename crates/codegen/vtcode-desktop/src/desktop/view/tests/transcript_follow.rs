@@ -87,28 +87,23 @@ fn toggling_a_tool_while_tail_following_freezes_the_viewport_in_place(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn collapsing_a_diff_while_tail_following_also_freezes_in_place(cx: &mut TestAppContext) {
+fn paging_changed_files_while_tail_following_also_freezes_in_place(cx: &mut TestAppContext) {
+    use crate::desktop::transcript::{DiffFile, DiffFileKind, TurnFile};
+
     let (window, view) = open_desktop(cx);
     seed_streamed_transcript(&view, cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            let mut item = TranscriptItem::new(
-                "follow-diff".into(),
-                crate::desktop::transcript::TranscriptRole::Diff.as_str().to_string(),
-                "Edits".into(),
-                "patch applied".into(),
-            );
-            item.diff = Some(crate::desktop::transcript::DiffCard {
-                files: vec![crate::desktop::transcript::DiffFile {
-                    path: "src/lib.rs".into(),
-                    kind: crate::desktop::transcript::DiffFileKind::Update,
-                }],
-                additions: Some(2),
-                deletions: None,
-                incomplete: false,
-                failed: false,
-                patch: "patch applied".into(),
-            });
+            let mut item = TranscriptItem::new("answer".into(), "assistant".into(), "Agent".into(), "Done.".into());
+            item.turn_files = (0..17)
+                .map(|index| TurnFile {
+                    file: DiffFile {
+                        path: format!("src/file_{index}.rs"),
+                        kind: DiffFileKind::Update,
+                    },
+                    counts: None,
+                })
+                .collect();
             view.transcript.push(item);
         });
         window.render_frame(cx);
@@ -117,11 +112,11 @@ fn collapsing_a_diff_while_tail_following_also_freezes_in_place(cx: &mut TestApp
         assert!(scroller.read(cx).is_following_tail(), "fixture starts at the tail");
         let before = scroller.read(cx).logical_scroll_top();
 
-        view.update(cx, |view, _| view.transcript.toggle_diff("follow-diff"));
+        view.update(cx, |view, _| view.transcript.toggle_changed_files("answer"));
         window.render_frame(cx);
 
         assert!(!scroller.read(cx).is_following_tail(), "the interaction disengages tail-following");
-        assert_anchor_frozen(before, scroller.read(cx).logical_scroll_top(), "diff toggle");
+        assert_anchor_frozen(before, scroller.read(cx).logical_scroll_top(), "changed files page");
     })
     .unwrap();
 }

@@ -126,3 +126,32 @@ fn approval_prompt_replaces_a_stale_overlay() {
         .and_then(|list| list.current_selection());
     assert_eq!(selection, Some(InlineListSelection::ToolApproval(true)));
 }
+
+/// The task panel is passive: revealing it while a prompt waits for an answer
+/// must not cover the prompt, and the host's close for the answered prompt must
+/// not dismiss the panel underneath.
+#[test]
+fn task_panel_stays_beneath_an_open_approval_and_survives_its_close() {
+    let mut session = build_session();
+    show_approval_modal(&mut session);
+
+    session.set_task_panel_visible(true);
+    assert!(session.has_active_overlay(), "the approval must stay visible and answerable");
+    assert!(!session.core.input_enabled(), "the composer must not take focus from the approval");
+
+    let enter = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(
+        matches!(
+            enter,
+            Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+                InlineListSelection::ToolApproval(true)
+            ))))
+        ),
+        "Enter must answer the approval, got {enter:?}"
+    );
+    assert_eq!(session.visible_transient_surface(), Some(TransientSurface::TaskPanel));
+
+    // The host always sends a close once it has the answer.
+    session.handle_command(InlineCommand::CloseTransient);
+    assert_eq!(session.visible_transient_surface(), Some(TransientSurface::TaskPanel));
+}

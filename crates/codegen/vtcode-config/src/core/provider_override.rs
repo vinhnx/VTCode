@@ -2,17 +2,16 @@ use serde::{Deserialize, Serialize};
 
 /// Configuration for overriding a built-in provider's model list.
 ///
-/// Allows users to extend built-in providers (e.g., `opencode-zen`,
-/// `opencode-go`) with additional custom models, and optionally override
+/// Allows users to extend built-in providers (e.g., `openai`,
+/// `anthropic`) with additional custom models, and optionally override
 /// the provider's base URL or API key environment variable.
 ///
 /// # Example
 ///
 /// ```toml
-/// [providers.opencode-zen]
+/// [providers.openai]
 /// models = [
-///     "opencode/gpt-5.6-sol",
-///     "opencode/gpt-5.6-luna",
+///     "ft:gpt-5.4:my-org:custom-model:v1",
 ///     "my-custom-model",
 /// ]
 /// base_url = "https://custom-endpoint.example.com"

@@ -107,7 +107,12 @@ fn build_error_content_marks_policy_denials_non_recoverable() {
 
     assert_eq!(payload.get("error_class").and_then(|v| v.as_str()), Some("policy_blocked"));
     assert_eq!(payload.get("is_recoverable").and_then(|v| v.as_bool()), Some(false));
-    assert_eq!(payload.get("next_action").and_then(|v| v.as_str()), Some("Switch to an allowed tool or mode."));
+    let next_action = payload.get("next_action").and_then(|v| v.as_str()).expect("next action");
+    assert!(next_action.contains("do not produce the same result with a shell command"), "{next_action}");
+
+    // Leaving planning does lift a planning denial, so that advice stays.
+    let planning = build_error_content("not allowed in planning workflow".to_string(), None, None, "execution");
+    assert_eq!(planning.get("next_action").and_then(|v| v.as_str()), Some("Switch to an allowed tool or mode."));
 }
 
 #[test]

@@ -321,7 +321,7 @@ fn malformed_acknowledgement_retains_unconfirmed_submission(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
-    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
@@ -375,9 +375,7 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
         vtcode_desktop_protocol::method::TURN_CANCEL,
         vtcode_desktop_protocol::method::EXEC_FORCE_CANCEL,
     ] {
-        let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-            panic!("request")
-        };
+        let (method, params) = next_request_after_refresh(&mut requests);
         assert_eq!(method, expected);
         if method == vtcode_desktop_protocol::method::TURN_CANCEL {
             assert_eq!(
@@ -490,9 +488,7 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
         window.press("cmd-]", cx);
     })
     .unwrap();
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("forward shortcut should load the next thread");
-    };
+    let (method, params) = next_request_after_refresh(&mut requests);
     assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
     assert_eq!(params, json!({ "sessionId": "current-session" }));
 }
@@ -585,9 +581,7 @@ fn mouse_navigation_buttons_still_traverse_thread_history(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     press_mouse_navigation(window, NavigationDirection::Forward, cx);
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("mouse forward button should load the next thread");
-    };
+    let (method, params) = next_request_after_refresh(&mut requests);
     assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
     assert_eq!(params, json!({ "sessionId": "mouse-current" }));
 }

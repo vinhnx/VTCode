@@ -44,6 +44,57 @@ fn contrast_setting_increases_foreground_contrast_for_every_theme(cx: &mut gpui_
     });
 }
 
+#[gpui_kit::test]
+fn a_terminal_selection_is_visible_and_readable_in_every_theme(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        for id in [SYSTEM_LIGHT_ID, SYSTEM_DARK_ID]
+            .into_iter()
+            .chain(all_themes().iter().map(|theme| theme.id))
+        {
+            for amount in [0, 40, 100] {
+                let _mode = apply_with_contrast(id, amount, None, cx);
+                let colors = cx.theme().colors;
+                let fill = terminal_selection_fill(&colors);
+                assert_eq!(fill.a, 1.0, "{id} at {amount}");
+                let (text, ground) = (contrast_ratio(colors.foreground, fill), contrast_ratio(colors.background, fill));
+                assert!(text >= 4.5, "{id} at {amount}: text {text}");
+                assert!(ground >= 1.15, "{id} at {amount}: fill {ground}");
+            }
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn terminal_text_colors_follow_and_stay_readable_in_every_theme(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        for id in [SYSTEM_LIGHT_ID, SYSTEM_DARK_ID]
+            .into_iter()
+            .chain(all_themes().iter().map(|theme| theme.id))
+        {
+            for amount in [0, 40, 100] {
+                let mode = apply_with_contrast(id, amount, None, cx);
+                let colors = cx.theme().colors;
+                let slots = ansi_slots(&colors);
+                for (slot, color) in slots.into_iter().enumerate() {
+                    // Black is a surface on dark themes, where default text sits on it.
+                    let (text, ground) = if slot == 0 && mode == ThemeMode::Dark {
+                        (colors.foreground, color)
+                    } else {
+                        (color, colors.background)
+                    };
+                    let ratio = contrast_ratio(text, ground);
+                    assert!(ratio >= 4.5, "{id} at {amount}: slot {slot} {ratio}");
+                }
+                if contrast_ratio(colors.danger, colors.background) >= 4.5 {
+                    assert_eq!(slots[1], colors.danger, "{id} at {amount}");
+                }
+            }
+        }
+    });
+}
+
 /// Severity announcements have no card surface: their tone-resolved marker
 /// and title, plus the muted body, must stay AA against the transcript
 /// background in every theme and contrast setting.

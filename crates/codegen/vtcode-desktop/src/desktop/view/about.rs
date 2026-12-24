@@ -195,7 +195,7 @@ impl DesktopView {
         }
         self.disarm_double_escape();
         self.about_panel.about_open = false;
-        self.focus_composer(window, cx);
+        self.focus_workspace(window, cx);
         cx.notify();
     }
 

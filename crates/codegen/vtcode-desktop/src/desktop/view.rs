@@ -175,6 +175,7 @@ mod settings_vtcode;
 mod shared_preferences;
 mod shortcuts;
 mod shortcuts_render;
+mod side_pane;
 mod sidebar;
 mod sidebar_organization_ui;
 mod skills_consent;
@@ -234,14 +235,24 @@ mod route_navigation_state;
 use route_navigation_state::RouteNavigationState;
 mod transcript_view_state;
 use transcript_view_state::TranscriptViewState;
+mod activity_pane_state;
+mod file_tree;
+mod files_pane_state;
+mod terminal_pane_state;
+use activity_pane_state::{ActivityKey, ActivityPaneState};
+use files_pane_state::FilesPaneState;
+use terminal_pane_state::TerminalPaneState;
+mod side_pane_state;
+use side_pane_state::{SidePanePlacement, SidePaneState, SidePaneTab};
+mod recorded_changes;
 mod review_screen_state;
 use review_screen_state::ReviewScreenState;
 mod composer_panel_state;
 use composer_panel_state::ComposerPanelState;
 mod transcript_activity;
+use transcript_activity::{TRACKER_INLINE_MAX_ROWS, render_task_line, tracker_current_index};
 mod transcript_changes_card;
 mod transcript_command;
-mod transcript_diff;
 mod transcript_nav;
 mod transcript_notice;
 mod transcript_render;
@@ -325,14 +336,10 @@ const ZEN_DRAG_STRIP_HEIGHT: f32 = 40.;
 /// would starve the main column to ~274px and hide bar buttons underneath
 /// it. The preference is untouched, so the sidebar returns on widen.
 const NARROW_PANEL_BREAKPOINT: f32 = 900.;
-/// Main-column width that keeps the title-bar details (workspace suffix and
-/// speed tag): below it both collapse. Measured worst cases against the
-/// main column (not the viewport): hidden needs ~448px and settles at 552
-/// on a 600px window with the rail; shown needs ~684px (capped label plus
-/// widest trailing set). The flex layout is correct end to end; these
-/// bounds exist because the bar's fixed controls cannot shrink below that.
+/// Main-column width that keeps the title-bar speed tag. Below it the tag
+/// collapses first, because it repeats the composer's model pill, and the
+/// thread title keeps the room. The title itself truncates at any width.
 const MAIN_COLUMN_DETAILS_BREAKPOINT: f32 = 760.;
-const WORKSPACE_LABEL_MAX_WIDTH: f32 = 160.;
 /// Navigation rail width, shared with render_navigation.
 const NAVIGATION_RAIL_WIDTH: f32 = 48.;
 /// Upper bound for the sidebar resize handle beside expanded navigation.
@@ -423,6 +430,11 @@ struct DesktopView {
     pub(super) transcript_view: TranscriptViewState,
     /// Open workspace review, its focus stop, and scroll position.
     pub(super) review_screen: ReviewScreenState,
+    /// Side pane tabs, visibility, width, and focus stops.
+    pub(super) side_pane: SidePaneState,
+    pub(super) activity: ActivityPaneState,
+    pub(super) files_pane: FilesPaneState,
+    pub(super) terminal_pane: TerminalPaneState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,
@@ -440,9 +452,9 @@ struct DesktopView {
     /// instead of recomputing per frame.
     tool_tail_cache: HashMap<String, ToolTailCacheEntry>,
     pub(super) mention_files: Vec<String>,
-    /// Whether `mention_files` already reflects a scan of the current
-    /// workspace, so an empty (or all-hidden) tree is not re-walked on
-    /// every `@` trigger. Reset whenever the workspace changes.
+    /// Whether `mention_files` reflects the workspace as last known, so the
+    /// tree is not re-walked on every `@` trigger. Reset whenever the
+    /// workspace or its files change.
     pub(super) mention_files_scanned: bool,
     /// In-flight background mention scan. The walk blocks for tens of
     /// milliseconds on large trees, so it runs off the UI thread; the
@@ -478,12 +490,18 @@ struct DesktopView {
     /// persisted in `Preferences.pinned`, not here.
     pinned_section_expanded: bool,
     git_branch: Option<String>,
+    /// Newest branch read; replacing it drops an older result.
+    git_branch_task: Option<Task<()>>,
     storage: storage::StorageState,
     models: Vec<protocol::ModelInfo>,
     /// Mirrors `window.is_fullscreen()` for the native menu labels.
     menus_show_exit_full_screen: bool,
     cli_handoff: Option<CliHandoff>,
+    /// Opens the terminal chosen for the handoff.
+    cli_handoff_launch: Option<Task<()>>,
     last_usage: Option<vtcode_exec_events::Usage>,
+    /// Tokens used and the budget they count against, from the runloop.
+    context_usage: Option<(u64, u64)>,
     theme_id: String,
     preferences: preferences::Preferences,
     /// Cached login-item status. None means the launch query can still apply.

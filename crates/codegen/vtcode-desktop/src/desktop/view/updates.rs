@@ -10,6 +10,16 @@
 use super::*;
 
 impl DesktopView {
+    /// Whether `[ui.notifications] enabled = false` silences VT Code. Desktop
+    /// preferences only narrow what the shared configuration allows.
+    pub(super) fn notifications_disabled_in_config(&self) -> bool {
+        self.configuration
+            .as_ref()
+            .and_then(|configuration| configuration.shared_ui.as_ref())
+            .and_then(|shared| shared.notifications_enabled)
+            == Some(false)
+    }
+
     pub(super) fn request_update_status(&mut self) {
         if self.app_update.update_request_pending {
             return;
@@ -255,7 +265,7 @@ impl DesktopView {
             return;
         };
         let notifications = &self.preferences.notifications;
-        if !notifications.enabled() || !notifications.updates() {
+        if self.notifications_disabled_in_config() || !notifications.enabled() || !notifications.updates() {
             return;
         }
         if notifications.last_notified_update.as_deref() == Some(latest) {
@@ -482,7 +492,8 @@ impl DesktopView {
             .w_full()
             .flex()
             .justify_center()
-            .px_3()
+            .px(themes::layout::conversation::GUTTER)
+            .pt_2()
             .child(
                 div()
                     .id("release-notes-banner")

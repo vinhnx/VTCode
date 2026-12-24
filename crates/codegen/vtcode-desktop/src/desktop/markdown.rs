@@ -289,10 +289,9 @@ pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement 
     style
 }
 
-/// Unified faded icon-only copy control for every code surface. The long
-/// `Copy code` text label used to paint over the first wrapped line (e.g.
-/// approval `awk` commands), so the action is now an icon that idles at 0.1
-/// opacity and restores full opacity on hover or keyboard focus.
+/// Faded icon-only action for every code surface, such as copy. A text label
+/// would paint over the first wrapped line, so the icon idles at 0.1 opacity
+/// and restores full opacity on hover or keyboard focus.
 ///
 /// Two reveal modes share this helper:
 /// - row surfaces (tool-command card) pass `revealed=true` once the row is
@@ -301,14 +300,14 @@ pub(super) fn code_block_style(cx: &gpui_kit::App) -> gpui_kit::StyleRefinement 
 ///   keyboard focus. Kit scopes each block's action ids per code block
 ///   (`block_element_id`), so sibling fences stay independent without a
 ///   per-block hover group here.
-pub(super) fn code_copy_button(
+pub(super) fn code_action_button(
     id: impl Into<gpui_kit::ElementId>,
+    icon: impl Into<gpui_kit::component::Icon>,
     label: String,
     revealed: bool,
-    copy: impl Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + Send + Sync + 'static,
+    action: impl Fn(&mut gpui_kit::Window, &mut gpui_kit::App) + Send + Sync + 'static,
 ) -> impl IntoElement {
     use gpui_kit::Styled;
-    use gpui_kit::component::IconName;
     use gpui_kit::component::Sizable;
 
     // `desktop_ghost_button` already sets its own hover style, so the fade
@@ -328,11 +327,11 @@ pub(super) fn code_copy_button(
         })
         .child(
             super::view::desktop_ghost_button(id)
-                .icon(IconName::Copy)
+                .icon(icon)
                 .accessibility_label(label.clone())
                 .tooltip(label)
                 .xsmall()
-                .on_click(move |_, window, cx| copy(window, cx)),
+                .on_click(move |_, window, cx| action(window, cx)),
         )
 }
 
@@ -724,7 +723,13 @@ fn fenced_copy_action(
                     .child(lang),
             )
         })
-        .child(code_copy_button(id, rust_i18n::t!("app.markdown.copy_code").to_string(), false, copy))
+        .child(code_action_button(
+            id,
+            gpui_kit::component::IconName::Copy,
+            rust_i18n::t!("app.markdown.copy_code").to_string(),
+            false,
+            copy,
+        ))
 }
 
 /// Canonical display name for a fence language token. Delegates to Kit's

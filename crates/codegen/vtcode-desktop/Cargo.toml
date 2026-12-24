@@ -27,7 +27,6 @@ dirs = { workspace = true }
 futures = { workspace = true }
 gpui-kit = { version = "=1.0.0", features = ["syntect"] }
 mimalloc = { workspace = true }
-nucleo-matcher = "0.3"
 objc2 = "0.6.4"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSButton", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", features = ["NSProcessInfo", "NSUserDefaults"] }
@@ -40,6 +39,9 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
 ] }
 plist = "1"
 pulldown-cmark = "0.13.4"
+portable-pty = { workspace = true }
+rio-vt = { workspace = true }
+rustix = { version = "1.1", features = ["fs"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -47,6 +49,7 @@ rust-i18n = "=4.2.4"
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 url = { workspace = true }
 vtcode-commons = { workspace = true }
+vtcode-bash-runner = { workspace = true, default-features = false, features = ["portable-pty"] }
 vtcode-config = { workspace = true }
 vtcode-desktop-protocol = { workspace = true }
 vtcode-exec-events = { workspace = true }

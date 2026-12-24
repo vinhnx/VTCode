@@ -85,6 +85,7 @@ async fn secret_store_rejects_invalid_requests_without_touching_storage() {
         ("  ", sentinel, "Provider must not be empty."),
         ("gemini", "", "API key must not be empty."),
         ("gemini", "   ", "API key must not be empty."),
+        ("gemini", "sk-line-one\nsk-line-two", "Enter a single non-empty API key"),
         ("ollama", sentinel, "does not use an API key"),
         ("copilot", sentinel, "vtcode login copilot"),
         ("vtcode-test-unknown-provider", sentinel, "Unknown provider"),
@@ -200,7 +201,7 @@ async fn secret_store_storage_failure_leaves_state_untouched() {
         .await
         .expect_err("storage failure must fail the save");
     let message = format!("{error:#}");
-    assert!(message.contains("Failed to store"), "{message}");
+    assert!(message.contains("Could not store"), "{message}");
     assert!(!message.contains(sentinel), "key leaked into error: {message}");
     {
         let state = context.state.lock().await;
@@ -302,4 +303,101 @@ async fn secret_store_refreshes_failed_override_without_boot_side_effects() {
         assert!(state.model_override_auth.as_ref().is_some_and(|auth| auth.error.is_none()));
     }
     assert_eq!(active_agent_config(&context).await.api_key, sentinel);
+}
+
+/// A session restored on another provider hides the boot route. A key saved
+/// meanwhile must reach every route that uses its provider, or the next new
+/// session starts without it.
+#[tokio::test]
+#[serial]
+async fn secret_store_reaches_the_routes_behind_a_restored_session() {
+    for (restored, reset) in [("gemini", true), ("anthropic", false)] {
+        let _storage = HermeticSecretStorage::new(&["GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY"]);
+        let sentinel = "sk-test-hermetic-restored-key-007";
+        let directory = tempfile::tempdir().expect("workspace");
+        let workspace = directory.path().to_path_buf();
+        let mut startup = file_mode_context(&workspace);
+        startup.provider_auth_error = Some("API key not found for provider 'gemini'.".to_string());
+        startup.agent_config.api_key.clear();
+        let (context, _) = test_service_context(startup, workspace);
+        {
+            let mut state = context.state.lock().await;
+            state.initialized = true;
+            state.restored_route = Some(catalog::RestoredRoute {
+                selection: ModelSelectParams {
+                    provider: restored.to_string(),
+                    model: "test-model".to_string(),
+                },
+                auth: catalog::OverrideAuth {
+                    api_key: String::new(),
+                    error: Some(format!("API key not found for provider '{restored}'.")),
+                },
+                reasoning_effort: None,
+            });
+        }
+
+        let (result, _) = handle_request(&context, &secret_store_request("gemini", sentinel))
+            .await
+            .expect("secret store");
+        let stored: protocol::SecretStoreResult = serde_json::from_value(result).expect("result");
+        assert_eq!(stored.configuration.authenticated, reset, "{restored}: the open session's own provider");
+        assert_eq!(stored.session_reset, reset, "{restored}");
+
+        // What `session/create` does before it starts the next session.
+        context.state.lock().await.restored_route = None;
+        let agent = active_agent_config(&context).await;
+        assert_eq!((agent.provider.as_str(), agent.api_key.as_str()), ("gemini", sentinel), "{restored}");
+        let snapshot = configuration_snapshot(&context, &agent).await.expect("snapshot");
+        assert!(snapshot.authenticated, "{restored}: the new session uses the saved key");
+    }
+}
+
+#[test]
+#[serial]
+fn stored_keys_replace_the_workspace_entry_and_reach_every_provider_that_reads_it() {
+    use crate::agent::secret_store::{SecretTarget, StoredKey, migrate_workspace_key};
+
+    let _storage = HermeticSecretStorage::new(&["GEMINI_API_KEY", "SHARED_TEST_KEY"]);
+    let directory = tempfile::tempdir().expect("workspace");
+    let workspace = directory.path();
+    let mode = AuthCredentialsStoreMode::File;
+    let env_file = workspace.join(".env");
+    let target = |name: &str, key: Option<&str>| SecretTarget::resolve_name(None, name, key).expect("target");
+
+    let gemini = target(" GEMINI ", None);
+    assert_eq!(gemini.provider_name, "gemini", "storage uses the canonical name");
+    std::fs::write(&env_file, format!("{}=old\nOTHER=1\n", gemini.env_key)).expect("env");
+    let stored = gemini.store(" new-key ", workspace, mode).expect("store");
+    assert_eq!(stored, StoredKey::Verified { workspace_entry_remains: false });
+    assert_eq!(gemini.load_stored(mode).expect("load").as_deref(), Some("new-key"));
+    assert_eq!(std::fs::read_to_string(&env_file).expect("env").trim(), "OTHER=1");
+
+    std::fs::write(&env_file, "SHARED_TEST_KEY=shared\n").expect("env");
+    let sharing = ["openai", "deepseek"].map(|name| target(name, Some("SHARED_TEST_KEY")));
+    let moved = migrate_workspace_key("SHARED_TEST_KEY", sharing.to_vec(), workspace, mode).expect("migration");
+    assert!(moved.removed, "{:?}", moved.warnings);
+    assert_eq!(moved.stored.len(), 2);
+    for target in &sharing {
+        assert_eq!(target.load_stored(mode).expect("load").as_deref(), Some("shared"));
+    }
+    assert!(migrate_workspace_key("SHARED_TEST_KEY", sharing.to_vec(), workspace, mode).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+#[serial]
+fn a_workspace_entry_that_cannot_be_removed_does_not_undo_the_saved_key() {
+    use crate::agent::secret_store::{SecretTarget, StoredKey};
+
+    let _storage = HermeticSecretStorage::new(&["GEMINI_API_KEY"]);
+    let directory = tempfile::tempdir().expect("workspace");
+    let gemini = SecretTarget::resolve_name(None, "gemini", None).expect("target");
+    // A quoted value over several lines is beyond the line-based editor.
+    std::fs::write(directory.path().join(".env"), format!("{}=\"a\nb\"\n", gemini.env_key)).expect("env");
+    let mode = AuthCredentialsStoreMode::File;
+    assert_eq!(
+        gemini.store("new-key", directory.path(), mode).expect("store"),
+        StoredKey::Verified { workspace_entry_remains: true }
+    );
+    assert_eq!(gemini.load_stored(mode).expect("load").as_deref(), Some("new-key"));
 }

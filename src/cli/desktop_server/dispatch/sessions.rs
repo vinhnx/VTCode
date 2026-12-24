@@ -44,6 +44,7 @@ pub(super) async fn handle_sessions_method(context: &ServiceContext, request: &R
             let shutdown_started = Instant::now();
             let had_session = context.state.lock().await.session_id.is_some();
             shutdown_current_session(context, false).await?;
+            context.state.lock().await.restored_route = None;
             if had_session {
                 let mut state = context.state.lock().await;
                 if state.session_options.permission_mode == Some(protocol::PermissionMode::FullAccess) {
@@ -99,7 +100,7 @@ pub(super) async fn handle_sessions_method(context: &ServiceContext, request: &R
             let listing = find_session_by_identifier(&params.session_id)
                 .await?
                 .ok_or_else(|| anyhow!("saved session was not found"))?;
-            if !listing_matches_workspace(&listing, &context.workspace) {
+            if !session_listing_matches_workspace(&listing, &context.workspace) {
                 bail!("saved session belongs to a different workspace");
             }
             let resume = load_resume_session(&params.session_id, ArchivedSessionIntent::ResumeInPlace)
@@ -107,11 +108,21 @@ pub(super) async fn handle_sessions_method(context: &ServiceContext, request: &R
                 .ok_or_else(|| anyhow!("saved session could not be loaded"))?;
             let archive_elapsed = archive_started.elapsed();
             let previous_session_id = context.state.lock().await.session_id.clone();
+            // Reloading the selected session keeps its live selection.
+            let reload = previous_session_id.as_deref() == Some(params.session_id.as_str());
+            let restored_route = if reload {
+                None
+            } else {
+                catalog::resolve_restored_route(context, &listing.snapshot.metadata).await
+            };
             let shutdown_started = Instant::now();
             shutdown_current_session(context, false).await?;
             let shutdown_elapsed = shutdown_started.elapsed();
             {
                 let mut state = context.state.lock().await;
+                if !reload {
+                    state.restored_route = restored_route;
+                }
                 if previous_session_id.as_deref().is_some_and(|id| id != params.session_id)
                     && state.session_options.permission_mode == Some(protocol::PermissionMode::FullAccess)
                 {
@@ -206,7 +217,7 @@ pub(super) async fn handle_sessions_method(context: &ServiceContext, request: &R
             let listing = find_session_by_identifier(&params.session_id)
                 .await?
                 .ok_or_else(|| anyhow!("saved session was not found"))?;
-            if !listing_matches_workspace(&listing, &context.workspace) {
+            if !session_listing_matches_workspace(&listing, &context.workspace) {
                 bail!("saved session belongs to a different workspace");
             }
             if params.before_index > listing.snapshot.messages.len() {
@@ -247,6 +258,7 @@ pub(super) async fn handle_sessions_method(context: &ServiceContext, request: &R
             {
                 let mut state = context.state.lock().await;
                 state.session_id = None;
+                state.restored_route = None;
                 if state.session_options.permission_mode == Some(protocol::PermissionMode::FullAccess) {
                     state.session_options.permission_mode = state.permission_before_full_access.take();
                 }

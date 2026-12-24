@@ -45,8 +45,13 @@ pub(crate) const SUBAGENT_TOOL_NAMES: &[&str] = &[
 /// argument alias of the unified `agent` registration, not a separate tool.
 pub(crate) const CHILD_BLOCKED_BACKGROUND_TOOL_NAMES: &[&str] = &[tools::SPAWN_BACKGROUND_SUBPROCESS];
 
-pub(crate) const NON_MUTATING_TOOL_PREFIXES: &[&str] =
-    &[tools::CODE_SEARCH, tools::LIST_SKILLS, tools::LOAD_SKILL_RESOURCE];
+pub(crate) const NON_MUTATING_TOOL_PREFIXES: &[&str] = &[
+    tools::CODE_SEARCH,
+    tools::READ_FILE,
+    tools::LIST_FILES,
+    tools::LIST_SKILLS,
+    tools::LOAD_SKILL_RESOURCE,
+];
 
 /// Most children one `send_input` call may address.
 pub(crate) const MAX_SEND_INPUT_TARGETS: usize = 16;

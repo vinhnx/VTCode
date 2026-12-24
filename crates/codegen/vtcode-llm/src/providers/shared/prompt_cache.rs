@@ -135,7 +135,7 @@ mod tests {
         );
         assert_eq!(session_lineage_from_prompt_cache_key(Some("vtcode:xai:session-2")), Some("session-2".to_string()));
         assert_eq!(
-            session_lineage_from_prompt_cache_key(Some("vtcode:opencode-go:session-3")),
+            session_lineage_from_prompt_cache_key(Some("vtcode:merge-gateway:session-3")),
             Some("session-3".to_string())
         );
         // Future namespaces strip without code changes; single-segment keys pass through.

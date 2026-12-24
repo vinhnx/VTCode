@@ -34,7 +34,7 @@ async fn config_select_to_local_provider_recovers_authentication() {
     let workspace = directory.path().to_path_buf();
     let (context, _) = test_service_context(unauthenticated_startup_context(&workspace), workspace);
     context.state.lock().await.initialized = true;
-    let local = catalog_models("", "")
+    let local = default_catalog("", "")
         .into_iter()
         .find(|model| model.provider == "ollama" && !model.id.to_ascii_lowercase().contains("cloud"))
         .expect("local ollama catalog entry");

@@ -5,7 +5,7 @@ mod config_section_headings;
 pub(crate) mod context_manager;
 
 mod diagnostics;
-mod display;
+pub(crate) mod display;
 pub(crate) mod external_editor;
 pub(crate) mod external_url_guard;
 pub(crate) mod fast_mode;

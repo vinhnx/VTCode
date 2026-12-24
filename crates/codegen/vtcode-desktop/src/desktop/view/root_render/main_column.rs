@@ -1,4 +1,5 @@
-//! Main column: top chrome, content row, status bar, and zen floating chrome.
+//! Main column: top chrome, content, side pane, status bar, and zen floating
+//! chrome.
 
 use super::*;
 
@@ -6,29 +7,47 @@ impl DesktopView {
     pub(super) fn render_main_column(
         &mut self,
         content: impl IntoElement,
-        _navigation_visible: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let top_chrome = if self.pane_layout.zen_mode {
-            (!window.is_fullscreen()).then(|| self.render_zen_drag_strip(cx))
+        let zen_mode = self.pane_layout.zen_mode;
+        let placement = self.side_pane_placement(window);
+        // The strip clears the traffic lights, which fullscreen hides. A pane
+        // that fills the slot still needs it there: the floating chrome would
+        // otherwise cover the pane's own header.
+        let zen_strip = !window.is_fullscreen() || placement == SidePanePlacement::Full;
+        let top_chrome = if zen_mode {
+            zen_strip.then(|| self.render_zen_drag_strip(cx))
         } else {
             Some(self.render_toolbar(window, cx))
         };
-        let content_row = div().flex_1().min_w_0().min_h_0().flex().child(content);
-        div()
+        let content = match placement {
+            SidePanePlacement::Full => self.render_side_pane(window, cx),
+            SidePanePlacement::Hidden | SidePanePlacement::Beside(_) => content.into_any_element(),
+        };
+        let docked = match placement {
+            SidePanePlacement::Beside(width) => Some(self.render_docked_side_pane(width, window, cx)),
+            SidePanePlacement::Hidden | SidePanePlacement::Full => None,
+        };
+        let conversation = div()
             .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(top_chrome)
+            .when(!zen_mode, |main| main.child(pane_divider("toolbar-divider", false, &cx.theme().colors)))
+            .child(div().flex_1().min_w_0().min_h_0().flex().child(content))
+            .when(zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)));
+        div()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .h_full()
             .flex()
             .flex_col()
-            .children(top_chrome)
-            .child(content_row)
-            .when(self.preferences.show_status_bar && !self.pane_layout.zen_mode, |main| {
-                main.child(self.render_status_bar(cx))
-            })
-            .when(self.pane_layout.zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)))
+            .child(div().flex_1().min_h_0().flex().child(conversation).children(docked))
+            .when(self.preferences.show_status_bar && !zen_mode, |main| main.child(self.render_status_bar(cx)))
     }
 }

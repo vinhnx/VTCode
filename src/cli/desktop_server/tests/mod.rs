@@ -71,6 +71,7 @@ fn test_service_context(
 ) -> (ServiceContext, mpsc::Receiver<OutboundNotification>) {
     let (notifications, receiver) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
     let context = ServiceContext {
+        live: LiveConfig::new(startup.config.clone(), false),
         startup,
         workspace,
         state: std::sync::Arc::new(Mutex::new(ServerState::default())),
@@ -79,6 +80,39 @@ fn test_service_context(
         webmcp: Mutex::new(None),
     };
     (context, receiver)
+}
+
+/// The catalog of a workspace without model settings.
+fn default_catalog(provider: &str, model: &str) -> Vec<ModelInfo> {
+    catalog_models(&LiveConfig::new(VTCodeConfig::default(), false), provider, model)
+}
+
+fn default_efforts(provider: &str, model: &str) -> Vec<String> {
+    session_options::supported_efforts(&VTCodeConfig::default(), provider, model)
+}
+
+/// Isolated user configuration: `VTCODE_CONFIG` rooted at a temp dir, for
+/// tests that write user preferences. Restores the environment on drop.
+pub(super) struct IsolatedUserConfig {
+    _temp: tempfile::TempDir,
+    pub(super) env: vtcode_commons::env_lock::EnvGuard,
+    previous: Option<std::ffi::OsString>,
+}
+
+impl IsolatedUserConfig {
+    pub(super) fn new() -> Self {
+        let temp = tempfile::tempdir().expect("user config dir");
+        let env = vtcode_commons::env_lock::lock();
+        let previous = std::env::var_os("VTCODE_CONFIG");
+        env.set_var("VTCODE_CONFIG", temp.path());
+        Self { _temp: temp, env, previous }
+    }
+}
+
+impl Drop for IsolatedUserConfig {
+    fn drop(&mut self) {
+        self.env.restore_var("VTCODE_CONFIG", self.previous.clone());
+    }
 }
 
 /// Isolated session-store scope: `VT_SESSION_DIR` rooted at a temp dir.
@@ -129,12 +163,23 @@ pub(super) async fn seed_archive(
     workspace: &Path,
     messages: Vec<vtcode_core::utils::session_archive::SessionMessage>,
 ) {
+    seed_archive_on_route(sessions, session_id, workspace, messages, ("provider", "model")).await;
+}
+
+/// [`seed_archive`] for a session last used on `route` (provider, model).
+async fn seed_archive_on_route(
+    sessions: &Path,
+    session_id: &str,
+    workspace: &Path,
+    messages: Vec<vtcode_core::utils::session_archive::SessionMessage>,
+    (provider, model): (&str, &str),
+) {
     let snapshot = vtcode_core::utils::session_archive::SessionSnapshot {
         metadata: vtcode_core::utils::session_archive::SessionArchiveMetadata::new(
             "workspace",
             workspace.to_string_lossy(),
-            "model",
-            "provider",
+            model,
+            provider,
             "theme",
             "medium",
         ),
@@ -159,31 +204,6 @@ fn test_git(workspace: &Path, args: &[&str]) {
         .output()
         .expect("Git executable");
     assert!(output.status.success(), "Git setup failed: {}", String::from_utf8_lossy(&output.stderr));
-}
-
-async fn test_webmcp_server(context: &ServiceContext) -> WebmcpServer {
-    let workspace = FilesystemWorkspace::new(&context.workspace, [context.workspace.clone()], false)
-        .await
-        .expect("workspace adapter");
-    let adapter = DesktopWebmcpRuntime {
-        workspace,
-        state: std::sync::Arc::clone(&context.state),
-        notifications: context.notifications.clone(),
-    };
-    let settings = &context.startup.config.webmcp;
-    WebmcpServer::new(
-        std::sync::Arc::new(adapter),
-        WebmcpServerConfig {
-            host: settings.host.clone(),
-            port: settings.port,
-            allowed_origins: settings.allowed_origins.clone(),
-            pairing_ttl_secs: settings.pairing_ttl_secs,
-            max_frame_bytes: settings.max_frame_bytes,
-            max_in_flight_requests: settings.max_in_flight_requests,
-            ..Default::default()
-        },
-    )
-    .expect("WebMCP server")
 }
 
 #[cfg(unix)]

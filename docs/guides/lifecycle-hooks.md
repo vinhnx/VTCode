@@ -129,6 +129,8 @@ Use this hook to archive transcripts, copy compaction artifacts, or attach exter
 
 ### UserPromptSubmit
 
+Runs for prompts only. Answers typed into the model picker, including API keys, are never passed to hooks.
+
 Runs before the agent processes the user's prompt with payload:
 
 ```json

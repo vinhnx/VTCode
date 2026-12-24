@@ -685,7 +685,7 @@ fn compact_model_picker_shows_current_options_and_full_search_selects_the_real_r
                 .find(claude_id)
                 .label()
                 .unwrap()
-                .starts_with("Claude Sonnet 5 · Anthropic · 200K context")
+                .starts_with("Claude Sonnet 5 · Anthropic · 200k context")
         );
         let gemini_item = window.find(gemini_id.clone());
         let gemini_row = gemini_item.label().unwrap().to_owned();

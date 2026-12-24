@@ -71,8 +71,7 @@ impl DesktopView {
                         return true;
                     }
                 }
-                self.submissions.pending_submission = None;
-                self.submissions.pending_first_submission = false;
+                self.submissions.accept_pending();
                 self.prune_attachment_thumbnails();
                 self.turn_lifecycle.active_turn_id = Some(accepted.turn_id);
                 self.running = true;
@@ -141,6 +140,11 @@ impl DesktopView {
                         self.discard_queued_entries(std::slice::from_ref(entry_id));
                     }
                     self.truncate_dispatched_to_depth(removed.queue_depth);
+                }
+            }
+            protocol::method::TURN_QUEUE_RESUME => {
+                if let Ok(status) = serde_json::from_value::<protocol::TurnQueueStatus>(result.clone()) {
+                    self.apply_queue_status(status);
                 }
             }
             protocol::method::TURN_QUEUE_EDIT => {

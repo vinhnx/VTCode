@@ -1,47 +1,8 @@
 use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use serde_json::Value;
-use vtcode_core::config::constants::tools as tool_names;
-use vtcode_core::tools::tool_intent;
-
-pub(crate) fn read_file_path_arg(args: &Value) -> Option<&str> {
-    let obj = args.as_object()?;
-    for key in ["path", "file_path", "filepath", "target_path", "file"] {
-        if let Some(path) = obj.get(key).and_then(Value::as_str) {
-            let trimmed = path.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed);
-            }
-        }
-    }
-    None
-}
-
-pub(crate) fn is_read_file_style_call(canonical_tool_name: &str, args: &Value) -> bool {
-    match canonical_tool_name {
-        tool_names::READ_FILE => true,
-        tool_names::UNIFIED_FILE => tool_intent::file_operation_action(args)
-            .unwrap_or("read")
-            .eq_ignore_ascii_case("read"),
-        _ => false,
-    }
-}
-
-fn looks_like_tool_output_spool_path(path: &str) -> bool {
-    vtcode_core::tools::SpooledOutputReference::recognizes_file_path(std::path::Path::new(path))
-}
-
-pub(crate) fn spool_chunk_read_path<'a>(canonical_tool_name: &str, args: &'a Value) -> Option<&'a str> {
-    if !is_read_file_style_call(canonical_tool_name, args) {
-        return None;
-    }
-
-    let path = read_file_path_arg(args)?;
-    if looks_like_tool_output_spool_path(path) {
-        Some(path)
-    } else {
-        None
-    }
-}
+use std::path::Path;
+use vtcode_commons::tool_intent::is_tool_output_spool_path;
+pub(crate) use vtcode_commons::tool_intent::{is_read_file_style_call, read_file_path_arg, spool_chunk_read_path};
 
 /// Shell commands that page through a file without transforming it (or with a
 /// line filter). Mirrors the read-only allowlist shape used by the read
@@ -83,7 +44,7 @@ pub(crate) fn exec_spool_page_source(canonical_tool_name: &str, args: &Value) ->
     }
     words
         .iter()
-        .find(|word| looks_like_tool_output_spool_path(word.as_str()))
+        .find(|word| is_tool_output_spool_path(Path::new(word), false))
         .cloned()
 }
 
@@ -99,7 +60,7 @@ pub(crate) fn spool_page_source_path(canonical_tool_name: &str, args: &Value) ->
 
 /// Read the first 4 KB of a file to detect error payloads written by previous
 /// tool calls. Used to short-circuit repeated reads of an error spool.
-pub(crate) async fn read_spool_head_for_error_check(workspace: &std::path::Path, path: &str) -> Option<String> {
+pub(crate) async fn read_spool_head_for_error_check(workspace: &Path, path: &str) -> Option<String> {
     let workspace = workspace.to_path_buf();
     let path = path.to_string();
     tokio::task::spawn_blocking(move || -> anyhow::Result<String> {

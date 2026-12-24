@@ -32,5 +32,6 @@
 - Quit decisions use fallible `in_progress_exec_sessions_checked`: probe failures are errors, never an empty list masquerading as idle (the plain collector still skips failures for diagnostics).
 - Read-only intent skips the approval gate, so an allow-listed program name must never be able to write or execute.
 - Classifiers recognize `bun x` (repo) plus `npx`/`npm` (foreign tolerance); never drop foreign forms.
+- Blocked-operation steering admission resolves follow-up receipts in memory but defers controls in arrival order; `Accepted` is not a durability acknowledgement, and stop must win over follow-ups in the same drained batch.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-core.md) — read before editing.

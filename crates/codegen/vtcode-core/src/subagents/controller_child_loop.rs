@@ -279,6 +279,9 @@ impl SubagentController {
         .await?;
         runner.set_quiet(true);
         runner.set_subagent_mode(true);
+        if spec.is_read_only() {
+            runner.set_read_only_child();
+        }
         // The progress checkpoints below read the thread while the child runs.
         runner.set_publish_live_history(true);
         // Attach the child spec's own tool/permission policy so concrete

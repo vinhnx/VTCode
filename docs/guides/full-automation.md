@@ -198,7 +198,8 @@ Each revision round follows a fixed LLM-call lifecycle:
    the last reply `agent.idle_turn_limit` allows. A last idle reply that asks a question, reports blocked or
    unfinished work, or only announces its next step is never assessed as an answer, and a restated one stops as a
    loop. Each idle stretch (reset by a tool call or a new user message) gets one such assessment, and tracker nags count
-   as idle turns, so an idle run stops at the limit instead of at `max_turns`.
+   as idle turns, so an idle run stops at the limit instead of at `max_turns`. When continuation is off, the first
+   reply that reads as an answer is the completion signal.
 3. **Evaluator** judges the candidate and returns a verdict.
 4. On rejection, a **Replanner** rewrites the spec/contract/tracker from evaluator feedback.
 5. The **Build** phase runs again (its own completion-signaling turn) before the **Evaluator** re-runs.

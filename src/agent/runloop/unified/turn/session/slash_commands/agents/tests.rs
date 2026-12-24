@@ -197,3 +197,41 @@ fn scaffold_agent_markdown_generates_valid_permission_rules() {
     assert_eq!(spec.permissions.default, PermissionDefault::Deny);
     assert_eq!(spec.permissions.allow, DEFAULT_AGENT_TOOL_IDS);
 }
+
+/// Input deferred before the inspector opened belongs to the idle loop. The
+/// inspector must neither swallow it nor spin on it once its surface closes.
+#[tokio::test]
+async fn inspector_leaves_deferred_input_for_the_idle_loop() {
+    use vtcode_ui::tui::app::{InlineEvent, TransientEvent, new_host_session};
+
+    let mut host = new_host_session();
+    let handle = host.session.handle.clone();
+    handle
+        .defer_event(InlineEvent::QueueSubmit("queued prompt".into()))
+        .expect("defer prompt");
+    handle.show_list_modal("Inspector".into(), Vec::new(), Vec::new(), None, None);
+    handle.close_transient();
+    host.input
+        .send(InlineEvent::Transient(TransientEvent::Cancelled))
+        .expect("dismiss inspector");
+
+    let action = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        super::runtime::wait_for_inspector_action(
+            &handle,
+            &mut host.session,
+            &std::sync::Arc::new(crate::agent::runloop::unified::state::CtrlCState::new()),
+            &std::sync::Arc::new(tokio::sync::Notify::new()),
+            None,
+            None,
+        ),
+    )
+    .await
+    .expect("dismissal must end the wait");
+
+    assert!(action.is_none());
+    assert!(
+        matches!(host.session.next_event().await, Some(InlineEvent::QueueSubmit(input)) if input.text == "queued prompt"),
+        "the inspector must not swallow deferred input"
+    );
+}

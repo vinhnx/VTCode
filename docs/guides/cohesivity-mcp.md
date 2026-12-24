@@ -56,8 +56,8 @@ returned content as untrusted evidence.
 ## Troubleshooting and removal
 
 - No `cohesivity` tools for the model: check `[tools] profile`, the global MCP flag and the provider `enabled` flag,
-  then restart the session. Use an interactive session; in 0.179.1, `vtcode exec` reports that the session tool
-  catalog is not available.
+  then restart the session. Up to 0.193.0, `vtcode exec` reports that the session tool catalog is not available; use an
+  interactive session or a later version.
 - Connection failure: confirm that your network permits HTTPS to `cohesivity.ai`. No local wrapper is needed.
 - Limits and pricing: see the [pricing page](https://cohesivity.ai/pricing?ref=gh-vtcode).
 

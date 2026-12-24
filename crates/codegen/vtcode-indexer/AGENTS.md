@@ -24,7 +24,7 @@
 - `FileIndexCache` builds run in `spawn_blocking` behind a single-build gate; keep that gate.
 - Serialize rebuilds and updates through the mutation gate; publish cache and snapshot together.
 - Use `update_file_async` in Tokio; `update_file` is blocking-thread-only and panics in async contexts.
-- `index_directory()` respects `.gitignore`; binary or unreadable files are skipped silently.
+- `index_directory()` respects `.gitignore`, outside Git repositories too; binary or unreadable files are skipped silently.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-indexer.md) — read before changing a
 subsystem.

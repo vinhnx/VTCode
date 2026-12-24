@@ -466,6 +466,7 @@ fn context_boundary_hides_and_restores_rendered_context_usage(cx: &mut TestAppCo
             let mut configuration = runtime_options_config();
             configuration.context_window = Some(200_000);
             view.configuration = Some(configuration);
+            view.context_usage = Some((100_000, 200_000));
             view.last_usage = Some(Usage {
                 input_tokens: 90_000,
                 output_tokens: 10_000,
@@ -522,6 +523,7 @@ fn context_boundary_hides_and_restores_rendered_context_usage(cx: &mut TestAppCo
                     in_progress_exec_sessions: Vec::new(),
                 })),
             });
+            view.context_usage = Some((5_500, 200_000));
         });
         window.render_frame(cx);
         assert!(window.try_find("context-usage").is_some(), "next turn restores Context %");

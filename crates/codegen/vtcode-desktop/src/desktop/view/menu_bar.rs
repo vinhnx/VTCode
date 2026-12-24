@@ -529,6 +529,13 @@ pub(super) fn set_native_menus(cx: &mut App, full_screen: bool) {
             MenuItem::action(rust_i18n::t!("app.menus.toggle_sidebar").to_string(), ToggleSidebar),
             MenuItem::action(rust_i18n::t!("app.menus.toggle_zen").to_string(), ToggleZenMode),
             MenuItem::separator(),
+            MenuItem::action(rust_i18n::t!("app.side_pane.toggle_label").to_string(), ToggleSidePane),
+            MenuItem::action(rust_i18n::t!("app.side_pane.tab_overview").to_string(), OpenOverviewPane),
+            MenuItem::action(rust_i18n::t!("app.side_pane.tab_activity").to_string(), OpenActivityPane),
+            MenuItem::action(rust_i18n::t!("app.side_pane.tab_changes").to_string(), OpenWorkspaceReview),
+            MenuItem::action(rust_i18n::t!("app.side_pane.tab_files").to_string(), OpenFilesPane),
+            MenuItem::action(rust_i18n::t!("app.side_pane.tab_terminal").to_string(), ToggleTerminal),
+            MenuItem::separator(),
             MenuItem::action(rust_i18n::t!("app.menus.cancel_run").to_string(), CancelRun),
             MenuItem::separator(),
             // macOS convention: the full-screen toggle closes the View menu;

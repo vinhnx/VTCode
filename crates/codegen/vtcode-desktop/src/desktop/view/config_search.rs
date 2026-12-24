@@ -9,9 +9,11 @@ use super::configuration::{config_group_name, value_summary};
 use super::*;
 
 /// Lowercased whitespace-separated search terms; every term must match.
-/// Unicode lowering mirrors the CLI's `normalize_query`.
 pub(super) fn config_search_terms(query: &str) -> Vec<String> {
-    query.split_whitespace().map(|term| term.to_lowercase()).collect()
+    vtcode_commons::search::normalize_query(query)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Lowercased per-setting search haystacks, built once per settings

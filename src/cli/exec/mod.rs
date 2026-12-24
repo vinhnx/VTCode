@@ -49,7 +49,8 @@ mod tests {
     use super::ExecCommandKind;
     use super::event_output::{ExecEventProcessor, human_event_line, render_final_tail, serialize_event_line};
     use super::run::{
-        REVIEW_TASK_ID, effective_exec_events_path, resolve_exec_event_log_path, task_instructions, task_spec,
+        REVIEW_TASK_ID, effective_exec_events_path, ensure_task_succeeded, resolve_exec_event_log_path,
+        task_instructions, task_spec,
     };
     use tempfile::TempDir;
     use vtcode_core::core::agent::task::{TaskOutcome, TaskResults};
@@ -60,6 +61,22 @@ mod tests {
     };
 
     type TestProcessor = ExecEventProcessor<Vec<u8>, Vec<u8>, Vec<u8>>;
+
+    #[test]
+    fn only_a_completed_task_exits_successfully() {
+        for outcome in [TaskOutcome::Success, TaskOutcome::StoppedNoAction] {
+            assert!(ensure_task_succeeded(&outcome).is_ok(), "{outcome:?}");
+        }
+        for outcome in [
+            TaskOutcome::LoopDetected,
+            TaskOutcome::Cancelled,
+            TaskOutcome::TurnLimitReached { max_turns: 3, actual_turns: 3 },
+            TaskOutcome::Refused { reason: "declined".to_string() },
+        ] {
+            let error = ensure_task_succeeded(&outcome).expect_err("an unfinished task must fail the command");
+            assert!(error.to_string().contains(&outcome.description()), "{error}");
+        }
+    }
 
     #[test]
     fn dry_run_instructions_are_read_only_focused() {

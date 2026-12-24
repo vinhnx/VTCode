@@ -20,7 +20,7 @@ fn take_latest_empty_result_clears_confirmed_rows_to_depth(cx: &mut TestAppConte
                 echo_id: echo.to_string(),
                 entry_id: None,
                 prompt: echo.to_string(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -58,7 +58,7 @@ fn take_latest_result_truncates_concurrently_dispatched_rows(cx: &mut TestAppCon
                 echo_id: echo.to_string(),
                 entry_id: None,
                 prompt: echo.to_string(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -136,7 +136,7 @@ fn remove_response_converges_depth_and_clears_panel(cx: &mut TestAppContext) {
                 echo_id: echo.to_string(),
                 entry_id: Some(entry_id.to_string()),
                 prompt: echo.to_string(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: true,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });
@@ -185,7 +185,7 @@ fn explicit_queue_outcomes_only_echo_the_dispatched_entry(cx: &mut TestAppContex
                 echo_id: entry_id.into(),
                 entry_id: None,
                 prompt: "identical text".into(),
-                user_attachments: Vec::new(),
+                attachments: Vec::new(),
                 acknowledged: false,
                 intent: super::super::QueuedSubmissionIntent::Queue { batchable: false },
             });

@@ -18,6 +18,7 @@ pub(super) async fn handle_storage_request(context: &ServiceContext, request: &R
             if context.state.lock().await.session_id.as_deref() == Some(params.session_id.as_str()) {
                 bail!("cannot delete the selected session");
             }
+            ensure_session_not_held_elsewhere(&context.workspace, &params.session_id).await?;
             let deleted = delete_session_archive(&params.session_id).await?;
             let result = protocol::SessionDeleteResult { session_id: params.session_id, deleted };
             Ok((serde_json::to_value(result)?, false))

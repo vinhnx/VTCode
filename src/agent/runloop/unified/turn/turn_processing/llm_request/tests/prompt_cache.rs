@@ -10,14 +10,11 @@ fn openai_prompt_cache_enablement_requires_provider_and_flags() {
     assert!(!is_openai_prompt_cache_enabled("anthropic", true, true));
     // Sticky-routing providers use session affinity keys independently of the OpenAI cache flag.
     assert!(!is_openai_prompt_cache_enabled("openrouter", true, true));
-    assert!(!is_openai_prompt_cache_enabled("opencode-go", true, true));
     assert!(is_session_affinity_key_enabled("openrouter", true, false));
     assert!(is_session_affinity_key_enabled("xai", true, false));
-    assert!(is_session_affinity_key_enabled("opencode-go", true, false));
     assert!(is_session_affinity_key_enabled("openai", true, true));
     assert!(!is_session_affinity_key_enabled("openai", true, false));
     assert!(!is_session_affinity_key_enabled("openrouter", false, true));
-    assert!(!is_session_affinity_key_enabled("opencode-go", false, true));
     assert!(!is_session_affinity_key_enabled("anthropic", true, true));
 }
 #[test]
@@ -67,7 +64,7 @@ fn prompt_cache_shaping_mode_respects_gemini_mode_off() {
 #[test]
 fn prompt_cache_shaping_defaults_on_for_unlisted_providers() {
     // Providers without a dedicated prompt_cache settings block (xAI,
-    // OpenCode Go, custom endpoints) still get trailing-runtime shaping so
+    // custom endpoints) still get trailing-runtime shaping so
     // automatic upstream prefix caches survive; listed-but-disabled
     // providers stay unshaped.
     let mut cfg = PromptCachingConfig {
@@ -77,10 +74,6 @@ fn prompt_cache_shaping_defaults_on_for_unlisted_providers() {
     };
 
     assert_eq!(resolve_prompt_cache_shaping_mode("xai", &cfg), PromptCacheShapingMode::TrailingRuntimeContext);
-    assert_eq!(
-        resolve_prompt_cache_shaping_mode("opencode-go", &cfg),
-        PromptCacheShapingMode::TrailingRuntimeContext
-    );
     assert_eq!(
         resolve_prompt_cache_shaping_mode("custom-endpoint", &cfg),
         PromptCacheShapingMode::TrailingRuntimeContext
@@ -103,7 +96,7 @@ fn session_affinity_prompt_cache_key_is_populated_for_sticky_routing_providers()
     use vtcode_core::config::build_session_affinity_prompt_cache_key;
 
     // Production gate: sticky-routing providers get lineage when global prompt-cache is on.
-    for provider in ["openrouter", "xai", "opencode-go"] {
+    for provider in ["openrouter", "xai"] {
         assert!(is_session_affinity_key_enabled(provider, true, false), "{provider}");
 
         let key = build_session_affinity_prompt_cache_key(

@@ -602,3 +602,56 @@ async fn thread_event_frames_are_pre_serialized_and_oversized_fall_back() {
     let fallback = received.recv().await.unwrap();
     assert!(matches!(fallback, OutboundNotification::Value(_)), "oversized frames fall back to Value");
 }
+
+#[tokio::test]
+async fn a_submission_without_a_turn_ends_with_its_output_and_wakes_the_queue() {
+    use vtcode_commons::ui_protocol::{InlineMessageKind, InlineSegment};
+    use vtcode_ui::tui::app::SubmissionPhase;
+
+    let state = std::sync::Arc::new(Mutex::new(ServerState {
+        session_id: Some("session".into()),
+        active_turn_id: Some("command".into()),
+        ..Default::default()
+    }));
+    let (notifications, mut received) = mpsc::channel(8);
+    let finished = std::sync::Arc::new(Notify::new());
+    let (commands, command_receiver) = mpsc::channel(8);
+    let (_events, event_receiver) = protocol::live_event_channel(1);
+    let _pump = spawn_session_pump(
+        "session".into(),
+        command_receiver,
+        event_receiver,
+        state.clone(),
+        notifications,
+        finished.clone(),
+        None,
+    );
+    let woken = finished.notified();
+    tokio::pin!(woken);
+    woken.as_mut().enable();
+    for command in [
+        InlineCommand::SetContextUsage { used_tokens: 7, limit_tokens: 100 },
+        InlineCommand::SetSubmissionPhase(SubmissionPhase::Accepted),
+        InlineCommand::AppendLine {
+            kind: InlineMessageKind::Info,
+            segments: vec![InlineSegment { text: "Model: x".into(), style: Default::default() }],
+        },
+        InlineCommand::SetSubmissionPhase(SubmissionPhase::Settled),
+        // A second signal has no turn left to end.
+        InlineCommand::SetSubmissionPhase(SubmissionPhase::Settled),
+    ] {
+        commands.send(command).await.unwrap();
+    }
+    let usage = timeout(Duration::from_secs(1), received.recv()).await.unwrap().unwrap();
+    assert_eq!(usage.method(), protocol::method::CONTEXT_USAGE_CHANGED);
+    assert_eq!(usage.params(), json!({ "sessionId": "session", "usedTokens": 7, "limitTokens": 100 }));
+    let status = timeout(Duration::from_secs(1), received.recv()).await.unwrap().unwrap();
+    assert_eq!(status.method(), protocol::method::TURN_STATUS);
+    assert_eq!(status.params()["turnId"], "command");
+    assert_eq!(status.params()["status"], "completed");
+    assert_eq!(status.params()["settled"], true);
+    assert_eq!(status.params()["output"], "Model: x");
+    timeout(Duration::from_secs(1), woken).await.expect("the queue driver wakes");
+    assert!(state.lock().await.active_turn_id.is_none());
+    assert!(received.try_recv().is_err());
+}

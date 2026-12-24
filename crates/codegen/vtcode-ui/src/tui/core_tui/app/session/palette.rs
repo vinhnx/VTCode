@@ -6,12 +6,15 @@
 /// - Key event handling for palette navigation
 /// - Reference insertion
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::ops::Range;
 use std::path::PathBuf;
+
+use vtcode_commons::at_pattern::{file_mention_token, file_reference_at};
 
 use super::{
     AppSession,
     agent_palette::{AgentEntry, AgentPalette, extract_agent_reference},
-    file_palette::{FilePalette, extract_file_reference},
+    file_palette::FilePalette,
 };
 use crate::tui::core_tui::app::session::slash;
 use crate::tui::core_tui::app::session::transient::TransientSurface;
@@ -159,10 +162,9 @@ impl AppSession {
         }
 
         if let Some(palette) = self.file_palette.as_mut() {
-            if let Some((_start, _end, query)) =
-                extract_file_reference(self.core.input_manager.content(), self.core.input_manager.cursor())
-            {
-                palette.set_filter(query);
+            let input = self.core.input_manager.content();
+            if let Some(range) = file_reference_at(input, self.core.input_manager.cursor()) {
+                palette.set_filter(input[range.start + 1..range.end].to_owned());
                 if !self.file_palette_active {
                     self.ensure_inline_lists_visible_for_trigger();
                     self.file_palette_active = true;
@@ -299,12 +301,11 @@ impl AppSession {
 
     /// Insert a file reference into the input at the current position
     pub(crate) fn insert_file_reference(&mut self, file_path: &str) {
-        if let Some((start, end, _)) =
-            extract_file_reference(self.core.input_manager.content(), self.core.input_manager.cursor())
-        {
-            let before = &self.core.input_manager.content()[..start];
-            let after = &self.core.input_manager.content()[end..];
-            let reference_alias = format!("@{file_path}");
+        let input = self.core.input_manager.content();
+        if let Some(Range { start, end }) = file_reference_at(input, self.core.input_manager.cursor()) {
+            let before = &input[..start];
+            let after = &input[end..];
+            let reference_alias = file_mention_token(file_path).unwrap_or_else(|| format!("@{file_path}"));
             let new_content = format!("{before}{reference_alias} {after}");
             let new_cursor = start.saturating_add(reference_alias.len()).saturating_add(1);
 

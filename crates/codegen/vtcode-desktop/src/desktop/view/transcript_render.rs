@@ -155,7 +155,14 @@ impl DesktopView {
                 || self.session_load.history_page_loading
                 || self.session_load.history_page_error.is_some()
             {
-                let mut history_bar = div().w_full().flex().flex_col().items_center().gap_1().px_3().py_1();
+                let mut history_bar = div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .px(themes::layout::conversation::GUTTER)
+                    .py_1();
                 if let Some(error) = &self.session_load.history_page_error {
                     history_bar = history_bar.child(warning_alert("history-page-error", error.clone(), &colors));
                 }
@@ -246,34 +253,19 @@ impl DesktopView {
             .flex()
             .flex_col()
             .when(self.restored_history.restored_activity_history_incomplete, |wrap| {
-                wrap.child(div().pt_2().px_3().child(warning_alert(
+                wrap.child(div().pt_2().px(themes::layout::conversation::GUTTER).child(warning_alert(
                     "activity-history-warning",
                     rust_i18n::t!("app.inspector.partial_activity_history").to_string(),
                     &wrap_colors,
                 )))
             })
             .when(self.restored_history.restored_review_history_incomplete, |wrap| {
-                wrap.child(div().pt_2().px_3().child(warning_alert(
+                wrap.child(div().pt_2().px(themes::layout::conversation::GUTTER).child(warning_alert(
                     "review-history-warning",
                     rust_i18n::t!("app.inspector.partial_review_history").to_string(),
                     &wrap_colors,
                 )))
             })
-            .child(
-                div().flex().px_3().py_1().child(
-                    desktop_ghost_button("review-working-tree")
-                        .label(rust_i18n::t!("app.workspace_review.review_working_tree").to_string())
-                        .icon(IconName::GitCompare)
-                        .tooltip_with_action(
-                            rust_i18n::t!("app.workspace_review.review_working_tree").to_string(),
-                            &OpenWorkspaceReview,
-                            Some(key_context::DESKTOP),
-                        )
-                        .small()
-                        .desktop_disabled(self.backend.is_none() || self.service_info.is_none())
-                        .dispatches_desktop_action(OpenWorkspaceReview, self.focus_handle.clone()),
-                ),
-            )
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element();
         // The first transcript layout settles list readers; overlay
@@ -451,7 +443,8 @@ impl DesktopView {
             .flatten()
             .map(|range| self.render_activity_group(range, cx));
         let show_turn_item = !item.turn_grouped || item.turn_group_expanded;
-        let show_item = show_turn_item && (!item.activity_grouped || item.activity_expanded);
+        let show_item =
+            show_turn_item && !item.is_hidden_change() && (!item.activity_grouped || item.activity_expanded);
         let turn_header = if item.turn_group_head {
             item.turn_id.as_ref().map(|turn_id| {
                 self.render_turn_work_header(turn_id, item.turn_group_expanded, item.turn_work.as_ref(), cx)
@@ -472,12 +465,12 @@ impl DesktopView {
             .when(show_item, |column| {
                 column.child(self.render_transcript_item(item, tool_tail.clone(), command_scroll.clone(), cx))
             })
-            .when(!item.turn_files.is_empty(), |column| {
+            .when(item.shows_summary_card(), |column| {
                 column.child(
                     div()
                         .px(themes::layout::padding::TITLE_SPINE)
                         .when(show_item, |slot| slot.pt_4())
-                        .child(transcript_changes_card::render_turn_files_card(self, item, cx)),
+                        .child(transcript_changes_card::render_changes_card(self, item, cx)),
                 )
             });
         let message_id = item.id.clone();
@@ -599,7 +592,10 @@ impl DesktopView {
             return self.render_tool_item(item, tool_tail, command_scroll, cx);
         }
         if item.is_diff() {
-            return self.render_diff_item(item, cx);
+            return div()
+                .px(themes::layout::padding::TITLE_SPINE)
+                .child(transcript_changes_card::render_changes_card(self, item, cx))
+                .into_any_element();
         }
 
         let colors = cx.theme().colors;

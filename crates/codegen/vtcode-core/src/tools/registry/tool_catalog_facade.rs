@@ -313,7 +313,7 @@ impl SessionToolCatalogState {
         planning_active: bool,
         request_user_input_enabled: bool,
     ) -> SessionToolCatalogSnapshot {
-        let defs = sort_tool_definitions(defs);
+        let defs = self.expand_and_sort(defs);
         let filtered = filter_tool_definitions_for_mode(
             (!defs.is_empty()).then(|| Arc::new(defs)),
             planning_active,
@@ -336,7 +336,7 @@ impl SessionToolCatalogState {
         planning_active: bool,
         request_user_input_enabled: bool,
     ) -> SessionToolCatalogSnapshot {
-        let defs = sort_tool_definitions(defs);
+        let defs = self.expand_and_sort(defs);
         let requested_active_tool_names: BTreeSet<String> = active_tool_names.into_iter().collect();
         let active_tool_names = defs
             .iter()
@@ -357,6 +357,21 @@ impl SessionToolCatalogState {
         )
     }
 
+    /// Load the tools a search has already found, then apply the stable order.
+    fn expand_and_sort(&self, mut defs: Vec<ToolDefinition>) -> Vec<ToolDefinition> {
+        let expanded = self
+            .expanded_tool_names
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for tool in &mut defs {
+            if expanded.contains(tool.function_name()) {
+                tool.defer_loading = None;
+            }
+        }
+        drop(expanded);
+        sort_tool_definitions(defs)
+    }
+
     async fn sorted_snapshot(&self, tools: &Arc<RwLock<Vec<ToolDefinition>>>) -> Option<Arc<Vec<ToolDefinition>>> {
         let version = self.current_version();
         if let Some(snapshot) = {
@@ -369,26 +384,9 @@ impl SessionToolCatalogState {
             return Some(snapshot);
         }
 
-        let expanded_tool_names = self
-            .expanded_tool_names
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
         let next_snapshot = {
             let defs_guard = tools.read().await;
-            if defs_guard.is_empty() {
-                None
-            } else {
-                let mut snapshot = defs_guard.clone();
-                if !expanded_tool_names.is_empty() {
-                    for tool in &mut snapshot {
-                        if expanded_tool_names.contains(tool.function_name()) {
-                            tool.defer_loading = None;
-                        }
-                    }
-                }
-                Some(Arc::new(sort_tool_definitions(snapshot)))
-            }
+            (!defs_guard.is_empty()).then(|| Arc::new(self.expand_and_sort(defs_guard.clone())))
         };
 
         let mut cache_guard = self.cached_sorted.write().await;
@@ -406,8 +404,9 @@ impl super::ToolRegistry {
     /// consumers (e.g. local tool search) can read and un-defer them.
     ///
     /// The interactive runloop calls this once, right after it builds the
-    /// `Arc<RwLock<Vec<ToolDefinition>>>` it hands to the provider. Headless
-    /// paths may never call this; every consumer of `session_model_tools()`
+    /// `Arc<RwLock<Vec<ToolDefinition>>>` it hands to the provider, and the
+    /// headless runner each time it builds a request's tool snapshot. Other
+    /// hosts may never call this; every consumer of `session_model_tools()`
     /// must treat `None` as "no session tool list available" and degrade
     /// gracefully rather than error.
     pub fn attach_session_model_tools(&self, tools: Arc<RwLock<Vec<ToolDefinition>>>) {
@@ -588,6 +587,21 @@ mod tests {
             .find(|tool| tool.function_name() == "remote_issue_search")
             .expect("expanded tool");
         assert_eq!(expanded.defer_loading, None);
+
+        // The headless runner builds its snapshots from definitions it owns.
+        let owned = tools.read().await.clone();
+        let names = vec!["remote_issue_search".to_string()];
+        for snapshot in [
+            state.snapshot_for_defs(owned.clone(), false, false),
+            state.snapshot_for_stable_defs_with_active_names(owned, names, false, false),
+        ] {
+            let definitions = snapshot.snapshot.expect("headless snapshot");
+            let expanded = definitions
+                .iter()
+                .find(|tool| tool.function_name() == "remote_issue_search")
+                .expect("expanded tool");
+            assert_eq!(expanded.defer_loading, None);
+        }
     }
 
     #[test]

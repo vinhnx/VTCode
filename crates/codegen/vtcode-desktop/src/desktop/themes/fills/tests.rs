@@ -383,7 +383,7 @@ fn segmented_tab_states_are_distinct_and_readable(cx: &mut gpui_kit::TestAppCont
 }
 
 #[gpui_kit::test]
-fn folder_tab_states_join_canvas_content(cx: &mut gpui_kit::TestAppContext) {
+fn the_selected_folder_tab_stands_out_from_a_flat_canvas(cx: &mut gpui_kit::TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         let ids = [SYSTEM_LIGHT_ID, SYSTEM_DARK_ID]
@@ -392,11 +392,21 @@ fn folder_tab_states_join_canvas_content(cx: &mut gpui_kit::TestAppContext) {
         for id in ids {
             let _mode = apply_by_id(id, None, cx);
             let kit = cx.global::<Theme>();
-            // The selected folder tab joins the canvas content below the bar.
-            assert_eq!(kit.colors.tab_active, kit.colors.background, "{id}");
+            // The canvas surrounds the strip, so a canvas-colored tab would
+            // leave nothing on screen to show which one is selected.
+            let fill = contrast_ratio(kit.colors.tab_active, kit.colors.background);
+            assert!(fill >= 1.1, "{id}: selected tab fill is {fill:.2} against the canvas");
+            // The side pane's strip sits on the toolbar band instead.
+            let band = toolbar_chrome(false, kit.colors.background, kit.colors.secondary, kit.colors.foreground).band;
+            let fill = contrast_ratio(kit.colors.tab_active, band);
+            assert!(fill >= 1.1, "{id}: selected tab fill is {fill:.2} against the toolbar band");
+            let rest = contrast_ratio(kit.colors.tab_foreground, band);
+            assert!(rest >= 4.5, "{id}: resting tab label is {rest:.2} on the toolbar band");
+            let label = contrast_ratio(kit.colors.tab_active_foreground, kit.colors.tab_active);
+            assert!(label >= 4.5, "{id}: selected tab label is {label:.2}");
             assert_eq!(
                 kit.tokens.tab_active,
-                gpui_kit::component::theme::ThemeToken::from(kit.colors.background),
+                gpui_kit::component::theme::ThemeToken::from(kit.colors.tab_active),
                 "{id}: the selected folder fill must reconcile into the tokens Kit reads"
             );
             // Transparent band: the bar never stripes a non-canvas surface.

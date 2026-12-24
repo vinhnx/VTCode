@@ -109,6 +109,7 @@ async fn shutdown_session(context: &ServiceContext, cancel_active: bool, preserv
             // Ephemeral queue state dies with the session; a queued prompt is
             // only meaningful while its runtime can dispatch it.
             state.queue.clear();
+            state.queue_paused = false;
             state.queued_steer_entry_id = None;
             state.queue_dropped_total = 0;
             state.interaction_registry.close_session(&session_id);
@@ -143,10 +144,11 @@ pub(super) async fn restart_session_preserving_thread(
         return Ok(());
     };
     let resume = load_resume_session(&session_id, ArchivedSessionIntent::ResumeInPlace).await?;
-    let (queue, queue_dropped_total, restored_output_spools) = {
+    let (queue, queue_paused, queue_dropped_total, restored_output_spools) = {
         let mut state = context.state.lock().await;
         (
             std::mem::take(&mut state.queue),
+            std::mem::take(&mut state.queue_paused),
             std::mem::take(&mut state.queue_dropped_total),
             std::mem::take(&mut state.restored_output_spools),
         )
@@ -156,6 +158,7 @@ pub(super) async fn restart_session_preserving_thread(
         let mut state = context.state.lock().await;
         apply(&mut state);
         state.queue = queue;
+        state.queue_paused = queue_paused;
         state.queue_dropped_total = queue_dropped_total;
         state.restored_output_spools = restored_output_spools;
     }

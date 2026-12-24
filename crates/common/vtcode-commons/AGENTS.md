@@ -19,7 +19,9 @@
 - `ascii::from_ascii_bytes` is the single branchless ASCII-validation home (OR-fold + unchecked conversion): `&[u8]` validation fast paths go fold-first with `from_utf8` fallback; never hand-roll `all(is_ascii)` loops, scalar byte scans, or call-site unchecked conversions. For `&str`, delegate to `str::is_ascii` (already SIMD on SSE2/NEON).
 - Keep `ui_protocol::tool_summary` and `ui_protocol::progress` out of `ThreadEvent` and independent of TUI/runtime types.
 - `HistoryScope` (`history_scope`) is the single prompt-history scope model (labels, Ctrl+S cycle order, wire values) for the CLI picker, desktop palette, and desktop service; never fork per-surface copies.
-- `tool_headlines` (headlines, detail lines, session labels, harness visibility) and `tool_intent` (session/pure-diff probes) are the single display homes for the CLI, desktop, and core re-exports; surfaces compose locally and never mirror them.
+- `at_pattern::file_reference_at` (the `@` token), `path_search` (ranking), and `exclusions::is_listable_file_name` are the one `@` file picker behind the CLI palette and the desktop app; change them here, never per surface.
+- `prompt_tokens` (composer decoration), `search::rank_commands` (slash ranking), `git_branch`, and `tokens::context_used_percent` serve both the terminal and desktop shells.
+- `tool_headlines` (headlines, detail lines, session labels, harness visibility) and `tool_intent` (session/file actions, spool reads, pure-diff probes) are the single display homes for the CLI, desktop, and core re-exports; surfaces compose locally and never mirror them.
 
 ## Gotchas
 

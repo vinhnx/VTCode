@@ -1,20 +1,14 @@
 use std::path::Path;
 
-use super::{FilePalette, PickerMode, listing, search::SearchScorer};
+use super::{FilePalette, PickerMode, listing};
 
 impl FilePalette {
     pub(super) fn should_exclude_file(path: &Path) -> bool {
-        if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
-            if vtcode_commons::exclusions::is_sensitive_file(file_name) || file_name == ".git" {
-                return true;
-            }
-
-            if file_name.starts_with('.') {
-                return true;
-            }
-        }
-
-        path.components().any(|c| c.as_os_str() == ".git")
+        let listable = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_none_or(vtcode_commons::exclusions::is_listable_file_name);
+        !listable || path.components().any(|c| c.as_os_str() == ".git")
     }
 
     #[cfg(test)]
@@ -42,37 +36,12 @@ impl FilePalette {
     }
 
     pub(super) fn rebuild_search(&mut self) {
-        let mut scorer = SearchScorer::new();
-        scorer.set_query(&self.filter_query);
-
-        if self.all_files.is_empty() {
-            self.filtered_files.clear();
-            self.select_first();
-            return;
-        }
-
-        let mut scored: Vec<super::search::ScoredPath> = Vec::with_capacity(self.all_files.len() / 2);
-
-        for (idx, entry) in self.all_files.iter().enumerate() {
-            if let Some(mut scored_path) = scorer.score(entry, idx) {
-                scored.push(std::mem::replace(
-                    &mut scored_path,
-                    super::search::ScoredPath {
-                        score: 0,
-                        index: 0,
-                        is_dir: false,
-                        path_lower: String::new(),
-                    },
-                ));
-            }
-        }
-
-        SearchScorer::sort_results(&mut scored);
-
-        self.filtered_files = scored
-            .into_iter()
-            .map(|scored_path| self.all_files[scored_path.index].clone())
-            .collect();
+        self.filtered_files = vtcode_commons::path_search::rank_paths(&self.all_files, &self.filter_query, |entry| {
+            (entry.relative_path.as_str(), entry.is_dir)
+        })
+        .into_iter()
+        .cloned()
+        .collect();
         self.select_first();
     }
 
@@ -87,13 +56,5 @@ impl FilePalette {
             0
         };
         self.selected = Some(start.min(self.filtered_files.len() - 1));
-    }
-
-    #[cfg(test)]
-    pub(super) fn simple_fuzzy_match(path: &str, query: &str) -> Option<usize> {
-        let mut scorer = SearchScorer::new();
-        scorer.set_query(query);
-        let dummy_entry = super::FileEntry::new(path.to_string(), path.to_string(), path.to_string(), false, false);
-        scorer.score(&dummy_entry, 0).map(|s| s.score)
     }
 }

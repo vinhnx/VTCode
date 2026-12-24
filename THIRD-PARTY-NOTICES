@@ -55,8 +55,8 @@ Do not edit by hand — regenerate after dependency changes.
 --------------------------------------------------------------------------------
 License Overview
 --------------------------------------------------------------------------------
-  Apache License 2.0 (773 crates) — SPDX: Apache-2.0
-  MIT License (302 crates) — SPDX: MIT
+  Apache License 2.0 (793 crates) — SPDX: Apache-2.0
+  MIT License (303 crates) — SPDX: MIT
   Unicode License v3 (23 crates) — SPDX: Unicode-3.0
   BSD 3-Clause "New" or "Revised" License (11 crates) — SPDX: BSD-3-Clause
   ISC License (9 crates) — SPDX: ISC
@@ -205,6 +205,12 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-core 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows-core 0.57.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows-core 0.61.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows-core 0.62.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -217,13 +223,22 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-implement 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows-implement 0.57.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows-implement 0.60.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-interface 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows-interface 0.57.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows-interface 0.59.3
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows-link 0.1.3
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-link 0.101.0
@@ -244,13 +259,22 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-registry 0.6.1
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows-result 0.1.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows-result 0.101.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows-result 0.3.4
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-result 0.4.1
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-strings 0.101.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows-strings 0.4.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-strings 0.5.1
@@ -262,6 +286,9 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-sys 0.42.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows-sys 0.48.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows-sys 0.52.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -269,6 +296,9 @@ Apache License 2.0 — SPDX: Apache-2.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-sys 0.61.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows-targets 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-targets 0.52.6
@@ -289,10 +319,16 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows 0.57.0
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows 0.62.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_aarch64_gnullvm 0.42.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows_aarch64_gnullvm 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_aarch64_gnullvm 0.52.6
@@ -301,10 +337,16 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows_aarch64_msvc 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows_aarch64_msvc 0.48.5
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows_aarch64_msvc 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_i686_gnu 0.42.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows_i686_gnu 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_i686_gnu 0.52.6
@@ -316,10 +358,16 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows_i686_msvc 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows_i686_msvc 0.48.5
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows_i686_msvc 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_gnu 0.42.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows_x86_64_gnu 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_gnu 0.52.6
@@ -328,10 +376,16 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows_x86_64_gnullvm 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
+  windows_x86_64_gnullvm 0.48.5
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
   windows_x86_64_gnullvm 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_msvc 0.42.2
+    Source: https://github.com/microsoft/windows-rs
+    License: MIT OR Apache-2.0
+  windows_x86_64_msvc 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_msvc 0.52.6
@@ -661,6 +715,9 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
+  vtcode 0.193.0
+    Source: https://github.com/vinhnx/vtcode
+    License: MIT OR Apache-2.0
   filesnap 0.5.1
     Source: https://github.com/extracurricular-ai/filesnap
     License: Apache-2.0
@@ -1630,14 +1687,14 @@ Apache License 2.0 — SPDX: Apache-2.0
   pbkdf2 0.13.0
     Source: https://github.com/RustCrypto/password-hashes
     License: MIT OR Apache-2.0
-  sha1-checked 0.10.0
-    Source: https://github.com/RustCrypto/hashes
-    License: MIT OR Apache-2.0
   sha1 0.10.7
     Source: https://github.com/RustCrypto/hashes
     License: MIT OR Apache-2.0
   sha1 0.11.0
     Source: https://github.com/RustCrypto/hashes
+    License: MIT OR Apache-2.0
+  sha1dc 0.1.5
+    Source: https://github.com/srijs/sha1dc
     License: MIT OR Apache-2.0
   sha2 0.10.9
     Source: https://github.com/RustCrypto/hashes
@@ -1840,81 +1897,81 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
-  vtcode-a2a 0.191.1
+  vtcode-a2a 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-acp 0.191.1
+  vtcode-acp 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-auth 0.191.1
+  vtcode-auth 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-bash-runner 0.191.1
+  vtcode-bash-runner 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-computer-use 0.191.1
+  vtcode-computer-use 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-config 0.191.1
+  vtcode-config 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-core 0.191.1
+  vtcode-core 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-desktop 0.191.1
+  vtcode-desktop 0.193.0
     License: MIT OR Apache-2.0
-  vtcode-eval 0.191.1
+  vtcode-eval 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-indexer 0.191.1
+  vtcode-indexer 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-llm 0.191.1
+  vtcode-llm 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-mcp 0.191.1
+  vtcode-mcp 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-memory 0.191.1
+  vtcode-memory 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-safety 0.191.1
+  vtcode-safety 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-skills 0.191.1
+  vtcode-skills 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-tui-runtime 0.191.1
+  vtcode-tui-runtime 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-ui 0.191.1
+  vtcode-ui 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-webmcp 0.191.1
+  vtcode-webmcp 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-agent-plugins 0.191.1
+  vtcode-agent-plugins 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-commons 0.191.1
+  vtcode-commons 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-desktop-protocol 0.191.1
+  vtcode-desktop-protocol 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-diff 0.191.1
+  vtcode-diff 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-exec-events 0.191.1
+  vtcode-exec-events 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-macros 0.191.1
+  vtcode-macros 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-threads 0.191.1
+  vtcode-threads 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-utility-tool-specs 0.191.1
+  vtcode-utility-tool-specs 0.193.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
   mac-notification-sys 0.6.15
@@ -1974,8 +2031,14 @@ Apache License 2.0 — SPDX: Apache-2.0
   constant_time_eq 0.6.1
     Source: https://codeberg.org/cesarb/constant_time_eq
     License: CC0-1.0 OR MIT-0 OR Apache-2.0
+  dirs-sys 0.4.1
+    Source: https://github.com/dirs-dev/dirs-sys-rs
+    License: MIT OR Apache-2.0
   dirs-sys 0.5.0
     Source: https://github.com/dirs-dev/dirs-sys-rs
+    License: MIT OR Apache-2.0
+  dirs 5.0.1
+    Source: https://github.com/soc/dirs-rs
     License: MIT OR Apache-2.0
   dirs 6.0.0
     Source: https://github.com/soc/dirs-rs
@@ -2007,127 +2070,127 @@ Apache License 2.0 — SPDX: Apache-2.0
   fdeflate 0.3.7
     Source: https://github.com/image-rs/fdeflate
     License: MIT OR Apache-2.0
-  gix-actor 0.42.0
+  gix-actor 0.44.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-bitmap 0.4.0
+  gix-bitmap 0.6.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-chunk 0.8.0
+  gix-chunk 0.10.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-command 0.10.1
+  gix-command 0.12.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-commitgraph 0.39.0
+  gix-commitgraph 0.42.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-config-value 0.19.1
+  gix-config-value 0.21.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-config 0.60.0
+  gix-config 0.62.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-date 0.16.0
+  gix-date 0.18.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-diff 0.67.1
+  gix-diff 0.70.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-discover 0.55.0
+  gix-discover 0.57.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-error 0.3.2
+  gix-error 0.5.3
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-features 0.49.1
+  gix-fs 0.24.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-fs 0.22.1
+  gix-glob 0.29.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-glob 0.27.1
+  gix-hash 0.28.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-hash 0.26.2
+  gix-hashtable 0.18.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-hashtable 0.16.0
+  gix-index 0.58.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-index 0.55.0
+  gix-lock 26.0.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-lock 24.0.0
+  gix-macros 0.2.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-macros 0.1.6
+  gix-object 0.66.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-object 0.64.1
+  gix-odb 0.87.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-odb 0.84.0
+  gix-pack 0.77.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-pack 0.74.2
+  gix-packetline 0.24.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-packetline 0.22.2
+  gix-parallel 0.50.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-path 0.12.6
+  gix-path 0.14.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-protocol 0.65.1
+  gix-protocol 0.68.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-quote 0.8.0
+  gix-quote 0.10.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-ref 0.67.1
+  gix-ref 0.69.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-refspec 0.45.1
+  gix-refspec 0.47.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-revision 0.49.1
+  gix-revision 0.52.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-revwalk 0.35.0
+  gix-revwalk 0.38.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-sec 0.14.2
+  gix-sec 0.16.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-shallow 0.13.0
+  gix-shallow 0.15.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-tempfile 24.0.0
+  gix-tempfile 26.0.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-trace 0.1.21
+  gix-trace 0.3.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-transport 0.59.2
+  gix-transport 0.62.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-traverse 0.61.0
+  gix-traverse 0.64.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-url 0.38.0
+  gix-url 0.40.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-utils 0.3.6
+  gix-utils 0.5.3
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-validate 0.11.4
+  gix-validate 0.13.2
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix-zlib 0.1.0
+  gix-zlib 0.4.1
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
-  gix 0.87.1
+  gix 0.90.0
     Source: https://github.com/GitoxideLabs/gitoxide
     License: MIT OR Apache-2.0
   gl_generator 0.14.0
@@ -2620,12 +2683,6 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
-  vtcode 0.191.1
-    Source: https://github.com/vinhnx/vtcode
-    License: MIT OR Apache-2.0
---------------------------------------------------------------------------------
-Apache License 2.0 — SPDX: Apache-2.0
---------------------------------------------------------------------------------
   chrono 0.4.45
     Source: https://github.com/chronotope/chrono
     License: MIT OR Apache-2.0
@@ -2900,9 +2957,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
   new_debug_unreachable 1.0.6
     Source: https://github.com/mbrubeck/rust-debug-unreachable
-    License: MIT
-  ordered-float 4.6.0
-    Source: https://github.com/reem/rust-ordered-float
     License: MIT
   ordered-float 5.3.0
     Source: https://github.com/reem/rust-ordered-float
@@ -3323,6 +3377,12 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
   faster-hex 0.10.1
     Source: https://github.com/NervosFoundation/faster-hex
+    License: MIT
+--------------------------------------------------------------------------------
+MIT License — SPDX: MIT
+--------------------------------------------------------------------------------
+  faster-hex 2.1.0
+    Source: https://github.com/nervosnetwork/faster-hex
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
@@ -4047,6 +4107,9 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
+  redox_users 0.4.6
+    Source: https://gitlab.redox-os.org/redox-os/users
+    License: MIT
   redox_users 0.5.2
     Source: https://gitlab.redox-os.org/redox-os/users
     License: MIT
@@ -4146,7 +4209,7 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  prodash 31.0.0
+  prodash 31.0.1
     Source: https://github.com/GitoxideLabs/prodash
     License: MIT
 --------------------------------------------------------------------------------

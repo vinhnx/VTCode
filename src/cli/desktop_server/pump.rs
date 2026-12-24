@@ -17,6 +17,7 @@ pub(super) fn spawn_session_pump(
         let mut activity_active = false;
         let mut activity_blocked = false;
         // The runloop refreshes local agents every ~2s; publish only changes.
+        let mut command_output = command_output::CommandOutput::default();
         let mut published_subagents: Option<protocol::SubagentsChanged> = None;
         while commands_open || events_open {
             tokio::select! {
@@ -90,6 +91,31 @@ pub(super) fn spawn_session_pump(
                                     Err(error) => tracing::warn!(target: "vtcode.desktop", %error, "failed to encode subagents"),
                                 }
                             }
+                        }
+                        if let InlineCommand::SetContextUsage { used_tokens, limit_tokens } = &command
+                            && let Err(error) = publish_context_usage_for_runtime(
+                                &session_id,
+                                (*used_tokens, *limit_tokens),
+                                &state,
+                                &notifications,
+                                generation,
+                            )
+                            .await
+                        {
+                            tracing::warn!(target: "vtcode.desktop", %error, "failed to publish context usage");
+                        }
+                        if let Some(settled) = command_output.apply(&command)
+                            && let Err(error) = command_output::publish_settled_submission(
+                                &session_id,
+                                settled,
+                                &state,
+                                &notifications,
+                                &turn_finished,
+                                generation,
+                            )
+                            .await
+                        {
+                            tracing::warn!(target: "vtcode.desktop", %error, "failed to publish a settled submission");
                         }
                         if let Some(view) = host_interaction_from_command(&command) {
                             if let Err(error) = publish_interaction_for_runtime(
@@ -168,16 +194,57 @@ fn runtime_is_current(state: &ServerState, session_id: &str, generation: Option<
 pub(super) async fn send_runtime_notification(
     sender: &mpsc::Sender<OutboundNotification>,
     method: &str,
-    mut params: Value,
+    params: Value,
     generation: Option<uuid::Uuid>,
 ) -> Result<()> {
+    sender
+        .send(runtime_notification(method, params, generation)?)
+        .await
+        .map_err(|_error| anyhow!("desktop client disconnected"))
+}
+
+/// Build a notification tagged with the runtime it belongs to, so the writer
+/// can drop it once that runtime was replaced.
+pub(super) fn runtime_notification(
+    method: &str,
+    mut params: Value,
+    generation: Option<uuid::Uuid>,
+) -> Result<OutboundNotification> {
     if let Some(generation) = generation {
         let object = params
             .as_object_mut()
             .ok_or_else(|| anyhow!("runtime notification parameters must be an object"))?;
         object.insert(INTERNAL_RUNTIME_GENERATION.to_owned(), json!(generation.to_string()));
     }
-    send_notification(sender, method, params).await
+    Ok(OutboundNotification::Value(protocol::Notification {
+        jsonrpc: "2.0".to_string(),
+        method: method.to_string(),
+        params,
+    }))
+}
+
+async fn publish_context_usage_for_runtime(
+    session_id: &str,
+    (used_tokens, limit_tokens): (u64, u64),
+    state: &Mutex<ServerState>,
+    notifications: &mpsc::Sender<OutboundNotification>,
+    generation: Option<uuid::Uuid>,
+) -> Result<()> {
+    if !runtime_is_current(&*state.lock().await, session_id, generation) {
+        return Ok(());
+    }
+    let usage = protocol::ContextUsageChanged {
+        session_id: session_id.to_owned(),
+        used_tokens,
+        limit_tokens,
+    };
+    send_runtime_notification(
+        notifications,
+        protocol::method::CONTEXT_USAGE_CHANGED,
+        serde_json::to_value(usage)?,
+        generation,
+    )
+    .await
 }
 
 async fn publish_primary_agent_changed_for_runtime(

@@ -66,6 +66,7 @@ fn libc_symbol(name: &CStr) -> Option<*mut libc::c_void> {
 
 /// Signals `portable-pty` resets to their default disposition in PTY
 /// children, plus `SIGPIPE`, which std resets for every child.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 const TERMINAL_DEFAULT_SIGNALS: [libc::c_int; 7] = [
     libc::SIGCHLD,
     libc::SIGHUP,
@@ -151,6 +152,11 @@ pub(super) fn spawn(program: &Path, launch: &PreparedLaunch) -> io::Result<Optio
 }
 
 /// A program to run on a terminal device (the secondary side of a PTY).
+///
+/// Linux only. The `open` file action of macOS `posix_spawn` never acquires a
+/// controlling terminal, so signals from the keyboard, resizes, and job control
+/// would not reach the child.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[derive(Debug, Clone, Copy)]
 pub struct TerminalLaunch<'a> {
     /// Absolute path of the executable.
@@ -177,6 +183,7 @@ pub struct TerminalLaunch<'a> {
 ///
 /// # Errors
 /// Returns launch failures such as a missing program or terminal device.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn spawn_in_terminal(launch: &TerminalLaunch<'_>) -> io::Result<Option<OwnedChild>> {
     let image = CommandImage::new(launch.program, launch.argv0, launch.args, launch.env, launch.cwd)?;
     let terminal = c_string(launch.terminal.as_os_str())?;
@@ -192,7 +199,6 @@ pub fn spawn_in_terminal(launch: &TerminalLaunch<'_>) -> io::Result<Option<Owned
     }
     // Without `addclosefrom_np` the child would inherit the parent's other
     // descriptors, unlike portable-pty's launcher; decline instead.
-    #[cfg(target_os = "linux")]
     if !actions.close_from(3)? {
         return Ok(None);
     }
@@ -200,9 +206,6 @@ pub fn spawn_in_terminal(launch: &TerminalLaunch<'_>) -> io::Result<Option<Owned
     attrs.set_signal_defaults(&TERMINAL_DEFAULT_SIGNALS)?;
     attrs.clear_signal_mask()?;
     let flags = libc::POSIX_SPAWN_SETSIGDEF | libc::POSIX_SPAWN_SETSIGMASK;
-    // Apple closes every descriptor not named in the file actions.
-    #[cfg(target_vendor = "apple")]
-    let flags = flags | libc::POSIX_SPAWN_CLOEXEC_DEFAULT;
     if !attrs.set_session_flags(flags)? {
         return Ok(None);
     }

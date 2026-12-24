@@ -31,6 +31,9 @@ const MAX_RECENT_WORKSPACES: usize = 8;
 const DEFAULT_SIDEBAR_WIDTH: f32 = 270.0;
 pub(super) const MIN_PANE_WIDTH: f32 = 180.0;
 pub(super) const MAX_PANE_WIDTH: f32 = 560.0;
+pub(super) const DEFAULT_SIDE_PANE_WIDTH: f32 = 440.0;
+pub(super) const SIDE_PANE_MIN_WIDTH: f32 = 300.0;
+pub(super) const SIDE_PANE_MAX_WIDTH: f32 = 960.0;
 /// Smallest UI base size: keeps the tiniest labels (`text_xs` = 0.75rem) at
 /// 10.5px, the smallest functional size on macOS.
 pub(super) const MIN_UI_FONT_SIZE: u8 = 14;
@@ -624,6 +627,15 @@ pub(super) struct Preferences {
     pub contrast_before_high_contrast: Option<u8>,
     /// Sidebar width in logical pixels.
     pub sidebar_width: Option<f32>,
+    /// Side pane width in logical pixels.
+    pub side_pane_width: Option<f32>,
+    /// Whether the side pane was open. Missing values keep it closed.
+    pub side_pane_open: Option<bool>,
+    /// Open side pane tab ids in strip order. Ids this build does not know
+    /// are ignored, so a file from a newer build still loads.
+    pub side_pane_tabs: Option<Vec<String>>,
+    /// The side pane tab that was showing.
+    pub side_pane_active: Option<String>,
     /// Open the main window maximized (zoomed). Missing values launch
     /// maximized so fresh installs start full-size.
     pub window_maximized: Option<bool>,
@@ -817,6 +829,13 @@ impl Preferences {
 
     pub(super) fn sidebar_width(&self) -> f32 {
         clamp_width(self.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH))
+    }
+
+    pub(super) fn side_pane_width(&self) -> f32 {
+        self.side_pane_width
+            .filter(|width| width.is_finite())
+            .unwrap_or(DEFAULT_SIDE_PANE_WIDTH)
+            .clamp(SIDE_PANE_MIN_WIDTH, SIDE_PANE_MAX_WIDTH)
     }
 
     pub(super) fn window_maximized(&self) -> bool {

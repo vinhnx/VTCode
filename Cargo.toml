@@ -214,6 +214,9 @@ mac-notification-sys = { path = "patches/mac-notification-sys" }
 # Patched gpui-component 1.0.0: tail-follow pause, trigger contract, cursors
 # (see patches/gpui-component/PATCH.md). Drop when upstream publishes them.
 gpui-component = { path = "patches/gpui-component" }
+# Patched filesnap 0.5.1: gix 0.90.0 for GHSA-q54r-jf2p-rfr2 (see
+# patches/filesnap/PATCH.md). Drop when upstream requires gix >= 0.90.0.
+filesnap = { path = "patches/filesnap" }
 vtcode-diff = { path = "crates/common/vtcode-diff" }
 vtcode-commons = { path = "crates/common/vtcode-commons" }
 vtcode-acp = { path = "crates/codegen/vtcode-acp" }

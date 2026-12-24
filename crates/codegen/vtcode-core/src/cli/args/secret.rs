@@ -33,16 +33,8 @@ pub enum SecretProvider {
     HuggingFace,
     #[value(name = "mimo")]
     MiMo,
-    #[value(name = "opencode-zen")]
-    OpenCodeZen,
-    #[value(name = "opencode-go")]
-    OpenCodeGo,
     #[value(name = "qwen")]
     Qwen,
-    #[value(name = "evolink")]
-    Evolink,
-    #[value(name = "poolside")]
-    Poolside,
     #[value(name = "ollama")]
     Ollama,
     #[value(name = "ollama-cloud")]

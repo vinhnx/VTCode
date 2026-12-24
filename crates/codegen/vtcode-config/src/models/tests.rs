@@ -25,7 +25,6 @@ fn test_model_string_conversion() {
     // xAI models
     assert_eq!(ModelId::XaiGrok46.as_str(), models::xai::GROK_4_6);
     assert_eq!(ModelId::XaiGrok46.as_str(), models::xai::GROK_4_6);
-    // OpenCode models
     for entry in openrouter_generated::ENTRIES {
         assert_eq!(entry.variant.as_str(), entry.id);
     }
@@ -81,8 +80,6 @@ fn test_provider_parsing() {
     assert_eq!("openrouter".parse::<Provider>().unwrap(), Provider::OpenRouter);
     assert_eq!("zai".parse::<Provider>().unwrap(), Provider::ZAI);
     assert_eq!("moonshot".parse::<Provider>().unwrap(), Provider::Moonshot);
-    assert_eq!("opencode-zen".parse::<Provider>().unwrap(), Provider::OpenCodeZen);
-    assert_eq!("opencode-go".parse::<Provider>().unwrap(), Provider::OpenCodeGo);
     assert_eq!("lmstudio".parse::<Provider>().unwrap(), Provider::LmStudio);
     assert!("invalid-provider".parse::<Provider>().is_err());
 }
@@ -108,7 +105,6 @@ fn test_model_providers() {
     assert_eq!(ModelId::MergeGatewayOpenAIGpt56Sol.provider(), Provider::MergeGateway);
     assert_eq!(ModelId::MergeGatewayOpenAIGpt56Terra.provider(), Provider::MergeGateway);
     assert_eq!(ModelId::ZaiGlm53.provider(), Provider::ZAI);
-    assert_eq!(ModelId::OpenCodeGoMinimaxM3.provider(), Provider::OpenCodeGo);
     assert_eq!(ModelId::OllamaGptOss20b.provider(), Provider::Ollama);
     assert_eq!(ModelId::OllamaGptOss120bCloud.provider(), Provider::OllamaCloud);
     assert_eq!(ModelId::OpenRouterAnthropicClaudeSonnet5.provider(), Provider::OpenRouter);
@@ -143,7 +139,6 @@ fn test_provider_defaults() {
         ModelId::Custom("qwen".to_string(), models::qwen::DEFAULT_MODEL.to_string())
     );
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeGo), ModelId::OpenCodeGoMinimaxM3);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::XAI), ModelId::XaiGrok47);
     assert_eq!(ModelId::default_single_for_provider(Provider::XAI), ModelId::XaiGrok47);
     assert_eq!(
@@ -238,7 +233,6 @@ fn test_model_generation() {
 
     // Z.AI generations
     assert_eq!(ModelId::ZaiGlm53.generation(), "5.3");
-    assert_eq!(ModelId::OpenCodeGoMinimaxM3.generation(), "m3");
     // xAI generations
     assert_eq!(ModelId::XaiGrok46.generation(), "4.6");
 
@@ -328,9 +322,6 @@ fn test_models_for_provider() {
     assert!(xai_models.contains(&ModelId::XaiGrok46));
     assert!(xai_models.contains(&ModelId::XaiGrok46));
     assert!(!xai_models.contains(&ModelId::GPT56Sol));
-
-    let opencode_go_models = ModelId::models_for_provider(Provider::OpenCodeGo);
-    assert!(opencode_go_models.contains(&ModelId::OpenCodeGoMinimaxM3));
 
     let ollama_models = ModelId::models_for_provider(Provider::Ollama);
     assert!(ollama_models.contains(&ModelId::OllamaGptOss20b));
@@ -579,9 +570,6 @@ fn test_generated_model_capability_lookup() {
     assert!(catalog_provider_keys().contains(&"meta"));
     let meta_catalog = model_catalog_entry("meta", models::meta::MUSE_WONDER_1_0).expect("muse-wonder-1.0 metadata");
     assert_eq!(meta_catalog.context_window, 1_048_576);
-    let _opencode_zen_models = supported_models_for_provider("opencode-zen");
-    let opencode_go_models = supported_models_for_provider("opencode-go").expect("opencode go models");
-    assert!(opencode_go_models.contains(&models::opencode_go::MINIMAX_M3));
     let xai_models = supported_models_for_provider("xai").expect("xai models");
     assert!(xai_models.contains(&models::xai::GROK_4_6));
     assert!(catalog_provider_keys().contains(&"xai"));
@@ -783,17 +771,7 @@ fn test_service_tier_value_ultrafast_is_native_openai_only() {
 }
 
 #[test]
-fn test_model_helpers_include_curated_opencode_models() {
-    let zen_models = model_helpers::supported_for("opencode-zen").expect("opencode zen helpers");
-    assert!(zen_models.contains(&models::opencode_zen::GPT_5_6_SOL));
-    assert!(zen_models.contains(&models::opencode_zen::CLAUDE_SONNET_5));
-    assert!(!zen_models.contains(&models::opencode_zen::GPT_5_6));
-    assert_eq!(model_helpers::default_for("opencode-zen"), Some(models::opencode_zen::DEFAULT_MODEL));
-
-    let go_models = model_helpers::supported_for("opencode-go").expect("opencode go helpers");
-    assert!(go_models.contains(&models::opencode_go::MINIMAX_M3));
-    assert!(go_models.contains(&models::opencode_go::GLM_5_3));
-    assert_eq!(model_helpers::default_for("opencode-go"), Some(models::opencode_go::DEFAULT_MODEL));
+fn test_model_helpers_include_curated_models() {
     assert!(model_helpers::is_valid("merge-gateway", "deepseek/deepseek-v4-pro"));
     assert!(!model_helpers::is_valid("merge-gateway", "   "));
 }
@@ -850,16 +828,12 @@ fn test_all_models_have_non_empty_metadata_and_parse() {
         assert!(!model.description().is_empty());
         assert!(!model.generation().is_empty());
         let parsed = match model {
-            ModelId::OpenCodeGoMinimaxM3 => ModelId::from_str("opencode-go/minimax-m3"),
             // LlamaCpp/Ollama GPT-OSS-20B share the same model string as OpenAI's variant;
             // `gpt-oss-20b` resolves to OpenAIGptOss20b first.
             ModelId::LlamaCppGptOss20b | ModelId::OllamaGptOss20b => continue,
             // GLM-5.2 is shared with OpenRouter; bare parsing preserves the
             // existing OpenRouter precedence.
             ModelId::NvidiaNemotron3Ultra550bA55b => continue,
-            // OpenCode Go routes Grok 4.5 through a prefix, while the bare
-            // model id remains owned by xAI.
-            ModelId::OpenCodeGoGlm53 | ModelId::OpenCodeGoGpt56Luna | ModelId::OpenCodeGoKimiK3 => continue,
             // Merge Gateway deliberately reuses upstream provider/model ids;
             // bare parsing preserves OpenRouter precedence for overlapping ids.
             ModelId::MergeGatewayAnthropicClaudeOpus5
@@ -901,9 +875,9 @@ fn from_config_accepts_custom_provider_model() {
     let custom = crate::core::CustomProviderConfig {
         name: "zen-free".to_string(),
         display_name: "Zen Free".to_string(),
-        base_url: "https://opencode.ai/zen/v1".to_string(),
+        base_url: "https://example.com/v1".to_string(),
         context_window: None,
-        api_key_env: "OPENCODE_API_KEY".to_string(),
+        api_key_env: "ZEN_FREE_API_KEY".to_string(),
         auth: None,
         model: "".to_string(),
         models: vec!["deepseek-flash-free".to_string(), "x-preview-f-free".to_string()],
@@ -925,7 +899,7 @@ fn from_config_accepts_custom_provider_model() {
 fn from_config_accepts_provider_override_model() {
     let mut overrides = std::collections::BTreeMap::new();
     overrides.insert(
-        "opencode-zen".to_string(),
+        "openai".to_string(),
         crate::core::ProviderOverrideConfig {
             models: vec!["my-fine-tuned-gpt".to_string()],
             base_url: None,
@@ -933,8 +907,8 @@ fn from_config_accepts_provider_override_model() {
         },
     );
 
-    let parsed = ModelId::from_config("my-fine-tuned-gpt", "opencode-zen", &overrides, &[]).unwrap();
-    assert_eq!(parsed, ModelId::Custom("opencode-zen".to_string(), "my-fine-tuned-gpt".to_string()));
+    let parsed = ModelId::from_config("my-fine-tuned-gpt", "openai", &overrides, &[]).unwrap();
+    assert_eq!(parsed, ModelId::Custom("openai".to_string(), "my-fine-tuned-gpt".to_string()));
 }
 
 #[test]
@@ -942,9 +916,9 @@ fn from_config_rejects_custom_model_for_unrelated_provider() {
     let custom = crate::core::CustomProviderConfig {
         name: "zen-free".to_string(),
         display_name: "Zen Free".to_string(),
-        base_url: "https://opencode.ai/zen/v1".to_string(),
+        base_url: "https://example.com/v1".to_string(),
         context_window: None,
-        api_key_env: "OPENCODE_API_KEY".to_string(),
+        api_key_env: "ZEN_FREE_API_KEY".to_string(),
         auth: None,
         model: "".to_string(),
         models: vec!["x-preview-f-free".to_string()],

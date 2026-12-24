@@ -7,6 +7,16 @@ use super::*;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ResizeEdge {
     Sidebar,
+    SidePane,
+}
+
+impl ResizeEdge {
+    const fn bounds(self) -> (f32, f32) {
+        match self {
+            Self::Sidebar => (MIN_PANE_WIDTH, MAX_PANE_WIDTH),
+            Self::SidePane => (side_pane_state::SIDE_PANE_MIN_WIDTH, side_pane_state::SIDE_PANE_MAX_WIDTH),
+        }
+    }
 }
 
 /// One keyboard or assistive-technology resize step, in pixels.
@@ -32,7 +42,7 @@ impl Render for ResizeDragPreview {
 impl DesktopView {
     /// The draggable divider between panes.
     pub(super) fn render_resize_handle(&self, edge: ResizeEdge, cx: &mut Context<Self>) -> impl IntoElement {
-        let (id, placement, label, size) = match edge {
+        let (id, placement, label, focus) = match edge {
             ResizeEdge::Sidebar => (
                 "resize-sidebar",
                 if self.preferences.navigation_on_right() {
@@ -41,11 +51,17 @@ impl DesktopView {
                     HandleEdge::Trailing
                 },
                 rust_i18n::t!("app.navigation.resize_navigation").to_string(),
-                self.pane_layout.sidebar_width,
+                &self.pane_layout.sidebar_resize_focus,
+            ),
+            ResizeEdge::SidePane => (
+                "resize-side-pane",
+                HandleEdge::Leading,
+                rust_i18n::t!("app.side_pane.resize").to_string(),
+                &self.side_pane.resize_focus,
             ),
         };
-        let (min, max) = (MIN_PANE_WIDTH, MAX_PANE_WIDTH);
-        let focus = &self.pane_layout.sidebar_resize_focus;
+        let size = self.pane_size(edge);
+        let (min, max) = edge.bounds();
         let axis = Axis::Horizontal;
         let handle = resize_handle::<ResizeEdge, ResizeDragPreview>(id, axis);
         handle
@@ -132,11 +148,7 @@ impl DesktopView {
                     _ => return,
                 };
                 let step = if modifiers.shift { 50. } else { RESIZE_STEP };
-                let delta = if this.preferences.navigation_on_right() && edge == ResizeEdge::Sidebar {
-                    -direction * step
-                } else {
-                    direction * step
-                };
+                let delta = direction * step * this.growth_direction(edge);
                 if this.step_pane_size(edge, delta, false) {
                     // Key repeat delivers many key-downs per physical press.
                     // Defer the fsync-backed write to the matching key-up;
@@ -154,9 +166,17 @@ impl DesktopView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.pane_layout.sidebar_resize_focus.focus(window, cx);
-                    let (pointer, size) = (event.position.x, this.pane_layout.sidebar_width);
-                    this.pane_layout.resizing = Some(PaneResize { edge, start_pointer: pointer, start_size: px(size) });
+                    match edge {
+                        ResizeEdge::Sidebar => &this.pane_layout.sidebar_resize_focus,
+                        ResizeEdge::SidePane => &this.side_pane.resize_focus,
+                    }
+                    .focus(window, cx);
+                    let size = this.pane_size(edge);
+                    this.pane_layout.resizing = Some(PaneResize {
+                        edge,
+                        start_pointer: event.position.x,
+                        start_size: px(size),
+                    });
                     cx.notify();
                 }),
             )
@@ -168,16 +188,39 @@ impl DesktopView {
             }))
     }
 
-    fn resize_pane_to(&mut self, _edge: ResizeEdge, size: f32) -> bool {
+    fn pane_size(&self, edge: ResizeEdge) -> f32 {
+        match edge {
+            ResizeEdge::Sidebar => self.pane_layout.sidebar_width,
+            ResizeEdge::SidePane => self.side_pane.docked_width.unwrap_or(self.side_pane.width),
+        }
+    }
+
+    /// `1.` when moving the divider right grows the pane, `-1.` when it
+    /// shrinks it. The side pane always hangs off the main column's right edge.
+    fn growth_direction(&self, edge: ResizeEdge) -> f32 {
+        match edge {
+            ResizeEdge::Sidebar if !self.preferences.navigation_on_right() => 1.,
+            ResizeEdge::Sidebar | ResizeEdge::SidePane => -1.,
+        }
+    }
+
+    fn resize_pane_to(&mut self, edge: ResizeEdge, size: f32) -> bool {
         if !size.is_finite() {
             return false;
         }
-        let size = size.clamp(MIN_PANE_WIDTH, MAX_PANE_WIDTH);
-        let current = &mut self.pane_layout.sidebar_width;
+        let (min, max) = edge.bounds();
+        let size = size.clamp(min, max);
+        let current = match edge {
+            ResizeEdge::Sidebar => &mut self.pane_layout.sidebar_width,
+            ResizeEdge::SidePane => &mut self.side_pane.width,
+        };
         if (*current - size).abs() < f32::EPSILON {
             return false;
         }
         *current = size;
+        if edge == ResizeEdge::SidePane {
+            self.side_pane.docked_width = None;
+        }
         true
     }
 
@@ -185,8 +228,7 @@ impl DesktopView {
     /// [`Self::resize_pane_to`]. Keyboard steps pass `persist: false` and
     /// defer the fsync to key-up; assistive steps persist immediately.
     pub(super) fn step_pane_size(&mut self, edge: ResizeEdge, delta: f32, persist: bool) -> bool {
-        let current = self.pane_layout.sidebar_width;
-        self.set_pane_size(edge, current + delta, persist)
+        self.set_pane_size(edge, self.pane_size(edge) + delta, persist)
     }
 
     /// Set a pane size, clamped inside [`Self::resize_pane_to`]; assistive
@@ -206,11 +248,7 @@ impl DesktopView {
             return false;
         };
         let pointer_delta_window = pointer_window - drag.start_pointer;
-        let size = if self.preferences.navigation_on_right() {
-            drag.start_size - pointer_delta_window
-        } else {
-            drag.start_size + pointer_delta_window
-        };
+        let size = drag.start_size + pointer_delta_window * self.growth_direction(edge);
         // Preferences keep pane sizes as f32; convert only at that boundary.
         self.resize_pane_to(edge, size.as_f32())
     }

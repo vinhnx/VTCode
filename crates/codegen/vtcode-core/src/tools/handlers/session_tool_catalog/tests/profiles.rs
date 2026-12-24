@@ -191,19 +191,15 @@ fn default_profile_exposes_planning_tools_during_planning() {
 
     // Planning must expose the full read-only inspection surface plus the
     // interview tool — never collapse to a bare `code_search` catalog
-    // (turn_912/913 regression). The Interactive surface additionally
-    // hides read_file/list_files (they stay reachable on AgentRunner);
-    // interactive planners read files through exec_command per the
-    // planning read-only notice.
-    assert_eq!(
-        planning_names,
-        vec![
-            tools::EXEC_COMMAND.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            tools::GREP_FILE.to_string(),
-            tools::REQUEST_USER_INPUT.to_string(),
-        ]
-    );
+    // (turn_912/913 regression). Planners read files through exec_command
+    // per the planning read-only notice, so read_file/list_files stay hidden.
+    let expected = vec![
+        tools::EXEC_COMMAND.to_string(),
+        tools::CODE_SEARCH.to_string(),
+        tools::GREP_FILE.to_string(),
+        tools::REQUEST_USER_INPUT.to_string(),
+    ];
+    assert_eq!(planning_names, expected);
 
     let agent_runner_planning_names = catalog.public_tool_names(
         SessionToolsConfig::full_public(
@@ -214,17 +210,7 @@ fn default_profile_exposes_planning_tools_during_planning() {
         )
         .with_planning_active(true),
     );
-    assert_eq!(
-        agent_runner_planning_names,
-        vec![
-            tools::EXEC_COMMAND.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            tools::READ_FILE.to_string(),
-            tools::LIST_FILES.to_string(),
-            tools::GREP_FILE.to_string(),
-            tools::REQUEST_USER_INPUT.to_string(),
-        ]
-    );
+    assert_eq!(agent_runner_planning_names, expected);
 }
 /// Turn_912/913 end-to-end regression: compose the same three wire
 /// filters the binary runloop applies (catalog profile+surface, primary
@@ -359,17 +345,17 @@ fn default_operating_profile_core_tools_match_the_vtcode_catalog() {
 
     for tool in &core_tools {
         assert!(
-            entries::profile_allows_tool(ToolProfile::VtCode, tool, false),
+            entries::profile_allows_tool(ToolProfile::VtCode, SessionSurface::Interactive, tool, false),
             "prompt names core tool {tool:?} that the VT Code profile does not expose"
         );
     }
     for tool in &planning_tools {
         assert!(
-            !entries::profile_allows_tool(ToolProfile::VtCode, tool, false),
+            !entries::profile_allows_tool(ToolProfile::VtCode, SessionSurface::Interactive, tool, false),
             "prompt says {tool:?} is planning-only, but it is exposed outside planning"
         );
         assert!(
-            entries::profile_allows_tool(ToolProfile::VtCode, tool, true),
+            entries::profile_allows_tool(ToolProfile::VtCode, SessionSurface::Interactive, tool, true),
             "prompt says {tool:?} becomes available in planning, but planning does not expose it"
         );
     }
@@ -384,8 +370,14 @@ async fn agent_survives_the_planning_superset_and_planning_hides_it_per_turn() {
     use crate::core::agent::features::FeatureSet;
 
     for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
-        assert!(entries::profile_allows_tool(profile, tools::AGENT, false), "{profile:?} outside planning");
-        assert!(entries::profile_allows_tool(profile, tools::AGENT, true), "{profile:?} planning superset");
+        assert!(
+            entries::profile_allows_tool(profile, SessionSurface::Interactive, tools::AGENT, false),
+            "{profile:?} outside planning"
+        );
+        assert!(
+            entries::profile_allows_tool(profile, SessionSurface::Interactive, tools::AGENT, true),
+            "{profile:?} planning superset"
+        );
     }
     assert!(
         !FeatureSet::tool_enabled_for_mode(tools::AGENT, true, true),

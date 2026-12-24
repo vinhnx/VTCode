@@ -48,7 +48,9 @@ use crate::agent::runloop::unified::run_loop_context::AutoPermissionRuntimeConte
 use crate::agent::runloop::unified::state::SessionStats;
 
 use super::state::CtrlCState;
-use approval_cache::{cache_key, record_approval_blocking, session_approval_cache_keys};
+use approval_cache::{
+    cache_key, permanent_web_fetch_cache_keys, record_approval_blocking, session_approval_cache_keys,
+};
 use approval_persistence::{persist_shell_approval_prefix_rule, persisted_shell_approval};
 use approval_policy::{approval_policy_rejects_prompt, build_tool_risk_context};
 use hook_messages::render_hook_messages;
@@ -145,6 +147,14 @@ async fn persisted_approval_hit_key(
         if tool_registry.has_persisted_approval(key).await {
             return Some(key.to_string());
         }
+    }
+
+    // A persisted parent-domain grant (`web_fetch:example.com`) covers every
+    // subdomain of that domain, so check it after the exact/pattern keys.
+    if let Some(parent_key) = &primary_target.parent_domain_key
+        && tool_registry.has_persisted_approval(parent_key).await
+    {
+        return Some(parent_key.clone());
     }
 
     let exact_target = exact_shell_target?;

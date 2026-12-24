@@ -207,7 +207,9 @@ impl DesktopView {
     /// surface that tells the user a thread arrived while the window was in
     /// the background, and its click opens the handed-off thread.
     fn notify_handoff_received(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !super::super::notifications::handoff_allowed(&self.preferences.notifications) {
+        if self.notifications_disabled_in_config()
+            || !super::super::notifications::handoff_allowed(&self.preferences.notifications)
+        {
             return;
         }
         let system = !window.is_window_active();
@@ -374,7 +376,6 @@ impl DesktopView {
         // never floats over the validation state or the next workspace.
         self.workspace_selection.workspace_picker_popover = None;
         self.select_workspace(path, cx);
-        self.restore_focus_after_review_close(window, cx);
     }
 
     pub(super) fn select_workspace(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -479,10 +480,9 @@ impl DesktopView {
             Some(format!("{error}\n\n{}", service_reconnect_guidance(self.submissions.retained_submission.is_some())));
     }
 
-    pub(super) fn prepare_workspace(&mut self, workspace: &Path, _cx: &mut Context<Self>) {
+    pub(super) fn prepare_workspace(&mut self, workspace: &Path, cx: &mut Context<Self>) {
         // A same-workspace restart reloads CLI configuration without losing draft sources.
         let same_workspace = self.workspace.as_deref() == Some(workspace);
-        let draft_sources = same_workspace.then(|| std::mem::take(&mut self.attachment_panel.attachments));
         self.workspace = Some(workspace.to_path_buf());
         self.mention_files.clear();
         self.mention_files_scanned = false;
@@ -494,12 +494,13 @@ impl DesktopView {
         self.session_list.session_list_received = false;
         self.session_list.session_list_has_older = false;
         self.selected_session_id = None;
-        self.reset_session_state();
+        if same_workspace {
+            self.reset_preserving_composer_attachments();
+        } else {
+            self.reset_session_state();
+        }
         if self.pending_navigation.is_none() {
             self.record_current_navigation();
-        }
-        if let Some(sources) = draft_sources {
-            self.attachment_panel.attachments = sources;
         }
         self.configuration = None;
         self.config_page.cli_config_settings = None;
@@ -537,7 +538,12 @@ impl DesktopView {
             self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
             self.mention_scan_task = None;
         }
-        self.git_branch = None;
+        if !same_workspace {
+            self.git_branch = None;
+            self.files_pane.clear_workspace(cx);
+            self.terminal_pane.close();
+        }
+        self.workspace_disk_changed(cx);
         self.models.clear();
     }
 

@@ -11,7 +11,7 @@ use vtcode_core::config::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::agent::events::SessionStoreSink;
 use vtcode_core::core::agent::runner::{AgentRunner, RunnerSettings};
-use vtcode_core::core::agent::task::{ContextItem, Task};
+use vtcode_core::core::agent::task::{ContextItem, Task, TaskOutcome};
 use vtcode_core::core::agent::types::AgentType;
 use vtcode_core::exec::events::{
     ThreadCompletedEvent, ThreadCompletionSubtype, ThreadEvent, ThreadStartedEvent, TurnCompletedEvent,
@@ -53,7 +53,7 @@ pub(super) const REVIEW_TASK_ID: &str = "review-task";
 const REVIEW_TASK_TITLE: &str = "Review Task";
 const REVIEW_TASK_INSTRUCTIONS: &str = concat!(
     "You are running vtcode through the non-interactive review command.",
-    " Review the requested target with read-only permissions. Do not modify files, do not run mutating commands, and do not request user input. Return findings first, ordered by severity, with concrete file and line references when possible. If there are no findings, state that explicitly."
+    " Review the requested target with read-only permissions. Do not modify files, do not run mutating commands, and do not request user input. exec_command accepts inspection commands only (git diff/show/log/status, gh pr view/diff, rg, ls, cat, head, tail, sed -n); builds and tests are refused. If you cannot read the target, say so instead of reporting no findings. Return findings first, ordered by severity, with concrete file and line references when possible. If there are no findings, state that explicitly."
 );
 
 async fn open_events_writer_async(path: &Path) -> Result<BufWriter<File>> {
@@ -292,11 +292,10 @@ pub(super) async fn handle_exec_command_impl(
         checkpoint_exec_archive(archive, &initial_session_messages).await?;
     }
 
-    let allowed_tools = match &options.command {
-        ExecCommandKind::Review { .. } => runner.review_tool_allowlist(&automation_cfg.allowed_tools).await,
-        _ => automation_cfg.allowed_tools.clone(),
-    };
-    runner.enable_full_auto(&allowed_tools).await;
+    match &options.command {
+        ExecCommandKind::Review { .. } => runner.enable_review(&automation_cfg.allowed_tools).await,
+        _ => runner.enable_full_auto(&automation_cfg.allowed_tools).await,
+    }
     if options.dry_run {
         runner.enable_planning();
     }
@@ -379,6 +378,14 @@ pub(super) async fn handle_exec_command_impl(
     let mut processor = lock_or_recover(&processor);
     processor.take_error().context("Failed to process exec event output")?;
 
+    ensure_task_succeeded(&result.outcome)
+}
+
+/// Callers such as CI, the scheduler, and the companion read only the exit
+/// status, so a run that stopped early must not look finished. Checked last:
+/// the archive, events, and last-message file are kept either way.
+pub(super) fn ensure_task_succeeded(outcome: &TaskOutcome) -> Result<()> {
+    anyhow::ensure!(outcome.is_success(), "Task did not complete: {}", outcome.description());
     Ok(())
 }
 

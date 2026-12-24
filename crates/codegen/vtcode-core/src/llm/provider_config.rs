@@ -192,24 +192,6 @@ define_provider_config!(
     Some(crate::config::constants::env_vars::MINIMAX_BASE_URL),
 );
 define_provider_config!(
-    /// Provider configuration for OpenCode Zen.
-    OpenCodeZenProviderConfig,
-    "opencode-zen",
-    "OpenCode Zen",
-    crate::config::constants::models::opencode_zen::DEFAULT_MODEL,
-    crate::config::constants::urls::OPENCODE_ZEN_API_BASE,
-    Some(crate::config::constants::env_vars::OPENCODE_ZEN_BASE_URL),
-);
-define_provider_config!(
-    /// Provider configuration for OpenCode Go.
-    OpenCodeGoProviderConfig,
-    "opencode-go",
-    "OpenCode Go",
-    crate::config::constants::models::opencode_go::DEFAULT_MODEL,
-    crate::config::constants::urls::OPENCODE_GO_API_BASE,
-    Some(crate::config::constants::env_vars::OPENCODE_GO_BASE_URL),
-);
-define_provider_config!(
     /// Provider configuration for Qwen.
     QwenProviderConfig,
     "qwen",
@@ -228,15 +210,6 @@ define_provider_config!(
     Some(crate::config::constants::env_vars::STEPFUN_BASE_URL),
 );
 define_provider_config!(
-    /// Provider configuration for Evolink.
-    EvolinkProviderConfig,
-    "evolink",
-    "Evolink",
-    crate::config::constants::models::evolink::DEFAULT_MODEL,
-    crate::config::constants::urls::EVOLINK_API_BASE,
-    Some(crate::config::constants::env_vars::EVOLINK_BASE_URL),
-);
-define_provider_config!(
     /// Provider configuration for xAI (Grok).
     XAIProviderConfig,
     "xai",
@@ -244,15 +217,6 @@ define_provider_config!(
     crate::config::constants::models::xai::DEFAULT_MODEL,
     crate::config::constants::urls::XAI_API_BASE,
     Some(crate::config::constants::env_vars::XAI_BASE_URL),
-);
-define_provider_config!(
-    /// Provider configuration for Poolside.
-    PoolsideProviderConfig,
-    "poolside",
-    "Poolside",
-    crate::config::constants::models::poolside::DEFAULT_MODEL,
-    crate::config::constants::urls::POOLSIDE_API_BASE,
-    Some(crate::config::constants::env_vars::POOLSIDE_BASE_URL),
 );
 define_provider_config!(
     /// Provider configuration for the Vercel AI Gateway.
@@ -366,11 +330,8 @@ mod tests {
         check_default!(LlamaCppProviderConfig, "llamacpp");
         check_default!(MiMoProviderConfig, "mimo");
         check_default!(MinimaxProviderConfig, "minimax");
-        check_default!(OpenCodeZenProviderConfig, "opencode-zen");
-        check_default!(OpenCodeGoProviderConfig, "opencode-go");
         check_default!(QwenProviderConfig, "qwen");
         check_default!(StepFunProviderConfig, "stepfun");
-        check_default!(EvolinkProviderConfig, "evolink");
         check_default!(XAIProviderConfig, "xai");
         check_default!(NvidiaProviderConfig, "nvidia");
         check_default!(MergeGatewayProviderConfig, "merge-gateway");

@@ -362,6 +362,18 @@ fn readonly_git_and_inspection_options_stay_fail_closed() {
         "sed -n 's/a/b/e' README.md",
         "fd --exec sh -c 'touch out'",
         "tree -o out.txt",
+        // Bundled short options and abbreviated long options reach the same
+        // writers and launchers as the full spelling.
+        "tree -ao out.txt",
+        "sort -uo README.md README.md",
+        "sort --outp=out.txt README.md",
+        "git diff --outpu=out.txt",
+        "git diff --ext",
+        "git grep -Osh pattern",
+        "git grep --open-files-in-pager=sh pattern",
+        "fd -Hx rm",
+        "fd -X rm",
+        "uniq README.md out.txt",
         "ast-grep -r 'README.md'",
         // `sg` also names the shadow-utils group-switch command, which runs an
         // arbitrary command. It must never be classified as a read-only

@@ -12,7 +12,11 @@ impl DesktopView {
     pub(in crate::desktop::view) fn render_queued_messages(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let count = self.visible_queue_depth();
-        let title = rust_i18n::t!("app.composer.queued_count", count = count).to_string();
+        let paused = self.queue_is_paused();
+        let mut title = rust_i18n::t!("app.composer.queued_count", count = count).to_string();
+        if paused {
+            title.push_str(" · Paused");
+        }
         // (row index, echo id, entry id, prompt) per row, oldest first.
         // Authoritative previews (no local entries) carry no ids: their rows
         // render without actions rather than guessing identity the service
@@ -56,17 +60,32 @@ impl DesktopView {
             .flex()
             .flex_col()
             .gap_1()
-            // Header row: only the count. Editing moved inline to each entry
+            // Header row: the count, plus Resume after a stop. Editing moved inline to each entry
             // so any queued prompt can be changed without popping it to the
             // composer; the count matches the entry cards' content inset
             // (panel px_2 + row px_2), not an intermediate half-step.
             .child(
-                div().w_full().flex().items_center().px_2().child(
-                    div()
-                        .id("queued-messages-title")
-                        .test_support()
-                        .child(row_title(title, &colors)),
-                ),
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_2()
+                    .child(
+                        div()
+                            .id("queued-messages-title")
+                            .test_support()
+                            .child(row_title(title, &colors)),
+                    )
+                    .when(paused, |header| {
+                        header.child(
+                            desktop_ghost_button("queued-resume")
+                                .label("Resume")
+                                .tooltip("Run the queued prompts".to_string())
+                                .xsmall()
+                                .on_click(cx.listener(|view, _, _, cx| view.resume_queue(cx))),
+                        )
+                    }),
             )
             .children(rows.into_iter().map(|(row_index, echo_id, entry_id, prompt)| {
                 let steer_pending = echo_id
@@ -76,7 +95,7 @@ impl DesktopView {
                     .prompt_queue
                     .queued_submissions
                     .get(row_index)
-                    .is_some_and(|entry| !entry.prompt.trim().is_empty() && entry.user_attachments.is_empty());
+                    .is_some_and(|entry| !entry.prompt.trim().is_empty() && entry.attachments.is_empty());
                 let remove_label = rust_i18n::t!("app.composer.remove_queued").to_string();
                 // Each entry reads as one card in a compact stack: its own
                 // surface, a hairline boundary, and stable icon/text/action
@@ -225,4 +244,57 @@ impl DesktopView {
                 }
             }))
     }
+}
+
+/// Stable id for the inline editor's input, scoped to its row.
+fn queued_edit_input_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-edit-input", queued_row_discriminator(row_index, echo_id))
+}
+
+/// Stable id for the inline editor's Save action.
+fn queued_edit_save_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-edit-save", queued_row_discriminator(row_index, echo_id))
+}
+
+/// Stable id for the inline editor's Cancel action.
+fn queued_edit_cancel_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-edit-cancel", queued_row_discriminator(row_index, echo_id))
+}
+
+/// Hash the row's stable identity (echo id when bound, slot index fallback)
+/// into a bounded usize discriminator, matching `opaque_path_element_id`.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "all supported targets are 64-bit, so the u64 hash never truncates"
+)]
+fn queued_row_discriminator(row_index: usize, echo_id: Option<&str>) -> usize {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    echo_id.map_or(row_index, |echo_id| {
+        echo_id.hash(&mut hasher);
+        hasher.finish() as usize
+    })
+}
+
+/// Bounded row element id: local rows echo the client transcript id,
+/// authoritative preview rows fall back to their slot index.
+fn queued_row_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-row", queued_row_discriminator(row_index, echo_id))
+}
+
+/// Bounded remove-action element id, paired with its row.
+fn queued_remove_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-remove", queued_row_discriminator(row_index, echo_id))
+}
+
+/// Bounded steer-action element id, paired with its row.
+pub(in crate::desktop::view) fn queued_steer_element_id(
+    row_index: usize,
+    echo_id: Option<&str>,
+) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-steer", queued_row_discriminator(row_index, echo_id))
+}
+
+/// Bounded edit-action element id, paired with its row.
+fn queued_edit_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::named_usize("queued-edit", queued_row_discriminator(row_index, echo_id))
 }
