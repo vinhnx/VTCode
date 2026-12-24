@@ -7,16 +7,21 @@
 <style>
 /* 1280x640: the 2:1 shape that GitHub and X both use. Text is sized to stay readable in a 500px wide preview, and the
    wide margin survives sites that crop the edges. */
+/* The Ciapre Dark theme: its ground, its text colour, and the same colour dimmed. */
+html:root { --ground: #262626; --ink: #bfb38f; --quiet: #857d66; --line: #4a4639; }
 html body { width: 1280px; height: 640px; padding: 84px 92px; overflow: hidden; display: flex; flex-direction: column; background: var(--ground); }
-body .name { display: flex; align-items: center; gap: 22px; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+/* The Mac app's welcome row: the outline V, a hairline, the name. */
+body .name { display: flex; align-items: center; gap: 0; height: 60px; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+body .name img { margin-right: 24px; }
+body .name i { width: 2px; height: 48px; margin-right: 26px; background: var(--line); }
 body h1 { margin-top: auto; font-size: 152px; line-height: 1; letter-spacing: -0.045em; }
 body h1 span { display: block; }
-/* The icon and the large letters carry blank space on their left; pull them back to the margin. */
-body .name, body h1 { margin-left: -7px; }
+/* Large letters carry blank space on their left; pull them back to the margin. */
+body h1 { margin-left: -7px; }
 </style>
 </head>
 <body>
-<div class="name"><img src="../../resources/icons/vtcode-app-light-512.png" width="76" height="76" alt="">VT Code</div>
+<div class="name"><img src="../../resources/icons/vtcode-logo.svg" width="58" height="63" alt=""><i></i>VT Code</div>
 <h1>Let it code. <span>Keep control.</span></h1>
 </body>
 </html>

@@ -1,19 +1,21 @@
-/* The Mac app, in the theme it starts with: Noir. System font, layered neutral surfaces, 6 px cards and hairlines. */
-.desk { --ground: #0a0a0b; --ink: #f4f4f5; --quiet: #a0a0a6; --accent: #cc8a3e; --alert: #e08f8c; --red: #c16a68; --green: #63c779; --detail: #a5afaa;
-  background: #121213; font: 13px/1.5 var(--sans); }
-.d-bar { flex: none; height: 38px; padding: 0 14px; color: #d0d0d3; }
-.d-bar b { color: var(--ink); }
-.d-arrows { color: #8a8a90; margin: 0 8px 0 18px; }
-.d-body { flex: 1; display: flex; min-height: 0; }
-.d-rail { flex: none; width: 44px; padding-top: 12px; display: grid; gap: 18px; align-content: start; justify-items: center; }
-.d-rail svg { width: 16px; fill: none; stroke: #c4c4c8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* Its corners share a centre with the window: 12px outside, less the 8px gap. */
-.d-panel { flex: 1; margin: 0 8px 8px 0; border-radius: 4px; background: var(--ground); }
+/* The Mac app in Zen mode, the layout it starts with: no toolbar or sidebar, one column, and a few floating controls.
+   Noir's surfaces with the Ciapre accent, the system font, 6 px cards and hairlines. */
+.desk { --ground: #0a0a0b; --ink: #f4f4f5; --quiet: #a0a0a6; --accent: #bfb38f; --alert: #e08f8c; --red: #c16a68; --green: #63c779; --detail: #a5afaa;
+  background: var(--ground); font: 13px/1.5 var(--sans); }
+.d-bar { position: relative; flex: none; height: 40px; padding: 0 14px; }
+.d-zen { position: absolute; z-index: 1; top: 9px; right: 12px; display: flex; gap: 12px; padding: 5px 9px; border-radius: 999px; background: #1c1c1f; box-shadow: inset 0 0 0 1px #2c2c30, 0 4px 12px #0006; }
+.d-zen svg { width: 14px; fill: none; stroke: #c4c4c8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.d-zen svg:last-child { stroke: var(--accent); }
+.d-body { flex: 1; min-height: 0; }
 .d-column { position: relative; max-width: 680px; height: 100%; margin: 0 auto; padding-inline: 16px; display: flex; flex-direction: column; }
-.d-title { font-weight: 600; height: 38px; line-height: 38px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .d-rows { flex: 1; min-height: 0; overflow: hidden auto; }
 .d-rows > * { margin-bottom: 11px; }
-.d-empty { position: absolute; inset: 0 0 90px; display: flex; gap: 12px; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; }
+/* An empty thread: the V, a hairline and the name, then the workspace, on the line where the prompt starts. */
+.d-empty { flex: none; padding: 0 2px 6px; }
+.d-empty > div { display: flex; align-items: center; gap: 12px; font-size: 20px; line-height: 28px; }
+.d-empty i { width: 1px; height: 20px; background: #2c2c30; }
+.d-empty b { font-weight: 600; }
+.d-empty > span { display: block; margin-top: 12px; line-height: 28px; color: var(--quiet); }
 .d-user { width: fit-content; max-width: 80%; margin-left: auto; padding: 7px 14px; border-radius: 16px; background: #26262a; }
 .d-say { padding-inline: 14px; }
 .d-say code { background: #242427; border-radius: 4px; padding: 1px 4px; font: 11.5px var(--mono); }
@@ -22,7 +24,8 @@
 .d-dot.running { background: var(--accent); }
 .d-dot.failed { background: var(--red); }
 .d-end { margin-left: auto; }
-.d-controls .d-end { overflow: hidden; text-overflow: ellipsis; }
+.d-controls > * { flex: none; }
+.d-controls .d-end { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .d-muted { color: var(--quiet); }
 .d-add { color: var(--green); }
 .d-del { color: #d9827f; }
@@ -30,8 +33,10 @@
 .d-card-head, .d-card-file { display: flex; gap: 8px; }
 .d-card-file { font: 11.5px/22px var(--mono); }
 .d-status { flex: none; height: 24px; padding-left: 14px; color: var(--quiet); }
-.d-composer { flex: none; padding: 6px 2px 12px; }
+.d-composer { flex: none; padding: 6px 2px 16px; }
 .d-draft { min-height: 36px; color: #929298; }
 .d-draft.typed { color: var(--ink); }
 .d-controls { display: flex; align-items: center; gap: 14px; font-size: 12px; white-space: nowrap; }
-.d-send { flex: none; width: 24px; line-height: 24px; border-radius: 50%; text-align: center; background: #3b2c1a; }
+.d-send { flex: none; width: 24px; line-height: 24px; border-radius: 50%; text-align: center; background: #2b2923; }
+/* Filled once there is something to send, and while a run can be stopped. */
+.d-send.ready { background: var(--accent); color: var(--ground); font-weight: 600; }

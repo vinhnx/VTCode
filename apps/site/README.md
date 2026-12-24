@@ -39,12 +39,13 @@ the recording.
 
 ## Retake the share card
 
-`public/social.jpg` is the preview that X and other sites show for a link. `social.html` draws it from the page's own
-styles and holds only the icon, the name and the headline. It is not published.
+`public/social.png` is the preview that X and other sites show for a link. `social.html` draws it from the page's own
+styles, in the Ciapre Dark theme, and holds only the logo, the name and the headline. It is not published.
 
 ```bash
 bun ./index.html ./social.html          # then open /social
 ```
 
-Capture it at 1280x640 with a device pixel ratio of 2, as a JPEG under 1 MB, which is GitHub's limit. GitHub does not
-read it from the site: upload the same file under Settings, General, Social preview.
+Capture it at 1280x640 with a device pixel ratio of 2, as a PNG under 1 MB, which is GitHub's limit, and compress it
+without loss. This is the only copy. GitHub does not read it from the site: upload the same file under Settings,
+General, Social preview.
