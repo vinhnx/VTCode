@@ -40,7 +40,7 @@ the recording.
 ## Retake the share card
 
 `public/social.jpg` is the preview that X and other sites show for a link. `social.html` draws it from the page's own
-styles and app window. It is not published.
+styles and holds only the icon, the name and the headline. It is not published.
 
 ```bash
 bun ./index.html ./social.html          # then open /social
