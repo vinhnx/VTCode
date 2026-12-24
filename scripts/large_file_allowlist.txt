@@ -19,6 +19,7 @@ patches/simdutf/cpp/simdutf.cpp=3_000_000
 resources/gif/vtcode.gif=2_000_000
 resources/gif/demo-desktop.gif=6_000_000
 resources/videos/vtcode-mac-film.mp4=3_000_000
+resources/videos/vtcode-cli-film.mp4=3_500_000
 
 # Generated producer-audit diagnostics snapshot; capped, not exempt.
 docs/development/diagnostics/producer-audit.json=800_000
