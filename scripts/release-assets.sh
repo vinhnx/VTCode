@@ -450,7 +450,8 @@ release_is_newest() {
     [[ "$(printf '%s\n%s\n' "$latest" "$1" | sort -V | tail -n1)" == "$1" ]]
 }
 
-# Check that GitHub holds every file release <version> needs, by name.
+# Check that GitHub holds every file release <version> needs. A file whose
+# upload did not finish does not count.
 # RELEASE_REQUIRE_WINDOWS=false excuses the Windows files, as in release.sh.
 #
 #   validate_uploaded_release <version>
@@ -460,7 +461,8 @@ validate_uploaded_release() {
         return 2
     fi
     local names name stage rc=0
-    names=$(gh release view "$1" --json assets --jq '.assets[].name') || return 1
+    names=$(gh release view "$1" --json assets \
+        --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name') || return 1
     stage=$(mktemp -d) || return 1
     while IFS= read -r name; do
         [[ -z "$name" ]] || : >"$stage/$(basename "$name")"
@@ -468,6 +470,12 @@ validate_uploaded_release() {
     if [[ "${RELEASE_REQUIRE_WINDOWS:-true}" != "true" ]]; then
         local windows="$1-x86_64-pc-windows-msvc"
         touch "$stage/vtcode-$windows."{zip,sha256} "$stage/compat-vtcode-$windows.tar.gz.compat"
+    fi
+    # The desktop app is optional, but Homebrew links to it when its checksum is there.
+    local desktop="vtcode-desktop-$1-aarch64-apple-darwin.zip"
+    if [[ -f "$stage/$desktop.sha256" && ! -f "$stage/$desktop" ]]; then
+        echo "missing required release asset: $desktop" >&2
+        rc=1
     fi
     validate_release_assets "$stage" "$1" || rc=1
     rm -rf "$stage"

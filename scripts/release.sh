@@ -65,6 +65,23 @@ export GH_SPINNER_DISABLED=${GH_SPINNER_DISABLED:-1}
 RELEASE_NOTES_FILE=$(mktemp)
 trap 'rm -f "$RELEASE_NOTES_FILE"' EXIT
 
+# Point Homebrew at public release <version>, unless a newer one is public.
+#
+#   update_homebrew <version> <sha>...
+update_homebrew() {
+	local version=$1 newest=0
+	release_is_newest "$version" || newest=$?
+	case "$newest" in
+	0) publish_homebrew_tap "$@" ;;
+	1) print_warning "A newer release is already public; Homebrew stays on that one" ;;
+	*)
+		print_error "Could not read the latest release; Homebrew was not updated"
+		print_info "Try again with: $0 $version --publish"
+		return 1
+		;;
+	esac
+}
+
 # Publish a staged draft as it is: nothing is built or uploaded, so users get
 # the files that were checked. Safe to repeat after a failure.
 publish_staged_release() {
@@ -86,21 +103,6 @@ publish_staged_release() {
 	fi
 	print_success "GitHub Release $version is public"
 
-	local newest=0
-	release_is_newest "$version" || newest=$?
-	case "$newest" in
-	0) ;;
-	1)
-		print_warning "A newer release is already public; Homebrew stays on that one"
-		return 0
-		;;
-	*)
-		print_error "Could not read the latest release; Homebrew was not updated"
-		print_info "Try again with: $0 $version --publish"
-		exit 1
-		;;
-	esac
-
 	# Read the checksums from the release itself: local ones may be of another build.
 	local sums target
 	local -a shas=()
@@ -117,7 +119,7 @@ publish_staged_release() {
 	# A release can ship without the desktop app.
 	shas+=("$(awk '{print $1}' "$sums/vtcode-desktop-$version-aarch64-apple-darwin.zip.sha256" 2>/dev/null || true)")
 	rm -rf "$sums"
-	publish_homebrew_tap "$version" "${shas[@]}"
+	update_homebrew "$version" "${shas[@]}"
 }
 
 main() {
@@ -909,7 +911,7 @@ main() {
 	# download while the release is a draft.
 	if [[ "$skip_binaries" == 'false' && "$release_draft" == 'false' ]]; then
 		print_info "Step 5: Publishing Homebrew formula and desktop cask to vinhnx/homebrew-tap..."
-		publish_homebrew_tap "$released_version" "${release_x86_sha:-}" "${release_arm_sha:-}" "${release_arm_linux_sha:-}" "${release_x86_linux_sha:-}" "${release_desktop_sha:-}"
+		update_homebrew "$released_version" "${release_x86_sha:-}" "${release_arm_sha:-}" "${release_arm_linux_sha:-}" "${release_x86_linux_sha:-}" "${release_desktop_sha:-}"
 	fi
 
 	# 6. Handle docs.rs rebuild

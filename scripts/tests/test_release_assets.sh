@@ -619,6 +619,14 @@ for assets in "" "${uploaded/vtcode-9.9.9-x86_64-pc-windows-msvc.zip/other.zip}"
         pass "validate_uploaded_release rejects a release with $(grep -c . <<<"$assets") files"
     fi
 done
+# The desktop app is optional, but not half of it.
+desktop=vtcode-desktop-9.9.9-aarch64-apple-darwin.zip
+if STUB_ASSETS=$uploaded$'\n'$desktop$'\n'$desktop.sha256 validate_uploaded_release 9.9.9 >/dev/null 2>&1 &&
+    ! STUB_ASSETS=$uploaded$'\n'$desktop.sha256 validate_uploaded_release 9.9.9 >/dev/null 2>&1; then
+    pass "validate_uploaded_release rejects a desktop checksum without its archive"
+else
+    fail_test "validate_uploaded_release checks the desktop app wrongly"
+fi
 # The emergency opt-out excuses Windows only.
 if RELEASE_REQUIRE_WINDOWS=false STUB_ASSETS=$(grep -v windows <<<"$uploaded") \
     validate_uploaded_release 9.9.9 >/dev/null 2>&1 &&

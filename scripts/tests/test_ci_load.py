@@ -503,7 +503,7 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
             'upload_release_asset_with_retry "$released_version"',
             'append_desktop_release_notes "$released_version"',
             'publish_release "$released_version"',
-            'publish_homebrew_tap "$released_version"',
+            'update_homebrew "$released_version"',
         ]
         script = script[script.index("\nmain() {") :]
         positions = [script.index(step) for step in steps]
@@ -516,9 +516,10 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
         body = script.split("publish_staged_release() {", 1)[1].split("\n}\n", 1)[0]
         for step in ("cargo ", "upload_release_asset", "release upload", "get_current_version"):
             self.assertNotIn(step, body, "publish the files that were checked, for the version that was named")
-        steps = ["validate_uploaded_release", "publish_release", "release_is_newest", "publish_homebrew_tap"]
+        steps = ["validate_uploaded_release", "publish_release", "update_homebrew"]
         positions = [body.index(f'{step} "$version"') for step in steps]
         self.assertEqual(positions, sorted(positions))
+        self.assertEqual(script.count("publish_homebrew_tap"), 1, "only update_homebrew may move Homebrew")
 
     def test_release_commands_reject_the_wrong_version(self):
         def run(*args):
