@@ -260,6 +260,36 @@ class McpProviderDocsGateTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("comparison base is unavailable", stderr.getvalue())
 
+    def test_main_is_compared_with_its_previous_commit(self):
+        # On main the merge-base is HEAD itself. Older guides are not additions, but one from the last commit is.
+        with mock.patch.dict(os.environ, {module.BASE_SHA_ENV: ""}):
+            self.commit_all("root")
+            self.write("docs/guides/sem-mcp.md")
+            self.commit_all("older guide")
+            self.write("docs/faq.md")
+            self.commit_all("unrelated")
+            self.assertEqual(self.run_main()[0], 0)
+            self.write("docs/guides/specstream-mcp.md")
+            self.commit_all("new guide")
+            status, stderr = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("specstream", stderr)
+        self.assertNotIn("sem-mcp", stderr)
+
+    def test_explicit_base_older_than_the_parent_is_used(self):
+        with mock.patch.dict(os.environ, {module.BASE_SHA_ENV: ""}):
+            self.commit_all("root")
+            root = module._rev_parse(self.root, "HEAD")
+            self.write("docs/guides/sem-mcp.md")
+            self.commit_all("older guide")
+            self.write("docs/faq.md")
+            self.commit_all("unrelated")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = module.main(["--root", str(self.root), "--base", root])
+        self.assertEqual(status, 1)
+        self.assertIn("sem-mcp", stderr.getvalue())
+
     def test_env_base_sha_is_used(self):
         """CI passes the PR base SHA via env; it must beat the local fallback."""
         self.write("docs/guides/sem-mcp.md")

@@ -1,15 +1,55 @@
 #!/bin/bash
-# Pre-push hook: the same fast gate CI runs, workspace-wide.
+# Pre-push hook: what CI cannot do quickly, or at all.
 #
-# Runs check-dev.sh (rustfmt, clippy default-members, cargo check, governance
-# gates) in quiet mode. Tests are deliberately not repeated here: CI runs the
-# full suite on main and the diff-reachable selection on PRs, so re-running
-# minutes of tests on every push adds the exact waiting the gate design
-# removes. A push that skips tests still gets them from CI — this hook only
-# catches what would waste a CI round trip.
+# Runs check-dev.sh (rustfmt, clippy, cargo check, governance gates) in quiet
+# mode, workspace-wide. The Linux test suite is not repeated here: CI runs it.
+#
+# On a Mac, changes to the desktop app, sandbox or terminal code also run the
+# macOS checks. CI does not run those for each change, because GitHub has few
+# free macOS runners.
 #
 # Installed by scripts/install-hooks.sh via `git config core.hooksPath`.
 
 set -euo pipefail
 
-exec ./scripts/check-dev.sh --quiet --workspace
+# Whether the commit $1 needs the macOS checks. Without origin/main there is
+# nothing to compare with, so it does. Only a clear "no" from the scope script
+# skips them, so an error there runs them too.
+needs_mac() {
+	local base
+	base=$(git merge-base origin/main "$1" 2>/dev/null || true)
+	[ "$base" != "$1" ] || return 1
+	[ -n "$base" ] || return 0
+	! python3 scripts/ci_scope.py --base "$base" --head "$1" | grep -x 'mac=false' >/dev/null
+}
+
+# Git lists each pushed ref on stdin: <local ref> <commit> <remote ref> <commit>.
+# An all-zero commit deletes the remote ref.
+run_mac=false
+if [ "$(uname -s)" = "Darwin" ]; then
+	head=$(git rev-parse HEAD)
+	while read -r ref commit _; do
+		[ -n "${commit//0/}" ] || continue
+		commit=$(git rev-parse --verify --quiet "$commit^{commit}") || continue
+		needs_mac "$commit" || continue
+		if [ "$commit" != "$head" ]; then
+			echo "pre-push: $ref needs the macOS checks, but it is not checked out here." >&2
+			echo "Check it out and push again. To push without any checks, use git push --no-verify." >&2
+			exit 1
+		fi
+		# The checks build the files on disk, so they must match the commit.
+		dirty=$(git status --porcelain -- .cargo Cargo.toml Cargo.lock build.rs crates scripts src tests)
+		if [ -n "$dirty" ]; then
+			echo "pre-push: $ref needs the macOS checks, but there are uncommitted changes:" >&2
+			echo "$dirty" >&2
+			echo "Commit them and push again. To push without any checks, use git push --no-verify." >&2
+			exit 1
+		fi
+		run_mac=true
+	done
+fi
+
+./scripts/check-dev.sh --quiet --workspace
+if [ "$run_mac" = true ]; then
+	./scripts/check.sh macos
+fi

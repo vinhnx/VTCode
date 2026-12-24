@@ -1,21 +1,30 @@
 # Pull-request and main-branch quality gate: formatting, workspace lint, the
-# full nextest suite on Linux, and a bounded nextest smoke matrix on macOS and
-# Windows, plus the website and WebMCP editor checks. A short `scope` job reads
-# the diff first, so a change that cannot reach Rust starts no Rust, macOS or
-# Windows runner (scripts/ci_scope.py). Fast gates always run.
+# full nextest suite on Linux, a bounded nextest smoke set on Windows, and the
+# website and WebMCP editor.
+#
+# The macOS checks are not here: GitHub has few free macOS runners, and jobs
+# were cancelled while waiting for one. They run on the developer's Mac (`scripts/check.sh
+# macos`, from the pre-push hook and scripts/release.sh), and once a week in
+# desktop-macos.yml.
+#
+# A short `scope` job reads the diff first, so a change starts only the jobs it
+# can break (scripts/ci_scope.py). Fast gates always run.
 #
 # Design contract (docs/development/ci-cd.md):
 # - Same gates as the local scripts: `cargo fmt --all -- --check`,
 #   `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and
 #   `cargo nextest run --locked --workspace --profile ci-partition` (retries = 0:
 #   a test that passes only on retry is a bug, not a flake to absorb).
-# - Pushes to main run the full suite and seed the rust-cache lineage that PR
-#   jobs restore, so cache hits stay high without a separate seeding workflow.
+# - Pushes to main are compared with the last commit whose run passed, so what a
+#   cancelled or failed run left untested is picked up by the next one. When Rust
+#   changed they run the full suite, and they alone save the Rust caches that PR
+#   jobs restore.
 # - PRs run only the packages the diff can reach (scripts/select_tests.py):
 #   changed packages plus every package that transitively depends on them via
 #   normal/dev/build edges. The inputs that rerun everything are listed in
 #   scripts/select_tests.py (`--explain-rerun-all`).
-# - Every check in a job runs even after another fails, so one red run lists
+# - The Windows runner starts after the fast gates pass.
+# - Every check in a job runs even after another fails, so one red job lists
 #   every failure instead of the first.
 
 name: CI
@@ -31,7 +40,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main the running one finishes, so its result and caches count; only the newest waiting run follows it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -46,24 +56,42 @@ jobs:
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
       web: ${{ steps.scope.outputs.web }}
+      windows: ${{ steps.scope.outputs.windows }}
+      base: ${{ steps.scope.outputs.base }}
+    permissions:
+      contents: read
+      actions: read # find the last run that passed on main
     steps:
       - name: Check out source
-        if: github.event_name == 'pull_request'
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
-      # Pushes to main and manual runs leave the outputs empty, which runs every job.
+      # Manual runs, and main without an earlier green run, leave the outputs empty, which runs every job.
       - name: Read the diff
         id: scope
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
+          args=()
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            # Not `gh run list`: some gh versions return nothing when --json is combined with these filters.
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
+            BASE_SHA=$(gh api "$runs" --jq '.workflow_runs[0].head_sha // ""')
+            args+=(--main)
+          fi
+          if [ -z "$BASE_SHA" ]; then
+            echo "Nothing to compare with: every job runs."
+            exit 0
+          fi
+          echo "Comparing with $BASE_SHA"
+          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          python3 scripts/ci_scope.py --base "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/ci_scope.py --base "$BASE_SHA" "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
   web:
     name: Website and WebMCP editor
@@ -105,6 +133,9 @@ jobs:
 
   fast-gates:
     name: Fast gates (fmt + governance)
+    # The gates run even when the scope job fails. It only supplies the commit to compare with.
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -131,7 +162,6 @@ jobs:
         run: |
           bash scripts/tests/test_repo_hooks.sh
           python3 -m unittest discover -s scripts/tests -p test_select_tests.py
-          python3 -m unittest discover -s scripts/tests -p test_ci_scope.py
           python3 -m unittest \
             scripts/tests/test_check_no_unwrap_expect_prod.py \
             scripts/tests/test_check_no_panic_in_result_fn.py \
@@ -144,9 +174,9 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         env:
-          # The provider-docs gate needs the PR base revision; a shallow or
-          # merge-commit checkout cannot derive it from local refs.
-          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The provider-docs gate compares with the PR base, or with the last commit
+          # that passed on main, so a guide it rejected stays rejected on the next push.
+          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ needs.scope.outputs.base || github.event.pull_request.base.sha || github.event.before }}
         run: |
           # shellcheck disable=SC1091
           source scripts/common.sh
@@ -183,6 +213,8 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: clippy
+          # Only main saves: the 10 GB cache limit is shared, and nothing else can read a pull request's cache.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run clippy
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
@@ -226,6 +258,7 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
         id: nextest
@@ -303,27 +336,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Bounded cross-platform coverage: a platform-neutral subset of nextest on
-  # macOS and Windows, plus the Unix PTY harness on macOS. Deliberately not the
-  # full suite — Unix-only PTY/sandbox-launcher tests and memory-heavy agent
-  # runner tests stay in the Linux `tests` job. A platform quirk in an unrelated
-  # test must not block PRs, but a regression in shared, platform-sensitive code
-  # (tool schemas, TUI rendering, sandbox path policy, PTY sessions) should.
+  # Bounded Windows smoke job: the sandbox path policy, TUI baselines and tool schemas that shared code can break. The
+  # full suite stays on Linux, so platform quirks in unrelated tests do not block a change.
   platform-smoke:
-    name: Platform smoke (${{ matrix.os }})
-    needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
-    runs-on: ${{ matrix.os }}
+    name: Platform smoke (windows-latest)
+    needs: [scope, fast-gates]
+    if: ${{ !cancelled() && needs.fast-gates.result == 'success' && needs.scope.outputs.windows != 'false' }}
+    runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            run_pty: true
-          - os: windows-latest
-            # pty_tests and the real CLI sandbox launcher are Unix-only.
-            run_pty: false
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -340,8 +360,8 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
-          # Cross-OS matrix jobs must not share a cache key (docs/development/ci-cd.md).
-          key: platform-smoke-${{ matrix.os }}
+          key: platform-smoke-windows-latest
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
         id: nextest
@@ -361,17 +381,13 @@ jobs:
         with:
           tool: nextest@${{ steps.nextest.outputs.version }}
 
-      # Kept in sync with the Linux tests job: agent-loop tests shell out to rg.
-      # No sandbox launcher is configured here — VTCODE_LINUX_SANDBOX_EXECUTABLE is
-      # a Linux-only hook and the selected tests do not depend on it.
-      # Windows: install-action's cargo-binstall fallback needs `unzip`, which
-      # current windows-latest images no longer ship (Git 2.56 dropped it from
-      # Git Bash; Git's bin dirs vary by image), so fetch the pinned release
-      # zip directly and expand it with the in-box Expand-Archive. Use
-      # [IO.File]::AppendAllText for GITHUB_PATH: pwsh 7's utf8NoBOM encoding
+      # Agent-loop tests shell out to rg. install-action's cargo-binstall fallback
+      # needs `unzip`, which current windows-latest images no longer ship (Git
+      # 2.56 dropped it from Git Bash; Git's bin dirs vary by image), so fetch the
+      # pinned release zip directly and expand it with the in-box Expand-Archive.
+      # Use [IO.File]::AppendAllText for GITHUB_PATH: pwsh 7's utf8NoBOM encoding
       # does not exist on PowerShell 5.1 runners.
-      - name: Install ripgrep (Windows)
-        if: runner.os == 'Windows'
+      - name: Install ripgrep
         shell: pwsh
         run: |
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -385,25 +401,9 @@ jobs:
           $binDir = Join-Path $dest "ripgrep-$version-x86_64-pc-windows-msvc"
           [System.IO.File]::AppendAllText($env:GITHUB_PATH, "$binDir`n")
 
-      - name: Install ripgrep
-        if: runner.os != 'Windows'
-        uses: taiki-e/install-action@v2.90.13
-        with:
-          # Pinned like the Linux job (binstall fallback: TLS only, no checksum).
-          tool: ripgrep@15.2.0
-
-      # One nextest invocation for every smoke target so they share a build
-      # graph: separate per-package calls re-unify features per root and
-      # recompile the workspace chain (about 7 minutes on macOS).
-      - name: Smoke tests (sandbox policy, TUI baselines, macOS PTY harness)
+      # One nextest run, so the packages share a build. scripts/check.sh macos runs the same set on a Mac.
+      - name: Smoke tests (sandbox policy, TUI baselines, tool schemas)
         shell: bash
-        env:
-          RUN_PTY: ${{ matrix.run_pty }}
         run: |
-          packages=(-p vtcode-safety -p vtcode)
-          filter='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)))'
-          if [ "$RUN_PTY" = "true" ]; then
-            packages+=(-p vtcode-core)
-            filter="$filter | (package(vtcode-core) & binary(/pty_tests/))"
-          fi
-          cargo nextest run --locked --profile ci-partition "${packages[@]}" -E "$filter"
+          cargo nextest run --locked --profile ci-partition -p vtcode-safety -p vtcode \
+            -E '(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)))'

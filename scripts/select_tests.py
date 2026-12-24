@@ -175,8 +175,8 @@ def format_package_args(selected: set[str]) -> str:
     return " ".join(f"-p {name}" for name in sorted(selected))
 
 
-def changed_files_for_base(base: str, repo_root: str) -> list[str]:
-    """Changed files between the base snapshot and the current checkout.
+def changed_files_for_base(base: str, repo_root: str, head: str = "HEAD") -> list[str]:
+    """Changed files between the base snapshot and ``head``, by default the current checkout.
 
     Two-dot diff on purpose: if main moved past the recorded base, its changes
     also appear here, widening selection. Over-selection never hides a test.
@@ -186,10 +186,12 @@ def changed_files_for_base(base: str, repo_root: str) -> list[str]:
     them onto ``repo_root``.
     """
     output = subprocess.check_output(
-        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..HEAD"],
+        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}"],
         cwd=repo_root,
     )
     files = [path for path in output.decode(errors="replace").split("\0") if path]
+    if head != "HEAD":
+        return files
     # Untracked files are invisible to git diff but are part of the change in
     # local runs; in CI the checkout is clean, so this list is empty there.
     untracked = subprocess.check_output(

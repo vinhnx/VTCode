@@ -4,7 +4,7 @@
 # The hooks are fast and local by design — a hook, not a line in AGENTS.md,
 # because agents and humans skip steps that are not enforced:
 #   scripts/hooks/pre-commit — rustfmt + governance gates on the staged diff
-#   scripts/hooks/pre-push   — check-dev.sh --workspace (the CI fast gate)
+#   scripts/hooks/pre-push   — check-dev.sh --workspace, plus the macOS checks on a Mac
 #
 # Idempotent: re-running is safe. Refuses to replace an existing non-repo hook
 # so unrelated tooling is never clobbered.
@@ -27,5 +27,5 @@ git config core.hooksPath scripts/hooks
 
 echo "Hooks installed (core.hooksPath=scripts/hooks):"
 echo "  pre-commit: rustfmt --check + governance gates on staged files"
-echo "  pre-push:   ./scripts/check-dev.sh --quiet --workspace"
+echo "  pre-push:   ./scripts/check-dev.sh --quiet --workspace, and ./scripts/check.sh macos when a change needs it"
 echo "Remove with: git config --unset core.hooksPath"

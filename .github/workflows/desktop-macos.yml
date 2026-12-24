@@ -1,66 +1,15 @@
 name: Desktop macOS
 
+# A weekly backstop for the checks that run on the developer's Mac (scripts/check.sh macos), plus an app bundle to try.
+# It does not run for each change: GitHub has few free macOS runners.
 on:
-  # Keep the pull_request and push path lists identical; the PR run validates
-  # desktop inputs while main also builds the bundle from those same inputs.
-  pull_request:
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "crates/codegen/vtcode-desktop/**"
-      - "crates/codegen/vtcode-bash-runner/**"
-      - "crates/codegen/vtcode-core/src/cli/**"
-      - "crates/codegen/vtcode-ui/src/tui/**"
-      - "crates/common/vtcode-desktop-protocol/**"
-      - "src/agent/runloop/unified/**"
-      - "src/cli/desktop_server.rs"
-      - "src/cli/desktop_server/**"
-      - "src/cli/dispatch/commands.rs"
-      - "src/cli/mod.rs"
-      - "src/main.rs"
-      - "src/startup/**"
-      - "tests/desktop_server.rs"
-      - "crates/codegen/vtcode-ui/AGENTS.md"
-      - "scripts/package-desktop-macos.sh"
-      - "scripts/open-desktop-macos.sh"
-      - "scripts/install.sh"
-      - "scripts/tests/test_package_desktop_macos.sh"
-      - "scripts/tests/test_open_desktop_macos.sh"
-      - "scripts/tests/test_install_desktop.sh"
-      - ".github/workflows/desktop-macos.yml"
-  push:
-    branches: [main]
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "crates/codegen/vtcode-desktop/**"
-      - "crates/codegen/vtcode-bash-runner/**"
-      - "crates/codegen/vtcode-core/src/cli/**"
-      - "crates/codegen/vtcode-ui/src/tui/**"
-      - "crates/common/vtcode-desktop-protocol/**"
-      - "src/agent/runloop/unified/**"
-      - "src/cli/desktop_server.rs"
-      - "src/cli/desktop_server/**"
-      - "src/cli/dispatch/commands.rs"
-      - "src/cli/mod.rs"
-      - "src/main.rs"
-      - "src/startup/**"
-      - "tests/desktop_server.rs"
-      - "crates/codegen/vtcode-ui/AGENTS.md"
-      - "scripts/package-desktop-macos.sh"
-      - "scripts/open-desktop-macos.sh"
-      - "scripts/install.sh"
-      - "scripts/tests/test_package_desktop_macos.sh"
-      - "scripts/tests/test_open_desktop_macos.sh"
-      - "scripts/tests/test_install_desktop.sh"
-      - ".github/workflows/desktop-macos.yml"
+  workflow_dispatch:
+  schedule:
+    # Every Monday 05:30 UTC.
+    - cron: "30 5 * * 1"
 
 permissions:
   contents: read
-
-concurrency:
-  group: desktop-macos-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   validate-and-package:
@@ -82,6 +31,7 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: desktop-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
         id: nextest
@@ -101,35 +51,16 @@ jobs:
           # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
           tool: nextest@${{ steps.nextest.outputs.version }}
 
-      # Workspace clippy runs with --all-features, which unifies away the
-      # desktop's reduced dependency features (e.g. vtcode-bash-runner without
-      # its default executors). Lint the desktop's own feature graph here.
-      - name: Lint the desktop feature graph
-        run: cargo clippy --locked -p vtcode-desktop --all-targets -- -D warnings
+      # The smoke tests shell out to rg.
+      - name: Install ripgrep
+        uses: taiki-e/install-action@v2.90.13
+        with:
+          tool: ripgrep@15.2.0
 
-      - name: Run host, UI, protocol, and GUI tests
-        run: cargo nextest run --locked -p vtcode-ui -p vtcode-desktop-protocol -p vtcode-desktop
-
-      # One nextest run for both `vtcode` package slices: separate invocations
-      # repeat target discovery and can recompile the same package graph.
-      - name: Test the headless service process and concurrent-install refusal
-        run: |
-          cargo nextest run --locked --no-tests fail -p vtcode --test desktop_server --bin vtcode \
-            -E 'binary(/desktop_server/) | test(update_install_refuses_a_second_concurrent_install)'
-
-      - name: Test macOS bundle assembly safeguards
-        run: bash scripts/tests/test_package_desktop_macos.sh
-
-      - name: Test exact-path desktop launch
-        run: bash scripts/tests/test_open_desktop_macos.sh
-
-      - name: Test desktop installer option
-        run: bash scripts/tests/test_install_desktop.sh
+      - name: Run the Mac checks
+        run: ./scripts/check.sh macos
 
       - name: Build and verify the app bundle
-        # Push-to-main only: PRs pay ~35 min for a bundle whose upload is
-        # main-only, so the artifact would be discarded.
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           # The CI bundle is an ad hoc signed, 7-day artifact: thin LTO +
           # 4 codegen units instead of fat LTO + 1 (same as Linux/Windows
@@ -138,7 +69,6 @@ jobs:
         run: scripts/package-desktop-macos.sh "$RUNNER_TEMP/VT Code.app"
 
       - name: Upload the app bundle
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: vtcode-desktop-macos-${{ github.sha }}

@@ -13,22 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RELEASE = (ROOT / ".github/workflows/build-linux-windows.yml").read_text()
-DESKTOP = (ROOT / ".github/workflows/desktop-macos.yml").read_text()
-
-
-def trigger_paths(text, event):
-    """Return the `on.<event>.paths` entries of a workflow."""
-    event_block = re.search(
-        rf"^  {re.escape(event)}:\n(.*?)(?=^  [\w-]+:|^\S|\Z)", text, re.M | re.S
-    )
-    if event_block is None:
-        raise AssertionError(f"missing trigger: {event}")
-    paths_block = re.search(
-        r"^    paths:\n(.*?)(?=^    [\w-]+:|^\S|\Z)", event_block.group(1), re.M | re.S
-    )
-    if paths_block is None:
-        raise AssertionError(f"missing paths filter: {event}")
-    return re.findall(r'^      - "([^"]+)"\s*$', paths_block.group(1), re.M)
 
 
 def job(text, name):
@@ -508,21 +492,32 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
         )
         self.assertNotIn("vinhnx/VTCode.git", RELEASE)
 
-    def test_desktop_workflow_watches_the_same_paths_on_pr_and_main(self):
-        """The PR validation and the main-only bundle build cover the same inputs."""
-        pull_request = trigger_paths(DESKTOP, "pull_request")
-        push = trigger_paths(DESKTOP, "push")
-        self.assertEqual(pull_request, push)
-        for path in (
-            "crates/codegen/vtcode-desktop/**",
-            "crates/codegen/vtcode-core/src/cli/**",
-            "crates/codegen/vtcode-ui/src/tui/**",
-            "crates/common/vtcode-desktop-protocol/**",
-            "src/cli/desktop_server/**",
-            "tests/desktop_server.rs",
-            ".github/workflows/desktop-macos.yml",
-        ):
-            self.assertIn(path, pull_request)
+    def test_scripts_do_not_pass_jq_arguments_to_gh(self):
+        # `gh --jq` takes one expression. `--jq --arg name value` fails, and the release script hid the error for months.
+        for path in sorted((ROOT / "scripts").glob("*.sh")):
+            self.assertNotRegex(path.read_text(), r"--jq\s+--arg", path.name)
+
+    def test_release_builds_macos_while_ci_runs(self):
+        """The CI dispatch returns at once; Step 4 waits for the run after the local builds."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("gh", "git", "sleep"):
+                stub = Path(tmp) / name
+                stub.write_text(f'#!/bin/bash\nprintf "%s\\n" "{name} $*" >> "$CALLS"\n')
+                stub.chmod(0o755)
+            calls = Path(tmp) / "calls"
+            script = (
+                "print_info() { :; }; print_success() { :; }; print_warning() { :; }; "
+                f'source "{ROOT}/scripts/release-build.sh"; trigger_ci_builds 9.8.7 false'
+            )
+            env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)}
+            subprocess.run(["bash", "-euo", "pipefail", "-c", script], env=env, check=True, timeout=20)
+            self.assertEqual(
+                calls.read_text().splitlines(),
+                [
+                    "git push origin --tags --no-verify",
+                    "gh workflow run build-linux-windows.yml --field tag=9.8.7",
+                ],
+            )
 
 
 class ZizmorGateTests(unittest.TestCase):
