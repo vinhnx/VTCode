@@ -120,6 +120,8 @@ pub struct LoopDetector {
     /// When true, applies tighter read-only budgets and navigation streak
     /// thresholds appropriate for subagents that should do focused work.
     is_subagent: bool,
+    /// Whether the agent has no tool that could reset the navigation streak.
+    is_read_only_agent: bool,
     /// Sliding window of composite (tool, args_hash) values for deduplication
     /// per Equation 18.15. Used to detect non-consecutive repeated actions.
     action_hash_window: VecDeque<u64>,
@@ -147,6 +149,7 @@ impl LoopDetector {
             total_readonly_calls: 0,
             readonly_budget_warned: false,
             is_subagent: false,
+            is_read_only_agent: false,
             action_hash_window: VecDeque::with_capacity(DETECTION_WINDOW),
         }
     }
@@ -166,12 +169,25 @@ impl LoopDetector {
         }
     }
 
-    /// Returns the effective navigation warning and hard-stop streak thresholds.
-    fn effective_navigation_thresholds(&self) -> (usize, usize) {
-        if self.is_subagent {
-            (SUBAGENT_NAVIGATION_WARNING_STREAK, SUBAGENT_NAVIGATION_HARD_STOP_STREAK)
+    /// Mark the agent as unable to edit or run commands.
+    ///
+    /// Only an edit or a non-read command resets the navigation streak, so for
+    /// such an agent the streak would be a second, much smaller total budget.
+    /// The read-only budget, identical-call, same-file, and per-tool limits
+    /// still bound it.
+    pub fn set_read_only_agent(&mut self) {
+        self.is_read_only_agent = true;
+    }
+
+    /// Navigation warning and hard-stop streak thresholds, or `None` when the
+    /// agent has no action that could reset the streak.
+    fn effective_navigation_thresholds(&self) -> Option<(usize, usize)> {
+        if self.is_read_only_agent {
+            None
+        } else if self.is_subagent {
+            Some((SUBAGENT_NAVIGATION_WARNING_STREAK, SUBAGENT_NAVIGATION_HARD_STOP_STREAK))
         } else {
-            (NAVIGATION_WARNING_STREAK, NAVIGATION_HARD_STOP_STREAK)
+            Some((NAVIGATION_WARNING_STREAK, NAVIGATION_HARD_STOP_STREAK))
         }
     }
 
@@ -321,7 +337,7 @@ impl LoopDetector {
         // The total only resets with the detector (each turn), so once it is
         // exhausted every later call this turn hits this stop, whatever its kind.
         let readonly_budget = self.effective_readonly_budget();
-        let (warning_streak, hard_stop_streak) = self.effective_navigation_thresholds();
+        let navigation_thresholds = self.effective_navigation_thresholds();
         if self.total_readonly_calls >= readonly_budget {
             let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
             self.tool_counts.insert(tool_name.to_string(), hard_limit);
@@ -341,8 +357,9 @@ impl LoopDetector {
         // due on this same call. The warned flag retries on the next
         // read-only call if an earlier detector preempted this one.
         let usable_remaining = readonly_budget.saturating_sub(1).saturating_sub(self.total_readonly_calls);
-        let hard_stop_due =
-            (is_readonly && self.readonly_streak >= hard_stop_streak) || self.per_tool_hard_limit_reached(tool_name);
+        let navigation_stop_due = is_readonly
+            && navigation_thresholds.is_some_and(|(_, hard_stop_streak)| self.readonly_streak >= hard_stop_streak);
+        let hard_stop_due = navigation_stop_due || self.per_tool_hard_limit_reached(tool_name);
         if is_readonly
             && !self.readonly_budget_warned
             && (1..=READONLY_BUDGET_WARNING_REMAINING).contains(&usable_remaining)
@@ -361,7 +378,9 @@ impl LoopDetector {
             ));
         }
 
-        if self.readonly_streak >= warning_streak {
+        if let Some((warning_streak, hard_stop_streak)) = navigation_thresholds
+            && self.readonly_streak >= warning_streak
+        {
             if self.readonly_streak >= hard_stop_streak {
                 let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
                 self.tool_counts.insert(tool_name.to_string(), hard_limit);

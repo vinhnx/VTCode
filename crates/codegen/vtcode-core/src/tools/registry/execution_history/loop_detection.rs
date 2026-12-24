@@ -95,12 +95,20 @@ impl ToolExecutionHistory {
         let tracker_start = is_tracker
             .then(|| self.tracker_loop_start.read().ok().and_then(|start| *start))
             .flatten();
+        let is_file_mutation = is_file_mutation_call(tool_name, args);
         for record in &recent {
             if tracker_start.is_some_and(|start| record.timestamp < start) {
                 break;
             }
             if !record.success {
                 continue;
+            }
+            // An edit changes what a test, build, or search returns, so earlier
+            // runs of this call say nothing about a loop (edit, test, edit,
+            // test). Edits keep counting across each other: alternating the
+            // same two patches is a loop.
+            if !is_file_mutation && is_file_mutation_call(&record.tool_name, &record.args) {
+                break;
             }
             // Tracker state is live: intervening work or a different tracker
             // operation starts a new observation/update streak. Do not carry

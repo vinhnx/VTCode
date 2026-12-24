@@ -480,6 +480,16 @@ and file reading. Use advanced `code_search` for definitions, syntactic usages, 
 continue or poll it with `write_stdin`. Use `exec_command` with `git diff --name-only` or `git diff --stat` when reviewing \
 current changes.";
 
+/// Read-only children have no edit or command that could reset a navigation
+/// streak, so only the total budget and the same-file limit apply to them.
+fn read_synthesis_reminder() -> String {
+    format!(
+        "Exploration budget: tools are disabled when this run reaches {SUBAGENT_MAX_TOTAL_READONLY_CALLS} read-only \
+calls in total, or after repeated reads of the same file with little argument variation. Request independent reads \
+together, and write your final response once the evidence answers the task."
+    )
+}
+
 /// Writable children run with the loop detector in subagent mode; its hard
 /// stops end the run before the child writes its final response, so state the
 /// real limits instead of a bare "stop reading" order.
@@ -510,6 +520,7 @@ fn compose_subagent_runtime_instructions(
     if is_runtime_read_only(runtime) {
         sections.push(READ_ONLY_TOOL_REMINDER.to_string());
         sections.push(READ_ONLY_PLANNING_WORKFLOW_REMINDER.to_string());
+        sections.push(read_synthesis_reminder());
     } else {
         sections.push(WRITE_TOOL_REMINDER.to_string());
         sections.push(write_synthesis_reminder());

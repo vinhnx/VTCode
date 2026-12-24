@@ -141,7 +141,10 @@ impl CommandPolicyEvaluator {
         // piped, or list-joined commands cannot ride on an earlier match. The
         // first denying segment names its family; priority matches the
         // historical reason order (prefix, glob, regex).
-        for segment in &segments {
+        let denied_readings = segments
+            .iter()
+            .flat_map(|segment| std::iter::once(&segment.text).chain(&segment.without_expansions));
+        for segment in denied_readings {
             if self.matches_prefix(segment, &self.deny_prefixes) {
                 return PolicyVerdict { allowed: false, reason: "deny_list match" };
             }
@@ -166,12 +169,16 @@ impl CommandPolicyEvaluator {
         // status stricter. It needs no executable grant; every pipeline stage
         // still needs its own grant, and deny rules above include the setup.
         let verifier_setup = crate::tools::tool_intent::activity::pipefail_verifier_pipeline(cmd).is_some();
-        let allowed = segments.iter().enumerate().all(|(index, segment)| {
-            (index == 0 && verifier_setup && segment == "set -o pipefail")
-                || self.matches_prefix(segment, &self.allow_prefixes)
-                || Self::matches_any(&self.allow_regexes, segment)
-                || Self::matches_any(&self.allow_glob_regexes, segment)
-        });
+        let allowed = segments
+            .iter()
+            .map(|segment| &segment.text)
+            .enumerate()
+            .all(|(index, segment)| {
+                (index == 0 && verifier_setup && segment == "set -o pipefail")
+                    || self.matches_prefix(segment, &self.allow_prefixes)
+                    || Self::matches_any(&self.allow_regexes, segment)
+                    || Self::matches_any(&self.allow_glob_regexes, segment)
+            });
         if !allowed {
             return PolicyVerdict { allowed: false, reason: "no allow rule matched" };
         }
@@ -181,8 +188,8 @@ impl CommandPolicyEvaluator {
         // the common case, are exact.
         let representative = segments
             .iter()
+            .map(|segment| segment.text.as_str())
             .find(|segment| *segment != "set -o pipefail")
-            .map(String::as_str)
             .unwrap_or("");
         if self.matches_prefix(representative, &self.allow_prefixes) {
             PolicyVerdict { allowed: true, reason: "allow_list match" }
@@ -309,11 +316,20 @@ fn shell_invocation_kind(lowered_basename: &str) -> Option<ShellInvocationKind> 
     }
 }
 
+/// One command of a shell script, as the text policy rules match against.
+struct PolicySegment {
+    text: String,
+    /// The text without the unquoted expansions that an unset variable would
+    /// remove. `git ${X} push` can run `git push`, so deny rules match this
+    /// reading too. Allow rules never do: that would widen them.
+    without_expansions: Option<String>,
+}
+
 /// Split a command string into its shell segments so prefix/regex policy
 /// rules apply to every chained, piped, or list-joined command rather than
 /// only to the first. Falls back to the whole string when the parser cannot
 /// handle the syntax, preserving the previous whole-string behavior.
-fn policy_segments(command_text: &str) -> Vec<String> {
+fn policy_segments(command_text: &str) -> Vec<PolicySegment> {
     match crate::command_safety::shell_parser::parse_shell_commands(command_text) {
         Ok(segments) if !segments.is_empty() => segments
             .into_iter()
@@ -323,10 +339,18 @@ fn policy_segments(command_text: &str) -> Vec<String> {
                 // keys. For policy matching they are the command's environment,
                 // not its executable: strip them so `FOO=bar rg …` still matches
                 // the allow rule for `rg` (shared helper, single source of truth).
-                crate::tools::command_args::command_words_after_environment_prefix(&argv).join(" ")
+                let words = crate::tools::command_args::command_words_after_environment_prefix(&argv);
+                PolicySegment {
+                    text: words.join(" "),
+                    without_expansions: crate::command_safety::without_vanishing_words(words)
+                        .map(|words| words.join(" ")),
+                }
             })
             .collect(),
-        _ => vec![command_text.to_string()],
+        _ => vec![PolicySegment {
+            text: command_text.to_string(),
+            without_expansions: None,
+        }],
     }
 }
 
@@ -453,6 +477,38 @@ mod tests {
         // The allow rule for `rg` is unaffected by deny-entry normalization.
         assert!(evaluator.allows(&["rg".into(), "foo".into()]));
         assert!(evaluator.allows(&["LANG=C".into(), "rg".into(), "foo".into()]));
+    }
+
+    #[test]
+    fn an_expansion_that_may_vanish_does_not_hide_a_denied_command() {
+        let config = CommandsConfig {
+            allow_list: vec!["git".into()],
+            deny_list: vec!["git push".into()],
+            deny_glob: vec!["git clean *".into()],
+            deny_regex: vec!["^git stash drop".into()],
+            ..Default::default()
+        };
+        let evaluator = CommandPolicyEvaluator::from_config(&config);
+        for denied in [
+            "git ${X} push origin main",
+            "git $X push",
+            "git status && git ${X} clean -fd",
+            "git ${X} stash drop",
+        ] {
+            assert!(!evaluator.allows_text(denied), "{denied}");
+        }
+        for allowed in ["git ${X} status", "git log ${X} push", "git \"$X\" push"] {
+            assert!(evaluator.allows_text(allowed), "{allowed}");
+        }
+        // Dropping the expansion must never widen an allow rule.
+        let narrow = CommandPolicyEvaluator::from_config(&CommandsConfig {
+            allow_list: vec!["git status".into()],
+            allow_regex: vec![],
+            allow_glob: vec![],
+            ..Default::default()
+        });
+        assert!(narrow.allows_text("git status ${X}"));
+        assert!(!narrow.allows_text("git ${X} status"));
     }
 
     #[test]

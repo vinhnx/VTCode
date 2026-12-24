@@ -809,7 +809,7 @@ Bounds are explicit errors, never silent drops: 16 targets, 32 KiB per message, 
 A payload that names `id` or `ids` is never inferred as `spawn`.
 
 `wait_agent` blocks the current turn until a child finishes or the timeout expires. It accepts delegated child thread
-ids and managed background subprocess ids (`background-<name>`): launch long-lived helpers with
+ids and managed background subprocess ids (`background-<name>`) in `ids`, or a single one in `id`: launch long-lived helpers with
 `spawn_background_subprocess`, then await their `Stopped`/`Error` completion with `wait_agent` when the main
 orchestrator needs a synchronous result. Waiting is optional for learning that a managed subprocess finished: the parent
 also receives the persisted terminal completion event. `Ctrl+B`, `/subprocesses`, the sidebar, and `Alt+S` remain the

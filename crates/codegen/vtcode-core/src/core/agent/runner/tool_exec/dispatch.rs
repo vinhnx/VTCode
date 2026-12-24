@@ -3,8 +3,8 @@
 use super::super::AgentRunner;
 use super::super::tool_access::PreparedToolExecution;
 use super::super::tool_execution_guard::ToolExecutionGuard;
-use super::super::tool_rejection::emit_failed_tool_outputs_for_completed_invocations;
-use super::super::tool_types::{PreparedRunnerToolCall, RunnerCallAdmission};
+use super::super::tool_rejection::{emit_failed_tool_outputs_for_completed_invocations, reject_loop_stopped};
+use super::super::tool_types::{LoopStop, PreparedRunnerToolCall, RunnerCallAdmission};
 use super::admission::align_prepared_batches;
 use super::outcome::{
     apply_tool_failure_halt_policy, apply_tool_success, complete_tool_invocation, record_circuit_transition,
@@ -128,8 +128,9 @@ impl AgentRunner {
                     );
                 }
                 Err(e) => {
-                    // Try fallback first before declaring failure.
-                    let fallback_outcome = if let Some(fallback) = fallback_map.get(&call_id) {
+                    // Try fallback first before declaring failure, unless a
+                    // sibling already halted further tool execution.
+                    let fallback_outcome = if !halt_turn && let Some(fallback) = fallback_map.get(&call_id) {
                         self.try_execute_fallback(fallback, runtime, agent_prefix, &name).await
                     } else {
                         None
@@ -169,10 +170,9 @@ impl AgentRunner {
                             is_gemini,
                         );
                         self.record_tool_failure(&mut failure_ctx, &name, &e, Some(call_id.as_str()));
-                        if should_halt {
-                            halt_turn = true;
-                            break;
-                        }
+                        // Every sibling has already run, so keep recording:
+                        // the halt only stops calls not yet started.
+                        halt_turn |= should_halt;
                     }
                 }
             }
@@ -317,11 +317,15 @@ impl AgentRunner {
                 {
                     RunnerCallAdmission::Prepared(call) => *call,
                     RunnerCallAdmission::Rejected => continue,
-                    RunnerCallAdmission::StopTurn => return Ok(()),
+                    RunnerCallAdmission::StopTurn(stop) => {
+                        self.settle_loop_stop(stop, pending, runtime, event_recorder, is_gemini);
+                        return Ok(());
+                    }
                 }
             };
 
             let mut batch_calls = vec![first_call];
+            let mut loop_stop = None;
             let allow_parallel = batch_calls[0].prepared.can_parallelize();
 
             if allow_parallel {
@@ -338,7 +342,12 @@ impl AgentRunner {
                             break;
                         }
                         RunnerCallAdmission::Rejected => {}
-                        RunnerCallAdmission::StopTurn => return Ok(()),
+                        // The calls admitted so far passed every check: run
+                        // them before stopping so their results are not lost.
+                        RunnerCallAdmission::StopTurn(stop) => {
+                            loop_stop = Some(stop);
+                            break;
+                        }
                     }
                 }
             }
@@ -371,6 +380,7 @@ impl AgentRunner {
                 maximum_group_size,
                 "turn metric"
             );
+            let mut halted = false;
             for batch in planned_batches {
                 self.emit_tool_batch(
                     &self.get_selected_model(),
@@ -383,7 +393,7 @@ impl AgentRunner {
                 // A long call would otherwise hide the commentary and results
                 // that precede it until the next turn boundary.
                 self.publish_history(&runtime.state.messages);
-                let halted = match batch.kind {
+                halted = match batch.kind {
                     PreparedToolBatchKind::ParallelReadonly => {
                         self.execute_prepared_parallel_tool_calls(
                             batch.calls,
@@ -418,11 +428,37 @@ impl AgentRunner {
                     }
                 };
                 if halted {
-                    return Ok(());
+                    break;
                 }
+            }
+            if let Some(stop) = loop_stop {
+                self.settle_loop_stop(stop, pending, runtime, event_recorder, is_gemini);
+                return Ok(());
+            }
+            if halted {
+                return Ok(());
             }
         }
 
         Ok(())
+    }
+
+    /// Answer the refused call and every call after it, then stop tool use.
+    fn settle_loop_stop(
+        &self,
+        stop: LoopStop,
+        unprocessed: VecDeque<ToolCall>,
+        runtime: &mut AgentRuntime,
+        event_recorder: &mut ExecEventRecorder,
+        is_gemini: bool,
+    ) {
+        let LoopStop { tool_call_id, tool_name, reason } = stop;
+        reject_loop_stopped(runtime, event_recorder, &tool_name, &tool_call_id, &reason, is_gemini);
+        for call in unprocessed {
+            if let Some(name) = call.tool_name() {
+                reject_loop_stopped(runtime, event_recorder, name, &call.id, &reason, is_gemini);
+            }
+        }
+        self.stop_for_loop(reason, &mut runtime.state);
     }
 }

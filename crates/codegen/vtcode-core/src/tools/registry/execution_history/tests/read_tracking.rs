@@ -334,3 +334,55 @@ fn fresh_tracker_request_excludes_old_polls_without_erasing_records_or_other_lim
     }
     assert!(history.detect_loop(tools::TASK_TRACKER, &args).detected);
 }
+
+#[test]
+fn file_edit_starts_a_new_streak_for_other_calls() {
+    // Sessions 20261221T095719Z and 20261222T090655Z: the third run of the same
+    // test command was blocked although a patch landed between the runs.
+    let test_run = json!({"cmd": "cargo nextest run -p demo"});
+    let edits = [
+        (tools::APPLY_PATCH, json!({"input": "*** Begin Patch"})),
+        (tools::UNIFIED_FILE, json!({"action": "write", "path": "a.rs", "content": "x"})),
+    ];
+    for (edit_tool, edit_args) in edits {
+        let history = ToolExecutionHistory::new(20);
+        history.set_loop_detection_limits(8, 2);
+        for _ in 0..2 {
+            history.add_record(loop_test_record(tools::EXEC_COMMAND, test_run.clone()));
+        }
+        assert!(history.detect_loop(tools::EXEC_COMMAND, &test_run).detected);
+        history.add_record(loop_test_record(edit_tool, edit_args.clone()));
+        assert_eq!(history.detect_loop(tools::EXEC_COMMAND, &test_run).repeat_count, 0, "{edit_tool}");
+        // Repeats after the edit still count toward the limit.
+        for _ in 0..2 {
+            history.add_record(loop_test_record(tools::EXEC_COMMAND, test_run.clone()));
+        }
+        assert!(history.detect_loop(tools::EXEC_COMMAND, &test_run).detected);
+    }
+}
+#[test]
+fn only_successful_file_edits_reset_the_streak() {
+    let history = ToolExecutionHistory::new(20);
+    history.set_loop_detection_limits(8, 2);
+    let test_run = json!({"cmd": "cargo nextest run -p demo"});
+    let mut failed_patch = loop_test_record(tools::APPLY_PATCH, json!({"input": "bad"}));
+    failed_patch.success = false;
+    for between in [
+        failed_patch,
+        loop_test_record(tools::UNIFIED_FILE, json!({"action": "read", "path": "a.rs"})),
+    ] {
+        history.add_record(loop_test_record(tools::EXEC_COMMAND, test_run.clone()));
+        history.add_record(between);
+    }
+    assert_eq!(history.detect_loop(tools::EXEC_COMMAND, &test_run).repeat_count, 2);
+
+    // Alternating edits (A, B, A, B) are themselves a loop.
+    let history = ToolExecutionHistory::new(20);
+    history.set_loop_detection_limits(8, 2);
+    let patch = json!({"input": "A"});
+    for _ in 0..2 {
+        history.add_record(loop_test_record(tools::APPLY_PATCH, patch.clone()));
+        history.add_record(loop_test_record(tools::APPLY_PATCH, json!({"input": "B"})));
+    }
+    assert!(history.detect_loop(tools::APPLY_PATCH, &patch).detected);
+}

@@ -84,16 +84,22 @@ async fn repeated_required_check_gets_one_fresh_execution_per_mutation_generatio
     registry.execution_history.set_loop_detection_limits(5, 2);
     let command = "cat fixture.rs";
     let args = json!({"cmd":command});
+    // A shell edit advances the mutation generation without restarting the
+    // identical-call window (only file tools do), so the allowance is needed.
+    let shell_edit = |content: &str| {
+        std::fs::write(dir.path().join("fixture.rs"), content).unwrap();
+        registry.observe_completion_mutation(
+            tools::EXEC_COMMAND,
+            &json!({"cmd":"python3 update_fixture.py"}),
+            &json!({"success":true,"exit_code":0,"is_exited":true}),
+        );
+    };
     for _ in 0..2 {
         let result = registry.execute_tool(tools::EXEC_COMMAND, args.clone()).await.unwrap();
         assert_eq!(result["exit_code"], 0);
     }
 
-    let write = registry
-        .execute_tool(tools::WRITE_FILE, json!({"path":"fixture.rs", "content":"updated fixture\n", "overwrite":true}))
-        .await
-        .unwrap();
-    assert!(write.get("error").is_none(), "{write}");
+    shell_edit("updated fixture\n");
     assert!(registry.completion_verification_pending());
     registry.set_required_completion_verifiers(vec![command.into()]);
 
@@ -119,14 +125,7 @@ async fn repeated_required_check_gets_one_fresh_execution_per_mutation_generatio
     assert_eq!(repeated["loop_detected"], true, "{repeated}");
     assert!(repeated.get("exit_code").is_none(), "further identical calls stay blocked");
 
-    let write = registry
-        .execute_tool(
-            tools::WRITE_FILE,
-            json!({"path":"fixture.rs", "content":"second mutation fixture\n", "overwrite":true}),
-        )
-        .await
-        .unwrap();
-    assert!(write.get("error").is_none(), "{write}");
+    shell_edit("second mutation fixture\n");
     assert!(registry.completion_verification_pending());
     let after_mutation = registry.execute_tool(tools::EXEC_COMMAND, args).await.unwrap();
     assert_eq!(after_mutation["exit_code"], 0, "{after_mutation}");

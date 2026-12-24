@@ -366,6 +366,22 @@ fn subagent_instruction_composition_uses_shared_runtime_prompt_and_skill_appendi
     assert!(!instructions.contains("CRITICAL"));
 }
 #[test]
+fn read_only_child_instructions_state_the_budget_that_applies_to_them() {
+    let spec = vtcode_config::builtin_subagents()
+        .into_iter()
+        .find(|spec| spec.name == "explorer")
+        .expect("explorer");
+
+    let instructions = compose_subagent_instructions(&spec, None);
+
+    assert!(instructions.contains(&format!(
+        "{} read-only calls in total",
+        crate::core::loop_detector::SUBAGENT_MAX_TOTAL_READONLY_CALLS
+    )));
+    // The streak limit cannot apply to a child that never edits or runs commands.
+    assert!(!instructions.contains("consecutive reads/searches"));
+}
+#[test]
 fn final_response_contract_yields_to_agent_defined_format() {
     // The verifier's own format ends with a `Decision:` line the harness
     // parses; the generic contract must not compete with it.

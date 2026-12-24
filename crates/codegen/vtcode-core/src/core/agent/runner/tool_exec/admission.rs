@@ -2,7 +2,7 @@
 
 use super::super::AgentRunner;
 use super::super::tool_rejection::{reject_denied_tool, reject_invalid_args, reject_policy_denied};
-use super::super::tool_types::{PreparedRunnerToolBatch, PreparedRunnerToolCall, RunnerCallAdmission};
+use super::super::tool_types::{LoopStop, PreparedRunnerToolBatch, PreparedRunnerToolCall, RunnerCallAdmission};
 use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::harness_kernel::PreparedToolBatch;
 use crate::core::agent::runtime::AgentRuntime;
@@ -114,8 +114,14 @@ impl AgentRunner {
             }
         };
 
-        if self.check_for_loop(&prepared.canonical_name, &prepared.effective_args, &mut runtime.state) {
-            return Ok(RunnerCallAdmission::StopTurn);
+        if let Some(reason) =
+            self.check_for_loop(&prepared.canonical_name, &prepared.effective_args, &mut runtime.state)
+        {
+            return Ok(RunnerCallAdmission::StopTurn(LoopStop {
+                tool_call_id: call.id,
+                tool_name: prepared.canonical_name,
+                reason,
+            }));
         }
 
         if !self.is_valid_tool(&prepared.canonical_name).await {

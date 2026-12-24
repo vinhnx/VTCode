@@ -570,10 +570,12 @@ impl AgentRunner {
     }
 
     /// Offer the read-only child toolset. Such a child has no `exec_command`,
-    /// so it needs the dedicated file-read tools; call this before building
+    /// so it needs the dedicated file-read tools, and its loop detector must
+    /// not expect an edit or command between reads. Call this before building
     /// the child's tool definitions.
     pub fn set_read_only_child(&mut self) {
         self.session_tools_config.surface = crate::tools::handlers::SessionSurface::ReadOnlyChild;
+        self.loop_detector.lock().set_read_only_agent();
     }
 
     /// Attach a subagent controller to this runner's tool registry so the

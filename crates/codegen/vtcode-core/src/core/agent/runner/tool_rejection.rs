@@ -92,6 +92,25 @@ pub(super) fn reject_policy_denied(
         .push_tool_error(tool_call_id.to_string(), tool_name, &serde_json::Value::String(detail), is_gemini);
 }
 
+/// Settle a tool call that a hard loop stop kept from running.
+///
+/// Every call the model made needs a response; without one the history
+/// normalizer can only insert a placeholder that hides why the call never ran.
+pub(super) fn reject_loop_stopped(
+    runtime: &mut AgentRuntime,
+    event_recorder: &mut ExecEventRecorder,
+    tool_name: &str,
+    tool_call_id: &str,
+    reason: &str,
+    is_gemini: bool,
+) {
+    let detail = format!("Tool '{tool_name}' was not executed. {reason}");
+    reject_tool_call(runtime, event_recorder, tool_name, None, tool_call_id, &detail, ToolOutcome::Cancelled);
+    runtime
+        .state
+        .push_tool_error(tool_call_id.to_string(), tool_name, &serde_json::Value::String(detail), is_gemini);
+}
+
 /// Reject a tool call that policy or feature gating disallows.
 ///
 /// Records the warning on the session, logs at warn level (unless quiet), and

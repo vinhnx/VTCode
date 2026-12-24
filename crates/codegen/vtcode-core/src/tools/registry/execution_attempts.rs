@@ -81,20 +81,37 @@ impl ToolRegistry {
         error
     }
 
+    /// Admit one attempt through the safety gateway.
+    ///
+    /// The one-second window only paces bursts, so a call over it waits for a
+    /// slot instead of spending a retry attempt: parallel calls would otherwise
+    /// exhaust their retries competing for the same slots. Every other denial,
+    /// the per-minute quota included, is returned at once, as is a wait that
+    /// would outlast `deadline`.
     async fn check_safety_for_request(
         &self,
         tool_name: &str,
         args: &Value,
         invocation_id: Option<String>,
+        deadline: Option<Instant>,
     ) -> Option<ToolExecutionError> {
         let context = SafetyContext::new(self.harness_context_snapshot().session_id);
         let invocation_id = invocation_id
             .and_then(|id| ToolInvocationId::parse(&id).ok())
             .unwrap_or_default();
-        let safety_result = self
-            .safety_gateway
-            .check_and_record_with_id(&context, tool_name, args, Some(invocation_id))
-            .await;
+        let safety_result = loop {
+            let result = self
+                .safety_gateway
+                .check_and_record_with_id(&context, tool_name, args, Some(invocation_id))
+                .await;
+            let Some(delay) = result.pacing_delay() else {
+                break result;
+            };
+            if deadline.is_some_and(|deadline| delay >= deadline.saturating_duration_since(Instant::now())) {
+                break result;
+            }
+            tokio::time::sleep(delay).await;
+        };
 
         match safety_result.decision {
             SafetyDecision::Allow | SafetyDecision::NeedsApproval(_) => None,
@@ -179,7 +196,7 @@ impl ToolRegistry {
         while attempt_index < max_attempts {
             if !policy.safety_prevalidated
                 && let Some(safety_error) = self
-                    .check_safety_for_request(tool_name, &request.args, policy.invocation_id.clone())
+                    .check_safety_for_request(tool_name, &request.args, policy.invocation_id.clone(), fetch_deadline)
                     .await
             {
                 let decorated = safety_error

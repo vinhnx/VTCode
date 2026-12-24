@@ -680,3 +680,45 @@ async fn retry_approval_cannot_cross_workspace_registry_scope() -> Result<()> {
         .await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn short_window_pacing_delays_calls_without_spending_attempts() -> Result<()> {
+    let workspace = TempDir::new()?;
+    let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let calls = register_probe(&registry, 0).await?;
+    registry.safety_gateway().set_rate_limits(2, None);
+
+    // Five calls at two per second need two waits, more than the zero retries
+    // the policy grants.
+    let started = Instant::now();
+    let outcomes = futures::future::join_all((0..5).map(|input| {
+        registry.execute_public_tool_request(
+            ToolExecutionRequest::new(PROBE_NAME, json!({"input": input})).with_policy(retry_policy(0)),
+        )
+    }))
+    .await;
+
+    for outcome in &outcomes {
+        assert!(outcome.is_success(), "{:?}", outcome.error);
+        assert_eq!(outcome.attempts, 1);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    assert!(started.elapsed() >= Duration::from_secs(2), "the limit must still hold");
+    Ok(())
+}
+
+#[tokio::test]
+async fn minute_quota_still_denies_instead_of_waiting() -> Result<()> {
+    let workspace = TempDir::new()?;
+    let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let calls = register_probe(&registry, 0).await?;
+    registry.safety_gateway().set_rate_limits(10, Some(1));
+    let request = || ToolExecutionRequest::new(PROBE_NAME, json!({"input": "x"})).with_policy(retry_policy(0));
+
+    assert!(registry.execute_public_tool_request(request()).await.is_success());
+    let denied = tokio::time::timeout(Duration::from_secs(5), registry.execute_public_tool_request(request())).await?;
+
+    assert_eq!(denied.error.expect("quota denial").category, ErrorCategory::RateLimit);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    Ok(())
+}

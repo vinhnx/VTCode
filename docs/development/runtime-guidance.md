@@ -82,7 +82,10 @@ allowance or immediately auto-queue that blocked handoff. Cancellation, refusal,
 and wall-clock limits still apply. Recovery resets churn counters while retaining evidence signatures until an
 existing mutation, verification, or successful compaction invalidates them. The global read-only call budget
 (`LoopDetector`, legacy/headless paths) warns once when at most five usable read-only calls remain, stating the
-actual count; every hard stop takes precedence over that warning on the same call.
+actual count; every hard stop takes precedence over that warning on the same call. Read-only children are bounded by
+that total budget and the repeat limits only: the navigation streak needs an edit or command to reset it, which they
+cannot make. A hard stop never discards work: calls admitted earlier in the same parallel batch still run, the refused
+call and every later one get an explicit "not executed" result, and the synthesis directive follows those results.
 
 Tracker notes append rather than replace existing notes. Repeating an update to replace a prior note duplicates it;
 reuse the latest tracker result and update only when state changes.

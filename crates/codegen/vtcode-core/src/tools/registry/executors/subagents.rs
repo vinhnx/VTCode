@@ -36,6 +36,20 @@ fn drop_sibling_agent_fields(args: &mut Value) {
     }
 }
 
+/// Child ids a `wait` call names.
+///
+/// `send_input`, `resume`, and `close` name one child with `id`, so models use
+/// the same field here; it is the one-element form of `ids`.
+fn wait_targets(args: &Value) -> Result<Vec<String>> {
+    if let Some(ids) = args.get("ids").and_then(Value::as_array) {
+        return Ok(ids.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect());
+    }
+    args.get("id")
+        .and_then(Value::as_str)
+        .map(|id| vec![id.to_owned()])
+        .ok_or_else(|| anyhow!("wait_agent requires an ids array with the child ids returned by spawn"))
+}
+
 impl ToolRegistry {
     fn require_subagent_controller(&self) -> Result<Arc<crate::subagents::SubagentController>> {
         self.subagent_controller()
@@ -178,14 +192,7 @@ impl ToolRegistry {
 
     fn wait_agent_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
-            let targets = args
-                .get("ids")
-                .and_then(Value::as_array)
-                .ok_or_else(|| anyhow!("wait_agent requires an ids array"))?
-                .iter()
-                .filter_map(Value::as_str)
-                .map(ToOwned::to_owned)
-                .collect::<Vec<_>>();
+            let targets = wait_targets(&args)?;
             let timeout_ms = args.get("timeout_ms").and_then(Value::as_u64);
             self.execute_subagent_call(move |controller| async move {
                 // `agent wait` spans two scopes: delegated child threads
@@ -321,6 +328,16 @@ mod agent_action_dispatch_tests {
         )
         .expect_err("unknown fields must not be silently ignored");
         assert!(error.to_string().contains("agent_ids"));
+    }
+
+    #[test]
+    fn wait_accepts_the_single_id_form_other_actions_use() {
+        // Session audit, December 2026: `{"action":"wait","id":...}` failed.
+        assert_eq!(super::wait_targets(&json!({"id": "agent-a"})).expect("single id"), ["agent-a"]);
+        assert_eq!(super::wait_targets(&json!({"ids": ["agent-b", "agent-c"]})).expect("ids"), ["agent-b", "agent-c"]);
+        // An explicit list wins over a stray sibling field.
+        assert_eq!(super::wait_targets(&json!({"id": "agent-a", "ids": ["agent-b"]})).expect("ids"), ["agent-b"]);
+        assert!(super::wait_targets(&json!({"timeout_ms": 240_000})).is_err());
     }
 
     /// `agent_executor` must dispatch `action='wait'`/`'close'` to

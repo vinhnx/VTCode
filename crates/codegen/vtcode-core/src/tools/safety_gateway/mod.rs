@@ -142,6 +142,20 @@ pub struct SafetyCheckResult {
     pub violation: Option<SafetyError>,
 }
 
+impl SafetyCheckResult {
+    /// How long to wait for a free slot when only the one-second window is
+    /// full, or `None` for any other outcome. Never zero, so a caller that
+    /// waits and checks again always makes progress.
+    pub(crate) fn pacing_delay(&self) -> Option<Duration> {
+        match self.violation {
+            Some(SafetyError::RateLimitExceeded { window: "1s", .. }) => {
+                self.retry_after.map(|delay| delay.max(Duration::from_millis(1)))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Configuration for the safety gateway
 #[derive(Debug, Clone)]
 pub struct SafetyGatewayConfig {
@@ -357,7 +371,7 @@ impl SafetyGateway {
                 SafetyCheckResult { decision, retry_after: None, violation: None }
             }
             Err(err) => {
-                tracing::warn!(
+                tracing::debug!(
                     invocation_id = %inv_id,
                     error = %err,
                     "SafetyGateway: rate limit exceeded during atomic reservation"

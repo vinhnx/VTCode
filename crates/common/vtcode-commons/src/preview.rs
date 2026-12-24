@@ -6,8 +6,11 @@
 
 //! Shared preview formatting helpers.
 
+mod error;
+
 use crate::display_width::char_display_width_or;
 pub use crate::display_width::display_width;
+pub use error::{condense_error_echo, single_line_error_preview};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadTailPreview<'a, T> {
@@ -362,19 +365,6 @@ pub fn condense_text_bytes(content: &str, head_bytes: usize, tail_bytes: usize) 
     let omitted = byte_len.saturating_sub(head_end).saturating_sub(byte_len - tail_start);
 
     format!("{}\n\n{}\n\n{}", &content[..head_end], format_hidden_bytes_summary(omitted), &content[tail_start..])
-}
-
-/// Bound model-facing error echoes of text the caller already sent
-/// (old_str, patch context, snippets). Threshold is deliberately high:
-/// typical edit mismatches are mid-string whitespace/indent issues, so most
-/// real payloads must stay intact. Only pathological multi-KB pastes are
-/// reduced to a head/tail.
-pub fn condense_error_echo(text: &str) -> String {
-    if text.len() > 2_000 {
-        condense_text_bytes(text, 800, 800)
-    } else {
-        text.to_string()
-    }
 }
 
 pub fn tail_preview_text(content: &str, tail_bytes: usize, max_lines: usize) -> String {

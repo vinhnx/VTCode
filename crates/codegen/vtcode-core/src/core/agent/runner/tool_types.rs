@@ -30,6 +30,15 @@ pub(super) enum RunnerCallAdmission {
     Prepared(Box<PreparedRunnerToolCall>),
     /// Tool call rejected (invalid args, denied, etc).
     Rejected,
-    /// Tool call should stop the turn entirely.
-    StopTurn,
+    /// The call hit a hard loop limit: it must not run, and the turn stops once
+    /// the calls admitted before it have finished.
+    StopTurn(LoopStop),
+}
+
+/// A tool call refused by a hard loop limit.
+pub(super) struct LoopStop {
+    pub(super) tool_call_id: String,
+    pub(super) tool_name: String,
+    /// Model-facing reason from the loop detector.
+    pub(super) reason: String,
 }

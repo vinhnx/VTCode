@@ -64,16 +64,25 @@ impl LoopDetector {
         if same_target_streak >= MAX_SIMILAR_READ_TARGET_CALLS && variants.len() <= MAX_SIMILAR_READ_TARGET_VARIANTS {
             let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
             self.tool_counts.insert(tool_name.to_string(), hard_limit);
+            // A read-only agent has no `exec_command` to point at.
+            let truncated_read_hint = if self.is_read_only_agent {
+                "use the exact continuation range".to_string()
+            } else {
+                format!(
+                    "use `exec_command.cmd` with `cat {current_target}` for full content, or use the exact continuation \
+                     range"
+                )
+            };
             return Some(format!(
                 "{HARD_STOP_PREFIX} repeated '{}' calls for '{}' with minimal argument variation \
                  ({}-call streak, {} variants), so further calls to it are blocked. The earlier reads of this \
                  file are already in the conversation and likely hold what you need. If a read was truncated, \
-                 use `exec_command.cmd` with `cat {}` for full content, or use the exact continuation range.",
+                 {}.",
                 tool_name,
                 current_target,
                 same_target_streak,
                 variants.len(),
-                current_target
+                truncated_read_hint
             ));
         }
 

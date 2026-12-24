@@ -228,6 +228,32 @@ fn is_read_style_tool_call(tool_name: &str, args: &Value) -> bool {
     false
 }
 
+/// Whether the call changes file contents through a dedicated edit tool.
+///
+/// Shell commands are left out: most are builds, tests, or reads, and treating
+/// them as edits would let two alternating commands loop unseen.
+fn is_file_mutation_call(tool_name: &str, args: &Value) -> bool {
+    const FILE_MUTATION_TOOLS: &[&str] = &[
+        tools::APPLY_PATCH,
+        tools::WRITE_FILE,
+        tools::CREATE_FILE,
+        tools::EDIT_FILE,
+        tools::SEARCH_REPLACE,
+        tools::DELETE_FILE,
+        tools::MOVE_FILE,
+        tools::COPY_FILE,
+    ];
+    if is_file_operation_tool_name(tool_name) {
+        return tool_intent::file_operation_action_in(
+            args,
+            &["write", "create", "edit", "patch", "delete", "move", "copy"],
+        );
+    }
+    FILE_MUTATION_TOOLS
+        .iter()
+        .any(|mutation_tool| tool_name_matches(tool_name, mutation_tool))
+}
+
 /// Thread-safe execution history for recording tool executions.
 #[derive(Clone)]
 pub struct ToolExecutionHistory {

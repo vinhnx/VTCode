@@ -10,48 +10,58 @@ use std::path::Path;
 /// Tool-free final turn after a hard loop stop.
 pub(super) const LOOP_SYNTHESIS_DIRECTIVE: &str = "Tool loop detected: repeated tool calls stopped. Tools are disabled for this final turn. Report your findings now using only evidence already collected, state what remains unknown or unverified, and do not claim work you did not complete.";
 
+fn push_loop_warning(session_state: &mut AgentSessionState, warning: String) {
+    session_state.push_warning(warning.clone());
+    session_state.conversation.push(Content {
+        role: ROLE_USER.to_owned(),
+        parts: vec![Part::Text { text: warning, thought_signature: None }],
+    });
+}
+
 impl AgentRunner {
-    /// Record a tool call for loop detection and check if a hard limit has been exceeded.
-    /// Returns true if execution should halt due to a loop.
-    pub(super) fn check_for_loop(&self, name: &str, args: &Value, session_state: &mut AgentSessionState) -> bool {
+    /// Record a tool call for loop detection.
+    ///
+    /// Returns the stop reason when a hard limit is exceeded. The caller must
+    /// settle the turn's tool calls and then call [`Self::stop_for_loop`], so
+    /// the stop message follows every tool response in the history.
+    pub(super) fn check_for_loop(
+        &self,
+        name: &str,
+        args: &Value,
+        session_state: &mut AgentSessionState,
+    ) -> Option<String> {
         let (warning, hard_limit) = {
             let mut detector = self.loop_detector.lock();
             let warning = detector.record_call(name, args);
             let hard_limit = warning.is_some() && detector.is_hard_limit_exceeded(name);
             (warning, hard_limit)
         };
-        let Some(warning) = warning else {
-            return false;
-        };
+        let warning = warning?;
         if !self.quiet {
             tracing::warn!(?warning, "Loop detector warning");
         }
         if hard_limit {
-            session_state.push_warning(warning.clone());
-            session_state.conversation.push(Content {
-                role: ROLE_USER.to_owned(),
-                parts: vec![Part::Text { text: warning.clone(), thought_signature: None }],
-            });
-            if session_state.loop_synthesis_used {
-                session_state.is_completed = true;
-                session_state.outcome = TaskOutcome::LoopDetected;
-            } else {
-                // Stopping here discarded everything the run had learned (a
-                // subagent returned no findings). Grant one tool-free turn.
-                session_state.loop_synthesis_used = true;
-                session_state.loop_synthesis_pending = true;
-                session_state.add_synthetic_user_message(LOOP_SYNTHESIS_DIRECTIVE.to_owned());
-            }
-            true
+            return Some(warning);
+        }
+        // Inject soft loop warnings into conversation so the LLM sees them
+        // and can self-correct (re-plan, use alternatives, synthesize).
+        push_loop_warning(session_state, warning);
+        None
+    }
+
+    /// End tool use after a hard loop stop: the first one grants a tool-free
+    /// synthesis turn, a second one ends the run.
+    pub(super) fn stop_for_loop(&self, reason: String, session_state: &mut AgentSessionState) {
+        push_loop_warning(session_state, reason);
+        if session_state.loop_synthesis_used {
+            session_state.is_completed = true;
+            session_state.outcome = TaskOutcome::LoopDetected;
         } else {
-            session_state.push_warning(warning.clone());
-            // Inject soft loop warnings into conversation so the LLM sees them
-            // and can self-correct (re-plan, use alternatives, synthesize).
-            session_state.conversation.push(Content {
-                role: ROLE_USER.to_owned(),
-                parts: vec![Part::Text { text: warning, thought_signature: None }],
-            });
-            false
+            // Stopping here discarded everything the run had learned (a
+            // subagent returned no findings). Grant one tool-free turn.
+            session_state.loop_synthesis_used = true;
+            session_state.loop_synthesis_pending = true;
+            session_state.add_synthetic_user_message(LOOP_SYNTHESIS_DIRECTIVE.to_owned());
         }
     }
 

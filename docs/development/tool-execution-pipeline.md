@@ -28,7 +28,9 @@ execution. Each remaining attempt checks safety unless admission was explicitly
 prevalidated, then dispatches through the existing harness route. Dispatch retains
 the supplied execution settlement mode.
 
-Safety denials, structured error outputs, and dispatch errors use one retry step.
+A call over the safety gateway's one-second limit waits for a free slot and keeps
+its attempts; the per-minute quota and policy denials are returned at once. Other
+safety denials, structured error outputs, and dispatch errors use one retry step.
 It preserves category-specific recovery guidance and retry hints. Success reports
 the actual attempt count and the last recovered category; terminal failure keeps
 the final error context. The facade retains handler history and timeout metadata.
@@ -69,7 +71,9 @@ A different successful operation (including a tracker update or verification cal
 starts a new streak, so earlier polls cannot block a fresh checklist observation.
 Failed calls do not reset the streak; consecutive identical polls or updates still
 hit the configured repeat limit. Tracker calls continue to execute live without
-cached-result replay. Other tools retain their existing rolling-window detection.
+cached-result replay. Other tools count identical successful calls in a rolling window that a successful file edit
+(`apply_patch` or a `file_operation` write) restarts, so edit, test, edit, test is not a loop. Edits themselves never
+restart the window for other edits, so alternating the same patches still reaches the limit.
 
 For comparison, the upstream [`codex-rs/core/src/tools/handlers/plan.rs`](https://github.com/openai/codex/blob/bb64b894fd67158be0f874872e6d7bfe717e7368/codex-rs/core/src/tools/handlers/plan.rs)
 parses each `update_plan` call and emits its plan event directly. VT Code retains
