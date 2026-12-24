@@ -34,14 +34,18 @@ const contrast = (a: string, b: string): number => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-test("the page and both windows wear Noir, the theme the Mac app starts with, and the Ciapre accent", async () => {
+test("both windows wear Noir, the theme the Mac app starts with, and everything wears the Ciapre accent", async () => {
   const app = await read("../../../crates/codegen/vtcode-desktop/src/desktop/themes/mod.rs");
   expect(app).toContain("DEFAULT_THEME_ID: &str = ThemeId::NOIR");
   for (const css of [page, desk, term]) {
-    expect(token(css, "ground")).toBe(palette("noir", "background"));
     expect(token(css, "ink")).toBe(palette("noir", "foreground"));
     expect(token(css, "accent")).toBe(palette("ciapre-dark", "primary_accent"));
   }
+  for (const css of [desk, term]) expect(token(css, "ground")).toBe(palette("noir", "background"));
+  // Each surface is a visible step lighter than the one it sits on, from the windows up.
+  const steps = [token(desk, "ground"), ...["ground", "panel", "raised"].map((name) => token(page, name))];
+  steps.slice(1).forEach((step, index) => expect(contrast(step, steps[index] ?? "")).toBeGreaterThan(1.03));
+  expect(await read("../index.html")).toContain(`name="theme-color" content="${token(page, "ground")}"`);
 });
 
 test("text is readable on every surface it sits on", () => {

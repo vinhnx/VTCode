@@ -1,16 +1,17 @@
 /* The first view is the Mac app's Zen mode: one narrow column on the app's own ground, one left edge that every line
-   starts on, and the window below it. Cards follow, two and three across, so the page stays short. Surfaces are Noir's,
-   and the accent is Ciapre's. test/theme.test.ts keeps ground, ink and accent equal to
-   crates/codegen/vtcode-ui/src/theme/registry/curated.rs. The rest are the neutral steps the app builds around them. */
+   starts on, and the window below it. Cards follow, two and three across, so the page stays short. The ink is
+   Noir's and the accent is Ciapre's; test/theme.test.ts keeps both equal to
+   crates/codegen/vtcode-ui/src/theme/registry/curated.rs. The ground is a step lighter than Noir's, so the app windows,
+   which wear the real one, stand out as dark screens. Panel, raised and line are the neutral steps above it. */
 :root {
   color-scheme: dark;
-  --ground: #0a0a0b;
+  --ground: #101012;
   --ink: #f4f4f5;
   --accent: #bfb38f;
   --alert: #e08f8c;
-  --panel: #121213;
-  --raised: #1c1c1f;
-  --line: #2c2c30;
+  --panel: #19191c;
+  --raised: #242428;
+  --line: #35353a;
   --quiet: #a0a0a6;
   --red: #bf4545;
   --green: #63c779;
@@ -42,7 +43,7 @@ code, pre { font-family: var(--mono); }
 
 /* Liquid Glass, for controls only: it floats over the content, which stays solid. The tint keeps text readable over any
    panel that scrolls underneath. */
-.glass { background: #1c1c1fc2; backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+.glass { background: #242428c2; backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
   box-shadow: inset 0 1px 0 #ffffff4d, inset 0 0 0 1px #ffffff1a, inset 0 -8px 16px -10px #ffffff2e, 0 8px 24px #0004; }
 .controls button { border-radius: 999px; color: var(--ink); background: #ffffff1f; box-shadow: inset 0 1px 0 #ffffff40, inset 0 0 0 1px #ffffff14;
   transition: background 0.2s, scale 0.2s; }
@@ -51,7 +52,7 @@ code, pre { font-family: var(--mono); }
 
 /* Buttons are the Mac app's: 8 px corners, a neutral fill, and one accent for the main action. */
 .button, .install button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--r-control); white-space: nowrap; text-decoration: none; font-weight: 600;
-  color: var(--ink); background: #29292d; box-shadow: var(--bevel); transition: background 0.15s; }
+  color: var(--ink); background: #303035; box-shadow: var(--bevel); transition: background 0.15s; }
 .button:hover, .install button:hover { background: #343439; }
 .button:active, .install button:active { background: #3f3f45; }
 .button.main, .install.main button { background: var(--accent); color: var(--ground); }
@@ -134,13 +135,17 @@ kbd { display: block; font: inherit; }
 @container (max-width: 480px) { .install.main button { flex: 1 0 100%; } }
 
 .film { position: relative; isolation: isolate; perspective: 1500px; display: flex; flex-direction: column; padding: 8px 8px 62px; border-radius: var(--r-panel); overflow: hidden; }
+/* The window is darker than what it lies on. In the close-up it takes that colour, so no dark patch shows around it. */
+.film { --around: var(--ground); }
+.beside .film { --around: var(--panel); }
+.film .win { background: color-mix(in srgb, var(--around) var(--near, 0%), var(--ground)); }
 /* Depth of field for the opening close-up: sharp around the cursor, softer in two steps away from it. */
 .blur { position: absolute; inset: 0; pointer-events: none; }
 .blur i { position: absolute; inset: 0; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
   --mask: radial-gradient(60% 26% at var(--focus), transparent 40%, #000 100%); mask-image: var(--mask); -webkit-mask-image: var(--mask); }
 .blur i + i { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); --mask: radial-gradient(85% 48% at var(--focus), transparent 45%, #000 100%); }
 /* The close-up has no frame, so it fades into the page at its edges. */
-.blur::after { content: ""; position: absolute; inset: 0; --fade: var(--ground), transparent 14%, transparent 86%, var(--ground); background: linear-gradient(90deg, var(--fade)), linear-gradient(var(--fade)); }
+.blur::after { content: ""; position: absolute; inset: 0; --fade: var(--around), transparent 14%, transparent 86%, var(--around); background: linear-gradient(90deg, var(--fade)), linear-gradient(var(--fade)); }
 .still-frame { display: block; width: 100%; height: auto; border-radius: var(--r-panel); }
 .timeline { position: absolute; z-index: 1; inset: auto 12px 10px; display: flex; flex-direction: column-reverse; padding: 6px 16px 6px 6px; border-radius: 23px; }
 /* Unfolds upward, over the window, so the row at rest wastes no space. */

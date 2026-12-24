@@ -25,8 +25,9 @@
   cards follow across the full width, two and three to a row, so the page stays near 5200 px tall on a desktop. Add to a
   card before adding a row. On phones a pair of cards becomes one row to swipe. `--column`, `--page`, `--pad` and `--gap`
   in `styles/site.css` place everything.
-- Colours are Noir's surfaces (`#0a0a0b`) with Ciapre Dark's accent (`#bfb38f`): the page (`site.css`), the Mac window
-  (`desk.css`), and the terminal and terminal output (`term.css`). The share card alone wears all of Ciapre Dark.
+- Colours are Noir with Ciapre Dark's accent (`#bfb38f`). The Mac window (`desk.css`), the terminal and terminal output
+  (`term.css`) use Noir's own ground (`#0a0a0b`). The page (`site.css`) is a step lighter (`#101012`), so the windows
+  stand out, and its cards a step above that. The share card alone wears all of Ciapre Dark.
   Controls are the Mac app's: 8 px buttons, 12 px cards, one accent button. Shared window parts live in `window.css`.
   `test/theme.test.ts` checks the palettes against the source and checks contrast, so use the tokens, not new hex values.
 - A heading says one thing in white and carries on in grey (`h2 span`), and what shows it follows below or beside it.

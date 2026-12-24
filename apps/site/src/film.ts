@@ -85,6 +85,7 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
       ? "none"
       : `${move} rotateX(${shot.pitch}deg) rotateZ(${shot.roll}deg) scale(${shot.zoom})`;
     win.style.opacity = String(shot.opacity);
+    root.style.setProperty("--near", `${shot.near * 100}%`);
     blur.hidden = shot.near === 0;
     blur.style.opacity = String(shot.near);
 
