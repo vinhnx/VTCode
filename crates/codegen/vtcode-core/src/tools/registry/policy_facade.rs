@@ -156,8 +156,17 @@ impl ToolRegistry {
 
     /// Full-auto allow-list delegated children are capped to (see
     /// `ToolPolicyGateway::delegation_tool_ceiling`).
+    ///
+    /// A child runs on its own registry without this one's inspection gate, so
+    /// an inspection-only session never passes command tools on.
     pub async fn delegation_tool_ceiling(&self) -> Option<Vec<String>> {
-        self.policy_gateway.delegation_tool_ceiling().await
+        let ceiling = self.policy_gateway.delegation_tool_ceiling().await;
+        if !self.is_inspection_only() {
+            return ceiling;
+        }
+        let mut allowed = ceiling.unwrap_or_default();
+        allowed.retain(|name| !crate::tools::tool_intent::is_command_tool(name));
+        Some(allowed)
     }
 
     pub async fn is_allowed_in_full_auto(&self, tool_name: &str) -> bool {

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::tools::registry::execution_history::{HarnessContextSnapshot, ToolExecutionHistory};
+use crate::tools::registry::read_only_gate::read_only_denial_error;
 
 /// When a read-only tool call has been repeated this many times, stop returning
 /// cached results and return a hard error instead.  Must be greater than
@@ -398,7 +399,7 @@ impl ToolRegistry {
             #[cfg(debug_assertions)]
             {
                 if let Err(err) = execution_kernel::preflight_validate_resolved_call(self, tool_name, args)
-                    && !agent_execution::is_planning_active_denial(&err.to_string())
+                    && err.downcast_ref::<vtcode_commons::SafeguardDenial>().is_none()
                 {
                     debug_assert!(false, "prevalidated execution received invalid call for '{tool_name}': {err}");
                 }
@@ -431,27 +432,23 @@ impl ToolRegistry {
             trace!(tool = %tool_name, "Validation classified tool as read-only");
         }
 
-        // Defense-in-depth: prevalidated fast path skips full preflight, but planning workflow
-        // mutating-tool enforcement remains a hard safety invariant. Reuse the already-computed
+        // Defense-in-depth: prevalidated fast path skips full preflight, but read-only
+        // enforcement remains a hard safety invariant. Reuse the already-computed
         // `intent` so we don't reclassify on the hot path.
-        if self.is_planning_active() && !self.is_planning_active_allowed_with_intent(tool_name, args, &intent) {
-            let detail = tool_intent::planning_rejected_shell_detail(args);
-            let error_msg =
-                agent_execution::planning_workflow_denial_message_with_detail(display_name, detail.as_deref());
+        if let Some(denial) = self.read_only_denial(tool_name, display_name, args, &intent) {
             recorder.record(
                 tool_name.to_owned(),
                 false,
                 None,
                 args_for_recording.clone(),
-                error_msg.clone(),
+                denial.to_string(),
                 None,
                 None,
                 None,
                 None,
                 false,
             );
-            return Err(vtcode_commons::SafeguardDenial::planning_workflow(error_msg)
-                .context(agent_execution::PLANNING_DENIED_CONTEXT));
+            return Err(read_only_denial_error(denial));
         }
         Ok(readonly_classification)
     }

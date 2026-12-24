@@ -587,6 +587,33 @@ pub(crate) fn command_uses_source_repair(words: &[String]) -> bool {
     }
 }
 
+/// Whether `word` spells the long option `full`, alone, with `=value`, or as an
+/// abbreviation: git and GNU tools accept any unambiguous prefix (`--outp=x`).
+fn is_long_option(word: &str, full: &str) -> bool {
+    let name = word.split('=').next().unwrap_or(word);
+    name.len() > 3 && name.starts_with("--") && full.starts_with(name)
+}
+
+/// Whether `word` is a short-option bundle containing `option` (`-uo`).
+fn bundles_short_option(word: &str, option: char) -> bool {
+    word.strip_prefix('-')
+        .is_some_and(|bundle| !bundle.starts_with('-') && bundle.contains(option))
+}
+
+/// `uniq` takes `[input [output]]`, so a second operand is written to.
+fn uniq_names_output(args: &[String]) -> bool {
+    let mut operands = 0;
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        if matches!(word.as_str(), "-f" | "-s" | "-w") {
+            words.next();
+        } else if word == "-" || !word.starts_with('-') {
+            operands += 1;
+        }
+    }
+    operands > 1
+}
+
 /// Return whether a parsed command uses an option or environment assignment
 /// that can turn an otherwise read-only inspection program into a writer or
 /// command launcher.
@@ -648,13 +675,15 @@ pub(crate) fn has_unsafe_readonly_options(words: &[String]) -> bool {
             // command-execution vector (fsmonitor/pager hooks).
             let is_dir_redirect = word == "-C" || (word.starts_with("-C") && word.len() > 2);
             (!is_dir_redirect && crate::command_safety::git_global_option_requires_prompt(word))
-                || word == "--ext-diff"
-                || word == "--textconv"
-                || word == "-o"
+                || is_long_option(word, "--ext-diff")
+                || (word != "--text" && is_long_option(word, "--textconv"))
                 || word.starts_with("-o")
-                || word == "--output"
-                || word.starts_with("--output=")
+                || is_long_option(word, "--output")
+                || is_long_option(word, "--open-files-in-pager")
+                // `-O` starts a pager for `grep`, but names an order file for `diff`.
+                || (word.starts_with("-O") && command_words.iter().any(|word| word == "grep"))
         }),
+        "uniq" => uniq_names_output(&command_words[1..]),
         "sed" => has_unsafe_sed_options(&command_words[1..]),
         "find" => command_words.iter().skip(1).any(|word| {
             matches!(
@@ -663,12 +692,9 @@ pub(crate) fn has_unsafe_readonly_options(words: &[String]) -> bool {
             )
         }),
         "sort" => command_words.iter().skip(1).any(|word| {
-            word == "-o"
-                || word.starts_with("-o")
-                || word == "--output"
-                || word.starts_with("--output=")
-                || word == "--compress-program"
-                || word.starts_with("--compress-program=")
+            bundles_short_option(word, 'o')
+                || is_long_option(word, "--output")
+                || is_long_option(word, "--compress-program")
         }),
         "date" => command_words
             .iter()
@@ -679,14 +705,13 @@ pub(crate) fn has_unsafe_readonly_options(words: &[String]) -> bool {
                 || word.starts_with("--pre=")
                 || word.starts_with("--hostname-bin=")
         }),
-        "fd" => command_words
-            .iter()
-            .skip(1)
-            .any(|word| word == "-x" || word == "--exec" || word == "--exec-batch" || word.starts_with("--exec=")),
+        "fd" => command_words.iter().skip(1).any(|word| {
+            bundles_short_option(word, 'x') || bundles_short_option(word, 'X') || word.starts_with("--exec")
+        }),
         "tree" => command_words
             .iter()
             .skip(1)
-            .any(|word| word == "-o" || word.starts_with("-o") || word == "--output" || word.starts_with("--output=")),
+            .any(|word| bundles_short_option(word, 'o') || is_long_option(word, "--output")),
         // `awk` stays on the read-only allow-list, but its program text can
         // write (`print > file`), pipe into commands (`print | "cmd"`),
         // execute them (`system()`), call them indirectly (`@func()`), or

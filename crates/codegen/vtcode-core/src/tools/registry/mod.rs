@@ -50,6 +50,7 @@ mod policy_facade;
 mod progress_facade;
 mod pty;
 mod pty_facade;
+mod read_only_gate;
 mod reentrancy;
 mod registration;
 mod registration_facade;
@@ -233,6 +234,8 @@ pub struct ToolRegistry {
     subagent_controller: Arc<RwLock<Option<Arc<SubagentController>>>>,
     matrix_worker: Arc<parking_lot::RwLock<Option<crate::subagents::matrix::MatrixWorkerContext>>>,
     matrix_coordinator: Arc<std::sync::atomic::AtomicBool>,
+    /// Limits command tools to inspection for this registry's lifetime.
+    inspection_only: Arc<std::sync::atomic::AtomicBool>,
     /// Session-scoped scheduled prompts for interactive loops and cron tools.
     session_scheduler: Arc<Mutex<crate::scheduler::SessionScheduler>>,
     /// Live model-facing tool definitions attached by the runloop.

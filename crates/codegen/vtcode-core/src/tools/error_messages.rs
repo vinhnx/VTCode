@@ -45,6 +45,17 @@ pub mod agent_execution {
         )
     }
 
+    /// Refusal for a command call in an inspection-only session such as
+    /// `vtcode review`. Names the cause and the shapes that do work.
+    pub fn inspection_denial_message(tool_name: &str, reason: &str) -> String {
+        format!(
+            "Tool '{tool_name}' was not run: this session allows read-only inspection only, and {reason}.\n\n\
+             Allowed: `git diff`, `git show`, `git log`, `git status`, `gh pr view`, `gh pr diff`, `rg`, `ls`, `cat`, \
+             `head`, `tail`, and `sed -n`, joined with `|`, `&&`, `;`, or `||`. Name programs without a path or an \
+             environment prefix. Builds, tests, and file changes are not available. Do not repeat this call."
+        )
+    }
+
     /// Build the canonical loop-detection block message.
     pub fn loop_detection_block_message(tool_name: &str, repeat_count: u64, original_error: Option<&str>) -> String {
         let mut message = format!(

@@ -83,7 +83,9 @@ impl AgentRunner {
                 // call: classify it with the shared classifier so the model gets
                 // the gate's own remediation guidance instead of an
                 // `Invalid arguments` error it would retry unchanged.
-                if agent_execution::preflight_policy_correction(&format!("{err:#}")).is_some() {
+                if err.downcast_ref::<vtcode_commons::SafeguardDenial>().is_some()
+                    || agent_execution::preflight_policy_correction(&format!("{err:#}")).is_some()
+                {
                     reject_policy_denied(
                         runtime,
                         event_recorder,

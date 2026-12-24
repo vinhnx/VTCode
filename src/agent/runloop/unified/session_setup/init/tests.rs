@@ -69,15 +69,15 @@ async fn planning_transition_exposes_planning_tools_from_attached_base() {
     let temp = TempDir::new().expect("temp dir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
     let base_tools = Arc::new(RwLock::new(
-        registry
-            .model_tools(interactive_session_base_tools_config(
-                "gpt-5",
-                None,
-                vtcode_core::config::ToolDocumentationMode::default(),
-                DeferredToolPolicy::default(),
-                false,
-            ))
-            .await,
+        interactive_session_base_tools(
+            &registry,
+            "gpt-5",
+            None,
+            vtcode_core::config::ToolDocumentationMode::default(),
+            DeferredToolPolicy::default(),
+            false,
+        )
+        .await,
     ));
     let tool_catalog = registry.tool_catalog_state();
 
@@ -93,6 +93,7 @@ async fn planning_transition_exposes_planning_tools_from_attached_base() {
     // `FeatureSet::tool_enabled_for_mode`.
     assert!(inactive_names.iter().any(|name| name == tools::CODE_SEARCH));
     assert!(!inactive_names.iter().any(|name| name == tools::REQUEST_USER_INPUT));
+    assert!(inactive_names.iter().any(|name| name == tools::APPLY_PATCH));
 
     registry.enable_planning();
     let active = tool_catalog
@@ -101,6 +102,7 @@ async fn planning_transition_exposes_planning_tools_from_attached_base() {
     let active_names = active.active_tool_names.as_ref();
     assert!(active_names.iter().any(|name| name == tools::CODE_SEARCH));
     assert!(active_names.iter().any(|name| name == tools::REQUEST_USER_INPUT));
+    assert!(!active_names.iter().any(|name| name == tools::APPLY_PATCH));
 }
 
 #[tokio::test]
@@ -450,6 +452,40 @@ async fn hydrated_interactive_catalog_offers_agent_when_subagents_are_enabled() 
         cfg.subagents.enabled = false;
         let names = hydrated_interactive_tool_names(&cfg, "test-agent-disabled").await;
         assert!(!names.iter().any(|name| name == tools::AGENT), "{profile:?} without subagents: {names:?}");
+    }
+}
+
+#[tokio::test]
+async fn hydrated_interactive_catalog_offers_execution_tools_outside_planning() {
+    // Regression: the attached base was built from the planning projection
+    // alone, so the default profile lost every execution-only tool and the
+    // terminal app could not edit files with any provider.
+    use vtcode_core::config::constants::tools;
+    use vtcode_core::core::agent::features::FeatureSet;
+
+    for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
+        let mut cfg = VTCodeConfig::default();
+        cfg.tools.profile = profile;
+        let names = hydrated_interactive_tool_names(&cfg, "test-execution-tools-offered").await;
+        for expected in [
+            tools::EXEC_COMMAND,
+            tools::APPLY_PATCH,
+            tools::WRITE_STDIN,
+            tools::REQUEST_USER_INPUT,
+        ] {
+            assert_eq!(
+                names.iter().filter(|name| *name == expected).count(),
+                1,
+                "{profile:?} must attach {expected} exactly once: {names:?}"
+            );
+        }
+        for mutating in [tools::APPLY_PATCH, tools::WRITE_STDIN] {
+            assert!(FeatureSet::tool_enabled_for_mode(mutating, false, true));
+            assert!(
+                !FeatureSet::tool_enabled_for_mode(mutating, true, true),
+                "{mutating} must stay hidden in planning"
+            );
+        }
     }
 }
 

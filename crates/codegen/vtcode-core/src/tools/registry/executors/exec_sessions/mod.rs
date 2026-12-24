@@ -466,7 +466,13 @@ impl ToolRegistry {
             env.insert("PATH".to_string(), path.to_string_lossy().into_owned());
         }
         env.extend(extra_env);
-        crate::sandboxing::filter_sensitive_env(&env)
+        let mut env = crate::sandboxing::filter_sensitive_env(&env);
+        if self.is_inspection_only() {
+            env.extend(
+                crate::sandboxing::BARE_REPOSITORY_GUARD_ENV.map(|(key, value)| (key.to_string(), value.to_string())),
+            );
+        }
+        env
     }
 
     fn exec_session_metadata<'a>(

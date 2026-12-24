@@ -7,6 +7,7 @@ pub use mutation::{is_docs_only_write, is_plan_artifact_write, tmp_plans_dir};
 pub mod actions;
 pub mod activity;
 pub mod classify;
+pub mod inspection;
 pub mod readonly;
 pub mod types;
 
@@ -28,6 +29,7 @@ pub use classify::{
     is_exec_session_cleanup_call, is_parallel_safe_call, is_parallel_safe_call_with_intent, planning_allowed_actions,
     remap_file_operation_command_args_to_command_session, should_use_spool_reference_only,
 };
+pub use inspection::inspection_command_rejection;
 pub use readonly::{is_readonly_command_session_command, is_spool_file_read_command, planning_rejected_shell_detail};
 pub use types::{ToolBehavior, ToolIntent, ToolIntentClassifier, ToolMutationModel, ToolSurfaceKind};
 

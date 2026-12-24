@@ -2,7 +2,15 @@ use super::*;
 
 #[test]
 fn idle_reply_is_answer_rejects_questions_and_stuck_reports() {
-    for answer in ["Done \u{2014} said hi.", "Package name from Cargo.toml is `vtcode`."] {
+    for answer in [
+        "Done \u{2014} said hi.",
+        "Package name from Cargo.toml is `vtcode`.",
+        // Quoted code and descriptions of behaviour are not the model's status.
+        "`git status --short` shows `?? notes.txt`, which is untracked.",
+        "The parser cannot handle nested quotes; `a?.b` returns `None`.",
+        "`slugify` drops hyphens, so the caller can't tell `a-b` from `ab`.",
+        "The UI needs no change, and the writer is never blocked by readers.",
+    ] {
         assert!(idle_reply_is_answer(answer), "{answer:?}");
     }
     for not_answer in [
@@ -11,6 +19,11 @@ fn idle_reply_is_answer_rejects_questions_and_stuck_reports() {
         "Which env var holds the DB password?",
         "I was unable to reach the server.",
         "I cannot proceed without credentials.",
+        "The key is missing, so I can't continue.",
+        "- Blocked: the registry is offline.",
+        "Could not find the file.",
+        "`foo` is unclear. Which one do you mean?",
+        "An unbalanced ` mark hides nothing: which file?",
         "Still need to run the migration.",
         "Waiting for the build to finish.",
         "I'll start by reading src/main.rs.",
@@ -18,6 +31,27 @@ fn idle_reply_is_answer_rejects_questions_and_stuck_reports() {
         "Let me look at the config first.",
     ] {
         assert!(!idle_reply_is_answer(not_answer), "{not_answer:?}");
+    }
+}
+
+#[test]
+fn review_reply_is_answer_accepts_findings_that_mention_open_points() {
+    for answer in [
+        "**Low** `src/lib.rs:6` merges words. The tests look consistent by inspection (tests not run, read-only review).",
+        "1. The guard cannot reject `None`. Is that intended? I could not run the tests.",
+        "The new branch returns \"permission denied\" to the owner.",
+    ] {
+        assert!(review_reply_is_answer(answer), "{answer:?}");
+    }
+    for not_answer in [
+        "",
+        "I'll read the changed files next.",
+        "**Let me** check the diff.",
+        "I couldn't read the diff.",
+        "Unable to resolve the requested commit.",
+        "Which commit should I review?",
+    ] {
+        assert!(!review_reply_is_answer(not_answer), "{not_answer:?}");
     }
 }
 

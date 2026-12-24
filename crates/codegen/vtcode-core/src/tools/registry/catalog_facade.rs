@@ -10,6 +10,7 @@ use crate::tools::handlers::{
 };
 
 use super::ToolRegistry;
+use hashbrown::HashSet;
 
 impl ToolRegistry {
     fn matrix_catalog_config(&self, mut config: SessionToolsConfig) -> SessionToolsConfig {
@@ -92,6 +93,26 @@ impl ToolRegistry {
         }
         tools.retain(|entry| self.enforce_matrix_role(entry.function_name()).is_ok());
         tools
+    }
+
+    /// Definitions for every tool the session can use in either workflow mode.
+    ///
+    /// The planning and execution projections are not subsets of each other: a
+    /// profile hides execution tools while planning and planning tools outside
+    /// it. Callers that keep one stable list across mode changes need both, and
+    /// must still filter it by the live mode before a tool is offered or run.
+    ///
+    /// The planning projection comes first, so a tool present in both keeps its
+    /// planning-safe schema.
+    pub async fn model_tools_for_all_modes(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
+        let mut definitions = self.model_tools(config.clone().with_planning_active(true)).await;
+        let mut names: HashSet<String> = definitions.iter().map(|tool| tool.function_name().to_string()).collect();
+        for tool in self.model_tools(config.with_planning_active(false)).await {
+            if names.insert(tool.function_name().to_string()) {
+                definitions.push(tool);
+            }
+        }
+        definitions
     }
 
     pub async fn schema_for_public_name(&self, name: &str, config: SessionToolsConfig) -> Option<ToolSchemaEntry> {

@@ -75,6 +75,9 @@ message.
 - By default, `agent.harness.continuation_policy = "all"` enables harness continuation in both interactive and
   exec/full-auto runs.
 - Review mode and `vtcode exec --dry-run` stay single-pass and read-only.
+- With continuation off (`"off"`, review, or `--dry-run`), the first finished answer ends the run. A question, a report
+  of blocked work, or a bare statement of the next step still gets the bounded idle retries.
+  A review ends with its first finished reply, even when its findings mention unrun tests or open questions.
 - Set `agent.harness.continuation_policy = "exec_only"` if you want interactive TUI sessions to keep manual turn
   control.
 
@@ -93,6 +96,26 @@ clause) end the run once answered, without forcing the tracker scaffold to compl
 Verification commands run sequentially from the workspace root through the existing exec/sandbox stack. The first
 non-zero exit stops verification, records a harness event, and forces a fresh continuation turn with the failure
 summary.
+
+## Exit status
+
+`vtcode exec` and `vtcode review` exit with 0 only when the task completes. A run that fails, is refused, repeats itself,
+or reaches a turn or budget limit exits with a non-zero status and names the reason on stderr. The session archive, the
+events file, and `--last-message-file` are written first, so you can still inspect or resume the run.
+
+## Read-only review
+
+`vtcode review` offers `exec_command` so that it can read the change, but every call must be a plain inspection:
+`git diff`, `git show`, `git log`, `git status`, `gh pr view`, `gh pr diff`, `rg`, `ls`, `cat`, `head`, `tail`,
+`sed -n`, and similar. These are refused:
+
+- builds, tests, and scripts, because they run code from the workspace under review
+- programs named by path (`./tool`) or started with an environment prefix
+- output redirections, expanded sandbox permissions, terminals, and background processes
+- git commands inside a bare repository that the workspace contains, because its config can name programs to run
+
+Delegated agents do not receive `exec_command`. `[automation.full_auto].allowed_tools` still applies: if it does not list
+`exec_command`, review cannot run git.
 
 ## Structured event stream
 

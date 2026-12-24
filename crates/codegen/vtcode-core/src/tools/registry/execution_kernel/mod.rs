@@ -5,7 +5,6 @@ use serde_json::json;
 
 use crate::config::constants::tools as tool_names;
 use crate::tools::apply_patch::{UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV, effective_max_payload_bytes};
-use crate::tools::error_messages::agent_execution;
 use crate::tools::registry::ToolCatalogSource;
 use crate::tools::tool_intent::ToolIntent;
 use crate::tools::validation::{commands, condensed_schema_hint, paths, validator_for_cached};
@@ -670,14 +669,10 @@ pub(super) fn preflight_validate_resolved_call(
 
     let intent = crate::tools::tool_intent::classify_tool_intent(&validation_tool_name, validation_args.as_ref());
     let readonly_classification = !intent.mutating;
-    if registry.is_planning_active()
-        && !registry.is_planning_active_allowed_with_intent(&validation_tool_name, validation_args.as_ref(), &intent)
+    if let Some(denial) =
+        registry.read_only_denial(&validation_tool_name, &routed_tool_name, validation_args.as_ref(), &intent)
     {
-        let detail = crate::tools::tool_intent::planning_rejected_shell_detail(validation_args.as_ref());
-        let msg = agent_execution::planning_workflow_denial_message_with_detail(&routed_tool_name, detail.as_deref());
-        return Err(
-            vtcode_commons::SafeguardDenial::planning_workflow(msg).context(agent_execution::PLANNING_DENIED_CONTEXT)
-        );
+        return Err(super::read_only_gate::read_only_denial_error(denial));
     }
 
     Ok(ToolPreflightOutcome {

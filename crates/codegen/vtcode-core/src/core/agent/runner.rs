@@ -685,8 +685,19 @@ impl AgentRunner {
             .await;
     }
 
+    /// Set up a strict review-only run bounded by the configured allow-list.
+    ///
+    /// Review needs `exec_command` to read a diff, so the tool is offered and
+    /// every call is limited to inspection. The two belong together: nothing
+    /// else may admit `exec_command` to a review.
+    pub async fn enable_review(&mut self, allowed_tools: &[String]) {
+        self.tool_registry.restrict_commands_to_inspection();
+        let allowed_tools = self.review_tool_allowlist(allowed_tools).await;
+        self.enable_full_auto(&allowed_tools).await;
+    }
+
     /// Restrict an allow-list to tools suitable for strict review-only runs.
-    pub async fn review_tool_allowlist(&self, allowed_tools: &[String]) -> Vec<String> {
+    async fn review_tool_allowlist(&self, allowed_tools: &[String]) -> Vec<String> {
         let review_candidates = if allowed_tools.iter().any(|tool| tool.trim() == tools::WILDCARD_ALL) {
             let mut candidates = self.tool_registry.available_tools().await;
             if !candidates.iter().any(|tool| tool == tools::CODE_SEARCH) {
@@ -701,7 +712,7 @@ impl AgentRunner {
             .iter()
             .filter(|tool_name| {
                 !matches!(tool_name.as_str(), tools::REQUEST_USER_INPUT | tools::TASK_TRACKER | tools::START_PLANNING)
-                    && !self.tool_registry.is_mutating_tool(tool_name)
+                    && (tool_name.as_str() == tools::EXEC_COMMAND || !self.tool_registry.is_mutating_tool(tool_name))
             })
             .cloned()
             .collect()

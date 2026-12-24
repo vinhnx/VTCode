@@ -208,14 +208,28 @@ fn reply_reports_unresolved_work(response_text: &str) -> bool {
         || structured_contract_has_unresolved_sections(response_text)
 }
 
-/// Phrases that mark a tool-free reply as stuck rather than finished.
-const BLOCKED_REPLY_PHRASES: &[&str] = &[
+/// First-person reports that the model is stuck.
+const STUCK_REPLY_PHRASES: &[&str] = &[
+    "i cannot ",
+    "i can't ",
+    "i could not",
+    "i couldn't",
+    "i was unable to",
+    "i am unable to",
+    "i'm unable to",
+    "i need",
+    "i am blocked",
+    "i'm blocked",
+];
+
+/// The same report without a subject. Only a sentence that opens this way is
+/// about the model: "the parser cannot ..." describes the code.
+const STUCK_REPLY_OPENERS: &[&str] = &[
     "unable to",
     "cannot ",
     "can't ",
     "could not",
     "couldn't",
-    "i need",
     "waiting for",
     "blocked",
 ];
@@ -233,22 +247,65 @@ const INTENT_REPLY_PHRASES: &[&str] = &[
     "next i ",
 ];
 
+/// The reply's own words, lowercased: quoted code (`a?.b`, `?? file`) says
+/// nothing about the model's status. Unbalanced backticks hide nothing.
+fn reply_prose(response_text: &str) -> String {
+    // Fold typographic apostrophes so "I\u{2019}ll" matches "i'll", and drop
+    // emphasis marks so "**Let me** check" matches "let me ".
+    let lower = response_text.to_lowercase().replace('\u{2019}', "'").replace('*', "");
+    if !lower.matches('`').count().is_multiple_of(2) {
+        return lower;
+    }
+    // A placeholder keeps the words around a removed span apart.
+    lower.split('`').step_by(2).collect::<Vec<_>>().join("_")
+}
+
+/// Sentences without leading list or emphasis marks.
+fn reply_sentences(prose: &str) -> impl Iterator<Item = &str> {
+    prose
+        .split_inclusive(['.', '!', '?', ';', '\n'])
+        .map(|sentence| sentence.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '_'))
+        .filter(|sentence| !sentence.trim().is_empty())
+}
+
+fn contains_any_phrase(text: &str, phrases: &[&str]) -> bool {
+    phrases.iter().any(|phrase| {
+        text.match_indices(phrase)
+            .any(|(start, _)| !text[..start].ends_with(char::is_alphanumeric))
+    })
+}
+
+/// Whether the sentence reports that the model is stuck or only announces work.
+fn sentence_defers_answer(sentence: &str) -> bool {
+    STUCK_REPLY_OPENERS.iter().any(|opener| sentence.starts_with(opener))
+        || contains_any_phrase(sentence, STUCK_REPLY_PHRASES)
+        || contains_any_phrase(sentence, INTENT_REPLY_PHRASES)
+}
+
 /// Whether an idle tool-free reply may be assessed as the run's final answer
 /// although it carries no completion phrase. Conservative on purpose: a
 /// question, unresolved work, a stuck report, a preamble announcing work, or a
 /// safety/policy handoff keeps the reply out, so the run ends
 /// `stopped_no_action` as before instead of reporting success.
 pub fn idle_reply_is_answer(response_text: &str) -> bool {
-    // Fold typographic apostrophes so "I\u{2019}ll" matches "i'll".
-    let lower = response_text.to_lowercase().replace('\u{2019}', "'");
+    let prose = reply_prose(response_text);
     !response_text.trim().is_empty()
-        && !response_text.contains('?')
+        && !prose.contains('?')
         && !reply_reports_unresolved_work(response_text)
         && !tracker_final_text_is_safety_handoff(response_text)
-        && !BLOCKED_REPLY_PHRASES
-            .iter()
-            .chain(INTENT_REPLY_PHRASES)
-            .any(|phrase| lower.contains(phrase))
+        && !reply_sentences(&prose).any(sentence_defers_answer)
+}
+
+/// Whether a tool-free reply is the result of a read-only review.
+///
+/// A review leaves nothing to finish, and its findings rightly mention unrun
+/// tests, denied access, and open questions. Only the opening tells findings
+/// from a reply that asks, announces work, or could not start.
+pub(crate) fn review_reply_is_answer(response_text: &str) -> bool {
+    let prose = reply_prose(response_text);
+    reply_sentences(&prose)
+        .next()
+        .is_some_and(|opening| !opening.trim_end().ends_with('?') && !sentence_defers_answer(opening))
 }
 
 /// Checks if the agent's response is a candidate for completion handling.

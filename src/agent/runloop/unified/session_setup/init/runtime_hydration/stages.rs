@@ -177,15 +177,15 @@ pub(super) async fn initialize_registry_tools_and_controller(
         active_anthropic_native_memory(config, vt_cfg, &*session_state.provider_client);
     let tools = session_state.tools.clone();
     {
-        let next_tools = tool_registry
-            .model_tools(interactive_session_base_tools_config(
-                &config.model,
-                vt_cfg,
-                tool_documentation_mode,
-                deferred_tool_policy.clone(),
-                anthropic_native_memory_enabled,
-            ))
-            .await;
+        let next_tools = interactive_session_base_tools(
+            tool_registry,
+            &config.model,
+            vt_cfg,
+            tool_documentation_mode,
+            deferred_tool_policy.clone(),
+            anthropic_native_memory_enabled,
+        )
+        .await;
         *tools.write().await = next_tools;
     }
     tool_registry.attach_session_model_tools(tools.clone());

@@ -694,8 +694,7 @@ below based on the topic area.
 
 - **File**: `docs/user-guide/exec-mode.md`
   - **Content**: Exec Mode Automation
-  - **Topics**: Launching exec mode, Dry-run mode, Continuation and verification, Structured event stream, Resuming
-    sessions
+  - **Topics**: Launching exec mode, Dry-run mode, Continuation and verification, Exit status, Read-only review
   - **User Questions**: "What can you tell me about Exec Mode Automation?", "How does Launching exec mode work?", "How
     does Dry-run mode work?"
 
