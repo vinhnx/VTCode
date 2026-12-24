@@ -43,7 +43,7 @@ Restates code or types (delete; source of truth one click away):
 - Build/test command table: the scripts' own help (`check-dev.sh`, `check.sh`).
 - Skills directory layout: the filesystem.
 - "Both model lists may need updates": exhaustive matches plus preset tests
-  (`builtin_presets_cover_every_provider_except_poolside`) already force it.
+  (`builtin_presets_cover_every_provider`) already force it.
 - `rust-skills` rule files (most of 193): each restates a clippy/rustc/
   rustfmt rule or a repo gate (`err-no-unwrap-prod` = zen gate,
   `doc-*` = `missing_docs`, `name-*` = rustfmt/clippy naming).

@@ -1,10 +1,8 @@
 //! Token decoration for the desktop chat composer.
 //!
-//! Port of the terminal composer tokenizer (`vtcode-ui::...::input::tokenizer`)
-//! to the GPUI input highlighter seam. Token shapes stay identical so the two
-//! surfaces agree on what counts as a slash command, an `@` reference, or an
-//! inline code span. Themes supply the colors; this module never hard-codes a
-//! palette.
+//! The terminal composer uses the same tokenizer,
+//! [`vtcode_commons::prompt_tokens`]; this module adapts it to the GPUI input
+//! highlighter. Themes supply the colors, so no palette is hard-coded here.
 
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
@@ -13,164 +11,33 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::component::theme::ThemeColor;
 use gpui_kit::gpui::{Context, FontWeight, HighlightStyle, Hsla, SharedString, Window};
+use vtcode_commons::prompt_tokens::{InputTokenKind, tokenize_input};
 
 /// Language name that selects this highlighter on the composer `EditorState`.
 pub(super) const PROMPT_LANGUAGE: &str = "vtcode-prompt";
 
-/// Token kinds we decorate. `Normal` is represented by the absence of a token
-/// so the highlighter can return a default style for the gaps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PromptTokenKind {
-    SlashCommand,
-    AgentReference,
-    FileReference,
-    InlineCode,
-}
-
 /// A decorated span, in UTF-8 byte offsets into the composer text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PromptToken {
-    pub(super) kind: PromptTokenKind,
+    pub(super) kind: InputTokenKind,
     pub(super) range: Range<usize>,
 }
 
-/// Split composer text into decorated spans. Mirrors the TUI tokenizer:
-/// `/word` at a word boundary, `@agent-…` and `@file` references, and
-/// single/triple backtick spans. Later rules never overwrite an earlier, more
-/// specific token kind.
+/// Decorated spans of the composer text, as the UTF-8 byte ranges GPUI
+/// highlight styles use.
 pub(super) fn tokenize_prompt(text: &str) -> Vec<PromptToken> {
-    let chars: Vec<char> = text.chars().collect();
-    let len = chars.len();
-    if len == 0 {
-        return Vec::new();
-    }
-    let at = |index: usize| chars.get(index).copied();
-    let boundary = |index: usize| index == 0 || at(index.saturating_sub(1)).is_none_or(char::is_whitespace);
-    let mark = |kinds: &mut [Option<PromptTokenKind>], start: usize, end: usize, kind: PromptTokenKind| {
-        if let Some(slice) = kinds.get_mut(start..end) {
-            for slot in slice {
-                *slot = Some(kind);
-            }
-        }
-    };
-
-    // One kind per character, then coalesce into ranges at the end. `None`
-    // means undecorated text.
-    let mut kinds = vec![None; len];
-
-    // Slash commands: `/word` at the start or after whitespace.
-    let mut i = 0;
-    while i < len {
-        if at(i) == Some('/') && boundary(i) && at(i + 1).is_some_and(|ch| ch.is_alphanumeric()) {
-            let start = i;
-            i += 1;
-            while at(i).is_some_and(|ch| !ch.is_whitespace()) {
-                i += 1;
-            }
-            mark(&mut kinds, start, i, PromptTokenKind::SlashCommand);
-            continue;
-        }
-        i += 1;
-    }
-
-    // Canonical agent mentions: `@agent-…`.
-    i = 0;
-    while i < len {
-        if at(i) == Some('@')
-            && boundary(i)
-            && chars
-                .get(i..)
-                .is_some_and(|rest| rest.starts_with(&['@', 'a', 'g', 'e', 'n', 't', '-']))
-        {
-            let start = i;
-            i += 1;
-            while at(i).is_some_and(|ch| !ch.is_whitespace()) {
-                i += 1;
-            }
-            mark(&mut kinds, start, i, PromptTokenKind::AgentReference);
-            continue;
-        }
-        i += 1;
-    }
-
-    // File references: `@` at a word boundary followed by non-whitespace,
-    // only where no more specific rule already claimed the span.
-    i = 0;
-    while i < len {
-        if at(i) == Some('@') && boundary(i) && at(i + 1).is_some_and(|ch| !ch.is_whitespace()) {
-            let start = i;
-            i += 1;
-            while at(i).is_some_and(|ch| !ch.is_whitespace()) {
-                i += 1;
-            }
-            if kinds.get(start..i).is_some_and(|slice| slice.iter().all(|kind| kind.is_none())) {
-                mark(&mut kinds, start, i, PromptTokenKind::FileReference);
-            }
-            continue;
-        }
-        i += 1;
-    }
-
-    // Inline code: backtick-delimited spans (matching delimiter lengths).
-    i = 0;
-    while i < len {
-        if at(i) == Some('`') {
-            let tick_start = i;
-            let mut tick_len = 0;
-            while at(i) == Some('`') {
-                tick_len += 1;
-                i += 1;
-            }
-            let content_start = i;
-            let mut found = false;
-            while i.saturating_add(tick_len) <= len {
-                if at(i) == Some('`') {
-                    let mut close_len = 0;
-                    while at(i) == Some('`') {
-                        close_len += 1;
-                        i += 1;
-                    }
-                    if close_len == tick_len {
-                        mark(&mut kinds, tick_start, i, PromptTokenKind::InlineCode);
-                        found = true;
-                        break;
-                    }
-                } else {
-                    i += 1;
-                }
-            }
-            if !found {
-                i = content_start;
-            }
-            continue;
-        }
-        i += 1;
-    }
-
-    // Coalesce adjacent characters with the same kind and convert char indices
-    // to UTF-8 byte offsets, which is what GPUI highlight styles use.
-    let byte_offsets: Vec<usize> = text
-        .char_indices()
-        .map(|(offset, _)| offset)
-        .chain(std::iter::once(text.len()))
-        .collect();
-    let mut tokens = Vec::new();
-    let mut start = 0;
-    let push_token = |tokens: &mut Vec<PromptToken>, start: usize, end: usize| {
-        if let (Some(kind), Some(&from), Some(&to)) =
-            (kinds.get(start).copied().flatten(), byte_offsets.get(start), byte_offsets.get(end))
-        {
-            tokens.push(PromptToken { kind, range: from..to });
-        }
-    };
-    for (index, kind) in kinds.iter().enumerate().skip(1) {
-        if kinds.get(start) != Some(kind) {
-            push_token(&mut tokens, start, index);
-            start = index;
-        }
-    }
-    push_token(&mut tokens, start, len);
-    tokens
+    let mut offsets = text.char_indices().map(|(offset, _)| offset).chain(std::iter::once(text.len()));
+    let mut start = offsets.next().unwrap_or(0);
+    tokenize_input(text)
+        .into_iter()
+        .filter_map(|token| {
+            // Tokens are contiguous, so each one starts where the last ended.
+            let length = token.end.saturating_sub(token.start);
+            let end = offsets.nth(length.checked_sub(1)?).unwrap_or(text.len());
+            let range = std::mem::replace(&mut start, end)..end;
+            (token.kind != InputTokenKind::Normal).then_some(PromptToken { kind: token.kind, range })
+        })
+        .collect()
 }
 
 /// Theme-derived styles for each token kind. Kept behind `Rc<RefCell<_>>` so a
@@ -201,12 +68,13 @@ impl ComposerHighlightStyles {
         }
     }
 
-    fn for_kind(&self, kind: PromptTokenKind) -> HighlightStyle {
+    fn for_kind(&self, kind: InputTokenKind) -> HighlightStyle {
         match kind {
-            PromptTokenKind::SlashCommand => self.slash,
-            PromptTokenKind::AgentReference => self.agent,
-            PromptTokenKind::FileReference => self.file,
-            PromptTokenKind::InlineCode => self.code,
+            InputTokenKind::Normal => HighlightStyle::default(),
+            InputTokenKind::SlashCommand => self.slash,
+            InputTokenKind::AgentReference => self.agent,
+            InputTokenKind::FileReference => self.file,
+            InputTokenKind::InlineCode => self.code,
         }
     }
 }
@@ -312,10 +180,10 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
-                PromptTokenKind::SlashCommand,
-                PromptTokenKind::AgentReference,
-                PromptTokenKind::FileReference,
-                PromptTokenKind::InlineCode,
+                InputTokenKind::SlashCommand,
+                InputTokenKind::AgentReference,
+                InputTokenKind::FileReference,
+                InputTokenKind::InlineCode,
             ]
         );
         let text = "/model @agent-explorer @README.md `code`";
@@ -335,7 +203,7 @@ mod tests {
     fn agent_reference_wins_over_file_reference() {
         let tokens = tokenize_prompt("@agent-explorer");
         assert_eq!(tokens.len(), 1);
-        assert_eq!(tokens[0].kind, PromptTokenKind::AgentReference);
+        assert_eq!(tokens[0].kind, InputTokenKind::AgentReference);
     }
 
     struct NoResolver;

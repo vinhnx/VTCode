@@ -21,29 +21,42 @@ impl DesktopView {
         .is_active()
     }
 
-    pub(super) fn focus_composer(&self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Every way back to the composer. A pane covering the conversation gives
+    /// way first: an unmounted field cannot hold focus.
+    pub(super) fn focus_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.current_route() == Route::Workspace {
+            self.uncover_conversation(window, cx);
+        }
         self.composer_panel.composer.read(cx).focus_handle(cx).focus(window, cx);
+    }
+
+    /// Land after a page or dialog closes: in the composer, or in a side pane
+    /// that covers it. Unlike [`Self::focus_composer`], leaving a surface asks
+    /// for nothing to be uncovered.
+    pub(super) fn focus_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.side_pane_placement(window) == SidePanePlacement::Full {
+            self.focus_side_pane_content(window, cx);
+        } else {
+            self.focus_composer(window, cx);
+        }
     }
 
     /// Return focus to the target an overlay captured when it opened. An
     /// overlay with no captured target (or one cleared because the target
     /// unmounts, like the About dialog's buttons) lands in the composer.
     pub(super) fn restore_overlay_focus(
-        &self,
+        &mut self,
         return_focus: Option<FocusHandle>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match return_focus {
             Some(focus) => focus.focus(window, cx),
-            None => self.focus_composer(window, cx),
+            None => self.focus_workspace(window, cx),
         }
     }
 
     pub(super) fn activate_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.output_viewer.is_some() {
-            self.close_output_viewer(window, cx);
-        }
         self.close_active_route(window, cx);
         if self.palette_panel.palette.is_some() {
             self.close_palette(window, cx);
@@ -85,11 +98,8 @@ impl DesktopView {
     pub(super) fn teardown_current_route(&mut self) {
         match self.current_route() {
             Route::Settings => self.teardown_settings(),
-            Route::Review => self.review_screen.workspace_review = None,
-            Route::Workspace => {
-                self.output_viewer = None;
-            }
-            Route::Browser => {}
+            // The side pane keeps its tabs, open output included.
+            Route::Workspace | Route::Browser => {}
         }
     }
 
@@ -113,8 +123,8 @@ impl DesktopView {
         self.theme_picker.theme_editor.expanded = false;
     }
 
-    /// Focus the entry point of a route: the panel focus for panels, the
-    /// composer for the workspace. The browser lands in its session list so
+    /// Focus the entry point of a route: the panel focus for panels,
+    /// [`Self::focus_workspace`] for the workspace. The browser lands in its session list so
     /// arrows work immediately; header buttons stay one Shift+Tab away.
     pub(super) fn focus_route(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         match route {
@@ -123,8 +133,7 @@ impl DesktopView {
                 self.focus_settings_selection(window, cx);
             }
             Route::Browser => self.focus_browser_list(window, cx),
-            Route::Review => self.review_screen.review_focus.focus(window, cx),
-            Route::Workspace => self.focus_composer(window, cx),
+            Route::Workspace => self.focus_workspace(window, cx),
         }
     }
 
@@ -147,8 +156,8 @@ impl DesktopView {
         }
         self.teardown_current_route();
         self.routes.route_history.dismiss_to_workspace();
-        // See close_browser: route close always lands in the composer.
-        self.focus_composer(window, cx);
+        // See close_browser for why no earlier focus is restored.
+        self.focus_workspace(window, cx);
         cx.notify();
     }
 
@@ -359,13 +368,14 @@ impl DesktopView {
         self.discard_license_viewer();
         self.teardown_settings();
         self.routes.route_history.dismiss_to_workspace();
-        // See close_browser: route close always lands in the composer.
-        self.focus_composer(window, cx);
+        // See close_browser for why no earlier focus is restored.
+        self.focus_workspace(window, cx);
         cx.notify();
     }
 
     pub(super) fn toggle_zen_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pane_layout.zen_mode.toggle();
+        self.side_pane.zen_revealed = false;
         self.pane_layout.navigation_peek = false;
         if self.pane_layout.zen_mode {
             self.activate_composer(window, cx);
@@ -462,6 +472,21 @@ impl DesktopView {
         self.composer_panel.last_escape_press = None;
     }
 
+    /// Whether a modal dialog covers the window. Its scrim blocks the pointer
+    /// only, so anything that moves focus on a shortcut has to ask.
+    pub(super) fn modal_open(&self) -> bool {
+        self.about_panel.about_open
+            || self.about_panel.changelog_open
+            || self.about_panel.license_viewer.is_some()
+            || self.tag_panel.tag_manager_open
+            || self.trust_panel.workspace_trust_confirm.is_some()
+            || self.confirm_dialogs.custom_section_dialog.is_some()
+            || self.confirm_dialogs.quit_confirm.is_some()
+            || self.confirm_dialogs.running_confirm.is_some()
+            || self.confirm_dialogs.full_access_confirm.is_some()
+            || self.confirm_dialogs.skills_consent_open
+    }
+
     pub(super) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // About is the topmost modal: it opens over any route from the
         // application menu, so Escape dismisses it before other layers.
@@ -497,9 +522,8 @@ impl DesktopView {
         } else if self.about_panel.license_viewer.is_some() {
             self.disarm_double_escape();
             self.close_license_viewer(window, cx);
-        } else if self.current_route() == Route::Workspace && self.output_viewer.is_some() {
+        } else if self.side_pane_go_back(window, cx) {
             self.disarm_double_escape();
-            self.close_output_viewer(window, cx);
         } else if self.go_route_back(window, cx) {
             // Panel-interior layers first (typed editor, capture, palette,
             // config page to its tab), then the previous history entry.
@@ -511,6 +535,12 @@ impl DesktopView {
         } else if self.palette_panel.palette.is_some() {
             self.disarm_double_escape();
             self.close_palette(window, cx);
+        } else if self.interaction_panel.interaction.is_some()
+            && self.side_pane_placement(window) == SidePanePlacement::Full
+        {
+            // The pane hides the request: show it before Escape can cancel it.
+            self.disarm_double_escape();
+            self.show_interaction(window, cx);
         } else if self.interaction_panel.interaction.is_some() {
             // A pending approval is the active surface even without focus:
             // Escape from anywhere cancels it, matching the panel's own
@@ -547,30 +577,14 @@ impl DesktopView {
             }
         } else if self.transcript_view.transcript_focus.is_focused(window)
             || self.session_list.session_focus.is_focused(window)
+            || self.side_pane_contains_focus(window, cx)
         {
-            // Leave list navigation where it is and return to the composer.
+            // Leave list navigation and the side pane where they are and
+            // return to the composer.
             self.focus_composer(window, cx);
         } else {
             cx.propagate();
         }
-    }
-
-    pub(super) fn show_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.teardown_current_route();
-        if self.palette_panel.palette.is_some() {
-            self.close_palette(window, cx);
-        }
-        self.routes.route_history.open(Route::Review);
-        self.focus_route(Route::Review, window, cx);
-        cx.notify();
-    }
-
-    pub(super) fn close_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.teardown_current_route();
-        self.routes.route_history.dismiss_to_workspace();
-        // See close_browser: route close always lands in the composer.
-        self.focus_composer(window, cx);
-        cx.notify();
     }
 
     pub(super) fn open_thread_browser(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -592,16 +606,9 @@ impl DesktopView {
         self.routes.route_history.dismiss_to_workspace();
         // Routes unmount the workspace, so Kit keyed focus handles captured
         // at open time go stale; like closing an editor tab, Back always
-        // lands focus deterministically in the composer.
-        self.focus_composer(window, cx);
+        // lands focus in the same place.
+        self.focus_workspace(window, cx);
         cx.notify();
-    }
-
-    /// Return focus when a state transition removes the focused review surface.
-    pub(super) fn restore_focus_after_review_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.current_route() != Route::Review && self.review_screen.review_focus.contains_focused(window, cx) {
-            self.focus_composer(window, cx);
-        }
     }
 }
 
@@ -681,10 +688,13 @@ pub(super) fn notification_click_handler(
 impl DesktopView {
     fn open_route_link(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
         match route {
-            Route::Workspace => self.close_active_route(window, cx),
+            Route::Workspace => {
+                self.close_active_route(window, cx);
+                // What the notification is about is in the conversation.
+                self.show_conversation(window, cx);
+            }
             Route::Settings => self.open_settings(window, cx),
             Route::Browser => self.open_thread_browser(window, cx),
-            Route::Review => self.show_review(window, cx),
         }
     }
 

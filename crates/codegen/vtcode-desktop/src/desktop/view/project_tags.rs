@@ -380,7 +380,7 @@ impl DesktopView {
         self.tag_panel.tag_rename_target = None;
         self.tag_panel.tag_delete_target = None;
         self.tag_panel.tag_error = None;
-        self.focus_composer(window, cx);
+        self.focus_workspace(window, cx);
         cx.notify();
     }
 

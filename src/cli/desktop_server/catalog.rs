@@ -1,17 +1,13 @@
 use vtcode_commons::provider::ExternalAcpPresetId;
 
 use super::*;
+use crate::agent::resume_route::{ResumeRoute, SessionRuntimeKind, restore_resume_route};
+use crate::agent::runloop::model_picker::external_preset_choices;
+use crate::agent::secret_store::SecretTarget;
 use crate::external_acp::{PresetSpec, PresetStatus};
 use vtcode_core::config::consent::{ConsentAnswer, bundled_skills_answer};
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_core::skills::system::bundled_skills_grandfathered;
-
-pub(super) fn listing_matches_workspace(listing: &SessionListing, workspace: &Path) -> bool {
-    let Some(listing_workspace) = session_workspace_path(listing) else {
-        return false;
-    };
-    vtcode_commons::paths::canonicalize(listing_workspace).is_ok_and(|path| path == workspace)
-}
 
 pub(super) fn workspace_label(workspace: &Path) -> String {
     workspace
@@ -62,6 +58,57 @@ pub(super) struct OverrideAuth {
     pub(super) error: Option<String>,
 }
 
+/// The route an archived session was restored on (see
+/// [`restore_resume_route`]), kept until the selection changes.
+#[derive(Debug, Clone)]
+pub(super) struct RestoredRoute {
+    pub(super) selection: ModelSelectParams,
+    pub(super) auth: OverrideAuth,
+    /// Cleared once the user picks an effort, which then applies instead.
+    pub(super) reasoning_effort: Option<vtcode_commons::reasoning::ReasoningEffortLevel>,
+}
+
+/// Resolve the route for an archived session about to be loaded. `None` keeps
+/// the active route: an explicit `--model` wins, and an archived route this
+/// service cannot run must not make the session unreadable.
+pub(super) async fn resolve_restored_route(
+    context: &ServiceContext,
+    metadata: &vtcode_core::utils::session_archive::SessionArchiveMetadata,
+) -> Option<RestoredRoute> {
+    // Never start from another loaded session's restored route.
+    let mut config = selected_agent_config(context, &*context.state.lock().await, None);
+    let runs_here = |kind| match kind {
+        SessionRuntimeKind::Codex => false,
+        SessionRuntimeKind::Unified => true,
+        SessionRuntimeKind::ExternalAcp(preset) => deferred_external_preset_error(preset.as_str()).is_none(),
+    };
+    let error = match restore_resume_route(&mut config, &context.live.get(), metadata, runs_here).await {
+        Ok(ResumeRoute::Restored) => None,
+        Ok(ResumeRoute::Unchanged) => return None,
+        Ok(ResumeRoute::Unavailable(reason)) => {
+            tracing::warn!(target: "vtcode.desktop", reason, "kept the active model for a loaded session");
+            return None;
+        }
+        Err(error) => Some(format!("{error:#}")),
+    };
+    Some(RestoredRoute {
+        selection: ModelSelectParams { provider: config.provider, model: config.model },
+        auth: OverrideAuth { api_key: config.api_key, error },
+        reasoning_effort: Some(config.reasoning_effort),
+    })
+}
+
+/// The credential identity for `provider`. The startup provider keeps the one
+/// the process resolved, which may come from `--api-key-env`.
+pub(super) fn route_api_key_env(context: &ServiceContext, provider: &str) -> String {
+    let startup = &context.startup.agent_config;
+    if provider.eq_ignore_ascii_case(&startup.provider) {
+        startup.api_key_env.clone()
+    } else {
+        vtcode_core::core::agent::config::runtime_api_key_env(&context.live.get(), provider)
+    }
+}
+
 /// Credentials saved through `config/secret/store`, re-resolved at save time so
 /// an in-app key save takes effect without a service restart. Applies to the
 /// boot provider only; `config/select` overrides re-resolve on their own.
@@ -81,6 +128,37 @@ fn stored_secret_for<'a>(state: &'a ServerState, provider: &str) -> Option<&'a O
         .map(|stored| &stored.auth)
 }
 
+/// Re-resolve the credential of every route on `provider` after its key was
+/// saved. A restored session hides the selected and the boot route, and either
+/// comes back with the next session, so refreshing only the active one would
+/// lose the key. Routes on other providers stay as they are.
+///
+/// `env_key` is the stored identity's key name: the boot config may override
+/// the variable, and an override's `api_key_env` trails the boot provider, so
+/// neither is guaranteed to name the stored credential.
+pub(super) async fn refresh_stored_auth(context: &ServiceContext, provider: &str, env_key: &str) {
+    let (restored, selected) = {
+        let state = context.state.lock().await;
+        (state.restored_route.as_ref().map(|route| route.selection.clone()), state.model_override.clone())
+    };
+    let on_provider = |selection: &ModelSelectParams| selection.provider.eq_ignore_ascii_case(provider);
+    if let Some(selection) = restored.filter(on_provider) {
+        let auth = resolve_override_auth(context, &selection.provider, &selection.model, env_key).await;
+        if let Some(route) = context.state.lock().await.restored_route.as_mut() {
+            route.auth = auth;
+        }
+    }
+    if let Some(selection) = selected.filter(on_provider) {
+        let auth = resolve_override_auth(context, &selection.provider, &selection.model, env_key).await;
+        context.state.lock().await.model_override_auth = Some(auth);
+    }
+    let boot = &context.startup.agent_config;
+    if boot.provider.eq_ignore_ascii_case(provider) {
+        let auth = resolve_override_auth(context, &boot.provider, &boot.model, env_key).await;
+        context.state.lock().await.secret_store_auth = Some(StoredSecretAuth { provider: boot.provider.clone(), auth });
+    }
+}
+
 /// Resolve credentials for a `config/select` provider/model without failing
 /// the selection. Callers report the outcome through `authenticated` so the
 /// desktop can guide recovery instead of disconnecting.
@@ -97,7 +175,7 @@ pub(super) async fn resolve_override_auth(
         model_source: vtcode_core::config::types::ModelSelectionSource::WorkspaceConfig,
     };
     match crate::startup::resolve_runtime_provider_auth(
-        &context.startup.config,
+        &context.live.get(),
         &context.workspace,
         &selection,
         false,
@@ -113,23 +191,33 @@ pub(super) async fn resolve_override_auth(
     }
 }
 
-/// The startup agent config with any `config/select` override applied.
+/// The agent config new runtimes start with: the startup config with the
+/// restored session route or `config/select` override applied.
 pub(super) async fn active_agent_config(context: &ServiceContext) -> vtcode_core::config::types::AgentConfig {
-    let mut config = context.startup.agent_config.clone();
     let state = context.state.lock().await;
-    if let Some(selection) = state.model_override.as_ref() {
+    selected_agent_config(context, &state, state.restored_route.as_ref())
+}
+
+fn selected_agent_config(
+    context: &ServiceContext,
+    state: &ServerState,
+    restored: Option<&RestoredRoute>,
+) -> vtcode_core::config::types::AgentConfig {
+    let mut config = context.startup.agent_config.clone();
+    let selected = restored.map(|route| (&route.selection, Some(&route.auth))).or_else(|| {
+        let selection = state.model_override.as_ref()?;
+        Some((selection, state.model_override_auth.as_ref()))
+    });
+    if let Some((selection, auth)) = selected {
+        config.api_key_env = route_api_key_env(context, &selection.provider);
         config.provider.clone_from(&selection.provider);
         config.model.clone_from(&selection.model);
-        match state.model_override_auth.as_ref() {
-            Some(auth) if auth.error.is_none() => {
-                config.api_key.clone_from(&auth.api_key);
-            }
-            Some(_) => {
-                config.api_key.clear();
-            }
+        match auth {
+            Some(auth) if auth.error.is_none() => config.api_key.clone_from(&auth.api_key),
+            Some(_) => config.api_key.clear(),
             None => {}
         }
-    } else if let Some(auth) = stored_secret_for(&state, &config.provider) {
+    } else if let Some(auth) = stored_secret_for(state, &config.provider) {
         // No override: a key saved in-app for the boot provider takes effect
         // for sessions started after the save, without a service restart.
         config.api_key.clone_from(&auth.api_key);
@@ -142,6 +230,9 @@ pub(super) async fn active_agent_config(context: &ServiceContext) -> vtcode_core
     {
         config.reasoning_effort = effort;
     }
+    if let Some(effort) = restored.and_then(|route| route.reasoning_effort) {
+        config.reasoning_effort = effort;
+    }
     if let Some(theme) = state.theme_override.as_ref() {
         config.theme.clone_from(theme);
     }
@@ -151,8 +242,8 @@ pub(super) async fn active_agent_config(context: &ServiceContext) -> vtcode_core
 pub(super) async fn effective_speed_config(
     context: &ServiceContext,
     agent: &vtcode_core::config::types::AgentConfig,
-) -> vtcode_core::config::loader::VTCodeConfig {
-    let mut config = context.startup.config.clone();
+) -> VTCodeConfig {
+    let mut config = VTCodeConfig::clone(&context.live.get());
     let enabled = context
         .state
         .lock()
@@ -194,20 +285,24 @@ pub(super) async fn configuration_snapshot(
     } else if crate::cli::auth::supports_auth_provider(provider) {
         format!("vtcode login {provider}")
     } else {
-        match crate::cli::secret::secret_target(&context.startup.config, provider, None) {
+        match SecretTarget::resolve_name(Some(&context.live.get()), provider, None) {
             Ok(target) if target.local => String::new(),
             _ => format!("vtcode secret add {provider}"),
         }
     };
-    let secret_store = secret_store::snapshot_info(&context.startup.config, &agent.provider);
+    let secret_store = secret_store::snapshot_info(&context.live.get(), &agent.provider);
     let options = context.state.lock().await.session_options.clone();
     let authenticated = {
         let state = context.state.lock().await;
-        match state.model_override_auth.as_ref() {
+        let route_auth = state
+            .restored_route
+            .as_ref()
+            .map(|route| &route.auth)
+            .or(state.model_override_auth.as_ref())
+            .or_else(|| stored_secret_for(&state, &agent.provider));
+        match route_auth {
             Some(auth) => auth.error.is_none(),
-            None => {
-                stored_secret_for(&state, &agent.provider).is_some() || context.startup.provider_auth_error.is_none()
-            }
+            None => context.startup.provider_auth_error.is_none(),
         }
     };
     let speed_config = effective_speed_config(context, agent).await;
@@ -218,7 +313,7 @@ pub(super) async fn configuration_snapshot(
     let modes = session_options::discover_modes(context.workspace.clone()).await?;
     let primary = vtcode_core::primary_agent::ActivePrimaryAgentState::from_specs_with_default(
         &modes,
-        options.mode.as_deref().unwrap_or(&context.startup.config.default_primary_agent),
+        options.mode.as_deref().unwrap_or(&context.live.get().default_primary_agent),
     );
     Ok(ConfigurationSnapshot {
         bundled_skills_consent: bundled_skills_consent(&context.workspace),
@@ -245,7 +340,7 @@ pub(super) async fn configuration_snapshot(
                 })
                 .collect(),
             reasoning_effort: agent.reasoning_effort.as_str().into(),
-            supported_efforts: session_options::supported_efforts(&agent.provider, &agent.model),
+            supported_efforts: session_options::supported_efforts(&context.live.get(), &agent.provider, &agent.model),
             speed: crate::agent::runloop::effective_speed_label(agent, &speed_config).map(str::to_owned),
             fast_mode_supported,
             fast_mode_enabled,
@@ -271,9 +366,10 @@ pub(super) async fn configuration_snapshot(
             .to_string(),
         ),
         shared_ui: Some(shared_preferences::snapshot(
-            &context.startup.config.ui.keybindings,
+            &context.live.get().ui.keybindings,
             &agent.theme,
-            context.startup.config.ui.communication_style,
+            context.live.get().ui.communication_style,
+            context.live.get().ui.notifications.enabled,
         )),
         context_window: model_catalog_entry(&agent.provider, &agent.model).map(|entry| entry.context_window as u64),
     })
@@ -285,7 +381,10 @@ pub(super) async fn configuration_snapshot(
 pub(super) fn update_status_snapshot() -> Result<protocol::UpdateStatusSnapshot> {
     let current = env!("CARGO_PKG_VERSION");
     let updater = crate::updater::Updater::new(current)?;
-    let check = updater.startup_update_check()?;
+    // The offer ignores the check interval, so an explicit check is visible
+    // even when automatic checks are off; `check_due` still honours it.
+    let offer = updater.cached_offer()?;
+    let check_due = updater.startup_update_check()?.should_refresh;
     // The current-version accessor self-matches against the running version,
     // so it needs no extra pairing check.
     let (current_highlights, current_url) = match crate::updater::cached_current_release_highlights() {
@@ -305,8 +404,8 @@ pub(super) fn update_status_snapshot() -> Result<protocol::UpdateStatusSnapshot>
     let newer_cached_release = cached_release
         .as_ref()
         .filter(|(version, _)| current_semver.as_ref().is_some_and(|running| version > running));
-    let update_available = check.cached_notice.is_some();
-    let (latest_version, release_url, release_highlights) = match check.cached_notice {
+    let update_available = offer.is_some();
+    let (latest_version, release_url, release_highlights) = match offer {
         // An offered update wins the slot even when its notes are missing, so a
         // notes-less cache can never hide an update. Notes attach only when the
         // same release backed them (two cache reads, so a concurrent refresh
@@ -338,35 +437,34 @@ pub(super) fn update_status_snapshot() -> Result<protocol::UpdateStatusSnapshot>
         current_release_url: current_url,
         current_release_seen,
         channel: Some(updater.config().channel.to_string()),
-        check_due: check.should_refresh,
+        check_due,
         install: install_state(),
     })
 }
 
 /// The selectable model catalog, mirroring the TUI picker's source.
-pub(super) fn catalog_models(active_provider: &str, active_model: &str) -> Vec<ModelInfo> {
+pub(super) fn catalog_models(live: &LiveConfig, active_provider: &str, active_model: &str) -> Vec<ModelInfo> {
     let recommended_models = ModelId::fallback_models();
-    let mut models = ModelId::all_models();
-    // Newest generation first within each provider group. The desktop
-    // palette regroups by provider and keeps this arrival order, so sorting
-    // here gives both pickers the same within-group ordering. Stable sort
-    // preserves catalog order for equal versions.
-    models.sort_by_key(|model| model.generation_sort_key());
-    let mut catalog: Vec<ModelInfo> = models
+    // The CLI picker's rows and order. The desktop palette regroups by
+    // provider and keeps this arrival order.
+    let mut catalog: Vec<ModelInfo> = live
+        .model_choices()
         .into_iter()
-        .map(|model| {
-            let provider = model.provider().as_ref().to_string();
-            let id = model.as_str().to_string();
-            let recommended_rank = recommended_models
-                .iter()
-                .position(|recommended| recommended == &model)
+        .map(|choice| {
+            let recommended_rank = choice
+                .model
+                .as_ref()
+                .and_then(|model| recommended_models.iter().position(|recommended| recommended == model))
                 .and_then(|rank| u8::try_from(rank).ok());
-            let catalog = model_catalog_entry(&provider, &id);
+            let entry = model_catalog_entry(&choice.provider, &choice.id);
             ModelInfo {
-                context_window: catalog.map(|entry| entry.context_window as u64),
-                current: provider == active_provider && id == active_model,
+                context_window: entry
+                    .map(|entry| entry.context_window)
+                    .or(choice.context_window)
+                    .map(|tokens| tokens as u64),
+                current: choice.provider == active_provider && choice.id == active_model,
                 recommended_rank,
-                capabilities: catalog.map(|entry| ModelCapabilities {
+                capabilities: entry.map(|entry| ModelCapabilities {
                     reasoning: entry.reasoning,
                     vision: entry.vision,
                     tool_call: entry.tool_call,
@@ -374,9 +472,9 @@ pub(super) fn catalog_models(active_provider: &str, active_model: &str) -> Vec<M
                     is_pro: entry.is_pro,
                     input_modalities: entry.input_modalities.iter().map(|modality| (*modality).to_string()).collect(),
                 }),
-                display_name: model.display_name().to_string(),
-                provider,
-                id,
+                display_name: choice.display_name,
+                provider: choice.provider,
+                id: choice.id,
             }
         })
         .collect();
@@ -384,7 +482,7 @@ pub(super) fn catalog_models(active_provider: &str, active_model: &str) -> Vec<M
     // fields both carry the preset id, and selecting a row restarts the
     // session on that preset. Deferred presets stay listed so their
     // unavailability is visible; starting one fails with its reason.
-    for preset in ExternalAcpPresetId::ALL {
+    for preset in external_preset_choices(&live.get().providers_whitelist) {
         let spec = PresetSpec::for_id(preset);
         let availability = match spec.status {
             PresetStatus::Supported => "external agent",

@@ -29,8 +29,8 @@ impl EnqueueMode {
     }
 }
 
-/// Busy/idle decision made under the state lock; notifications happen after
-/// the lock is released.
+/// Busy/idle decision made under the state lock. Its notifications are published
+/// under the same lock, so they precede anything the submission causes.
 enum EnqueuePlan {
     Immediate {
         turn_id: String,
@@ -66,7 +66,12 @@ impl ServerState {
             dropped_total: self.queue_dropped_total,
             dispatched_entry_ids: Some(Vec::new()),
             discarded_entry_ids: Vec::new(),
+            paused: self.queue_is_paused(),
         }
+    }
+
+    pub(super) fn queue_is_paused(&self) -> bool {
+        self.queue_paused && !self.queue.is_empty()
     }
 
     /// Take the active turn exactly once: clears the cancel request and
@@ -92,7 +97,11 @@ impl ServerState {
             .as_ref()
             .filter(|runtime| !runtime.input.is_closed())
             .map(|runtime| runtime.input.clone())?;
-        if self.session_transitioning || self.active_turn_id.is_some() || self.queued_steer_entry_id.is_some() {
+        if self.session_transitioning
+            || self.active_turn_id.is_some()
+            || self.queued_steer_entry_id.is_some()
+            || self.queue_is_paused()
+        {
             return None;
         }
         let batch = pop_next_submission(&mut self.queue, &mut false)?;
@@ -131,7 +140,15 @@ pub(super) async fn enqueue_turn(
         if state.session_id.as_deref() != Some(session_id) {
             bail!("session is not selected");
         }
-        if state.active_turn_id.is_none() && state.queued_steer_entry_id.is_none() {
+        // A slash command leaves a paused queue paused, as in the TUI.
+        let keeps_pause = submission.text.trim_start().starts_with('/') && state.queue_is_paused();
+        // A turn just ended and the queue driver has not taken the next prompt
+        // yet. That prompt owns the next turn.
+        let next_is_queued = !state.queue.is_empty() && !state.queue_is_paused();
+        if state.active_turn_id.is_none()
+            && state.queued_steer_entry_id.is_none()
+            && (mode.queueable() || !next_is_queued)
+        {
             if !state.pending_interactions.is_empty() {
                 if state.pending_interactions.values().all(|interaction| {
                     interaction.session_id == session_id && interaction.turn_id == protocol::SESSION_START_TURN_ID
@@ -151,12 +168,38 @@ pub(super) async fn enqueue_turn(
             // Clear the previous turn's handled stop before exposing the new
             // turn to cancellation, and preserve Submit/Cancel ordering.
             stop_requests::reset_handled_stop(&runtime.stop);
-            input
-                .send(InlineEvent::Submit(submission))
-                .map_err(|_error| anyhow!("selected session runtime has stopped; reload the session to continue"))?;
-            state.cancel_requested_turn = None;
-            state.active_turn_id = Some(turn_id.clone());
-            EnqueuePlan::Immediate { turn_id }
+            if mode.queueable() && !state.queue.is_empty() && !keeps_pause {
+                // A fresh prompt joins the back and the oldest prompt runs
+                // first. It also resumes a paused queue (same rule as the TUI's
+                // `InlineEvent::Submit` handling). The oldest prompt leaves
+                // first, so a full queue has room for the fresh one.
+                let next = pop_next_submission(&mut state.queue, &mut false)
+                    .ok_or_else(|| anyhow!("the queue has no prompt to run"))?;
+                let next_entry_id = next.entry_id();
+                if input.send(InlineEvent::Submit(next.input.clone())).is_err() {
+                    state.queue.push_front(next);
+                    bail!("selected session runtime has stopped; reload the session to continue");
+                }
+                let queued = QueuedInput::new(submission, None);
+                let entry_id = queued.entry_id();
+                state.queue.push_back(queued);
+                state.queue_paused = false;
+                state.cancel_requested_turn = None;
+                state.active_turn_id = Some(turn_id.clone());
+                let mut status = state.queue_status(session_id);
+                status.dispatched_entry_ids = Some(vec![next_entry_id]);
+                publish_running_status_sync(notifications, session_id, &turn_id);
+                publish_queue_status_sync(notifications, &status);
+                EnqueuePlan::Queued { status, dropped: 0, entry_id }
+            } else {
+                input.send(InlineEvent::Submit(submission)).map_err(|_error| {
+                    anyhow!("selected session runtime has stopped; reload the session to continue")
+                })?;
+                state.cancel_requested_turn = None;
+                state.active_turn_id = Some(turn_id.clone());
+                publish_running_status_sync(notifications, session_id, &turn_id);
+                EnqueuePlan::Immediate { turn_id }
+            }
         } else if mode.queueable() {
             // A turn is running: queue behind it with CLI FIFO semantics
             // instead of rejecting. Pending interactions do not block
@@ -182,51 +225,70 @@ pub(super) async fn enqueue_turn(
                 .collect();
             let dropped = push_capped(&mut state.queue, queued);
             state.queue_dropped_total += dropped;
+            // A prompt sent after the stop is a fresh submission: it resumes.
+            state.queue_paused = keeps_pause;
             let mut status = state.queue_status(session_id);
             status.discarded_entry_ids = discarded_entry_ids;
+            publish_queue_status_sync(notifications, &status);
             EnqueuePlan::Queued { status, dropped, entry_id }
         } else {
             bail!("another turn is already running");
         }
     };
     match plan {
-        EnqueuePlan::Queued { status, dropped, entry_id } => {
-            publish_queue_status_sync(notifications, &status);
-            Ok(protocol::TurnAccepted {
-                session_id: session_id.to_string(),
-                // A queued prompt owns no turn yet; the dispatch turn id is
-                // minted when its entry leaves the queue. Clients branch on
-                // `queued` before reading `turn_id`.
-                turn_id: String::new(),
-                queued: true,
-                queue_depth: status.queue_depth,
-                dropped,
-                entry_id: Some(entry_id),
-                discarded_entry_ids: status.discarded_entry_ids,
-            })
-        }
-        EnqueuePlan::Immediate { turn_id } => {
-            // The prompt has crossed the runtime boundary. Status is advisory: waiting
-            // for this queue here can deadlock the request loop, and reporting failure
-            // after delivery could cause a client to submit the same prompt twice.
-            if let Err(error) = notifications.try_send(OutboundNotification::Value(protocol::Notification {
-                jsonrpc: "2.0".to_string(),
-                method: protocol::method::TURN_STATUS.to_string(),
-                params: json!({ "sessionId": session_id, "turnId": turn_id, "status": "running" }),
-            })) {
-                tracing::warn!(target: "vtcode.desktop", %error, "could not publish turn status");
-            }
-            Ok(protocol::TurnAccepted {
-                session_id: session_id.to_string(),
-                turn_id,
-                queued: false,
-                queue_depth: 0,
-                dropped: 0,
-                entry_id: None,
-                discarded_entry_ids: Vec::new(),
-            })
-        }
+        EnqueuePlan::Queued { status, dropped, entry_id } => Ok(protocol::TurnAccepted {
+            session_id: session_id.to_string(),
+            // A queued prompt owns no turn yet; the dispatch turn id is
+            // minted when its entry leaves the queue. Clients branch on
+            // `queued` before reading `turn_id`.
+            turn_id: String::new(),
+            queued: true,
+            queue_depth: status.queue_depth,
+            dropped,
+            entry_id: Some(entry_id),
+            discarded_entry_ids: status.discarded_entry_ids,
+        }),
+        EnqueuePlan::Immediate { turn_id } => Ok(protocol::TurnAccepted {
+            session_id: session_id.to_string(),
+            turn_id,
+            queued: false,
+            queue_depth: 0,
+            dropped: 0,
+            entry_id: None,
+            discarded_entry_ids: Vec::new(),
+        }),
     }
+}
+
+/// Publish a running turn without awaiting. The prompt has already crossed the
+/// runtime boundary, so status is advisory: waiting for this queue here can
+/// deadlock the request loop, and reporting failure after delivery could cause
+/// a client to submit the same prompt twice.
+fn publish_running_status_sync(notifications: &mpsc::Sender<OutboundNotification>, session_id: &str, turn_id: &str) {
+    if let Err(error) = notifications.try_send(OutboundNotification::Value(protocol::Notification {
+        jsonrpc: "2.0".to_string(),
+        method: protocol::method::TURN_STATUS.to_string(),
+        params: json!({ "sessionId": session_id, "turnId": turn_id, "status": "running" }),
+    })) {
+        tracing::warn!(target: "vtcode.desktop", %error, "could not publish turn status");
+    }
+}
+
+/// Resume a queue paused by a stop. The persistent FIFO driver dispatches the
+/// next entry once the turn slot is free, so a turn that is still winding down
+/// keeps its slot.
+pub(super) async fn resume_queue(context: &ServiceContext, params: protocol::SessionIdParams) -> Result<Value> {
+    let status = {
+        let mut state = context.state.lock().await;
+        if state.session_id.as_deref() != Some(params.session_id.as_str()) {
+            bail!("session is not selected");
+        }
+        state.queue_paused = false;
+        state.queue_status(&params.session_id)
+    };
+    publish_queue_status_sync(&context.notifications, &status);
+    context.turn_finished.notify_waiters();
+    Ok(serde_json::to_value(status)?)
 }
 
 /// Publish a queue snapshot without awaiting: the request loop must never
@@ -325,6 +387,11 @@ pub(super) async fn dispatch_drained_turn(
     session_id: &str,
     DrainedTurn { turn_id, batch, input }: DrainedTurn,
 ) -> Result<()> {
+    // Room for both notifications first. They are published under the turn
+    // lock, before a prompt that starts no turn can settle, so the client
+    // always sees the prompt leave the queue before it sees it end. `None`
+    // means the client disconnected; it reconciles on reconnect.
+    let room = notifications.reserve_many(2).await.ok();
     // Recheck ownership and deliver while holding the turn lock. A session
     // transition may have started while the terminal notification was queued.
     let mut guard = state.lock().await;
@@ -347,6 +414,7 @@ pub(super) async fn dispatch_drained_turn(
             guard.queue.push_front(batch);
             let status = guard.queue_status(session_id);
             drop(guard);
+            drop(room);
             publish_queue_status_sync(notifications, &status);
         }
         turn_finished.notify_waiters();
@@ -355,32 +423,26 @@ pub(super) async fn dispatch_drained_turn(
     let generation = guard.runtime_generation;
     let mut status = guard.queue_status(session_id);
     status.dispatched_entry_ids = Some(vec![batch.entry_id()]);
-    drop(guard);
     // The entry has already crossed the runtime boundary. A notification
-    // failure here means the client disconnected or the runtime was replaced;
-    // it must not be reported as a dispatch failure, or a caller could restore
-    // the entry and execute it twice. The client reconciles on reconnect.
-    if let Err(error) = send_runtime_notification(
-        notifications,
-        protocol::method::TURN_STATUS,
-        json!({ "sessionId": session_id, "turnId": turn_id, "status": "running" }),
-        generation,
-    )
-    .await
-    {
-        tracing::warn!(target: "vtcode.desktop", %error, "queued turn dispatched but its running status could not be published");
-    }
-    let serialized = match serde_json::to_value(status) {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::warn!(target: "vtcode.desktop", %error, "queued turn dispatched but its queue snapshot could not be serialized");
-            return Ok(());
+    // failure here must not be reported as a dispatch failure, or a caller
+    // could restore the entry and execute it twice.
+    let updates = [
+        (
+            protocol::method::TURN_STATUS,
+            Ok(json!({ "sessionId": session_id, "turnId": turn_id, "status": "running" })),
+        ),
+        (protocol::method::TURN_QUEUE_STATUS, serde_json::to_value(status)),
+    ];
+    for ((method, params), permit) in updates.into_iter().zip(room.into_iter().flatten()) {
+        match params
+            .map_err(anyhow::Error::from)
+            .and_then(|params| runtime_notification(method, params, generation))
+        {
+            Ok(notification) => permit.send(notification),
+            Err(error) => {
+                tracing::warn!(target: "vtcode.desktop", %error, method, "queued turn dispatched but its status could not be published");
+            }
         }
-    };
-    if let Err(error) =
-        send_runtime_notification(notifications, protocol::method::TURN_QUEUE_STATUS, serialized, generation).await
-    {
-        tracing::warn!(target: "vtcode.desktop", %error, "queued turn dispatched but its queue snapshot could not be published");
     }
     Ok(())
 }

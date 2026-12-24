@@ -204,23 +204,6 @@ fn unknown_provider_returns_error_with_env_hint() {
 }
 
 #[test]
-fn poolside_reads_env_var() {
-    with_override("POOLSIDE_API_KEY", Some("test-poolside-key"), || {
-        let result = get_api_key("poolside", &default_sources());
-        assert_eq!(result.unwrap(), "test-poolside-key");
-    });
-}
-
-#[test]
-fn poolside_returns_error_when_missing() {
-    with_override("POOLSIDE_API_KEY", None, || {
-        let result = get_api_key("poolside", &default_sources());
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("POOLSIDE_API_KEY"));
-    });
-}
-
-#[test]
 fn merge_gateway_reads_env_var() {
     with_override("MERGE_GATEWAY_API_KEY", Some("test-merge-gateway-key"), || {
         let result = get_api_key("merge-gateway", &default_sources());
@@ -263,7 +246,6 @@ fn api_key_env_var_uses_provider_defaults() {
     assert_eq!(api_key_env_var("codex"), "");
     assert_eq!(api_key_env_var("minimax"), "MINIMAX_API_KEY");
     assert_eq!(api_key_env_var("huggingface"), "HF_TOKEN");
-    assert_eq!(api_key_env_var("poolside"), "POOLSIDE_API_KEY");
     assert_eq!(api_key_env_var("merge-gateway"), "MERGE_GATEWAY_API_KEY");
     assert_eq!(api_key_env_var("my-corp"), "MY_CORP_API_KEY");
     assert_eq!(api_key_env_var("123corp"), "_123CORP_API_KEY");

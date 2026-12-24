@@ -2,6 +2,25 @@
 
 use super::*;
 
+/// Content for the attachments of one submission. The client reads text files;
+/// it sends images by path, and they load as they do for the CLI.
+async fn attachment_parts(workspace: &Path, attachments: &[protocol::TurnAttachment]) -> Result<Vec<ContentPart>> {
+    let mut parts = Vec::with_capacity(attachments.len());
+    for attachment in attachments {
+        parts.push(ContentPart::Text {
+            text: format!("--- {} ---\n{}", attachment.path, attachment.text),
+        });
+        let path = workspace.join(&attachment.path);
+        if attachment.text.is_empty() && vtcode_commons::image::has_supported_image_extension(&path) {
+            let image = vtcode_commons::image::read_image_file_any_path(&path)
+                .await
+                .with_context(|| format!("could not attach {}", attachment.path))?;
+            parts.push(ContentPart::image(image.base64_data, image.mime_type));
+        }
+    }
+    Ok(parts)
+}
+
 pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Request) -> Result<(Value, bool)> {
     use protocol::method;
 
@@ -10,13 +29,7 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             let params: protocol::TurnSubmitParams = parse_params(&request.params)?;
             // Client-read attachments become inline text parts, framed with
             // their paths so the model can cite them.
-            let attachment_parts = params
-                .attachments
-                .iter()
-                .map(|attachment| ContentPart::Text {
-                    text: format!("--- {} ---\n{}", attachment.path, attachment.text),
-                })
-                .collect::<Vec<_>>();
+            let attachment_parts = attachment_parts(&context.workspace, &params.attachments).await?;
             let accepted = enqueue_turn(
                 &context.state,
                 &context.notifications,
@@ -129,6 +142,12 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
                     let mut status = state.queue_status(&params.session_id);
                     status.discarded_entry_ids = discarded_entry_ids;
                     Some(status)
+                } else if should_send && !state.queue.is_empty() {
+                    // Keep the queue but hold it, like the TUI interrupt
+                    // (`InlineQueueState::preserve_on_interrupt`): stopping
+                    // must not start the next queued prompt by itself.
+                    state.queue_paused = true;
+                    Some(state.queue_status(&params.session_id))
                 } else {
                     None
                 }
@@ -196,6 +215,10 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             let params = parse_params(&request.params)?;
             Ok((turn_queue::remove_queued_turn(context, params).await?, false))
         }
+        method::TURN_QUEUE_RESUME => {
+            let params = parse_params(&request.params)?;
+            Ok((turn_queue::resume_queue(context, params).await?, false))
+        }
         method::INTERACTION_RESPOND => {
             let response: protocol::InteractionResponse = parse_params(&request.params)?;
             respond_to_interaction(context, response).await?;
@@ -249,5 +272,41 @@ async fn quit_assessment(context: &ServiceContext, session_id: &str) -> protocol
         crate::agent::runloop::unified::quit_guard::QuitAssessment::Unknown { reason } => {
             protocol::QuitAssessmentResult::unknown(session_id, reason)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn attachment(path: &str, text: &str) -> protocol::TurnAttachment {
+        serde_json::from_value(json!({ "path": path, "text": text })).expect("attachment")
+    }
+
+    #[tokio::test]
+    async fn images_travel_as_image_content_and_text_stays_text() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        std::fs::write(workspace.path().join("shot.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            .expect("image");
+        let parts = attachment_parts(workspace.path(), &[attachment("shot.png", ""), attachment("notes.md", "hi")])
+            .await
+            .expect("parts");
+        assert_eq!(
+            parts,
+            [
+                ContentPart::Text { text: "--- shot.png ---\n".into() },
+                ContentPart::image("iVBORw0KGgo=", "image/png"),
+                ContentPart::Text { text: "--- notes.md ---\nhi".into() },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_image_fails_the_submission() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let error = attachment_parts(workspace.path(), &[attachment("missing.png", "")])
+            .await
+            .expect_err("the user must learn that the image is missing");
+        assert!(format!("{error:#}").contains("could not attach missing.png"), "{error:#}");
     }
 }

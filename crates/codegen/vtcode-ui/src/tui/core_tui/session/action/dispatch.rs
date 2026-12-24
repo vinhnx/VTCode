@@ -168,11 +168,12 @@ pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) 
 fn focus_input(session: &mut Session) -> Option<InlineEvent> {
     if session.modal_state().is_some_and(|modal| modal.secure_prompt.is_some()) {
         // Masked secret entry: clear the shared scratch like the app-layer
-        // secure Esc arm, never strand the secret in the composer draft.
+        // secure Esc arm, never strand the secret in the composer draft. The
+        // host must learn of the cancel or it keeps waiting for the secret.
         session.input_manager.clear();
         session.close_overlay();
         session.mark_dirty();
-        return None;
+        return Some(InlineEvent::Overlay(OverlayEvent::Cancelled));
     }
     if session.modal_state().is_some_and(|modal| modal.list.is_none()) {
         // Text-only overlay: Esc closes these with a Cancel event.

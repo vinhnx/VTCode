@@ -114,9 +114,11 @@ reviews:
         scripts/check_docs_links.py and markdownlint, so do not report them.
 
         Review for:
-        - New per-vendor MCP provider setup guides (docs/guides/<vendor>-mcp.md),
-          docs/examples/<vendor>-mcp.toml, or docs-map entries for third-party MCP
-          servers are out of scope. Cite
+        - New per-vendor provider setup guides are out of scope: MCP guides
+          (docs/guides/<vendor>-mcp.md, including -mcp-guide.md variants and nested
+          paths), docs/examples/<vendor>-mcp.toml (including bare <vendor>.toml),
+          docs-map entries for third-party MCP servers, and docs-only
+          docs/providers/<vendor>.md guides for a new LLM/custom provider. Cite
           docs/CONTRIBUTING.md#out-of-scope-contributions. Existing provider guides
           stay editable.
         - Duplication: guidance that repeats an existing page instead of linking to

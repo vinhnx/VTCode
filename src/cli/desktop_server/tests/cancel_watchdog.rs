@@ -231,9 +231,8 @@ fn escalation_tears_down_stalled_turn_and_restarts_session_from_history() {
         assert!(matches!(harness.recv_input().await, InlineEvent::Exit));
         harness.finish_exit();
 
-        // Both orders are legal: the failed outcome is emitted right after the
-        // restart installs, while the queued prompt dispatches once the
-        // replacement runtime reports ready.
+        // The stop paused the queue, so the replacement runtime must not run
+        // the preserved prompt until the user resumes it.
         let (mut saw_failed_restart, mut saw_redispatched) = (false, false);
         timeout(Duration::from_secs(30), async {
             while !(saw_failed_restart && saw_redispatched) {
@@ -247,13 +246,26 @@ fn escalation_tears_down_stalled_turn_and_restarts_session_from_history() {
                 if turn == "stalled-turn" && status == "failed" {
                     assert_eq!(notification.params()["restarted"], true);
                     saw_failed_restart = true;
+                    {
+                        let state = harness.context.state.lock().await;
+                        assert!(state.queue_is_paused(), "the pause survives the restart");
+                        assert_eq!(state.queue.len(), 1);
+                    }
+                    let resume = Request {
+                        jsonrpc: "2.0".into(),
+                        id: RequestId::Number(9),
+                        method: protocol::method::TURN_QUEUE_RESUME.into(),
+                        params: json!({ "sessionId": "watchdog-session" }),
+                    };
+                    handle_request(&harness.context, &resume).await.expect("resume accepted");
                 } else if turn != "stalled-turn" && status == "running" {
+                    assert!(saw_failed_restart, "a paused prompt must not run before the resume");
                     saw_redispatched = true;
                 }
             }
         })
         .await
-        .expect("escalation restarts and redispatches the queue");
+        .expect("escalation restarts and the resumed queue dispatches");
         {
             let state = harness.context.state.lock().await;
             assert!(state.runtime_generation.is_some(), "restart installs a new generation");
@@ -321,9 +333,13 @@ fn escalation_tears_down_stalled_turn_and_restarts_session_from_history() {
             expected_prefix[..],
             "seeded thread history survives the escalation restart"
         );
+        // The seeded route is not the active one, so a system note about the
+        // model change may precede the prompt.
         assert_eq!(
-            round_tripped[seeded.len()],
-            (MessageRole::User, "queued behind stall".to_string()),
+            round_tripped[seeded.len()..]
+                .iter()
+                .find(|(role, _)| *role == MessageRole::User),
+            Some(&(MessageRole::User, "queued behind stall".to_string())),
             "the queued prompt dispatched into the resumed thread"
         );
     });

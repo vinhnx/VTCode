@@ -1,38 +1,16 @@
 //! Composer attachments: the workspace file picker flow and external file drops.
 use super::*;
+use crate::desktop::files;
+
+const MAX_ATTACHMENTS: usize = 5;
+
+fn attachment_limit_error() -> String {
+    rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = MAX_ATTACHMENTS).to_string()
+}
 
 /// One loaded attachment candidate: the turn attachment (or read failure)
 /// plus, for images, the decoded-ready composer thumbnail.
 type AttachmentLoad = (Result<protocol::TurnAttachment, String>, Option<Arc<gpui_kit::Image>>);
-
-fn read_image_bounded(root: &Path, rel_path: &str) -> Option<Arc<gpui_kit::Image>> {
-    let format = match rel_path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
-        "png" => gpui_kit::ImageFormat::Png,
-        "jpg" | "jpeg" => gpui_kit::ImageFormat::Jpeg,
-        "gif" => gpui_kit::ImageFormat::Gif,
-        "webp" => gpui_kit::ImageFormat::Webp,
-        _ => return None,
-    };
-    let root = vtcode_commons::paths::canonicalize(root).ok()?;
-    // Mirror read_attachment's policy: relative paths stay inside the
-    // workspace; absolute paths (Finder drops/picker picks outside the
-    // workspace) resolve directly so their thumbnails still render.
-    let candidate = Path::new(rel_path);
-    let resolved = if candidate.is_absolute() {
-        vtcode_commons::paths::canonicalize(candidate).ok()?
-    } else {
-        let resolved = vtcode_commons::paths::canonicalize(root.join(candidate)).ok()?;
-        if resolved.strip_prefix(&root).is_err() {
-            return None;
-        }
-        resolved
-    };
-    let metadata = std::fs::metadata(&resolved).ok()?;
-    if !metadata.is_file() || metadata.len() > 16 * 1024 * 1024 {
-        return None;
-    }
-    Some(Arc::new(gpui_kit::Image::from_bytes(format, std::fs::read(&resolved).ok()?)))
-}
 
 /// Background read for one candidate attachment: the turn attachment plus,
 /// for images, bounded bytes for the composer thumbnail.
@@ -42,7 +20,7 @@ fn load_attachment(root: PathBuf, path: String) -> AttachmentLoad {
         .as_ref()
         .ok()
         .filter(|attachment| attachment_picker::is_image_path(&attachment.path))
-        .and_then(|attachment| read_image_bounded(&root, &attachment.path));
+        .and_then(|attachment| files::read_image(&root, &attachment.path));
     (attachment, thumbnail)
 }
 
@@ -94,12 +72,16 @@ impl DesktopView {
         for (attachment, thumbnail) in results {
             match attachment {
                 Ok(attachment)
-                    if !self
+                    if self
                         .attachment_panel
                         .attachments
                         .iter()
-                        .any(|existing| existing.path == attachment.path) =>
-                {
+                        .any(|existing| existing.path == attachment.path) => {}
+                Ok(_) if self.attachment_panel.attachments.len() >= MAX_ATTACHMENTS => {
+                    self.error = Some(attachment_limit_error());
+                    break;
+                }
+                Ok(attachment) => {
                     if let Some(image) = thumbnail {
                         let _ = self
                             .attachment_panel
@@ -108,7 +90,6 @@ impl DesktopView {
                     }
                     self.attachment_panel.attachments.push(attachment)
                 }
-                Ok(_) => {}
                 Err(error) => self.error = Some(error),
             }
         }
@@ -119,8 +100,8 @@ impl DesktopView {
         if self.attachment_panel.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }
-        if self.attachment_panel.attachments.len() >= 5 {
-            self.error = Some(rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = 5).to_string());
+        if self.attachment_panel.attachments.len() >= MAX_ATTACHMENTS {
+            self.error = Some(attachment_limit_error());
             cx.notify();
             return;
         }
@@ -158,18 +139,17 @@ impl DesktopView {
         };
         let mut queued: Vec<String> = Vec::new();
         for path in paths {
-            if self.attachment_panel.attachments.len() + queued.len() >= 5 {
-                self.error = Some(rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = 5).to_string());
+            let path = path.to_string_lossy().into_owned();
+            if queued.contains(&path) {
+                continue;
+            }
+            // Bounds the reads. Which files still fit is settled after them,
+            // once resolved paths show what is already attached.
+            if queued.len() >= MAX_ATTACHMENTS {
+                self.error = Some(attachment_limit_error());
                 break;
             }
-            let path = path.to_string_lossy().into_owned();
-            if !queued.contains(&path) {
-                queued.push(path);
-            }
-        }
-        if queued.is_empty() {
-            cx.notify();
-            return;
+            queued.push(path);
         }
         let session = self.selected_session_id.clone();
         self.attachment_panel.attachments_picker_open = true;

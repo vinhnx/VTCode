@@ -355,7 +355,7 @@ impl ContinuationController {
         streak
     }
 
-    fn continuation_enabled(&self) -> bool {
+    pub(super) fn continuation_enabled(&self) -> bool {
         if self.planning_active || self.review_like {
             return false;
         }

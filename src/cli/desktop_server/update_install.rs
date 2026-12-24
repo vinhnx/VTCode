@@ -82,8 +82,10 @@ async fn check_for_updates_with_timeout(timeout: std::time::Duration) -> Result<
         refresh_budget,
         NOTES_BACKFILL_BUDGET,
         async {
-            let updater = Updater::new(env!("CARGO_PKG_VERSION")).context("failed to initialize updater")?;
-            updater.refresh_startup_update_cache().await.map(|_| ())
+            // The check behind `/update`: an explicit request runs even when
+            // automatic checks are off.
+            let mut updater = Updater::new(env!("CARGO_PKG_VERSION")).context("failed to initialize updater")?;
+            updater.check_for_updates().await.map(|_| ())
         },
         // External installs never seeded the running version's notes. Fetch
         // them into the install slot so the desktop "what's new" banner can

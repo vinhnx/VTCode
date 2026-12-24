@@ -205,7 +205,7 @@ fn handle_chunk_aggregates_tool_calls() {
 fn handle_chunk_skips_empty_reasoning_and_falls_back() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let mut aggregator = StreamAggregator::new("test-model".to_string());
-    // Evolink-style: reasoning is empty string, reasoning_content has actual content
+    // Some providers send reasoning as empty string with actual content in reasoning_content
     let chunk = json!({
         "choices": [{"delta": {"reasoning": "", "reasoning_content": "actual reasoning"}}]
     });
@@ -243,7 +243,7 @@ fn handle_chunk_passes_include_cache_metrics_to_usage() {
         }
     });
 
-    // With include_cache_metrics = false (Evolink/Moonshot/StepFun/ZAI behavior)
+    // With include_cache_metrics = false (Moonshot/StepFun/ZAI behavior)
     handle_openai_compatible_chunk(&chunk, &mut aggregator, &tx, &[], OpenAiDeltaOrder::ContentFirst, false);
 
     let response = aggregator.finalize();

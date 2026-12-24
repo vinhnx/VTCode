@@ -14,9 +14,12 @@ use crate::agent::runloop::unified::webmcp::{
 use crate::cli::exec::{
     EXEC_TASK_INSTRUCTIONS_DRY_RUN_PREFIX, EXEC_TASK_INSTRUCTIONS_PREFIX, REVIEW_TASK_INSTRUCTIONS_PREFIX,
 };
+use vtcode_commons::history_scope::HistoryScope;
 use vtcode_commons::message_metadata::MessageMetadata;
 use vtcode_core::llm::provider::MessageRole;
-use vtcode_core::utils::session_archive::{SessionListing, session_listing_matches_workspace};
+use vtcode_core::utils::session_archive::{
+    SessionListing, list_recent_sessions, list_recent_sessions_in_workspace, session_listing_matches_workspace,
+};
 
 /// One genuine user-typed prompt recovered from a session archive.
 ///
@@ -30,13 +33,49 @@ pub(crate) struct CleanedArchivedPrompt {
     pub(crate) in_workspace: bool,
 }
 
+/// Number of recent archives scanned per scope.
+const RECENT_PROMPT_SESSIONS: usize = 50;
+
+/// Load recent user prompts for a history scope, newest session first.
+///
+/// `Project` filters by workspace before limiting, so sessions elsewhere
+/// never crowd it out. `Session` is served from the live thread instead.
+pub(crate) async fn load_recent_prompts(
+    scope: HistoryScope,
+    workspace: &Path,
+    prompt_limit: usize,
+) -> anyhow::Result<Vec<CleanedArchivedPrompt>> {
+    let listings = match scope {
+        HistoryScope::Project => list_recent_sessions_in_workspace(RECENT_PROMPT_SESSIONS, workspace).await?,
+        HistoryScope::Everywhere => list_recent_sessions(RECENT_PROMPT_SESSIONS).await?,
+        HistoryScope::Session => Vec::new(),
+    };
+    Ok(clean_archived_prompts(&listings, workspace, prompt_limit))
+}
+
+/// Combine both scopes for a picker that filters one list by `in_workspace`.
+/// The project prompts missing from `everywhere` are older, so appending them
+/// keeps the newest-first order. The picker keeps one entry per text, so a
+/// text used in both places must stay visible in the project scope.
+pub(super) fn merge_project_prompts(
+    mut everywhere: Vec<CleanedArchivedPrompt>,
+    project: Vec<CleanedArchivedPrompt>,
+) -> Vec<CleanedArchivedPrompt> {
+    for prompt in project {
+        match everywhere.iter_mut().find(|entry| entry.content == prompt.content) {
+            Some(entry) => entry.in_workspace = true,
+            None => everywhere.push(prompt),
+        }
+    }
+    everywhere
+}
+
 /// Recover genuine user-typed prompts from archive listings, preserving
 /// listing and message order and truncating to `prompt_limit`.
 ///
-/// Pure over listings so the TUI bootstrap and the desktop service share the
-/// exact logic; each caller chooses its own listing source. `workspace` marks
+/// Pure over listings; [`load_recent_prompts`] picks them. `workspace` marks
 /// same-workspace entries for the Project scope.
-pub(crate) fn clean_archived_prompts(
+pub(super) fn clean_archived_prompts(
     listings: &[SessionListing],
     workspace: &Path,
     prompt_limit: usize,

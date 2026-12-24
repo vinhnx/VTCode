@@ -92,7 +92,8 @@ ast-grep skill for arbitrary structural patterns.
 
 Codex core does not expose default model-visible `read_file` or `write_file` tools. VT Code follows that finding:
 inspect files with shell commands, internal filesystem affordances, or MCP tools when present, and edit files with
-`apply_patch`.
+`apply_patch`. Read-only delegated children have no shell, so `SessionSurface::ReadOnlyChild` alone offers `read_file`
+and `list_files`.
 
 ## Platform Handling
 

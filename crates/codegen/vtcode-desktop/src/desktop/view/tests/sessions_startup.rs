@@ -692,7 +692,7 @@ fn selecting_a_model_switches_configuration_and_preserves_the_session(cx: &mut T
                 }))
                 .label()
                 .unwrap()
-                .contains("200K context")
+                .contains("200k context")
         );
         window.within("command-palette").press("enter", cx);
     })

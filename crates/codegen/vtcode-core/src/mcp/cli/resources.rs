@@ -42,13 +42,7 @@ pub(crate) async fn run_resources(args: ResourcesArgs, workspace: &Path) -> Resu
 }
 
 pub(crate) async fn run_app(args: AppArgs, workspace: &Path) -> Result<()> {
-    validate_resource_uri(&args.uri)?;
-
-    let client = connect_client(workspace).await?;
-    let data = client
-        .read_resource(&args.uri)
-        .await
-        .with_context(|| format!("failed to read MCP resource '{}'", args.uri))?;
+    let data = read_app_resource(workspace, &args.uri).await?;
 
     if args.html {
         let bodies = text_bodies(&data);
@@ -79,6 +73,17 @@ pub(crate) async fn run_app(args: AppArgs, workspace: &Path) -> Result<()> {
         println!("{line}");
     }
     Ok(())
+}
+
+/// Read one resource with the workspace's configured providers. Each call uses
+/// its own client, so callers hold no provider connection open.
+pub async fn read_app_resource(workspace: &Path, uri: &str) -> Result<McpResourceData> {
+    validate_resource_uri(uri)?;
+    let client = connect_client(workspace).await?;
+    client
+        .read_resource(uri)
+        .await
+        .with_context(|| format!("failed to read MCP resource '{uri}'"))
 }
 
 async fn connect_client(workspace: &Path) -> Result<McpClient> {

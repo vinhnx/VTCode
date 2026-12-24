@@ -1,9 +1,8 @@
-use anyhow::Result;
+use crate::agent::resume_route::{ResumeRoute, SessionRuntimeKind, restore_resume_route};
+use anyhow::{Context, Result};
 use std::path::PathBuf;
-use vtcode_commons::provider::ExternalAcpPresetId;
-use vtcode_core::config::ReasoningEffortLevel;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
-use vtcode_core::config::types::{AgentConfig as CoreAgentConfig, ModelSelectionSource};
+use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::interfaces::session::PlanningEntrySource;
 use vtcode_core::core::interfaces::{SessionRuntime, SessionRuntimeParams};
 use vtcode_core::core::threads::{
@@ -139,21 +138,24 @@ pub(crate) async fn run_single_agent_loop(
     // race terminal setup.
 
     let mut runtime_cfg = config.clone();
+    let mut vt_cfg = load_session_vt_config(initial_vt_cfg, &runtime_cfg, resume.as_ref());
     if let Some(resume_session) = resume.as_ref() {
-        apply_resume_runtime_overrides(&mut runtime_cfg, resume_session);
+        restore_cli_resume_route(&mut runtime_cfg, vt_cfg.as_ref(), &resume_session.snapshot().metadata).await?;
     }
-    let vt_cfg = prepare_session_vt_config(initial_vt_cfg, &runtime_cfg, resume.as_ref());
+    apply_runtime_overrides(vt_cfg.as_mut(), &runtime_cfg);
 
-    let runtime = if let Some(preset) = ExternalAcpPresetId::from_provider_id(&runtime_cfg.provider) {
-        EitherRuntime::ExternalAcp(crate::external_acp::ExternalAcpSessionRuntime::new(preset))
-    } else if runtime_cfg
-        .provider
-        .eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER)
-    {
-        EitherRuntime::Codex(crate::codex_app_server::CodexSessionRuntime)
-    } else {
-        EitherRuntime::Unified(crate::agent::runloop::unified::UnifiedSessionRuntime)
+    let runtime = match SessionRuntimeKind::for_provider(&runtime_cfg.provider) {
+        SessionRuntimeKind::ExternalAcp(preset) => {
+            EitherRuntime::ExternalAcp(crate::external_acp::ExternalAcpSessionRuntime::new(preset))
+        }
+        SessionRuntimeKind::Codex => EitherRuntime::Codex(crate::codex_app_server::CodexSessionRuntime),
+        SessionRuntimeKind::Unified => EitherRuntime::Unified(crate::agent::runloop::unified::UnifiedSessionRuntime),
     };
+    if !matches!(runtime, EitherRuntime::Unified(_)) {
+        // These runtimes can print and read plain lines before any TUI starts.
+        // Until the probe is done it holds raw mode and would swallow keys.
+        crate::agent::probe::finish_terminal_palette_probe().await;
+    }
     let mut steering_receiver = None;
     let params = SessionRuntimeParams::new(
         &runtime_cfg,
@@ -184,26 +186,51 @@ impl EitherRuntime {
     }
 }
 
-fn prepare_session_vt_config(
+fn load_session_vt_config(
     initial_vt_cfg: Option<VTCodeConfig>,
     runtime_cfg: &CoreAgentConfig,
     resume: Option<&SessionContinuation>,
 ) -> Option<VTCodeConfig> {
-    let mut vt_cfg = resume
+    resume
         .and_then(|session| session.vt_cfg_override().cloned())
         .or(initial_vt_cfg)
         .or_else(|| {
             ConfigManager::load_from_workspace(&runtime_cfg.workspace)
                 .ok()
                 .map(|manager| manager.config().clone())
-        });
-
-    apply_runtime_overrides(vt_cfg.as_mut(), runtime_cfg);
-    vt_cfg
+        })
 }
 
-fn apply_resume_runtime_overrides(runtime_cfg: &mut CoreAgentConfig, resume: &SessionContinuation) {
-    apply_persisted_resume_metadata(runtime_cfg, Some(&resume.snapshot().metadata));
+/// Restore an archived session's route for a CLI entry point, where the
+/// process has not started a session yet and can stop on a missing credential.
+pub(crate) async fn restore_cli_resume_route(
+    runtime_cfg: &mut CoreAgentConfig,
+    vt_cfg: Option<&VTCodeConfig>,
+    metadata: &SessionArchiveMetadata,
+) -> Result<()> {
+    let default_cfg;
+    let vt_cfg = match vt_cfg {
+        Some(vt_cfg) => vt_cfg,
+        None => {
+            default_cfg = VTCodeConfig::default();
+            &default_cfg
+        }
+    };
+    let route = restore_resume_route(runtime_cfg, vt_cfg, metadata, |_| true)
+        .await
+        .with_context(|| {
+            format!(
+                "The saved session used {}/{}. Add its credential, or pass --model to continue with another model",
+                metadata.provider, metadata.model
+            )
+        })?;
+    if let ResumeRoute::Unavailable(reason) = route {
+        eprintln!(
+            "Continuing with {}/{} instead of the saved session's model: {reason}.",
+            runtime_cfg.provider, runtime_cfg.model
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn apply_runtime_overrides(vt_cfg: Option<&mut VTCodeConfig>, runtime_cfg: &CoreAgentConfig) {
@@ -212,7 +239,7 @@ pub(crate) fn apply_runtime_overrides(vt_cfg: Option<&mut VTCodeConfig>, runtime
         cfg.agent.reasoning_effort = runtime_cfg.reasoning_effort;
         cfg.agent.theme = runtime_cfg.theme.clone();
 
-        if matches!(runtime_cfg.model_source, ModelSelectionSource::CliOverride) {
+        if runtime_cfg.model_source.overrides_workspace_config() {
             cfg.agent.default_model = runtime_cfg.model.clone();
         }
     }
@@ -225,37 +252,10 @@ pub(crate) fn apply_runtime_overrides(vt_cfg: Option<&mut VTCodeConfig>, runtime
 pub(crate) fn apply_live_reload_overrides(vt_cfg: Option<&mut VTCodeConfig>, runtime_cfg: &CoreAgentConfig) {
     if let Some(cfg) = vt_cfg {
         cfg.agent.provider = runtime_cfg.provider.clone();
-        if matches!(runtime_cfg.model_source, ModelSelectionSource::CliOverride) {
+        if runtime_cfg.model_source.overrides_workspace_config() {
             cfg.agent.default_model = runtime_cfg.model.clone();
         }
     }
-}
-
-pub(crate) fn apply_persisted_resume_metadata(
-    runtime_cfg: &mut CoreAgentConfig,
-    metadata: Option<&SessionArchiveMetadata>,
-) {
-    let Some(metadata) = metadata else {
-        return;
-    };
-
-    if matches!(runtime_cfg.model_source, ModelSelectionSource::CliOverride) {
-        return;
-    }
-
-    let persisted_model = metadata.model.trim();
-    if persisted_model.is_empty() {
-        return;
-    }
-
-    runtime_cfg.model = persisted_model.to_owned();
-    if !metadata.provider.trim().is_empty() {
-        runtime_cfg.provider = metadata.provider.clone();
-    }
-    if let Some(reasoning_effort) = ReasoningEffortLevel::parse(&metadata.reasoning_effort) {
-        runtime_cfg.reasoning_effort = reasoning_effort;
-    }
-    runtime_cfg.model_source = ModelSelectionSource::CliOverride;
 }
 
 #[cfg(test)]
@@ -264,7 +264,7 @@ mod tests {
     use std::collections::BTreeMap;
     use vtcode_core::config::core::PromptCachingConfig;
     use vtcode_core::config::models::Provider;
-    use vtcode_core::config::types::{ReasoningEffortLevel, UiSurfacePreference};
+    use vtcode_core::config::types::{ModelSelectionSource, ReasoningEffortLevel, UiSurfacePreference};
     use vtcode_core::core::agent::snapshots::{
         DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS,
     };
@@ -409,90 +409,11 @@ mod tests {
             model_behavior: None,
         };
 
-        let prepared = prepare_session_vt_config(Some(initial_vt_cfg), &runtime_cfg, None)
-            .expect("startup config should be preserved");
+        let mut prepared = load_session_vt_config(Some(initial_vt_cfg), &runtime_cfg, None);
+        apply_runtime_overrides(prepared.as_mut(), &runtime_cfg);
+        let prepared = prepared.expect("startup config should be preserved");
 
         assert_eq!(prepared.agent.default_model, "startup-model");
         assert_eq!(prepared.agent.provider, "startup-provider");
-    }
-
-    #[test]
-    fn persisted_resume_metadata_reuses_model_and_reasoning_effort() {
-        let mut runtime_cfg = CoreAgentConfig {
-            model: "current-model".to_string(),
-            api_key: String::new(),
-            provider: "current-provider".to_string(),
-            api_key_env: Provider::Gemini.default_api_key_env().to_string(),
-            workspace: std::env::current_dir().unwrap(),
-            verbose: false,
-            quiet: false,
-            theme: String::new(),
-            reasoning_effort: ReasoningEffortLevel::Low,
-            ui_surface: UiSurfacePreference::default(),
-            prompt_cache: PromptCachingConfig::default(),
-            model_source: ModelSelectionSource::WorkspaceConfig,
-            custom_api_keys: BTreeMap::new(),
-            checkpointing_enabled: DEFAULT_CHECKPOINTS_ENABLED,
-            checkpointing_storage_dir: None,
-            checkpointing_max_snapshots: DEFAULT_MAX_SNAPSHOTS,
-            checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
-            max_conversation_turns: 1000,
-            model_behavior: None,
-        };
-        let metadata = SessionArchiveMetadata::new(
-            "workspace",
-            "/tmp/workspace",
-            "persisted-model",
-            "persisted-provider",
-            "theme",
-            "high",
-        );
-
-        apply_persisted_resume_metadata(&mut runtime_cfg, Some(&metadata));
-
-        assert_eq!(runtime_cfg.model, "persisted-model");
-        assert_eq!(runtime_cfg.provider, "persisted-provider");
-        assert_eq!(runtime_cfg.reasoning_effort, ReasoningEffortLevel::High);
-        assert_eq!(runtime_cfg.model_source, ModelSelectionSource::CliOverride);
-    }
-
-    #[test]
-    fn persisted_resume_metadata_does_not_override_explicit_model_selection() {
-        let mut runtime_cfg = CoreAgentConfig {
-            model: "explicit-model".to_string(),
-            api_key: String::new(),
-            provider: "explicit-provider".to_string(),
-            api_key_env: Provider::Gemini.default_api_key_env().to_string(),
-            workspace: std::env::current_dir().unwrap(),
-            verbose: false,
-            quiet: false,
-            theme: String::new(),
-            reasoning_effort: ReasoningEffortLevel::Low,
-            ui_surface: UiSurfacePreference::default(),
-            prompt_cache: PromptCachingConfig::default(),
-            model_source: ModelSelectionSource::CliOverride,
-            custom_api_keys: BTreeMap::new(),
-            checkpointing_enabled: DEFAULT_CHECKPOINTS_ENABLED,
-            checkpointing_storage_dir: None,
-            checkpointing_max_snapshots: DEFAULT_MAX_SNAPSHOTS,
-            checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
-            max_conversation_turns: 1000,
-            model_behavior: None,
-        };
-        let metadata = SessionArchiveMetadata::new(
-            "workspace",
-            "/tmp/workspace",
-            "persisted-model",
-            "persisted-provider",
-            "theme",
-            "high",
-        );
-
-        apply_persisted_resume_metadata(&mut runtime_cfg, Some(&metadata));
-
-        assert_eq!(runtime_cfg.model, "explicit-model");
-        assert_eq!(runtime_cfg.provider, "explicit-provider");
-        assert_eq!(runtime_cfg.reasoning_effort, ReasoningEffortLevel::Low);
-        assert_eq!(runtime_cfg.model_source, ModelSelectionSource::CliOverride);
     }
 }

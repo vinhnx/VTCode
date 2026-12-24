@@ -56,7 +56,9 @@ pub use pipe::{
 
 // Native posix_spawn launch on a terminal device (PTY sessions without fork)
 #[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
-pub use pipe::native_spawn::{OwnedChild, TerminalLaunch, spawn_in_terminal};
+pub use pipe::native_spawn::OwnedChild;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub use pipe::native_spawn::{TerminalLaunch, spawn_in_terminal};
 
 // portable-pty children through the native launcher where it is exact
 #[cfg(feature = "portable-pty")]

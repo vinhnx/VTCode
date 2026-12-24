@@ -2,16 +2,18 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use vtcode_core::config::loader::ConfigManager;
+
+use crate::agent::runloop::unified::display::save_theme_selection;
 
 pub(super) async fn persist(workspace: PathBuf, theme: String) -> Result<String> {
     validate_theme(&theme)?;
-    tokio::task::spawn_blocking(move || {
-        persist_sync(&workspace, &theme)?;
-        Ok::<_, anyhow::Error>(theme)
-    })
-    .await
-    .context("CLI theme persistence task failed")?
+    let saved = save_theme_selection(&workspace, &theme).await;
+    saved.config.context("failed to save CLI theme to configuration")?;
+    if let Err(error) = saved.preference {
+        // The workspace keeps the theme; only the default for others is lost.
+        tracing::warn!(target: "vtcode.desktop", %error, "failed to save the user theme preference");
+    }
+    Ok(theme)
 }
 
 fn validate_theme(theme: &str) -> Result<()> {
@@ -19,22 +21,10 @@ fn validate_theme(theme: &str) -> Result<()> {
     Ok(())
 }
 
-fn persist_sync(workspace: &std::path::Path, theme: &str) -> Result<()> {
-    let mut manager =
-        ConfigManager::load_from_workspace(workspace).context("failed to load CLI config for theme synchronization")?;
-    let mut config = manager.config().clone();
-    if config.agent.theme != theme {
-        config.agent.theme = theme.to_string();
-        manager
-            .save_config(&config)
-            .context("failed to save CLI theme to configuration")?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vtcode_core::config::loader::ConfigManager;
 
     #[test]
     fn only_registered_cli_themes_can_be_saved() {
@@ -45,6 +35,7 @@ mod tests {
 
     #[tokio::test]
     async fn desktop_theme_sync_uses_the_cli_config_writer_without_discarding_comments() {
+        let _user = super::super::tests::IsolatedUserConfig::new();
         let directory = tempfile::tempdir().expect("temporary directory");
         let path = directory.path().join("vtcode.toml");
         std::fs::write(&path, "# local user note\n[agent]\ntheme = \"ciapre\"\n").expect("initial config");
@@ -57,5 +48,9 @@ mod tests {
         assert!(saved.contains("# local user note"));
         let reloaded = ConfigManager::load_from_workspace(directory.path()).expect("reload workspace config");
         assert_eq!(reloaded.config().agent.theme, "ciapre-blue");
+        let preferences = vtcode_core::utils::dot_config::load_user_config()
+            .await
+            .expect("user preferences");
+        assert_eq!(preferences.preferences.theme, "ciapre-blue", "other workspaces inherit the choice, as in the CLI");
     }
 }

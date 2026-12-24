@@ -263,65 +263,12 @@ pub(super) fn composer_trigger(input: &str, cursor: usize) -> Option<ComposerTri
         }
     }
 
-    let before_cursor = input.get(..cursor)?;
-    let after_cursor = input.get(cursor..)?;
-    let start = before_cursor
-        .char_indices()
-        .rev()
-        .find(|(_, character)| character.is_whitespace())
-        .map_or(0, |(index, character)| index + character.len_utf8());
-    let end = after_cursor
-        .char_indices()
-        .find(|(_, character)| character.is_whitespace())
-        .map_or(input.len(), |(offset, _)| cursor + offset);
-    let token = input.get(start..end)?;
-    if !token.starts_with('@')
-        || is_package_manager_context(input, start)
-        || !looks_like_file_reference(token.get(1..)?)
-    {
-        return None;
-    }
-
+    let Range { start, end } = vtcode_commons::at_pattern::file_reference_at(input, cursor)?;
     let query_end = cursor.max(start + 1).min(end);
     Some(ComposerTrigger {
         kind: ComposerTriggerKind::FileMention,
         range: start..end,
         query: input.get(start + 1..query_end)?.to_string(),
-    })
-}
-
-pub(super) fn file_mention_token(path: &str) -> Option<String> {
-    if path.chars().any(char::is_control) {
-        return None;
-    }
-    let needs_quotes = path.chars().any(|character| {
-        character.is_whitespace()
-            || matches!(character, '"' | '\'' | '[' | ']' | '(' | ')' | '{' | '}' | '<' | '>' | '|' | '\\' | '^' | '`')
-    });
-    if !needs_quotes {
-        return Some(format!("@{path}"));
-    }
-    let quote = if !path.contains('"') {
-        '"'
-    } else if !path.contains('\'') {
-        '\''
-    } else {
-        return None;
-    };
-    Some(format!("@{quote}{path}{quote}"))
-}
-
-fn is_package_manager_context(input: &str, at_pos: usize) -> bool {
-    input.get(..at_pos).is_some_and(|prefix| {
-        let command = prefix.rsplit(['\n', ';', '|', '&']).next().unwrap_or_default();
-        let mut words = command.split_whitespace();
-        let first = words.next();
-        let package_manager = if matches!(first, Some("$" | ">" | "%")) {
-            words.next()
-        } else {
-            first
-        };
-        matches!(package_manager, Some("npm" | "npx" | "yarn" | "pnpm" | "bun"))
     })
 }
 
@@ -404,18 +351,6 @@ pub(super) fn processing_tier_badge(label: &str, cx: &App) -> AnyElement {
         Some(IconName::Activity),
         &colors,
     )
-}
-
-fn looks_like_file_reference(reference: &str) -> bool {
-    if reference.is_empty() {
-        return true;
-    }
-    if reference.contains('@') {
-        return reference
-            .rsplit_once('@')
-            .is_some_and(|(_, suffix)| suffix.contains(|ch: char| ch.is_ascii_alphabetic()) && suffix.contains('.'));
-    }
-    true
 }
 
 pub(super) fn position_at(input: &str, byte_offset: usize) -> Position {

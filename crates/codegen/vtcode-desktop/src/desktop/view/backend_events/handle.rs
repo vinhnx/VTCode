@@ -10,21 +10,6 @@ impl DesktopView {
     }
 
     pub(super) fn handle_backend_event_tracked(&mut self, event: BackendEvent, cx: &mut Context<Self>) -> bool {
-        if let BackendEvent::Response { method, .. } = &event
-            && matches!(
-                method.as_str(),
-                protocol::method::SESSION_CREATE
-                    | protocol::method::SESSION_LOAD
-                    | protocol::method::SESSION_CLOSE
-                    | protocol::method::CONFIG_SELECT
-                    | protocol::method::CONFIG_OPTIONS
-                    | protocol::method::CONFIG_THEME
-                    | protocol::method::CONFIG_SETTINGS_WRITE
-                    | protocol::method::WORKSPACE_TRUST_UPDATE
-                    | protocol::method::CONFIG_SECRET_STORE
-                    | protocol::method::TURN_SUBMIT
-            )
-        {}
         match event {
             BackendEvent::TurnBlockedByStartupInteraction { session_id } => {
                 if self.selected_session_id.as_deref() != Some(session_id.as_str())
@@ -184,6 +169,12 @@ impl DesktopView {
                         display_name,
                     });
             }
+            BackendEvent::ContextUsage(usage) => {
+                if self.selected_session_id.as_deref() != Some(usage.session_id.as_str()) {
+                    return false;
+                }
+                self.context_usage = Some((usage.used_tokens, usage.limit_tokens));
+            }
             BackendEvent::Interaction(interaction) => {
                 if self.selected_session_id.as_deref() != Some(interaction.session_id.as_str())
                     || (interaction.turn_id != protocol::SESSION_START_TURN_ID
@@ -215,12 +206,16 @@ impl DesktopView {
                 self.interaction_panel.pending_interaction_response = None;
                 self.interaction_panel.interaction_edit_pending = false;
                 self.interaction_panel.interaction = Some(interaction);
+                // The request takes the room; Manage can open the page again.
+                self.trust_panel.workspace_trust_wizard_forced = false;
                 self.status = rust_i18n::t!("app.service.awaiting_decision").to_string();
             }
             BackendEvent::UiProgress(progress) => return self.handle_ui_progress(progress, cx),
-            // No subagent surface remains; the retained protocol variant
-            // is accepted and ignored.
-            BackendEvent::Subagents(_) => return false,
+            BackendEvent::ModelsChanged => {
+                let _ = self.request(protocol::method::CONFIG_MODELS, json!({}));
+                return false;
+            }
+            BackendEvent::Subagents(changed) => return self.apply_subagents(changed),
             BackendEvent::UpdateInstallProgress(state) => {
                 // Download ticks are frequent and often identical; only a real
                 // phase change may dirty the whole window (FPS/INV lesson).
@@ -243,7 +238,14 @@ impl DesktopView {
                 };
                 self.apply_queued_steer_result(outcome, cx);
             }
-            BackendEvent::TurnStatus(status) => self.handle_turn_status(status),
+            BackendEvent::TurnStatus(status) => {
+                let was_running = self.running;
+                self.handle_turn_status(status);
+                if was_running && !self.running {
+                    self.drain_armed_running_switch(cx);
+                    self.handle_cancel_state_after_turn_event();
+                }
+            }
             BackendEvent::Exited { status, authentication_required } => {
                 self.cancel_session_load_task();
                 self.interrupt_cli_config_write();
@@ -260,10 +262,12 @@ impl DesktopView {
                     self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
+                self.submissions.accepted_submission = None;
                 self.backend = None;
                 self.running = false;
                 self.ui_progress_active = false;
                 self.background_activity_count = 0;
+                self.activity.clear_session();
                 self.tracker_snapshot = None;
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
@@ -321,6 +325,7 @@ impl DesktopView {
                     self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
+                self.submissions.accepted_submission = None;
                 self.report_service_launch_failure(error);
                 self.interrupt_cli_config_write();
                 self.interrupt_armed_running_switch();
@@ -329,6 +334,7 @@ impl DesktopView {
                 self.running = false;
                 self.ui_progress_active = false;
                 self.background_activity_count = 0;
+                self.activity.clear_session();
                 self.tracker_snapshot = None;
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;

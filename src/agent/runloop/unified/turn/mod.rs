@@ -21,7 +21,7 @@ pub(crate) mod workspace;
 
 pub(crate) use context::TurnOutcomeContext;
 pub(crate) use session_loop::{
-    clean_archived_prompts, run_single_agent_loop_unified, run_single_agent_loop_unified_with_host,
+    load_recent_prompts, run_single_agent_loop_unified, run_single_agent_loop_unified_with_host,
 };
 pub(crate) use tool_outcomes::apply_turn_outcome;
 pub(crate) use turn_loop::{TurnLoopContext, run_turn_loop};

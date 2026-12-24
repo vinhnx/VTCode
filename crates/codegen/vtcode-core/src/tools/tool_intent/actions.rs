@@ -2,34 +2,9 @@ use serde_json::Value;
 
 use crate::config::constants::tools;
 
-/// Determine the action for file_operation tool based on args.
-/// Returns the action string or a default if inference is possible.
-pub fn file_operation_action(args: &Value) -> Option<&str> {
-    args.get("action").and_then(|v| v.as_str()).or_else(|| {
-        let has_read_path = args.get("path").is_some()
-            || args.get("file_path").is_some()
-            || args.get("filepath").is_some()
-            || args.get("target_path").is_some()
-            || args.get("file").is_some()
-            || args.get("p").is_some();
-
-        if args.get("old_str").is_some() {
-            Some("edit")
-        } else if args.get("content").is_some() {
-            Some("write")
-        } else if args.get("destination").is_some() {
-            Some("move")
-        } else if has_read_path {
-            Some("read")
-        } else {
-            None
-        }
-    })
-}
-
-// Canonical probe lives in `vtcode-commons::tool_intent` so transcript
+// Canonical probes live in `vtcode-commons::tool_intent` so transcript
 // surfaces share it; re-exported here so dispatch import paths are untouched.
-pub use vtcode_commons::tool_intent::{command_session_action, is_pure_git_diff_command};
+pub use vtcode_commons::tool_intent::{command_session_action, file_operation_action, is_pure_git_diff_command};
 
 fn action_matches(action: Option<&str>, expected: &str) -> bool {
     action.is_some_and(|candidate| candidate.eq_ignore_ascii_case(expected))

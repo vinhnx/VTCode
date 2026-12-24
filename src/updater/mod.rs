@@ -91,6 +91,7 @@ impl Updater {
                     info!("Auto-unpinning: newer version {} available (pinned: {})", info.version, pinned_version);
                     self.config.clear_pin();
                     let _ = self.config.save();
+                    record_fetched_release(&self.current_version, info);
                     return Ok(latest);
                 }
                 debug!("Pinned version is still latest, keeping pin");
@@ -136,28 +137,37 @@ impl Updater {
             debug!("Startup update checks disabled by configuration");
             return Ok(StartupUpdateCheck::default());
         }
-
-        if let Some(pinned_version) = self.config.pinned_version() {
-            debug!("Version pinned to {}, suppressing startup update prompt", pinned_version);
+        if self.config.is_pinned() {
             return Ok(StartupUpdateCheck::default());
+        }
+
+        Ok(StartupUpdateCheck {
+            cached_notice: self.cached_offer()?,
+            should_refresh: self.config.is_check_due(cache::read_snapshot()?.last_checked),
+        })
+    }
+
+    /// The newer release recorded by the last check, unless the user pinned a
+    /// version or dismissed that release. Unlike [`Self::startup_update_check`]
+    /// this ignores the check interval: a user who turned automatic checks off
+    /// can still ask for one and must see its result.
+    pub(crate) fn cached_offer(&self) -> Result<Option<StartupUpdateNotice>> {
+        if let Some(pinned_version) = self.config.pinned_version() {
+            debug!("Version pinned to {}, suppressing the cached update", pinned_version);
+            return Ok(None);
         }
 
         let snapshot = cache::read_snapshot()?;
         let dismissed = snapshot.dismissed_version.as_ref();
 
-        let cached_notice = snapshot.latest_version.as_ref().and_then(|latest_version| {
+        Ok(snapshot.latest_version.as_ref().and_then(|latest_version| {
             if snapshot.latest_was_newer && latest_version > &self.current_version && dismissed != Some(latest_version)
             {
                 Some(self.notice_for_version(latest_version.clone()))
             } else {
                 None
             }
-        });
-
-        Ok(StartupUpdateCheck {
-            cached_notice,
-            should_refresh: self.config.is_check_due(snapshot.last_checked),
-        })
+        }))
     }
 
     /// The release `update/status` is currently offering, read from the same
@@ -165,7 +175,7 @@ impl Updater {
     /// re-resolving "latest" at install time could swap in a release published
     /// after the user consented to the one on screen.
     pub(crate) fn offered_update_version(&self) -> Result<Option<Version>> {
-        Ok(self.startup_update_check()?.cached_notice.map(|notice| notice.latest_version))
+        Ok(self.cached_offer()?.map(|notice| notice.latest_version))
     }
 
     pub(crate) async fn refresh_startup_update_cache(&self) -> Result<Option<StartupUpdateNotice>> {

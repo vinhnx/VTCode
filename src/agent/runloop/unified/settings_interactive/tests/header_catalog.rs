@@ -170,3 +170,12 @@ fn desktop_config_catalog_exposes_mcp_apps_tier_with_all_options() {
         "catalog must stay honest that interactive has no engine yet"
     );
 }
+
+/// A custom provider can be selected before it has a default model.
+#[test]
+fn small_model_options_without_a_main_model_offer_automatic_only() {
+    let draft: TomlValue = toml::from_str("[agent]\nprovider = \"acme\"\ndefault_model = \"\"\n").expect("draft");
+    let small_model = vtcode_commons::config_keys::ConfigKey::SMALL_MODEL_NAME;
+    assert_eq!(mutations::resolve_cycle_options(Some(&draft), small_model, ""), [""]);
+    assert_eq!(mutations::resolve_cycle_options(Some(&draft), small_model, "acme-mini"), ["", "acme-mini"]);
+}

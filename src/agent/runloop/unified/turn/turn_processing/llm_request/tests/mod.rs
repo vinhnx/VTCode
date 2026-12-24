@@ -135,4 +135,5 @@ mod prompt_cache;
 mod retry_errors;
 mod retry_timeouts;
 mod stale_misconfig;
+mod steering_during_request;
 mod streaming_capacity;

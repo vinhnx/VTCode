@@ -18,6 +18,10 @@ pub struct RuntimeSteering {
     admission_closed: bool,
     /// Set by the runloop when cancellation outranks a pending steer.
     cancellation_precedence: bool,
+    /// Control messages observed while a blocking tool/model operation was in
+    /// flight. Follow-ups are admitted immediately, but pause/resume/stop keep
+    /// their existing boundary semantics and are replayed here in arrival order.
+    deferred_control_messages: VecDeque<SteeringMessage>,
 }
 
 impl Default for RuntimeSteering {
@@ -37,6 +41,7 @@ impl RuntimeSteering {
             applied_follow_up_intent_ids: VecDeque::new(),
             admission_closed: false,
             cancellation_precedence: false,
+            deferred_control_messages: VecDeque::new(),
         }
     }
 
@@ -54,6 +59,10 @@ impl RuntimeSteering {
     pub fn open_admission(&mut self) {
         self.admission_closed = false;
         self.cancellation_precedence = false;
+        // Deferred controls belong to the turn that observed them. A turn that
+        // ended without reaching its normal steering boundary must not leak a
+        // stale pause/stop into the next turn.
+        self.deferred_control_messages.clear();
     }
 
     /// Close admission atomically with the final steering drain. Later arrivals
@@ -72,6 +81,7 @@ impl RuntimeSteering {
     /// turn reopens it. Without this drain a late arrival would be admitted
     /// into the following turn instead of being rejected as intended.
     pub fn drain_rejected_steers(&mut self) {
+        self.deferred_control_messages.clear();
         let Some(mut receiver) = self.steering_receiver.take() else {
             return;
         };
@@ -113,6 +123,94 @@ impl RuntimeSteering {
             let _ = receipt.send(SteerOutcome::Accepted { intent_id: intent.id().to_string() });
         }
         Some(intent)
+    }
+
+    /// Take control messages deferred by [`Self::pump_steering_while_blocked`]
+    /// in arrival order. The runloop replays them through its normal
+    /// pause/resume/stop handling at the next safe boundary.
+    pub fn take_deferred_control_messages(&mut self) -> Vec<SteeringMessage> {
+        self.deferred_control_messages.drain(..).collect()
+    }
+
+    /// Preserve a control message observed by a boundary drain for ordered
+    /// replay through the normal pause/resume/stop handler.
+    pub fn defer_control_message(&mut self, message: SteeringMessage) {
+        self.deferred_control_messages.push_back(message);
+    }
+
+    /// Whether deferred controls must be handled before the turn can complete.
+    /// A pause followed by a resume is already settled; a stop or an unmatched
+    /// pause still owns the next boundary.
+    pub fn has_deferred_control_interrupt(&self) -> bool {
+        let mut paused = false;
+        for message in &self.deferred_control_messages {
+            match message {
+                SteeringMessage::SteerStop => return true,
+                SteeringMessage::Pause => paused = true,
+                SteeringMessage::Resume => paused = false,
+                SteeringMessage::FollowUpInput(_) => {}
+            }
+        }
+        paused
+    }
+
+    /// Discard deferred controls that cannot change the outcome, such as a
+    /// stray resume or a pause/resume pair handled before completion.
+    pub fn clear_deferred_control_messages(&mut self) {
+        self.deferred_control_messages.clear();
+    }
+
+    /// Admit steering that arrives while a blocking tool or provider operation
+    /// is in flight. Follow-up receipts resolve immediately and their intents
+    /// stay queued for the next model/tool boundary. Control messages are
+    /// deferred so this pump never changes pause/stop timing or cancels the
+    /// in-flight operation.
+    ///
+    /// The future pends forever when no live receiver is installed, allowing
+    /// callers to include it unconditionally in a `tokio::select!`. In biased
+    /// selects, poll this after forward-progress branches so a steer flood
+    /// cannot starve the protected operation or its timeout.
+    pub async fn pump_steering_while_blocked(&mut self) {
+        let pending = async {
+            let receiver = self.steering_receiver.as_mut()?;
+            let first = receiver.recv().await?;
+            let mut pending = vec![first];
+            while let Ok(message) = receiver.try_recv() {
+                pending.push(message);
+            }
+            Some(pending)
+        }
+        .await;
+
+        let Some(pending) = pending else {
+            // A missing or disconnected receiver cannot produce more work.
+            // Disable this select branch instead of spinning on `recv()`.
+            self.steering_receiver = None;
+            return std::future::pending::<()>().await;
+        };
+        self.admit_blocked_steering_batch(pending);
+    }
+
+    fn admit_blocked_steering_batch(&mut self, pending: Vec<SteeringMessage>) {
+        // Match the boundary rule: cancellation observed in the same drained
+        // batch outranks every follow-up in that batch, even one that was
+        // queued first.
+        let stop_in_batch = pending.iter().any(|message| matches!(message, SteeringMessage::SteerStop));
+        if stop_in_batch {
+            self.cancellation_precedence = true;
+        }
+        for message in pending {
+            match message {
+                SteeringMessage::FollowUpInput(steer) => {
+                    if stop_in_batch {
+                        steer.reject(SteerRejection::CancellationPrecedence);
+                    } else {
+                        let _ = self.admit_follow_up_steer(steer);
+                    }
+                }
+                control => self.deferred_control_messages.push_back(control),
+            }
+        }
     }
 
     #[must_use]
@@ -322,6 +420,7 @@ impl RuntimeSteering {
         self.overflow_follow_up_inputs.clear();
         self.recovered_follow_up = None;
         self.in_flight_follow_up_intents.clear();
+        self.deferred_control_messages.clear();
     }
 
     /// Poll the steering channel for control signals during the current turn.
@@ -334,11 +433,130 @@ impl RuntimeSteering {
         self.poll_control().await
     }
 
+    /// Poll steering for retry admission without waiting. A stop observed in
+    /// the drained batch rejects that batch's follow-ups before they can be
+    /// admitted, matching the normal turn-boundary precedence rule.
+    pub async fn poll_retry_control(&mut self) -> RuntimeControl {
+        let mut pending = Vec::new();
+        while let Some(message) = self.deferred_control_messages.pop_front() {
+            pending.push(message);
+        }
+        if let Some(receiver) = self.steering_receiver.as_mut() {
+            while let Ok(message) = receiver.try_recv() {
+                pending.push(message);
+            }
+        }
+        if pending.is_empty() {
+            return RuntimeControl::Continue;
+        }
+        self.handle_retry_control_batch(pending).await
+    }
+
+    /// Wait for and process one steering batch while retry backoff is in
+    /// progress. Pends forever when no live receiver is installed.
+    pub async fn wait_for_retry_control(&mut self) -> RuntimeControl {
+        let first = if let Some(message) = self.deferred_control_messages.pop_front() {
+            message
+        } else {
+            let Some(receiver) = self.steering_receiver.as_mut() else {
+                return std::future::pending::<RuntimeControl>().await;
+            };
+            match receiver.recv().await {
+                Some(message) => message,
+                None => {
+                    self.steering_receiver = None;
+                    return std::future::pending::<RuntimeControl>().await;
+                }
+            }
+        };
+        let mut pending = vec![first];
+        if let Some(receiver) = self.steering_receiver.as_mut() {
+            while let Ok(message) = receiver.try_recv() {
+                pending.push(message);
+            }
+        }
+        self.handle_retry_control_batch(pending).await
+    }
+
+    async fn handle_retry_control_batch(&mut self, pending: Vec<SteeringMessage>) -> RuntimeControl {
+        if pending.iter().any(|message| matches!(message, SteeringMessage::SteerStop)) {
+            self.cancellation_precedence = true;
+            for message in pending {
+                match message {
+                    SteeringMessage::FollowUpInput(steer) => {
+                        steer.reject(SteerRejection::CancellationPrecedence);
+                    }
+                    control => self.deferred_control_messages.push_back(control),
+                }
+            }
+            return RuntimeControl::StopRequested;
+        }
+
+        let mut paused = false;
+        let mut resumed = false;
+        for message in pending {
+            match message {
+                SteeringMessage::FollowUpInput(steer) => {
+                    let _ = self.admit_follow_up_steer(steer);
+                }
+                SteeringMessage::Pause => {
+                    paused = true;
+                    resumed = false;
+                }
+                SteeringMessage::Resume => {
+                    paused = false;
+                    resumed = true;
+                }
+                SteeringMessage::SteerStop => {}
+            }
+        }
+        if paused {
+            match self.wait_for_resume().await {
+                RuntimeControl::StopRequested => RuntimeControl::StopRequested,
+                RuntimeControl::Continue | RuntimeControl::Resumed => RuntimeControl::Resumed,
+            }
+        } else if resumed {
+            RuntimeControl::Resumed
+        } else {
+            RuntimeControl::Continue
+        }
+    }
+
+    async fn handle_control_message(&mut self, message: SteeringMessage) -> RuntimeControl {
+        match message {
+            SteeringMessage::SteerStop => RuntimeControl::StopRequested,
+            SteeringMessage::Pause => {
+                if matches!(self.wait_for_resume().await, RuntimeControl::StopRequested) {
+                    RuntimeControl::StopRequested
+                } else {
+                    RuntimeControl::Resumed
+                }
+            }
+            SteeringMessage::Resume => RuntimeControl::Resumed,
+            SteeringMessage::FollowUpInput(steer) => {
+                let _ = self.admit_follow_up_steer(steer);
+                RuntimeControl::Continue
+            }
+        }
+    }
+
     async fn poll_control(&mut self) -> RuntimeControl {
         let mut paused = false;
 
         loop {
-            let Some(receiver) = self.steering_receiver.as_mut() else {
+            let message = if let Some(message) = self.deferred_control_messages.pop_front() {
+                Some(message)
+            } else {
+                let Some(receiver) = self.steering_receiver.as_mut() else {
+                    return if paused {
+                        RuntimeControl::Resumed
+                    } else {
+                        RuntimeControl::Continue
+                    };
+                };
+                receiver.try_recv().ok()
+            };
+            let Some(message) = message else {
                 return if paused {
                     RuntimeControl::Resumed
                 } else {
@@ -346,38 +564,25 @@ impl RuntimeSteering {
                 };
             };
 
-            match receiver.try_recv() {
-                Ok(SteeringMessage::SteerStop) => return RuntimeControl::StopRequested,
-                Ok(SteeringMessage::Pause) => {
-                    paused = true;
-                    if matches!(self.wait_for_resume().await, RuntimeControl::StopRequested) {
-                        return RuntimeControl::StopRequested;
-                    }
-                }
-                Ok(SteeringMessage::Resume) => {
-                    paused = true;
-                }
-                Ok(SteeringMessage::FollowUpInput(steer)) => {
-                    let _ = self.admit_follow_up_steer(steer);
-                }
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => {
-                    return if paused {
-                        RuntimeControl::Resumed
-                    } else {
-                        RuntimeControl::Continue
-                    };
-                }
+            match self.handle_control_message(message).await {
+                RuntimeControl::StopRequested => return RuntimeControl::StopRequested,
+                RuntimeControl::Resumed => paused = true,
+                RuntimeControl::Continue => {}
             }
         }
     }
 
     async fn wait_for_resume(&mut self) -> RuntimeControl {
         loop {
-            let Some(receiver) = self.steering_receiver.as_mut() else {
-                return RuntimeControl::Continue;
+            let message = if let Some(message) = self.deferred_control_messages.pop_front() {
+                Some(message)
+            } else {
+                let Some(receiver) = self.steering_receiver.as_mut() else {
+                    return RuntimeControl::Continue;
+                };
+                receiver.recv().await
             };
-
-            match receiver.recv().await {
+            match message {
                 Some(SteeringMessage::Resume) => return RuntimeControl::Continue,
                 Some(SteeringMessage::SteerStop) => return RuntimeControl::StopRequested,
                 Some(SteeringMessage::FollowUpInput(steer)) => {

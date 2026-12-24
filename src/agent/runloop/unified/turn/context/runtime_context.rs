@@ -320,16 +320,39 @@ impl<'a> TurnProcessingContext<'a> {
     pub(crate) fn as_turn_loop_context(
         &mut self,
     ) -> crate::agent::runloop::unified::turn::turn_loop::TurnLoopContext<'_> {
-        let TurnProcessingContextParts { tool: tool_ctx, llm: llm_ctx, ui: ui_ctx, state } = self.parts_mut();
+        self.as_turn_loop_context_with_history().0
+    }
 
-        crate::agent::runloop::unified::turn::turn_loop::TurnLoopContext::new(
+    /// Create the turn-loop context while retaining the live history borrow for
+    /// steering handlers that must run at the final-response boundary.
+    pub(crate) fn as_turn_loop_context_with_history(
+        &mut self,
+    ) -> (crate::agent::runloop::unified::turn::turn_loop::TurnLoopContext<'_>, &mut Vec<uni::Message>) {
+        let TurnProcessingContextParts { tool: tool_ctx, llm: llm_ctx, ui: ui_ctx, state } = self.parts_mut();
+        let TurnProcessingState {
+            session_stats,
+            plan_session,
+            auto_finish_planning_attempted,
+            mcp_panel_state,
+            working_history,
+            turn_metadata_cache,
+            harness_state,
+            harness_emitter,
+            runtime_steering,
+            goal_tracker,
+            skip_confirmations,
+            full_auto,
+            ..
+        } = state;
+
+        let ctx = crate::agent::runloop::unified::turn::turn_loop::TurnLoopContext::new(
             ui_ctx.renderer,
             ui_ctx.handle,
             ui_ctx.session,
-            state.session_stats,
-            state.plan_session,
-            state.auto_finish_planning_attempted,
-            state.mcp_panel_state,
+            session_stats,
+            plan_session,
+            auto_finish_planning_attempted,
+            mcp_panel_state,
             tool_ctx.tool_result_cache,
             tool_ctx.approval_recorder,
             llm_ctx.decision_ledger,
@@ -352,31 +375,45 @@ impl<'a> TurnProcessingContext<'a> {
             tool_ctx.telemetry,
             tool_ctx.autonomous_executor,
             tool_ctx.error_recovery,
-            state.harness_state,
-            state.harness_emitter,
+            harness_state,
+            harness_emitter,
             llm_ctx.config,
             llm_ctx.vt_cfg,
-            state.turn_metadata_cache,
+            turn_metadata_cache,
             llm_ctx.provider_client,
             llm_ctx.traj,
             llm_ctx.active_primary_agent,
-            state.skip_confirmations,
-            state.full_auto,
-            state.runtime_steering,
-            state.goal_tracker.clone(),
-        )
+            skip_confirmations,
+            full_auto,
+            runtime_steering,
+            goal_tracker,
+        );
+        (ctx, working_history)
     }
 
-    /// Creates a RunLoopContext directly from this TurnProcessingContext,
-    /// skipping the intermediate TurnLoopContext conversion.
-    pub(crate) fn as_run_loop_context(&mut self) -> RunLoopContext<'_> {
+    /// Create the tool runloop context while retaining a disjoint borrow of
+    /// live steering. Blocking tool awaits use both so a steer receipt can be
+    /// admitted without applying the follow-up to history mid-tool.
+    pub(crate) fn as_run_loop_context_with_steering(&mut self) -> (RunLoopContext<'_>, &mut RuntimeSteering) {
         let TurnProcessingContextParts { tool: tool_ctx, llm: llm_ctx, ui: ui_ctx, state } = self.parts_mut();
+        let TurnProcessingState {
+            session_stats,
+            plan_session,
+            mcp_panel_state,
+            working_history,
+            harness_state,
+            harness_emitter,
+            runtime_steering,
+            skip_confirmations,
+            full_auto,
+            ..
+        } = state;
 
         let auto_permission = Some(crate::agent::runloop::unified::run_loop_context::AutoPermissionRuntimeContext {
             config: llm_ctx.config,
             vt_cfg: llm_ctx.vt_cfg,
             provider_client: llm_ctx.provider_client.as_mut(),
-            working_history: state.working_history.as_slice(),
+            working_history: working_history.as_slice(),
         });
 
         let mut ctx = RunLoopContext::new_with_auto_permission_context(
@@ -388,18 +425,18 @@ impl<'a> TurnProcessingContext<'a> {
             tool_ctx.tool_permission_cache,
             tool_ctx.permissions_state,
             llm_ctx.decision_ledger,
-            state.session_stats,
-            state.plan_session,
-            state.mcp_panel_state,
+            session_stats,
+            plan_session,
+            mcp_panel_state,
             tool_ctx.approval_recorder,
             ui_ctx.session,
             Some(tool_ctx.safety_validator),
             llm_ctx.traj,
-            state.harness_state,
-            state.harness_emitter,
+            harness_state,
+            harness_emitter,
             auto_permission,
-            state.skip_confirmations,
-            state.full_auto,
+            skip_confirmations,
+            full_auto,
         );
         ctx.active_agent_permissions = llm_ctx
             .vt_cfg
@@ -409,6 +446,6 @@ impl<'a> TurnProcessingContext<'a> {
         ctx.default_primary_agent = llm_ctx.vt_cfg.map(|cfg| cfg.default_primary_agent.clone());
         // The primary agent loop is always for the primary agent, not a subagent
         ctx.is_subagent = false;
-        ctx
+        (ctx, runtime_steering)
     }
 }

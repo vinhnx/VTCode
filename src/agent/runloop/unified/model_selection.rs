@@ -1,6 +1,5 @@
 use anyhow::{Context, Result, anyhow};
 use std::path::Path;
-use std::time::Duration;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
@@ -12,9 +11,7 @@ use vtcode_core::llm::rig_adapter::RigProviderCapabilities;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext};
 
-use crate::agent::runloop::unified::model_switch_compaction::{
-    ModelSwitchCompactionOutcome, ModelSwitchCompactionRequest, compact_on_model_switch, is_real_model_switch,
-};
+use crate::agent::runloop::unified::model_switch_compaction::{ModelRouteSwitch, apply_model_switch_compaction};
 
 use crate::agent::runloop::model_picker::{ModelPickerState, ModelSelectionResult};
 
@@ -50,7 +47,7 @@ pub(crate) async fn finalize_model_selection(
     handle: &InlineHandle,
     header_context: &mut InlineHeaderContext,
     _full_auto: bool,
-    compaction: ModelSwitchCompactionTargets<'_>,
+    mut compaction: ModelSwitchCompactionTargets<'_>,
 ) -> Result<()> {
     // Captured before `compaction` is moved into the compaction request below
     // (Phase E4): whether a request was already dispatched this session, used
@@ -210,111 +207,22 @@ pub(crate) async fn finalize_model_selection(
     }
     renderer.line(MessageStyle::Info, &format!("Model: {}", parts.join(" · ")))?;
 
-    let compact_on_model_switch_enabled = vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.harness.compact_on_model_switch)
-        .unwrap_or(true);
-
-    let reasoning_dropped = client_installed
-        && is_real_model_switch(&prev_provider, &prev_model, &selection.provider, &selection.model)
-        && compaction
-            .history
-            .iter()
-            .any(|message| message.reasoning_details.as_ref().is_some_and(|details| !details.is_empty()));
-    let reasoning_note =
-        reasoning_dropped.then_some(" Reasoning continuation metadata from the previous model was dropped.");
-
-    let compaction_progress = (compact_on_model_switch_enabled
-        && client_installed
-        && is_real_model_switch(&prev_provider, &prev_model, &selection.provider, &selection.model)
-        && !compaction.history.is_empty())
-    .then(|| {
-        crate::agent::runloop::unified::turn::compaction::CompactionProgressGuard::start(
-            handle,
-            crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(compaction.history),
-        )
-    });
-    let outcome = compact_on_model_switch(ModelSwitchCompactionRequest {
-        prev_provider,
-        prev_model,
-        new_provider: selection.provider.clone(),
-        new_model: selection.model.clone(),
-        client_installed,
-        enabled: compact_on_model_switch_enabled,
-        provider: provider_client.as_ref(),
-        workspace: &config.workspace,
-        vt_cfg: vt_cfg.as_ref(),
-        targets: ModelSwitchCompactionTargets {
-            history: compaction.history,
-            session_stats: &mut *compaction.session_stats,
-            context_manager: compaction.context_manager,
-            session_id: compaction.session_id,
-            thread_id: compaction.thread_id,
-            lifecycle_hooks: compaction.lifecycle_hooks,
-            harness_emitter: compaction.harness_emitter,
+    apply_model_switch_compaction(
+        renderer,
+        handle,
+        ModelRouteSwitch {
+            prev_provider,
+            prev_model,
+            new_provider: selection.provider.clone(),
+            new_model: selection.model.clone(),
         },
-    })
+        client_installed,
+        provider_client.as_ref(),
+        &config.workspace,
+        vt_cfg.as_ref(),
+        &mut compaction,
+    )
     .await?;
-    let compact_elapsed = compaction_progress.map_or(Duration::ZERO, |progress| progress.finish());
-
-    match outcome {
-        ModelSwitchCompactionOutcome::Unchanged => {
-            renderer
-                .line(MessageStyle::Info, "Model selection unchanged (same model); conversation history preserved.")?;
-        }
-        ModelSwitchCompactionOutcome::Disabled => {
-            renderer.line(
-                MessageStyle::Info,
-                &format!(
-                    "Model switch context compaction is disabled; conversation history preserved.{}",
-                    reasoning_note.unwrap_or_default()
-                ),
-            )?;
-        }
-        ModelSwitchCompactionOutcome::SkippedNoClient => {
-            renderer.line(
-                MessageStyle::Info,
-                "Model switched, but the provider client is not configured; conversation history preserved.",
-            )?;
-        }
-        ModelSwitchCompactionOutcome::LineageCleared => {
-            renderer.line(
-                MessageStyle::Info,
-                "Model switched; previous response lineage cleared (no conversation history to compact).",
-            )?;
-        }
-        ModelSwitchCompactionOutcome::Compacted(outcome) => {
-            let label = crate::agent::runloop::unified::turn::compaction::format_compacted_summary(
-                outcome.estimated_tokens_before,
-                outcome.estimated_tokens_after,
-                outcome.mode.as_str(),
-                compact_elapsed,
-            );
-            renderer.line(MessageStyle::Info, &format!("{label} Resume note added for the selected model."))?;
-        }
-        ModelSwitchCompactionOutcome::AlreadyCompact => {
-            let label = crate::agent::runloop::unified::turn::compaction::format_already_compact(compact_elapsed);
-            renderer.line(
-                MessageStyle::Info,
-                &format!(
-                    "Model switched; {label} History preserved and resume note added.{}",
-                    reasoning_note.unwrap_or_default()
-                ),
-            )?;
-        }
-        ModelSwitchCompactionOutcome::Failed(err) => {
-            tracing::warn!(error = %crate::agent::runloop::unified::turn::compaction::format_compaction_error_details(&err), "Model-switch context compaction failed");
-            let label =
-                crate::agent::runloop::unified::turn::compaction::format_compaction_failed(compact_elapsed, &err);
-            renderer.line(
-                MessageStyle::Error,
-                &format!(
-                    "Model switched. {label} Continuing with full history and a resume note.{}",
-                    reasoning_note.unwrap_or_default()
-                ),
-            )?;
-        }
-    }
 
     if !selection.known_model {
         renderer.line(

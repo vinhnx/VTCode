@@ -61,8 +61,9 @@ mod permissions;
 mod policy;
 
 pub use child_spawn::{
-    FILTERED_ENV_VARS, PRESERVED_ENV_VARS, VTCODE_SANDBOX_ACTIVE, VTCODE_SANDBOX_NETWORK_DISABLED, VTCODE_SANDBOX_TYPE,
-    VTCODE_SANDBOX_WRITABLE_ROOTS, build_sanitized_env, filter_sensitive_env, should_filter_env_var,
+    BARE_REPOSITORY_GUARD_ENV, FILTERED_ENV_VARS, PRESERVED_ENV_VARS, VTCODE_SANDBOX_ACTIVE,
+    VTCODE_SANDBOX_NETWORK_DISABLED, VTCODE_SANDBOX_TYPE, VTCODE_SANDBOX_WRITABLE_ROOTS, build_sanitized_env,
+    filter_sensitive_env, should_filter_env_var,
 };
 pub use debug::{DebugSubcommand, SandboxDebugResult, debug_sandbox, sandbox_capabilities_summary};
 pub use exec_env::{CommandSpec, ExecEnv, ExecExpiration, LinuxSandboxLauncher, SandboxType};

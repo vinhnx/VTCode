@@ -1,6 +1,7 @@
 //! Tool-row rendering extracted from the transcript renderer.
 
 use super::*;
+use crate::desktop::transcript::RecordedScope;
 
 impl DesktopView {
     pub(super) fn render_tool_item(
@@ -33,6 +34,7 @@ impl DesktopView {
             let toggle_id = item.id.clone();
             let chevron_id = item.id.clone();
             let item_id = item.id.clone();
+            let scope = RecordedScope::Call(item.id.clone());
             let details_label = || {
                 rust_i18n::t!(
                     "app.transcript.details_label",
@@ -90,7 +92,7 @@ impl DesktopView {
                                 .child(Self::filename_dotted_underline(themes::muted_text(&colors))),
                         )
                         .on_click(cx.listener(move |view, _, window, cx| {
-                            view.open_workspace_review_for_file(path.clone(), window, cx);
+                            view.open_changed_file(scope.clone(), &path, window, cx);
                         })),
                 )
                 .child(

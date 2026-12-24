@@ -237,10 +237,7 @@ fn full_screen_hugs_the_panes_to_the_toolbar(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.update(cx, |_, cx| cx.notify());
     let fullscreen_top = pane_top(cx);
-    assert!(
-        windowed_top - fullscreen_top == px(12.),
-        "full screen must collapse the pane-root top padding (windowed {windowed_top}, fullscreen {fullscreen_top})"
-    );
+    assert_eq!(windowed_top, fullscreen_top, "the canvas meets the toolbar hairline in both window modes");
     // The hidden traffic lights free the leading cluster too: the nav arrows
     // hug the window edge instead of keeping their light-clearance offset.
     let fullscreen_back_x = back_x(cx);

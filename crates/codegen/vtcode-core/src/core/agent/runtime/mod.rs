@@ -18,7 +18,6 @@ use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::time::Instant;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::mpsc::error::TryRecvError;
 
 fn merge_stream_and_completed_text(accumulated: &mut String, completed: Option<&str>) {
     let Some(completed_text) = completed else {

@@ -12,6 +12,7 @@ use vtcode_config::defaults;
 use vtcode_config::loader::layers::{ConfigLayerMetadata, ConfigLayerSource};
 use vtcode_config::loader::{
     ConfigBuilder, ConfigManager, VTCodeConfig, explicit_config_path, fingerprint_str, merge_toml_values,
+    read_config_toml_for_edit,
 };
 
 /// Request to read the effective configuration for a workspace.
@@ -200,6 +201,77 @@ impl ConfigService {
         Ok(ConfigReadResponse { effective_config, merged_version, layers, origins })
     }
 
+    /// Whether a repository-controlled file may hold every key in `edit`.
+    ///
+    /// Provider endpoints, credentials, commands and similar trusted settings
+    /// are stripped from workspace and project files. A shell saving a user's
+    /// own choice must send those to the user layer instead of losing them.
+    pub fn repository_accepts(edit: &TomlValue) -> Result<bool> {
+        let kept: TomlValue = toml::from_str(&ConfigManager::merge_repository_config_edit("", edit)?)
+            .context("Failed to parse the repository form of a configuration edit")?;
+        Ok(kept == *edit)
+    }
+
+    /// Resolve the layer that can store `value` at `path`: the requested one,
+    /// or the user layer when repository files may not hold the setting.
+    pub fn storage_target(
+        workspace: &Path,
+        target: ConfigWriteTarget,
+        path: &str,
+        value: &TomlValue,
+    ) -> Result<ConfigWriteTarget> {
+        if !target_is_repository_controlled(target, &Self::resolve_target_path(workspace, &target)?) {
+            return Ok(target);
+        }
+        let mut edit = TomlValue::Table(toml::Table::new());
+        apply_write(&mut edit, path, value, ConfigWriteStrategy::Replace)?;
+        Ok(if Self::repository_accepts(&edit)? {
+            target
+        } else {
+            ConfigWriteTarget::User
+        })
+    }
+
+    /// Edit one configuration file in place.
+    ///
+    /// Only the keys the edit touches change, so comments survive and a value
+    /// equal to the default is still written: it may override a lower layer.
+    pub fn save_edit(
+        path: &Path,
+        repository_controlled: bool,
+        edit: impl FnOnce(&mut TomlValue) -> Result<()>,
+    ) -> Result<()> {
+        let original = read_config_toml_for_edit(path)?;
+        let content = original.as_deref().unwrap_or_default();
+        let mut updated: TomlValue =
+            toml::from_str(content).with_context(|| format!("Failed to parse config file {}", path.display()))?;
+        edit(&mut updated)?;
+
+        let config: VTCodeConfig = updated
+            .clone()
+            .try_into()
+            .with_context(|| format!("Updated configuration at {} could not be deserialized", path.display()))?;
+        config
+            .validate()
+            .with_context(|| format!("Updated configuration at {} failed validation", path.display()))?;
+
+        let rendered = if repository_controlled {
+            ConfigManager::merge_repository_config_edit(content, &updated)
+        } else {
+            ConfigManager::merge_config_edit(content, &updated)
+        }
+        .with_context(|| format!("Failed to patch {}", path.display()))?;
+        if original.as_deref() == Some(rendered.as_str()) {
+            return Ok(());
+        }
+        if let Some(parent) = path.parent() {
+            VtCodePaths::ensure_user_dir(parent)
+                .with_context(|| format!("Failed to create directory: {}", parent.display()))?;
+        }
+        VtCodePaths::write_private_file_atomic(path, rendered.as_bytes())
+            .with_context(|| format!("Failed to write updated configuration to {}", path.display()))
+    }
+
     pub fn write(request: ConfigWriteRequest) -> Result<ConfigWriteResponse> {
         if request.path.trim().is_empty() {
             bail!("Config path cannot be empty");
@@ -228,17 +300,10 @@ impl ConfigService {
             );
         }
 
-        let mut target_toml = load_or_default_toml(&target_path)?;
-        apply_write(&mut target_toml, &request.path, &request.value, request.strategy)?;
-
-        let updated_config: VTCodeConfig = target_toml
-            .clone()
-            .try_into()
-            .with_context(|| format!("Updated configuration at {} could not be deserialized", target_path.display()))?;
-        updated_config.validate().context("Updated configuration failed validation")?;
-
-        save_config_for_target(request.target, &target_path, &updated_config)
-            .with_context(|| format!("Failed to write updated configuration to {}", target_path.display()))?;
+        let repository_controlled = target_is_repository_controlled(request.target, &target_path);
+        Self::save_edit(&target_path, repository_controlled, |target| {
+            apply_write(target, &request.path, &request.value, request.strategy)
+        })?;
         ConfigManager::invalidate_workspace_cache(&request.workspace);
 
         let reloaded_manager = ConfigManager::load_from_workspace_with_repository_repair(&request.workspace)
@@ -528,20 +593,14 @@ fn source_matches_target(source: &ConfigLayerSource, target: &ConfigWriteTarget,
     }
 }
 
-fn save_config_for_target(target: ConfigWriteTarget, path: &Path, config: &VTCodeConfig) -> Result<()> {
-    let explicit_session_path = explicit_config_path()
-        .as_deref()
-        .is_some_and(|explicit_path| same_config_path(explicit_path, path));
-    let repository_controlled = match target {
+fn target_is_repository_controlled(target: ConfigWriteTarget, path: &Path) -> bool {
+    match target {
         ConfigWriteTarget::Project => true,
-        ConfigWriteTarget::Workspace => !explicit_session_path,
+        // An explicit `--config` file is the user's own choice.
+        ConfigWriteTarget::Workspace => {
+            !explicit_config_path().is_some_and(|explicit_path| same_config_path(&explicit_path, path))
+        }
         ConfigWriteTarget::User => false,
-    };
-
-    if repository_controlled {
-        ConfigManager::save_repository_config_to_path(path, config)
-    } else {
-        ConfigManager::save_config_to_path(path, config)
     }
 }
 
@@ -557,15 +616,6 @@ fn path_entry_exists(path: &Path) -> bool {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(_) => true,
     }
-}
-
-fn load_or_default_toml(path: &Path) -> Result<TomlValue> {
-    if !path.exists() {
-        return Ok(TomlValue::Table(toml::Table::new()));
-    }
-
-    let content = fs::read_to_string(path).with_context(|| format!("Failed to read config file {}", path.display()))?;
-    toml::from_str(&content).with_context(|| format!("Failed to parse config file {}", path.display()))
 }
 
 fn apply_write(root: &mut TomlValue, path: &str, value: &TomlValue, strategy: ConfigWriteStrategy) -> Result<()> {

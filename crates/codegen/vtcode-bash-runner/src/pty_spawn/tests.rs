@@ -4,9 +4,18 @@ use std::time::Duration;
 
 use portable_pty::{PtySize, native_pty_system};
 
+/// Whether a reproducible launch takes the native path here.
+const NATIVE: bool = cfg!(target_os = "linux");
+
+#[cfg(target_os = "linux")]
 fn is_native(child: &(dyn Child + Send + Sync)) -> bool {
     let child: &dyn Child = child;
     child.downcast_ref::<native::NativePtyChild>().is_some()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_native(_child: &(dyn Child + Send + Sync)) -> bool {
+    false
 }
 
 #[expect(
@@ -51,12 +60,20 @@ fn shell(script: &str, cwd: &std::path::Path) -> CommandBuilder {
 }
 
 #[test]
-fn native_child_owns_the_pty_as_controlling_terminal() {
+fn child_owns_the_pty_as_controlling_terminal() {
     let dir = assert_fs::TempDir::new().unwrap();
+    // Not bash, which is `/bin/sh` on macOS: it acquires a terminal by itself
+    // and would hide a launch that did not.
+    let plain_shell = ["/bin/dash", "/bin/zsh", "/bin/sh"]
+        .into_iter()
+        .find(|shell| std::path::Path::new(shell).exists());
     let script = "if (exec 3</dev/tty) 2>/dev/null; then echo ctty-ok; else echo no-ctty; fi; \
                   [ \"$(ps -o tpgid= -p $$ | tr -d ' ')\" = \"$$\" ] && echo foreground-leader; true";
-    let (native, code, output) = run(shell(script, dir.path()));
-    assert!(native, "posix_spawn path must be used");
+    let mut builder = CommandBuilder::new(plain_shell.unwrap());
+    builder.args(["-c", script]);
+    builder.cwd(dir.path());
+    let (native, code, output) = run(builder);
+    assert_eq!(native, NATIVE);
     assert_eq!(code, 0);
     assert!(output.contains("ctty-ok"), "{output}");
     assert!(output.contains("foreground-leader"), "{output}");
@@ -90,7 +107,7 @@ fn non_utf8_environment_reaches_the_child() {
     plain.env("PATH", "/usr/bin:/bin");
     plain.env("VTCODE_PTY_RAW", "v");
     let (native, code, output) = run(plain);
-    assert!(native);
+    assert_eq!(native, NATIVE);
     assert_eq!(code, 0);
     assert_eq!(output.split_whitespace().collect::<Vec<_>>(), ["76"], "{output}");
 }
@@ -105,7 +122,7 @@ fn native_child_gets_exactly_the_builder_environment() {
     let expected_shell = builder.get_shell();
 
     let (native, _, output) = run(builder);
-    assert!(native);
+    assert_eq!(native, NATIVE);
     let cwd = vtcode_commons::canonicalize(dir.path()).unwrap();
     assert_eq!(output, format!("kept|unset|{expected_shell}|{}", cwd.display()));
 }
@@ -120,7 +137,7 @@ fn bare_program_resolves_through_the_builder_path() {
     builder.env("PATH", dir.path());
 
     let (native, code, output) = run(builder);
-    assert!(native);
+    assert_eq!(native, NATIVE);
     assert_eq!(code, 0);
     assert_eq!(output, "vt-pty-sh");
 }
@@ -131,7 +148,7 @@ fn kill_follows_the_hangup_then_kill_contract() {
     let pair = pty();
     // Ignores SIGHUP, so only the SIGKILL escalation can end it.
     let mut child = spawn_in_pty(&pair, shell("trap '' HUP; sleep 30", dir.path())).expect("spawn");
-    assert!(is_native(child.as_ref()));
+    assert_eq!(is_native(child.as_ref()), NATIVE);
     std::thread::sleep(Duration::from_millis(100));
 
     child.kill().expect("kill");

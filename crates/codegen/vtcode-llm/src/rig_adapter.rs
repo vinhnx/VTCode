@@ -99,9 +99,7 @@ impl RigProviderCapabilities {
             Provider::DeepSeek | Provider::ZAI => Some(json!({
                 "thinking": { "type": "enabled" }, "reasoning_effort": effort.as_str()
             })),
-            Provider::HuggingFace | Provider::Meta | Provider::Evolink => {
-                Some(json!({ "reasoning_effort": effort.as_str() }))
-            }
+            Provider::HuggingFace | Provider::Meta => Some(json!({ "reasoning_effort": effort.as_str() })),
             // StepFun speaks the native Responses envelope (`reasoning.effort`).
             Provider::StepFun => Some(json!({ "reasoning": { "effort": effort.as_str() } })),
             // OpenRouter follows the OpenAI-compatible `reasoning.effort`
@@ -235,12 +233,8 @@ mod tests {
             (Provider::MiMo, "mimo-v2.6-pro"),
             (Provider::Mistral, "ministral-3-3b-2512"),
             (Provider::HuggingFace, "openai/gpt-oss-20b"),
-            (Provider::OpenCodeZen, "gpt-5.6-sol"),
-            (Provider::OpenCodeGo, "glm-5.2"),
             (Provider::Qwen, "qwen3.6-plus"),
             (Provider::StepFun, "step-5"),
-            (Provider::Evolink, "deepseek-flash"),
-            (Provider::Poolside, "laguna-xs2"),
             (Provider::XAI, "grok-4-6"),
             (Provider::NVIDIA, "nvidia/nemotron-3-nano-30b-a3b"),
             (Provider::MergeGateway, "openai/gpt-5.5"),

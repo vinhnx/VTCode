@@ -1,3 +1,4 @@
+use super::interaction_choices::tool_loop_interaction;
 use super::*;
 use vtcode_desktop_protocol::{WorkspaceTrustEntryWire, WorkspaceTrustLevelWire, WorkspaceTrustSnapshot};
 
@@ -48,6 +49,29 @@ fn restricted_mode_renders_banner_wizard_and_trusted_entries(cx: &mut TestAppCon
         assert!(window.try_find("workspace-trust-current-badge").is_some(), "current mode is marked");
         let row_id = opaque_path_element_id("workspace-trust-row", "/trusted/project");
         assert!(window.try_find(row_id.clone()).is_some(), "persisted trust entries render");
+    })
+    .unwrap();
+}
+
+/// The wizard must stay on the same spine as the banner and the approval
+/// card at every chat-width preset, not just the comfortable default: a
+/// wide preset widens the shared column, but the wizard root must never
+/// escape it (the reported full-bleed layout).
+#[gpui_kit::test]
+fn trust_wizard_shares_the_banner_column_at_wide_chat_width(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    view.update(cx, |view, cx| view.set_chat_width(crate::desktop::preferences::ChatWidth::Wide, cx));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let wizard = window.find("workspace-trust-wizard").bounds();
+        let banner = window.find("workspace-trust-banner").bounds();
+        assert_eq!(
+            (wizard.left(), wizard.right()),
+            (banner.left(), banner.right()),
+            "wizard and banner share one column at the wide preset"
+        );
     })
     .unwrap();
 }
@@ -112,7 +136,48 @@ fn stay_restricted_retires_wizard_and_manage_reopens_it(cx: &mut TestAppContext)
         assert!(window.try_find("workspace-trust-manage").is_some());
         view.update(cx, |view, cx| view.manage_workspace_trust(window, cx));
         window.render_frame(cx);
-        assert!(window.try_find("workspace-trust-wizard").is_some());
+        let wizard = window.find("workspace-trust-wizard").bounds();
+        let banner = window.find("workspace-trust-banner").bounds();
+        assert_eq!((wizard.left(), wizard.right()), (banner.left(), banner.right()), "one column");
+    })
+    .unwrap();
+}
+
+/// At a common laptop height the approval alone nearly fills the column, so
+/// the page only fits when the request gives way to it.
+#[gpui_kit::test]
+fn manage_opens_beside_a_waiting_approval_and_closes_again(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1100., 760.);
+    let (commands, _requests) = tokio::sync::mpsc::channel(8);
+    seed_trust(&view, cx, commands);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.stay_restricted(cx);
+            view.manage_workspace_trust(window, cx);
+            view.running = true;
+            view.selected_session_id = Some("session".into());
+            view.handle_backend_event(BackendEvent::Interaction(tool_loop_interaction(None)), cx);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("runtime-interaction").is_some());
+        assert!(window.try_find("workspace-trust-wizard").is_none(), "the arriving request takes the room");
+
+        window.click("workspace-trust-manage", cx);
+        window.render_frame(cx);
+        let approval = window.find("runtime-interaction").bounds();
+        let panel = window.find("workspace-trust-panel").bounds();
+        assert!(window.find("workspace-trust-body").bounds().size.height > px(60.), "{panel:?}");
+        assert!(panel.bottom() <= approval.top(), "{panel:?} above {approval:?}");
+        assert!(approval.bottom() <= window.viewport_size().height, "{approval:?}");
+        for action in ["workspace-trust-grant", "workspace-trust-stay"] {
+            let button = window.find(action).bounds();
+            assert!(button.bottom() <= panel.bottom(), "{action} {button:?} is cut off by {panel:?}");
+        }
+
+        window.click("workspace-trust-stay", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-trust-wizard").is_none());
+        assert!(window.find("runtime-interaction").bounds().size.height > approval.size.height);
     })
     .unwrap();
 }

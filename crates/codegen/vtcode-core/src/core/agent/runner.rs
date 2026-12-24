@@ -569,6 +569,13 @@ impl AgentRunner {
         self.loop_detector.lock().set_subagent_mode(is_subagent);
     }
 
+    /// Offer the read-only child toolset. Such a child has no `exec_command`,
+    /// so it needs the dedicated file-read tools; call this before building
+    /// the child's tool definitions.
+    pub fn set_read_only_child(&mut self) {
+        self.session_tools_config.surface = crate::tools::handlers::SessionSurface::ReadOnlyChild;
+    }
+
     /// Attach a subagent controller to this runner's tool registry so the
     /// subagent-lifecycle tools (`agent` and its aliases) become available to
     /// the model. Used to enable nested delegation: the attached controller
@@ -678,8 +685,19 @@ impl AgentRunner {
             .await;
     }
 
+    /// Set up a strict review-only run bounded by the configured allow-list.
+    ///
+    /// Review needs `exec_command` to read a diff, so the tool is offered and
+    /// every call is limited to inspection. The two belong together: nothing
+    /// else may admit `exec_command` to a review.
+    pub async fn enable_review(&mut self, allowed_tools: &[String]) {
+        self.tool_registry.restrict_commands_to_inspection();
+        let allowed_tools = self.review_tool_allowlist(allowed_tools).await;
+        self.enable_full_auto(&allowed_tools).await;
+    }
+
     /// Restrict an allow-list to tools suitable for strict review-only runs.
-    pub async fn review_tool_allowlist(&self, allowed_tools: &[String]) -> Vec<String> {
+    async fn review_tool_allowlist(&self, allowed_tools: &[String]) -> Vec<String> {
         let review_candidates = if allowed_tools.iter().any(|tool| tool.trim() == tools::WILDCARD_ALL) {
             let mut candidates = self.tool_registry.available_tools().await;
             if !candidates.iter().any(|tool| tool == tools::CODE_SEARCH) {
@@ -694,7 +712,7 @@ impl AgentRunner {
             .iter()
             .filter(|tool_name| {
                 !matches!(tool_name.as_str(), tools::REQUEST_USER_INPUT | tools::TASK_TRACKER | tools::START_PLANNING)
-                    && !self.tool_registry.is_mutating_tool(tool_name)
+                    && (tool_name.as_str() == tools::EXEC_COMMAND || !self.tool_registry.is_mutating_tool(tool_name))
             })
             .cloned()
             .collect()

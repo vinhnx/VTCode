@@ -23,7 +23,9 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
             }
             let result = config_settings::write(context.workspace.clone(), params).await?;
             stop_webmcp_bridge(context).await;
-            // The write targets disk; keep the thread across the restart.
+            // The restarted session reads the live config, so reload it first.
+            // The restart keeps the thread.
+            context.live.reload(&context.workspace).await;
             restart_session_preserving_thread(context, |_| {}).await?;
             Ok((serde_json::to_value(result)?, false))
         }
@@ -57,13 +59,14 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
                 let agent = active_agent_config(context).await;
                 (agent.provider.clone(), agent.model.clone())
             };
-            let models = catalog_models(&provider, &model);
+            let models = catalog_models(&context.live, &provider, &model);
+            live_config::refresh_discovered_models(context);
             Ok((serde_json::to_value(models)?, false))
         }
         method::CONFIG_SELECT => {
             let params: ModelSelectParams = parse_params(&request.params)?;
             ensure_no_active_turn(context).await?;
-            if !catalog_models(&params.provider, &params.model)
+            if !catalog_models(&context.live, &params.provider, &params.model)
                 .iter()
                 .any(|model| model.provider == params.provider && model.id == params.model)
             {
@@ -76,42 +79,27 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
             // turns authenticate as that provider. A failed resolution keeps
             // the selection but reports `authenticated: false`; the desktop
             // guides recovery instead of disconnecting.
-            let api_key_env = if params.provider.eq_ignore_ascii_case(&context.startup.agent_config.provider) {
-                context.startup.agent_config.api_key_env.clone()
-            } else if let Some(custom) = context.startup.config.custom_provider(&params.provider) {
-                custom.resolved_api_key_env()
-            } else {
-                vtcode_config::api_keys::api_key_env_var(&params.provider)
-            };
+            let api_key_env = catalog::route_api_key_env(context, &params.provider);
             let override_auth =
                 catalog::resolve_override_auth(context, &params.provider, &params.model, &api_key_env).await;
-            // CLI parity: the inherited effort maps onto the new route
-            // (nearest supported level, preferring lower) instead of
-            // resetting, and the selection persists to the workspace config
-            // so it survives service restarts. Persistence runs before the
-            // restart so a rejection leaves the live session untouched.
-            let supported = session_options::supported_efforts(&params.provider, &params.model);
-            let requested = context
-                .state
-                .lock()
-                .await
-                .session_options
-                .reasoning_effort
-                .as_deref()
-                .and_then(vtcode_config::types::ReasoningEffortLevel::parse)
-                .unwrap_or(context.startup.agent_config.reasoning_effort);
-            let supported_refs: Vec<&str> = supported.iter().map(String::as_str).collect();
-            let mapped = crate::agent::runloop::unified::best_effort_reasoning(requested, &supported_refs);
-            session_preferences::persist_model_selection(
-                context.workspace.clone(),
-                params.provider.clone(),
-                params.model.clone(),
-                mapped,
+            // The picker's save: the inherited effort maps onto the new route
+            // and the selection reaches the workspace config. It runs before
+            // the restart so a rejection leaves the live session untouched.
+            let requested = active_agent_config(context).await.reasoning_effort;
+            let reasoning = session_preferences::persist_model_selection(
+                &context.workspace,
+                &params.provider,
+                &params.model,
+                requested,
             )
             .await?;
+            let mapped = (!session_options::supported_efforts(&context.live.get(), &params.provider, &params.model)
+                .is_empty())
+            .then_some(reasoning);
             restart_session_preserving_thread(context, |state| {
                 state.model_override = Some(params);
                 state.model_override_auth = Some(override_auth);
+                state.restored_route = None;
                 state.session_options.reasoning_effort = mapped.map(|level| level.as_str().to_owned());
             })
             .await?;
@@ -145,15 +133,23 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
             // rejecting the whole options change. A downgrade still requires
             // the workspace config to permit it, matching the CLI mapper.
             session_options::adjust_unsupported_reasoning_effort(
+                &context.live.get(),
                 &mut params,
                 &agent.provider,
                 &agent.model,
-                context.startup.config.agent.allow_reasoning_effort_downgrade,
+                context.live.get().agent.allow_reasoning_effort_downgrade,
             );
             let speed_supported =
-                crate::agent::runloop::unified::fast_mode::supports_fast_mode(&agent, &context.startup.config);
+                crate::agent::runloop::unified::fast_mode::supports_fast_mode(&agent, &context.live.get());
             let modes = session_options::discover_modes(context.workspace.clone()).await?;
-            session_options::validate(&params, &agent.provider, &agent.model, speed_supported, &modes)?;
+            session_options::validate(
+                &context.live.get(),
+                &params,
+                &agent.provider,
+                &agent.model,
+                speed_supported,
+                &modes,
+            )?;
             if params.fast_mode.is_some() || params.mode.is_some() || params.reasoning_effort.is_some() {
                 // Best-effort disk persistence: model-specific effort names
                 // outside the CLI enum (e.g. "max") stay live-session-only.
@@ -187,6 +183,11 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
                     && params.permission_mode != Some(protocol::PermissionMode::FullAccess)
                 {
                     state.permission_before_full_access = None;
+                }
+                if params.reasoning_effort.is_some()
+                    && let Some(route) = state.restored_route.as_mut()
+                {
+                    route.reasoning_effort = None;
                 }
                 session_options::merge(&mut state.session_options, params);
             })

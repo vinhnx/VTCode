@@ -11,7 +11,7 @@ pub mod handoff_url;
 pub mod slash_command;
 
 /// Current protocol version supported by the desktop client and service.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 53 };
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 54 };
 
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -180,6 +180,18 @@ pub struct PrimaryAgentChanged {
     pub session_id: String,
     /// Sanitized active-agent label, or `None` to use the configured fallback.
     pub display_name: Option<String>,
+}
+
+/// Tokens a live session holds against the model's context window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUsageChanged {
+    /// Session owning the context.
+    pub session_id: String,
+    /// Tokens the next request carries.
+    pub used_tokens: u64,
+    /// Budget the runtime plans against, or zero when it is unknown.
+    pub limit_tokens: u64,
 }
 
 pub mod method;

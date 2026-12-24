@@ -6,7 +6,7 @@ use super::*;
 use gpui_kit::component::tab::TabVariant;
 
 /// Shared tab treatment. Both variants come from Kit; callers choose by
-/// semantics, not by looks: folder tabs join canvas content below them
+/// semantics, not by looks: folder tabs sit above the content they switch
 /// (document strips, medium size), segmented tabs are one pill track for a
 /// mutually exclusive choice (compact size). No width cap: Kit truncates
 /// labels only when `max_width` is set, which these builders never do —
@@ -20,8 +20,8 @@ fn desktop_tab_bar(id: impl Into<gpui_kit::ElementId>, variant: TabVariant) -> T
     TabBar::new(id).with_variant(variant).keyboard_navigation(false)
 }
 
-/// Document tabs: the selected tab joins the content below, so callers on
-/// canvas place the bar flush above that content.
+/// Document tabs: callers place the bar flush above the content it switches.
+/// The selected tab carries its own fill, see `themes/fills.rs`.
 pub(in crate::desktop::view) fn desktop_folder_tab_bar(id: impl Into<gpui_kit::ElementId>) -> TabBar {
     desktop_tab_bar(id, TabVariant::Folder).w_full()
 }

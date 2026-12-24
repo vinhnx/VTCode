@@ -360,12 +360,7 @@ impl DesktopView {
                 viewer.set_inline_unit(inline, cx);
             });
         };
-        if let Some(viewer) = self
-            .review_screen
-            .workspace_review
-            .as_ref()
-            .and_then(|review| review.viewer.as_ref())
-        {
+        for viewer in self.review_screen.viewers() {
             sync(viewer, cx);
         }
     }

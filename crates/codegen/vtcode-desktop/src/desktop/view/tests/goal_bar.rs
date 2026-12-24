@@ -593,3 +593,51 @@ fn goal_objective_renders_as_markdown_in_expanded_surfaces(cx: &mut TestAppConte
     })
     .unwrap();
 }
+
+/// A long objective must not push the state label off its line.
+#[gpui_kit::test]
+fn goal_bar_keeps_label_objective_and_actions_on_one_line(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 600., 700.);
+    let objective =
+        "Continue from where you left off, preserving context, progress, and prior decisions.\nSecond line.";
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.selected_session_id = Some("session".into());
+            view.goal_bar.goal_snapshot = Some(snapshot(objective, GoalState::Complete));
+        });
+        window.render_frame(cx);
+        let ids = [
+            "goal-state-icon",
+            "goal-state-label",
+            "goal-bar-objective",
+            "goal-elapsed",
+            "goal-clear",
+            "goal-expand",
+        ];
+        let centers = |window: &gpui_kit::Window| ids.map(|id| window.find(id).bounds().center().y);
+        let label = window.find("goal-state-label").bounds();
+        let collapsed = centers(window);
+        for (id, center) in ids.iter().zip(collapsed) {
+            assert!((center - label.center().y).abs() <= px(1.), "{id} sits off the label's line");
+        }
+        let line = window.find("goal-bar-objective").bounds().size.height;
+        assert!(line <= label.size.height + px(1.), "the preview is one line, not {line:?}");
+
+        // Expanded, everything beside the text stays on its first line.
+        window.click("goal-expand", cx);
+        window.render_frame(cx);
+        let body = window.find("goal-bar-objective").bounds();
+        assert!(body.size.height > line * 1.5);
+        for id in [
+            "goal-state-icon",
+            "goal-state-label",
+            "goal-elapsed",
+            "goal-clear",
+            "goal-expand",
+        ] {
+            let center = window.find(id).bounds().center().y;
+            assert!((center - (body.top() + line / 2.)).abs() <= px(2.), "{id} left the first line");
+        }
+    })
+    .unwrap();
+}

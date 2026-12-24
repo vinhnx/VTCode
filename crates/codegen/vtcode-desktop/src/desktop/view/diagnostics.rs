@@ -141,7 +141,6 @@ impl DesktopView {
         if let Some(notice) = props.notice.as_ref() {
             group = group.child(div().text_sm().text_color(muted_foreground).child(notice.clone()));
         }
-        group = group.child(div().flex().items_center().gap_2());
         let diagnose = desktop_secondary_button("diagnostics-run")
             .label(DIAGNOSTICS_DIAGNOSE_LABEL.to_string())
             .disabled(props.pending || !props.connected)

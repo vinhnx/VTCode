@@ -266,6 +266,13 @@ fn config_options_switch_preserves_full_thread_history_and_single_lineage() {
             .map(|message| (message.role, message.content.as_text().into_owned()))
             .collect();
         assert_eq!(round_tripped, expected, "full ordered history survives the switch");
+        // Without a turn on the new route, the saved history still belongs to
+        // the route it was made on.
+        assert_eq!(
+            (snapshot.metadata.provider.as_str(), snapshot.metadata.model.as_str()),
+            ("provider", "model"),
+            "opening a session does not claim it for another route"
+        );
         let mut archives: Vec<String> = std::fs::read_dir(sessions.path())
             .expect("sessions dir")
             .flatten()
@@ -283,7 +290,7 @@ fn config_select_preserves_live_thread_and_applies_override() {
     block_on_with_desktop_stack(async {
         let _sessions = IsolatedSessionStore::new();
         let mut live = LiveSession::install("live-session").await;
-        let local = catalog_models("", "")
+        let local = default_catalog("", "")
             .into_iter()
             .find(|model| model.provider == "ollama" && !model.id.to_ascii_lowercase().contains("cloud"))
             .expect("local ollama catalog entry");
@@ -303,7 +310,7 @@ fn config_select_preserves_live_thread_and_applies_override() {
             let runtime = state.runtime.as_ref().expect("rebuilt runtime");
             assert_eq!(runtime.session_id, "live-session");
             assert!(!runtime.input.is_closed());
-            let efforts = session_options::supported_efforts(&local.provider, &local.id);
+            let efforts = default_efforts(&local.provider, &local.id);
             match state.session_options.reasoning_effort.clone() {
                 Some(effort) => assert!(
                     efforts.iter().any(|supported| supported == &effort),
@@ -347,15 +354,15 @@ async fn config_options_persists_reasoning_effort_to_cli_config() {
     let workspace = hermetic_workspace();
     let (context, _) = test_service_context(test_startup_context(workspace.path()), workspace.path().to_path_buf());
     context.state.lock().await.initialized = true;
-    let target = catalog_models("", "")
+    let target = default_catalog("", "")
         .into_iter()
         .find(|model| {
-            session_options::supported_efforts(&model.provider, &model.id)
+            default_efforts(&model.provider, &model.id)
                 .iter()
                 .any(|effort| vtcode_config::types::ReasoningEffortLevel::parse(effort).is_some())
         })
         .expect("catalog entry with CLI-representable reasoning efforts");
-    let effort = session_options::supported_efforts(&target.provider, &target.id)
+    let effort = default_efforts(&target.provider, &target.id)
         .into_iter()
         .find(|effort| vtcode_config::types::ReasoningEffortLevel::parse(effort).is_some())
         .expect("effort");
@@ -390,6 +397,7 @@ async fn config_options_persists_reasoning_effort_to_cli_config() {
 
 #[tokio::test]
 async fn config_theme_leaves_live_runtime_untouched() {
+    let _user = IsolatedUserConfig::new();
     let mut live = LiveSession::install("live-session").await;
     let (result, shutdown) = handle_request(
         &live.context,
@@ -533,7 +541,7 @@ async fn config_select_persists_model_to_cli_config() {
     let workspace = hermetic_workspace();
     let (context, _) = test_service_context(test_startup_context(workspace.path()), workspace.path().to_path_buf());
     context.state.lock().await.initialized = true;
-    let local = catalog_models("", "")
+    let local = default_catalog("", "")
         .into_iter()
         .find(|model| model.provider == "ollama" && !model.id.to_ascii_lowercase().contains("cloud"))
         .expect("local ollama catalog entry");
@@ -568,10 +576,10 @@ async fn config_select_maps_inherited_effort_onto_new_route() {
     // route, so a reset-to-default and a nearest-supported mapping produce
     // observably different snapshots.
     let boot_default = vtcode_commons::reasoning::ReasoningEffortLevel::default().as_str();
-    let target = catalog_models("", "")
+    let target = default_catalog("", "")
         .into_iter()
         .find(|model| {
-            let efforts = session_options::supported_efforts(&model.provider, &model.id);
+            let efforts = default_efforts(&model.provider, &model.id);
             !efforts.is_empty()
                 && !efforts.iter().any(|effort| effort == boot_default)
                 && efforts
@@ -579,7 +587,7 @@ async fn config_select_maps_inherited_effort_onto_new_route() {
                     .any(|effort| vtcode_commons::reasoning::ReasoningEffortLevel::parse(effort).is_some())
         })
         .expect("catalog entry whose efforts exclude the boot default");
-    let supported = session_options::supported_efforts(&target.provider, &target.id);
+    let supported = default_efforts(&target.provider, &target.id);
     let (result, shutdown) = handle_request(
         &context,
         &config_request(

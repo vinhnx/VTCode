@@ -11,15 +11,9 @@ fn synced_openai_service_tier(selection: &ModelSelectionResult) -> Option<vtcode
 }
 
 /// Reject providers outside the workspace whitelist with the canonical
-/// persistence error. Shared by the interactive picker and the desktop
-/// `config/select` path so the two selections can never disagree.
-pub(crate) fn ensure_provider_whitelisted(config: &VTCodeConfig, provider: &str) -> Result<()> {
-    if !config.providers_whitelist.is_empty()
-        && !config
-            .providers_whitelist
-            .iter()
-            .any(|allowed| allowed.eq_ignore_ascii_case(provider))
-    {
+/// persistence error.
+fn ensure_provider_whitelisted(config: &VTCodeConfig, provider: &str) -> Result<()> {
+    if !super::catalog::provider_allowed(&config.providers_whitelist, provider) {
         anyhow::bail!("Cannot persist selection: provider '{provider}' is not in providers_whitelist");
     }
     Ok(())
@@ -29,7 +23,7 @@ pub(crate) fn ensure_provider_whitelisted(config: &VTCodeConfig, provider: &str)
 /// an experiment surface (try a model here); it must not rewrite the
 /// remembered default for every other workspace. Changing the home-scoped
 /// default is the setup wizard's (`vtcode setup`) and `vtcode models set`'s job.
-pub(super) async fn persist_selection(
+pub(crate) async fn persist_selection(
     workspace: &std::path::Path,
     selection: &ModelSelectionResult,
 ) -> Result<VTCodeConfig> {

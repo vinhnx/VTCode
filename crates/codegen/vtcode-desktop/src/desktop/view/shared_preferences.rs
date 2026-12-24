@@ -50,7 +50,6 @@ impl DesktopView {
         self.session_change_idle()
             && !self.has_unresolved_submission()
             && !self.attachment_panel.attachments_picker_open
-            && self.attachment_panel.attachments_task.is_none()
             && !self.workspace_selection.workspace_picker_open
             && self
                 .configuration
@@ -83,7 +82,6 @@ impl DesktopView {
             && self.interaction_panel.interaction.is_none()
             && !self.has_unresolved_submission()
             && !self.attachment_panel.attachments_picker_open
-            && self.attachment_panel.attachments_task.is_none()
             && !self.workspace_selection.workspace_picker_open
     }
 
@@ -108,11 +106,6 @@ impl DesktopView {
             self.start_workspace(workspace, cx);
         }
         cx.notify();
-    }
-
-    pub(super) fn reload_cli_settings_from_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.reload_cli_settings(cx);
-        self.restore_focus_after_review_close(window, cx);
     }
 
     pub(super) fn sync_cli_theme(&mut self, cx: &mut Context<Self>) {

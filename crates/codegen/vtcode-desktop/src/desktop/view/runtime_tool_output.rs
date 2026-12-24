@@ -106,6 +106,7 @@ impl DesktopView {
                     && !matches!((row.canonical_turn_id.as_deref(), incoming_turn), (Some(a), Some(b)) if a != b)
             });
             if let Some(index) = index {
+                self.restored_history.bump_activity_revision();
                 let (_, mut status) = describe_activity(&item.details, None);
                 if ActivityState::from_status(&status) == ActivityState::Running {
                     status = tool_status::INTERRUPTED.to_string();

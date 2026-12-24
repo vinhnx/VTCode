@@ -505,11 +505,6 @@ fn diff_colors_and_line_surfaces_are_readable_in_every_theme(cx: &mut gpui_kit::
                 assert!(kit_text_ratio >= 4.5, "{id}: {kind} Kit diff text contrast {kit_text_ratio:.2}");
                 let kit_marker_ratio = contrast_ratio(status, kit_line_background);
                 assert!(kit_marker_ratio >= 4.5, "{id}: {kind} Kit diff marker contrast {kit_marker_ratio:.2}");
-                let line_background = diff_line_background(colors.background, diff_foreground, status);
-                let line_ratio = contrast_ratio(diff_foreground, line_background);
-                assert!(line_ratio >= 4.5, "{id}: {kind} diff text contrast {line_ratio:.2}");
-                let marker_ratio = contrast_ratio(status, line_background);
-                assert!(marker_ratio >= 4.5, "{id}: {kind} marker on diff surface contrast {marker_ratio:.2}");
             }
         }
     });

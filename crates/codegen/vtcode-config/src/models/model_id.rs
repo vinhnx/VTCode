@@ -242,26 +242,6 @@ pub enum ModelId {
     /// Step 5 - StepFun's flagship agentic model with 1M context and native multimodal input
     StepFun5,
 
-    // Evolink gateway models (namespaced as `evolink/<model>`)
-    /// GPT-5.6 served through the Evolink gateway
-    EvolinkGpt56,
-    /// GPT-5.6 Sol served through the Evolink gateway
-    EvolinkGpt56Sol,
-    /// Gemini 3.7 Flash served through the Evolink gateway
-    EvolinkGemini37Flash,
-    /// MiniMax-M3 served through the Evolink gateway
-    EvolinkMinimaxM3,
-    /// Claude Sonnet 5 served through the Evolink gateway
-    EvolinkClaudeSonnet5,
-    /// Claude Opus 5 served through the Evolink gateway
-    EvolinkClaudeOpus5,
-    /// Claude Opus 5.5 served through the Evolink gateway
-    EvolinkClaudeOpus55,
-    /// Claude Sonnet 5.6 served through the Evolink gateway
-    EvolinkClaudeSonnet56,
-    /// Claude Opus 5.6 served through the Evolink gateway
-    EvolinkClaudeOpus56,
-
     /// GLM-5.3 - Z.ai flagship coding model with frontier long-horizon agentic performance
     ZaiGlm53,
     /// GLM-5.3 Flash - Z.ai efficient multimodal model with hybrid sparse+linear attention, 320B total / 18B active, 1M context, native vision
@@ -282,21 +262,10 @@ pub enum ModelId {
     // Moonshot models
     /// Kimi K3.1 Pro - Moonshot.ai's 3T-class open-weight flagship post-trained from K3, 1M context
     MoonshotKimiK31Pro,
+    /// Kimi K3.2 Flash - Moonshot.ai's fast, efficient K3 family model with 1M context, native image/video input
+    MoonshotKimiK32Flash,
     /// Kimi K3 - Moonshot.ai's 2.8T parameter flagship with Delta Attention, native vision, 1M context
     MoonshotKimiK3,
-
-    // OpenCode Zen models
-
-    // OpenCode Go models (20 models - https://opencode.ai/docs/go)
-    /// GLM-5.3 - Z.AI flagship for frontier long-horizon coding on OpenCode Go
-    OpenCodeGoGlm53,
-    /// GLM-5.2 - Z.AI flagship model included with OpenCode Go
-    /// GPT-5.6 Luna - OpenAI cost-efficient frontier model on OpenCode Go
-    OpenCodeGoGpt56Luna,
-    /// Kimi K3 - Moonshot flagship 2.8T agentic model on OpenCode Go
-    OpenCodeGoKimiK3,
-    /// MiniMax M3 - Frontier multimodal coding model on OpenCode Go
-    OpenCodeGoMinimaxM3,
 
     // Qwen models (non-Qwen3 only)
 

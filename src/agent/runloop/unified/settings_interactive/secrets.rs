@@ -9,8 +9,7 @@ use vtcode_ui::tui::app::{InlineListItem, InlineListSelection, WizardModalMode, 
 use super::{ACTION_PREFIX_OPEN, SettingsPaletteState};
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::unified::turn::session::slash_commands::secrets::{
-    DELETE_CONFIRMATION, SecretTarget, all_secret_targets, clear_secret_core, migrate_env_core, storage_mode,
-    store_secret_core,
+    DELETE_CONFIRMATION, SecretTarget, clear_secret_core, migrate_env_core, storage_mode, store_secret_core,
 };
 
 pub(crate) const SECRETS_VIEW: &str = "secrets";
@@ -31,7 +30,7 @@ impl From<&VTCodeConfig> for SecretPaletteConfig {
     fn from(config: &VTCodeConfig) -> Self {
         Self {
             mode: storage_mode(Some(config)),
-            targets: all_secret_targets(Some(config)),
+            targets: SecretTarget::all(Some(config)),
         }
     }
 }

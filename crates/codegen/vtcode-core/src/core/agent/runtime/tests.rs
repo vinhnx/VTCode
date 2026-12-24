@@ -818,6 +818,62 @@ async fn late_steers_are_rejected_when_the_next_turn_drains_the_channel() {
 }
 
 #[tokio::test]
+async fn blocked_pump_wakes_a_select_waiter() {
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut steering = RuntimeSteering::new(Some(receiver));
+    let waiter = async move {
+        let pending = std::future::pending::<()>();
+        tokio::pin!(pending);
+        tokio::select! {
+            _ = &mut pending => {}
+            () = steering.pump_steering_while_blocked() => {}
+        }
+        steering.pop_follow_up_input()
+    };
+    let waiter = tokio::spawn(waiter);
+    tokio::task::yield_now().await;
+    let (steer, receipt) = FollowUpSteer::channel("wake select".to_string());
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("queue follow-up");
+    assert!(matches!(receipt.await.unwrap(), SteerOutcome::Accepted { .. }));
+    assert_eq!(waiter.await.unwrap().as_deref(), Some("wake select"));
+}
+
+#[tokio::test]
+async fn blocked_pump_admits_follow_up_and_defers_control() {
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut steering = RuntimeSteering::new(Some(receiver));
+    let (steer, receipt) = FollowUpSteer::channel("while blocked".to_string());
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("queue follow-up");
+    sender.send(SteeringMessage::Pause).expect("queue pause");
+
+    steering.pump_steering_while_blocked().await;
+
+    assert_eq!(
+        receipt.await.unwrap(),
+        SteerOutcome::Accepted {
+            intent_id: steering.pending_follow_up_intents()[0].id().to_string()
+        }
+    );
+    assert_eq!(steering.pop_follow_up_input().as_deref(), Some("while blocked"));
+    assert_eq!(steering.take_deferred_control_messages().len(), 1);
+}
+
+#[tokio::test]
+async fn blocked_pump_stop_rejects_same_batch_follow_up() {
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut steering = RuntimeSteering::new(Some(receiver));
+    let (steer, receipt) = FollowUpSteer::channel("outranked".to_string());
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("queue follow-up");
+    sender.send(SteeringMessage::SteerStop).expect("queue stop");
+
+    steering.pump_steering_while_blocked().await;
+
+    assert_eq!(receipt.await.unwrap(), SteerOutcome::Rejected { reason: SteerRejection::CancellationPrecedence });
+    assert_eq!(steering.poll_turn_control().await, RuntimeControl::StopRequested);
+    assert!(!steering.has_pending_follow_up_inputs());
+}
+
+#[tokio::test]
 async fn cancellation_takes_precedence_over_a_pending_steer() {
     let mut steering = RuntimeSteering::default();
     steering.set_cancellation_precedence(true);

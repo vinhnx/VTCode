@@ -45,5 +45,25 @@ pub(crate) fn moonshot_presets() -> Vec<ModelPreset> {
             supported_in_api: true,
             context_window: Some(1_048_576),
         },
+        ModelPreset {
+            id: "kimi-k3.2-flash".to_string(),
+            model: "kimi-k3.2-flash".to_string(),
+            display_name: "Kimi K3.2 Flash (Moonshot)".to_string(),
+            description:
+                "Moonshot's fast, efficient K3 family model with 1M context, native image/video input, and always-on reasoning."
+                    .to_string(),
+            provider: Provider::Moonshot,
+            default_reasoning_effort: ReasoningEffortLevel::High,
+            supported_reasoning_efforts: vec![
+                reasoning_preset(ReasoningEffortLevel::Low, "Fast, light reasoning"),
+                reasoning_preset(ReasoningEffortLevel::High, "Deep reasoning (default)"),
+                reasoning_preset(ReasoningEffortLevel::Max, "Maximum reasoning"),
+            ],
+            is_default: false,
+            upgrade: None,
+            show_in_picker: true,
+            supported_in_api: true,
+            context_window: Some(1_048_576),
+        },
     ]
 }

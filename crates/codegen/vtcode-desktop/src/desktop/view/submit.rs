@@ -109,7 +109,16 @@ impl DesktopView {
                 self.attachment_panel.attachments = draft.attachments;
                 false
             }
-        } else if self.running {
+        } else if self.running || (self.queue_is_paused() && !draft.prompt.trim_start().starts_with('/')) {
+            // A paused queue runs its preserved prompts first, so this one is
+            // a queue row even though no turn is running. It must not steer
+            // into the preserved prompt's turn. The service runs a slash
+            // command at once and leaves the queue paused.
+            let intent = if self.running {
+                intent
+            } else {
+                QueuedSubmissionIntent::Queue { batchable: false }
+            };
             match self.enqueue_queued_submission(draft, intent, cx) {
                 Ok(()) => true,
                 Err(draft) => {

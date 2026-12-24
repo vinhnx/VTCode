@@ -47,17 +47,24 @@ pub fn resolve_runtime_model_selection(args: &Cli, config: &VTCodeConfig) -> Run
         && !args.api_key_env.eq_ignore_ascii_case(defaults::DEFAULT_API_KEY_ENV)
     {
         resolve_api_key_env(&provider, &args.api_key_env)
-    } else if let Some(configured_env) = config.configured_api_key_env(&provider) {
-        resolve_api_key_env(&provider, &configured_env)
-    } else if config.agent.provider.eq_ignore_ascii_case(&provider) {
-        // Agent-wide fallback: a stale concrete env from a previous provider
-        // must not send that provider's key to the current one.
-        resolve_agent_api_key_env(&provider, &config.agent.api_key_env)
     } else {
-        api_key_env_var(&provider)
+        runtime_api_key_env(config, &provider)
     };
 
     RuntimeModelSelection { model, provider, api_key_env, model_source }
+}
+
+/// Resolve the credential identity a provider uses under `config`.
+pub fn runtime_api_key_env(config: &VTCodeConfig, provider: &str) -> String {
+    if let Some(configured_env) = config.configured_api_key_env(provider) {
+        resolve_api_key_env(provider, &configured_env)
+    } else if config.agent.provider.eq_ignore_ascii_case(provider) {
+        // Agent-wide fallback: a stale concrete env from a previous provider
+        // must not send that provider's key to the current one.
+        resolve_agent_api_key_env(provider, &config.agent.api_key_env)
+    } else {
+        api_key_env_var(provider)
+    }
 }
 
 /// Build a fully resolved [`AgentConfig`] from CLI arguments, workspace config,

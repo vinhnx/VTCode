@@ -17,19 +17,35 @@ impl DesktopView {
         if navigation_visible {
             let navigation = self.render_navigation(narrow_panel, cx);
             let sidebar = div().relative().h_full().flex_shrink_0();
+            let resizable = self.pane_layout.sidebar_open && !narrow_panel;
             let sidebar = if navigation_on_right {
                 sidebar
-                    .when(self.pane_layout.sidebar_open && !narrow_panel, |sidebar| {
-                        sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx))
-                    })
+                    .when(resizable, |sidebar| sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx)))
                     .child(navigation)
             } else {
                 sidebar
                     .child(navigation)
-                    .when(self.pane_layout.sidebar_open && !narrow_panel, |sidebar| {
-                        sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx))
-                    })
+                    .when(resizable, |sidebar| sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx)))
             };
+            // The resize handle draws the boundary while it is mounted. The
+            // overlay keeps the hairline out of the width arithmetic.
+            let sidebar = sidebar.when(!resizable, |sidebar| {
+                sidebar.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .map(|edge| {
+                            if navigation_on_right {
+                                edge.left_0()
+                            } else {
+                                edge.right_0()
+                            }
+                        })
+                        .flex()
+                        .child(pane_divider("navigation-divider", true, &cx.theme().colors)),
+                )
+            });
             if navigation_on_right {
                 body = body.child(main).child(sidebar);
             } else {

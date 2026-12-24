@@ -20,7 +20,7 @@ pub(in crate::desktop::view) fn is_searchable_conversation_role(role: &str) -> b
 pub(in crate::desktop::view) fn model_palette_command(model: &protocol::ModelInfo, current: bool) -> PaletteCommand {
     let context = model
         .context_window
-        .map(|tokens| rust_i18n::t!("app.palette.context_suffix", window = format_context_window(tokens)).to_string())
+        .map(|tokens| rust_i18n::t!("app.palette.context_suffix", window = format_token_total(tokens)).to_string())
         .unwrap_or_default();
     let current = if current {
         rust_i18n::t!("app.palette.current_suffix").to_string()

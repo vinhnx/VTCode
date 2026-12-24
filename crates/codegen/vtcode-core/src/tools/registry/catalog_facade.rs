@@ -10,6 +10,7 @@ use crate::tools::handlers::{
 };
 
 use super::ToolRegistry;
+use hashbrown::HashSet;
 
 impl ToolRegistry {
     fn matrix_catalog_config(&self, mut config: SessionToolsConfig) -> SessionToolsConfig {
@@ -94,6 +95,26 @@ impl ToolRegistry {
         tools
     }
 
+    /// Definitions for every tool the session can use in either workflow mode.
+    ///
+    /// The planning and execution projections are not subsets of each other: a
+    /// profile hides execution tools while planning and planning tools outside
+    /// it. Callers that keep one stable list across mode changes need both, and
+    /// must still filter it by the live mode before a tool is offered or run.
+    ///
+    /// The planning projection comes first, so a tool present in both keeps its
+    /// planning-safe schema.
+    pub async fn model_tools_for_all_modes(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
+        let mut definitions = self.model_tools(config.clone().with_planning_active(true)).await;
+        let mut names: HashSet<String> = definitions.iter().map(|tool| tool.function_name().to_string()).collect();
+        for tool in self.model_tools(config.with_planning_active(false)).await {
+            if names.insert(tool.function_name().to_string()) {
+                definitions.push(tool);
+            }
+        }
+        definitions
+    }
+
     pub async fn schema_for_public_name(&self, name: &str, config: SessionToolsConfig) -> Option<ToolSchemaEntry> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         if name == "matrix" && !self.has_matrix_access() {
@@ -125,6 +146,14 @@ impl ToolRegistry {
 
     pub(crate) fn resolve_public_tool_name(&self, name: &str) -> Result<String, ToolCallError> {
         self.resolve_public_tool_name_sync(name)
+    }
+
+    /// Resolve a name the way harness dispatch does, including the file
+    /// helpers that have no public route. Callers must still decide whether
+    /// their surface may call the result.
+    pub(crate) fn resolve_harness_tool_name(&self, name: &str) -> Option<String> {
+        use super::execution_kernel::{DispatchMode, resolve_dispatch_target};
+        resolve_dispatch_target(self, name, DispatchMode::Harness).ok()
     }
 }
 

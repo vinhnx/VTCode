@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use super::settings::SettingsTab;
 use super::{
     ComposerTriggerKind, DesktopSlashAction, capitalize_agent_label, composer_trigger, desktop_slash_action, effort_at,
-    effort_row_highlighted, file_mention_token, permission_indicator,
+    effort_row_highlighted, permission_indicator,
 };
 
 #[test]
@@ -311,27 +311,6 @@ fn desktop_slash_actions_match_cli_case_insensitivity() {
         "/history please",
     ] {
         assert_eq!(desktop_slash_action(input), None, "{input:?} stays with the CLI runtime");
-    }
-}
-
-#[test]
-fn file_mentions_quote_paths_for_the_cli_reference_parser() {
-    assert_eq!(file_mention_token("src/main.rs").as_deref(), Some("@src/main.rs"));
-    assert_eq!(file_mention_token("docs/guide notes.md").as_deref(), Some("@\"docs/guide notes.md\""));
-    assert_eq!(file_mention_token("docs/guide's notes.md").as_deref(), Some("@\"docs/guide's notes.md\""));
-    assert_eq!(file_mention_token("docs/guide\"s notes.md").as_deref(), Some("@'docs/guide\"s notes.md'"));
-    assert!(file_mention_token("docs/a'\"b notes.md").is_none());
-    assert!(file_mention_token("docs/line\nbreak.md").is_none());
-
-    for path in [
-        "src/main.rs",
-        "docs/guide notes.md",
-        "docs/guide's notes.md",
-        "docs/guide\"s notes.md",
-    ] {
-        let mention = file_mention_token(path).expect("the path has representable CLI mention syntax");
-        let parsed = vtcode_commons::at_pattern::find_at_patterns(&mention);
-        assert_eq!(parsed.first().map(|reference| reference.path), Some(path));
     }
 }
 

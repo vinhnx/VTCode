@@ -134,6 +134,14 @@ pub fn format_token_count(tokens: usize) -> String {
     }
 }
 
+/// Share of a context window in use, as a whole percentage capped at 100.
+/// `None` when the window size is unknown.
+#[must_use]
+pub fn context_used_percent(used_tokens: u64, limit_tokens: u64) -> Option<u8> {
+    let percent = (u128::from(used_tokens) * 100).checked_div(u128::from(limit_tokens))?;
+    Some(u8::try_from(percent).unwrap_or(100).min(100))
+}
+
 /// Truncate `text` to at most `max_tokens` tokens.
 ///
 /// Uses the same ordinary encoding as [`estimate_tokens`] (special-token
@@ -166,6 +174,14 @@ pub fn truncate_to_tokens(text: &str, max_tokens: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn context_share_is_unknown_without_a_window_and_capped_when_over() {
+        assert_eq!(context_used_percent(50_000, 0), None);
+        assert_eq!(context_used_percent(0, 200_000), Some(0));
+        assert_eq!(context_used_percent(50_000, 200_000), Some(25));
+        assert_eq!(context_used_percent(u64::MAX, 100), Some(100));
+    }
 
     #[test]
     fn empty_string_returns_zero() {

@@ -77,9 +77,26 @@ pub fn is_sensitive_file(name: &str) -> bool {
         || name.get(..5).is_some_and(|prefix| prefix.eq_ignore_ascii_case(".env."))
 }
 
+/// Whether file pickers and workspace listings may show a file called `name`:
+/// not hidden, and not in [`SENSITIVE_FILES`].
+#[must_use]
+pub fn is_listable_file_name(name: &str) -> bool {
+    !name.starts_with('.') && !is_sensitive_file(name)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_sensitive_file;
+    use super::{is_listable_file_name, is_sensitive_file};
+
+    #[test]
+    fn listings_drop_hidden_and_sensitive_names() {
+        for name in [".env", ".git", ".hidden", "Credentials.json", "id_rsa"] {
+            assert!(!is_listable_file_name(name), "{name}");
+        }
+        for name in ["README.md", "environment.txt", "id_rsa.pub"] {
+            assert!(is_listable_file_name(name), "{name}");
+        }
+    }
 
     #[test]
     fn sensitive_file_matching_is_case_insensitive() {

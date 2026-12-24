@@ -129,3 +129,38 @@ fn silent_renderer_preserves_modals_and_diagnostic_persistence() {
     assert!(log.iter().any(|line| line.contains("Host warning")), "{log:?}");
     transcript::clear();
 }
+
+#[test]
+#[serial_test::serial(transcript_state)]
+fn silent_renderer_reports_output_of_a_submission_without_a_turn() {
+    use vtcode_ui::tui::app::SubmissionPhase;
+
+    transcript::clear();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui_silent(handle.clone(), Default::default());
+
+    handle.set_submission_phase(SubmissionPhase::Accepted);
+    renderer.line(MessageStyle::Info, "Model: x\nTrust: y").unwrap();
+    renderer.line(MessageStyle::Error, "Failed to reload configuration").unwrap();
+    handle.set_submission_phase(SubmissionPhase::TurnStarted);
+    renderer.line(MessageStyle::Response, "answer").unwrap();
+
+    let reported: Vec<_> = std::iter::from_fn(|| receiver.try_recv().ok())
+        .filter_map(|command| match command {
+            InlineCommand::AppendLines { lines } => Some(lines),
+            _ => None,
+        })
+        .flatten()
+        .map(|line| (line.kind, line.segments.iter().map(|segment| segment.text.as_str()).collect::<String>()))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            (InlineMessageKind::Info, "Model: x".to_string()),
+            (InlineMessageKind::Info, "Trust: y".to_string()),
+            (InlineMessageKind::Error, "Failed to reload configuration".to_string()),
+        ]
+    );
+    transcript::clear();
+}

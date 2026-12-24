@@ -16,8 +16,6 @@ fn test_model_string_conversion() {
     // Hugging Face models
     // Z.AI models
     assert_eq!(ModelId::ZaiGlm53.as_str(), models::zai::GLM_5_3);
-    // OpenCode models
-    assert_eq!(ModelId::OpenCodeGoMinimaxM3.as_str(), models::opencode_go::MINIMAX_M3);
 }
 
 #[test]
@@ -39,8 +37,6 @@ fn test_model_from_string() {
     assert_eq!(models::CLAUDE_SONNET_5.parse::<ModelId>().unwrap(), ModelId::ClaudeSonnet5);
     // Z.AI models
     assert_eq!(models::zai::GLM_5_3.parse::<ModelId>().unwrap(), ModelId::ZaiGlm53);
-    assert_eq!("opencode/gpt-5.4".parse::<ModelId>().unwrap(), ModelId::GPT56Sol);
-    assert_eq!("opencode-go/minimax-m3".parse::<ModelId>().unwrap(), ModelId::OpenCodeGoMinimaxM3);
     // Invalid model
     "invalid-model".parse::<ModelId>().unwrap_err();
 }
@@ -54,8 +50,6 @@ fn test_provider_parsing() {
     assert_eq!("openrouter".parse::<Provider>().unwrap(), Provider::OpenRouter);
     assert_eq!("zai".parse::<Provider>().unwrap(), Provider::ZAI);
     assert_eq!("moonshot".parse::<Provider>().unwrap(), Provider::Moonshot);
-    assert_eq!("opencode-zen".parse::<Provider>().unwrap(), Provider::OpenCodeZen);
-    assert_eq!("opencode-go".parse::<Provider>().unwrap(), Provider::OpenCodeGo);
     assert_eq!("lmstudio".parse::<Provider>().unwrap(), Provider::LmStudio);
     assert_eq!("llamacpp".parse::<Provider>().unwrap(), Provider::LlamaCpp);
     "invalid-provider".parse::<Provider>().unwrap_err();
@@ -69,31 +63,22 @@ fn test_model_providers() {
     assert_eq!(ModelId::ClaudeSonnet5.provider(), Provider::Anthropic);
     assert_eq!(ModelId::ClaudeSonnet5.provider(), Provider::Anthropic);
     assert_eq!(ModelId::ZaiGlm53.provider(), Provider::ZAI);
-    assert_eq!(ModelId::OpenCodeGoMinimaxM3.provider(), Provider::OpenCodeGo);
     assert_eq!(ModelId::OllamaGptOss20b.provider(), Provider::Ollama);
     assert_eq!(ModelId::OllamaGptOss120bCloud.provider(), Provider::OllamaCloud);
 }
 
 #[test]
 fn test_provider_defaults() {
-    // Defaults are provider-native: OpenCode Zen routes its own catalog id
-    // rather than another provider's `ModelId` variant.
-    let opencode_zen_default =
-        ModelId::Custom("opencode-zen".to_string(), models::opencode_zen::DEFAULT_MODEL.to_string());
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus56);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
     assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeZen), opencode_zen_default);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenCodeGo), ModelId::OpenCodeGoMinimaxM3);
 
     assert_eq!(ModelId::default_single_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
     assert_eq!(ModelId::default_single_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
     assert_eq!(ModelId::default_single_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-    assert_eq!(ModelId::default_single_for_provider(Provider::OpenCodeZen), opencode_zen_default);
-    assert_eq!(ModelId::default_single_for_provider(Provider::OpenCodeGo), ModelId::OpenCodeGoMinimaxM3);
 }
 
 #[test]

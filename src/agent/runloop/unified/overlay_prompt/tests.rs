@@ -24,6 +24,10 @@ impl UiSession for FailingDeferralSession {
     async fn next_event(&mut self) -> Option<InlineEvent> {
         self.event.take()
     }
+
+    async fn next_live_event(&mut self) -> Option<InlineEvent> {
+        self.next_event().await
+    }
 }
 
 #[tokio::test]
@@ -586,5 +590,159 @@ async fn stop_with_queued_answer_reports_interruption() {
             "a stop in flight must interrupt the wait, got {outcome:?}",
         );
         assert!(ctrl_c_state.is_cancel_requested(), "the answer must not reset a latched stop",);
+    }
+}
+
+/// Regression: a submit queued ahead of the approval answer must not spin
+/// the overlay wait (the screenshot bug: "Waiting for approval" forever,
+/// no actionable HITL, agent stopped).
+///
+/// `InlineSession::next_event` serves the deferred head whenever the transient
+/// signal is inactive, which is the case once the UI has closed the answered
+/// surface. The wait used to defer that event again and got the same one back
+/// forever, never reading the answer behind it in the live channel.
+///
+/// Runs on a multi-thread runtime so the wait task can actually spin
+/// against the delivery task on the broken code; the timeout turns that
+/// spin into a fast failure instead of a hung test.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn deferred_non_answer_event_does_not_spin_the_overlay_wait() {
+    use std::time::Duration;
+    use vtcode_ui::tui::app::InlineListSelection;
+
+    let host = new_host_session();
+    let handle = host.session.handle.clone();
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let ctrl_c_notify = Arc::new(Notify::new());
+    // A non-answer submit already queued ahead of the approval answer.
+    host.input
+        .send(InlineEvent::Submit(SubmittedInput {
+            text: "early host submit".to_string(),
+            attachments: Vec::new(),
+            batchable: false,
+        }))
+        .expect("queue non-answer submit");
+    let input = host.input.clone();
+    let deliver = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        input
+            .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+                InlineListSelection::ToolApproval(true),
+            ))))
+            .expect("queue answer");
+    });
+    let mut session = host.session;
+    let wait = tokio::spawn(async move {
+        let outcome =
+            wait_for_overlay_submission(&handle, &mut session, &ctrl_c_state, &ctrl_c_notify, |answer| match answer {
+                TransientSubmission::Selection(InlineListSelection::ToolApproval(value)) => Some(value),
+                _ => None,
+            })
+            .await;
+        (outcome, session)
+    });
+    let (outcome, mut session) = tokio::time::timeout(Duration::from_secs(5), wait)
+        .await
+        .expect("the overlay wait must not spin on a deferred submit")
+        .expect("wait task must not panic");
+    deliver.await.expect("delivery task must not panic");
+    assert!(
+        matches!(outcome, Ok(OverlayWaitOutcome::Submitted(true))),
+        "the wait must resolve with the approval answer, got {outcome:?}",
+    );
+    // The deferred submit survives for the idle loop: the wait consumed
+    // it from the channel and must re-defer it before returning.
+    let next = tokio::time::timeout(Duration::from_secs(5), session.next_event()).await;
+    assert!(
+        matches!(next, Ok(Some(InlineEvent::Submit(_)))),
+        "the deferred submit must remain queued after the overlay closes, got {next:?}",
+    );
+}
+
+/// Regression: input deferred before the prompt opened must never outrank the
+/// answer. The UI closes the surface (releasing the transient signal) *before*
+/// it emits the answer, so `next_event` prefers the deferred head at exactly
+/// the moment the answer lands in the live channel. A deferred bridge prompt
+/// then resolved the wait as `Deferred`, discarding the approval and leaving
+/// it in the channel, where the next permission prompt would consume it and
+/// approve a tool the user never saw.
+#[tokio::test]
+async fn deferred_input_never_outranks_or_leaks_the_answer() {
+    use vtcode_ui::tui::app::InlineListSelection;
+    for early in [
+        InlineEvent::WebmcpSubmit("early".into()),
+        InlineEvent::Exit,
+        InlineEvent::QueueSubmit("early".into()),
+    ] {
+        let label = format!("{early:?}");
+        let mut host = new_host_session();
+        let handle = host.session.handle.clone();
+        handle.defer_event(early).expect("defer early input");
+        handle.show_list_modal("Approval".into(), Vec::new(), Vec::new(), None, None);
+        // The UI's own order: close the answered surface, then emit the answer.
+        handle.close_transient();
+        host.input
+            .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+                InlineListSelection::ToolApproval(true),
+            ))))
+            .expect("answer");
+
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            wait_for_overlay_submission(
+                &handle,
+                &mut host.session,
+                &Arc::new(CtrlCState::new()),
+                &Arc::new(Notify::new()),
+                |answer| match answer {
+                    TransientSubmission::Selection(InlineListSelection::ToolApproval(value)) => Some(value),
+                    _ => None,
+                },
+            ),
+        )
+        .await
+        .expect("the answer must resolve the wait");
+
+        assert!(matches!(outcome, Ok(OverlayWaitOutcome::Submitted(true))), "{label}: got {outcome:?}");
+        assert!(host.session.events.try_recv().is_err(), "{label}: the answer must not leak to the next prompt");
+        assert!(handle.has_deferred_event(), "{label}: early input must stay queued for the idle loop");
+    }
+}
+
+/// Callers may bound the wait with a timeout, which drops the future midway.
+/// Input typed while the prompt was open must already be back in the session
+/// queue at that point, in the order it was entered.
+#[tokio::test]
+async fn abandoned_overlay_wait_keeps_deferred_input_in_order() {
+    let mut host = new_host_session();
+    let handle = host.session.handle.clone();
+    handle
+        .defer_event(InlineEvent::QueueSubmit("first".into()))
+        .expect("defer early input");
+    handle.show_list_modal("Conflict".into(), Vec::new(), Vec::new(), None, None);
+    host.input
+        .send(InlineEvent::QueueSubmit("second".into()))
+        .expect("queue input during the prompt");
+
+    let abandoned = tokio::time::timeout(
+        std::time::Duration::from_millis(50),
+        wait_for_overlay_submission(
+            &handle,
+            &mut host.session,
+            &Arc::new(CtrlCState::new()),
+            &Arc::new(Notify::new()),
+            |_| None::<()>,
+        ),
+    )
+    .await;
+    assert!(abandoned.is_err(), "nothing answered the prompt");
+
+    handle.close_transient();
+    for expected in ["first", "second"] {
+        let next = tokio::time::timeout(std::time::Duration::from_secs(5), host.session.next_event()).await;
+        assert!(
+            matches!(&next, Ok(Some(InlineEvent::QueueSubmit(input))) if input.text == expected),
+            "expected {expected}, got {next:?}"
+        );
     }
 }

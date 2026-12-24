@@ -35,7 +35,6 @@ This is a partial extraction from `vtcode-core`; integration-point files remain 
 | MiniMax       | `providers/minimax.rs`                        | MiniMax M4, M3.1-Flash, M3, M2.7                   |
 | Ollama        | `providers/ollama/`                           | Local and cloud models                             |
 | OpenRouter    | `providers/openrouter/`                       | Marketplace models                                 |
-| Evolink       | `providers/evolink.rs`                        | Multi-model gateway                                |
 | HuggingFace   | `providers/huggingface.rs`                    | Router-based models                                |
 | Mistral       | `providers/mistral.rs`                        | Mistral models                                     |
 | Qwen          | `providers/qwen.rs`                           | Qwen models                                        |

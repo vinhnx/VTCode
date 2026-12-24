@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use toml::Value as TomlValue;
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::config_keys::ConfigKey;
+use vtcode_core::config::ConfigService;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig, explicit_config_path, read_config_toml_for_edit};
 use vtcode_core::config::{constants::defaults, constants::model_helpers};
 use vtcode_core::llm::{auto_lightweight_model, lightweight_model_choices};
@@ -298,7 +299,13 @@ fn lightweight_model_cycle_options(root: Option<&TomlValue>, current: &str) -> V
         deduped.push(option);
     }
 
-    if let Some(auto_index) = deduped.iter().position(|value| value.eq_ignore_ascii_case(auto_model.as_str())) {
+    // The empty "automatic" option stays first. It also matches when the provider
+    // has no known model, because the automatic model is then empty.
+    if let Some(auto_index) = deduped
+        .iter()
+        .position(|value| value.eq_ignore_ascii_case(auto_model.as_str()))
+        .filter(|index| *index > 0)
+    {
         let auto = deduped.remove(auto_index);
         deduped.insert(1, auto);
     }
@@ -354,105 +361,87 @@ fn write_commented_config(path: &Path, config: &VTCodeConfig) -> Result<()> {
 
 fn persist_draft(state: &mut SettingsPaletteState, path: &str) -> Result<()> {
     let draft_value = TomlValue::try_from(state.draft.clone()).context("Failed to serialize draft configuration")?;
-    let (target_path, persisted_path, persisted_value, repository_controlled) =
-        persistence_target(state, path, &draft_value)?;
+    let target = persistence_target(state, path, &draft_value)?;
 
-    let original = read_config_toml_for_edit(&target_path)?;
-    let mut target_value = toml::from_str(original.as_deref().unwrap_or_default())
-        .with_context(|| format!("Failed to parse config file {}", target_path.display()))?;
-    set_node(&mut target_value, &persisted_path, persisted_value)?;
-
-    let target_config: VTCodeConfig = target_value
-        .clone()
-        .try_into()
-        .with_context(|| format!("Updated configuration at {} could not be deserialized", target_path.display()))?;
-    target_config
-        .validate()
-        .with_context(|| format!("Updated configuration at {} failed validation", target_path.display()))?;
-
-    if let Some(original) = original.as_deref().or_else(|| repository_controlled.then_some("")) {
-        let content = if repository_controlled {
-            ConfigManager::merge_repository_config_edit(original, &target_value)
-        } else {
-            ConfigManager::merge_config_edit(original, &target_value)
-        }
-        .with_context(|| format!("Failed to patch {}", target_path.display()))?;
-        if content != original {
-            VtCodePaths::write_private_file_atomic(&target_path, content.as_bytes())
-        } else {
-            Ok(())
-        }
-    } else {
-        write_commented_config(&target_path, &target_config)
+    if !target.repository_controlled && read_config_toml_for_edit(&target.file)?.is_none() {
+        // A new personal file starts with section headings; the edit below
+        // then adds the value even when it equals the default.
+        let mut value = TomlValue::Table(toml::Table::new());
+        set_node(&mut value, &target.path, target.value.clone())?;
+        let config: VTCodeConfig = value.try_into().context("Updated configuration could not be deserialized")?;
+        config.validate().context("Updated configuration failed validation")?;
+        write_commented_config(&target.file, &config)?;
     }
-    .with_context(|| format!("Failed to save {}", target_path.display()))?;
+    ConfigService::save_edit(&target.file, target.repository_controlled, |value| {
+        set_node(value, &target.path, target.value)
+    })
+    .with_context(|| format!("Failed to save {}", target.file.display()))?;
     ConfigManager::invalidate_workspace_cache(&state.workspace);
     Ok(())
 }
 
-fn persistence_target(
-    state: &SettingsPaletteState,
-    path: &str,
-    draft: &TomlValue,
-) -> Result<(PathBuf, String, TomlValue, bool)> {
-    let value = get_node(draft, path)
-        .cloned()
-        .ok_or_else(|| anyhow!("Settings path '{path}' was not found after applying the change"))?;
-    let normalized_path = normalize_config_path(path);
-
-    if explicit_config_path().is_some() {
-        return Ok((state.source_path.clone(), path.to_string(), value, false));
-    }
-
-    let manager = ConfigManager::load_from_workspace_with_repository_repair(&state.workspace).context(
-        if is_trusted_setting_path(path) {
-            "Failed to resolve the trusted configuration destination"
-        } else {
-            "Failed to resolve the configuration destination"
-        },
-    )?;
-
-    if !is_trusted_setting_path(path) {
-        return Ok((
-            state.source_path.clone(),
-            path.to_string(),
-            value,
-            manager.is_repository_controlled_path(&state.source_path),
-        ));
-    }
-
-    let user_path = manager
-        .preferred_user_config_path()
-        .context("No canonical user configuration path is available for trusted settings")?;
-
-    // A custom-provider array is replaced as a unit by the layered loader.
-    // Persist the complete effective array so editing a provider can create
-    // the trusted layer without manufacturing a partial array.
-    if normalized_path == "custom_providers" || normalized_path.starts_with("custom_providers[]") {
-        let providers = get_node(draft, "custom_providers")
-            .cloned()
-            .ok_or_else(|| anyhow!("Settings path 'custom_providers' was not found after applying the change"))?;
-        return Ok((user_path, "custom_providers".to_string(), providers, false));
-    }
-
-    Ok((user_path, path.to_string(), value, false))
+struct PersistenceTarget {
+    file: PathBuf,
+    path: String,
+    value: TomlValue,
+    repository_controlled: bool,
 }
 
-fn is_trusted_setting_path(path: &str) -> bool {
-    let normalized = normalize_config_path(path);
-    if normalized == "security.post_quantum_tls" {
-        return true;
+fn persistence_target(state: &SettingsPaletteState, path: &str, draft: &TomlValue) -> Result<PersistenceTarget> {
+    let node = |path: &str| {
+        get_node(draft, path)
+            .cloned()
+            .ok_or_else(|| anyhow!("Settings path '{path}' was not found after applying the change"))
+    };
+    let value = node(path)?;
+    if explicit_config_path().is_some() {
+        return Ok(PersistenceTarget {
+            file: state.source_path.clone(),
+            path: path.to_string(),
+            value,
+            repository_controlled: false,
+        });
     }
 
-    if normalized == "custom_providers" || normalized.starts_with("custom_providers[]") {
-        return true;
+    // The layered loader replaces an array as a unit, so a protected setting
+    // inside one is saved with the complete effective array.
+    let unit = array_root(path)?;
+    let unit_value = node(&unit)?;
+    let mut edit = TomlValue::Table(toml::Table::new());
+    set_node(&mut edit, &unit, unit_value.clone())?;
+
+    let manager = ConfigManager::load_from_workspace_with_repository_repair(&state.workspace)
+        .context("Failed to resolve the configuration destination")?;
+    if ConfigService::repository_accepts(&edit)? {
+        return Ok(PersistenceTarget {
+            file: state.source_path.clone(),
+            path: path.to_string(),
+            value,
+            repository_controlled: manager.is_repository_controlled_path(&state.source_path),
+        });
     }
 
-    let mut segments = normalized.split('.');
-    matches!(
-        (segments.next(), segments.next(), segments.next(), segments.next()),
-        (Some("provider_overrides"), Some(_), Some("base_url" | "api_key_env"), None)
-    )
+    let file = manager
+        .preferred_user_config_path()
+        .context("No canonical user configuration path is available for trusted settings")?;
+    Ok(PersistenceTarget {
+        file,
+        path: unit,
+        value: unit_value,
+        repository_controlled: false,
+    })
+}
+
+/// The path of the outermost array that contains `path`, or `path` itself.
+fn array_root(path: &str) -> Result<String> {
+    let mut root = String::new();
+    for token in parse_path_tokens(path)? {
+        match token {
+            PathToken::Key(key) => root = path_with_key(&root, &key),
+            PathToken::Index(_) => break,
+        }
+    }
+    Ok(root)
 }
 
 pub(super) fn render_commented_config(config: &VTCodeConfig) -> Result<String> {

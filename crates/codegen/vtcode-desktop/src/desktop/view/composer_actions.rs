@@ -1,7 +1,6 @@
 //! Composer behavior: slash actions, suggestions, and composer pickers.
 use super::composer_controls::{
-    ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, effort_slider_value_changed,
-    file_mention_token, position_at,
+    ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, effort_slider_value_changed, position_at,
 };
 use super::composer_render::COMPOSER_MIN_LINES;
 use super::*;
@@ -44,14 +43,13 @@ impl DesktopView {
         cx.notify();
     }
 
-    /// Start the workspace mention scan in the background when it has not
-    /// run yet. The walk blocks for tens of milliseconds on large trees, so
+    /// Start the workspace mention scan in the background unless the list is
+    /// current. The walk blocks for tens of milliseconds on large trees, so
     /// it never runs on the UI thread; the token guards against a workspace
-    /// switch landing stale results. Called from `/files` and from the
-    /// first `@` mention trigger, so typing `@` directly also populates
-    /// mentions instead of showing an empty palette forever.
+    /// switch landing stale results. Every surface that lists these files
+    /// calls this when it opens.
     pub(super) fn ensure_mention_scan(&mut self, cx: &mut Context<Self>) {
-        if !self.mention_files.is_empty() || self.mention_files_scanned || self.mention_scan_task.is_some() {
+        if self.mention_files_scanned || self.mention_scan_task.is_some() {
             return;
         }
         let Some(workspace) = self.workspace.clone() else {
@@ -61,18 +59,30 @@ impl DesktopView {
         let token = self.mention_scan_token;
         self.mention_scan_task = Some(cx.spawn(async move |view, cx| {
             let files = cx
-                .background_spawn(async move { suggestions::scan_mention_files(&workspace) })
+                .background_spawn(async move { crate::desktop::files::scan_mention_files(&workspace) })
                 .await;
             let _updated = view.update_in(cx, |view, window, cx| {
                 view.mention_scan_task = None;
                 if view.mention_scan_token == token {
                     view.mention_files = files;
                     view.mention_files_scanned = true;
-                    view.update_composer_suggestions(window, cx);
+                    view.refresh_command_palette_files();
+                    view.refresh_file_mentions(window, cx);
                 }
                 cx.notify();
             });
         }));
+    }
+
+    /// Files on disk may have moved: list them again the next time they are
+    /// needed, or now when something is already waiting for them. The current
+    /// list stays usable until then.
+    pub(super) fn mention_files_changed(&mut self, cx: &mut Context<Self>) {
+        self.mention_files_scanned = false;
+        self.mention_scan_token = self.mention_scan_token.wrapping_add(1);
+        if self.mention_scan_task.take().is_some() {
+            self.ensure_mention_scan(cx);
+        }
     }
 
     /// Release the model-options slider and its subscriptions as one unit, so a
@@ -312,6 +322,7 @@ impl DesktopView {
             return;
         }
         self.show_palette(PaletteKind::AddContext, Vec::new(), window, cx);
+        self.ensure_mention_scan(cx);
         if !self.composer_panel.resources_loaded && !self.composer_panel.resources_loading && self.session_change_idle()
         {
             self.composer_panel.resources_loading = self.request(protocol::method::COMPOSER_RESOURCES, json!({}));

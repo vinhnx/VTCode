@@ -252,7 +252,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
             });
         });
         window.render_frame(cx);
-        window.click("review-working-tree", cx);
+        window.press("cmd-shift-g", cx);
         window.render_frame(cx);
         assert!(requests.try_recv().is_err(), "opening review must wait for an explicit capture");
         window.click("workspace-review-include-untracked", cx);
@@ -266,7 +266,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         });
         window.click("refresh-workspace-review", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Review);
+        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
         assert_eq!(window.find("diff-review-panel").label(), Some("Working tree review"));
         assert_eq!(window.find("refresh-workspace-review").disabled(), Some(true));
         let loading = window.find("workspace-review-loading");
@@ -315,7 +315,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
             assert!(view.transcript.is_empty());
             assert!(view.selected_session_id.is_none());
             // Session projection invalidation cannot close a Git review.
-            assert!(view.current_route() == Route::Review);
+            assert!(view.side_pane_shows(SidePaneTab::Changes));
         });
         window.render_frame(cx);
         let layout_options = window.find("workspace-review-layout-options");
@@ -410,11 +410,15 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         tab_out_and_back_into_scope(window, cx, "the review surface", |window, cx| {
             view.read(cx).review_screen.review_focus.contains_focused(window, cx)
         });
+        // The pane is not modal: Escape hands focus back and keeps the review.
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).current_route() != Route::Review);
+        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
         assert!(!view.read(cx).review_screen.review_focus.contains_focused(window, cx));
-        assert!(view.read(cx).review_screen.workspace_review.is_none());
+        assert!(view.read(cx).review_screen.workspace_review.is_some());
+        window.click("side-pane-close-changes", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).review_screen.workspace_review.is_none(), "closing the tab drops the review");
         view.update(cx, |view, cx| {
             view.handle_backend_event(snapshot(&refreshed_id, "/workspace"), cx);
             assert!(view.review_screen.workspace_review.is_none());
@@ -502,7 +506,6 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
             assert!(!view.review_screen.workspace_review.as_ref().unwrap().pending);
             view.reset_session_state();
             assert!(view.review_screen.workspace_review.is_none());
-            assert!(view.current_route() != Route::Review);
         });
     })
     .unwrap();
@@ -776,7 +779,7 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
         let initial_workspace = window.find("workspace-surface").bounds();
         let initial_panel = window.find("project-thread-sidebar").bounds();
         let initial_rail_button = window.find("nav-home").bounds();
-        assert!(initial_workspace.right() < initial_navigation.left());
+        assert_eq!(initial_workspace.right(), initial_navigation.left(), "the canvas meets the navigation edge");
         assert!(initial_panel.right() < initial_rail_button.left());
 
         view.update(cx, |view, cx| view.open_settings(window, cx));
@@ -796,7 +799,7 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
         let workspace = window.find("workspace-surface").bounds();
         let panel = window.find("project-thread-sidebar").bounds();
         let rail_button = window.find("nav-home").bounds();
-        assert!(navigation.right() < workspace.left());
+        assert_eq!(navigation.right(), workspace.left(), "the canvas meets the navigation edge");
         assert!(rail_button.right() < panel.left());
         assert!(!crate::desktop::preferences::Preferences::load().navigation_on_right());
     })

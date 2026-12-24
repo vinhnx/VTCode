@@ -89,6 +89,7 @@ impl DesktopView {
                     self.interrupt_output_requests(cx);
                     self.backend = None;
                     self.clear_pending_interaction();
+                    self.activity.clear_session();
                     self.clear_pending_turn_undos();
                     self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
                     let disconnected = rust_i18n::t!("app.service.review_disconnected").to_string();
@@ -147,7 +148,11 @@ impl DesktopView {
             BackendEvent::Response { method, result: Some(_), error: None }
                 if method == protocol::method::CONFIG_DISCOVER
         );
+        let was_running = self.running;
         let mut changed = self.handle_backend_event_tracked(event, cx);
+        if was_running && !self.running {
+            self.workspace_disk_changed(cx);
+        }
         if update_status_refresh {
             self.maybe_autoshow_release_notes(window, cx);
             changed = true;
@@ -189,30 +194,35 @@ impl DesktopView {
             let answer = step.freeform_default.clone().unwrap_or_default();
             self.apply_question_answer_step(&step, answer, window, cx);
         }
-        let overlay_open = self.current_route() != Route::Workspace
-            || self.palette_panel.palette.is_some()
-            || self.about_panel.license_viewer.is_some()
-            || self.about_panel.changelog_open
-            || self.confirm_dialogs.full_access_confirm.is_some()
-            || self.confirm_dialogs.running_confirm.is_some()
-            || self.about_panel.about_open;
-        if interaction_replaced && !overlay_open {
-            if self.interaction_panel.interaction.as_ref().is_some_and(|interaction| {
-                interaction.kind == protocol::InteractionKind::Question
-                    && interaction.steps.first().is_some_and(|step| step.allow_freeform)
-            }) {
-                self.question_answer.read(cx).focus_handle(cx).focus(window, cx);
-            } else if self.composer_panel.composer.read(cx).value().trim().is_empty() {
-                // Digit shortcuts commit approval choices, so a pending draft
-                // keeps focus: keystrokes mid-sentence must not become grants.
-                self.interaction_panel.interaction_focus.focus(window, cx);
-            }
+        let overlay_open =
+            self.current_route() != Route::Workspace || self.palette_panel.palette.is_some() || self.modal_open();
+        // Digits commit an approval, so focus never jumps out from under
+        // someone typing in the pane: a shell, a filter, or a file name.
+        if interaction_replaced && !overlay_open && !self.side_pane_contains_focus(window, cx) {
+            self.show_interaction(window, cx);
         }
         if accepted_decision && self.interaction_panel.interaction.is_none() && !overlay_open {
             self.focus_composer(window, cx);
         }
-        self.restore_focus_after_review_close(window, cx);
         changed
+    }
+
+    /// Bring the pending request into view and focus the control that answers
+    /// it.
+    pub(super) fn show_interaction(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.uncover_conversation(window, cx);
+        if self.interaction_panel.interaction.as_ref().is_some_and(|interaction| {
+            interaction.kind == protocol::InteractionKind::Question
+                && interaction.steps.first().is_some_and(|step| step.allow_freeform)
+        }) {
+            self.question_answer.read(cx).focus_handle(cx).focus(window, cx);
+        } else if self.composer_panel.composer.read(cx).value().trim().is_empty() {
+            // Digit shortcuts commit approval choices, so a pending draft
+            // keeps focus: keystrokes mid-sentence must not become grants.
+            self.interaction_panel.interaction_focus.focus(window, cx);
+        } else {
+            self.focus_composer(window, cx);
+        }
     }
 
     fn notify_agent_activity(&self, event: &BackendEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -294,6 +304,9 @@ impl DesktopView {
         let Some((activity, target, key)) = activity else {
             return;
         };
+        if self.notifications_disabled_in_config() {
+            return;
+        }
         if !super::super::notifications::activity_allowed(
             activity,
             &self.preferences.notifications,

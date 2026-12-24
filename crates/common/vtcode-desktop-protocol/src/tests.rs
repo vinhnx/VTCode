@@ -529,6 +529,7 @@ fn optional_protocol_extensions_are_camel_cased() -> Result<(), Box<dyn Error>> 
     assert_eq!(legacy_model.capabilities, None);
     assert_eq!(legacy_model.recommended_rank, None);
     assert_eq!(method::CONFIG_MODELS, "config/models");
+    assert_eq!(method::CONFIG_MODELS_CHANGED, "config/modelsChanged");
     assert_eq!(method::CONFIG_SELECT, "config/select");
     Ok(())
 }
@@ -610,6 +611,7 @@ fn secret_store_types_round_trip_with_camel_case_and_redacted_debug() {
     let result = SecretStoreResult {
         configuration: snapshot.clone(),
         session_reset: true,
+        warning: Some("API_KEY remains in workspace .env".into()),
     };
     let decoded: SecretStoreResult = serde_json::from_value(serde_json::to_value(&result).unwrap()).unwrap();
     assert_eq!(decoded, result);
@@ -674,6 +676,7 @@ fn turn_queue_types_round_trip_with_camel_case_and_legacy_defaults() -> Result<(
     assert_eq!(method::TURN_QUEUE_TAKE_LATEST, "turn/queue/take-latest");
     assert_eq!(method::TURN_QUEUE_STATUS, "turn/queue-status");
     assert_eq!(method::TURN_QUEUE_REMOVE, "turn/queue/remove");
+    assert_eq!(method::TURN_QUEUE_RESUME, "turn/queue/resume");
 
     let legacy_accepted: TurnAccepted = serde_json::from_value(serde_json::json!({
         "sessionId": "s",
@@ -715,7 +718,8 @@ fn turn_queue_types_round_trip_with_camel_case_and_legacy_defaults() -> Result<(
         legacy_status.previews.is_empty()
             && legacy_status.entry_ids.is_empty()
             && legacy_status.queued_for_secs.is_empty()
-            && legacy_status.dropped_total == 0,
+            && legacy_status.dropped_total == 0
+            && !legacy_status.paused,
         "optional queue fields default for legacy services"
     );
 
@@ -728,6 +732,7 @@ fn turn_queue_types_round_trip_with_camel_case_and_legacy_defaults() -> Result<(
         dispatched_entry_ids: Some(vec!["qe-ran".into()]),
         discarded_entry_ids: vec!["qe-dropped".into()],
         dropped_total: 4,
+        paused: true,
     };
     let value = serde_json::to_value(&status)?;
     assert_eq!(value["queueDepth"], 3);
@@ -735,6 +740,7 @@ fn turn_queue_types_round_trip_with_camel_case_and_legacy_defaults() -> Result<(
     assert_eq!(value["entryIds"], serde_json::json!(["qe-1", "qe-2"]));
     assert_eq!(value["queuedForSecs"], serde_json::json!([5, 90]));
     assert_eq!(value["droppedTotal"], 4);
+    assert_eq!(value["paused"], true);
     assert_eq!(value["dispatchedEntryIds"], serde_json::json!(["qe-ran"]));
     assert_eq!(value["discardedEntryIds"], serde_json::json!(["qe-dropped"]));
     assert_eq!(serde_json::from_value::<TurnQueueStatus>(value)?, status);

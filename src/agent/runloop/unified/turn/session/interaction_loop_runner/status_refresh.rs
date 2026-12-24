@@ -132,7 +132,10 @@ async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mu
     let context_limit_tokens =
         vtcode_core::compaction::effective_context_budget(ctx.vt_cfg, ctx.provider_client, &effective_model);
     let context_used_tokens = ctx.context_manager.current_token_usage();
-    status_line::update_context_budget(state.input_status_state, context_used_tokens, context_limit_tokens);
+    if status_line::update_context_budget(state.input_status_state, context_used_tokens, context_limit_tokens) {
+        ctx.handle
+            .set_context_usage(context_used_tokens as u64, context_limit_tokens as u64);
+    }
 }
 
 /// Live raw background exec sessions (Ctrl+B). Mirrors the `ExecSession`

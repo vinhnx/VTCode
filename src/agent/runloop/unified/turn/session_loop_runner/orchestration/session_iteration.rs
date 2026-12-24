@@ -16,6 +16,7 @@ use std::ops::ControlFlow;
 
 use super::super::harness;
 use super::*;
+use crate::agent::runloop::unified::model_switch_compaction::{ResumedRouteContext, settle_resumed_route};
 
 mod corrective;
 mod goal_loop;
@@ -173,6 +174,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
     let mut pending_goal_continuation = None;
     let mut last_approved_plan_summary_status: Option<ExecutionSummaryStatus> = None;
     let mut last_turn_result: Option<RunLoopTurnLoopResult> = None;
+    let mut resumed_config = None;
     let mut last_turn_response_was_fallback = false;
     let mut last_turn_diagnostics = None;
 
@@ -215,32 +217,14 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 continue;
             }
 
-            if let Some(controller) = tool_registry.subagent_controller() {
-                controller.set_parent_messages(&runtime.state.messages).await;
-                if let Some(projection) = controller.matrix_tracker_projection().await {
-                    let revision = (
-                        projection["matrix_id"].as_str().unwrap_or_default().to_owned(),
-                        projection["revision"].as_u64().unwrap_or_default(),
-                    );
-                    if displayed_matrix_revision.as_ref() != Some(&revision) {
-                        let (rows, statuses, current) =
-                            crate::agent::runloop::tool_output::tracker_panel_rows(&projection);
-                        handle.update_task_panel_with_statuses(
-                            rows,
-                            statuses,
-                            current,
-                            crate::agent::runloop::tool_output::tracker_panel_metadata(&projection),
-                        );
-                        displayed_matrix_revision = Some(revision);
-                    }
-                }
-                if let Some(snapshot) = controller.take_matrix_completion() {
-                    pending_matrix_note = Some(format!(
-                        "Authoritative matrix completion: {} is {:?}. Use matrix status for task outcomes and verification evidence before reporting results.",
-                        snapshot.spec.id, snapshot.lifecycle
-                    ));
-                }
-            }
+            preamble::sync_subagent_matrix(
+                &tool_registry,
+                &runtime,
+                &handle,
+                &mut displayed_matrix_revision,
+                &mut pending_matrix_note,
+            )
+            .await;
 
             pending_background_completions.observe_terminal_exec_results(&tool_registry);
             let background_continuation_requested = pending_background_completions.should_schedule_continuation(
@@ -435,6 +419,13 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     break;
                 }
                 InteractionOutcome::Resume { resume_session } => {
+                    resumed_config = resume::restore_in_chat_resume_route(
+                        config,
+                        vt_cfg.as_ref(),
+                        &resume_session.snapshot().metadata,
+                        &mut renderer,
+                    )
+                    .await?;
                     *resume_state = Some(*resume_session);
                     session_end_reason = SessionEndReason::Completed;
                     break;
@@ -492,17 +483,29 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     }
                 }
             };
-            let required_goal_activation = goal_turn_activation.or_else(|| {
-                crate::agent::runloop::unified::turn::session::slash_commands::goal_prompt_activation(&next_turn_input)
-            });
-            if goal_turn_activation.is_none() {
-                let tracker = goal_tracker.lock().await;
-                goal_turn_activation =
-                    crate::agent::runloop::unified::turn::session::slash_commands::goal_activation_for_input(
-                        &tracker,
-                        &next_turn_input,
-                    );
-            }
+            let session_id = tool_registry.harness_context_snapshot().session_id;
+            let route = ResumedRouteContext {
+                config: &*config,
+                vt_cfg: vt_cfg.as_ref(),
+                provider: provider_client.as_ref(),
+                renderer: &mut renderer,
+                handle: &handle,
+                ctrl_c_state: &ctrl_c_state,
+                ctrl_c_notify: &ctrl_c_notify,
+                history: runtime.state.messages_mut(),
+                session_stats: &mut session_stats,
+                context_manager: &mut context_manager,
+                session_archive: &mut session_archive,
+                session_id: &session_id,
+                thread_id: &turn_run_id.0,
+                lifecycle_hooks: lifecycle_hooks.as_ref(),
+                harness_emitter: harness_emitter.as_ref(),
+            };
+            let settled = settle_resumed_route(route, completed_turn_prompt_message_index).await;
+            let completed_turn_prompt_message_index =
+                finalize_harness_on_err(harness_emitter.as_ref(), settled).await?;
+            let (required_goal_activation, goal_turn_activation) =
+                goal_loop::turn_activations(goal_turn_activation, &goal_tracker, &next_turn_input).await;
             let goal_turn = goal_loop::GoalTurn::new(goal_turn_activation, &next_turn_input);
             let automatic_goal_limit = goal_turn.automatic_limit(vt_cfg.as_ref());
             let (
@@ -745,10 +748,10 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
             }
         }
     }
-    session_teardown::run_session_tail(session_teardown::SessionTailContext {
-        config,
+    let flow = session_teardown::run_session_tail(session_teardown::SessionTailContext {
+        config: &mut *config,
         config_watcher,
-        vt_cfg,
+        vt_cfg: &mut *vt_cfg,
         renderer: &mut renderer,
         session: &mut session,
         handle: &handle,
@@ -785,5 +788,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
         resume_state,
         pending_session_start_trigger,
     })
-    .await
+    .await?;
+    resume::apply_resumed_route(config, vt_cfg.as_mut(), resumed_config);
+    Ok(flow)
 }

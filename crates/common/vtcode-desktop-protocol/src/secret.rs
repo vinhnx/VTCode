@@ -43,6 +43,10 @@ pub struct SecretStoreResult {
     /// True when the save repaired the active provider and the previous
     /// session runtime was discarded; the client must clear its selection.
     pub session_reset: bool,
+    /// Why a saved key may not take effect yet, for example a workspace `.env`
+    /// entry that could not be removed. Absent when the save is complete.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// In-app secret-form support advertised by the service for the active provider.

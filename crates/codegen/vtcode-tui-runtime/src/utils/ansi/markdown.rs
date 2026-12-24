@@ -26,7 +26,7 @@ impl AnsiRenderer {
             return Ok(());
         }
         if self.silent {
-            self.record_silent_transcript(text);
+            self.record_silent_transcript(Self::message_kind(style), text);
             self.last_line_was_empty = text.trim().is_empty();
             return Ok(());
         }

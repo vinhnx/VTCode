@@ -309,6 +309,10 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
         };
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
         assert_eq!(params, json!({ "sessionId": "old" }));
+        let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
+            panic!("refresh")
+        };
+        assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_DISCOVER, "the draft shows the default route");
         assert!(requests.try_recv().is_err(), "opening a draft must not create a runtime");
         view.update(cx, |view, cx| view.submit_prompt(window, cx));
         let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
@@ -437,9 +441,7 @@ fn session_load_blocks_submission_until_the_new_session_is_selected(cx: &mut Tes
         panic!("load")
     };
     assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("submit")
-    };
+    let (method, params) = next_request_after_refresh(&mut requests);
     assert_eq!(method, vtcode_desktop_protocol::method::TURN_SUBMIT);
     assert_eq!(params["sessionId"], "new-session");
     assert_eq!(params["prompt"], "Send to loaded session");

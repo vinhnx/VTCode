@@ -132,6 +132,8 @@ fn other_name(command: &InlineCommand) -> &'static str {
         InlineCommand::ReplaceCompactActivity(_) => "ReplaceCompactActivity",
         InlineCommand::CollapsePtyBlock(_) => "CollapsePtyBlock",
         InlineCommand::SetKeyBindings { .. } => "SetKeyBindings",
+        InlineCommand::SetSubmissionPhase(_) => "SetSubmissionPhase",
+        InlineCommand::SetContextUsage { .. } => "SetContextUsage",
         InlineCommand::SetPrompt { .. } => "SetPrompt",
         InlineCommand::SetPlaceholder { .. } => "SetPlaceholder",
         InlineCommand::SetMessageLabels { .. } => "SetMessageLabels",

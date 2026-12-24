@@ -491,7 +491,7 @@ impl Message {
 
         // Provider-specific validations based on official docs
         match provider {
-            "openai" | "openrouter" | "meta" | "zai" | "stepfun" | "evolink" | "deepseek" => {
+            "openai" | "openrouter" | "meta" | "zai" | "stepfun" | "deepseek" => {
                 if self.role == MessageRole::Tool && self.tool_call_id.is_none() {
                     return Err(format!("{provider} requires tool_call_id for tool messages"));
                 }

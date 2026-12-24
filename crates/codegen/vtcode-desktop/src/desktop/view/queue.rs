@@ -42,8 +42,9 @@ pub(super) struct QueuedSubmission {
     pub(super) entry_id: Option<String>,
     /// Submitted prompt text.
     pub(super) prompt: String,
-    /// Attachment card metadata retained until dispatch.
-    pub(super) user_attachments: Vec<UserAttachment>,
+    /// Submitted sources, kept so a prompt the runloop refuses after its
+    /// dispatch can return to the composer complete.
+    pub(super) attachments: Vec<protocol::TurnAttachment>,
     /// Whether the service acknowledged this entry (vs optimistic).
     pub(super) acknowledged: bool,
     /// Composer-selected behavior once the service acknowledges the row.
@@ -56,20 +57,18 @@ impl QueuedSubmission {
     }
 
     pub(super) fn with_intent(draft: SubmissionDraft, acknowledged: bool, intent: QueuedSubmissionIntent) -> Self {
-        let user_attachments = Self::attachments(&draft);
         Self {
             echo_id: draft.echo_id,
             entry_id: None,
             prompt: draft.prompt,
-            user_attachments,
+            attachments: draft.attachments,
             acknowledged,
             intent,
         }
     }
 
-    fn attachments(draft: &SubmissionDraft) -> Vec<UserAttachment> {
-        draft
-            .attachments
+    fn cards(attachments: &[protocol::TurnAttachment]) -> Vec<UserAttachment> {
+        attachments
             .iter()
             .map(|attachment| UserAttachment {
                 path: attachment.path.clone(),
@@ -90,8 +89,13 @@ impl QueuedSubmission {
         item
     }
 
-    pub(super) fn into_echo(self) -> TranscriptItem {
-        Self::echo(&self.echo_id, &self.prompt, self.user_attachments)
+    fn into_draft(self) -> SubmissionDraft {
+        SubmissionDraft {
+            prompt: self.prompt,
+            attachments: self.attachments,
+            echo_id: self.echo_id,
+            delivery_uncertain: false,
+        }
     }
 }
 
@@ -155,7 +159,7 @@ impl DesktopView {
         // entry id. Sending it optimistically would force the service to pair
         // duplicate prompts by text instead of addressing this exact FIFO row.
 
-        // Only card metadata stays with the queue; the service owns the payload.
+        // Queue rows show no previews.
         self.prune_attachment_thumbnails();
         self.transcript.follow_latest();
         cx.notify();
@@ -167,7 +171,7 @@ impl DesktopView {
         self.transcript.push(QueuedSubmission::echo(
             &draft.echo_id,
             &draft.prompt,
-            QueuedSubmission::attachments(draft),
+            QueuedSubmission::cards(&draft.attachments),
         ));
     }
 
@@ -211,9 +215,12 @@ impl DesktopView {
     }
 
     /// Move a dispatched queue row into history and retire its stale notice.
+    /// The draft stays until its turn starts: the runloop can still refuse it.
     fn push_dispatched_submission_echo(&mut self, entry: QueuedSubmission) {
         self.retire_pending_dispatch_error_if_row_absent();
-        self.transcript.push(entry.into_echo());
+        let draft = entry.into_draft();
+        self.push_submission_echo(&draft);
+        self.submissions.accepted_submission = Some(draft);
     }
 
     /// Fill an empty session title from the submission; shared by immediate
@@ -395,6 +402,7 @@ impl DesktopView {
             }
         }
         self.prompt_queue.queue_previews = status.previews;
+        self.prompt_queue.queue_paused = status.paused;
         if status.dropped_total > self.prompt_queue.queue_dropped_total {
             // Overwrite-safe: the cumulative total stays correct no matter
             // how many drop reports arrive, and the banner clears on the next
@@ -609,6 +617,8 @@ impl DesktopView {
                 {
                     let row = self.prompt_queue.queued_submissions.remove(index);
                     self.push_dispatched_submission_echo(row);
+                    // It joined the running turn, which nothing can refuse.
+                    self.submissions.accepted_submission = None;
                     if index < self.prompt_queue.queue_previews.len() {
                         let _ = self.prompt_queue.queue_previews.remove(index);
                     }
@@ -722,6 +732,7 @@ impl DesktopView {
         self.prompt_queue.unmatched_dispatch_ids.clear();
         self.prompt_queue.queue_previews.clear();
         self.prompt_queue.queue_dropped_total = 0;
+        self.prompt_queue.queue_paused = false;
         self.prompt_queue.take_latest_pending = false;
         self.prompt_queue.steer_pending.clear();
         self.prompt_queue.steer_response_pending = false;
@@ -745,54 +756,7 @@ impl DesktopView {
     }
 }
 
-/// Bounded row element id: local rows echo the client transcript id,
-/// authoritative preview rows fall back to their slot index.
-fn queued_row_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-row", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Bounded remove-action element id, paired with its row.
-fn queued_remove_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-remove", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Bounded steer-action element id, paired with its row.
-pub(super) fn queued_steer_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-steer", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Bounded edit-action element id, paired with its row.
-fn queued_edit_element_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-edit", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Stable id for the inline editor's input, scoped to its row.
-fn queued_edit_input_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-edit-input", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Stable id for the inline editor's Save action.
-fn queued_edit_save_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-edit-save", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Stable id for the inline editor's Cancel action.
-fn queued_edit_cancel_id(row_index: usize, echo_id: Option<&str>) -> gpui_kit::ElementId {
-    gpui_kit::ElementId::named_usize("queued-edit-cancel", queued_row_discriminator(row_index, echo_id))
-}
-
-/// Hash the row's stable identity (echo id when bound, slot index fallback)
-/// into a bounded usize discriminator, matching `opaque_path_element_id`.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "all supported targets are 64-bit, so the u64 hash never truncates"
-)]
-fn queued_row_discriminator(row_index: usize, echo_id: Option<&str>) -> usize {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    echo_id.map_or(row_index, |echo_id| {
-        echo_id.hash(&mut hasher);
-        hasher.finish() as usize
-    })
-}
-
+mod pause;
 mod render;
+#[cfg(test)]
+pub(super) use render::queued_steer_element_id;

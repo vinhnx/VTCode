@@ -8,6 +8,7 @@ use vtcode_tui_runtime::terminal_setup::terminal_app::{EditorLaunchConfig, Termi
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::slash_commands::CompactConversationCommand;
+use crate::agent::runloop::unified::model_switch_compaction::clear_cross_model_reasoning_items;
 use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
 
 use super::config_toml::{edit_toml_value, ensure_child_table, preferred_workspace_config_path};
@@ -117,6 +118,11 @@ async fn execute_manual_compaction(
         return Ok(SlashCommandControl::Continue);
     }
 
+    if ctx.session_stats.resumed_route_switch.is_some() {
+        // The history still carries reasoning items of the route it was saved
+        // on, which this one rejects.
+        clear_cross_model_reasoning_items(ctx.conversation_history);
+    }
     let resolved_options = resolve_manual_compaction_options(ctx, options);
     let harness_snapshot = ctx.tool_registry.harness_context_snapshot();
     // Own the transcript progress row while the compaction engine is running.

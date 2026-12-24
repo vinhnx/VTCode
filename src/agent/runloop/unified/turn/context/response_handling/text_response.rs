@@ -18,7 +18,7 @@ impl<'a> TurnProcessingContext<'a> {
         response_streamed: bool,
     ) -> anyhow::Result<TurnHandlerOutcome> {
         let mut prepared = match self.prepare_text_response(text, proposed_plan, response_streamed).await? {
-            TextPreparationOutcome::Done(outcome) => return Ok(outcome),
+            TextPreparationOutcome::Done(outcome) => return self.steer_before_early_outcome(outcome).await,
             TextPreparationOutcome::Prepared(prepared) => prepared,
         };
         let ContinuationComputation {
@@ -58,7 +58,7 @@ impl<'a> TurnProcessingContext<'a> {
             )
             .await?
         {
-            return Ok(outcome);
+            return self.steer_before_early_outcome(outcome).await;
         }
 
         tracing::info!(
@@ -83,6 +83,9 @@ impl<'a> TurnProcessingContext<'a> {
         );
 
         if continuation_decision.should_continue && prepared.proposed_plan.is_none() {
+            if let Some(outcome) = self.handle_final_boundary_steering().await? {
+                return Ok(outcome);
+            }
             push_system_directive_once(self.working_history, AUTONOMOUS_CONTINUE_DIRECTIVE);
             return Ok(TurnHandlerOutcome::Continue);
         }
@@ -93,6 +96,9 @@ impl<'a> TurnProcessingContext<'a> {
                 .await?;
             crate::agent::runloop::unified::turn::utils::render_hook_messages(self.renderer, &outcome.messages)?;
             if let Some(reason) = outcome.block_reason {
+                if let Some(steering_outcome) = self.handle_final_boundary_steering().await? {
+                    return Ok(steering_outcome);
+                }
                 push_system_directive_once(self.working_history, &reason);
                 self.harness_state.stop_hook_active = true;
                 return Ok(TurnHandlerOutcome::Continue);
@@ -116,17 +122,22 @@ impl<'a> TurnProcessingContext<'a> {
             append_no_ready_plan_hint_to_last_assistant(self.working_history);
         }
 
+        // Final-response boundary: drain live and deferred steering before
+        // either plan approval or normal completion. A stop cancels the turn;
+        // an admitted follow-up schedules another request so the model sees it
+        // before the plan is approved or the turn ends.
+        if let Some(outcome) = self.handle_final_boundary_steering().await? {
+            return Ok(outcome);
+        }
+
         if let Some(plan_text) = prepared.proposed_plan {
             return self
                 .handle_plan_approval_handoff(plan_text, prepared.tool_free_recovery_pass)
                 .await;
         }
 
-        // Final-response boundary: a steer that arrived while this model
-        // response was in flight must be admitted to model-facing history so
-        // another request sees it before the turn completes. Closing admission
-        // atomically with this drain makes a later arrival rejected rather
-        // than stranded in the channel.
+        // Closing admission atomically with the final drain makes a later
+        // arrival rejected rather than stranded in the channel.
         if self.finalize_steering_before_completion().await? {
             return Ok(TurnHandlerOutcome::Continue);
         }
@@ -136,22 +147,135 @@ impl<'a> TurnProcessingContext<'a> {
 }
 
 impl TurnProcessingContext<'_> {
+    /// Replay steering before an early text-response exit so deferred controls
+    /// cannot be cleared at the next turn boundary without taking effect.
+    async fn steer_before_early_outcome(&mut self, outcome: TurnHandlerOutcome) -> anyhow::Result<TurnHandlerOutcome> {
+        if let Some(steering_outcome) = self.handle_final_boundary_steering().await? {
+            return Ok(steering_outcome);
+        }
+        Ok(outcome)
+    }
+
+    /// Run the normal steering boundary before final completion or plan
+    /// approval. Returns an outcome only when steering interrupts the turn or
+    /// adds model-facing input that requires another request.
+    async fn handle_final_boundary_steering(&mut self) -> anyhow::Result<Option<TurnHandlerOutcome>> {
+        loop {
+            let history_len = self.working_history.len();
+            let mut boundary_result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+            let interrupted = {
+                let (mut loop_ctx, working_history) = self.as_turn_loop_context_with_history();
+                crate::agent::runloop::unified::turn::turn_loop_helpers::handle_steering_messages(
+                    &mut loop_ctx,
+                    working_history,
+                    &mut boundary_result,
+                )
+                .await?
+            };
+            if interrupted {
+                return Ok(Some(TurnHandlerOutcome::Break(boundary_result)));
+            }
+            if self
+                .working_history
+                .iter()
+                .skip(history_len)
+                .any(|message| message.role == uni::MessageRole::User)
+            {
+                return Ok(Some(TurnHandlerOutcome::Continue));
+            }
+            // The boundary handler may await goal validation or persistence.
+            // Drain once more without awaiting so a control that arrived during
+            // those waits cannot slip through to plan approval or completion.
+            if !self.drain_late_final_steering()? {
+                break;
+            }
+        }
+        Ok(None)
+    }
+
+    /// Reject follow-ups that arrived after the final boundary's application
+    /// phase, but preserve controls observed during its awaits. Returns true
+    /// when those controls still need the normal boundary handler.
+    fn drain_late_final_steering(&mut self) -> anyhow::Result<bool> {
+        let Some(mut receiver) = self.runtime_steering.take_receiver() else {
+            let interrupt = self.runtime_steering.has_deferred_control_interrupt();
+            if !interrupt {
+                self.runtime_steering.clear_deferred_control_messages();
+            }
+            return Ok(interrupt);
+        };
+        let mut pending = Vec::new();
+        while let Ok(message) = receiver.try_recv() {
+            pending.push(message);
+        }
+        let stop_in_batch = pending
+            .iter()
+            .any(|message| matches!(message, vtcode_core::core::agent::steering::SteeringMessage::SteerStop));
+        if stop_in_batch {
+            self.runtime_steering.set_cancellation_precedence(true);
+        }
+        for message in pending {
+            match message {
+                vtcode_core::core::agent::steering::SteeringMessage::FollowUpInput(steer) => {
+                    let reason = if stop_in_batch {
+                        vtcode_core::core::agent::steering::SteerRejection::CancellationPrecedence
+                    } else {
+                        vtcode_core::core::agent::steering::SteerRejection::TurnClosing
+                    };
+                    steer.reject(reason);
+                }
+                control => self.runtime_steering.defer_control_message(control),
+            }
+        }
+        self.runtime_steering.set_receiver(Some(receiver));
+        let interrupt = self.runtime_steering.has_deferred_control_interrupt();
+        if !interrupt {
+            self.runtime_steering.clear_deferred_control_messages();
+        }
+        Ok(interrupt)
+    }
+
     /// Drain and admit steering received during the in-flight final response,
     /// apply admitted intents to `working_history`, then close admission.
     /// Returns `true` when a steer was admitted (the turn must continue).
     pub(crate) async fn finalize_steering_before_completion(&mut self) -> anyhow::Result<bool> {
+        if self.runtime_steering.has_deferred_control_interrupt() {
+            // Let the normal steering boundary observe the control before
+            // admission closes; completing here would silently drop it.
+            return Ok(true);
+        }
+        self.runtime_steering.clear_deferred_control_messages();
         let Some(mut receiver) = self.runtime_steering.take_receiver() else {
             self.runtime_steering.close_admission();
             return Ok(false);
         };
+        let mut pending = Vec::new();
         while let Ok(message) = receiver.try_recv() {
-            if let vtcode_core::core::agent::steering::SteeringMessage::FollowUpInput(steer) = message {
-                // The receipt is resolved at admission, so a steer received
-                // after this point is explicitly rejected with `TurnClosing`.
-                let _ = self.runtime_steering.admit_follow_up_steer(steer);
+            pending.push(message);
+        }
+        let stop_in_batch = pending
+            .iter()
+            .any(|message| matches!(message, vtcode_core::core::agent::steering::SteeringMessage::SteerStop));
+        if stop_in_batch {
+            self.runtime_steering.set_cancellation_precedence(true);
+        }
+        for message in pending {
+            match message {
+                vtcode_core::core::agent::steering::SteeringMessage::FollowUpInput(steer) => {
+                    if stop_in_batch {
+                        steer.reject(vtcode_core::core::agent::steering::SteerRejection::CancellationPrecedence);
+                    } else {
+                        let _ = self.runtime_steering.admit_follow_up_steer(steer);
+                    }
+                }
+                control => self.runtime_steering.defer_control_message(control),
             }
         }
         self.runtime_steering.set_receiver(Some(receiver));
+        if self.runtime_steering.has_deferred_control_interrupt() {
+            return Ok(true);
+        }
+        self.runtime_steering.clear_deferred_control_messages();
         let admitted = crate::agent::runloop::unified::turn::turn_loop_helpers::apply_pending_follow_ups_mid_turn(
             self.renderer,
             self.runtime_steering,
@@ -161,10 +285,16 @@ impl TurnProcessingContext<'_> {
             self.handle,
         )
         .await?;
+        // Validation may await the goal tracker. Preserve the existing
+        // late-follow-up rejection contract, but do not discard controls that
+        // arrived during the wait: an interrupt must force another boundary.
+        if self.drain_late_final_steering()? {
+            return Ok(true);
+        }
         self.runtime_steering.close_admission();
-        // Validation may await the goal tracker. Reject anything that arrived
-        // during that wait so its receipt resolves and the sender can use its
-        // normal fallback instead of leaving the prompt stranded in the channel.
+        // Admission is closed. Reject anything that arrived after the final
+        // drain so its receipt resolves and the sender can use its normal
+        // fallback instead of leaving the prompt stranded in the channel.
         if let Some(mut receiver) = self.runtime_steering.take_receiver() {
             while let Ok(message) = receiver.try_recv() {
                 if let vtcode_core::core::agent::steering::SteeringMessage::FollowUpInput(steer) = message {

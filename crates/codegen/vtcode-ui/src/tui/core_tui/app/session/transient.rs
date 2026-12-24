@@ -120,6 +120,25 @@ impl TransientHost {
 
         self.stack.retain(|entry| entry.surface != surface);
 
+        // A passive surface never covers a modal one: the modal may be a prompt
+        // whose caller blocks until it is answered. Slot it directly beneath
+        // the modals so it appears once they close.
+        if surface.focus_policy() == TransientFocusPolicy::Passive
+            && previous_visible.is_some_and(|top| top.focus_policy() == TransientFocusPolicy::Modal)
+        {
+            let index = self
+                .stack
+                .iter()
+                .rposition(|entry| entry.surface.focus_policy() != TransientFocusPolicy::Modal)
+                .map_or(0, |index| index + 1);
+            self.stack
+                .insert(index, TransientEntry::new(surface, TransientStatus::Suspended));
+            return TransientVisibilityChange {
+                previous_visible,
+                current_visible: previous_visible,
+            };
+        }
+
         if let Some(entry) = self.stack.last_mut() {
             entry.status = TransientStatus::Suspended;
         }

@@ -4,9 +4,6 @@ use crate::constants::model_helpers;
 #[test]
 fn model_helpers_cover_every_builtin_provider() {
     for provider in Provider::all_providers() {
-        if provider == Provider::Poolside {
-            continue;
-        }
         let supported =
             model_helpers::supported_for(provider.as_ref()).unwrap_or_else(|| panic!("missing models for {provider}"));
         let default =

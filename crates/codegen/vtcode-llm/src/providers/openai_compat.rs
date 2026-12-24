@@ -751,14 +751,11 @@ mod tests {
         use vtcode_commons::provider::Provider;
 
         use crate::providers::deepseek::DeepSeekSpec;
-        use crate::providers::evolink::EvolinkSpec;
         use crate::providers::meta::MetaSpec;
         use crate::providers::mimo::MimoSpec;
         use crate::providers::mistral::MistralSpec;
         use crate::providers::moonshot::MoonshotSpec;
         use crate::providers::nvidia::NvidiaSpec;
-        use crate::providers::opencode_shared::{OpenCodeGoInnerSpec, OpenCodeZenInnerSpec};
-        use crate::providers::poolside::PoolsideSpec;
         use crate::providers::qwen::QwenSpec;
         use crate::providers::vercel::VercelSpec;
         use crate::providers::xai::XaiSpec;
@@ -766,15 +763,11 @@ mod tests {
 
         let specs: &[(&str, &str)] = &[
             (DeepSeekSpec::KEY, DeepSeekSpec::API_KEY_ENV),
-            (EvolinkSpec::KEY, EvolinkSpec::API_KEY_ENV),
             (MetaSpec::KEY, MetaSpec::API_KEY_ENV),
             (MimoSpec::KEY, MimoSpec::API_KEY_ENV),
             (MistralSpec::KEY, MistralSpec::API_KEY_ENV),
             (MoonshotSpec::KEY, MoonshotSpec::API_KEY_ENV),
             (NvidiaSpec::KEY, NvidiaSpec::API_KEY_ENV),
-            (OpenCodeGoInnerSpec::KEY, OpenCodeGoInnerSpec::API_KEY_ENV),
-            (OpenCodeZenInnerSpec::KEY, OpenCodeZenInnerSpec::API_KEY_ENV),
-            (PoolsideSpec::KEY, PoolsideSpec::API_KEY_ENV),
             (QwenSpec::KEY, QwenSpec::API_KEY_ENV),
             (VercelSpec::KEY, VercelSpec::API_KEY_ENV),
             (XaiSpec::KEY, XaiSpec::API_KEY_ENV),

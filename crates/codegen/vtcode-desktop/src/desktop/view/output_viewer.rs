@@ -92,6 +92,8 @@ pub(super) struct OutputViewer {
     task: Option<Task<()>>,
     focus: FocusHandle,
     return_focus: Option<FocusHandle>,
+    /// The conversation was on screen when this opened.
+    from_conversation: bool,
     scroll: ScrollHandle,
 }
 
@@ -103,7 +105,15 @@ fn output_pages(chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString
     let human = human_output_text(&raw);
     OutputProcessor::default().append(&[human.into()])
 }
+impl OutputViewer {
+    pub(super) fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+}
+
 impl DesktopView {
+    /// Open a tool row's full capture in the side pane's Activity tab, beside
+    /// the conversation it came from.
     pub(super) fn open_output_viewer_for(&mut self, row_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let output = output_for(&self.transcript, &self.restored_history.restored_activity, Some(&row_id))
             .filter(|output| output.row_id == row_id || output.id == row_id)
@@ -165,6 +175,14 @@ impl DesktopView {
                 && output.text.ends_with(protocol::RESTORED_OUTPUT_TRUNCATION_SUFFIX)
                 && !self.session_load.restored_output_pages.contains_key(&output.id));
         let focus = cx.focus_handle().tab_stop(true);
+        // The task list and an open viewer unmount when this one appears, so
+        // return to the tab, or to wherever the first viewer was opened from.
+        let return_focus = match self.output_viewer.take() {
+            Some(open) if open.focus.contains_focused(window, cx) => open.return_focus,
+            _ if self.side_pane_contains_focus(window, cx) => Some(self.side_pane.content_focus.clone()),
+            _ => window.focused(cx),
+        };
+        let from_conversation = self.side_pane_placement(window) != SidePanePlacement::Full;
         let viewer = OutputViewer {
             item_id: output.id,
             title: output.title,
@@ -186,7 +204,8 @@ impl DesktopView {
             generation: 0,
             task: None,
             focus: focus.clone(),
-            return_focus: window.focused(cx),
+            return_focus,
+            from_conversation,
             scroll: ScrollHandle::default(),
         };
         self.output_viewer = Some(viewer);
@@ -194,8 +213,8 @@ impl DesktopView {
         if source == Source::LiveSpool {
             self.request_live_viewer_page(cx);
         }
-        focus.focus(window, cx);
-        cx.notify();
+        // Opening the tab focuses the viewer it now hosts.
+        self.open_side_pane_tab(SidePaneTab::Activity, window, cx);
     }
 
     fn rebuild_output_viewer(&mut self, cx: &mut Context<Self>) {
@@ -287,8 +306,15 @@ impl DesktopView {
     }
 
     pub(super) fn close_output_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = self.output_viewer.take().and_then(|viewer| viewer.return_focus);
-        self.restore_overlay_focus(focus, window, cx);
+        let Some(viewer) = self.output_viewer.take() else {
+            return;
+        };
+        // Opened from the transcript, the way back is the transcript, which a
+        // full-width pane would keep covered.
+        if viewer.from_conversation {
+            self.uncover_conversation(window, cx);
+        }
+        self.restore_overlay_focus(viewer.return_focus, window, cx);
         cx.notify();
     }
 
@@ -471,6 +497,7 @@ impl DesktopView {
         let scroll = viewer.scroll.clone();
         let focus = viewer.focus.clone();
         let line_height = cx.theme().mono_font_size * 1.25;
+        let back = rust_i18n::t!("app.side_pane.back_to_activity").to_string();
         div()
             .id("output-viewer")
             .test_support()
@@ -512,13 +539,15 @@ impl DesktopView {
                     .gap_2()
                     .px_3()
                     .py_2()
-                    .child(div().flex_1().min_w_0().truncate().font_medium().child(viewer.title.clone()))
                     .child(
                         desktop_ghost_button("close-output-viewer")
-                            .label("Close")
+                            .icon(IconName::ArrowLeft)
                             .small()
+                            .accessibility_label(back.clone())
+                            .tooltip(back)
                             .on_click(cx.listener(|view, _, window, cx| view.close_output_viewer(window, cx))),
-                    ),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().font_medium().child(viewer.title.clone())),
             )
             .child(
                 div()

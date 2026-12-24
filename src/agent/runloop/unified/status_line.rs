@@ -40,6 +40,8 @@ pub(crate) struct InputStatusState {
     pub(crate) cost_usd: Option<f64>,
     pub(crate) cache_hit_pct: Option<f64>,
     pub(crate) last_balance_refresh: Option<Instant>,
+    /// A submission was accepted and has neither started a turn nor settled.
+    pub(crate) submission_open: bool,
     /// Set to `true` whenever a status-affecting field actually changes.
     /// The interaction loop clears it after a successful status rebuild and
     /// uses it to skip `update_input_status_if_changed` when nothing changed
@@ -81,16 +83,18 @@ impl BottomStatusLayout {
     }
 }
 
-pub(crate) fn update_context_budget(state: &mut InputStatusState, used_tokens: usize, limit_tokens: usize) {
+/// Record how full the context window is. Returns whether it changed.
+pub(crate) fn update_context_budget(state: &mut InputStatusState, used_tokens: usize, limit_tokens: usize) -> bool {
     if limit_tokens == 0 {
-        if state.context_utilization.is_some() {
+        let changed = state.context_utilization.is_some();
+        if changed {
             state.context_utilization = None;
             state.context_tokens = None;
             state.context_limit_tokens = None;
             state.context_remaining_tokens = None;
             state.status_dirty = true;
         }
-        return;
+        return changed;
     }
 
     let used = used_tokens.min(limit_tokens);
@@ -98,17 +102,18 @@ pub(crate) fn update_context_budget(state: &mut InputStatusState, used_tokens: u
     let left_percent = (remaining as f64 / limit_tokens as f64) * 100.0;
     let utilization = Some(left_percent.clamp(0.0, 100.0));
 
-    if state.context_utilization != utilization
+    let changed = state.context_utilization != utilization
         || state.context_tokens != Some(used)
         || state.context_limit_tokens != Some(limit_tokens)
-        || state.context_remaining_tokens != Some(remaining)
-    {
+        || state.context_remaining_tokens != Some(remaining);
+    if changed {
         state.context_utilization = utilization;
         state.context_tokens = Some(used);
         state.context_limit_tokens = Some(limit_tokens);
         state.context_remaining_tokens = Some(remaining);
         state.status_dirty = true;
     }
+    changed
 }
 
 pub(crate) fn status_line_shows_auto_components(status_config: Option<&StatusLineConfig>) -> bool {

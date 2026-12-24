@@ -118,6 +118,11 @@ pub(crate) async fn execute_direct_tool_call(
     if let Some(emitter) = ctx.interaction_ctx.harness_emitter {
         let _ = emitter.begin_task_turn(&direct_turn_id, input, vtcode_core::exec::events::InputOrigin::User);
         let _ = emitter.emit(turn_started_event());
+        // The terminal event below ends this submission.
+        ctx.input_status_state.submission_open = false;
+        ctx.interaction_ctx
+            .handle
+            .set_submission_phase(vtcode_ui::tui::app::SubmissionPhase::TurnStarted);
     }
 
     let mut auto_finish_planning_attempted = false;

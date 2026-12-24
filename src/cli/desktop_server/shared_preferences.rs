@@ -8,6 +8,7 @@ pub(super) fn snapshot(
     bindings: &HashMap<String, Vec<String>>,
     theme: &str,
     communication_style: vtcode_commons::ui_protocol::CommunicationStyle,
+    notifications_enabled: bool,
 ) -> SharedUiPreferences {
     let mut result = SharedUiPreferences {
         // Report the effective theme the CLI would activate (unknown config
@@ -15,6 +16,7 @@ pub(super) fn snapshot(
         // receives an id outside the shared registry.
         theme: vtcode_ui::theme::resolve_theme(Some(theme.to_string())),
         communication_style: communication_style.as_str().to_string(),
+        notifications_enabled: Some(notifications_enabled),
         shortcuts: Default::default(),
         shortcut_warnings: Vec::new(),
     };
@@ -97,13 +99,16 @@ mod tests {
     fn snapshot_reports_the_effective_cli_theme() {
         use vtcode_commons::ui_protocol::CommunicationStyle;
         let bindings = HashMap::new();
-        assert_eq!(snapshot(&bindings, "ciapre-blue", CommunicationStyle::Balanced).theme, "ciapre-blue");
-        assert_eq!(snapshot(&bindings, "Ciapre-Blue", CommunicationStyle::Balanced).theme, "ciapre-blue");
+        assert_eq!(snapshot(&bindings, "ciapre-blue", CommunicationStyle::Balanced, true).theme, "ciapre-blue");
+        assert_eq!(snapshot(&bindings, "Ciapre-Blue", CommunicationStyle::Balanced, true).theme, "ciapre-blue");
         assert_eq!(
-            snapshot(&bindings, "not-a-theme", CommunicationStyle::Balanced).theme,
+            snapshot(&bindings, "not-a-theme", CommunicationStyle::Balanced, true).theme,
             vtcode_ui::theme::DEFAULT_THEME_ID
         );
-        assert_eq!(snapshot(&bindings, "", CommunicationStyle::Balanced).theme, vtcode_ui::theme::DEFAULT_THEME_ID);
+        assert_eq!(
+            snapshot(&bindings, "", CommunicationStyle::Balanced, true).theme,
+            vtcode_ui::theme::DEFAULT_THEME_ID
+        );
     }
 
     #[test]
@@ -116,7 +121,9 @@ mod tests {
             (CommunicationStyle::Verbose, "verbose"),
             (CommunicationStyle::Unknown, "unknown"),
         ] {
-            assert_eq!(snapshot(&bindings, "ciapre-blue", style).communication_style, wire);
+            let projected = snapshot(&bindings, "ciapre-blue", style, style == CommunicationStyle::Quiet);
+            assert_eq!(projected.communication_style, wire);
+            assert_eq!(projected.notifications_enabled, Some(style == CommunicationStyle::Quiet));
         }
     }
 
@@ -132,6 +139,7 @@ mod tests {
             ]),
             "ciapre-blue",
             CommunicationStyle::Balanced,
+            true,
         );
         assert_eq!(projected.theme, "ciapre-blue");
         assert_eq!(projected.shortcuts["cancel"], vec!["ctrl-shift-x"]);
@@ -143,6 +151,7 @@ mod tests {
             &HashMap::from([("interrupt".into(), vec!["not a key".into()])]),
             "ciapre",
             CommunicationStyle::Balanced,
+            true,
         );
         assert!(!invalid.shortcuts.contains_key("cancel"), "invalid bindings must not disable cancellation");
         assert_eq!(invalid.shortcut_warnings.len(), 1);

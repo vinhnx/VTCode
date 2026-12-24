@@ -293,22 +293,6 @@ impl Transcript {
         }
     }
 
-    pub fn toggle_diff(&mut self, id: &str) {
-        let last_index = self.items.len().checked_sub(1);
-        let index = last_index
-            .filter(|index| self.items.get(*index).is_some_and(|item| item.id == id && item.is_diff()))
-            .or_else(|| self.items.iter().rposition(|item| item.id == id && item.is_diff()));
-        if let Some(index) = index {
-            if let Some(item) = self.items.get_mut(index) {
-                item.expanded.toggle();
-            }
-            self.bump_revision();
-            self.layout_changes.push(TranscriptLayoutChange::PauseFollowingTail);
-            self.layout_changes
-                .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
-        }
-    }
-
     pub fn toggle_notice(&mut self, id: &str) {
         let last_index = self.items.len().checked_sub(1);
         let index = last_index

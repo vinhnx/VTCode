@@ -448,7 +448,7 @@ async fn settings_secrets_slash_routes_share_palette_and_refuse_conflicts() {
 #[tokio::test]
 #[serial_test::serial]
 async fn secret_migration_and_deletion_refresh_the_active_credential() {
-    use super::secrets::{clear_secret_core, migrate_env_core, resolve_secret_target};
+    use super::secrets::{SecretTarget, clear_secret_core, migrate_env_core};
     use vtcode_auth::AuthCredentialsStoreMode;
     use vtcode_commons::ui_protocol::InlineTone;
     use vtcode_config::api_keys::load_stored_credential_with_mode;
@@ -478,8 +478,8 @@ async fn secret_migration_and_deletion_refresh_the_active_credential() {
         ..Default::default()
     });
     let targets = [
-        resolve_secret_target(Some(&fixture), "gemini", Some(ENV_KEY)).unwrap(),
-        resolve_secret_target(Some(&fixture), "migration-company", None).unwrap(),
+        SecretTarget::resolve_name(Some(&fixture), "gemini", Some(ENV_KEY)).unwrap(),
+        SecretTarget::resolve_name(Some(&fixture), "migration-company", None).unwrap(),
     ];
     let dotenv = workspace.path().join(".env");
     std::fs::write(&dotenv, format!("{ENV_KEY}={MIGRATED_KEY}\nPRESERVE_ME=hello\n")).unwrap();

@@ -102,10 +102,14 @@ impl AnsiRenderer {
     }
 
     /// Record a raw entry in the bounded transcript log without parsing or
-    /// rendering markdown. Used only by silent host-driven renderers.
-    pub(super) fn record_silent_transcript(&self, text: &str) {
+    /// rendering markdown. Used only by silent host-driven renderers. Text that
+    /// belongs to no turn also goes to the host, which has no event for it.
+    pub(super) fn record_silent_transcript(&self, kind: InlineMessageKind, text: &str) {
         let text = vtcode_commons::ansi::strip_ansi(text);
         transcript::append(&text);
+        if let Some(sink) = &self.sink {
+            sink.handle.report_submission_output(kind, &text);
+        }
     }
 
     /// Own a presentation-only authentication wait on the interactive terminal.

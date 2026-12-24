@@ -20,5 +20,4 @@ model_id_table! {
         display: "Step 5",
         description: "StepFun's flagship agentic model with 1M context, native image/video input, and tool calling.",
     },
-    // Evolink gateway models (namespaced; the provider strips the `evolink/` prefix)
 }

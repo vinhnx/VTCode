@@ -244,7 +244,9 @@ fn normalize_workspace_for_match(path: &Path) -> PathBuf {
         env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(path)
     };
 
-    crate::utils::path::normalize_path(&absolute)
+    // Resolve symlinks so a workspace opened through one matches its archives.
+    // A workspace that no longer exists still matches by its lexical path.
+    vtcode_commons::paths::canonicalize(&absolute).unwrap_or_else(|_| crate::utils::path::normalize_path(&absolute))
 }
 
 pub fn session_workspace_path(listing: &SessionListing) -> Option<PathBuf> {

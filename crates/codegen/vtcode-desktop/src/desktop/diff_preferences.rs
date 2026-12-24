@@ -2,8 +2,8 @@
 //!
 //! Every field is optional so a missing value keeps existing installs on the
 //! current rendering: the readers below default to what Workspace Review
-//! and inline diff cards render today. Compact diff cards follow the global
-//! Soft wrap toggle (on by default).
+//! renders today. Compact diffs follow the global Soft wrap toggle (on by
+//! default).
 //!
 //! Kit enums stay out of the serialized form (several are
 //! `#[non_exhaustive]`); the file stores stable id strings and the readers

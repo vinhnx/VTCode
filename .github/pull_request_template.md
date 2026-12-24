@@ -18,14 +18,15 @@ Please delete options that are not relevant.
 
 ## Scope Check
 
-New MCP provider documentation and example configurations are **out of scope**: the project no longer accepts
-per-vendor MCP setup guides, `docs/examples/*-mcp.toml` files, or docs-map entries for third-party MCP servers.
-Vendor-authored documentation is treated as promotional and is closed without merge. See the
+New third-party provider documentation and example configurations are **out of scope**: the project no longer accepts
+per-vendor MCP setup guides, `docs/examples/*-mcp.toml` files, docs-map entries for third-party MCP servers, or
+docs-only LLM/custom-provider guides under `docs/providers/`. Vendor-authored documentation is treated as promotional
+and is closed without merge. See the
 [out of scope contributions](https://github.com/vinhnx/VTCode/blob/main/docs/CONTRIBUTING.md#out-of-scope-contributions)
 policy for details and for the existing provider docs that remain maintained.
 
-- [ ] This PR does not add documentation or example config for a new MCP provider
-- [ ] I ran `./scripts/check-dev.sh` and the MCP provider-docs gate (`scripts/check_mcp_provider_docs.py`) passes
+- [ ] This PR does not add documentation or example config for a new third-party MCP or LLM/custom provider
+- [ ] I ran `./scripts/check-dev.sh` and the provider-docs gate (`scripts/check_mcp_provider_docs.py`) passes
 - [ ] I have read the [contributing guidelines](https://github.com/vinhnx/VTCode/blob/main/docs/CONTRIBUTING.md)
 
 ## How Has This Been Tested?

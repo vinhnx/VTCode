@@ -13,6 +13,7 @@
 //! | `list_selection` | Inline list selection on the picker state: which entry to preselect, and how a submitted selection advances the picker | `ModelPickerState::handle_list_selection`, `ModelPickerState::preferred_model_selection` |
 //! | `state_machine` | Step-transition logic: model → reasoning → MiMo auth → service tier → Claude speed → API key → Decisions probe | `process_model_selection`, `handle_reasoning`, `handle_mimo_auth_method`, `handle_service_tier`, `handle_api_key`, `handle_decisions_probe`, `build_result` |
 //! | `anthropic_speed` | Native Claude speed eligibility, prompts, and typed/inline/ratatui choices | `prompt_anthropic_speed`, `handle_anthropic_speed` |
+//! | `catalog` | Rows and selection rules shared with the desktop service | `model_choices`, `resolve_model_choice` |
 //! | `config_persistence` | Persisting completed selection to `vtcode.toml` | `persist_selection` |
 //!
 //! ## State machine contract
@@ -49,7 +50,12 @@ use vtcode_tui_runtime::ui::{InlineListSelection, OpenAIServiceTierChoice, reaso
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::ui::interactive_list::SelectionInterrupted;
 
-pub(crate) use config_persistence::ensure_provider_whitelisted;
+use catalog::custom_provider_selections;
+pub(crate) use catalog::{
+    ModelChoice, discover_models, external_preset_choices, model_choices, resolve_model_choice,
+    supported_reasoning_efforts,
+};
+pub(crate) use config_persistence::persist_selection;
 use interaction::{
     ModelSelectionListOutcome, select_decisions_probe_with_ratatui, select_model_with_ratatui_list,
     select_reasoning_with_ratatui, select_service_tier_with_ratatui,
@@ -69,7 +75,7 @@ use rendering::{dynamic_model_subtitle, model_search_value, static_model_subtitl
 use selection::selection_from_option;
 use selection::{
     ReasoningChoice, SelectionDetail, ServiceTierChoice, external_preset_result, external_preset_selections,
-    is_cancel_command, parse_model_selection, selection_from_external_preset, selections_from_custom_provider,
+    is_cancel_command, parse_model_selection, selection_from_external_preset,
 };
 #[cfg(test)]
 use selection::{supports_gpt5_none_reasoning, supports_max_reasoning, supports_xhigh_reasoning};
@@ -81,6 +87,7 @@ use subagent::{
 };
 
 mod anthropic_speed;
+mod catalog;
 mod config_persistence;
 mod dynamic_models;
 mod interaction;
@@ -207,19 +214,7 @@ impl ModelPickerState {
             .unwrap_or_else(|| picker_provider_order().to_vec());
         let inline_enabled = renderer.supports_inline_ui();
         let dynamic_models = DynamicModelRegistry::load(&options, workspace.as_deref(), vt_cfg.as_ref()).await;
-        let custom_providers = vt_cfg
-            .as_ref()
-            .map(|cfg| {
-                cfg.custom_providers
-                    .iter()
-                    .filter(|cp| {
-                        cfg.providers_whitelist.is_empty()
-                            || cfg.providers_whitelist.iter().any(|w| w.eq_ignore_ascii_case(&cp.name))
-                    })
-                    .flat_map(selections_from_custom_provider)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let custom_providers = custom_provider_selections(vt_cfg.as_ref());
         let external_presets =
             external_preset_selections(vt_cfg.as_ref().map_or(&[][..], |cfg| cfg.providers_whitelist.as_slice()));
 
@@ -314,12 +309,7 @@ impl ModelPickerState {
             self.settings.vt_cfg.as_ref(),
         )
         .await;
-        self.custom_providers = self
-            .settings
-            .vt_cfg
-            .as_ref()
-            .map(|cfg| cfg.custom_providers.iter().flat_map(selections_from_custom_provider).collect())
-            .unwrap_or_default();
+        self.custom_providers = custom_provider_selections(self.settings.vt_cfg.as_ref());
         self.external_presets = external_preset_selections(
             self.settings
                 .vt_cfg
@@ -429,7 +419,7 @@ impl ModelPickerState {
     }
 
     pub async fn persist_selection(&self, workspace: &Path, selection: &ModelSelectionResult) -> Result<VTCodeConfig> {
-        config_persistence::persist_selection(workspace, selection).await
+        persist_selection(workspace, selection).await
     }
 
     /// Persist a picked external ACP preset as the provider. The selection
@@ -536,3 +526,5 @@ pub(crate) use self::subagent::{SubagentModelSelection, pick_subagent_model};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::open_picker_for_test;

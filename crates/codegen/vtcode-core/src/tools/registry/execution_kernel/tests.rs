@@ -620,7 +620,7 @@ async fn planning_preflight_rejects_mutating_suffixes_and_conflicting_raw_aliase
     ] {
         let error = preflight_validate_call(&registry, tool_names::EXEC_COMMAND, &args)
             .expect_err("mutating invocation cannot acquire planning admission");
-        assert_eq!(error.to_string(), super::agent_execution::PLANNING_DENIED_CONTEXT);
+        assert_eq!(error.to_string(), crate::tools::error_messages::agent_execution::PLANNING_DENIED_CONTEXT);
     }
     let safe =
         preflight_validate_call(&registry, tool_names::EXEC_COMMAND, &json!({"cmd":"sort", "args":["README.md"]}))

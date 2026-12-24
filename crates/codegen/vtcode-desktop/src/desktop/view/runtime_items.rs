@@ -1,53 +1,15 @@
 //! Runtime item projection: ThreadItems into transcript rows, diff cards,
-//! activity summaries, and bounded diff classification.
+//! and activity summaries.
 
 use super::*;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::formatting::collapse_whitespace;
 use vtcode_commons::tool_headlines::{command_headline_single_line, command_text, relativize_to_workspace};
 
-/// Spool directory marker shared with the runloop spooler
-/// (`.vtcode/context/tool_outputs`).
-const TOOL_OUTPUT_SPOOL_MARKER: [&str; 3] = [".vtcode", "context", "tool_outputs"];
-
-/// Whether `path` names a file inside the tool-output spool directory.
-/// Mirrors the spooler's component-exact matching (both separators, no `..`
-/// escape) without depending on the runloop crate.
-fn is_tool_output_spool_file_path(path: &str) -> bool {
-    let normalized = path.replace('\\', "/");
-    let mut components = Vec::new();
-    for component in normalized.split('/') {
-        if component.is_empty() || component == "." {
-            continue;
-        }
-        if component == ".." {
-            return false;
-        }
-        components.push(component);
-    }
-    let Some(directory_start) = components.len().checked_sub(TOOL_OUTPUT_SPOOL_MARKER.len() + 1) else {
-        return false;
-    };
-    components.get(directory_start..directory_start + TOOL_OUTPUT_SPOOL_MARKER.len())
-        == Some(TOOL_OUTPUT_SPOOL_MARKER.as_slice())
-}
-
-/// Whether a tool invocation is a spool read that must not disturb the
-/// loading shimmer. Mirrors the CLI, which suppresses its progress spinner
-/// for read-file-style spool reads (`should_show_loading_ui_for_tool_call`
-/// only exempts `spool_chunk_read_path`, i.e. read-file calls — exec spool
-/// pages still flip the shimmer to "Running tools", just without raw args).
+/// Whether a tool invocation pages a tool-output spool. The CLI and the desktop
+/// both leave the loading label alone for these reads.
 fn is_spool_read_call(tool_name: &str, args: Option<&Value>) -> bool {
-    let Some(args) = args else {
-        return false;
-    };
-    match tool_name {
-        "read_file" => ["path", "file_path", "filepath", "target_path", "file"]
-            .iter()
-            .filter_map(|key| args.get(*key).and_then(|value| value.as_str()))
-            .any(|path| is_tool_output_spool_file_path(path.trim())),
-        _ => false,
-    }
+    args.is_some_and(|args| vtcode_commons::tool_intent::spool_chunk_read_path(tool_name, args).is_some())
 }
 
 /// Retain a bounded, UTF-8-safe tail of live deltas. Completion replaces this
@@ -103,8 +65,23 @@ impl DesktopView {
     pub(super) fn restore_review_summaries(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
         let mut completions: HashMap<&str, usize> = HashMap::new();
         let mut item_turns: HashMap<&str, Option<&str>> = HashMap::new();
+        // Turns in the order they ran, and the request each one worked on.
+        let mut turn_order: HashMap<&str, usize> = HashMap::new();
+        let mut turn_requests: HashMap<&str, &str> = HashMap::new();
+        let mut request = None;
         for event in events {
             match event.event() {
+                vtcode_exec_events::ThreadEvent::TurnStarted(started) => {
+                    request = started.context.as_deref().map(|context| {
+                        let turn = context.turn_id.as_str();
+                        let from_user = context.origin == vtcode_exec_events::InputOrigin::User;
+                        let request = request.filter(|_| !from_user).unwrap_or(turn);
+                        let next = turn_order.len();
+                        let _position = turn_order.entry(turn).or_insert(next);
+                        let _previous = turn_requests.insert(turn, request);
+                        request
+                    });
+                }
                 vtcode_exec_events::ThreadEvent::TurnCompleted(completed) => {
                     if let Some(id) = completed.final_response_item_id.as_deref() {
                         *completions.entry(id.as_str()).or_default() += 1;
@@ -160,6 +137,27 @@ impl DesktopView {
                 self.restored_history.restored_review_history_incomplete,
             );
         }
+        // Restored edits follow the loaded messages, so those of a turn before
+        // the newest loaded one are out of place.
+        let position = |turn: &str| turn_order.get(turn).copied();
+        let newest_loaded = self
+            .transcript
+            .items()
+            .filter_map(|item| position((*item_turns.get(item.canonical_item_id.as_deref()?)?)?))
+            .max();
+        let displaced: HashSet<&str> = self
+            .restored_history
+            .restored_change_turns
+            .iter()
+            .map(String::as_str)
+            .filter(|turn| newest_loaded.is_some_and(|newest| position(turn).is_none_or(|turn| turn < newest)))
+            .collect();
+        let running_turn = self.turn_lifecycle.active_turn_id.as_deref();
+        let incomplete = self.restored_history.restored_review_history_incomplete;
+        self.transcript.restore_requests(&turn_requests, request);
+        self.transcript
+            .share_unanswered_change_cards(running_turn, &displaced, incomplete);
+        self.transcript.combine_request_cards(running_turn, incomplete);
     }
 
     pub(super) fn restore_completion_times(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
@@ -236,12 +234,13 @@ impl DesktopView {
     }
 
     pub(super) fn finish_unverified_turn(&mut self, message: &str) {
-        self.submissions.pending_submission = None;
-        self.submissions.pending_first_submission = false;
+        self.submissions.clear_sent();
         self.prune_attachment_thumbnails();
         self.running = false;
         self.ui_progress_active = false;
-        self.turn_lifecycle.active_turn_id = None;
+        if let Some(turn_id) = self.turn_lifecycle.active_turn_id.take() {
+            self.transcript.end_request_turn(&turn_id);
+        }
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.transcript.turn_unverified").to_string();
@@ -554,6 +553,7 @@ impl DesktopView {
                 edit_path_for_change(row, diff)
             });
         self.transcript.set_edit_path(id, path.as_deref());
+        self.transcript.set_change_linked(&format!("{id}:changes"), path.is_some());
     }
 
     /// Project restored file-change snapshots after a session load.
@@ -567,6 +567,7 @@ impl DesktopView {
             if let Some(context) = item.context.as_deref() {
                 self.transcript.set_item_turn(&item.id, &context.turn_id);
                 self.transcript.set_item_canonical_turn(&item.id, &context.turn_id);
+                let _new = self.restored_history.restored_change_turns.insert(context.turn_id.clone());
             }
         }
     }
@@ -600,9 +601,7 @@ impl DesktopView {
             card.patch.clone(),
         );
         item.diff = Some(card);
-        // New cards arrive collapsed: the header (files, +/− counts, apply
-        // status) summarizes the change, and the patch expands on demand.
-        // `upsert` preserves the user's toggle on later updates to the card.
+        self.mark_recorded_changes_stale();
         self.transcript.upsert(item);
     }
 }
@@ -610,12 +609,11 @@ impl DesktopView {
 mod activity;
 use activity::invocation_tool_name;
 pub(super) use activity::{describe_activity, turn_activity_status};
-mod diff_lines;
-pub(super) use diff_lines::*;
 
 impl DesktopView {
     pub(super) fn push_restored_activity(&mut self, item: TranscriptItem) {
         self.restored_history.restored_activity.push(item);
+        self.restored_history.bump_activity_revision();
     }
 
     /// Append a restored session poll/wait row, merging it into the trailing
@@ -686,6 +684,7 @@ impl DesktopView {
         let before = self.restored_history.restored_activity.len();
         self.restored_history.restored_activity.retain(|item| keep(item));
         if self.restored_history.restored_activity.len() != before {
+            self.restored_history.bump_activity_revision();
             if !self.restored_history.restored_poll_redirects.is_empty() {
                 let remaining: HashSet<&str> = self
                     .restored_history
@@ -702,6 +701,7 @@ impl DesktopView {
 
     pub(super) fn clear_restored_activity(&mut self) {
         self.restored_history.restored_activity.clear();
+        self.restored_history.bump_activity_revision();
         self.restored_history.restored_poll_redirects.clear();
     }
 }

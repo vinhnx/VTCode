@@ -48,7 +48,7 @@ impl DesktopView {
     /// closure.
     pub(super) fn render_connections_settings_content(
         props: ConnectionsSettingsProps,
-        _view: Entity<Self>,
+        view: Entity<Self>,
         cx: &mut App,
     ) -> AnyElement {
         let colors = cx.theme().colors;
@@ -128,8 +128,7 @@ impl DesktopView {
                         ))
                         .child(settings_row(
                             terminal_row_title.clone(),
-                            "Terminal runs the handoff automatically; other terminals open with the command copied."
-                                .to_string(),
+                            "Continuing a thread opens this app at the workspace with the command copied.".to_string(),
                             Select::new(&props.cli_terminal_select)
                                 .id("cli-terminal-select")
                                 .accessibility_label(terminal_row_title)
@@ -148,10 +147,10 @@ impl DesktopView {
                                             rust_i18n::t!("app.settings.connections.terminal_builtin_run").to_string(),
                                         )
                                         .small()
-                                        .on_click(move |_, _, app| {
-                                            app.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                                run_command.clone(),
-                                            ));
+                                        .on_click(move |_, window, app| {
+                                            view.update(app, |view, cx| {
+                                                view.run_in_terminal(&run_command, window, cx);
+                                            });
                                         })
                                 },
                                 &colors,

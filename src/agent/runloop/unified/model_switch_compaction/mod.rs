@@ -7,6 +7,9 @@
 //! explicit interface so the logic can be unit-tested without constructing a
 //! renderer, an inline loop, or a full session context.
 
+mod apply;
+mod resumed_route;
+
 use std::path::Path;
 
 use anyhow::Result;
@@ -21,6 +24,9 @@ use crate::agent::runloop::unified::turn::compaction::{
     CompactionContext, CompactionOutcome, CompactionState, compact_history_on_model_switch_in_place,
 };
 use vtcode_core::core::agent::request_envelope::SegmentBoundaryReason;
+
+pub(crate) use apply::{ModelRouteSwitch, apply_model_switch_compaction};
+pub(crate) use resumed_route::{ResumedRouteContext, ResumedRouteSwitch, settle_resumed_route};
 
 /// Mutable handles required to compact the conversation when the main model or
 /// provider is switched mid-session. All production call sites must populate
@@ -90,7 +96,7 @@ pub(crate) fn is_real_model_switch(prev_provider: &str, prev_model: &str, new_pr
 /// here keeps every installed-client switch safe, including disabled, failed,
 /// and already-compact outcomes where no summary rewrites the history. The
 /// skipped path leaves the old client active and keeps its items.
-fn clear_cross_model_reasoning_items(history: &mut [Message]) -> usize {
+pub(crate) fn clear_cross_model_reasoning_items(history: &mut [Message]) -> usize {
     let mut cleared = 0usize;
     for message in history {
         if message.reasoning_details.as_ref().is_some_and(|details| !details.is_empty()) {

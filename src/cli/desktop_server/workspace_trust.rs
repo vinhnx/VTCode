@@ -17,6 +17,8 @@ use vtcode_desktop_protocol::{
     WorkspaceTrustSnapshot, WorkspaceTrustUpdateParams,
 };
 
+use crate::startup::{EnvTrustOverride, TRUST_OVERRIDE_ENV, env_trust_override};
+
 fn to_wire(level: WorkspaceTrustLevel) -> WorkspaceTrustLevelWire {
     match level {
         WorkspaceTrustLevel::ToolsPolicy => WorkspaceTrustLevelWire::ToolsPolicy,
@@ -42,13 +44,23 @@ fn to_wire_entry(entry: WorkspaceTrustEntry) -> WorkspaceTrustEntryWire {
 /// Read the authoritative trust snapshot. Any read failure fails closed to
 /// restricted: an unavailable store must never look like a trusted workspace.
 pub(super) async fn snapshot(workspace: &Path) -> WorkspaceTrustSnapshot {
-    let current = match load_workspace_trust_level(workspace).await {
-        Ok(level) => level.map(to_wire),
+    let persisted = match load_workspace_trust_level(workspace).await {
+        Ok(level) => level,
         Err(error) => {
             tracing::warn!(target: "vtcode.desktop", %error, "workspace trust read failed; treating as restricted");
             None
         }
     };
+    // Same order as the CLI: saved full-auto trust wins, then the override.
+    let current = match env_trust_override() {
+        Ok(Some(EnvTrustOverride::FullAuto)) => Some(WorkspaceTrustLevel::FullAuto),
+        Ok(Some(EnvTrustOverride::Deny) | None) => persisted,
+        Err(error) => {
+            tracing::warn!(target: "vtcode.desktop", %error, "ignoring an invalid workspace trust override");
+            persisted
+        }
+    }
+    .map(to_wire);
     let mut entries = match workspace_trust_entries().await {
         Ok(entries) => entries
             .into_iter()
@@ -91,7 +103,14 @@ pub(super) async fn update(workspace: &Path, params: WorkspaceTrustUpdateParams)
     };
 
     match params.level {
-        Some(level) => update_workspace_trust_key(&target_key, to_core(level)).await?,
+        Some(level) => {
+            if env_trust_override()? == Some(EnvTrustOverride::Deny) {
+                bail!(
+                    "Workspace trust denied via {TRUST_OVERRIDE_ENV}=deny. Unset the variable, then restart VT Code to grant trust."
+                );
+            }
+            update_workspace_trust_key(&target_key, to_core(level)).await?;
+        }
         None => {
             revoke_workspace_trust_key(&target_key).await?;
         }
@@ -124,6 +143,38 @@ mod tests {
             .await
             .expect_err("grant without consent must fail");
         assert!(error.to_string().contains("explicit consent"), "the failure names the missing attestation: {error}");
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn environment_override_applies_as_in_the_cli() {
+        let user = super::super::tests::IsolatedUserConfig::new();
+        let env = &user.env;
+        let previous = std::env::var_os(TRUST_OVERRIDE_ENV);
+        let directory = tempfile::tempdir().expect("workspace");
+        let grant = || WorkspaceTrustUpdateParams {
+            workspace: None,
+            level: Some(WorkspaceTrustLevelWire::FullAuto),
+            confirmed: true,
+        };
+
+        env.set_var(TRUST_OVERRIDE_ENV, "full-auto");
+        assert_eq!(snapshot(directory.path()).await.current, Some(WorkspaceTrustLevelWire::FullAuto));
+
+        env.set_var(TRUST_OVERRIDE_ENV, "deny");
+        let error = update(directory.path(), grant()).await.expect_err("deny refuses a new grant");
+        assert!(error.to_string().contains(TRUST_OVERRIDE_ENV), "{error}");
+        assert_eq!(snapshot(directory.path()).await.current, None);
+
+        env.remove_var(TRUST_OVERRIDE_ENV);
+        update(directory.path(), grant()).await.expect("grant without an override");
+        env.set_var(TRUST_OVERRIDE_ENV, "deny");
+        assert_eq!(
+            snapshot(directory.path()).await.current,
+            Some(WorkspaceTrustLevelWire::FullAuto),
+            "saved trust wins over deny"
+        );
+        env.restore_var(TRUST_OVERRIDE_ENV, previous);
     }
 
     #[tokio::test]

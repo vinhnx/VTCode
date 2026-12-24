@@ -757,6 +757,7 @@ fn classify_llm_metadata(metadata: Option<&crate::llm::LLMErrorMetadata>, fallba
 
 mod recovery;
 mod safeguard;
+pub use recovery::POLICY_DENIED_NEXT_ACTION;
 pub use safeguard::{SafeguardDenial, SafeguardKind};
 #[cfg(test)]
 mod tests;

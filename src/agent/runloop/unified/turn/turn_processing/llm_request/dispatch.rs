@@ -90,24 +90,28 @@ async fn run_streaming_dispatch(
         {
             let first_progress_timeout =
                 FirstProgressTimeout::starting_now(Duration::from_secs(first_progress_timeout_secs));
-            let prompt_session = tokio::select! {
-                biased;
-                _ = wait_for_stop(ctx.ctrl_c_state, ctx.ctrl_c_notify) => {
-                    return AttemptDispatch::Abort(interrupted_provider_error(&turn_snapshot.provider_name));
+            tokio::pin!(start_prompt_session);
+            let prompt_session = loop {
+                tokio::select! {
+                    biased;
+                    _ = wait_for_stop(ctx.ctrl_c_state, ctx.ctrl_c_notify) => {
+                        return AttemptDispatch::Abort(interrupted_provider_error(&turn_snapshot.provider_name));
+                    }
+                    _ = tokio::time::sleep_until(first_progress_timeout.deadline) => {
+                        return AttemptDispatch::Abort(anyhow::anyhow!(
+                            "LLM first token timed out after {} seconds",
+                            first_progress_timeout_secs
+                        ));
+                    }
+                    result = &mut start_prompt_session => match result {
+                        Ok(prompt_session) => break prompt_session,
+                        Err(error) => return AttemptDispatch::Abort(anyhow::Error::from(error)),
+                    },
+                    () = ctx.runtime_steering.pump_steering_while_blocked() => continue,
                 }
-                _ = tokio::time::sleep_until(first_progress_timeout.deadline) => {
-                    return AttemptDispatch::Abort(anyhow::anyhow!(
-                        "LLM first token timed out after {} seconds",
-                        first_progress_timeout_secs
-                    ));
-                }
-                result = start_prompt_session => match result {
-                    Ok(prompt_session) => prompt_session,
-                    Err(error) => return AttemptDispatch::Abort(anyhow::Error::from(error)),
-                },
             };
             let (mut stream, mut runtime_requests) = prompt_session_to_stream(request.model.clone(), prompt_session);
-            render_stream_with_options_and_copilot_runtime_impl(
+            render_stream_with_options_and_copilot_runtime_impl_with_steering(
                 &turn_snapshot.provider_name,
                 &mut stream,
                 None,
@@ -120,6 +124,7 @@ async fn run_streaming_dispatch(
                 ctx.ctrl_c_notify,
                 stream_options,
                 Some(&mut progress),
+                Some(ctx.runtime_steering),
             )
             .await
             .map_err(anyhow::Error::new)
@@ -178,13 +183,15 @@ async fn run_non_streaming_dispatch(
         let keepalive_sleep = tokio::time::sleep_until(next_keepalive_at);
         tokio::pin!(keepalive_sleep);
 
-        let outcome = tokio::select! {
+        let (outcome, steering_woke) = tokio::select! {
             biased;
-            _ = &mut cancel_notifier => {
-                Some(Err(interrupted_provider_error(&turn_snapshot.provider_name)))
-            }
-            res = &mut generate_future => Some(res.map_err(anyhow::Error::from)),
-            _ = &mut keepalive_sleep => None,
+            _ = &mut cancel_notifier => (
+                Some(Err(interrupted_provider_error(&turn_snapshot.provider_name))),
+                false,
+            ),
+            res = &mut generate_future => (Some(res.map_err(anyhow::Error::from)), false),
+            _ = &mut keepalive_sleep => (None, false),
+            () = ctx.runtime_steering.pump_steering_while_blocked() => (None, true),
         };
 
         if let Some(outcome) = outcome {
@@ -192,6 +199,9 @@ async fn run_non_streaming_dispatch(
                 Ok(response) => break Ok((response, false)),
                 Err(err) => break Err(err),
             }
+        }
+        if steering_woke {
+            continue;
         }
 
         let elapsed = keepalive_started_at.elapsed();

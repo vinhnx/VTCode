@@ -170,7 +170,7 @@ impl AgentRunner {
         let final_answer = planning_response.or_else(|| final_answer_text(&runtime.state));
         if !summary.trim().is_empty() {
             // Preserve the user-facing result in the event stream.
-            event_recorder.agent_message(final_answer.as_deref().unwrap_or(&summary));
+            event_recorder.final_agent_message(final_answer.as_deref().unwrap_or(&summary));
             // Also display summary prominently for immediate visibility in TUI transcript
             self.runner_println(format_args!("\n{} Agent Task Summary\n{}", style("[Task]").cyan().bold(), summary));
         }

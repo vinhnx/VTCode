@@ -222,13 +222,19 @@ impl DesktopView {
         // instead of stretching the composer, while the header and the
         // decision row stay pinned. Details nest no vertical scroll of their
         // own, so wheel input and the only scrollbar belong to this region.
+        // The region gives way while the user has the trust page open above it.
+        let max_height = if self.should_render_forced_trust_panel() {
+            160.
+        } else {
+            360.
+        };
         let mut body = div()
             .id("interaction-body")
             .w_full()
             .min_h_0()
             .lock_scroll_axis()
             .test_support()
-            .max_h(px(360.))
+            .max_h(px(max_height))
             .flex()
             .flex_col()
             .gap_2()

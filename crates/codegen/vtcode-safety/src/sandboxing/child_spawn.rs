@@ -153,6 +153,16 @@ pub const PRESERVED_ENV_VARS: &[&str] = &[
     "TMP",
 ];
 
+/// Makes git ignore bare repositories it merely finds in a directory.
+///
+/// A workspace can commit a bare repository whose config names programs for git
+/// to run. Commands that may only read are launched with this setting.
+pub const BARE_REPOSITORY_GUARD_ENV: [(&str, &str); 3] = [
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "safe.bareRepository"),
+    ("GIT_CONFIG_VALUE_0", "explicit"),
+];
+
 /// Sandbox environment markers set for child processes.
 pub const VTCODE_SANDBOX_ACTIVE: &str = "VTCODE_SANDBOX_ACTIVE";
 pub const VTCODE_SANDBOX_NETWORK_DISABLED: &str = "VTCODE_SANDBOX_NETWORK_DISABLED";
@@ -187,6 +197,14 @@ pub fn build_sanitized_env(
         if let Some(value) = value {
             sanitized.insert(key.to_string(), value.clone());
         }
+    }
+
+    // These names can carry any git setting, so keep them only as the guard.
+    if BARE_REPOSITORY_GUARD_ENV
+        .iter()
+        .all(|(key, value)| current_env.get(*key).is_some_and(|current| current == value))
+    {
+        sanitized.extend(BARE_REPOSITORY_GUARD_ENV.map(|(key, value)| (key.to_string(), value.to_string())));
     }
 
     // Add sandbox markers so downstream tools know what's happening
@@ -273,6 +291,31 @@ mod tests {
         assert!(should_filter_env_var("custom_access_token"));
         assert!(should_filter_env_var("dyld_insert_libraries"));
         assert!(!should_filter_env_var("PROJECT_NAME"));
+    }
+
+    #[test]
+    fn sanitized_env_keeps_only_the_exact_bare_repository_guard() {
+        let guard: HashMap<String, String> = BARE_REPOSITORY_GUARD_ENV
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        let sanitized = build_sanitized_env(&guard, true, false, "test", &[]);
+        for (key, value) in BARE_REPOSITORY_GUARD_ENV {
+            assert_eq!(sanitized.get(key).map(String::as_str), Some(value), "missing {key}");
+        }
+
+        // The same variables can inject any git setting, so a changed or
+        // incomplete set must not pass.
+        for (key, value) in [
+            ("GIT_CONFIG_COUNT", "2"),
+            ("GIT_CONFIG_KEY_0", "core.fsmonitor"),
+            ("GIT_CONFIG_VALUE_0", "all"),
+        ] {
+            let mut changed = guard.clone();
+            drop(changed.insert(key.to_string(), value.to_string()));
+            let sanitized = build_sanitized_env(&changed, true, false, "test", &[]);
+            assert!(!sanitized.keys().any(|name| name.starts_with("GIT_CONFIG_")), "{key}={value}: {sanitized:?}");
+        }
     }
 
     #[test]

@@ -13,7 +13,10 @@ mod history_cleaning;
 
 #[cfg(test)]
 use history_cleaning::archived_prompt_content;
-pub(crate) use history_cleaning::clean_archived_prompts;
+#[cfg(test)]
+use history_cleaning::clean_archived_prompts;
+pub(crate) use history_cleaning::load_recent_prompts;
+use history_cleaning::merge_project_prompts;
 
 pub(super) struct SessionThreadBootstrap {
     pub(super) thread_id: String,
@@ -303,7 +306,10 @@ pub(crate) fn resolve_thread_completion_status(
     session_end_reason.thread_completion_status(budget_limit_reached)
 }
 
-/// Load user prompts from recent session archives (last 24 hours) and inject
+/// Prompts injected into the picker for each of the project and global scopes.
+const ARCHIVED_PROMPTS_PER_SCOPE: usize = 20;
+
+/// Load user prompts from recent session archives and inject
 /// them into the history picker so Ctrl+R can search across sessions.
 ///
 /// Only genuine user-typed prompts are kept: archived messages tagged with
@@ -315,19 +321,21 @@ pub(crate) fn resolve_thread_completion_status(
 /// is stored; the picker collapses it to a single display row and restores the
 /// full text on accept.
 pub(super) async fn load_archived_prompts_for_history(handle: &vtcode_ui::tui::app::InlineHandle, workspace: &Path) {
-    let listings = match session_archive::list_recent_sessions(50).await {
-        Ok(listings) => listings,
-        Err(_) => return,
-    };
+    use vtcode_commons::history_scope::HistoryScope;
 
-    let entries: Vec<ArchivedPromptEntry> = clean_archived_prompts(&listings, workspace, 20)
-        .into_iter()
-        .map(|prompt| ArchivedPromptEntry {
-            content: prompt.content,
-            created_at: prompt.created_at,
-            in_workspace: prompt.in_workspace,
-        })
-        .collect();
+    let (everywhere, project) = tokio::join!(
+        load_recent_prompts(HistoryScope::Everywhere, workspace, ARCHIVED_PROMPTS_PER_SCOPE),
+        load_recent_prompts(HistoryScope::Project, workspace, ARCHIVED_PROMPTS_PER_SCOPE),
+    );
+    let entries: Vec<ArchivedPromptEntry> =
+        merge_project_prompts(everywhere.unwrap_or_default(), project.unwrap_or_default())
+            .into_iter()
+            .map(|prompt| ArchivedPromptEntry {
+                content: prompt.content,
+                created_at: prompt.created_at,
+                in_workspace: prompt.in_workspace,
+            })
+            .collect();
 
     if !entries.is_empty() {
         handle.set_archived_history(entries);

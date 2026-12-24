@@ -382,6 +382,20 @@ async fn compute_permission_prompt_flags(
         && tool_registry
             .has_persisted_approval(&approval_learning_target.approval_key)
             .await;
+    // An explicit web-fetch domain grant (exact host or parent domain) is the
+    // user's own review of that destination, so it satisfies the safety gate
+    // the same way an explicit tool Allow does. The grant must name the
+    // fetched host or a parent domain of it; the tool-level key never counts.
+    let web_fetch_domain_persisted = (data.normalized_tool_name == tools::WEB_FETCH
+        || data.normalized_tool_name == tools::FETCH_URL)
+        && shell_approval::is_web_fetch_domain_approval_key(&approval_learning_target.approval_key)
+        && (tool_registry
+            .has_persisted_approval(&approval_learning_target.approval_key)
+            .await
+            || match &approval_learning_target.parent_domain_key {
+                Some(parent_key) => tool_registry.has_persisted_approval(parent_key).await,
+                None => false,
+            });
     // Auto-approve ("skip confirmations") is the user's standing approval for
     // shell commands in every agent mode, matching the `exec_command` Allow
     // overlay Build/Auto already carry. Explicit denies, the command policy,
@@ -397,6 +411,7 @@ async fn compute_permission_prompt_flags(
     let safety_requires_prompt = safety_approval_justification
         && data.policy_decision != ToolPermissionDecision::Allow
         && !skill_approval_persisted
+        && !web_fetch_domain_persisted
         && !skip_command_confirmation;
     let raw_requires_rule_prompt = hook_requires_prompt
         || data.permission_decision == ResolvedPermissionDecision::Ask
@@ -436,6 +451,7 @@ async fn compute_permission_prompt_flags(
             &approval_learning_target,
             exact_shell_approval_target.as_ref(),
         )
+        .chain(permanent_web_fetch_cache_keys(&approval_learning_target))
         .any(|key| permission_cache.can_use_cached(key))
     } else {
         false
@@ -460,8 +476,33 @@ async fn compute_permission_prompt_flags(
     // assessment may differ from the original approval context.
     // In full-auto mode, allow reuse when the session cache confirms a prior
     // approval for this exact command — the user already said yes.
-    let can_reuse_saved_approval =
-        !safety_requires_prompt && (!auto_permission_classifier_review || cached_command_approval);
+    // A session-cached domain grant for this host (or its parent domain) is
+    // likewise an explicit user review, so it may satisfy a safety-flagged
+    // fetch even though the persisted check above only covers permanent
+    // grants. Deny/policy gates run before this computation and still win.
+    let web_fetch_domain_cached =
+        if data.normalized_tool_name == tools::WEB_FETCH || data.normalized_tool_name == tools::FETCH_URL {
+            match tool_permission_cache {
+                Some(cache) => {
+                    let permission_cache = cache.read().await;
+                    session_approval_cache_keys(
+                        tool_name,
+                        cache_key,
+                        &approval_learning_target,
+                        exact_shell_approval_target.as_ref(),
+                    )
+                    .chain(permanent_web_fetch_cache_keys(&approval_learning_target))
+                    .any(|key| {
+                        shell_approval::is_web_fetch_domain_approval_key(key) && permission_cache.can_use_cached(key)
+                    })
+                }
+                None => false,
+            }
+        } else {
+            false
+        };
+    let can_reuse_saved_approval = (!safety_requires_prompt || web_fetch_domain_cached)
+        && (!auto_permission_classifier_review || cached_command_approval);
     Ok(PromptFlags {
         effective_permission_decision,
         safety_requires_prompt,

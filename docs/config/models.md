@@ -10,7 +10,7 @@ The AI provider that VT Code should use.
 
 ```toml
 [agent]
-provider = "anthropic"  # available: openai, anthropic, google, meta, deepseek, copilot, openrouter, vercel, mimo, huggingface, zai, moonshot, minimax, mistral, qwen, stepfun, evolink, poolside, xai, nvidia, merge-gateway, ollama, lmstudio, llamacpp
+provider = "anthropic"  # available: openai, anthropic, google, meta, deepseek, copilot, openrouter, vercel, mimo, huggingface, zai, moonshot, minimax, mistral, qwen, stepfun, xai, nvidia, merge-gateway, ollama, lmstudio, llamacpp
 default_model = "claude-sonnet-5"  # overrides the default model for the selected provider
 ```
 
@@ -257,14 +257,14 @@ between multiple custom endpoints without losing track of the active one.
 ### providers (model list overrides)
 
 Use `[providers.<name>]` to extend a built-in provider's model list with additional custom models. This is useful when
-you want to add models to an existing provider (e.g., OpenCode Zen, OpenCode Go) without creating an entirely new custom
+you want to add models to an existing provider (e.g., OpenAI, Anthropic) without creating an entirely new custom
 provider.
 
 ```toml
-[providers.opencode-zen]
-models = ["gpt-5.6-sol", "claude-sonnet-5", "glm-5.1"]
+[providers.openai]
+models = ["ft:gpt-5.4:my-org:custom-model:v1"]
 base_url = "https://custom-endpoint.example.com"   # optional
-api_key_env = "MY_CUSTOM_KEY"                        # optional
+api_key_env = "OPENAI_API_KEY"                       # optional
 ```
 
 Each `[providers.<name>]` section supports. Its `api_key_env` override also becomes the credential identity used by
@@ -280,7 +280,7 @@ set `base_url` or `api_key_env`; model-list-only overrides remain available ther
 | `base_url`    | `string`   | No       | Override the provider's default API endpoint.                    |
 | `api_key_env` | `string`   | No       | Override the provider's default API key environment variable.    |
 
-The provider key must match a built-in provider (e.g., `opencode-zen`, `opencode-go`, `openai`, `anthropic`). Custom
+The provider key must match a built-in provider (e.g., `openai`, `anthropic`). Custom
 models appear in the `/model` picker alongside the provider's built-in entries.
 
 #### Example: Adding fine-tuned models to OpenAI
@@ -290,13 +290,13 @@ models appear in the `/model` picker alongside the provider's built-in entries.
 models = ["ft:gpt-5.4:my-org:custom-model:v1"]
 ```
 
-#### Example: Overriding OpenCode Zen endpoint
+#### Example: Overriding the OpenAI endpoint
 
 ```toml
-[providers.opencode-zen]
+[providers.openai]
 models = ["gpt-5.6-sol", "claude-sonnet-5"]
 base_url = "https://my-proxy.example.com/v1"
-api_key_env = "MY_PROXY_KEY"
+api_key_env = "OPENAI_API_KEY"
 ```
 
 ### Provider whitelisting
@@ -306,7 +306,7 @@ where only approved inference endpoints should be reachable — for example, a c
 
 ```toml
 # Allow only corporate gateways + Gemini
-providers_whitelist = ["opencode-zen", "opencode-go", "gemini"]
+providers_whitelist = ["openai", "anthropic", "gemini"]
 ```
 
 When `providers_whitelist` is non-empty:
@@ -321,9 +321,9 @@ available — this is the backward-compatible default.
 
 Whitelist entries may be:
 
-- A built-in provider key (`openai`, `anthropic`, `gemini`, `opencode-zen`, `opencode-go`, `ollama`, `lmstudio`,
+- A built-in provider key (`openai`, `anthropic`, `gemini`, `ollama`, `lmstudio`,
   `llamacpp`, `copilot`, `deepseek`, `openrouter`, `moonshot`, `zai`, `minimax`, `mimo`, `mistral`, `huggingface`,
-  `qwen`, `stepfun`, `evolink`, `poolside`).
+  `qwen`, `stepfun`).
 - A `name` from a `[[custom_providers]]` entry.
 
 Matching is case-insensitive.

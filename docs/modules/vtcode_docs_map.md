@@ -239,7 +239,7 @@ below based on the topic area.
 
 - **File**: `docs/development/desktop-design-system.md`
   - **Content**: Desktop Design System
-  - **Topics**: Start from the spine, Transcript disclosure rows, Change-summary cards, Typography, Icons and actions
+  - **Topics**: Start from the spine, Transcript disclosure rows, Changed-files card, Typography, Icons and actions
   - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
     does Transcript disclosure rows work?"
 
@@ -252,6 +252,13 @@ below based on the topic area.
   - **Topics**: Concept workspace layout
   - **User Questions**: "What can you tell me about Desktop shell and app icon?", "How does Concept workspace layout
     work?"
+
+- **File**: `docs/development/desktop-terminal.md`
+  - **Content**: Desktop terminal
+  - **Topics**: Open and close, Which shell, Commands from the conversation and Settings, Terminal text in a message,
+    Keys
+  - **User Questions**: "What can you tell me about Desktop terminal?", "How does Open and close work?", "How does Which
+    shell work?"
 
 - **File**: `docs/development/desktop-shortcut-parity.md`
   - **Content**: Desktop⇄CLI Shortcut Parity Matrix
@@ -687,8 +694,7 @@ below based on the topic area.
 
 - **File**: `docs/user-guide/exec-mode.md`
   - **Content**: Exec Mode Automation
-  - **Topics**: Launching exec mode, Dry-run mode, Continuation and verification, Structured event stream, Resuming
-    sessions
+  - **Topics**: Launching exec mode, Dry-run mode, Continuation and verification, Exit status, Read-only review
   - **User Questions**: "What can you tell me about Exec Mode Automation?", "How does Launching exec mode work?", "How
     does Dry-run mode work?"
 
@@ -993,23 +999,11 @@ below based on the topic area.
 
 ### LLM Providers & Models
 
-- **File**: `docs/providers/atlascloud.md`
-  - **Content**: Atlas Cloud Integration Guide
-  - **Topics**: Quickstart, Why This Works, Model Selection Notes, Validated 50-model pool, CLI Examples
-  - **User Questions**: "What can you tell me about Atlas Cloud Integration Guide?", "How does Quickstart work?", "How
-    does Why This Works work?"
-
 - **File**: `docs/providers/copilot.md`
   - **Content**: GitHub Copilot Managed Auth
   - **Topics**: What You Need, If `copilot` Is Missing, If `gh` Is Missing, Troubleshooting
   - **User Questions**: "What can you tell me about GitHub Copilot Managed Auth?", "How does What You Need work?", "How
     does If `copilot` Is Missing work?"
-
-- **File**: `docs/providers/hopscotch.md`
-  - **Content**: Hopscotch Integration Guide
-  - **Topics**: Configuration, Model Selection, Protocol Behavior, Troubleshooting, References
-  - **User Questions**: "What can you tell me about Hopscotch Integration Guide?", "How does Configuration work?", "How
-    does Model Selection work?"
 
 - **File**: `docs/providers/lmstudio.md`
   - **Content**: LM Studio Provider Guide
@@ -1064,18 +1058,6 @@ below based on the topic area.
   - **Topics**: Runtime surface, Endpoints, Request controls, Response fields, Verification
   - **User Questions**: "What can you tell me about Ollama Provider Quick Reference?", "How does Runtime surface work?",
     "How does Endpoints work?"
-
-- **File**: `docs/providers/omniroute.md`
-  - **Content**: OmniRoute Integration Guide
-  - **Topics**: Configuration, Model Selection, Protocol Behavior, Remote and Container Setups, Troubleshooting
-  - **User Questions**: "What can you tell me about OmniRoute Integration Guide?", "How does Configuration work?", "How
-    does Model Selection work?"
-
-- **File**: `docs/providers/openllm.md`
-  - **Content**: OpenLLM Integration Guide
-  - **Topics**: Configuration, Model Selection, Cloud Origin, Protocol Behavior, Troubleshooting
-  - **User Questions**: "What can you tell me about OpenLLM Integration Guide?", "How does Configuration work?", "How
-    does Model Selection work?"
 
 - **File**: `docs/providers/openrouter.md`
   - **Content**: OpenRouter Integration Guide

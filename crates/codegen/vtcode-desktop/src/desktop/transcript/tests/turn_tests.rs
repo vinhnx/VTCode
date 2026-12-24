@@ -281,8 +281,8 @@ fn turn_file_pages_reach_all_paths_and_return_to_preview() {
         .collect();
     transcript.push(final_item);
     for expected in [3, 53, 103, 0] {
-        transcript.toggle_turn_files("1");
-        assert_eq!(transcript.get(0).unwrap().turn_files_offset, expected);
+        transcript.toggle_changed_files("1");
+        assert_eq!(transcript.get(0).unwrap().changed_files_offset, expected);
     }
 }
 

@@ -378,8 +378,15 @@ path-dep pins in member manifests.
 
 **Triggers:** every pull request, pushes to `main`, and manual dispatch.
 
-**Jobs (parallel, no `needs:` edges):**
+**Jobs:** on a pull request, `scope` reads the diff first and the others start from its answer. Everything except
+`scope` and `fast-gates` can be skipped; a skipped job counts as passed. If `scope` fails, every job runs.
 
+- **scope** (seconds, no Rust toolchain): runs `scripts/ci_scope.py`. The Rust jobs (`clippy`, `tests`,
+  `platform-smoke`) are skipped only when every changed file is on its short list of paths that cannot reach a Rust
+  build: `apps/`, Markdown under `docs/`, `CHANGELOG.md`, `webmcp.yml`, and `README.md` or `AGENTS.md` outside code
+  folders. Unknown paths run them. `scripts/tests/test_ci_scope.py` fails if Rust code embeds a file on that list.
+- **web**: typechecks, tests and builds the website and the WebMCP editor when their inputs change. `webmcp.yml`
+  repeats these checks on `main` before it deploys.
 - **fast-gates** (seconds): `cargo fmt --all -- --check` plus the governance gates
   sourced from `scripts/common.sh` (`run_repo_governance_gates`), the structured
   logging lint, and the agent legibility lint. Every step runs even after another

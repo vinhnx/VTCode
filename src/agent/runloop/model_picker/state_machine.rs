@@ -431,24 +431,8 @@ impl ModelPickerState {
         if self.selected_anthropic_speed.is_some() && !self.anthropic_speed_eligible() {
             anyhow::bail!("Claude speed requires a supported native Anthropic route");
         }
-        // A model switch can land on a route that exposes structured reasoning
-        // but no configurable effort. Never carry the previous route's effort
-        // into that result; `None` is the explicit disable value for the new
-        // route and keeps finalization from issuing an invalid request.
-        let chosen_reasoning = if selection.reasoning_effort_supported {
-            // An inherited effort the new model does not support falls back
-            // to the model's default: the highest supported effort (nearest
-            // lower mapping first, so `xhigh` on a low/medium/high route
-            // becomes `high`, never an unsupported carry-over).
-            let inherited = self.selected_reasoning.unwrap_or(self.settings.current_reasoning);
-            let levels = selection.reasoning_effort_levels();
-            let level_names: Vec<&str> = levels.iter().map(|level| level.as_str()).collect();
-            crate::agent::runloop::unified::best_effort_reasoning(inherited, &level_names)
-                .or_else(|| crate::agent::runloop::unified::highest_supported_reasoning(&levels))
-                .unwrap_or(ReasoningEffortLevel::None)
-        } else {
-            ReasoningEffortLevel::None
-        };
+        let chosen_reasoning =
+            selection.effective_reasoning(self.selected_reasoning.unwrap_or(self.settings.current_reasoning));
         let reasoning_changed = chosen_reasoning != self.settings.current_reasoning;
         let chosen_service_tier = self.selected_service_tier.unwrap_or(self.settings.current_service_tier);
         let service_tier_changed = chosen_service_tier != self.settings.current_service_tier;

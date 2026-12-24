@@ -31,16 +31,38 @@ pub(super) struct ApprovalLearningTarget {
     pub approval_key: String,
     pub display_label: String,
     pub pattern: Option<LearnedPattern>,
+    /// Parent-domain approval key for web fetches (`web_fetch:example.com`
+    /// for host `docs.example.com`); `None` for every other tool. Carried
+    /// here so candidate-key iteration can borrow it without a temporary.
+    pub parent_domain_key: Option<String>,
 }
 
 impl ApprovalLearningTarget {
     pub fn new(approval_key: String, display_label: String) -> Self {
-        Self { approval_key, display_label, pattern: None }
+        Self {
+            approval_key,
+            display_label,
+            pattern: None,
+            parent_domain_key: None,
+        }
     }
 
     pub fn with_pattern(mut self, pattern: Option<LearnedPattern>) -> Self {
         self.pattern = pattern;
         self
+    }
+
+    pub fn with_parent_domain_key(mut self, parent_domain_key: Option<String>) -> Self {
+        self.parent_domain_key = parent_domain_key;
+        self
+    }
+
+    /// Whether this target names a single web-fetch destination (exact host
+    /// or its parent domain). Typed on the approval key's tool prefix and
+    /// host shape — never on the display label — so a shell target whose
+    /// label happens to read "fetch from …" cannot qualify.
+    pub fn is_web_fetch_domain(&self) -> bool {
+        is_web_fetch_domain_approval_key(&self.approval_key)
     }
 
     /// Iterate over every (key, label) pair this target contributes to
@@ -131,7 +153,114 @@ fn web_fetch_approval_target(tool_name: &str, tool_args: Option<&Value>) -> Opti
         return None;
     }
     let domain = web_fetch_domain(tool_args)?;
-    Some(ApprovalLearningTarget::new(format!("{tool_name}:{domain}"), format!("fetch from {domain}")))
+    let approval_key = format!("{tool_name}:{domain}");
+    let parent_domain_key = web_fetch_parent_approval_key(&approval_key);
+    Some(
+        ApprovalLearningTarget::new(approval_key, format!("fetch from {domain}"))
+            .with_parent_domain_key(parent_domain_key),
+    )
+}
+
+/// Parent domain of an exact host: drop the leftmost label once.
+///
+/// `docs.example.com` -> `example.com`, `www.example.co.uk` ->
+/// `example.co.uk`. A bare registrable host and a single label have no
+/// parent to widen to and return `None`. Dropping exactly one label can
+/// never reach a bare TLD; the only widening that could overshoot is to a
+/// two-label public suffix such as `co.uk`, so those are refused too:
+/// `example.co.uk` itself stays exact-host. This stays a conservative
+/// stand-in for eTLD+1 until a public-suffix list is available.
+fn web_fetch_parent_domain(host: &str) -> Option<String> {
+    let (_leftmost, parent) = host.split_once('.')?;
+    if parent.is_empty() || !parent.contains('.') || is_public_suffix(parent) {
+        return None;
+    }
+    Some(parent.to_string())
+}
+
+/// Whether a two-label host is itself a public suffix (e.g. `co.uk`).
+///
+/// Without a public-suffix list this is a small conservative table of the
+/// well-known second-level suffixes; anything not listed is treated as a
+/// registrable domain, which can only widen one label and never to a TLD.
+fn is_public_suffix(host: &str) -> bool {
+    matches!(
+        host,
+        "co.uk"
+            | "org.uk"
+            | "ac.uk"
+            | "gov.uk"
+            | "com.au"
+            | "net.au"
+            | "org.au"
+            | "co.nz"
+            | "com.br"
+            | "co.jp"
+            | "co.kr"
+            | "co.in"
+            | "co.za"
+            | "com.cn"
+            | "com.tw"
+            | "com.hk"
+            | "co.il"
+            | "com.mx"
+            | "com.ar"
+            | "com.sg"
+            | "com.my"
+            | "co.id"
+            | "com.pl"
+            | "com.tr"
+            | "com.sa"
+            | "co.ae"
+            | "com.eg"
+            | "com.pk"
+            | "com.bd"
+            | "com.ng"
+            | "co.ke"
+            | "com.ph"
+            | "com.vn"
+            | "com.co"
+            | "gob.mx"
+    )
+}
+
+/// Whether a persisted approval key names an explicit web-fetch domain grant.
+///
+/// Session and permanent grants are stored under the same
+/// `web_fetch:<host>` / `fetch_url:<host>` keys the learning target uses, so
+/// both exact-host and parent-domain grants match here.
+pub(super) fn is_web_fetch_domain_approval_key(key: &str) -> bool {
+    let Some((tool, domain)) = key.split_once(':') else {
+        return false;
+    };
+    (tool == tools::WEB_FETCH || tool == tools::FETCH_URL) && !domain.is_empty() && domain.contains('.')
+}
+
+/// Whether a persistent-approval target names a web-fetch destination.
+///
+/// Both forms are built only by `persistent_approval_target` for web-fetch
+/// tools: the exact-host `ExactInvocation` and the widened parent-domain
+/// `LearnedPattern`. Shell targets can also be `ExactInvocation` /
+/// `LearnedPattern`, so the variant alone cannot distinguish them — the
+/// caller pairs this with [`ApprovalLearningTarget::is_web_fetch_domain`],
+/// which is typed on the tool name and the parsed host.
+pub(super) fn is_web_fetch_domain_persistent_target(target: &PersistentApprovalTarget) -> bool {
+    matches!(
+        target,
+        PersistentApprovalTarget::ExactInvocation { .. } | PersistentApprovalTarget::LearnedPattern { .. }
+    )
+}
+
+/// Parent-domain approval key for a web-fetch learning-target key.
+///
+/// `web_fetch:docs.example.com` -> `web_fetch:example.com`. Returns `None`
+/// for non-web-fetch keys and hosts with no parent label to widen to.
+pub(super) fn web_fetch_parent_approval_key(approval_key: &str) -> Option<String> {
+    let (tool, host) = approval_key.split_once(':')?;
+    if tool != tools::WEB_FETCH && tool != tools::FETCH_URL {
+        return None;
+    }
+    Some(format!("{tool}:{}", web_fetch_parent_domain(host)?))
 }
 
 /// Build a skill-scoped approval key for `load_skill`.
@@ -289,11 +418,22 @@ pub(super) fn persistent_approval_target(
         };
     }
 
-    // Domain-scoped fetches and skill-scoped loads offer a named permanent
-    // approval instead of the broad tool-level one.
-    if let Some(target) = web_fetch_approval_target(tool_name, tool_args)
-        .or_else(|| load_skill_approval_target(tool_name, tool_args, skill_digest))
-    {
+    // Domain-scoped fetches offer a permanent approval for the parent domain
+    // (one label wider than the exact host, never a bare TLD), so approving
+    // `docs.example.com` once also covers `api.example.com`. Skill-scoped
+    // loads keep their exact named target.
+    if let Some(target) = web_fetch_approval_target(tool_name, tool_args) {
+        if let Some((tool, host)) = target.approval_key.split_once(':')
+            && let Some(parent) = web_fetch_parent_domain(host)
+        {
+            return PersistentApprovalTarget::LearnedPattern {
+                key: format!("{tool}:{parent}"),
+                display_label: format!("fetch from {parent} and its subdomains"),
+            };
+        }
+        return PersistentApprovalTarget::ExactInvocation { display_label: target.display_label };
+    }
+    if let Some(target) = load_skill_approval_target(tool_name, tool_args, skill_digest) {
         return PersistentApprovalTarget::ExactInvocation { display_label: target.display_label };
     }
 

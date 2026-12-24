@@ -42,7 +42,12 @@ fn secure_prompt_modal_esc_cancels_and_closes() {
 
     let event = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
 
-    assert!(event.is_none(), "Esc should not emit a submit event, got {event:?}");
+    // The host blocks on this prompt; without the event it would take the next
+    // composer submission for the secret.
+    assert!(
+        matches!(event, Some(InlineEvent::Transient(TransientEvent::Cancelled))),
+        "Esc must tell the host the prompt was cancelled, got {event:?}"
+    );
     assert!(!session.has_active_overlay(), "modal should be closed after Esc");
     assert!(session.core.input_manager.content().is_empty(), "input buffer should be cleared after Esc");
 }

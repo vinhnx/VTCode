@@ -122,28 +122,20 @@ pub(super) async fn handle_steering_messages(
     let ctrl_c_state = ctx.ctrl_c_state;
     let ctrl_c_notify = ctx.ctrl_c_notify;
 
-    let Some(mut receiver) = ctx.runtime_steering.take_receiver() else {
-        let user_input = apply_pending_follow_ups_mid_turn(
-            renderer,
-            ctx.runtime_steering,
-            working_history,
-            &ctx.goal_tracker,
-            ctx.ctrl_c_state,
-            ctx.handle,
-        )
-        .await?;
-        record_planning_steering_revision(ctx, user_input).await?;
-        return Ok(false);
-    };
-
+    let mut receiver = ctx.runtime_steering.take_receiver();
     // Inputs accepted during this call are acknowledged once their outcome is
     // known: delivered mid-turn ("Steered into active turn") or deferred to
     // the next turn after an interrupt ("Queued Follow-up Input").
     let mut accepted_this_call: Vec<String> = Vec::new();
     let steering_result: Result<bool> = loop {
-        let mut pending = Vec::new();
-        while let Ok(message) = receiver.try_recv() {
-            pending.push(message);
+        // Mid-block admission resolves follow-up receipts promptly but leaves
+        // control messages for this boundary. Replay them before newer channel
+        // messages so pause/resume/stop retain arrival order and precedence.
+        let mut pending = ctx.runtime_steering.take_deferred_control_messages();
+        if let Some(receiver) = receiver.as_mut() {
+            while let Ok(message) = receiver.try_recv() {
+                pending.push(message);
+            }
         }
 
         if pending.is_empty() {
@@ -171,20 +163,30 @@ pub(super) async fn handle_steering_messages(
                 }
             }
             pending.remove(0);
-            if handle_pause_signal(
-                renderer,
-                tool_registry,
-                ctrl_c_state,
-                ctrl_c_notify,
-                &mut receiver,
-                ctx.runtime_steering,
-                result,
-                pending,
-                &mut accepted_this_call,
-            )
-            .await?
-            {
-                break Ok(true);
+            if let Some(receiver) = receiver.as_mut() {
+                if handle_pause_signal(
+                    renderer,
+                    tool_registry,
+                    ctrl_c_state,
+                    ctrl_c_notify,
+                    receiver,
+                    ctx.runtime_steering,
+                    result,
+                    pending,
+                    &mut accepted_this_call,
+                )
+                .await?
+                {
+                    break Ok(true);
+                }
+            } else {
+                // A disconnected channel cannot resume. The stop branch above
+                // already ran, so retain any follow-ups and drop only controls.
+                for message in pending {
+                    if let SteeringMessage::FollowUpInput(steer) = message {
+                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, &mut accepted_this_call)?;
+                    }
+                }
             }
             continue;
         }
@@ -196,7 +198,7 @@ pub(super) async fn handle_steering_messages(
         }
     };
 
-    ctx.runtime_steering.set_receiver(Some(receiver));
+    ctx.runtime_steering.set_receiver(receiver);
     let steering_interrupted = steering_result?;
     if !steering_interrupted {
         // Deliver queued steering to the live history so the next LLM request
@@ -482,11 +484,11 @@ async fn handle_pause_signal(
 ) -> Result<bool> {
     display_status(renderer, "Paused by steering signal. Waiting for Resume...")?;
 
-    let mut resumed = false;
+    let mut paused = true;
     for message in pending {
         match message {
             SteeringMessage::Resume => {
-                resumed = true;
+                paused = false;
             }
             SteeringMessage::SteerStop => {
                 cancel_for_steering_stop(tool_registry, result).await;
@@ -495,11 +497,13 @@ async fn handle_pause_signal(
             SteeringMessage::FollowUpInput(steer) => {
                 queue_follow_up_input(renderer, runtime_steering, steer, accepted)?;
             }
-            SteeringMessage::Pause => {}
+            SteeringMessage::Pause => {
+                paused = true;
+            }
         }
     }
 
-    if resumed {
+    if !paused {
         display_status(renderer, "Resumed by steering signal.")?;
         return Ok(false);
     }

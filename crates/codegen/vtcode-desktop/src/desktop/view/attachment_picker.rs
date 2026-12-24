@@ -73,20 +73,15 @@ pub(super) fn read_attachment(root: &Path, path: &Path) -> Result<vtcode_desktop
 }
 
 impl DesktopView {
+    /// Choose files in the native picker. They attach like dropped files.
     pub(super) fn attach_files(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        const MAX_ATTACHMENTS: usize = 5;
-
-        if self.attachment_panel.attachments_picker_open
-            || self.workspace.is_none()
-            || self.session_load.session_request.is_some()
-        {
+        if self.attachment_panel.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }
-        self.attachment_panel.attachments_picker_open = true;
         let Some(workspace) = self.workspace.clone() else {
-            self.attachment_panel.attachments_picker_open = false;
             return;
         };
+        self.attachment_panel.attachments_picker_open = true;
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -95,70 +90,25 @@ impl DesktopView {
         });
         cx.notify();
         let session_id = self.selected_session_id.clone();
-        self.attachment_panel.attachments_task = Some(cx.spawn(async move |view, cx| {
-            let result = picked.await;
-            let result = match result {
-                Ok(Ok(Some(paths))) => {
-                    let root = workspace.clone();
-                    // Bound both work and retained data, even for a very large native selection.
-                    Ok(cx
-                        .background_spawn(async move {
-                            let overflow = paths.len() > MAX_ATTACHMENTS;
-                            let results = paths
-                                .into_iter()
-                                .take(MAX_ATTACHMENTS)
-                                .map(|path| read_attachment(&root, &path))
-                                .collect::<Vec<_>>();
-                            (results, overflow)
-                        })
-                        .await)
-                }
-                Ok(Ok(None)) => Ok((Vec::new(), false)),
+        self.attachment_panel.attachments_picker_task = Some(cx.spawn(async move |view, cx| {
+            let picked = match picked.await {
+                Ok(Ok(paths)) => Ok(paths.unwrap_or_default()),
                 Ok(Err(error)) => Err(rust_i18n::t!("app.files.picker_failed", error = error.to_string()).to_string()),
                 Err(_) => Err(rust_i18n::t!("app.files.picker_disconnected").to_string()),
             };
             let _updated = view.update(cx, |view, cx| {
                 view.attachment_panel.attachments_picker_open = false;
-                if view.workspace.as_ref() != Some(&workspace) || view.selected_session_id != session_id {
-                    cx.notify();
-                    return;
-                }
-                match result {
-                    Err(error) => view.error = Some(error),
-                    Ok((results, overflow)) => {
-                        if overflow {
-                            view.error =
-                                Some(rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = MAX_ATTACHMENTS).to_string());
-                        }
-                        for result in results {
-                            match result {
-                                Ok(attachment) => {
-                                    if view
-                                        .attachment_panel
-                                        .attachments
-                                        .iter()
-                                        .any(|existing| existing.path == attachment.path)
-                                    {
-                                        continue;
-                                    }
-                                    if view.attachment_panel.attachments.len() >= MAX_ATTACHMENTS {
-                                        view.error = Some(
-                                            rust_i18n::t!(i18n::COMPOSER_ATTACHMENTS_LIMIT, n = MAX_ATTACHMENTS)
-                                                .to_string(),
-                                        );
-                                        break;
-                                    }
-                                    view.attachment_panel.attachments.push(attachment);
-                                }
-                                Err(error) => view.error = Some(error),
-                            }
-                        }
+                if view.workspace.as_ref() == Some(&workspace) && view.selected_session_id == session_id {
+                    match picked {
+                        Ok(paths) => view.attach_dropped_files(&paths, cx),
+                        Err(error) => view.error = Some(error),
                     }
                 }
                 cx.notify();
             });
         }));
     }
+
     pub(super) fn remove_attachment(&mut self, path: String, cx: &mut Context<Self>) {
         self.attachment_panel.attachments.retain(|attachment| attachment.path != path);
         let _ = self.attachment_panel.attachment_thumbnails.remove(&path);

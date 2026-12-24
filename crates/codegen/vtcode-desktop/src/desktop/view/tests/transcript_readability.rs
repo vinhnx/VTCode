@@ -4,7 +4,9 @@ use gpui_kit::component::theme::Theme;
 
 #[gpui_kit::test]
 fn unbreakable_text_stays_inside_transcript_bodies(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop_sized(cx, 1600., 900.);
+    // Tall enough that every row mounts above the fold in the narrower Zen
+    // column too, so row visibility never depends on the scroll offset.
+    let (window, view) = open_desktop_sized(cx, 1600., 1100.);
     // Pinned explicitly: the wrap-height thresholds below are derived from the
     // 16px base size, so they must not depend on the ambient default.
     cx.update(|cx| {

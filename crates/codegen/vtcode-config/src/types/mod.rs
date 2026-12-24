@@ -356,6 +356,16 @@ pub enum ModelSelectionSource {
     WorkspaceConfig,
     /// Model provided by CLI override
     CliOverride,
+    /// Model restored from the archived session being resumed
+    ResumedSession,
+}
+
+impl ModelSelectionSource {
+    /// Whether the running model differs from the configured default by
+    /// intent, so a loaded configuration must adopt it.
+    pub fn overrides_workspace_config(self) -> bool {
+        matches!(self, Self::CliOverride | Self::ResumedSession)
+    }
 }
 
 /// Configuration for the agent
