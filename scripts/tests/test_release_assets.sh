@@ -562,6 +562,34 @@ else
 fi
 unset -f sleep
 
+echo "Testing publish_release..."
+
+publish_calls="$tmp/publish-calls"
+# shellcheck disable=SC2329
+gh() {
+    if [[ "$2" == "view" ]]; then
+        [[ "$STUB_IS_DRAFT" != "unknown" ]] && printf '%s\n' "$STUB_IS_DRAFT"
+    else
+        printf '%s\n' "$*" >>"$publish_calls"
+        [[ "$STUB_EDIT_OK" == "true" ]]
+    fi
+}
+export -f gh
+check_publish() {
+    local draft=$1 edit_ok=$2 want_rc=$3 want_calls=$4 rc=0
+    : >"$publish_calls"
+    STUB_IS_DRAFT=$draft STUB_EDIT_OK=$edit_ok publish_release 9.9.9 >/dev/null 2>&1 || rc=$?
+    if [[ "$rc" -eq "$want_rc" && "$(<"$publish_calls")" == "$want_calls" ]]; then
+        pass "publish_release with draft=$draft, edit ok=$edit_ok"
+    else
+        fail_test "publish_release with draft=$draft, edit ok=$edit_ok: rc=$rc calls='$(<"$publish_calls")'"
+    fi
+}
+check_publish true true 0 "release edit 9.9.9 --draft=false --latest"
+check_publish true false 1 "release edit 9.9.9 --draft=false --latest"
+check_publish false true 0 ""
+check_publish unknown true 1 ""
+
 echo "Testing ensure_release_push_access..."
 
 # Save harness-provided tokens; the fallback path unsets them.

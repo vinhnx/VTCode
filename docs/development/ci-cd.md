@@ -347,8 +347,10 @@ python3 scripts/tests/test_homebrew_cask.py
 
 - **Version & tag**: `cargo-release` bumps, tags, and pushes
 - **Build Binaries**: Dispatches `build-linux-windows.yml` for Linux/Windows; macOS built locally
-- **Create Release**: Drafts GitHub Release with changelog
-- **Publish**: Publishes to crates.io and Homebrew
+- **Create Release**: Drafts GitHub Release with changelog, and uploads the binaries to it
+- **Publish**: Publishes to crates.io. The GitHub Release goes public after every binary is uploaded, then Homebrew is
+  updated. With `--draft` or `--skip-binaries` the release stays a draft; finish it with
+  `./scripts/release.sh <version> --skip-release`
 
 Crate publishing runs through `scripts/publish_extracted_crates.sh`. The script lists the crates to publish;
 the order they are published in is derived from the workspace dependency graph (`scripts/publish_order.py`

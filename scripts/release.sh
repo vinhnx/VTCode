@@ -325,23 +325,14 @@ main() {
 			release_body=$(cat "$RELEASE_NOTES_FILE")
 		fi
 
-		# Create GitHub release with release notes. `--draft` (bare) holds the
-		# release as a draft for smoke checks; otherwise publish immediately.
-		local gh_draft_flag="--draft=false"
-		if [[ "$release_draft" == 'true' ]]; then
-			gh_draft_flag="--draft"
-		fi
+		# Always a draft first: update checks announce a public release, so it
+		# goes public only after every binary is uploaded.
 		if gh release create "$released_version" \
 			--title "$released_version" \
 			--notes "$release_body" \
-			"$gh_draft_flag" \
+			--draft \
 			--prerelease=false; then
-			if [[ "$release_draft" == 'true' ]]; then
-				print_success "GitHub Release $released_version created as a draft"
-				print_info "Publish with: gh release edit $released_version --draft=false --latest"
-			else
-				print_success "GitHub Release $released_version created successfully"
-			fi
+			print_success "GitHub Release $released_version created as a draft"
 		else
 			print_error "Failed to create GitHub Release"
 			exit 1
@@ -796,6 +787,15 @@ main() {
 			print_warning "Multiple desktop archives staged; skipping release notes update"
 		fi
 
+		if [[ "$release_draft" == 'false' ]]; then
+			if ! publish_release "$released_version"; then
+				print_error "Every file is uploaded, but GitHub Release $released_version is still a draft."
+				print_info "Resume with: $0 $released_version --skip-release"
+				exit 1
+			fi
+			print_success "GitHub Release $released_version is public"
+		fi
+
 		# Extract checksums before cleanup for Homebrew formula update
 		local release_x86_sha=""
 		local release_arm_sha=""
@@ -822,8 +822,9 @@ main() {
 		rm -rf "$binaries_dir"
 	fi
 
-	# 5. Publish Homebrew tap
-	if [[ "$skip_binaries" == 'false' ]]; then
+	# 5. Publish Homebrew tap. It links to the release files, which nobody can
+	# download while the release is a draft.
+	if [[ "$skip_binaries" == 'false' && "$release_draft" == 'false' ]]; then
 		print_info "Step 5: Publishing Homebrew formula and desktop cask to vinhnx/homebrew-tap..."
 		publish_homebrew_tap "$released_version" "${release_x86_sha:-}" "${release_arm_sha:-}" "${release_arm_linux_sha:-}" "${release_x86_linux_sha:-}" "${release_desktop_sha:-}"
 	fi
@@ -831,6 +832,13 @@ main() {
 	# 6. Handle docs.rs rebuild
 	if [[ "$skip_crates" == 'false' && "$skip_docs" == 'false' ]]; then
 		trigger_docs_rs_rebuild "$released_version" false
+	fi
+
+	if [[ "$release_draft" == 'true' || "$skip_binaries" == 'true' ]]; then
+		print_success "Release process finished for $released_version, except for publication"
+		print_warning "If GitHub Release $released_version is still a draft, update checks and Homebrew do not see it."
+		print_info "Upload the binaries, publish it and update Homebrew with: $0 $released_version --skip-release"
+		return 0
 	fi
 
 	print_success "Release process finished for $released_version"

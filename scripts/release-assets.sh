@@ -435,6 +435,20 @@ wait_for_ci_run() {
     return 1
 }
 
+# Make a draft release public. Nothing happens when it already is.
+#
+#   publish_release <version>
+publish_release() {
+    if [[ $# -ne 1 ]]; then
+        echo "usage: publish_release <version>" >&2
+        return 2
+    fi
+    local draft
+    draft=$(gh release view "$1" --json isDraft --jq .isDraft) || return 1
+    [[ "$draft" != "false" ]] || return 0
+    gh release edit "$1" --draft=false --latest
+}
+
 # Ensure `gh` authenticates with push access to the release repo.
 #
 #   ensure_release_push_access <owner/repo>
