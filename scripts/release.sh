@@ -65,6 +65,61 @@ export GH_SPINNER_DISABLED=${GH_SPINNER_DISABLED:-1}
 RELEASE_NOTES_FILE=$(mktemp)
 trap 'rm -f "$RELEASE_NOTES_FILE"' EXIT
 
+# Publish a staged draft as it is: nothing is built or uploaded, so users get
+# the files that were checked. Safe to repeat after a failure.
+publish_staged_release() {
+	local version=$1
+
+	# Homebrew needs a token with push access, like the full release.
+	export GITHUB_TOKEN
+	GITHUB_TOKEN=$(gh auth token)
+
+	if ! validate_uploaded_release "$version"; then
+		print_error "GitHub Release $version does not have every file yet; it was not published"
+		print_info "Build and upload them with: $0 $version --skip-release"
+		exit 1
+	fi
+	if ! publish_release "$version"; then
+		print_error "Could not confirm that GitHub Release $version is public"
+		print_info "Try again with: $0 $version --publish"
+		exit 1
+	fi
+	print_success "GitHub Release $version is public"
+
+	local newest=0
+	release_is_newest "$version" || newest=$?
+	case "$newest" in
+	0) ;;
+	1)
+		print_warning "A newer release is already public; Homebrew stays on that one"
+		return 0
+		;;
+	*)
+		print_error "Could not read the latest release; Homebrew was not updated"
+		print_info "Try again with: $0 $version --publish"
+		exit 1
+		;;
+	esac
+
+	# Read the checksums from the release itself: local ones may be of another build.
+	local sums target
+	local -a shas=()
+	sums=$(mktemp -d)
+	if ! gh release download "$version" --dir "$sums" --pattern '*.sha256'; then
+		rm -rf "$sums"
+		print_error "Could not download the checksums; Homebrew was not updated"
+		print_info "Try again with: $0 $version --publish"
+		exit 1
+	fi
+	for target in x86_64-apple-darwin aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
+		shas+=("$(awk '{print $1}' "$sums/vtcode-$version-$target.sha256")")
+	done
+	# A release can ship without the desktop app.
+	shas+=("$(awk '{print $1}' "$sums/vtcode-desktop-$version-aarch64-apple-darwin.zip.sha256" 2>/dev/null || true)")
+	rm -rf "$sums"
+	publish_homebrew_tap "$version" "${shas[@]}"
+}
+
 main() {
 	local release_argument=''
 	local increment_type=''
@@ -75,6 +130,7 @@ main() {
 	local skip_docs=false
 	local skip_release=false
 	local ci_only=false
+	local publish_only=false
 
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
@@ -118,6 +174,10 @@ main() {
 			skip_release=true
 			shift
 			;;
+		--publish)
+			publish_only=true
+			shift
+			;;
 		--ci-only)
 			ci_only=true
 			shift
@@ -144,6 +204,22 @@ main() {
 
 	if [[ -n "$increment_type" ]]; then
 		release_argument=$increment_type
+	fi
+
+	if [[ "$publish_only" == 'true' ]]; then
+		if [[ ! "$release_argument" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+			print_error "Name the version to publish, e.g. $0 1.2.3 --publish"
+			exit 1
+		fi
+		if [[ "$dry_run" == 'true' ]]; then
+			print_info "Dry run - would publish the draft GitHub Release $release_argument and update Homebrew"
+			exit 0
+		fi
+		check_branch
+		check_clean_tree
+		ensure_github_cli false
+		publish_staged_release "$release_argument"
+		return 0
 	fi
 
 	check_branch
@@ -185,6 +261,13 @@ main() {
 	if [[ -z "$next_version" ]]; then
 		print_error "Invalid release argument: '$release_argument'"
 		print_info "Usage: $0 [patch|minor|major|<version>] [options]"
+		exit 1
+	fi
+
+	# Later steps use the version in this checkout, so a different one would
+	# upload to, and publish, a release that was not asked for.
+	if [[ "$skip_release" == 'true' && "$next_version" != "$current_version" ]]; then
+		print_error "--skip-release resumes $current_version, the version in this checkout, not $next_version"
 		exit 1
 	fi
 
@@ -789,8 +872,8 @@ main() {
 
 		if [[ "$release_draft" == 'false' ]]; then
 			if ! publish_release "$released_version"; then
-				print_error "Every file is uploaded, but GitHub Release $released_version is still a draft."
-				print_info "Resume with: $0 $released_version --skip-release"
+				print_error "Every file is uploaded, but could not confirm that GitHub Release $released_version is public"
+				print_info "Finish with: $0 $released_version --publish"
 				exit 1
 			fi
 			print_success "GitHub Release $released_version is public"
@@ -834,10 +917,18 @@ main() {
 		trigger_docs_rs_rebuild "$released_version" false
 	fi
 
-	if [[ "$release_draft" == 'true' || "$skip_binaries" == 'true' ]]; then
+	if [[ "$skip_binaries" == 'true' ]]; then
+		print_success "Release process finished for $released_version, without binaries"
+		print_warning "A new GitHub Release stays a draft until its binaries are uploaded."
+		if [[ "$ci_only" == 'false' ]]; then
+			print_info "Start the Linux and Windows build: gh workflow run build-linux-windows.yml --field tag=$released_version"
+		fi
+		print_info "Then build, upload and publish the rest: $0 $released_version --skip-release"
+		return 0
+	fi
+	if [[ "$release_draft" == 'true' ]]; then
 		print_success "Release process finished for $released_version, except for publication"
-		print_warning "If GitHub Release $released_version is still a draft, update checks and Homebrew do not see it."
-		print_info "Upload the binaries, publish it and update Homebrew with: $0 $released_version --skip-release"
+		print_info "Check the files, then publish them as they are: $0 $released_version --publish"
 		return 0
 	fi
 
