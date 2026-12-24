@@ -20,17 +20,21 @@ Version or level:
 
 Options:
   --dry-run           Run in dry-run mode
-  --draft             Create the GitHub Release as a draft (hold publication
-                      until `gh release edit <tag> --draft=false` is run).
-                      Used to stage assets for smoke checks before publishing.
+  --draft             Keep the GitHub Release a draft after the upload, for
+                      smoke checks, and skip the Homebrew update. Without it,
+                      the draft goes public once every binary is uploaded.
+                      Finish with `./scripts/release.sh <version> --publish`.
   --skip-crates       Skip the crates.io publish handoff
-  --skip-binaries     Skip building and uploading binaries (and Homebrew update)
+  --skip-binaries     Skip building and uploading binaries (and Homebrew update).
+                      The GitHub Release stays a draft.
   --skip-docs         Skip docs.rs rebuild trigger
   --skip-release      Resume finalization for an already-tagged release: skip
                       the local sanity build, cargo-release (version/tag/push),
                       and the CI trigger, but still run Steps 4-6 (collect
-                      binaries, upload assets, Homebrew). Use with an explicit
+                      binaries, upload assets, publish, Homebrew). Use with an explicit
                       version, e.g. `./scripts/release.sh 0.171.5 --skip-release`.
+  --publish           Publish a staged draft as it is and update Homebrew.
+                      Nothing is built or uploaded. Needs an explicit version.
   --ci-only           Trigger CI for Linux/Windows only (skip local macOS build)
                       Useful when macOS binaries already built locally
   -h, --help          Show this help message

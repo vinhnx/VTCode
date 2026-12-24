@@ -562,6 +562,81 @@ else
 fi
 unset -f sleep
 
+echo "Testing publish_release..."
+
+publish_calls="$tmp/publish-calls"
+# shellcheck disable=SC2329
+gh() {
+    if [[ "$*" == "release view --json tagName"* ]]; then
+        [[ "$STUB_LATEST" != "unknown" ]] && printf '%s\n' "$STUB_LATEST"
+    elif [[ "$2" == "view" ]]; then
+        [[ "$STUB_IS_DRAFT" != "unknown" ]] && printf '%s\n' "$STUB_IS_DRAFT"
+    else
+        printf '%s\n' "$*" >>"$publish_calls"
+        [[ "$STUB_EDIT_OK" == "true" ]]
+    fi
+}
+export -f gh
+check_publish() {
+    local draft=$1 edit_ok=$2 want_rc=$3 want_calls=$4 latest=${5:-9.9.8} rc=0
+    : >"$publish_calls"
+    STUB_LATEST=$latest STUB_IS_DRAFT=$draft STUB_EDIT_OK=$edit_ok publish_release 9.9.9 >/dev/null 2>&1 || rc=$?
+    if [[ "$rc" -eq "$want_rc" && "$(<"$publish_calls")" == "$want_calls" ]]; then
+        pass "publish_release with draft=$draft, edit ok=$edit_ok, latest=$latest"
+    else
+        fail_test "publish_release with draft=$draft, edit ok=$edit_ok, latest=$latest: rc=$rc calls='$(<"$publish_calls")'"
+    fi
+}
+check_publish true true 0 "release edit 9.9.9 --draft=false --latest=true"
+check_publish true false 1 "release edit 9.9.9 --draft=false --latest=true"
+# A newer release stays the latest one. 9.9.10 sorts after 9.9.9 only as a version.
+check_publish true true 0 "release edit 9.9.9 --draft=false --latest=false" 9.9.10
+check_publish true true 1 "" unknown
+check_publish false true 0 ""
+check_publish unknown true 1 ""
+
+echo "Testing validate_uploaded_release..."
+
+# shellcheck disable=SC2329
+gh() { printf '%s\n' "$STUB_ASSETS"; }
+export -f gh
+uploaded=checksums.txt
+for item in x86_64-apple-darwin:tar.gz aarch64-apple-darwin:tar.gz x86_64-unknown-linux-gnu:tar.gz \
+    x86_64-unknown-linux-musl:tar.gz aarch64-unknown-linux-gnu:tar.gz x86_64-pc-windows-msvc:zip; do
+    uploaded+=$'\n'"vtcode-9.9.9-${item%%:*}.${item##*:}"
+    uploaded+=$'\n'"vtcode-9.9.9-${item%%:*}.sha256"
+    uploaded+=$'\n'"compat-vtcode-9.9.9-${item%%:*}.tar.gz.compat"
+done
+if STUB_ASSETS=$uploaded validate_uploaded_release 9.9.9 >/dev/null 2>&1; then
+    pass "validate_uploaded_release accepts a complete release"
+else
+    fail_test "validate_uploaded_release rejected a complete release"
+fi
+for assets in "" "${uploaded/vtcode-9.9.9-x86_64-pc-windows-msvc.zip/other.zip}"; do
+    if STUB_ASSETS=$assets validate_uploaded_release 9.9.9 >/dev/null 2>&1; then
+        fail_test "validate_uploaded_release accepted a release without every file"
+    else
+        pass "validate_uploaded_release rejects a release with $(grep -c . <<<"$assets") files"
+    fi
+done
+# The desktop app is optional, but not half of it.
+desktop=vtcode-desktop-9.9.9-aarch64-apple-darwin.zip
+if STUB_ASSETS=$uploaded$'\n'$desktop$'\n'$desktop.sha256 validate_uploaded_release 9.9.9 >/dev/null 2>&1 &&
+    ! STUB_ASSETS=$uploaded$'\n'$desktop.sha256 validate_uploaded_release 9.9.9 >/dev/null 2>&1; then
+    pass "validate_uploaded_release rejects a desktop checksum without its archive"
+else
+    fail_test "validate_uploaded_release checks the desktop app wrongly"
+fi
+# The emergency opt-out excuses Windows only.
+if RELEASE_REQUIRE_WINDOWS=false STUB_ASSETS=$(grep -v windows <<<"$uploaded") \
+    validate_uploaded_release 9.9.9 >/dev/null 2>&1 &&
+    ! RELEASE_REQUIRE_WINDOWS=false STUB_ASSETS=$(grep -v musl <<<"$uploaded") \
+        validate_uploaded_release 9.9.9 >/dev/null 2>&1; then
+    pass "validate_uploaded_release can excuse Windows, and nothing else"
+else
+    fail_test "validate_uploaded_release excuses the wrong files"
+fi
+
 echo "Testing ensure_release_push_access..."
 
 # Save harness-provided tokens; the fallback path unsets them.

@@ -13,6 +13,10 @@ publish_homebrew_tap() {
 	local aarch64_linux_sha=${4:-}
 	local x86_64_linux_sha=${5:-}
 	local aarch64_desktop_sha=${6:-}
+	# An empty checksum that was passed on purpose means the release has no
+	# desktop app, so a leftover one from another build must not fill it in.
+	local find_desktop_sha=1
+	[[ $# -lt 6 ]] || find_desktop_sha=0
 	local formula_path="homebrew/vtcode.rb"
 	local cask_path="homebrew/vtcode-desktop.rb"
 
@@ -29,7 +33,7 @@ publish_homebrew_tap() {
 	if [[ -z "$x86_64_linux_sha" ]]; then
 		x86_64_linux_sha=$(cat "dist/vtcode-$version-x86_64-unknown-linux-gnu.sha256" 2>/dev/null | awk '{print $1}' || echo "")
 	fi
-	if [[ -z "$aarch64_desktop_sha" ]]; then
+	if ((find_desktop_sha)) && [[ -z "$aarch64_desktop_sha" ]]; then
 		aarch64_desktop_sha=$(cat "dist/vtcode-desktop-$version-aarch64-apple-darwin.zip.sha256" 2>/dev/null | awk '{print $1}' || echo "")
 	fi
 
@@ -54,7 +58,7 @@ publish_homebrew_tap() {
 			if [[ -z "$x86_64_linux_sha" ]]; then
 				x86_64_linux_sha=$(cat "$sha_tmp/vtcode-$version-x86_64-unknown-linux-gnu.sha256" 2>/dev/null | awk '{print $1}' || echo "")
 			fi
-			if [[ -z "$aarch64_desktop_sha" ]]; then
+			if ((find_desktop_sha)) && [[ -z "$aarch64_desktop_sha" ]]; then
 				aarch64_desktop_sha=$(cat "$sha_tmp/vtcode-desktop-$version-aarch64-apple-darwin.zip.sha256" 2>/dev/null | awk '{print $1}' || echo "")
 			fi
 		fi

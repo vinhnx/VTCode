@@ -492,6 +492,47 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
         )
         self.assertNotIn("vinhnx/VTCode.git", RELEASE)
 
+    def test_release_goes_public_after_every_upload(self):
+        # Update checks announce a public release, and Homebrew links to its files.
+        script = (ROOT / "scripts/release.sh").read_text()
+        create = script.split('gh release create "$released_version"', 1)[1].split("; then", 1)[0]
+        self.assertIn("--draft \\", create)
+        self.assertEqual(script.count("--draft=false"), 0, "only publish_release makes a release public")
+        steps = [
+            'gh release create "$released_version"',
+            'upload_release_asset_with_retry "$released_version"',
+            'append_desktop_release_notes "$released_version"',
+            'publish_release "$released_version"',
+            'update_homebrew "$released_version"',
+        ]
+        script = script[script.index("\nmain() {") :]
+        positions = [script.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        homebrew = script[script.index("# 5. Publish Homebrew tap") : positions[-1]]
+        self.assertIn("\"$release_draft\" == 'false'", homebrew, "a draft has no public files to link to")
+
+    def test_a_staged_release_is_published_without_new_files(self):
+        script = (ROOT / "scripts/release.sh").read_text()
+        body = script.split("publish_staged_release() {", 1)[1].split("\n}\n", 1)[0]
+        for step in ("cargo ", "upload_release_asset", "release upload", "get_current_version"):
+            self.assertNotIn(step, body, "publish the files that were checked, for the version that was named")
+        steps = ["validate_uploaded_release", "publish_release", "update_homebrew"]
+        positions = [body.index(f'{step} "$version"') for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        self.assertEqual(script.count("publish_homebrew_tap"), 1, "only update_homebrew may move Homebrew")
+
+    def test_release_commands_reject_the_wrong_version(self):
+        def run(*args):
+            return subprocess.run(
+                ["bash", str(ROOT / "scripts/release.sh"), *args], capture_output=True, text=True, cwd=ROOT
+            )
+
+        self.assertNotEqual(run("--publish").returncode, 0, "publishing needs a named version")
+        self.assertNotEqual(run("9.9.9", "--draft", "--publish", "--dry-run").returncode, 0, "opposite options")
+        named = run("9.9.9", "--publish", "--dry-run")
+        self.assertEqual(named.returncode, 0, named.stderr)
+        self.assertIn("9.9.9", named.stdout)
+
     def test_scripts_do_not_pass_jq_arguments_to_gh(self):
         # `gh --jq` takes one expression. `--jq --arg name value` fails, and the release script hid the error for months.
         for path in sorted((ROOT / "scripts").glob("*.sh")):

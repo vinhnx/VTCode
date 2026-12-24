@@ -14,7 +14,8 @@
 - The controls rest as one slim row and unfold on hover, tap or keyboard focus. They fade to 0.1 while a video
   plays, except with increased contrast or reduced transparency.
 - The windows have a fixed height. The transcript scrolls inside them and must never stretch them. It follows
-  the newest row until the visitor scrolls up.
+  the newest row until the visitor scrolls up. Only `site.css` may set a window's size: the build and the dev server
+  load the style sheets in different orders.
 - Never draw inside a `ResizeObserver` callback: drawing can resize the window. Wait for the next frame.
 - Sound is on by default. Browsers hold sound until the first click or key, so never queue notes
   while the context is paused; the button shows sound as on meanwhile. Under reduced motion the videos still play, but the
@@ -57,5 +58,5 @@
 - Glass (`.glass`) is only for the player, which floats over content. Reduced transparency or increased contrast turns
   it solid.
 - Shell sandboxing is off by default (`sandbox.enabled`), so never describe commands as sandboxed out of the box.
-- Verify with `../webmcp/node_modules/.bin/tsc -p .`, `bun test` and `./build.sh`, then look at 390 px, 790 px and
-  desktop widths.
+- Verify with `../webmcp/node_modules/.bin/tsc -p .`, `bun test` and `./build.sh`, then look at the built `dist/`,
+  not only the dev server, at 390 px, 790 px and desktop widths.
