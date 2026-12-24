@@ -38,6 +38,8 @@
   size, and hover never reveals information, since touch screens do not have it.
 - Copy is short and plain, with no slogans beyond the headline. A heading gets one short follow-up and an item one line;
   details belong in the docs it links to.
+- The provider list links each name to its guide in `docs/providers/`: the largest AI labs first, then other labs, then
+  gateways and local servers.
 - The footer tells who makes VT Code and links to the docs. Its links mirror the root `README.md`; leave out pages the
   sections above already link to.
 - Say each thing once: one place per command, claim and icon. Only the install script appears twice, first and last.

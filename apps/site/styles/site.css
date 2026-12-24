@@ -175,8 +175,10 @@ nav a:hover { color: var(--accent); }
 .scene .s-rule { margin: 10px 0; padding-block: 7px; border-block: 1px solid var(--line); }
 .scene li { padding-block: 4px; }
 .scene ol li:first-child, .scene ul:not(.s-many) li:first-child { background: #ffffff12; box-shadow: inset 2px 0 var(--accent); }
-.s-many { columns: 2; }
-.scene .s-many li { padding-block: 8px; }
+/* Reads across, so the first providers stay on top. */
+.s-many { display: grid; grid-template-columns: 1fr 1fr; }
+.scene .s-many li { padding: 0; }
+.s-many a { display: block; padding: 7px 20px; text-decoration-color: #ffffff40; }
 
 pre { margin: 0; padding: 20px 22px; border-radius: var(--r-card); background: var(--ground); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre em { font-style: normal; color: var(--alert); }
@@ -253,6 +255,7 @@ html { scroll-padding-top: 40px; }
   .actions a { padding-inline: 6px; }
   .scene { font-size: 12.5px; line-height: 20px; }
   .scene p, .scene li { padding-inline: 14px; }
+  .s-many a { padding-inline: 14px; }
   footer nav { grid-template-columns: 1fr 1fr; }
   .turns button { font-size: 13px; }
   pre { padding: 16px; font-size: 12.5px; }
