@@ -389,7 +389,7 @@ impl DesktopView {
             loop {
                 cx.background_executor().timer(DURATION_TICK).await;
                 let live = weak_view.update(cx, |view, cx| {
-                    let live = view.side_pane_shows(SidePaneTab::Activity)
+                    let live = view.side_pane_shows(&SidePaneTab::Activity)
                         && view.output_viewer.is_none()
                         && !view.activity_tasks().running.is_empty();
                     if live {

@@ -786,6 +786,7 @@ mod options_search;
 mod output_load;
 mod output_viewer_tests;
 mod palette_icons;
+mod pane_links;
 mod panel_dismiss;
 mod pinned;
 mod plan_proposal;

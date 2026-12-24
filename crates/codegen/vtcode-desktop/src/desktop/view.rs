@@ -148,6 +148,8 @@ mod output_viewer;
 mod overlays;
 mod palette;
 mod palette_render;
+mod pane_target;
+use pane_target::{PaneTarget, pane_link};
 mod pinned;
 mod project_tags;
 mod prompt_confirm;

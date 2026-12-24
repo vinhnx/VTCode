@@ -423,7 +423,7 @@ impl DesktopView {
         if self.current_route() != Route::Workspace || !self.side_pane_contains_focus(window, cx) {
             return false;
         }
-        match self.side_pane.active {
+        match &self.side_pane.active {
             Some(SidePaneTab::Files) if self.files_pane.rename.is_some() => self.cancel_file_rename(window, cx),
             Some(SidePaneTab::Files) if self.files_pane.open_file.is_some() => self.close_file(window, cx),
             Some(SidePaneTab::Activity) if self.output_viewer.is_some() => self.close_output_viewer(window, cx),

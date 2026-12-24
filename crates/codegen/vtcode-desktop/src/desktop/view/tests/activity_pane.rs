@@ -233,7 +233,7 @@ fn full_output_opens_beside_the_conversation_and_back_returns_to_the_list(cx: &m
         window.render_frame(cx);
         assert!(window.try_find("output-viewer-body").is_none());
         assert!(window.find("activity-task-command-build").visible());
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Activity));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Activity));
     })
     .unwrap();
 }
@@ -273,7 +273,7 @@ fn a_task_command_goes_to_the_terminal_without_running(cx: &mut TestAppContext) 
         window.render_frame(cx);
         window.click("activity-type-command-command-build", cx);
         let view = view.read(cx);
-        assert!(view.side_pane_shows(SidePaneTab::Terminal));
+        assert!(view.side_pane_shows(&SidePaneTab::Terminal));
         let pending = view.terminal_pane.pending.as_ref().expect("waiting for the prompt");
         assert_eq!((pending.text.as_str(), pending.run), ("run build", false));
     })

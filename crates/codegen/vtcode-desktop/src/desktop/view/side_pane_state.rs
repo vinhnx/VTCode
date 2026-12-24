@@ -12,7 +12,7 @@ pub(super) const SIDE_PANE_MAX_WIDTH: f32 = preferences::SIDE_PANE_MAX_WIDTH;
 pub(super) const CONVERSATION_MIN_WIDTH: f32 = 380.;
 
 /// One destination in the side pane. Each opens at most once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in crate::desktop) enum SidePaneTab {
     Overview,
     Activity,
@@ -31,7 +31,7 @@ impl SidePaneTab {
     ];
 
     /// Stable id: persisted in preferences and used in element ids.
-    pub(in crate::desktop) const fn as_str(self) -> &'static str {
+    pub(in crate::desktop) const fn as_str(&self) -> &'static str {
         match self {
             Self::Overview => "overview",
             Self::Activity => "activity",
@@ -46,7 +46,7 @@ impl SidePaneTab {
         Self::ALL.into_iter().find(|tab| tab.as_str() == id)
     }
 
-    pub(super) fn label(self) -> String {
+    pub(super) fn label(&self) -> String {
         match self {
             Self::Overview => rust_i18n::t!("app.side_pane.tab_overview").to_string(),
             Self::Activity => rust_i18n::t!("app.side_pane.tab_activity").to_string(),
@@ -57,7 +57,7 @@ impl SidePaneTab {
     }
 
     /// The configurable command that opens this tab, when it has one.
-    pub(super) const fn command(self) -> Option<shortcuts::CommandId> {
+    pub(super) const fn command(&self) -> Option<shortcuts::CommandId> {
         match self {
             Self::Terminal => Some(shortcuts::CommandId::Terminal),
             Self::Overview | Self::Activity | Self::Files => None,
@@ -65,7 +65,7 @@ impl SidePaneTab {
         }
     }
 
-    pub(super) const fn icon(self) -> IconName {
+    pub(super) const fn icon(&self) -> IconName {
         match self {
             Self::Overview => IconName::ListTree,
             Self::Activity => IconName::Activity,
@@ -74,6 +74,15 @@ impl SidePaneTab {
             Self::Terminal => IconName::SquareTerminal,
         }
     }
+}
+
+/// Which tabs a tab's menu entry closes, relative to that tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CloseTabs {
+    This,
+    Others,
+    ToTheRight,
+    All,
 }
 
 /// Where the pane goes for the current window.
@@ -148,43 +157,86 @@ impl SidePaneState {
     }
 
     pub(super) fn select(&mut self, tab: SidePaneTab) {
-        if !self.tabs.contains(&tab) {
-            self.tabs.push(tab);
-        }
+        let position = self.tabs.iter().position(|open| *open == tab).unwrap_or_else(|| {
+            self.tabs.push(tab.clone());
+            self.tabs.len() - 1
+        });
+        self.strip_scroll.scroll_to_item(position);
+        self.highlighted = Some(tab.clone());
         self.active = Some(tab);
-        self.highlighted = Some(tab);
-        if let Some(position) = self.tabs.iter().position(|open| *open == tab) {
-            self.strip_scroll.scroll_to_item(position);
-        }
     }
 
     /// Close one tab. The next neighbour takes over, else the previous one,
     /// else the launcher. Returns whether the tab was open.
-    pub(super) fn close(&mut self, tab: SidePaneTab) -> bool {
-        let Some(position) = self.tabs.iter().position(|open| *open == tab) else {
+    pub(super) fn close(&mut self, tab: &SidePaneTab) -> bool {
+        let Some(position) = self.tabs.iter().position(|open| open == tab) else {
             return false;
         };
-        self.tabs.retain(|open| *open != tab);
+        self.tabs.retain(|open| open != tab);
         let neighbour = self
             .tabs
             .get(position)
             .or_else(|| position.checked_sub(1).and_then(|previous| self.tabs.get(previous)))
-            .copied();
-        if self.active == Some(tab) {
+            .cloned();
+        if self.active.as_ref() == Some(tab) {
             self.active = neighbour;
         }
-        if self.highlighted == Some(tab) {
-            self.highlighted = self.active;
+        if self.highlighted.as_ref() == Some(tab) {
+            self.highlighted.clone_from(&self.active);
         }
         true
+    }
+
+    /// The open tabs a tab menu entry closes, in strip order.
+    pub(super) fn tabs_to_close(&self, tab: &SidePaneTab, which: CloseTabs) -> Vec<SidePaneTab> {
+        let Some(position) = self.tabs.iter().position(|open| open == tab) else {
+            return Vec::new();
+        };
+        self.tabs
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| match which {
+                CloseTabs::This => *index == position,
+                CloseTabs::Others => *index != position,
+                CloseTabs::ToTheRight => *index > position,
+                CloseTabs::All => true,
+            })
+            .map(|(_, tab)| tab.clone())
+            .collect()
+    }
+
+    /// Whether `tab` has a neighbour to trade places with on that side.
+    pub(super) fn can_reorder(&self, tab: &SidePaneTab, right: bool) -> bool {
+        self.reorder_target(tab, right).is_some()
+    }
+
+    /// Trade places with the neighbour on one side. Returns whether it moved.
+    pub(super) fn reorder(&mut self, tab: &SidePaneTab, right: bool) -> bool {
+        let Some((from, to)) = self.reorder_target(tab, right) else {
+            return false;
+        };
+        self.tabs.swap(from, to);
+        self.strip_scroll.scroll_to_item(to);
+        true
+    }
+
+    fn reorder_target(&self, tab: &SidePaneTab, right: bool) -> Option<(usize, usize)> {
+        let from = self.tabs.iter().position(|open| open == tab)?;
+        let to = if right {
+            from.checked_add(1)?
+        } else {
+            from.checked_sub(1)?
+        };
+        (to < self.tabs.len()).then_some((from, to))
     }
 
     /// Step the strip highlight, clamping at both ends.
     pub(super) fn move_highlight(&mut self, next: bool) {
         let current = self
             .highlighted
-            .or(self.active)
-            .and_then(|tab| self.tabs.iter().position(|open| *open == tab))
+            .as_ref()
+            .or(self.active.as_ref())
+            .and_then(|tab| self.tabs.iter().position(|open| open == tab))
             .unwrap_or(0);
         let last = self.tabs.len().saturating_sub(1);
         self.highlight_at(if next {
@@ -200,7 +252,7 @@ impl SidePaneState {
 
     fn highlight_at(&mut self, position: usize) {
         if let Some(tab) = self.tabs.get(position) {
-            self.highlighted = Some(*tab);
+            self.highlighted = Some(tab.clone());
             self.strip_scroll.scroll_to_item(position);
         }
     }
@@ -237,14 +289,14 @@ impl SidePaneState {
             .as_deref()
             .and_then(SidePaneTab::from_id)
             .filter(|tab| self.tabs.contains(tab))
-            .or_else(|| self.tabs.first().copied());
-        self.highlighted = self.active;
+            .or_else(|| self.tabs.first().cloned());
+        self.highlighted.clone_from(&self.active);
     }
 
     pub(super) fn save_to(&self, preferences: &mut preferences::Preferences) {
         preferences.side_pane_width = Some(self.width);
         preferences.side_pane_open = Some(self.open);
         preferences.side_pane_tabs = Some(self.tabs.iter().map(|tab| tab.as_str().to_owned()).collect());
-        preferences.side_pane_active = self.active.map(|tab| tab.as_str().to_owned());
+        preferences.side_pane_active = self.active.as_ref().map(|tab| tab.as_str().to_owned());
     }
 }

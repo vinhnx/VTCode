@@ -77,7 +77,7 @@ impl DesktopView {
                             cx.notify();
                         })),
                 )
-                .child(
+                .child(pane_link(
                     desktop_ghost_button(format!("tool-file-{item_id}"))
                         .accessibility_label(format!("{}: {path}", rust_i18n::t!("app.transcript.turn_view_changes")))
                         .small()
@@ -90,11 +90,11 @@ impl DesktopView {
                                 .truncate()
                                 .child(name)
                                 .child(Self::filename_dotted_underline(themes::muted_text(&colors))),
-                        )
-                        .on_click(cx.listener(move |view, _, window, cx| {
-                            view.open_changed_file(scope.clone(), &path, window, cx);
-                        })),
-                )
+                        ),
+                    PaneTarget::Changes { scope, file: Some(path) },
+                    self,
+                    cx,
+                ))
                 .child(
                     div()
                         .text_size(themes::layout::typography::ROW)
@@ -281,7 +281,7 @@ impl DesktopView {
                             crate::desktop::notifications::copied_to_clipboard(window, app);
                         }),
                 )
-                .when(item.has_output() || item.has_archived_output(), |row| row.child(Self::tool_output_cta(item, cx)))
+                .when(item.has_output() || item.has_archived_output(), |row| row.child(self.tool_output_cta(item, cx)))
                 .when(has_command, |row| {
                     let id = item.id.clone();
                     let key = format!("row:{id}");
@@ -295,15 +295,15 @@ impl DesktopView {
                         });
                     }
                     let focus = handles.entry(key).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone();
-                    row.child(
+                    row.child(pane_link(
                         desktop_ghost_button(format!("tool-open-output-viewer-{id}"))
                             .label("Open output viewer")
                             .xsmall()
-                            .track_focus(&focus)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.open_output_viewer_for(id.clone(), window, cx);
-                            })),
-                    )
+                            .track_focus(&focus),
+                        PaneTarget::Output { row_id: id },
+                        self,
+                        cx,
+                    ))
                 });
             let mut actions = Some(actions);
             let details = div()

@@ -71,6 +71,7 @@ enum Source {
 }
 
 pub(super) struct OutputViewer {
+    row_id: String,
     item_id: String,
     title: gpui_kit::SharedString,
     source: Source,
@@ -108,6 +109,11 @@ fn output_pages(chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString
 impl OutputViewer {
     pub(super) fn focus(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// The transcript row whose output this is.
+    pub(super) fn row_id(&self) -> &str {
+        &self.row_id
     }
 }
 
@@ -184,6 +190,7 @@ impl DesktopView {
         };
         let from_conversation = self.side_pane_placement(window) != SidePanePlacement::Full;
         let viewer = OutputViewer {
+            row_id: output.row_id,
             item_id: output.id,
             title: output.title,
             source,

@@ -44,7 +44,7 @@ pub(super) struct WorkspaceReviewTotals {
 impl DesktopView {
     /// Toggle the Changes tab: open it, or hide the pane when it already shows.
     pub(super) fn open_workspace_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.side_pane_shows(SidePaneTab::Changes) {
+        if self.side_pane_shows(&SidePaneTab::Changes) {
             self.toggle_side_pane(window, cx);
         } else {
             self.open_side_pane_tab(SidePaneTab::Changes, window, cx);
@@ -104,6 +104,7 @@ impl DesktopView {
         let running = self.running;
         self.review_screen.source_chosen = true;
         self.review_screen.recorded = None;
+        self.review_screen.stands_in_for = None;
         self.open_side_pane_tab(SidePaneTab::Changes, window, cx);
         let should_refresh = {
             let Some(review) = self.review_screen.workspace_review.as_mut() else {

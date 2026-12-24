@@ -167,7 +167,7 @@ impl DesktopView {
             .on_action(cx.listener(|view, _: &FocusComposer, window, cx| view.activate_composer(window, cx)))
             .when(self.workspace.is_some(), |body| {
                 body.on_action(cx.listener(|view, _: &RefreshWorkspace, _, cx| {
-                    if view.side_pane_shows(SidePaneTab::Files) {
+                    if view.side_pane_shows(&SidePaneTab::Files) {
                         view.refresh_files(None, cx);
                     } else {
                         view.refresh_changes(cx);

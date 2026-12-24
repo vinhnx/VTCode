@@ -164,11 +164,15 @@ impl DesktopView {
                 .to_string()
             },
         );
-        let open = desktop_ghost_button("overview-open-changes")
-            .label(rust_i18n::t!("app.side_pane.review_changes").to_string())
-            .icon(IconName::GitCompare)
-            .small()
-            .on_click(cx.listener(|view, _, window, cx| view.open_side_pane_tab(SidePaneTab::Changes, window, cx)));
+        let open = pane_link(
+            desktop_ghost_button("overview-open-changes")
+                .label(rust_i18n::t!("app.side_pane.review_changes").to_string())
+                .icon(IconName::GitCompare)
+                .small(),
+            PaneTarget::Tab(SidePaneTab::Changes),
+            self,
+            cx,
+        );
         let row = div()
             .flex()
             .items_center()

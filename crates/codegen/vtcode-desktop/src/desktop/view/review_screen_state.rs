@@ -15,6 +15,9 @@ pub(crate) struct ReviewScreenState {
     /// Recorded edits. While set they are what the tab shows; the review
     /// behind them keeps its snapshot.
     pub(super) recorded: Option<RecordedChanges>,
+    /// The recorded edits a control asked for when Git had to answer instead.
+    /// Meaningful only while `recorded` is `None`.
+    pub(super) stands_in_for: Option<RecordedScope>,
     /// The user, or an edit to show, settled the source.
     pub(super) source_chosen: bool,
     /// Transcript revision last examined for a default source.
@@ -53,6 +56,7 @@ impl ReviewScreenState {
         Self {
             workspace_review: None,
             recorded: None,
+            stands_in_for: None,
             source_chosen: false,
             default_checked: None,
             review_focus: cx.focus_handle().tab_stop(true),
@@ -65,6 +69,7 @@ impl ReviewScreenState {
     pub(super) fn clear(&mut self) {
         self.workspace_review = None;
         self.recorded = None;
+        self.stands_in_for = None;
         self.source_chosen = false;
         self.default_checked = None;
     }
@@ -88,6 +93,14 @@ impl ReviewScreenState {
         match &self.recorded {
             Some(recorded) => recorded.selected_file.as_deref(),
             None => self.workspace_review.as_ref()?.selected_file.as_deref(),
+        }
+    }
+
+    /// Whether the tab answers a control that asked for `scope`.
+    pub(super) fn shows_scope(&self, scope: &RecordedScope) -> bool {
+        match &self.recorded {
+            Some(recorded) => recorded.scope == *scope,
+            None => self.stands_in_for.as_ref() == Some(scope),
         }
     }
 

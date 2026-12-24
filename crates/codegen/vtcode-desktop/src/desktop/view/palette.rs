@@ -760,7 +760,7 @@ impl DesktopView {
             PaletteAction::OpenInCli => self.selected_session_id.is_some(),
             PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),
             PaletteAction::SelectWorkspaceReviewFile(_) => {
-                self.side_pane_shows(SidePaneTab::Changes)
+                self.side_pane_shows(&SidePaneTab::Changes)
                     && self
                         .review_screen
                         .workspace_review

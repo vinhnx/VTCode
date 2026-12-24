@@ -201,7 +201,7 @@ fn an_edit_card_opens_that_edit_in_the_changes_tab(cx: &mut TestAppContext) {
 
         window.click(format!("turn-file-a-{SECOND}"), cx);
         window.render_frame(cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
         assert_eq!(window.find("workspace-review-current-file").label(), Some("File 2 of 2 · src/second.rs"));
 
         window.click("turn-changes-a", cx);

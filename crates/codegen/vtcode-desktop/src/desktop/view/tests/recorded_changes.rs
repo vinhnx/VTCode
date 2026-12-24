@@ -186,7 +186,7 @@ fn closing_the_tab_forgets_the_source(cx: &mut TestAppContext) {
             );
             assert!(!view.open_recorded_changes(RecordedScope::Call("missing".into()), None, window, cx));
             assert_eq!(view.review_screen.shown_file(), Some("src/first.rs"), "a miss changes nothing");
-            view.close_side_pane_tab(SidePaneTab::Changes, window, cx);
+            view.close_side_pane_tab(&SidePaneTab::Changes, window, cx);
             assert!(view.review_screen.recorded.is_none());
             assert!(!view.review_screen.source_chosen);
         });

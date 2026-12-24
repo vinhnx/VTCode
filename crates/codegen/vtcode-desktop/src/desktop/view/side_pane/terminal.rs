@@ -36,7 +36,7 @@ const FALLBACK_SIZE: PtySize = PtySize {
 impl DesktopView {
     /// Show the terminal ready for typing, or go back to the conversation.
     pub(in crate::desktop::view) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.side_pane_shows(SidePaneTab::Terminal) {
+        if self.side_pane_shows(&SidePaneTab::Terminal) {
             self.toggle_side_pane(window, cx);
         } else {
             self.open_side_pane_tab(SidePaneTab::Terminal, window, cx);
@@ -100,7 +100,7 @@ impl DesktopView {
         // Also without output: the end of a program wakes the pump too.
         self.settle_pending_command(cx);
         self.retire_busy_notice(cx);
-        if changed && self.side_pane_shows(SidePaneTab::Terminal) {
+        if changed && self.side_pane_shows(&SidePaneTab::Terminal) {
             cx.notify();
         }
         more

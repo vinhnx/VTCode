@@ -118,7 +118,7 @@ pub(super) fn render_changes_card(
         .iter()
         .map(|file| {
             let ambiguous = names.get(file.name()).is_some_and(|count| *count > 1);
-            render_file_row(item, file, scope.as_ref(), ambiguous, largest, cx)
+            render_file_row(view, item, file, scope.as_ref(), ambiguous, largest, cx)
         })
         .collect();
 
@@ -202,7 +202,7 @@ fn render_header(
                     .child(label),
             )
         })
-        .children(scope.map(|scope| render_view_changes(item, scope.clone(), &colors, cx)))
+        .children(scope.map(|scope| render_view_changes(view, item, scope.clone(), &colors, cx)))
         .children(render_undo(view, item, muted, cx).map(|undo| div().ml_auto().child(undo)))
 }
 
@@ -211,16 +211,16 @@ fn partial_status(color: gpui_kit::Hsla) -> (String, gpui_kit::Hsla) {
 }
 
 fn render_view_changes(
+    view: &DesktopView,
     item: &TranscriptItem,
     scope: RecordedScope,
     colors: &ThemeColor,
     cx: &mut Context<DesktopView>,
 ) -> gpui_kit::Div {
-    let first_path = item.first_changed_path().map(str::to_owned);
     let label = rust_i18n::t!("app.transcript.turn_view_changes").to_string();
     let group = format!("turn-changes-group-{}", item.id);
     let foreground = colors.foreground;
-    div().group(group.clone()).child(
+    div().group(group.clone()).child(pane_link(
         desktop_ghost_button(format!("turn-changes-{}", item.id))
             .accessibility_label(label.clone())
             .small()
@@ -229,15 +229,11 @@ fn render_view_changes(
                     .text_color(themes::muted_text(colors))
                     .group_hover(group, move |label| label.text_color(foreground))
                     .child(label),
-            )
-            .on_click(cx.listener(move |view, _, window, cx| {
-                if !view.open_recorded_changes(scope.clone(), None, window, cx)
-                    && let Some(path) = first_path.clone()
-                {
-                    view.open_workspace_review_for_file(path, window, cx);
-                }
-            })),
-    )
+            ),
+        PaneTarget::Changes { scope, file: None },
+        view,
+        cx,
+    ))
 }
 
 fn render_undo(
@@ -276,6 +272,7 @@ fn render_undo(
 }
 
 fn render_file_row(
+    view: &DesktopView,
     item: &TranscriptItem,
     file: &CardFile<'_>,
     scope: Option<&RecordedScope>,
@@ -344,9 +341,7 @@ fn render_file_row(
 
     let row = match scope {
         Some(scope) => {
-            let scope = scope.clone();
-            let open_path = path.clone();
-            desktop_ghost_button(format!("turn-file-{}-{path}", item.id))
+            let button = desktop_ghost_button(format!("turn-file-{}-{path}", item.id))
                 .accessibility_label(file.accessibility_label())
                 .tooltip(path.clone())
                 // Concentric with the card: rows sit CARD_INSET inside it.
@@ -355,11 +350,9 @@ fn render_file_row(
                 .w_full()
                 .justify_start()
                 .min_w_0()
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    view.open_changed_file(scope.clone(), &open_path, window, cx);
-                }))
-                .child(content)
-                .into_any_element()
+                .child(content);
+            let target = PaneTarget::Changes { scope: scope.clone(), file: Some(path.clone()) };
+            pane_link(button, target, view, cx).into_any_element()
         }
         None => div()
             .h_6()
