@@ -54,7 +54,6 @@ DESKTOP_PATHS = frozenset(
         "src/main.rs",
         "src/startup/",
         "tests/desktop_server.rs",
-        "crates/codegen/vtcode-ui/AGENTS.md",
         "scripts/package-desktop-macos.sh",
         "scripts/open-desktop-macos.sh",
         "scripts/install.sh",
@@ -100,7 +99,9 @@ def needs_web(changed: list[str]) -> bool:
 def needs_desktop(changed: list[str]) -> bool:
     """An empty diff counts as unknown, so it runs the desktop job."""
     folders = tuple(path for path in DESKTOP_PATHS if path.endswith("/"))
-    return not changed or any(path in DESKTOP_PATHS or path.startswith(folders) for path in changed)
+    return not changed or any(
+        path in DESKTOP_PATHS or (path.startswith(folders) and not cannot_reach_rust(path)) for path in changed
+    )
 
 
 def needs_macos(changed: list[str], *, on_main: bool) -> bool:

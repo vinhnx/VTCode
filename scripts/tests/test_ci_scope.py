@@ -124,6 +124,8 @@ class ScopeTests(unittest.TestCase):
             "crates/codegen/vtcode-core/src/lib.rs",
             "crates/codegen/vtcode-desktop-extra/src/lib.rs",
             "tests/desktop_server.rs.bak",
+            "crates/codegen/vtcode-desktop/README.md",
+            "crates/codegen/vtcode-desktop/AGENTS.md",
             "apps/site/index.html",
         ):
             self.assertFalse(ci_scope.needs_desktop([path]), path)
