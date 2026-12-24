@@ -198,3 +198,16 @@ fn scrollback_handles_mixed_ansi_and_plain_text() {
     assert!(!snapshot.contains("\x1b["), "No ANSI codes in output");
     assert_eq!(snapshot.lines().count(), 2, "Both lines preserved");
 }
+
+#[test]
+fn a_line_read_before_it_ends_is_not_delivered_twice() {
+    // Both the ASCII and the Unicode splitting paths complete lines.
+    for (start, rest) in [("ab", "cd\nnext"), ("a\u{e9}", "\u{1f980}d\nnext")] {
+        let mut scrollback = PtyScrollback::new(100, 10_000);
+        scrollback.push_text(start);
+        assert_eq!(scrollback.take_pending(), start);
+        scrollback.push_text(rest);
+        assert_eq!(scrollback.take_pending(), rest);
+        assert_eq!(scrollback.snapshot(), format!("{start}{rest}"));
+    }
+}

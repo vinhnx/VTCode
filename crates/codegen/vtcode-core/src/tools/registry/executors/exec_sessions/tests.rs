@@ -55,6 +55,41 @@ async fn pipe_environment_uses_configured_search_paths_and_overrides() -> anyhow
 }
 
 #[tokio::test]
+#[cfg(unix)]
+async fn progress_callback_receives_each_output_chunk_once() -> anyhow::Result<()> {
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    let workspace = tempfile::tempdir()?;
+    let registry = super::ToolRegistry::new(workspace.path().to_path_buf()).await;
+    registry.allow_all_tools().await?;
+    let reported = Arc::new(Mutex::new(String::new()));
+    let sink = Arc::clone(&reported);
+    registry.set_progress_callback(Arc::new(move |_, chunk| {
+        sink.lock().unwrap_or_else(PoisonError::into_inner).push_str(chunk);
+    }));
+
+    // Partial lines around the exit are the ones that were reported twice.
+    let command = "printf 'a\\nb'; sleep 0.12; printf 'c\\nd'; (sleep 0.1; printf 'e') &";
+    for tty in [false, true] {
+        reported.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        let result = registry
+            .execute_tool(
+                crate::config::constants::tools::EXEC_COMMAND,
+                json!({"cmd": command, "shell": "/bin/sh", "tty": tty, "yield_time_ms": 3000}),
+            )
+            .await?;
+        assert_eq!(result["exit_code"], 0, "{result}");
+        let reported = reported.lock().unwrap_or_else(PoisonError::into_inner).replace("\r\n", "\n");
+        assert!(reported.starts_with("a\nbc\nd"), "tty {tty}: {reported:?}");
+        for text in ["a", "b", "c", "d"] {
+            assert_eq!(reported.matches(text).count(), 1, "tty {tty}: {reported:?}");
+        }
+        assert!(reported.matches('e').count() <= 1, "tty {tty}: {reported:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
 #[serial_test::serial]
 async fn pipe_environment_filters_inherited_and_overridden_secrets() -> anyhow::Result<()> {
     use vtcode_commons::env_lock;

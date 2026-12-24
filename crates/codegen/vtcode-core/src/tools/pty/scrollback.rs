@@ -123,21 +123,7 @@ impl PtyScrollback {
                 self.partial.push_str(part);
                 self.pending_partial.push_str(part);
                 if part.ends_with('\n') {
-                    let complete = std::mem::take(&mut self.partial);
-                    // `clear()` preserves the allocated capacity for the next
-                    // partial line; `mem::take` would replace it with a
-                    // 0-capacity String and force a reallocation on the next
-                    // `push_str`.
-                    self.pending_partial.clear();
-
-                    self.current_bytes += complete.len();
-                    // Share the completed line between both buffers via Arc<str>
-                    // (refcount bump instead of a full string clone).
-                    let complete = Arc::<str>::from(complete);
-                    self.pending_lines.push_back(Arc::clone(&complete));
-                    self.lines.push_back(complete);
-
-                    self.trim_lines_to_limits();
+                    self.complete_line();
                 }
             }
         } else {
@@ -151,15 +137,7 @@ impl PtyScrollback {
                     self.partial.push_str(line);
                     self.pending_partial.push_str(line);
 
-                    let complete = std::mem::take(&mut self.partial);
-                    self.pending_partial.clear();
-
-                    self.current_bytes += complete.len();
-                    let complete = Arc::<str>::from(complete);
-                    self.pending_lines.push_back(Arc::clone(&complete));
-                    self.lines.push_back(complete);
-
-                    self.trim_lines_to_limits();
+                    self.complete_line();
 
                     start = i + 1;
                 }
@@ -172,6 +150,23 @@ impl PtyScrollback {
                 self.pending_partial.push_str(remaining);
             }
         }
+    }
+
+    /// Move the finished line into both buffers. A read may already have taken
+    /// its start, so the delta buffer gets only the unread rest.
+    fn complete_line(&mut self) {
+        let complete = Arc::<str>::from(std::mem::take(&mut self.partial));
+        self.pending_lines.push_back(if self.pending_partial.len() == complete.len() {
+            // Nothing was read yet: share one allocation.
+            Arc::clone(&complete)
+        } else {
+            Arc::from(self.pending_partial.as_str())
+        });
+        // `clear()` keeps the allocated capacity for the next partial line.
+        self.pending_partial.clear();
+        self.current_bytes += complete.len();
+        self.lines.push_back(complete);
+        self.trim_lines_to_limits();
     }
 
     fn trim_lines_to_limits(&mut self) {

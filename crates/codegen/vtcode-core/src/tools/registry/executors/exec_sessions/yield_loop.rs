@@ -20,6 +20,17 @@ impl ToolRegistry {
         let mut last_ui_update = Instant::now();
         let ui_update_interval = Duration::from_millis(100);
         let mut pending_lines = String::new();
+        // Every chunk reaches the callback exactly once: live line counts add
+        // up what it receives.
+        let report = |pending: &mut String| {
+            if let Some(tool_name) = tool_name
+                && let Some(callback) = progress_callback.as_ref()
+                && !pending.is_empty()
+            {
+                callback(tool_name, pending);
+                pending.clear();
+            }
+        };
 
         loop {
             let observed_activity = activity_rx.as_mut().map(|receiver| *receiver.borrow_and_update());
@@ -44,12 +55,9 @@ impl ToolRegistry {
                 };
                 if let Some(final_output) = final_output {
                     update_exec_capture_output(&mut output, &final_output, drain_output);
-                    if let Some(tool_name) = tool_name
-                        && let Some(ref callback) = progress_callback
-                    {
-                        callback(tool_name, &final_output);
-                    }
+                    pending_lines.push_str(&final_output);
                 }
+                report(&mut pending_lines);
                 return Ok(PtyEphemeralCapture { output, exit_code: None, duration: start.elapsed() });
             }
 
@@ -77,16 +85,9 @@ impl ToolRegistry {
                 };
                 if let Some(final_output) = final_output {
                     update_exec_capture_output(&mut output, &final_output, drain_output);
-
-                    if let Some(tool_name) = tool_name
-                        && let Some(ref callback) = progress_callback
-                    {
-                        pending_lines.push_str(&final_output);
-                        if !pending_lines.is_empty() {
-                            callback(tool_name, &pending_lines);
-                        }
-                    }
+                    pending_lines.push_str(&final_output);
                 }
+                report(&mut pending_lines);
                 let quiet_window = Duration::from_millis(200);
                 let drain_deadline = Instant::now() + Duration::from_millis(1000);
                 let mut last_output_at = Instant::now();
@@ -111,15 +112,8 @@ impl ToolRegistry {
                     match drained_output {
                         Some(extra_output) => {
                             update_exec_capture_output(&mut output, &extra_output, drain_output);
-                            if let Some(tool_name) = tool_name
-                                && let Some(ref callback) = progress_callback
-                            {
-                                pending_lines.push_str(&extra_output);
-                                if !pending_lines.is_empty() {
-                                    callback(tool_name, &pending_lines);
-                                    pending_lines.clear();
-                                }
-                            }
+                            pending_lines.push_str(&extra_output);
+                            report(&mut pending_lines);
                             last_output_at = Instant::now();
                         }
                         None => {
@@ -162,17 +156,10 @@ impl ToolRegistry {
                     pending_lines.push_str(&new_output);
                 }
 
-                if let Some(tool_name) = tool_name
-                    && let Some(ref callback) = progress_callback
-                {
-                    let now = Instant::now();
-                    if (now.duration_since(last_ui_update) >= ui_update_interval || pending_lines.contains('\n'))
-                        && !pending_lines.is_empty()
-                    {
-                        callback(tool_name, &pending_lines);
-                        pending_lines.clear();
-                        last_ui_update = now;
-                    }
+                let now = Instant::now();
+                if now.duration_since(last_ui_update) >= ui_update_interval || pending_lines.contains('\n') {
+                    report(&mut pending_lines);
+                    last_ui_update = now;
                 }
             }
 
@@ -199,12 +186,7 @@ impl ToolRegistry {
                             }
                         };
                         if let Some(code) = completed {
-                            if let Some(tool_name) = tool_name
-                                && let Some(ref callback) = progress_callback
-                                && !pending_lines.is_empty()
-                            {
-                                callback(tool_name, &pending_lines);
-                            }
+                            report(&mut pending_lines);
                             return Ok(PtyEphemeralCapture {
                                 output,
                                 exit_code: Some(code),
@@ -214,12 +196,7 @@ impl ToolRegistry {
                         tokio::time::sleep(Duration::from_millis(15)).await;
                     }
                 }
-                if let Some(tool_name) = tool_name
-                    && let Some(ref callback) = progress_callback
-                    && !pending_lines.is_empty()
-                {
-                    callback(tool_name, &pending_lines);
-                }
+                report(&mut pending_lines);
                 return Ok(PtyEphemeralCapture { output, exit_code: None, duration: start.elapsed() });
             }
 
