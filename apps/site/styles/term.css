@@ -1,9 +1,8 @@
-/* The terminal, in the theme it starts with: Ciapre. One monospace size on a character grid, sand on charcoal, amber for
-   prompts. Rows are told apart by colour and rules, never by boxes. */
-/* Terminal output elsewhere on the page wears it too. */
-.term, .scene .card, pre { --ground: #181818; --ink: #aea47f; --sand: #aea47f; --quiet: #a19a7c; --accent: #cc8a3e; --alert: #c16a68; --red: #c16a68; --green: #63c779; --detail: #c0b99c; --raised: #1f1f1e; --line: #aea47f40; }
+/* The terminal in Noir, from captures of VT Code 0.193.0. One monospace size on a character grid; rows are told apart by
+   colour and rules, never by boxes. Terminal output elsewhere on the page wears it too. */
+.term, .scene .card, pre { --ground: #0a0a0b; --ink: #f4f4f5; --sand: #aea47f; --quiet: #a0a0a6; --accent: #cc8a3e; --alert: #e08f8c; --red: #c16a68; --green: #63c779; --detail: #a5afaa; --raised: #131315; --line: #2c2c30; }
 .term { background: var(--ground); font: 13.5px/20px var(--mono); }
-.t-bar { flex: none; height: 32px; padding: 0 12px; background: #262624; color: var(--quiet); font: 12px var(--sans); }
+.t-bar { flex: none; height: 32px; padding: 0 12px; background: #1c1c1e; color: var(--quiet); font: 12px var(--sans); }
 .t-bar span { flex: 1; text-align: center; padding-right: 47px; }
 .t-screen { flex: 1; display: flex; flex-direction: column; padding: 9px 0 8px; min-height: 0; }
 .t-screen > * { padding-inline: 14px; }
@@ -12,18 +11,18 @@
 .t-model { margin-left: auto; }
 .t-rows { flex: 1; min-height: 0; overflow: hidden auto; }
 .t-rows > * { margin-bottom: 9px; overflow-wrap: anywhere; }
-.t-user { color: var(--accent); font-weight: 700; border-top: 1px solid #aea47f80; padding-top: 6px; margin-top: 6px; }
+.t-user { color: var(--accent); font-weight: 700; border-top: 1px solid #f4f4f5a0; padding-top: 6px; margin-top: 6px; }
 .t-say { padding-left: 14px; }
 .t-say code { color: var(--accent); font: inherit; font-weight: 700; }
 .t-dim { color: var(--detail); }
 .t-bad { color: var(--alert); }
 .t-ok { color: #38c938; }
 .t-status { flex: none; height: 24px; color: var(--quiet); }
-.t-input { position: relative; flex: none; background: #232322; padding-block: 6px; min-height: 31px; white-space: pre; overflow: hidden; }
+.t-input { position: relative; flex: none; background: #1d1d1e; padding-block: 6px; min-height: 31px; white-space: pre; overflow: hidden; }
 .t-hint { color: var(--quiet); }
 .t-caret { display: inline-block; height: 15px; line-height: 15px; background: var(--accent); color: var(--ground); }
 .t-caret.off { background: none; color: var(--quiet); }
 .t-foot { display: flex; justify-content: space-between; padding-top: 5px; color: var(--accent); }
 .t-foot b { color: #73a18e; }
-pre, .scene .card { color: var(--detail); }
+pre, .scene .card { color: var(--ink); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 .scene .card { border-radius: 6px; }

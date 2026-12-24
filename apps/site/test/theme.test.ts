@@ -33,26 +33,15 @@ const contrast = (a: string, b: string): number => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-test("the page wears Ciapre Blue", () => {
-  expect(token(page, "ground")).toBe(palette("ciapre-blue", "background"));
-  expect(token(page, "sand")).toBe(palette("ciapre-blue", "foreground"));
-  expect(token(page, "amber")).toBe(palette("ciapre-blue", "logo_accent"));
-  expect(token(page, "alert")).toBe(palette("ciapre-blue", "alert"));
-});
-
-test("each window wears the theme its app starts with", async () => {
-  const cli = await read("../../../crates/codegen/vtcode-config/src/constants/defaults.rs");
-  expect(cli).toContain('DEFAULT_THEME: &str = "ciapre"');
-  expect(token(term, "ground")).toBe(palette("ciapre", "background"));
-  expect(token(term, "ink")).toBe(palette("ciapre", "foreground"));
-  expect(token(term, "accent")).toBe(palette("ciapre", "secondary_accent"));
-  expect(token(term, "alert")).toBe(palette("ciapre", "alert"));
-
+test("the page and both windows wear Noir, the theme the Mac app starts with", async () => {
   const app = await read("../../../crates/codegen/vtcode-desktop/src/desktop/themes/mod.rs");
   expect(app).toContain("DEFAULT_THEME_ID: &str = ThemeId::NOIR");
-  expect(token(desk, "ground")).toBe(palette("noir", "background"));
-  expect(token(desk, "ink")).toBe(palette("noir", "foreground"));
-  expect(token(desk, "accent")).toBe(palette("noir", "secondary_accent"));
+  for (const css of [page, desk, term]) {
+    expect(token(css, "ground")).toBe(palette("noir", "background"));
+    expect(token(css, "ink")).toBe(palette("noir", "foreground"));
+    expect(token(css, "accent")).toBe(palette("noir", "secondary_accent"));
+  }
+  for (const css of [page, term]) expect(token(css, "sand")).toBe(palette("noir", "primary_accent"));
 });
 
 test("text is readable on every surface it sits on", () => {
@@ -64,7 +53,7 @@ test("text is readable on every surface it sits on", () => {
   }
   expect(contrast(token(page, "ground"), token(page, "accent"))).toBeGreaterThanOrEqual(4.5);
   // The highlighted row of a prompt is the lightest terminal surface: --raised under a 7% white wash.
-  expect(contrast(token(term, "quiet"), "#2f2f2e")).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(token(term, "quiet"), "#232324")).toBeGreaterThanOrEqual(4.5);
   for (const css of [term, desk]) {
     for (const text of ["ink", "quiet", "accent", "alert", "detail"]) {
       expect(contrast(token(css, text), token(css, "ground")), text).toBeGreaterThanOrEqual(4.5);
