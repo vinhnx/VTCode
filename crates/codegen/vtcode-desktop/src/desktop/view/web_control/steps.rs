@@ -121,7 +121,7 @@ impl Steps {
             if shown != origin {
                 // Nothing that belongs to the old site may reach this one.
                 if let (Some(live), Some(control)) = (&view.web_pane.live, &mut view.web_pane.control) {
-                    control.let_go(&live.page);
+                    control.let_go(Some(&live.page));
                     control.seen = None;
                 }
                 return Err(BrowserRefusal::OriginChanged { origin: shown });
@@ -252,7 +252,8 @@ impl Steps {
                 self.point_at(origin, at, held).await?;
                 for click in 1..=isize::from(count) {
                     self.press(origin, button, click, held).await?;
-                    self.release(origin, button, click, held).await?;
+                    let released = self.release(origin, button, click, held).await;
+                    self.settle_press(released)?;
                 }
             }
             BrowserAction::Drag { path, modifiers } => {
@@ -368,6 +369,19 @@ impl Steps {
         .await
     }
 
+    /// Pass on how a click or drag ended, without leaving its button down.
+    fn settle_press(&mut self, done: Step<()>) -> Step<()> {
+        // When control ended meanwhile, its end let go already.
+        let _ended = self.with_view(|view, _, _| {
+            let pane = &mut view.web_pane;
+            if let Some(control) = &mut pane.control {
+                control.settle_press(&done, pane.live.as_ref().map(|live| &live.page));
+            }
+            Ok(())
+        });
+        done
+    }
+
     async fn drag(&mut self, origin: &str, path: &[BrowserPoint], held: Held) -> Step<()> {
         let [start, rest @ ..] = path else {
             return Err(BrowserRefusal::Input);
@@ -384,7 +398,13 @@ impl Steps {
         })?;
         self.point_at(origin, Some(*start), held).await?;
         self.press(origin, PointerButton::Left, 1, held).await?;
-        for to in rest {
+        let dropped = self.drag_along(origin, rest, held).await;
+        self.settle_press(dropped)
+    }
+
+    /// Move the held pointer along `path` and drop what it holds at the end.
+    async fn drag_along(&mut self, origin: &str, path: Vec<PagePoint>, held: Held) -> Step<()> {
+        for to in path {
             for step in 1..=DRAG_STEPS {
                 self.pointer_event(origin, |control, page| {
                     let from = control.pointer.unwrap_or_default().at;

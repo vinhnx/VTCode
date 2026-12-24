@@ -116,9 +116,17 @@ impl WebControl {
     }
 
     /// Let go of a held button where it cannot click or drop anything.
-    fn let_go(&mut self, page: &BrowserPage) {
-        if let Some(button) = self.down.take() {
+    fn let_go(&mut self, page: Option<&BrowserPage>) {
+        if let (Some(button), Some(page)) = (self.down.take(), page) {
             page.abandon_press(button);
+        }
+    }
+
+    /// End a click or drag that pressed the button itself. If it failed half
+    /// way, the button is still down, and the agent never asked to hold it.
+    fn settle_press(&mut self, done: &Result<(), BrowserRefusal>, page: Option<&BrowserPage>) {
+        if done.is_err() {
+            self.let_go(page);
         }
     }
 }
@@ -186,7 +194,7 @@ impl DesktopView {
         };
         if let Some(live) = &self.web_pane.live {
             // A held key is not let go, because that can press a button.
-            control.let_go(&live.page);
+            control.let_go(Some(&live.page));
             live.page.set_controlled(false);
         }
         // The user can look at the result until they close it.
@@ -340,9 +348,8 @@ mod tests {
     /// A picture at half size, as the agent gets of a large pane.
     const SEEN: Seen = Seen { pixels: (640, 400), page: (1280., 800.) };
 
-    #[test]
-    fn only_one_button_can_be_held() {
-        let mut control = WebControl {
+    fn control() -> WebControl {
+        WebControl {
             session_id: String::new(),
             turn_id: String::new(),
             control_id: String::new(),
@@ -352,7 +359,25 @@ mod tests {
             seen_on: String::new(),
             pointer: None,
             down: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_click_that_fails_half_way_does_not_keep_its_button() {
+        let mut control = control();
+        control.pointer = Some(AgentPointer::default());
+        assert!(control.hold(PointerButton::Left).is_ok());
+        control.settle_press(&Ok(()), None);
+        assert_eq!(control.down, Some(PointerButton::Left), "only a failure lets go");
+        // The page changed size, which the agent answers with a new picture and
+        // another click.
+        control.settle_press(&Err(BrowserRefusal::Stale), None);
+        assert!(control.hold(PointerButton::Left).is_ok());
+    }
+
+    #[test]
+    fn only_one_button_can_be_held() {
+        let mut control = control();
         assert_eq!(control.hold(PointerButton::Left), Err(BrowserRefusal::Input), "it is nowhere yet");
         control.pointer = Some(AgentPointer::default());
         assert_eq!(control.hold(PointerButton::Left), Ok(PagePoint::default()));
