@@ -14,10 +14,10 @@
   --red: #bf4545;
   --green: #63c779;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  /* One column for the page, and a gutter inside it for the prompt sign. */
-  --edge: max(clamp(20px, 4vw, 56px), 50% - 640px);
-  --gutter: clamp(26px, 3.4vw, 48px);
-  --gap: clamp(28px, 3.6vw, 56px);
+  /* One grid for the page: an edge, one inset for every panel, and three columns with one gap. */
+  --edge: max(8px, 50% - 900px);
+  --pad: clamp(20px, 3.4vw, 44px);
+  --gap: clamp(28px, 3.6vw, 60px);
   /* The Mac app's corner steps: control, card, panel. */
   --r-control: 8px;
   --r-card: 12px;
@@ -55,73 +55,56 @@ code, pre { font-family: var(--mono); }
 .button.main:active, .install.main button:active { background: color-mix(in srgb, var(--accent), #000 12%); }
 .button svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The bar belongs to the opening band and wears its colour. Once the band has scrolled away it takes the page's. */
-header { position: sticky; top: 0; z-index: 2; height: 54px; padding-inline: var(--edge);
-  display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 15px; background: var(--panel); }
-@supports (animation-timeline: view()) and (timeline-scope: --band) {
-  body { timeline-scope: --band; }
-  .band { view-timeline: --band; }
-  header { animation: bar step-end both; animation-timeline: --band; animation-range: exit-crossing 0% exit-crossing 100%; }
-  @keyframes bar { 90%, to { background: var(--ground); box-shadow: 0 1px var(--line); } }
+/* A flat bar in the page's own colour. Its hairline shows once something has scrolled under it. */
+header { position: sticky; top: 0; z-index: 2; height: 54px; padding-inline: calc(var(--edge) + var(--pad)); border-bottom: 1px solid var(--line);
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 15px;
+  background: #0a0a0beb; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+@supports (animation-timeline: scroll()) {
+  header { animation: hairline linear both; animation-timeline: scroll(); animation-range: 0 40px; }
+  @keyframes hairline { from { border-color: transparent; } }
 }
-header nav { align-items: center; gap: 8px 26px; }
+header nav { align-items: center; gap: 8px 26px; color: var(--ink); }
 #to-install { min-height: 32px; padding: 0 14px; }
 #share { position: relative; display: flex; align-items: center; gap: 7px; min-height: 36px; }
+#share:hover { color: var(--accent); }
 #share svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-h1 { font: 700 clamp(44px, 6.6vw, 96px)/1.02 var(--sans); letter-spacing: -0.045em; }
-/* What a visitor asks, opened by the terminal's prompt sign. */
-h2 { font: 600 clamp(25px, 2.9vw, 38px)/1.2 var(--sans); letter-spacing: -0.028em; color: var(--ink); text-wrap: balance; }
-h1 span { display: block; white-space: nowrap; }
+main { padding: 0 var(--edge); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.panel { padding: var(--pad); border-radius: var(--r-panel); background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff0d; overflow: hidden; }
+h1 { font-size: clamp(44px, 3.9vw, 68px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; }
+h2 { font-size: clamp(24px, 2.4vw, 38px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; max-width: 23em; text-wrap: pretty; }
+h1 span { display: block; color: var(--quiet); }
+h1, h2, .lead { color: var(--ink); }
+h2 span { color: var(--quiet); }
+h2 code { font-size: 0.84em; letter-spacing: -0.04em; color: var(--ink); }
 nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 nav a, .brand { text-decoration: none; }
-nav a:hover, #share:hover { text-decoration: underline; }
+nav a:hover { color: var(--accent); }
 .more { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
 
-/* The opening band. The Mac app's window stands across its lower edge. */
-.band { position: relative; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr); gap: 28px var(--gap); align-items: end; overflow: hidden;
-  padding: clamp(28px, 4vw, 56px) var(--edge) calc(var(--overlap) + clamp(30px, 3.4vw, 48px)); background: var(--panel); }
-.hero { --overlap: 150px; }
-.hero > :not(.band) { margin: calc(-1 * var(--overlap)) var(--edge) 0; }
-/* VT Code's mark, larger than the band. */
-.mark { position: absolute; right: -90px; top: -150px; width: 760px; height: 760px; opacity: 0.05; filter: invert(1); pointer-events: none; }
-.band > :not(.mark) { position: relative; }
-.cursor { display: inline-block; width: 0.42em; height: 0.86em; margin-left: 0.1em; vertical-align: -0.1em; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) { .cursor { animation: blink 1.1s steps(1) 6; } }
-@keyframes blink { 50% { opacity: 0; } }
-.cursor { color: var(--accent); }
-
-/* One turn of the session: a hairline, a prompt, and an answer that lines up with the prompt's words. */
-.turn { margin: 0 var(--edge); padding: clamp(44px, 5.4vw, 76px) 0 clamp(44px, 5.4vw, 76px) var(--gutter); }
-.turn + .turn { border-top: 1px solid var(--line); }
-.turn > h2 { position: relative; }
-.turn > h2::before { content: ">" / ""; position: absolute; right: 100%; width: var(--gutter); color: var(--accent); }
-.answer { margin-top: 14px; max-width: 40em; font-size: clamp(17px, 1.5vw, 20px); color: var(--quiet); text-wrap: pretty; }
-.answer code { font-size: 0.88em; color: var(--ink); }
-.turn > :not(h2, .answer, .more) { margin-top: clamp(28px, 3.4vw, 44px); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 28px var(--gap); align-items: start; }
-figure { margin: 0; }
-figcaption { margin-top: 16px; font-size: 16px; color: var(--quiet); }
-figcaption b, figcaption code { color: var(--ink); }
-figcaption code { font-size: 14px; }
+/* A video beside what it shows. */
+.stage { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(0, 2.4fr); gap: 8px; height: calc(100svh - 62px); min-height: 640px; max-height: 1000px; }
+.flip { grid-template-columns: minmax(0, 2.4fr) minmax(400px, 1fr); }
+.flip .intro { order: 1; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px var(--gap); }
 .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 48px; }
 .grid dd { font-size: 16px; color: var(--quiet); }
 .grid dd code { font-size: 14px; color: var(--ink); }
-.split { display: grid; grid-template-columns: minmax(0, 1fr) calc((200% - var(--gap)) / 3); gap: 36px var(--gap); align-items: start; }
-.split .get { margin-top: 0; }
-/* Question and answer on one side, the terminal on the other. */
-@media (min-width: 901px) {
-  .aside { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: var(--gap); }
-  .aside > .scene { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
-}
+/* A heading in the first column, its content in the other two. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) calc((200% - var(--gap)) / 3); gap: 28px var(--gap); align-items: start; }
+/* The icon file has a margin around its shape: pull it out so the shape meets the text edge. */
+.app-icon { display: block; width: 88px; height: 88px; margin: 0 0 22px -9px; }
+.also .grid { margin-top: 36px; }
 .also dt a { text-decoration-color: var(--accent); }
 .also dt a:hover { color: var(--accent); }
-.brand { font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
-.lead { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.4; font-weight: 500; max-width: 25em; text-wrap: balance; }
+.intro { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--pad) clamp(20px, 2.4vw, 36px) var(--pad) var(--pad); }
+.brand { font-size: 18px; font-weight: 600; color: var(--ink); }
+.lead { margin-top: 16px; font-size: clamp(18px, 1.35vw, 21px); line-height: 1.4; max-width: 25em; text-wrap: balance; }
 /* How to get it: what to press first, then the exact command that gets copied. */
-.get { margin-top: 24px; font-size: 14px; color: var(--quiet); }
+.get { margin-top: 30px; font-size: 14px; color: var(--quiet); }
 .get code { display: block; margin-top: 20px; font-size: 12.5px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
 .get p { margin-top: 8px; }
+.get p a:hover { color: var(--accent); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions .button { min-height: 44px; padding: 0 18px; font-size: 16px; }
 .install { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 14px; border-radius: var(--r-card); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
@@ -133,7 +116,7 @@ figcaption code { font-size: 14px; }
 .install.main code { flex: 1 1 240px; }
 @container (max-width: 480px) { .install.main button { flex: 1 0 100%; } }
 
-.film { position: relative; isolation: isolate; perspective: 1500px; display: flex; flex-direction: column; padding: 12px 12px 66px; border-radius: var(--r-panel); overflow: hidden; background: linear-gradient(155deg, #383b73, #171c26); box-shadow: inset 0 0 0 1px #ffffff14; }
+.film { position: relative; isolation: isolate; perspective: 1500px; display: flex; flex-direction: column; padding: 12px 12px 66px; background: linear-gradient(155deg, var(--raised), var(--panel)); box-shadow: inset 0 0 0 1px #ffffff14; }
 /* Depth of field for the opening close-up: sharp around the cursor, softer in two steps away from it. */
 .blur { position: absolute; inset: 0; pointer-events: none; }
 .blur i { position: absolute; inset: 0; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
@@ -150,7 +133,9 @@ figcaption code { font-size: 14px; }
 .turns button:hover, .turns .current { color: var(--accent); }
 .turns .current { font-weight: 600; }
 .playhead { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 30px; min-width: 0; margin-block: 0; background: none; cursor: grab; touch-action: pan-y;
-  --track: linear-gradient(90deg, transparent var(--at, 0%), #1a1a1aa6 var(--at, 0%)), var(--spans, var(--line)); }
+  --track: linear-gradient(90deg, transparent var(--at, 0%), #1a1a1aa6 var(--at, 0%)), var(--shown, linear-gradient(#8a8a90 0 0)); }
+/* Failed and passed stretches show their colours once the visitor reaches for the controls. */
+.timeline:is(:hover, :has(:focus-visible)) .playhead { --shown: var(--spans); }
 .playhead:active { cursor: grabbing; }
 .playhead::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
 .playhead::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
@@ -160,18 +145,21 @@ figcaption code { font-size: 14px; }
 .controls button { flex: none; display: grid; place-items: center; width: 34px; height: 34px; }
 .controls svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .controls .solid svg { fill: currentColor; }
-.controls [aria-pressed="true"] { color: var(--accent); }
-.controls [aria-pressed="false"] { color: var(--quiet); }
+.controls [aria-pressed="true"] { color: var(--ink); }
+.controls [aria-pressed="false"] { color: #8a8a90; }
 .playhead { margin-left: 8px; }
 .note { font: 600 14px var(--mono); color: var(--accent); }
 .note:not(:empty) { padding-top: 6px; }
 
 /* The Mac app's icon set: Lucide, one colour, 2 px on a 24 px grid. */
-.icon { display: block; width: 26px; margin-bottom: 14px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon { display: block; width: 26px; margin-bottom: 14px; fill: none; stroke: var(--quiet); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Terminal output, set straight on the page. */
-.scene { font: 13.5px/21px var(--mono); }
-.card { overflow: hidden; padding: 16px 0 12px; border-radius: var(--r-control); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+/* Both cards share their rows, so scenes and headings line up whatever their length. */
+.pair .panel { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 28px; }
+.pair h2 { font-size: clamp(19px, 1.6vw, 24px); line-height: 1.3; letter-spacing: -0.012em; }
+.scene { display: grid; align-items: center; padding: clamp(18px, 2.4vw, 34px); border-radius: var(--r-card);
+  background: radial-gradient(#ffffff1a 1px, transparent 1.5px) 0 0 / 18px 18px, var(--ground); font: 13.5px/21px var(--mono); }
+.card { overflow: hidden; padding: 16px 0 12px; border-radius: var(--r-control); background: var(--raised); box-shadow: inset 0 0 0 1px #ffffff17, 0 14px 30px #0006; }
 .scene p, .scene li { padding-inline: 20px; }
 .scene b, pre b { color: var(--accent); }
 .scene small { display: block; font-size: inherit; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -184,23 +172,23 @@ figcaption code { font-size: 14px; }
 pre { margin: 0; padding: 20px 22px; border-radius: var(--r-card); background: var(--ground); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre em { font-style: normal; color: var(--alert); }
 
-/* The one turn on a raised band, edge to edge like the opening. */
-.turn.security { margin-inline: 0; padding-inline: calc(var(--edge) + var(--gutter)) var(--edge); background: var(--panel); border: 0; }
-.security + .turn { border: 0; }
-.security .grid { margin-bottom: 28px; }
+/* One step lighter than the other panels. */
+.security { background: var(--raised); }
+.security .grid { margin: clamp(32px, 4vw, 56px) 0 28px; }
 dt { font-weight: 600; }
+dd { margin-top: 3px; }
 
-.commands-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px var(--gap); }
+.commands-list { display: grid; margin-top: 30px; border-top: 1px solid var(--line); }
+.commands-list div { padding-block: 13px; border-bottom: 1px solid var(--line); }
 .commands-list dt { font-size: 15px; color: var(--accent); }
 .commands-list dd { font-size: 16px; color: var(--quiet); }
 
 .outputs { display: grid; gap: 14px; }
 
-.methods { display: grid; grid-template-columns: 1fr 1fr; gap: 24px var(--gap); }
-.methods > :is(:first-child, :last-child) { grid-column: 1 / -1; }
+.methods { display: grid; gap: 16px; }
 .methods dt { margin-bottom: 6px; }
 .methods small { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--quiet); }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 26px var(--edge); border-top: 1px solid var(--line); font-size: 14px; color: var(--quiet); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 26px calc(var(--edge) + var(--pad)); font-size: 14px; color: var(--quiet); }
 
 /* The controls step back while a video plays. Pointing at them, tapping them or reaching them by keyboard brings them back. */
 .timeline { transition: opacity 0.2s; }
@@ -212,20 +200,27 @@ html { scroll-padding-top: 62px; }
   .playing .timeline:not(:hover, :has(:focus-visible)) { opacity: 1; }
   .glass { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--quiet); }
 }
-/* Fixed, so the transcript scrolls inside the window and never stretches it. */
-.win { flex: none; height: min(680px, 100svh - 160px); min-height: 520px; }
+@media (max-width: 1180px) {
+  .stage { grid-template-columns: minmax(0, 1fr); height: auto; max-height: none; }
+  /* Stacked, the text above a video needs no box of its own. */
+  .stage .intro { padding-block: clamp(30px, 5vw, 56px) clamp(28px, 4.4vw, 48px); background: none; box-shadow: none; }
+  h1 { font-size: clamp(46px, 8vw, 88px); }
+  .lead { font-size: clamp(19px, 2.7vw, 25px); max-width: none; }
+  .flip .intro { order: 0; }
+  .commands-list { grid-template-columns: 1fr 1fr; column-gap: var(--gap); }
+  /* Fixed, so the transcript scrolls inside the window and never stretches it. */
+  .win { flex: none; height: 620px; }
+}
 @media (max-width: 900px) {
-  .band { grid-template-columns: minmax(0, 1fr); }
-  h1 { font-size: clamp(46px, 11.6vw, 96px); }
   .win { height: 560px; }
-  .split, .methods { grid-template-columns: minmax(0, 1fr); }
-  .commands-list { grid-template-columns: 1fr 1fr; }
+  .split { grid-template-columns: minmax(0, 1fr); }
   .scene { font-size: 12.5px; line-height: 20px; }
   .scene p, .scene li { padding-inline: 14px; }
 }
 @media (max-width: 700px) { .grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) {
   .pair, .grid, .commands-list { grid-template-columns: minmax(0, 1fr); }
+  header { padding-inline: 28px 14px; }
   .brand { white-space: nowrap; }
   /* The hero's own install box is right below, so the toolbar gives its room to the links. */
   #to-install { display: none; }
@@ -234,13 +229,6 @@ html { scroll-padding-top: 62px; }
   #share-label.flash { position: absolute; top: calc(100% + 14px); right: 0; padding: 6px 14px; white-space: nowrap; border-radius: var(--r-control); background: var(--raised); }
   header nav { flex-wrap: nowrap; gap: clamp(9px, 3.4vw, 14px); font-size: 14px; }
   .pairs { row-gap: 32px; }
-  /* No room for a gutter: only the prompt keeps it. */
-  .turn { padding-left: 0; }
-  .turn.security { padding-left: var(--edge); }
-  .turn > h2 { padding-left: 1.1em; }
-  .turn > h2::before { right: auto; left: 0; }
-  .hero > .film, .turn > .film { margin-inline: -12px; }
-  .hero > .film { margin-inline: 8px; }
   .turns button { font-size: 13px; }
   pre { padding: 16px; font-size: 12.5px; }
 }

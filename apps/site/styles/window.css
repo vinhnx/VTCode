@@ -11,7 +11,7 @@
 
 .diff { font: 12.5px/19px var(--mono); color: var(--detail); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; }
 .diff i { display: inline-block; width: 14px; text-align: center; }
-.diff .add { background: #143a2d; color: #d5dfd9; }
-.diff .add i { color: #5f5; }
-.diff .del { background: #46262a; color: #dfd3d4; }
-.diff .del i { color: #ffb4b4; }
+.diff .add { background: #15231c; color: #d5dfd9; }
+.diff .add i { color: #7fbf95; }
+.diff .del { background: #281b1d; color: #dfd3d4; }
+.diff .del i { color: #d99a98; }

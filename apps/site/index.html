@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VT Code: let it code, keep control</title>
-<meta name="description" content="VT Code is an open-source coding agent for the terminal and macOS. Approve what runs, sandbox what it can reach, and rewind to any prompt.">
+<meta name="description" content="VT Code is an open-source coding agent for macOS and the terminal. Decide what runs, sandbox what it can reach, and rewind to any prompt.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#121213">
+<meta name="theme-color" content="#0a0a0b">
 <link rel="canonical" href="https://vinhnx.github.io/VTCode/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://vinhnx.github.io/VTCode/">
 <meta property="og:title" content="VT Code: let it code, keep control">
-<meta property="og:description" content="An open-source coding agent for the terminal and macOS. Approve what runs, sandbox what it can reach, rewind any prompt.">
+<meta property="og:description" content="An open-source coding agent for macOS and the terminal. Decide what runs, sandbox what it can reach, and rewind to any prompt.">
 <meta property="og:site_name" content="VT Code">
 <meta property="og:image" content="https://vinhnx.github.io/VTCode/social.jpg">
 <meta property="og:image:width" content="2560">
@@ -32,20 +32,18 @@
   <nav><a href="#mac">Mac app</a><a href="https://github.com/vinhnx/vtcode/blob/main/docs/README.md">Docs</a><a href="https://github.com/vinhnx/vtcode">GitHub</a><a href="https://x.com/vinhnx" rel="me">X</a><button type="button" id="share" title="Share this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></svg><span id="share-label" aria-live="polite">Share</span></button><a class="button" id="to-install" href="#install">Install</a></nav>
 </header>
 <main>
-<section class="hero">
-  <div class="band">
-    <img class="mark" src="../../resources/icons/vtcode-mark.svg" width="32" height="32" alt="">
-    <h1>Let it code. <span>Keep control.<i class="cursor" aria-hidden="true"></i></span></h1>
-    <div>
-    <p class="lead">An open-source coding agent for your Mac and your terminal.</p>
+<section class="stage">
+  <div class="panel intro">
+    <img class="app-icon" src="../../resources/icons/vtcode-app-light-512.png" width="96" height="96" alt="">
+    <h1>Let it code. <span>Keep control.</span></h1>
+    <p class="lead">An open-source coding agent for your Mac and terminal. You decide what runs, and you can rewind what changed.</p>
     <div class="get">
       <div class="actions"><button class="button main" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Copy install script</span></button><a class="button" href="#mac">Mac app</a></div>
       <code>curl -fsSL <wbr>https://raw.githubusercontent.com/<wbr>vinhnx/vtcode/main/scripts/<wbr><span class="keep">install.sh | bash</span></code>
       <p>macOS, Linux, WSL. <a href="#install">Other ways to install</a></p>
     </div>
-    </div>
   </div>
-  <div class="film" id="app" role="group" aria-label="Video: a VT Code session in the Mac app. The agent finds a failing test, fixes it, and adds another test.">
+  <div class="panel film" id="app" role="group" aria-label="Video: a VT Code session in the Mac app. The agent finds a failing test, fixes it, and adds another test.">
     <div class="win desk">
       <div class="d-bar"><i></i><i></i><i></i><span class="d-arrows">←&ensp;→</span><b>VT Code</b> / Hello World</div>
       <div class="d-body">
@@ -68,28 +66,34 @@
   <noscript><img class="still-frame" src="./still.jpg" width="1200" height="630" alt="The finished session in the Mac app: a failing test was fixed and all three tests pass."></noscript>
 </section>
 
-<section class="turn" id="mac">
-  <h2>Show me the Mac app</h2>
-  <p class="answer">Watch the work, read the diff, and step in when you want to.</p>
-  <div class="split">
+<section class="panel split" id="mac">
+  <div>
+    <h2>Made for the Mac. <span>Follow the work, read every diff, and step in at any time.</span></h2>
     <div class="get">
-      <div class="actions"><button class="button main" type="button" data-copy="brew install --cask vinhnx/tap/vtcode-desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Copy install command</span></button></div>
+      <div class="actions"><button class="button" type="button" data-copy="brew install --cask vinhnx/tap/vtcode-desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Copy install command</span></button></div>
       <code>brew install --cask <span class="keep">vinhnx/tap/vtcode-desktop</span></code>
-      <p>macOS 15 or later, Apple silicon. First launch needs one approval: open the app, then choose System Settings › Privacy &amp; Security › Open Anyway.</p>
+      <p>Needs macOS 15 or later and Apple silicon. The first time you open it, go to System Settings › Privacy &amp; Security and choose Open Anyway.</p>
     </div>
-  <dl class="grid pairs">
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg><dt>See what changed</dt><dd>Each turn lists the files it touched. Open them as a diff, unified or split.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><dt>Undo one turn</dt><dd>Take back only the file changes that turn made.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><dt>Know when it needs you</dt><dd>A notification tells you when a run ends or waits for you.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></svg><dt>Carry on in the terminal</dt><dd>Copy one command to open the same thread there.</dd></div>
-  </dl>
   </div>
+  <dl class="grid pairs">
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg><dt>See what changed</dt><dd>Every turn lists the files it touched, with a unified or split diff.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><dt>Undo one turn</dt><dd>Take back the file changes from that turn only.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><dt>Know when it needs you</dt><dd>Get a notification when a run ends or waits for you.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></svg><dt>Move to the terminal</dt><dd>Copy one command to open the same thread there.</dd></div>
+  </dl>
 </section>
 
-<section class="turn" id="terminal">
-  <h2>I live in the terminal</h2>
-  <p class="answer">Then stay there. It shares sessions, settings and rules with the Mac app.</p>
-  <div class="film" id="tui" role="group" aria-label="Video: the same session in the terminal.">
+<section class="stage flip" id="terminal">
+  <div class="panel intro">
+    <h2>At home in the terminal. <span>The same sessions, settings and rules as the Mac app.</span></h2>
+    <dl class="commands-list">
+      <div><dt><code>@</code></dt><dd>Add files to your prompt.</dd></div>
+      <div><dt><code>Enter</code></dt><dd>Queue your next request while it works.</dd></div>
+      <div><dt><code>/resume</code></dt><dd>Pick up an earlier session.</dd></div>
+      <div><dt><code>/desktop</code></dt><dd>Open a copy of this session in the Mac app.</dd></div>
+    </dl>
+  </div>
+  <div class="panel film" id="tui" role="group" aria-label="Video: the same session in the terminal.">
     <div class="win term">
       <div class="t-bar"><i></i><i></i><i></i><span>Hello World</span></div>
       <div class="t-screen">
@@ -101,101 +105,92 @@
       </div>
     </div>
   </div>
-    <dl class="commands-list">
-      <div><dt><code>@</code></dt><dd>Pick files to add to your prompt.</dd></div>
-      <div><dt><code>Enter</code></dt><dd>Queue the next request while it works.</dd></div>
-      <div><dt><code>/resume</code></dt><dd>Reopen an earlier session.</dd></div>
-      <div><dt><code>/desktop</code></dt><dd>Open a copy of this session in the Mac app.</dd></div>
-    </dl>
 </section>
 
-<section class="turn">
-  <h2>Ask me before you run anything</h2>
-  <p class="answer">You choose what runs, and when the work starts.</p>
-  <div class="pair">
-    <figure><div class="scene" role="img" aria-label="VT Code asks before it runs cargo test: approve once, allow for the session, or always approve."><div class="card">
+<div class="pair">
+  <article class="panel">
+    <div class="scene" role="img" aria-label="VT Code asks before it runs cargo test: approve once, allow for the session, or always approve."><div class="card">
       <p><b>Would you like to run the following command?</b></p>
       <p class="s-rule">$ cargo test</p>
       <ol><li>1. Approve Once<small>Allow this time only</small></li><li>2. [Session] Allow for Session<small>For the current session</small></li><li>3. [Permanent] Always approve<small>Remember this in the workspace</small></li></ol>
     </div></div>
-    <figcaption><b>Approve each command.</b> Once, for the session, or always in this workspace.</figcaption></figure>
-    <figure><div class="scene" role="img" aria-label="A finished plan waits for approval: implement it, switch to the Auto agent, or stay in Plan mode."><div class="card">
+    <h2>You approve each command. <span>Once, for this session, or always in this workspace.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="A finished plan waits for approval: implement it, switch to the Auto agent, or stay in Plan mode."><div class="card">
       <p><b>Ready to code?</b></p>
       <p class="s-rule">A plan is ready to execute. Would you like to proceed?</p>
       <ul><li>Yes, implement this plan<small>Continue with the current context and confirmation policy.</small></li><li>Yes, switch to Auto and implement<small>Implement and verify autonomously.</small></li><li>No, stay in Plan mode<small>Return to planning and revise the plan.</small></li></ul>
     </div></div>
-    <figcaption><b>Plan first.</b> <code>/plan</code> reads and searches but never edits. Work starts when you accept the plan.</figcaption></figure>
-  </div>
-</section>
+    <h2>Plan before it edits. <span><code>/plan</code> only reads and searches. Work starts when you accept the plan.</span></h2>
+  </article>
+</div>
 
-<section class="turn">
-  <h2>What if you get it wrong?</h2>
-  <p class="answer">Rewind to any prompt. Interactive sessions save a checkpoint before each one, and <code>/rewind</code> takes files and conversation back together.</p>
-  <div class="scene" role="img" aria-label="The saved checkpoints of a session, one before each prompt."><div class="card">
+<section class="panel split">
+  <h2>Rewind to any prompt. <span>Interactive sessions save a checkpoint before each one, and <code>/rewind</code> restores files and conversation together.</span></h2>
+    <div class="scene" role="img" aria-label="The saved checkpoints of a session, one before each prompt."><div class="card">
       <p><b>$ vtcode snapshots</b></p>
       <p class="s-rule">[SNAPSHOTS]</p>
       <ol><li>1. turn 3&ensp;messages=32&ensp;files=5<small>note: Add a test for repeated spaces, then run the tests.</small></li><li>2. turn 2&ensp;messages=6&ensp;files=5<small>note: Fix slugify so the tests pass, then rerun them.</small></li><li>3. turn 1&ensp;messages=0&ensp;files=5<small>note: Run the tests and tell me what fails. Do not change any files.</small></li></ol>
     </div></div>
 </section>
 
-<section class="turn security" id="security">
-  <h2>Can I trust you with my code?</h2>
-  <p class="answer">Security comes in layers. Here, the macOS sandbox blocks a write and a network request.</p>
+<section class="panel security" id="security">
+  <div class="split">
+    <h2>Security in layers. <span>Here the macOS sandbox stops a write and a network request.</span></h2>
 <pre aria-label="The macOS sandbox stops a write to the home folder and a network request"><b>$ vtcode debug seatbelt --cmd /bin/sh -c 'echo hi &gt; ~/vtcode-sandbox-probe.txt'</b>
 Error: sandboxed command failed: /bin/sh: …/vtcode-sandbox-probe.txt: <em>Operation not permitted</em>
 
 <b>$ vtcode debug seatbelt --cmd /usr/bin/curl -sS -m 5 https://example.com</b>
 Error: sandboxed command failed: curl: (7) <em>Failed to connect</em> to example.com …</pre>
+  </div>
   <dl class="grid">
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><dt>A sandbox for commands</dt><dd>Turn it on with <code>sandbox.enabled = true</code>. It uses Seatbelt on macOS, Landlock and seccomp on Linux.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="5" x="14" y="17" rx="1"/><path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5"/><path d="M20 17v-2a2 2 0 1 0-4 0v2"/></svg><dt>Files stay in the workspace</dt><dd>File tools resolve every path, so <code>../</code> and symlinks cannot lead out.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg><dt>Repos get no free pass</dt><dd>A cloned repo's hooks wait for approval. Its config cannot redirect your provider.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg><dt>Keys stay encrypted</dt><dd>They live in encrypted storage or the OS keychain, never in your config file.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg><dt>Secrets get redacted</dt><dd>Secret-shaped values are removed from tool output, history and logs.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/><path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/></svg><dt>Ready for post-quantum</dt><dd>Connections prefer hybrid post-quantum key exchange when the provider supports it.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><dt>A sandbox for commands</dt><dd>Set <code>sandbox.enabled = true</code> to use Seatbelt on macOS, or Landlock and seccomp on Linux.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="5" x="14" y="17" rx="1"/><path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5"/><path d="M20 17v-2a2 2 0 1 0-4 0v2"/></svg><dt>Files stay in the workspace</dt><dd>File tools check every path, so <code>../</code> and symlinks cannot lead outside.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg><dt>New repos are not trusted</dt><dd>A cloned repo's hooks wait for your approval, and its config cannot redirect your provider.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg><dt>Keys stay encrypted</dt><dd>They live in encrypted storage or the OS keychain, not in your config file.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg><dt>Secrets are redacted</dt><dd>Values that look like secrets are removed from tool output, history and logs.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/><path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/></svg><dt>Post-quantum ready</dt><dd>Connections prefer a hybrid post-quantum key exchange when the provider supports it.</dd></div>
   </dl>
   <p class="more"><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/security.md">Read the security guide</a> <a href="https://github.com/vinhnx/vtcode/security/advisories/new">Report a vulnerability privately</a></p>
 </section>
 
-<section class="turn aside">
-  <h2>Keep going while I am away</h2>
-  <p class="answer">Set a goal. It keeps working across turns, within turn and token limits you control.</p>
-  <div class="scene" role="img" aria-label="The goal command: set a goal, pause it, resume it, or give it a token budget."><div class="card">
+<div class="pair">
+  <article class="panel">
+    <div class="scene" role="img" aria-label="The goal command: set a goal, pause it, resume it, or give it a token budget."><div class="card">
       <p><b>/goal Make every test pass</b></p>
       <p class="s-rule">Goal set: Make every test pass</p>
       <ul><li>/goal pause<small>Pause the loop (the clock stops)</small></li><li>/goal resume<small>Resume a paused goal and continue working</small></li><li>/goal budget<small>Show, set, or clear the token budget</small></li></ul>
     </div></div>
-</section>
-
-<section class="turn aside">
-  <h2>Use the model I pick</h2>
-  <p class="answer">Any provider, hosted or local. Use <code>/model</code> to switch, even in the middle of a run.</p>
-  <div class="scene" role="img" aria-label="A list of model providers: Anthropic, Gemini, OpenAI, DeepSeek, OpenRouter, Mistral, Ollama and LM Studio."><div class="card">
+    <h2>Set a goal and step away. <span>It keeps going turn after turn, within the limits you set.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="A list of model providers: Anthropic, Gemini, OpenAI, DeepSeek, OpenRouter, Mistral, Ollama and LM Studio."><div class="card">
       <p><b>$ vtcode models list</b></p>
       <p class="s-rule">Available Providers &amp; Models</p>
       <ul class="s-many"><li>ANTHROPIC</li><li>GEMINI</li><li>OPENAI</li><li>DEEPSEEK</li><li>OPENROUTER</li><li>MISTRAL</li><li>OLLAMA</li><li>LMSTUDIO</li></ul>
     </div></div>
-</section>
+    <h2>Use any model you like. <span>Hosted or local. Switch with <code>/model</code>, even during a run.</span></h2>
+  </article>
+</div>
 
-<section class="turn also">
-  <h2>Fit the way I work</h2>
-  <p class="answer">Add only the parts you need.</p>
+<section class="panel also">
+  <h2>Make it yours. <span>Add only what you need.</span></h2>
   <dl class="grid">
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/skills/skills_guide.md">Skills, MCP and plugins</a></dt><dd>They load only when the task needs them.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/subagents.md">Subagents</a></dt><dd>They explore or build in their own threads, so your main session stays focused.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/scheduled-tasks.md">Schedules</a></dt><dd>Run a prompt every morning, or set a reminder. Turn it on in <code>vtcode.toml</code>.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/hooks-guide.md">Hooks</a></dt><dd>Run your own scripts before a tool, after it, or when a session starts.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/skills/skills_guide.md">Skills, MCP and plugins</a></dt><dd>Loaded only when a task needs them.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/subagents.md">Subagents</a></dt><dd>They explore or build in separate threads, so your main session stays focused.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/scheduled-tasks.md">Schedules</a></dt><dd>Run a prompt every morning or set a reminder. Turn it on in <code>vtcode.toml</code>.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/hooks-guide.md">Hooks</a></dt><dd>Run your own scripts before or after a tool, or when a session starts.</dd></div>
     <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/zed-acp.md">Editors</a></dt><dd>Use VT Code inside Zed through the Agent Client Protocol.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/webmcp.md">Browser editor</a></dt><dd>Pair a web editor with a session. Changes still need approval in the terminal.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/webmcp.md">Browser editor</a></dt><dd>Connect a web editor to a session. You still approve changes in the terminal.</dd></div>
     <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18h6"/><path d="M6 18h.01"/><path d="M8 6h1"/><rect x="2" y="14" width="20" height="8" rx="2"/><rect x="4" y="2" width="16" height="12" rx="2"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/computer-use.md">Computer Use</a></dt><dd>Let a model test your static build in an offline browser. You approve each batch.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/interactive-mode.md#execution-explanations">Explanations</a></dt><dd><code>/explain</code> sums up a task: its goal, changes, checks and what to review first.</dd></div>
-    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/eval.md">Evals</a></dt><dd>Score the agent on your own tasks, by checks on the result and not by its word.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/interactive-mode.md#execution-explanations">Explanations</a></dt><dd><code>/explain</code> sums up a task: the goal, the changes, the checks, and what to review first.</dd></div>
+    <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/eval.md">Evals</a></dt><dd>Score the agent on your own tasks by checking the result, not its word.</dd></div>
   </dl>
 </section>
 
-<section class="turn" id="scripts">
-  <h2>Run from my script</h2>
-  <p class="answer"><code>ask</code> gives one answer and runs no tools. <code>exec</code> does the whole job in a trusted workspace, and reports every step as JSON.</p>
+<section class="panel split" id="scripts">
+  <h2>Works in scripts too. <span><code>ask</code> answers a question and runs no tools. <code>exec</code> does the whole job in a trusted workspace, and <code>--json</code> reports each step.</span></h2>
   <div class="outputs">
 <pre><b>$ vtcode exec --json "Fix slugify so the tests pass"</b>
 {"type":"thread.started", …}
@@ -210,9 +205,8 @@ Rc&lt;T&gt; is a single-threaded reference-counted pointer with a non-atomic cou
   </div>
 </section>
 
-<section class="turn" id="install">
-  <h2>OK, install it</h2>
-  <p class="answer">Pick one. Then add a key with <code>vtcode secret add &lt;provider&gt;</code> and run <code>vtcode init</code> in your project.</p>
+<section class="panel split" id="install">
+  <div><h2>Install VT Code. <span>Then add a key with <code>vtcode secret add &lt;provider&gt;</code> and run <code>vtcode init</code> in your project.</span></h2></div>
   <dl class="methods">
       <div><dt>Script <small>macOS, Linux, WSL. <a href="https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh">Read it first</a></small></dt><dd class="install main"><code>curl -fsSL <wbr>https://raw.githubusercontent.com/<wbr>vinhnx/vtcode/main/scripts/<wbr><span class="keep">install.sh | bash</span></code><button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash">Copy</button></dd></div>
       <div><dt>Homebrew <small>macOS, Linux</small></dt><dd class="install"><code>brew install vinhnx/tap/vtcode</code><button type="button" data-copy="brew install vinhnx/tap/vtcode">Copy</button></dd></div>
