@@ -28,13 +28,12 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="./" aria-label="VT Code home">VT Code</a>
-  <nav><a href="#mac">Mac app</a><a href="https://github.com/vinhnx/vtcode/blob/main/docs/README.md">Docs</a><a href="https://github.com/vinhnx/vtcode">GitHub</a><a href="https://x.com/vinhnx" rel="me">X</a><button type="button" id="share" title="Share this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></svg><span id="share-label" aria-live="polite">Share</span></button><a class="button" id="to-install" href="#install">Install</a></nav>
+  <nav><a href="#mac">Mac app</a><a href="https://github.com/vinhnx/vtcode/blob/main/docs/README.md">Docs</a><a href="https://github.com/vinhnx/vtcode">GitHub</a><a href="https://x.com/vinhnx" rel="me">X</a><button type="button" id="share" title="Share this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></svg><span id="share-label" aria-live="polite">Share</span></button><a href="#install">Install</a></nav>
 </header>
 <main>
 <section class="stage">
-  <div class="panel intro">
-    <img class="logo" src="../../resources/icons/vtcode-logo.svg" width="55" height="60" alt="">
+  <div class="intro">
+    <div class="name"><img src="../../resources/icons/vtcode-logo.svg" width="28" height="30" alt=""><i></i>VT Code</div>
     <h1>Let it code. <span>Keep control.</span></h1>
     <p class="lead">An open-source coding agent for your Mac and terminal.</p>
     <div class="get">
@@ -45,21 +44,17 @@
       <p>macOS, Linux, WSL.</p>
     </div>
   </div>
-  <div class="panel film" id="app" role="group" aria-label="Video: a VT Code session in the Mac app. The agent finds a failing test, fixes it, and adds another test.">
+  <div class="film" id="app" role="group" aria-label="Video: a VT Code session in the Mac app. The agent finds a failing test, fixes it, and adds another test.">
     <div class="win desk">
-      <div class="d-bar"><i></i><i></i><i></i><span class="d-arrows">←&ensp;→</span><b>VT Code</b> / Hello World</div>
+      <div class="d-bar"><i></i><i></i><i></i><div class="d-zen"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg><svg viewBox="0 0 24 24"><path d="M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20"/><path d="M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13"/></svg></div></div>
       <div class="d-body">
-        <div class="d-rail"><svg viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg viewBox="0 0 24 24"><path d="M8 5h13"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/></svg></div>
-        <div class="d-panel">
-          <div class="d-column">
-            <div class="d-title"></div>
-            <div class="d-rows"></div>
-            <div class="d-empty"><div><img src="../../resources/icons/vtcode-logo.svg" width="18" height="20" alt=""><i></i><b>VT Code</b></div><span>Hello World ⌄</span></div>
-            <div class="d-status"></div>
-            <div class="d-composer">
-              <div class="d-draft"></div>
-              <div class="d-controls"><span>+</span><span>Autonomous ⌄</span><span>Build ⌄</span><span class="d-end">GPT-6.3 Astra (OpenAI) ⌄</span><span class="d-send">↑</span></div>
-            </div>
+        <div class="d-column">
+          <div class="d-rows"></div>
+          <div class="d-empty"><div><img src="../../resources/icons/vtcode-logo.svg" width="18" height="20" alt=""><i></i><b>VT Code</b></div><span>Hello World ⌄</span></div>
+          <div class="d-status"></div>
+          <div class="d-composer">
+            <div class="d-draft"></div>
+            <div class="d-controls"><span>+</span><span>Autonomous ⌄</span><span>Build ⌄</span><span class="d-end">GPT-6.3 Astra (OpenAI) ⌄</span><span class="d-send">↑</span></div>
           </div>
         </div>
       </div>
@@ -79,7 +74,7 @@
       <p>macOS 15 or later, Apple silicon. On first launch, choose Open Anyway in System Settings › Privacy &amp; Security.</p>
     </div>
   </div>
-  <dl class="grid pairs">
+  <dl class="grid">
     <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg><dt>See what changed</dt><dd>A diff for every turn.</dd></div>
     <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><dt>Undo one turn</dt><dd>Only that turn's file changes.</dd></div>
     <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><dt>Know when it needs you</dt><dd>A notification when a run ends or waits.</dd></div>
@@ -87,8 +82,8 @@
   </dl>
 </section>
 
-<section class="stage flip" id="terminal">
-  <div class="panel intro">
+<section class="panel beside" id="terminal">
+  <div class="intro">
     <h2>At home in the terminal. <span>Same sessions, settings and rules.</span></h2>
     <dl class="commands-list">
       <div><dt><code>@</code></dt><dd>Add files.</dd></div>
@@ -97,7 +92,7 @@
       <div><dt><code>/desktop</code></dt><dd>Open a copy in the Mac app.</dd></div>
     </dl>
   </div>
-  <div class="panel film" id="tui" role="group" aria-label="Video: the same session in the terminal.">
+  <div class="film" id="tui" role="group" aria-label="Video: the same session in the terminal.">
     <div class="win term">
       <div class="t-bar"><i></i><i></i><i></i><span>Hello World</span></div>
       <div class="t-screen">
@@ -113,31 +108,41 @@
 
 <div class="pair">
   <article class="panel">
-    <div class="scene" role="img" aria-label="VT Code asks before it runs cargo test: approve once, allow for the session, or always approve."><div class="card">
-      <p><b>Would you like to run the following command?</b></p>
-      <p class="s-rule">$ cargo test</p>
-      <ol><li>1. Approve Once<small>Allow this time only</small></li><li>2. [Session] Allow for Session<small>For the current session</small></li><li>3. [Permanent] Always approve<small>Remember this in the workspace</small></li></ol>
-    </div></div>
-    <h2>You approve each command. <span>Once, for the session, or always.</span></h2>
+      <h2>You approve each command. <span>Once, for the session, or always.</span></h2>
+      <div class="scene" role="img" aria-label="VT Code asks before it runs cargo test: approve once, allow for the session, or always approve."><div class="card">
+        <p><b>Would you like to run the following command?</b></p>
+        <p class="s-rule">$ cargo test</p>
+        <ol><li>1. Approve Once<small>Allow this time only</small></li><li>2. [Session] Allow for Session<small>For the current session</small></li><li>3. [Permanent] Always approve<small>Remember this in the workspace</small></li></ol>
+      </div></div>
   </article>
   <article class="panel">
-    <div class="scene" role="img" aria-label="A finished plan waits for approval: implement it, switch to the Auto agent, or stay in Plan mode."><div class="card">
-      <p><b>Ready to code?</b></p>
-      <p class="s-rule">A plan is ready to execute. Would you like to proceed?</p>
-      <ul><li>Yes, implement this plan<small>Continue with the current context and confirmation policy.</small></li><li>Yes, switch to Auto and implement<small>Implement and verify autonomously.</small></li><li>No, stay in Plan mode<small>Return to planning and revise the plan.</small></li></ul>
-    </div></div>
-    <h2>Plan before it edits. <span><code>/plan</code> only reads until you accept.</span></h2>
+      <h2>Plan before it edits. <span><code>/plan</code> only reads until you accept.</span></h2>
+      <div class="scene" role="img" aria-label="A finished plan waits for approval: implement it, switch to the Auto agent, or stay in Plan mode."><div class="card">
+        <p><b>Ready to code?</b></p>
+        <p class="s-rule">A plan is ready to execute. Would you like to proceed?</p>
+        <ul><li>Yes, implement this plan<small>Continue with the current context and confirmation policy.</small></li><li>Yes, switch to Auto and implement<small>Implement and verify autonomously.</small></li><li>No, stay in Plan mode<small>Return to planning and revise the plan.</small></li></ul>
+      </div></div>
   </article>
 </div>
 
-<section class="panel split">
-  <h2>Rewind to any prompt. <span><code>/rewind</code> restores files and conversation.</span></h2>
-    <div class="scene" role="img" aria-label="The saved checkpoints of a session, one before each prompt."><div class="card">
-      <p><b>$ vtcode snapshots</b></p>
-      <p class="s-rule">[SNAPSHOTS]</p>
-      <ol><li>1. turn 3&ensp;messages=32&ensp;files=5<small>note: Add a test for repeated spaces, then run the tests.</small></li><li>2. turn 2&ensp;messages=6&ensp;files=5<small>note: Fix slugify so the tests pass, then rerun them.</small></li><li>3. turn 1&ensp;messages=0&ensp;files=5<small>note: Run the tests and tell me what fails. Do not change any files.</small></li></ol>
-    </div></div>
-</section>
+<div class="pair">
+  <article class="panel">
+    <h2>Rewind to any prompt. <span><code>/rewind</code> restores files and conversation.</span></h2>
+      <div class="scene" role="img" aria-label="The saved checkpoints of a session, one before each prompt."><div class="card">
+        <p><b>$ vtcode snapshots</b></p>
+        <p class="s-rule">[SNAPSHOTS]</p>
+        <ol><li>1. turn 3&ensp;messages=32&ensp;files=5<small>note: Add a test for repeated spaces, then run the tests.</small></li><li>2. turn 2&ensp;messages=6&ensp;files=5<small>note: Fix slugify so the tests pass, then rerun them.</small></li><li>3. turn 1&ensp;messages=0&ensp;files=5<small>note: Run the tests and tell me what fails. Do not change any files.</small></li></ol>
+      </div></div>
+  </article>
+  <article class="panel">
+      <h2>Set a goal and step away. <span>It keeps going, within your limits.</span></h2>
+      <div class="scene" role="img" aria-label="The goal command: set a goal, pause it, resume it, or give it a token budget."><div class="card">
+        <p><b>/goal Make every test pass</b></p>
+        <p class="s-rule">Goal set: Make every test pass</p>
+        <ul><li>/goal pause<small>Pause the loop (the clock stops)</small></li><li>/goal resume<small>Resume a paused goal and continue working</small></li><li>/goal budget<small>Show, set, or clear the token budget</small></li></ul>
+      </div></div>
+  </article>
+</div>
 
 <section class="panel security" id="security">
   <div class="split">
@@ -161,21 +166,26 @@ Error: sandboxed command failed: curl: (7) <em>Failed to connect</em> to example
 
 <div class="pair">
   <article class="panel">
-    <div class="scene" role="img" aria-label="The goal command: set a goal, pause it, resume it, or give it a token budget."><div class="card">
-      <p><b>/goal Make every test pass</b></p>
-      <p class="s-rule">Goal set: Make every test pass</p>
-      <ul><li>/goal pause<small>Pause the loop (the clock stops)</small></li><li>/goal resume<small>Resume a paused goal and continue working</small></li><li>/goal budget<small>Show, set, or clear the token budget</small></li></ul>
-    </div></div>
-    <h2>Set a goal and step away. <span>It keeps going, within your limits.</span></h2>
+      <h2>Use any model you like. <span>Hosted or local. Switch with <code>/model</code>.</span></h2>
+      <div class="scene" role="img" aria-label="A list of model providers: Anthropic, Gemini, OpenAI, DeepSeek, OpenRouter, Mistral, Ollama and LM Studio."><div class="card">
+        <p><b>$ vtcode models list</b></p>
+        <p class="s-rule">Available Providers &amp; Models</p>
+        <ul class="s-many"><li>ANTHROPIC</li><li>GEMINI</li><li>OPENAI</li><li>DEEPSEEK</li><li>OPENROUTER</li><li>MISTRAL</li><li>OLLAMA</li><li>LMSTUDIO</li></ul>
+      </div></div>
   </article>
-  <article class="panel">
-    <div class="scene" role="img" aria-label="A list of model providers: Anthropic, Gemini, OpenAI, DeepSeek, OpenRouter, Mistral, Ollama and LM Studio."><div class="card">
-      <p><b>$ vtcode models list</b></p>
-      <p class="s-rule">Available Providers &amp; Models</p>
-      <ul class="s-many"><li>ANTHROPIC</li><li>GEMINI</li><li>OPENAI</li><li>DEEPSEEK</li><li>OPENROUTER</li><li>MISTRAL</li><li>OLLAMA</li><li>LMSTUDIO</li></ul>
-    </div></div>
-    <h2>Use any model you like. <span>Hosted or local. Switch with <code>/model</code>.</span></h2>
-  </article>
+<article class="panel" id="scripts">
+  <h2>Works in scripts too. <span><code>exec</code> does the job. <code>ask</code> only answers.</span></h2>
+  <div class="outputs">
+<pre><b>$ vtcode exec --json "Fix slugify so the tests pass"</b>
+{"type":"thread.started", …}
+…
+{"type":"item.completed","item":{"type":"agent_message", …}}
+…
+{"type":"thread.completed", …}</pre>
+<pre><b>$ vtcode ask "In one sentence: Rc vs Arc?"</b>
+Rc&lt;T&gt; is a single-threaded reference-counted pointer … while Arc&lt;T&gt; is the multi-threaded counterpart …</pre>
+  </div>
+</article>
 </div>
 
 <section class="panel also">
@@ -193,20 +203,6 @@ Error: sandboxed command failed: curl: (7) <em>Failed to connect</em> to example
   </dl>
 </section>
 
-<section class="panel split" id="scripts">
-  <h2>Works in scripts too. <span><code>exec</code> does the job. <code>ask</code> only answers.</span></h2>
-  <div class="outputs">
-<pre><b>$ vtcode exec --json "Fix slugify so the tests pass"</b>
-{"type":"thread.started", …}
-…
-{"type":"item.completed","item":{"type":"agent_message", …}}
-…
-{"type":"thread.completed", …}</pre>
-<pre><b>$ vtcode ask "In one sentence: Rc vs Arc?"</b>
-Rc&lt;T&gt; is a single-threaded reference-counted pointer … while Arc&lt;T&gt; is the multi-threaded counterpart …</pre>
-  </div>
-</section>
-
 <section class="panel split" id="install">
   <div><h2>Install VT Code. <span>Then run <code>vtcode init</code> and <code>vtcode secret add &lt;provider&gt;</code>.</span></h2></div>
   <dl class="methods">
@@ -219,7 +215,7 @@ Rc&lt;T&gt; is a single-threaded reference-counted pointer … while Arc&lt;T&gt
 </main>
 <footer>
   <div class="about">
-    <p>Built in Rust by <a href="https://github.com/vinhnx">@vinhnx</a> and <a href="https://github.com/vinhnx/vtcode/graphs/contributors">contributors</a>.</p>
+    <p>Built in Rust by Vinh Nguyen (<a href="https://github.com/vinhnx">@vinhnx</a>) and <a href="https://github.com/vinhnx/vtcode/graphs/contributors">contributors</a>.</p>
     <p>Sponsored by <a href="https://codemod.com/">Codemod</a> and <a href="https://www.coderabbit.ai/">CodeRabbit</a>. <a href="https://github.com/sponsors/vinhnx">Become a sponsor</a></p>
   </div>
   <nav aria-label="More about VT Code">

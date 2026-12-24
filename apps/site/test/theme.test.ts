@@ -33,20 +33,19 @@ const contrast = (a: string, b: string): number => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-test("the page and both windows wear Noir, the theme the Mac app starts with", async () => {
+test("the page and both windows wear Noir, the theme the Mac app starts with, and the Ciapre accent", async () => {
   const app = await read("../../../crates/codegen/vtcode-desktop/src/desktop/themes/mod.rs");
   expect(app).toContain("DEFAULT_THEME_ID: &str = ThemeId::NOIR");
   for (const css of [page, desk, term]) {
     expect(token(css, "ground")).toBe(palette("noir", "background"));
     expect(token(css, "ink")).toBe(palette("noir", "foreground"));
-    expect(token(css, "accent")).toBe(palette("noir", "secondary_accent"));
+    expect(token(css, "accent")).toBe(palette("ciapre-dark", "primary_accent"));
   }
-  for (const css of [page, term]) expect(token(css, "sand")).toBe(palette("noir", "primary_accent"));
 });
 
 test("text is readable on every surface it sits on", () => {
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
-  for (const text of ["ink", "quiet", "accent", "sand", "alert"]) {
+  for (const text of ["ink", "quiet", "accent", "alert"]) {
     for (const surface of ["ground", "panel", "raised"]) {
       expect(contrast(token(page, text), token(page, surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
     }
@@ -61,9 +60,16 @@ test("text is readable on every surface it sits on", () => {
   }
 });
 
-test("the logo is drawn in the logo colour that Ciapre and Noir share", async () => {
+test("the logo is drawn in the Ciapre accent", async () => {
   const logo = await read("../../../resources/icons/vtcode-logo.svg");
   const colour = logo.match(/stroke="(#[0-9a-f]{6})"/)?.[1] ?? "";
-  expect(colour).toBe(palette("ciapre", "logo_accent"));
-  expect(colour).toBe(palette("noir", "logo_accent"));
+  expect(colour).toBe(palette("ciapre-dark", "primary_accent"));
+});
+
+test("the share card wears Ciapre Dark", async () => {
+  const card = await read("../social.html");
+  expect(token(card, "ground")).toBe(palette("ciapre-dark", "background"));
+  expect(token(card, "ink")).toBe(palette("ciapre-dark", "foreground"));
+  // Large text needs 3:1.
+  expect(contrast(token(card, "quiet"), token(card, "ground"))).toBeGreaterThanOrEqual(3);
 });

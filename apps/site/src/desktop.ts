@@ -28,15 +28,12 @@ function row(item: Row): HTMLElement {
 /** The macOS app window, driven by the same state as the terminal. */
 export function desktop(root: Element): (state: ReplayState) => void {
   const update = transcript(part(root, "d-rows"), row);
-  const title = part(root, "d-title");
   const draft = part(root, "d-draft");
   const empty = part(root, "d-empty");
   const status = part(root, "d-status");
   const send = part(root, "d-send");
   return (state) => {
     update(state.rows);
-    const first = state.rows[0];
-    title.textContent = first?.kind === "user" ? first.text : "";
     empty.hidden = state.rows.length > 0;
     draft.textContent = state.draft || "Type a request…";
     draft.classList.toggle("typed", state.draft !== "");

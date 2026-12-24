@@ -40,7 +40,7 @@ the recording.
 ## Retake the share card
 
 `public/social.png` is the preview that X and other sites show for a link. `social.html` draws it from the page's own
-styles and holds only the icon, the name and the headline. It is not published.
+styles, in the Ciapre Dark theme, and holds only the logo, the name and the headline. It is not published.
 
 ```bash
 bun ./index.html ./social.html          # then open /social

@@ -1,11 +1,12 @@
-/* VT Code's Noir, the theme the Mac app starts with. test/theme.test.ts keeps ground, ink, sand and accent equal to it in
+/* The first view is the Mac app's Zen mode: one narrow column on the app's own ground, one left edge that every line
+   starts on, and the window below it. Cards follow, two and three across, so the page stays short. Surfaces are Noir's,
+   and the accent is Ciapre's. test/theme.test.ts keeps ground, ink and accent equal to
    crates/codegen/vtcode-ui/src/theme/registry/curated.rs. The rest are the neutral steps the app builds around them. */
 :root {
   color-scheme: dark;
   --ground: #0a0a0b;
   --ink: #f4f4f5;
-  --sand: #aea47f;
-  --accent: #cc8a3e;
+  --accent: #bfb38f;
   --alert: #e08f8c;
   --panel: #121213;
   --raised: #1c1c1f;
@@ -13,11 +14,14 @@
   --quiet: #a0a0a6;
   --red: #bf4545;
   --green: #63c779;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  /* One grid for the page: an edge, one inset for every panel, and three columns with one gap. */
-  --edge: max(8px, 50% - 900px);
-  --pad: clamp(20px, 3.4vw, 44px);
-  --gap: clamp(28px, 3.6vw, 60px);
+  /* SF Pro Text, the Mac app's font. Apple does not license it for websites, so it is only named, never served: Apple
+     devices have it as their system font, and others use their own. */
+  --sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  /* Zen's reading column, the width of everything else, a card's inset and the gap between a card's columns. */
+  --column: min(680px, 100% - 44px);
+  --page: min(1200px, 100% - 16px);
+  --pad: clamp(20px, 3vw, 36px);
+  --gap: clamp(24px, 3vw, 44px);
   /* The Mac app's corner steps: control, card, panel. */
   --r-control: 8px;
   --r-card: 12px;
@@ -55,55 +59,59 @@ code, pre { font-family: var(--mono); }
 .button.main:active, .install.main button:active { background: color-mix(in srgb, var(--accent), #000 12%); }
 .button svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* A flat bar in the page's own colour. Its hairline shows once something has scrolled under it. */
-header { position: sticky; top: 0; z-index: 2; height: 54px; padding-inline: calc(var(--edge) + var(--pad)); border-bottom: 1px solid var(--line);
-  display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 15px;
-  background: #0a0a0beb; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-@supports (animation-timeline: scroll()) {
-  header { animation: hairline linear both; animation-timeline: scroll(); animation-range: 0 40px; }
-  @keyframes hairline { from { border-color: transparent; } }
-}
-header nav { align-items: center; gap: 8px 26px; color: var(--ink); }
-#to-install { min-height: 32px; padding: 0 14px; }
-#share { position: relative; display: flex; align-items: center; gap: 7px; min-height: 36px; }
-#share:hover { color: var(--accent); }
-#share svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-main { padding: 0 var(--edge); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.panel { padding: var(--pad); border-radius: var(--r-panel); background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff0d; overflow: hidden; }
-h1 { font-size: clamp(44px, 3.9vw, 68px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; }
-h2 { font-size: clamp(24px, 2.4vw, 38px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; max-width: 23em; text-wrap: pretty; }
+/* The page's only chrome: Zen's floating controls, at the top right. They scroll away with the page. */
+header { position: absolute; z-index: 2; top: 14px; right: 16px; padding: 4px 8px; border-radius: 999px; font-size: 14px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line), 0 4px 14px #0006; }
+header nav { flex-wrap: nowrap; gap: 0; }
+header nav > * { padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+header nav > :hover { background: #ffffff12; }
+#share { position: relative; display: flex; align-items: center; gap: 7px; }
+#share svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+main { width: var(--page); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.panel { padding: var(--pad); border-radius: var(--r-panel); background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff0d; }
+.panel > * + *, .intro > dl { margin-top: 24px; }
+.split > * + *, .beside > * + * { margin-top: 0; }
+h1 { font-size: clamp(46px, 8.6vw, 76px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; }
+h2 { font-size: clamp(22px, 2.4vw, 27px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; max-width: 23em; text-wrap: pretty; }
 h1 span { display: block; color: var(--quiet); }
-h1, h2, .lead { color: var(--ink); }
+.lead { margin-top: 18px; font-size: clamp(18px, 2.6vw, 21px); line-height: 1.4; }
 h2 span { color: var(--quiet); }
 h2 code { font-size: 0.84em; letter-spacing: -0.04em; color: var(--ink); }
 nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
-nav a, .brand { text-decoration: none; }
+nav a { text-decoration: none; }
 nav a:hover { color: var(--accent); }
 .more { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
 
-/* A video beside what it shows. */
-.stage { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(0, 2.4fr); gap: 8px; height: calc(100svh - 62px); min-height: 640px; max-height: 1000px; }
-.flip { grid-template-columns: minmax(0, 2.4fr) minmax(400px, 1fr); }
-.flip .intro { order: 1; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px var(--gap); }
-.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 48px; }
-.grid dd { font-size: 16px; color: var(--quiet); }
-.grid dd code { font-size: 14px; color: var(--ink); }
+/* The first view: the words in Zen's column, the video as wide as the cards. */
+.stage { padding-top: clamp(96px, 14vh, 150px); }
+.stage .intro { width: var(--column); margin-inline: auto; }
+.stage .film { margin-top: clamp(32px, 4vw, 52px); }
+/* A video beside its words, in one card. */
+.beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--gap); align-items: center; }
+.beside .film { margin: calc(8px - var(--pad)); margin-left: 0; }
 /* A heading in the first column, its content in the other two. */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) calc((200% - var(--gap)) / 3); gap: 28px var(--gap); align-items: start; }
-.logo { display: block; width: 55px; height: 60px; margin-bottom: 26px; }
-.also .grid { margin-top: 36px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px var(--gap); align-items: start; }
+/* Two cards share their rows, so headings and scenes line up whatever their length. */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair .panel { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 22px; }
+.pair .panel > * { margin: 0; }
+/* The app's welcome row: the V, a hairline, the name. */
+.name { display: flex; align-items: center; gap: 16px; font-size: 24px; line-height: 30px; font-weight: 600; }
+.name i { width: 1px; height: 26px; background: var(--line); }
+.intro .name { margin-bottom: 40px; }
+/* Rows like the app's setup rows: a label, its detail, and one quiet glyph. */
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px var(--gap); }
+#mac .grid { grid-template-columns: 1fr 1fr; row-gap: 40px; }
+.grid > div { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; align-content: start; }
+.grid dd { grid-column: 2; font-size: 15px; color: var(--quiet); }
+.grid dd code { font-size: 13px; color: var(--ink); }
 .also dt a { text-decoration-color: var(--accent); }
 .also dt a:hover { color: var(--accent); }
-.intro { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--pad) clamp(20px, 2.4vw, 36px) var(--pad) var(--pad); }
-.brand { font-size: 18px; font-weight: 600; color: var(--ink); }
-.lead { margin-top: 16px; font-size: clamp(18px, 1.35vw, 21px); line-height: 1.4; max-width: 25em; text-wrap: balance; }
+.lead { margin-top: 18px; font-size: clamp(18px, 2.6vw, 21px); line-height: 1.4; }
 /* How to get it, laid out like the Mac app's prompt box: the command where the prompt goes, quiet choices on the left
    below it, and the one filled button on the right. */
-.get { margin-top: 30px; font-size: 14px; color: var(--quiet); }
+.get { margin-top: 36px; font-size: 14px; color: var(--quiet); }
 .get p { margin: 10px 16px 0; }
-.composer { max-width: 620px; padding: 16px 8px 8px 16px; border-radius: var(--r-card); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
+.composer { padding: 16px 8px 8px 16px; border-radius: var(--r-card); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
 .composer code { display: block; min-height: 40px; padding-right: 8px; font-size: 13px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 14px 0 0 -8px; }
 .actions a, .actions span:first-child { padding: 7px 8px; border-radius: var(--r-control); text-decoration: none; }
@@ -118,12 +126,14 @@ nav a:hover { color: var(--accent); }
 .install.main code { flex: 1 1 240px; }
 @container (max-width: 480px) { .install.main button { flex: 1 0 100%; } }
 
-.film { position: relative; isolation: isolate; perspective: 1500px; display: flex; flex-direction: column; padding: 12px 12px 66px; background: linear-gradient(155deg, var(--raised), var(--panel)); box-shadow: inset 0 0 0 1px #ffffff14; }
+.film { position: relative; isolation: isolate; perspective: 1500px; display: flex; flex-direction: column; padding: 8px 8px 62px; border-radius: var(--r-panel); overflow: hidden; }
 /* Depth of field for the opening close-up: sharp around the cursor, softer in two steps away from it. */
 .blur { position: absolute; inset: 0; pointer-events: none; }
 .blur i { position: absolute; inset: 0; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
   --mask: radial-gradient(60% 26% at var(--focus), transparent 40%, #000 100%); mask-image: var(--mask); -webkit-mask-image: var(--mask); }
 .blur i + i { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); --mask: radial-gradient(85% 48% at var(--focus), transparent 45%, #000 100%); }
+/* The close-up has no frame, so it fades into the page at its edges. */
+.blur::after { content: ""; position: absolute; inset: 0; --fade: var(--ground), transparent 14%, transparent 86%, var(--ground); background: linear-gradient(90deg, var(--fade)), linear-gradient(var(--fade)); }
 .still-frame { display: block; width: 100%; height: auto; border-radius: var(--r-panel); }
 .timeline { position: absolute; z-index: 1; inset: auto 12px 10px; display: flex; flex-direction: column-reverse; padding: 6px 16px 6px 6px; border-radius: 23px; }
 /* Unfolds upward, over the window, so the row at rest wastes no space. */
@@ -154,19 +164,16 @@ nav a:hover { color: var(--accent); }
 .note:not(:empty) { padding-top: 6px; }
 
 /* The Mac app's icon set: Lucide, one colour, 2 px on a 24 px grid. */
-.icon { display: block; width: 26px; margin-bottom: 14px; fill: none; stroke: var(--quiet); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon { display: block; width: 20px; margin-top: 3px; grid-row: 1 / 3; fill: none; stroke: var(--quiet); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Both cards share their rows, so scenes and headings line up whatever their length. */
-.pair .panel { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 28px; }
-.pair h2 { font-size: clamp(19px, 1.6vw, 24px); line-height: 1.3; letter-spacing: -0.012em; }
-.scene { display: grid; align-items: center; padding: clamp(18px, 2.4vw, 34px); border-radius: var(--r-card);
-  background: radial-gradient(#ffffff1a 1px, transparent 1.5px) 0 0 / 18px 18px, var(--ground); font: 13.5px/21px var(--mono); }
-.card { overflow: hidden; padding: 16px 0 12px; border-radius: var(--r-control); background: var(--raised); box-shadow: inset 0 0 0 1px #ffffff17, 0 14px 30px #0006; }
+.scene { font: 13px/20px var(--mono); }
+.scene .card { height: 100%; }
+.card { overflow: hidden; padding: 16px 0 12px; }
 .scene p, .scene li { padding-inline: 20px; }
 .scene b, pre b { color: var(--accent); }
 .scene small { display: block; font-size: inherit; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scene .s-rule { margin: 10px 0; padding-block: 7px; border-block: 1px solid var(--line); }
-.scene li { padding-block: 5px; }
+.scene li { padding-block: 4px; }
 .scene ol li:first-child, .scene ul:not(.s-many) li:first-child { background: #ffffff12; box-shadow: inset 2px 0 var(--accent); }
 .s-many { columns: 2; }
 .scene .s-many li { padding-block: 8px; }
@@ -174,95 +181,82 @@ nav a:hover { color: var(--accent); }
 pre { margin: 0; padding: 20px 22px; border-radius: var(--r-card); background: var(--ground); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre em { font-style: normal; color: var(--alert); }
 
-/* One step lighter than the other panels. */
-.security { --surface: var(--raised); background: var(--surface); }
-.security .grid { margin: clamp(32px, 4vw, 56px) 0 28px; }
 dt { font-weight: 600; }
-dd { margin-top: 3px; }
+dd { margin-top: 2px; }
 
-.commands-list { display: grid; margin-top: 30px; border-top: 1px solid var(--line); }
-.commands-list div { padding-block: 13px; border-bottom: 1px solid var(--line); }
+.commands-list { border-top: 1px solid var(--line); }
+.commands-list div { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; padding-block: 13px; border-bottom: 1px solid var(--line); }
 .commands-list dt { font-size: 15px; color: var(--accent); }
-.commands-list dd { font-size: 16px; color: var(--quiet); }
+.commands-list dd { font-size: 15px; color: var(--quiet); }
 
 .outputs { display: grid; gap: 14px; }
 
 .methods { display: grid; gap: 16px; }
 .methods dt { margin-bottom: 6px; }
 .methods small { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--quiet); }
-/* About the project, and the way into its docs. Lines up with the panels' text. */
-footer { display: grid; grid-template-columns: minmax(0, 1fr) calc((200% - var(--gap)) / 3); gap: 40px var(--gap); padding: clamp(36px, 4vw, 56px) calc(var(--edge) + var(--pad)) 32px; font-size: 14px; color: var(--quiet); }
+/* About the project, and the way into its docs. */
+footer { width: var(--page); margin-inline: auto; padding: 44px var(--pad) 32px; font-size: 14px; color: var(--quiet); }
 footer a:hover { color: var(--ink); }
-.about { max-width: 26em; }
-.about p + p { margin-top: 12px; }
-footer nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; }
+.about p + p { margin-top: 6px; }
+footer nav { margin-block: 36px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; }
 footer h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--ink); }
 footer li a { display: block; padding-block: 4px; }
-.legal { grid-column: 1 / -1; padding-top: 20px; border-top: 1px solid var(--line); }
 
 /* Cards answer the pointer: a soft light follows it, the edge brightens, and the row under it is picked, as in the app.
    src/main.ts sets --x and --y. Touch screens have no hover, so nothing here carries information. */
 @property --glow { syntax: "<color>"; inherits: false; initial-value: #fff0; }
 @media (hover: hover) {
-  .panel:not(.film, .intro) { transition: --glow 0.3s, box-shadow 0.3s;
-    background: radial-gradient(420px circle at var(--x, 50%) var(--y, 0%), var(--glow), transparent), var(--surface, var(--panel)); }
-  .panel:not(.film, .intro):hover { --glow: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff2b; }
+  .panel { transition: --glow 0.3s, box-shadow 0.3s; background: radial-gradient(420px circle at var(--x, 50%) var(--y, 0%), var(--glow), transparent), var(--panel); }
+  .panel:hover { --glow: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff2b; }
   .scene li { transition: background 0.15s, box-shadow 0.15s; }
   .scene :is(ol, ul):hover li:first-child:not(:hover) { background: none; box-shadow: none; }
   .scene :is(ol, ul) li:hover { background: #ffffff12; box-shadow: inset 2px 0 var(--accent); }
   .grid .icon { transition: stroke 0.2s; }
   .grid > div:hover .icon { stroke: var(--accent); }
 }
-/* The whole tile opens its guide, not only the title. */
-.also .grid > div { position: relative; }
+/* The whole row opens its guide, not only the title. */
 .also dt a::after { content: ""; position: absolute; inset: -12px; border-radius: var(--r-card); }
 
 /* The controls step back while a video plays. Pointing at them, tapping them or reaching them by keyboard brings them back. */
 .timeline { transition: opacity 0.2s; }
 .playing .timeline:not(:hover, :has(:focus-visible)) { opacity: 0.1; transition: opacity 0.6s 1s; }
 
-html { scroll-padding-top: 62px; }
+html { scroll-padding-top: 40px; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .playing .timeline:not(:hover, :has(:focus-visible)) { opacity: 1; }
   .glass { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--quiet); }
 }
-@media (max-width: 1180px) {
-  .stage { grid-template-columns: minmax(0, 1fr); height: auto; max-height: none; }
-  /* Stacked, the text above a video needs no box of its own. */
-  .stage .intro { padding-block: clamp(30px, 5vw, 56px) clamp(28px, 4.4vw, 48px); background: none; box-shadow: none; }
-  h1 { font-size: clamp(46px, 8vw, 88px); }
-  .lead { font-size: clamp(19px, 2.7vw, 25px); max-width: none; }
-  .flip .intro { order: 0; }
-  .commands-list { grid-template-columns: 1fr 1fr; column-gap: var(--gap); }
-  /* Fixed, so the transcript scrolls inside the window and never stretches it. */
-  .win { flex: none; height: 620px; }
-}
+/* Fixed, so the transcript scrolls inside the window and never stretches it. */
+.win { flex: none; height: 600px; }
+.beside .win { height: 460px; }
 @media (max-width: 900px) {
-  .win { height: 560px; }
-  .split, footer { grid-template-columns: minmax(0, 1fr); }
-  .scene { font-size: 12.5px; line-height: 20px; }
-  .scene p, .scene li { padding-inline: 14px; }
+  .win { height: 540px; }
+  .split, .beside { grid-template-columns: minmax(0, 1fr); }
+  .beside .film { margin: 0 calc(8px - var(--pad)) calc(8px - var(--pad)); }
+  .grid { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 700px) { .grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) {
-  .pair, .grid, .commands-list { grid-template-columns: minmax(0, 1fr); }
-  header { padding-inline: 28px 14px; }
-  .brand { white-space: nowrap; }
-  /* The hero's own install box is right below, so the toolbar gives its room to the links. */
-  #to-install { display: none; }
-  #share { padding: 6px; }
+  .grid, #mac .grid { grid-template-columns: minmax(0, 1fr); }
+  /* Two cards share one row to swipe; the edge of the second shows there is more. */
+  .pair { grid-template-columns: 88% 88%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .pair .panel { scroll-snap-align: start; }
+  .win { height: 480px; }
+  .beside .win { height: 420px; }
+  .grid, #mac .grid { row-gap: 20px; }
+  header { right: 10px; }
+  header nav > * { padding-inline: 9px; }
   #share-label:not(.flash) { position: absolute; right: 0; clip-path: inset(50%); }
-  #share-label.flash { position: absolute; top: calc(100% + 14px); right: 0; padding: 6px 14px; white-space: nowrap; border-radius: var(--r-control); background: var(--raised); }
-  header nav { flex-wrap: nowrap; gap: clamp(9px, 3.4vw, 14px); font-size: 14px; }
-  .pairs { row-gap: 32px; }
+  #share-label.flash { position: absolute; top: calc(100% + 12px); right: 0; padding: 6px 14px; white-space: nowrap; border-radius: var(--r-control); background: var(--raised); }
   /* One row for the choices and the button. */
   .actions .button svg { display: none; }
   .actions a { padding-inline: 6px; }
+  .scene { font-size: 12.5px; line-height: 20px; }
+  .scene p, .scene li { padding-inline: 14px; }
   footer nav { grid-template-columns: 1fr 1fr; }
   .turns button { font-size: 13px; }
   pre { padding: 16px; font-size: 12.5px; }
 }
 
-/* On the narrowest phones the toolbar drops this link: the same one sits under the hero's install box. */
+/* On the narrowest phones the menu drops this link: the install box right below has it too. */
 @media (max-width: 379px) { header nav a[href="#mac"] { display: none; } }
