@@ -15,8 +15,11 @@
 [![Desktop: Apple Silicon](https://img.shields.io/badge/Desktop-arm64-30363D?style=flat-square)](#desktop-app)
 
 <p>
-  <img src="./resources/gif/demo-desktop.gif" width="640"
-    alt="VT Code Desktop app running an agent coding task" loading="lazy" />
+  <video width="640" controls autoplay muted loop playsinline
+    poster="./resources/videos/vtcode-mac-film-poster.jpg">
+    <source src="./resources/videos/vtcode-mac-film.mp4" type="video/mp4" />
+    VT Code Desktop app running an agent coding task — <a href="./resources/videos/vtcode-mac-film.mp4">watch the film</a>
+  </video>
   <br />
   <sub>Desktop app</sub>
   <br />
