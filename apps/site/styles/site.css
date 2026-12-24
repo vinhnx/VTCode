@@ -19,7 +19,7 @@
   --sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   /* Zen's reading column, the width of everything else, a card's inset and the gap between a card's columns. */
   --column: min(680px, 100% - 44px);
-  --page: min(1200px, 100% - 16px);
+  --page: min(1800px, 100% - 16px);
   --pad: clamp(20px, 3vw, 36px);
   --gap: clamp(24px, 3vw, 44px);
   /* The Mac app's corner steps: control, card, panel. */
@@ -66,12 +66,12 @@ header nav > * { padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
 header nav > :hover { background: #ffffff12; }
 #share { position: relative; display: flex; align-items: center; gap: 7px; }
 #share svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-main { width: var(--page); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+main { width: var(--page); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .panel { padding: var(--pad); border-radius: var(--r-panel); background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff0d; }
 .panel > * + *, .intro > dl { margin-top: 24px; }
 .split > * + *, .beside > * + * { margin-top: 0; }
 h1 { font-size: clamp(46px, 8.6vw, 76px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; }
-h2 { font-size: clamp(22px, 2.4vw, 27px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; max-width: 23em; text-wrap: pretty; }
+h2 { font-size: clamp(22px, 2.4vw, 27px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; text-wrap: pretty; }
 h1 span { display: block; color: var(--quiet); }
 .lead { margin-top: 18px; font-size: clamp(18px, 2.6vw, 21px); line-height: 1.4; }
 h2 span { color: var(--quiet); }
@@ -91,7 +91,7 @@ nav a:hover { color: var(--accent); }
 /* A heading in the first column, its content in the other two. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px var(--gap); align-items: start; }
 /* Two cards share their rows, so headings and scenes line up whatever their length. */
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair .panel { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 22px; }
 .pair .panel > * { margin: 0; }
 /* The app's welcome row: the V, a hairline, the name. */
@@ -230,8 +230,8 @@ html { scroll-padding-top: 40px; }
   .glass { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--quiet); }
 }
 /* Fixed, so the transcript scrolls inside the window and never stretches it. */
-.win { flex: none; height: 600px; }
-.beside .win { height: 460px; }
+.win { flex: none; height: clamp(600px, 38vw, 720px); }
+.beside .win { height: clamp(460px, 30vw, 540px); }
 @media (max-width: 900px) {
   .win { height: 540px; }
   .split, .beside { grid-template-columns: minmax(0, 1fr); }

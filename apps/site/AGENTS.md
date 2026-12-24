@@ -21,9 +21,9 @@
   opening close-up dissolves instead of moving and jumps to a turn are not animated.
 - The first view follows the Mac app's Zen mode, the layout a fresh install starts with: one 680 px column on the bare
   ground, one left edge, the window below it, and a few floating controls at the top right that scroll away. Dark rounded
-  cards follow, two and three across, so the page stays near 5300 px tall on a desktop. Add to a card before adding a
-  row. On phones a pair of cards becomes one row to swipe. `--column`, `--page`, `--pad` and `--gap` in
-  `styles/site.css` place everything.
+  cards follow across the full width, two and three to a row, so the page stays near 5200 px tall on a desktop. Add to a
+  card before adding a row. On phones a pair of cards becomes one row to swipe. `--column`, `--page`, `--pad` and `--gap`
+  in `styles/site.css` place everything.
 - Colours are Noir's surfaces (`#0a0a0b`) with Ciapre Dark's accent (`#bfb38f`): the page (`site.css`), the Mac window
   (`desk.css`), and the terminal and terminal output (`term.css`). The share card alone wears all of Ciapre Dark.
   Controls are the Mac app's: 8 px buttons, 12 px cards, one accent button. Shared window parts live in `window.css`.
