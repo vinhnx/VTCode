@@ -7,6 +7,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, ClipboardItem, ImageCacheError, ImageSource, SharedString, TestSupportExt, div, relative};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
+mod code_actions;
+mod links;
+use code_actions::fenced_copy_action;
+pub(super) use links::{OpenFileLink, TypeInTerminal, external_web_url};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PreparedMarkdown {
     pub markdown: SharedString,
@@ -529,7 +534,7 @@ fn code_preview_markdown(rel_path: &str, text: &str) -> String {
 /// Fence language token for a file extension. Kit's highlighter resolves
 /// these tokens to grammars; unmapped extensions render unhighlighted
 /// rather than guessing from the path shape.
-fn code_fence_language(rel_path: &str) -> Option<&'static str> {
+pub(super) fn code_fence_language(rel_path: &str) -> Option<&'static str> {
     let extension = rel_path.rsplit_once('.')?.1.to_ascii_lowercase();
     let extension: &str = &extension;
     Some(match extension {
@@ -561,62 +566,11 @@ fn code_fence_language(rel_path: &str) -> Option<&'static str> {
     })
 }
 
-/// Fixed height of the inset markdown viewer. Kit's scrollable TextView
-/// virtualizes through `gpui::list` and requires a fixed-height parent;
-/// 16rem shows roughly ten lines while the surrounding scroller yields
-/// the space.
-const MARKDOWN_VIEW_PANEL_HEIGHT_REMS: f32 = 16.0;
-
 /// Whether an interaction carries plan markdown worth showing. `None` and
-/// blank share one hiding rule so the interaction toggle and plan expander
+/// blank share one hiding rule so the approval's buttons and the Plan tab
 /// cannot disagree.
 pub(super) fn has_viewable_plan_markdown(plan_markdown: Option<&str>) -> bool {
     plan_markdown.is_some_and(|markdown| !markdown.trim().is_empty())
-}
-
-/// Geometry for [`render_markdown_view`]: inset panels own a fixed
-/// scrollport, while pane-filling hosts supply a definite height.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum MarkdownViewHeight {
-    /// Fixed-height inset box.
-    Panel,
-}
-
-/// Framed scrollable markdown viewer: the shared hardened Kit TextView.
-/// Used by the plan-proposal expander. Parsing goes through
-/// [`prepared_markdown`], so repeated frames over an unchanged source reuse
-/// the projection instead of re-parsing it.
-pub(super) fn render_markdown_view(
-    id: String,
-    source: SharedString,
-    height: MarkdownViewHeight,
-    cx: &gpui_kit::App,
-) -> AnyElement {
-    let colors = cx.theme().colors;
-    let prepared = prepared_markdown(&source);
-    let frame = div()
-        .id(id.clone())
-        .test_support()
-        .role(gpui_kit::Role::Label)
-        .aria_label(prepared.accessible_text.clone())
-        .w_full()
-        .min_w_0();
-    let frame = match height {
-        MarkdownViewHeight::Panel => frame
-            .h(gpui_kit::rems(MARKDOWN_VIEW_PANEL_HEIGHT_REMS))
-            .rounded_md()
-            .border_1()
-            .border_color(super::themes::soft_edge_color(&colors))
-            .bg(colors.background)
-            .overflow_hidden()
-            .p_3(),
-    };
-    frame
-        .child(
-            render_markdown_with_style(format!("{id}-md"), prepared.markdown, false, markdown_style(cx))
-                .scrollable(true),
-        )
-        .into_any_element()
 }
 
 /// Tool-output body: literal text only.
@@ -641,6 +595,27 @@ pub(super) fn render_selectable_output_text(id: impl Into<gpui_kit::ElementId>, 
     gpui_kit::base::SelectableText::new(id, tail.clone()).into_any_element()
 }
 
+/// A scrollable Markdown document that fills its host, which must have a
+/// definite height: Kit virtualizes the text. Links start from `folder`.
+pub(super) fn render_markdown_view(id: String, source: SharedString, folder: &str, cx: &gpui_kit::App) -> AnyElement {
+    let prepared = prepared_markdown(&source);
+    let (draw_folder, click_folder) = (folder.to_owned(), folder.to_owned());
+    div()
+        .id(id.clone())
+        .test_support()
+        .role(gpui_kit::Role::Label)
+        .aria_label(prepared.accessible_text.clone())
+        .size_full()
+        .min_w_0()
+        .child(
+            render_markdown_with_style(format!("{id}-md"), prepared.markdown, false, markdown_style(cx))
+                .link(move |link, _| links::drawable_link(link, &draw_folder))
+                .on_link_click(move |url, event, window, cx| links::open_link(url, &click_folder, event, window, cx))
+                .scrollable(true),
+        )
+        .into_any_element()
+}
+
 fn harden_transcript_text_view(text_view: TextView) -> TextView {
     text_view
         // Conversation prose is selectable, but the surrounding transcript row
@@ -658,16 +633,9 @@ fn harden_transcript_text_view(text_view: TextView) -> TextView {
         .image_source(|_| blocked_image_source())
         // Links that fail the gate never paint as links at all (no link
         // color or underline, not clickable) instead of rendering as links
-        // that refuse to open. The click handler below stays as the opener
-        // for the surviving web links.
-        .link(|link, _| transcript_link_target(link))
-        .on_link_click(|url, event, _, cx| {
-            if !event.is_right_click()
-                && let Some(url) = external_web_url(url)
-            {
-                cx.open_url(url.as_str());
-            }
-        })
+        // that refuse to open. The click handler repeats the gate.
+        .link(|link, _| links::drawable_link(link, ""))
+        .on_link_click(|url, event, window, cx| links::open_link(url, "", event, window, cx))
         .code_block_actions(|block, _, cx| {
             let code = block.code();
             // All markdown fences share one copy treatment: the faded
@@ -677,74 +645,6 @@ fn harden_transcript_text_view(text_view: TextView) -> TextView {
             // without a per-block hover group here.
             fenced_copy_action("copy-code", block.lang(), code.to_string(), cx).into_any_element()
         })
-}
-
-/// Fenced-code header row: the language tag (when the fence names one)
-/// pinned left of the faded copy icon, sharing the block's top-right action
-/// corner. Kit suppresses its own language label whenever custom actions
-/// exist, so fences would otherwise lose the `rust`/`bash` cue entirely.
-/// The tag shows the canonical language name (Kit's `language_name` alias
-/// map: `rs` renders as `rust`, `sh` as `bash`), matching what the
-/// highlighter actually resolves rather than the raw fence token.
-fn fenced_copy_action(
-    id: impl Into<gpui_kit::ElementId>,
-    lang: Option<SharedString>,
-    code: String,
-    cx: &gpui_kit::App,
-) -> impl IntoElement {
-    use gpui_kit::Styled;
-
-    let copy = move |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
-        cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
-        super::notifications::copied_to_clipboard(window, cx);
-    };
-    let theme = cx.theme();
-    let lang = lang.filter(|lang| !lang.is_empty()).map(|lang| canonical_fence_language(&lang));
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_2()
-        .py_1()
-        // Match Kit's pinned action corner: the actions wrapper already
-        // paints the block background behind this row, so the label and
-        // icon read as one header pill instead of floating text. The fill
-        // comes from `code_background_color` (currently `secondary`); keep
-        // the pill on the same fill so the header reads as part of the
-        // viewer, not a floating chip.
-        .bg(code_background_color(cx))
-        .rounded(theme.radius_lg)
-        .when_some(lang, |row, lang| {
-            row.child(
-                div()
-                    .font_family(theme.font_family.clone())
-                    .text_xs()
-                    .text_color(super::themes::muted_text(&theme.colors))
-                    .child(lang),
-            )
-        })
-        .child(code_action_button(
-            id,
-            gpui_kit::component::IconName::Copy,
-            rust_i18n::t!("app.markdown.copy_code").to_string(),
-            false,
-            copy,
-        ))
-}
-
-/// Canonical display name for a fence language token. Delegates to Kit's
-/// `language_name` alias map, so the header tag agrees with the grammar the
-/// highlighter resolves (`rs` renders as `rust`, `sh` as `bash`) by
-/// construction — there is no mirrored table here to drift. Unknown tokens
-/// pass through lowercased, matching Kit's `to_lowercase` fallback; empty
-/// input yields no tag.
-///
-/// `code_fence_language` (extension -> token, for file paths) feeds this
-/// function (token -> display name, for fence headers): `main.rs` resolves
-/// to `rust` via the extension table, then renders as `rust` via Kit's
-/// alias table. Alias tokens never hit the extension table.
-fn canonical_fence_language(token: &str) -> SharedString {
-    gpui_kit::component::highlighter::language_name(token)
 }
 
 /// Single source for the code-viewer fill: the inset surface every fence,
@@ -771,29 +671,6 @@ fn blocked_image_source() -> ImageSource {
     ImageSource::Custom(Arc::new(|_, _| {
         Some(Err(ImageCacheError::Asset(rust_i18n::t!("app.markdown.images_blocked").to_string().into())))
     }))
-}
-
-/// Fail-closed gate for opening a remote URL in the browser: http(s) with a
-/// host and no embedded credentials or control characters. Shared by
-/// transcript links and the update changelog viewer.
-pub(super) fn external_web_url(raw_url: &str) -> Option<url::Url> {
-    if raw_url.chars().any(char::is_control) {
-        return None;
-    }
-
-    let url = url::Url::parse(raw_url).ok()?;
-    let is_web_scheme = matches!(url.scheme(), "http" | "https");
-    let has_host = url.host().is_some();
-    let has_no_embedded_credentials = url.username().is_empty() && url.password().is_none();
-
-    (is_web_scheme && has_host && has_no_embedded_credentials).then_some(url)
-}
-
-/// Draw-time link filter for [`harden_transcript_text_view`]: keep links
-/// that pass [`external_web_url`], drop the rest to plain text. Runs per
-/// draw per link, so it stays a pure URL check with no I/O.
-fn transcript_link_target(link: &gpui_kit::base::text::Link) -> Option<gpui_kit::base::text::Link> {
-    external_web_url(&link.url).map(|_| link.clone())
 }
 
 #[cfg(test)]

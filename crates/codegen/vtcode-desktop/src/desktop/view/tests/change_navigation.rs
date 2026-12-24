@@ -51,17 +51,8 @@ fn turn_file_row_opens_review_and_selects_the_clicked_file(cx: &mut TestAppConte
         window.render_frame(cx);
 
         window.click("turn-file-turn-nav-src/second.rs", cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
-        assert_eq!(
-            view.read(cx)
-                .review_screen
-                .workspace_review
-                .as_ref()
-                .unwrap()
-                .selected_file
-                .as_deref(),
-            Some("src/second.rs")
-        );
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
+        assert!(view.read(cx).review_screen.shows_file("src/second.rs"));
         let BackendCommand::Request { method, params, .. } = requests.try_recv().unwrap() else {
             panic!("expected workspace review request");
         };
@@ -101,17 +92,8 @@ fn turn_changes_button_opens_review_on_the_first_file(cx: &mut TestAppContext) {
         window.render_frame(cx);
 
         window.click("turn-changes-turn-nav", cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
-        assert_eq!(
-            view.read(cx)
-                .review_screen
-                .workspace_review
-                .as_ref()
-                .unwrap()
-                .selected_file
-                .as_deref(),
-            Some("src/first.rs")
-        );
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
+        assert!(view.read(cx).review_screen.shows_file("src/first.rs"));
         let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
             panic!("expected workspace review request");
         };
@@ -132,17 +114,8 @@ fn edited_tool_file_opens_review_for_that_path(cx: &mut TestAppContext) {
 
         assert_eq!(window.find("tool-file-tool-nav").label(), Some("View changes: src/tool.rs"));
         window.click("tool-file-tool-nav", cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
-        assert_eq!(
-            view.read(cx)
-                .review_screen
-                .workspace_review
-                .as_ref()
-                .unwrap()
-                .selected_file
-                .as_deref(),
-            Some("src/tool.rs")
-        );
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
+        assert!(view.read(cx).review_screen.shows_file("src/tool.rs"));
         let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
             panic!("expected workspace review request");
         };
@@ -161,17 +134,8 @@ fn existing_review_selects_files_without_duplicate_requests(cx: &mut TestAppCont
             view.refresh_workspace_review(cx);
             view.open_workspace_review_for_file("src/second.rs".into(), window, cx);
         });
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
-        assert_eq!(
-            view.read(cx)
-                .review_screen
-                .workspace_review
-                .as_ref()
-                .unwrap()
-                .selected_file
-                .as_deref(),
-            Some("src/second.rs")
-        );
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
+        assert!(view.read(cx).review_screen.shows_file("src/second.rs"));
         let BackendCommand::Request { params, .. } = requests.try_recv().unwrap() else {
             panic!("expected workspace review request");
         };
@@ -203,7 +167,7 @@ fn existing_review_selects_files_without_duplicate_requests(cx: &mut TestAppCont
                 Some("src/first.rs")
             );
         });
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
         assert!(requests.try_recv().is_err(), "an existing snapshot must not be refreshed");
         view.update(cx, |view, cx| view.open_workspace_review_for_file("src/unchanged.rs".into(), window, cx));
         let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
@@ -275,6 +239,7 @@ fn a_capture_overtaken_by_the_end_of_a_turn_stays_stale(cx: &mut TestAppContext)
                         patch: Some(REVIEW_PATCH.into()),
                         truncated: false,
                         note: "Tracked changes".into(),
+                        ..Default::default()
                     },
                     cx,
                 );

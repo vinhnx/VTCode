@@ -45,7 +45,6 @@ fn interaction_copy_is_localized_for_every_language() {
             "app.interaction.recommended_badge",
             "app.interaction.choice_hint",
             "app.interaction.show_full_plan",
-            "app.interaction.hide_full_plan",
             "app.interaction.edit_plan",
             "app.interaction.editing_plan",
             "app.interaction.editing_plan_aria",

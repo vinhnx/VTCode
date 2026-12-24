@@ -12,6 +12,12 @@ untracked options fold away; the options button shows them again. Folder resolut
 shared workspace path resolver; missing folders, files, and paths escaping the
 workspace (including symlink escapes) are rejected.
 
+**Compare** chooses what the snapshot shows: uncommitted changes (the default), everything since the current work left a
+branch, or what one commit changed. A branch is compared from its merge base to the files on disk; a commit is compared
+with its first parent, or with the empty tree when it has none. Branches must match a listed local branch exactly and
+commits must be full object ids. Both are resolved to object ids before any diff runs, so text from the client never
+reaches Git as a revision or an option. **Hide whitespace changes** is in **Diff options**.
+
 The snapshot combines tracked staged and unstaged changes against HEAD within
 that directory. Untracked files are excluded by default; enable **Include untracked
 text files**, then Load changes or Refresh to capture them. Git ignore rules still
@@ -45,6 +51,9 @@ ends; the navigation row shows the selected path and its position. Refresh keeps
 that path when it remains in the patch, even if files reorder, and otherwise
 selects the first remaining file. Navigation is disabled for a single-file patch
 and unavailable for raw or truncated previews.
+When a capture passes the size limit, **Large diff** says how many files are not fully shown. They stay in the file list
+with their totals, and **Load all** reads one of them on its own. If Git cannot count the files within the time limit,
+the captured part is shown without that list.
 Choose the current path to search all captured files without closing the review;
 Escape first clears a non-empty query, then closes the picker and returns to the
 same review snapshot.

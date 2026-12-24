@@ -164,7 +164,7 @@ mod tests {
     fn a_backslash_in_a_name_never_selects_another_file() {
         let (_dir, root) = workspace();
         fs::write(root.join("src\\a.rs"), "odd").unwrap();
-        let snapshot = super::super::model::scan_snapshot(&root, || false).unwrap();
+        let snapshot = super::super::model::scan_snapshot(&root, false, || false).unwrap();
         let odd = snapshot.entries.iter().find(|entry| entry.rel_path.contains('\\')).unwrap();
         assert_eq!(rename_entry(&root, &odd.rel_path, "even.rs").as_deref(), Ok("even.rs"));
         assert_eq!(fs::read_to_string(root.join("even.rs")).unwrap(), "odd");

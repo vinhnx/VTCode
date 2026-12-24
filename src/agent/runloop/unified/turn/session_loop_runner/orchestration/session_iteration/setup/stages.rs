@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::agent::runloop::unified::model_switch_compaction::ResumedRouteSwitch;
+use crate::agent::runloop::unified::planning_workflow_state::PLAN_PRIMARY_AGENT_NAME;
 use crate::agent::runloop::unified::session_setup::{SessionShell, SessionUISetup};
 
 /// Products of the thread-bootstrap stage.
@@ -593,6 +594,30 @@ pub(super) async fn build_runtime_parts(
     })
 }
 
+/// How a session that is starting treats the planning workflow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartupPlanning {
+    Enter(PlanningEntrySource),
+    Ask,
+    Stay,
+}
+
+/// CLI-flag entry is automatic; config-default entry asks first on fresh
+/// sessions. A session that starts on the plan agent, whether it was picked,
+/// configured, or resumed, plans like one that switches to it: without the
+/// workflow its plan could be neither saved nor approved.
+fn startup_planning(source: PlanningEntrySource, resuming: bool, plan_agent_active: bool) -> StartupPlanning {
+    if source.should_auto_enter() {
+        StartupPlanning::Enter(source)
+    } else if source.requires_startup_prompt() && !resuming {
+        StartupPlanning::Ask
+    } else if plan_agent_active {
+        StartupPlanning::Enter(PlanningEntrySource::AgentSelection)
+    } else {
+        StartupPlanning::Stay
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "stage joins planning entry state mutated in place"
@@ -613,27 +638,29 @@ pub(super) async fn enter_startup_planning(
     resume_ref: Option<&ResumeSession>,
     planning_entry_source: PlanningEntrySource,
     harness_emitter: &Option<HarnessEventEmitter>,
-) -> Result<()> {
-    // CLI-flag entry is automatic; config-default entry asks first on fresh
-    // sessions. Both then share one entry sequence.
-    let enter_startup_planning = if planning_entry_source.should_auto_enter() {
-        true
-    } else if planning_entry_source.requires_startup_prompt() && resume_ref.is_none() {
-        finalize_harness_on_err(
+) -> Result<Option<PlanningEntrySource>> {
+    let plan_agent_active = active_primary_agent
+        .active()
+        .identity
+        .name
+        .eq_ignore_ascii_case(PLAN_PRIMARY_AGENT_NAME);
+    let entry_source = match startup_planning(planning_entry_source, resume_ref.is_some(), plan_agent_active) {
+        StartupPlanning::Enter(source) => Some(source),
+        StartupPlanning::Ask => finalize_harness_on_err(
             harness_emitter.as_ref(),
             prompt_startup_planning_workflow(handle, session, ctrl_c_state, ctrl_c_notify).await,
         )
         .await?
-    } else {
-        false
+        .then_some(planning_entry_source),
+        StartupPlanning::Stay => None,
     };
-    if enter_startup_planning {
+    if let Some(entry_source) = entry_source {
         transition_to_planning_workflow(
             tool_registry,
             session_stats,
             plan_session,
             handle,
-            planning_entry_source,
+            entry_source,
             Some(active_primary_agent.active().name().to_string()),
             vt_cfg.map(|cfg| cfg.default_primary_agent.clone()),
             true,
@@ -642,10 +669,14 @@ pub(super) async fn enter_startup_planning(
         .await;
         let header = header_context;
         apply_startup_plan_agent_selection(active_primary_agent, tool_registry, config, handle, header).await;
-        finalize_harness_on_err(harness_emitter.as_ref(), render_planning_workflow_next_step_hint(renderer)).await?;
+        // Picking the plan agent shows no hint, here or in the agent picker.
+        if entry_source != PlanningEntrySource::AgentSelection {
+            finalize_harness_on_err(harness_emitter.as_ref(), render_planning_workflow_next_step_hint(renderer))
+                .await?;
+        }
         // No researching indicator here: startup entry has no request yet.
     }
-    Ok(())
+    Ok(entry_source)
 }
 
 pub(super) async fn spawn_matrix_interrupt_guard(
@@ -705,4 +736,31 @@ pub(super) async fn run_startup_update_prompt(
     } else {
         false
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_on_the_plan_agent_starts_in_the_planning_workflow() {
+        use PlanningEntrySource::{AgentSelection, CliFlag, ConfigDefault, None as Unset};
+        for (source, resuming, plan_agent, expected) in [
+            // The desktop picks the agent before the session exists.
+            (AgentSelection, false, true, StartupPlanning::Enter(AgentSelection)),
+            // `default_primary_agent = "plan"`, and a resumed plan session.
+            (Unset, false, true, StartupPlanning::Enter(AgentSelection)),
+            (Unset, true, true, StartupPlanning::Enter(AgentSelection)),
+            (Unset, false, false, StartupPlanning::Stay),
+            (Unset, true, false, StartupPlanning::Stay),
+            // The mode was picked, but a resumed session kept its own agent.
+            (AgentSelection, true, false, StartupPlanning::Stay),
+            (CliFlag, false, false, StartupPlanning::Enter(CliFlag)),
+            (CliFlag, true, true, StartupPlanning::Enter(CliFlag)),
+            (ConfigDefault, false, true, StartupPlanning::Ask),
+            (ConfigDefault, true, false, StartupPlanning::Stay),
+        ] {
+            assert_eq!(startup_planning(source, resuming, plan_agent), expected, "{source:?} {resuming} {plan_agent}");
+        }
+    }
 }

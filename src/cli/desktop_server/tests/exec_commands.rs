@@ -165,14 +165,185 @@ async fn force_cancel_with_published_registry_prefers_observe_cleanup() {
     assert!(ctrl_c.is_force_kill(), "the forced fire must widen the session teardown to every session");
 }
 
-#[tokio::test]
-async fn background_accepted_and_queued() {
-    let mut harness = ExecHarness::new().await;
+async fn background(harness: &ExecHarness) -> protocol::ExecBackgroundOutcome {
     let request = harness.request(protocol::method::EXEC_BACKGROUND, "session");
-    let (result, shutdown) = handle_request(&harness.context, &request).await.expect("accepted");
+    let (result, shutdown) = handle_request(&harness.context, &request).await.expect("answered");
     assert!(!shutdown);
-    assert_eq!(result["accepted"], true);
-    assert!(matches!(harness.input.recv().await, Some(InlineEvent::BackgroundOperation)));
+    let result: protocol::ExecBackgroundResult = serde_json::from_value(result).expect("typed result");
+    assert_eq!(result.session_id, "session");
+    result.outcome
+}
+
+#[tokio::test]
+async fn background_without_a_foreground_command_says_so_and_queues_nothing() {
+    let mut harness = ExecHarness::new().await;
+    assert_eq!(background(&harness).await, protocol::ExecBackgroundOutcome::NoForeground);
+    publish_empty_manager(&harness.stop);
+    assert_eq!(background(&harness).await, protocol::ExecBackgroundOutcome::NoForeground);
+    assert!(harness.input.try_recv().is_err(), "the runloop reads its queue only between turns");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_running_command_moves_to_the_background_during_the_turn_and_stops_alone() {
+    let mut harness = ExecHarness::new().await;
+    let _ctrl_c = harness.publish_active_turn().await;
+    let temp = tempfile::tempdir().expect("registry workspace");
+    let registry = vtcode_core::tools::registry::ToolRegistry::new(
+        vtcode_commons::canonicalize(temp.path()).expect("canonical workspace"),
+    )
+    .await;
+    let sessions = registry.exec_session_manager();
+    assert!(stop_requests::publish_exec_sessions(&harness.stop, &sessions));
+    assert!(stop_requests::publish_exec_registry(&harness.stop, &registry));
+
+    let turn = registry.clone();
+    let command = tokio::spawn(async move {
+        turn.execute_harness_command_session(json!({
+            "action": "run", "command": "sleep 60", "yield_time_ms": 30_000
+        }))
+        .await
+    });
+    let outcome = timeout(Duration::from_secs(10), async {
+        loop {
+            match background(&harness).await {
+                protocol::ExecBackgroundOutcome::NoForeground => tokio::time::sleep(Duration::from_millis(10)).await,
+                outcome => return outcome,
+            }
+        }
+    })
+    .await
+    .expect("the command starts");
+    assert_eq!(outcome, protocol::ExecBackgroundOutcome::Requested);
+    assert!(sessions.take_background_shortcut_result().is_none(), "no answer is left for a later request");
+    // The tool call returns long before its own wait would have ended.
+    let _handed_back = timeout(Duration::from_secs(10), command)
+        .await
+        .expect("the wait ends when the command is moved")
+        .expect("no panic")
+        .expect("the call succeeds");
+    let listed = sessions.background_session_snapshots().await;
+    let [moved] = listed.as_slice() else {
+        panic!("one background command, got {}", listed.len());
+    };
+    let id = moved.metadata.id.as_str().to_owned();
+    assert!(sessions.is_session_completed(&id).await.unwrap().is_none(), "it keeps running");
+
+    let stop = |session: &str, task: &str| Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::Number(2),
+        method: protocol::method::TASK_STOP.into(),
+        params: json!({ "sessionId": session, "taskId": task, "kind": "exec_session" }),
+    };
+    for refused in [
+        stop("other-session", &id),
+        stop("session", "someone-elses"),
+        stop("session", ""),
+    ] {
+        assert!(handle_request(&harness.context, &refused).await.is_err());
+    }
+    assert!(sessions.is_session_completed(&id).await.unwrap().is_none());
+    let (result, _) = handle_request(&harness.context, &stop("session", &id)).await.expect("stopped");
+    assert_eq!(result["taskId"], id.as_str());
+    assert!(sessions.is_session_completed(&id).await.unwrap().is_some());
+}
+
+/// Background agents are recorded per workspace, so the list also holds the
+/// agents of other sessions, whose processes this one cannot end.
+#[cfg(unix)]
+#[tokio::test]
+async fn stopping_a_background_agent_ends_its_process_or_says_why_not() {
+    use vtcode_core::subagents::{BackgroundSubprocessStatus, SubagentController, SubagentControllerConfig};
+    let harness = ExecHarness::new().await;
+    let temp = tempfile::tempdir().expect("registry workspace");
+    let workspace = vtcode_commons::canonicalize(temp.path()).expect("canonical workspace");
+    let registry = vtcode_core::tools::registry::ToolRegistry::new(workspace.clone()).await;
+    let sessions = registry.exec_session_manager();
+    assert!(stop_requests::publish_exec_sessions(&harness.stop, &sessions));
+    assert!(stop_requests::publish_exec_registry(&harness.stop, &registry));
+    let launched = registry
+        .execute_harness_command_session(json!({
+            "action": "run", "command": "sleep 60", "background": true
+        }))
+        .await
+        .expect("launched");
+    let own = launched["session_id"].as_str().expect("still running").to_owned();
+    assert!(sessions.is_session_completed(&own).await.unwrap().is_none());
+
+    let record = |id: &str, process: &str| {
+        json!({
+            "id": id, "agent_name": id, "display_label": id, "description": "", "source": "project",
+            "color": null, "session_id": id, "exec_session_id": process, "desired_enabled": true,
+            "status": "running", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+            "started_at": null, "ended_at": null, "pid": null, "prompt": "", "summary": null, "error": null,
+            "archive_path": null, "transcript_path": null, "max_turns": null, "model_override": null,
+            "reasoning_override": null, "restart_attempts": 0
+        })
+    };
+    let state = workspace.join(".vtcode/state");
+    std::fs::create_dir_all(&state).unwrap();
+    let records = json!({ "records": [record("own", &own), record("foreign", "process-of-another-session")] });
+    std::fs::write(state.join("background_subagents.json"), records.to_string()).unwrap();
+    let controller = SubagentController::new(SubagentControllerConfig {
+        workspace_root: workspace,
+        parent_session_id: "session".into(),
+        parent_model: "test-model".into(),
+        parent_provider: "openai".into(),
+        parent_reasoning_effort: Default::default(),
+        api_key: String::new(),
+        vt_cfg: Default::default(),
+        depth: 0,
+        workspace_gated: false,
+        exec_sessions: sessions.clone(),
+        pty_manager: registry.pty_manager().clone(),
+        managed_background_runtime: false,
+    })
+    .await
+    .expect("controller");
+    let controller = Arc::new(controller);
+    registry.set_subagent_controller(Arc::clone(&controller));
+
+    let stop = |task: &str| Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::Number(4),
+        method: protocol::method::TASK_STOP.into(),
+        params: json!({ "sessionId": "session", "taskId": task, "kind": "background" }),
+    };
+    let refused = handle_request(&harness.context, &stop("foreign"))
+        .await
+        .expect_err("not this session's process");
+    assert!(refused.to_string().contains("another session"), "{refused}");
+    let still = controller.background_status_entries().await;
+    let foreign = still.iter().find(|entry| entry.id == "foreign").expect("listed");
+    assert_eq!(foreign.status, BackgroundSubprocessStatus::Running, "a refusal changes nothing");
+
+    let (result, _) = handle_request(&harness.context, &stop("own")).await.expect("stopped");
+    assert_eq!(result["taskId"], "own");
+    assert!(!matches!(sessions.is_session_completed(&own).await, Ok(None)), "the answer waits for the exit");
+}
+
+#[tokio::test]
+async fn agent_requests_need_a_controller_a_message_and_the_selected_session() {
+    let harness = ExecHarness::new().await;
+    let message = |session: &str, text: String| Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::Number(3),
+        method: protocol::method::SUBAGENT_MESSAGE.into(),
+        params: json!({ "sessionId": session, "agentId": "agent-1", "message": text }),
+    };
+    let oversized = "x".repeat(protocol::MAX_SUBAGENT_MESSAGE_BYTES + 1);
+    for (request, reason) in [
+        (message("other-session", "go".into()), "not selected"),
+        (message("session", "  ".into()), "must have text"),
+        (message("session", oversized), "must have text"),
+        (message("session", "go".into()), "not available"),
+    ] {
+        let error = handle_request(&harness.context, &request)
+            .await
+            .expect_err("refused")
+            .to_string();
+        assert!(error.contains(reason), "{error}");
+    }
 }
 
 #[tokio::test]

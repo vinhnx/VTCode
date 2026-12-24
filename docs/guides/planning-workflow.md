@@ -36,6 +36,9 @@ and persists the `task_tracker` before handing off to the write-capable `build` 
 An explicit Plan-mode request, `/plan`, or Plan agent selection always requires a separate plan approval, even when
 full-auto or command auto-approval is enabled. Without an interactive approval surface, the plan waits for input.
 Resumed active plans also require approval because their original entry source may not be available.
+A session that starts on the Plan agent, because you picked it, because `default_primary_agent = "plan"` is configured,
+or because a resumed session was using it, enters this workflow at once. Resuming such a session waits for your input;
+only planning that was interrupted continues by itself.
 Submitting `/plan <task>` while planning is active starts a new planning request, retaining the old plan file on disk
 but clearing its active approval and recovery state. Use ordinary input to clarify or retry the current request.
 After approval, the plan stays visible in the TUI sidebar Plan section (wide terminals only) for the rest of the plan
@@ -324,10 +327,14 @@ Routing follows the session state and confirmation policy:
 - While an approved-plan execution turn is in flight, the revision continues automatically: the user already approved
   implementing this goal, so no second confirmation gate is shown. The transcript reports the revision, the persisted
   plan is updated, and the continuation implementation turn is scheduled with the session's existing confirmation policy
-  preserved.
+  preserved. This happens at most twice in a row. A third revision goes through the ordinary approval routes, and there
+  no policy accepts it for you: a model that only keeps rewriting its plan stops and waits instead of looping.
 - Otherwise the ordinary approval routes apply: interactive sessions show the "Ready to code?" overlay with a notice
   that the plan was proposed during execution, full-auto or skip-confirmations policies continue without a prompt, and
   headless sessions wait for `approve` or `implement`.
+
+Dismissing the review ends the work for that request: the task tracker and an active goal do not start it again until
+you send something.
 
 An invalid revision is rejected with visible feedback, never overwrites the persisted plan, and never pushes
 planning-repair directives into the execution turn; no continuation turn is scheduled in that case.

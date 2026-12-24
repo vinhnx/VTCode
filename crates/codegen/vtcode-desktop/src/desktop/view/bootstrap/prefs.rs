@@ -22,7 +22,7 @@ pub(super) fn apply_initial_theme(
 }
 
 impl DesktopView {
-    /// Both Settings pickers share one scan. Their saved and built-in choices
+    /// Both Settings pickers and the file menus share one scan. Their saved and built-in choices
     /// are available immediately, including a saved app that has been removed.
     pub(in crate::desktop::view) fn discover_launch_destinations(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.settings_selects.destination_discovery_task.is_some() {
@@ -40,6 +40,7 @@ impl DesktopView {
                 view.settings_selects.cli_terminal_select.update(cx, |state, cx| {
                     state.set_items(preferences::CliTerminalOption::for_terminals(&terminals), window, cx);
                 });
+                view.files_pane.installed_apps = detected;
             });
         }));
     }

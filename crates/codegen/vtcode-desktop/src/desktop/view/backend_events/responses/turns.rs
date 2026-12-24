@@ -217,8 +217,8 @@ impl DesktopView {
             protocol::method::GOAL_EXECUTE => {
                 self.apply_goal_execute_response(result.clone(), cx);
             }
-            protocol::method::EXEC_FORCE_CANCEL | protocol::method::EXEC_BACKGROUND => {
-                self.apply_exec_command_response(method);
+            protocol::method::EXEC_FORCE_CANCEL => {
+                self.apply_force_cancel_response();
             }
             protocol::method::SESSION_QUIT_ASSESSMENT => {
                 match serde_json::from_value::<protocol::QuitAssessmentResult>(result.clone()) {

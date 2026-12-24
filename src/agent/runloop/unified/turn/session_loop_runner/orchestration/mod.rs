@@ -58,12 +58,12 @@ use session_iteration::SessionLoopState;
 
 pub(crate) use session_bootstrap::BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX;
 pub(crate) use session_bootstrap::MONITOR_CONTINUATION_PROMPT_PREFIX;
-pub(crate) use session_bootstrap::load_recent_prompts;
 pub(super) use session_bootstrap::resolve_thread_completion_status;
 use session_bootstrap::{
     apply_startup_plan_agent_selection, background_completion_continuation_prompt, load_archived_prompts_for_history,
     monitor_continuation_prompt, persist_primary_agent,
 };
+pub(crate) use session_bootstrap::{exec_task_description, is_harness_authored_prompt, load_recent_prompts};
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 #[allow(

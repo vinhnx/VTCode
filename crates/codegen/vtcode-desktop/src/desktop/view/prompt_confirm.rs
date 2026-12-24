@@ -19,7 +19,7 @@ pub(super) fn spawn_destructive_confirm<V, F>(
     on_confirm: F,
 ) where
     V: 'static,
-    F: FnOnce(&mut V, &mut Window, &mut Context<V>) + Send + 'static,
+    F: FnOnce(&mut V, &mut Window, &mut Context<V>) + 'static,
 {
     let answer = window.prompt(
         gpui_kit::PromptLevel::Warning,

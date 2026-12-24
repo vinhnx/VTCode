@@ -1,6 +1,8 @@
 //! Side pane host: placement, tabs, keyboard, resize, and persistence.
 
-use super::super::side_pane_state::{CONVERSATION_MIN_WIDTH, SIDE_PANE_MAX_WIDTH, SIDE_PANE_MIN_WIDTH, SidePaneState};
+use super::super::side_pane_state::{
+    CONVERSATION_MIN_WIDTH, CloseTabs, SIDE_PANE_MAX_WIDTH, SIDE_PANE_MIN_WIDTH, SidePaneState,
+};
 use super::super::{SidePanePlacement, ToggleSidePane};
 use super::*;
 
@@ -49,11 +51,11 @@ fn closing_the_active_tab_moves_to_a_neighbour_then_the_launcher(cx: &mut TestAp
         pane.select(SidePaneTab::Changes);
         pane.select(SidePaneTab::Overview);
         assert_eq!(pane.tabs, [SidePaneTab::Overview, SidePaneTab::Changes], "a tab opens at most once");
-        assert!(pane.close(SidePaneTab::Overview));
+        assert!(pane.close(&SidePaneTab::Overview));
         assert_eq!(pane.active, Some(SidePaneTab::Changes));
-        assert!(!pane.close(SidePaneTab::Overview), "already closed");
-        assert!(pane.close(SidePaneTab::Changes));
-        assert_eq!((pane.active, pane.highlighted), (None, None));
+        assert!(!pane.close(&SidePaneTab::Overview), "already closed");
+        assert!(pane.close(&SidePaneTab::Changes));
+        assert_eq!((&pane.active, &pane.highlighted), (&None, &None));
     });
 }
 
@@ -103,7 +105,7 @@ fn the_pane_docks_beside_a_mounted_conversation(cx: &mut TestAppContext) {
         );
         // Nothing open yet: the launcher offers every destination.
         for tab in SidePaneTab::ALL {
-            let name = window.find(gpui_kit::SharedString::from(format!("side-pane-launch-{}", tab.as_str())));
+            let name = window.find(gpui_kit::SharedString::from(format!("side-pane-launch-{}", tab.id())));
             assert!(name.label().unwrap().starts_with(&tab.label()));
         }
         window.click("side-pane-launch-overview", cx);
@@ -149,6 +151,36 @@ fn the_reading_column_matches_layout_in_every_pane_state(cx: &mut TestAppContext
         })
         .unwrap();
     }
+}
+
+/// With more tabs than fit, the one whose content shows must be in the strip's
+/// view after a restart too, not only after a click.
+#[gpui_kit::test]
+fn a_restored_active_tab_is_scrolled_into_view(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let saved: crate::desktop::preferences::Preferences = serde_json::from_value(json!({
+        "sidePaneWidth": SIDE_PANE_MIN_WIDTH,
+        "sidePaneOpen": true,
+        "sidePaneTabs": ["overview", "plan", "changes", "files", "terminal", "activity"],
+        "sidePaneActive": "activity",
+    }))
+    .unwrap();
+    view.update(cx, |view, cx| {
+        view.workspace = Some(std::env::temp_dir());
+        view.side_pane.restore(&saved);
+        cx.notify();
+    });
+    for _ in 0..2 {
+        cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
+        cx.run_until_parked();
+    }
+    cx.update_window(window, |_, window, _| {
+        let strip = window.find("side-pane-header").bounds();
+        let active = window.find("side-pane-tab-activity").bounds();
+        assert!(active.left() >= strip.left() && active.right() <= strip.right(), "{active:?} in {strip:?}");
+        assert!(window.find("side-pane-tab-overview").bounds().left() < strip.left(), "the strip overflows");
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
@@ -332,7 +364,7 @@ fn overview_shows_only_what_is_known(cx: &mut TestAppContext) {
         assert!(window.try_find("overview-row-cached").is_none());
         window.click("overview-open-changes", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
     })
     .unwrap();
 }
@@ -355,6 +387,125 @@ fn every_tab_lines_up_with_the_header_and_three_fit_the_default_width(cx: &mut T
             assert!((bounds.center().y - header.center().y).abs() <= px(1.), "{tab} sits off the header line");
             assert!(bounds.right() <= strip.right(), "{tab} is cut off: {bounds:?} in {strip:?}");
         }
+    })
+    .unwrap();
+}
+
+fn open_all(pane: &mut SidePaneState) {
+    use SidePaneTab::{Activity, Changes, Files, Overview, Terminal};
+    pane.tabs = vec![Overview, Activity, Changes, Files, Terminal];
+}
+
+#[gpui_kit::test]
+fn a_tab_menu_closes_exactly_the_tabs_it_names(cx: &mut TestAppContext) {
+    use SidePaneTab::{Activity, Changes, Files, Overview, Terminal};
+    with_state(cx, |pane| {
+        open_all(pane);
+        assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::This), [Changes]);
+        assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::Others), [Overview, Activity, Files, Terminal]);
+        assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::ToTheRight), [Files, Terminal]);
+        assert_eq!(pane.tabs_to_close(&Overview, CloseTabs::ToTheRight), [Activity, Changes, Files, Terminal]);
+        assert!(pane.tabs_to_close(&Terminal, CloseTabs::ToTheRight).is_empty());
+        assert_eq!(pane.tabs_to_close(&Changes, CloseTabs::All), pane.tabs);
+        assert!(pane.close(&Changes));
+        assert!(pane.tabs_to_close(&Changes, CloseTabs::All).is_empty(), "a closed tab has no menu");
+    });
+}
+
+#[gpui_kit::test]
+fn reordering_stops_at_both_ends(cx: &mut TestAppContext) {
+    use SidePaneTab::{Activity, Changes, Overview};
+    with_state(cx, |pane| {
+        pane.tabs = vec![Overview, Activity, Changes];
+        assert!(!pane.can_reorder(&Overview, false) && !pane.reorder(&Overview, false));
+        assert!(!pane.can_reorder(&Changes, true) && !pane.reorder(&Changes, true));
+        assert!(pane.reorder(&Overview, true));
+        assert_eq!(pane.tabs, [Activity, Overview, Changes]);
+        assert!(pane.reorder(&Changes, false));
+        assert_eq!(pane.tabs, [Activity, Changes, Overview]);
+        assert!(!pane.reorder(&SidePaneTab::Files, true), "not open");
+    });
+}
+
+#[gpui_kit::test]
+fn closing_other_tabs_moves_only_when_the_active_one_closed(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        for tab in [SidePaneTab::Overview, SidePaneTab::Activity, SidePaneTab::Changes] {
+            open_tab(&view, tab, window, cx);
+        }
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        view.update(cx, |view, cx| {
+            view.close_side_pane_tabs(&SidePaneTab::Activity, CloseTabs::ToTheRight, window, cx);
+            assert_eq!(view.side_pane.tabs, [SidePaneTab::Overview, SidePaneTab::Activity]);
+            assert_eq!(view.side_pane.active, Some(SidePaneTab::Overview), "the shown tab stayed open");
+            view.close_side_pane_tabs(&SidePaneTab::Activity, CloseTabs::Others, window, cx);
+            assert_eq!(view.side_pane.active, Some(SidePaneTab::Activity));
+            view.close_side_pane_tabs(&SidePaneTab::Activity, CloseTabs::All, window, cx);
+            assert_eq!((&view.side_pane.active, view.side_pane.tabs.len()), (&None, 0));
+        });
+        window.render_frame(cx);
+        assert!(window.find("side-pane-launcher").visible());
+    })
+    .unwrap();
+}
+
+/// Tabs open in the order Overview, Changes, with Changes active.
+#[gpui_kit::test]
+fn the_tab_menu_opens_from_the_keyboard_and_the_pointer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        open_tab(&view, SidePaneTab::Changes, window, cx);
+        view.update(cx, |view, cx| view.side_pane.strip_focus.focus(window, cx));
+        window.render_frame(cx);
+        window.press("home", cx);
+        window.render_frame(cx);
+        window.press("shift-f10", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("popup-menu").role(), Some(gpui_kit::Role::Menu));
+        // The first entry closes the highlighted tab, not the active one.
+        window.press("down", cx);
+        window.press("enter", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).side_pane.tabs, [SidePaneTab::Changes]);
+        window.right_click("side-pane-tab-changes", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("popup-menu").is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn tabbing_through_the_strip_never_lands_on_a_hidden_close_button(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        for tab in [SidePaneTab::Overview, SidePaneTab::Activity, SidePaneTab::Changes] {
+            open_tab(&view, tab, window, cx);
+        }
+        view.update(cx, |view, cx| view.side_pane.strip_focus.focus(window, cx));
+        window.render_frame(cx);
+        window.press("home", cx);
+        window.render_frame(cx);
+        let mut reached = Vec::new();
+        for _ in 0..3 {
+            window.press("tab", cx);
+            window.render_frame(cx);
+            for tab in ["overview", "activity", "changes"] {
+                if window.find(format!("side-pane-close-{tab}")).focused() == Some(true) {
+                    reached.push(tab);
+                }
+            }
+        }
+        assert_eq!(reached, ["overview", "changes"], "the highlighted tab, then the active one");
     })
     .unwrap();
 }

@@ -525,7 +525,7 @@ pub(super) fn restored_history_page(
     }
 }
 
-fn bounded_text_projection(text: &str, max_bytes: usize) -> String {
+pub(super) fn bounded_text_projection(text: &str, max_bytes: usize) -> String {
     if text.len() <= max_bytes {
         return text.to_string();
     }

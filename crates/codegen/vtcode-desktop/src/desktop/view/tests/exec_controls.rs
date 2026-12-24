@@ -1,6 +1,8 @@
 use super::super::PaletteKind;
 use super::super::shortcuts::{COMMANDS, CommandId};
 use super::*;
+use crate::desktop::task_requests::TaskRequest;
+use crate::desktop::view::SidePaneTab;
 use vtcode_desktop_protocol::SessionSummary;
 
 fn summary(session_id: &str, title: &str) -> SessionSummary {
@@ -40,6 +42,37 @@ fn take_request(requests: &mut tokio::sync::mpsc::Receiver<BackendCommand>) -> (
     (method, params)
 }
 
+/// A shell command the turn waits for, which is what can go to the background.
+fn run_foreground_command(view: &Entity<DesktopView>, cx: &mut TestAppContext) {
+    view.update(cx, |view, _| {
+        let mut row = TranscriptItem::new("build".into(), "tool".into(), "Ran build".into(), "in progress".into());
+        row.command = Some("sleep 120".into());
+        view.transcript.upsert(row);
+    });
+}
+
+fn answer_background(
+    window: AnyWindowHandle,
+    view: &Entity<DesktopView>,
+    session: &str,
+    outcome: &str,
+    cx: &mut TestAppContext,
+) {
+    cx.update_window(window, |_, window, cx| {
+        let _changed = view.update(cx, |view, cx| {
+            view.handle_task_response(
+                TaskRequest::Background { session_id: session.into() },
+                Some(serde_json::json!({ "sessionId": session, "outcome": outcome })),
+                None,
+                window,
+                cx,
+            )
+        });
+        window.render_frame(cx);
+    })
+    .unwrap();
+}
+
 #[test]
 fn background_shortcut_registers_with_default_binding() {
     let command = COMMANDS
@@ -52,9 +85,12 @@ fn background_shortcut_registers_with_default_binding() {
 #[gpui_kit::test]
 fn background_button_sends_session_exec_background(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_running_desktop(cx);
+    run_foreground_command(&view, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("background-exec", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("background-exec").disabled(), Some(true), "one request at a time");
     })
     .unwrap();
     let (method, params) = take_request(&mut requests);
@@ -147,7 +183,8 @@ fn force_cancel_button_sends_session_exec_force_cancel(cx: &mut TestAppContext) 
 /// thread header instead, beside the marker naming the running state.
 #[gpui_kit::test]
 fn background_exec_lives_in_thread_header(cx: &mut TestAppContext) {
-    let (window, _, mut requests) = open_running_desktop(cx);
+    let (window, view, mut requests) = open_running_desktop(cx);
+    run_foreground_command(&view, cx);
     let (row, composer) = cx
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
@@ -185,25 +222,94 @@ fn exec_buttons_hide_while_idle(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn exec_accepted_response_updates_status(cx: &mut TestAppContext) {
-    let (window, view, _) = open_running_desktop(cx);
-    for (method, expected) in [
-        (vtcode_desktop_protocol::method::EXEC_BACKGROUND, "Background requested"),
-        (vtcode_desktop_protocol::method::EXEC_FORCE_CANCEL, "Force-cancel requested"),
-    ] {
+fn force_cancel_response_updates_status(cx: &mut TestAppContext) {
+    let (_, view, _) = open_running_desktop(cx);
+    view.update(cx, |view, cx| {
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::EXEC_FORCE_CANCEL.into(),
+                result: Some(serde_json::json!({ "accepted": true })),
+                error: None,
+            },
+            cx,
+        );
+        assert_eq!(view.status, "Force-cancel requested");
+    });
+}
+
+/// Without a command to move, every "Run in background" control would lead
+/// nowhere, so none is drawn.
+#[gpui_kit::test]
+fn run_in_background_is_offered_only_while_a_command_runs(cx: &mut TestAppContext) {
+    let (window, view, mut requests) = open_running_desktop(cx);
+    let offered = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            ["background-exec", "run-in-background"].map(|id| window.try_find(id).is_some())
+        })
+        .unwrap()
+    };
+    assert_eq!(offered(cx), [false, false]);
+    run_foreground_command(&view, cx);
+    assert_eq!(offered(cx), [true, true]);
+    // The row says "in progress" from the moment the command is proposed, but
+    // nothing runs until the user approves it.
+    view.update(cx, |view, _| {
+        view.interaction_panel.interaction = Some(interaction_choices::question_interaction(false))
+    });
+    assert_eq!(offered(cx), [false, false]);
+    view.update(cx, |view, _| view.clear_pending_interaction());
+    assert_eq!(offered(cx), [true, true]);
+    cx.update_window(window, |_, window, cx| window.click("run-in-background", cx))
+        .unwrap();
+    assert_eq!(take_request(&mut requests).0, vtcode_desktop_protocol::method::EXEC_BACKGROUND);
+    view.update(cx, |view, _| view.running = false);
+    assert_eq!(offered(cx), [false, false]);
+}
+
+#[gpui_kit::test]
+fn a_backgrounded_command_shows_activity_and_leaves_focus_alone(cx: &mut TestAppContext) {
+    let (window, view, _requests) = open_running_desktop(cx);
+    run_foreground_command(&view, cx);
+    view.update(cx, |view, cx| view.background_foreground_session(cx));
+    answer_background(window, &view, "thread-b", "requested", cx);
+    view.update(cx, |view, _| {
+        assert!(view.activity.background_pending, "another thread's answer settles nothing");
+        assert!(!view.side_pane_shows(&SidePaneTab::Activity));
+    });
+    answer_background(window, &view, "thread-a", "requested", cx);
+    cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.handle_backend_event(
-                BackendEvent::Response {
-                    method: method.into(),
-                    result: Some(serde_json::json!({ "accepted": true })),
-                    error: None,
-                },
-                cx,
-            );
+            assert!(!view.activity.background_pending);
+            assert!(view.side_pane_shows(&SidePaneTab::Activity));
+            assert!(!view.side_pane_contains_focus(window, cx));
+            assert_eq!(view.status, "Background requested");
         });
-        cx.update(|cx| assert_eq!(view.read(cx).status.as_str(), expected, "{method} status"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_command_that_stayed_in_front_opens_nothing(cx: &mut TestAppContext) {
+    let (window, view, _requests) = open_running_desktop(cx);
+    for outcome in ["atCapacity", "noForeground"] {
+        view.update(cx, |view, cx| view.background_foreground_session(cx));
+        answer_background(window, &view, "thread-a", outcome, cx);
+        view.update(cx, |view, _| {
+            assert!(!view.activity.background_pending, "{outcome}");
+            assert!(!view.side_pane_shows(&SidePaneTab::Activity), "{outcome}");
+            assert_eq!(view.error, None, "{outcome} is an answer this app knows");
+        });
     }
-    cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
+}
+
+#[gpui_kit::test]
+fn a_backgrounded_command_never_covers_a_narrow_conversation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 760., 900.);
+    view.update(cx, |view, _| view.selected_session_id = Some("thread-a".into()));
+    answer_background(window, &view, "thread-a", "requested", cx);
+    cx.update_window(window, |_, window, _| assert!(window.try_find("side-pane").is_none()))
+        .unwrap();
 }
 
 #[gpui_kit::test]

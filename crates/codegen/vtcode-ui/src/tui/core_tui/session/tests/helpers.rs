@@ -179,6 +179,7 @@ pub(crate) fn sample_local_agent_entry_with_id(
     LocalAgentEntry {
         program_status: vtcode_commons::program_status::ProgramState::Idle,
         updated_at: 0,
+        started_at: None,
         id: id.to_string(),
         display_label: display_label.to_string(),
         agent_name: display_label.to_string(),

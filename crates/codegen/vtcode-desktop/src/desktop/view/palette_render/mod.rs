@@ -301,6 +301,11 @@ pub(super) fn palette_entry_element_id(action: &PaletteAction) -> String {
         | PaletteAction::CompleteSlashCommand(value)
         | PaletteAction::InsertHistoryPrompt(value)
         | PaletteAction::InsertDraft(value) => value.hash(&mut hasher),
+        PaletteAction::SelectReviewComparison(comparison) => match comparison {
+            protocol::WorkspaceReviewComparison::Uncommitted => 0_u8.hash(&mut hasher),
+            protocol::WorkspaceReviewComparison::Branch { name } => (1_u8, name).hash(&mut hasher),
+            protocol::WorkspaceReviewComparison::Commit { id } => (2_u8, id).hash(&mut hasher),
+        },
         PaletteAction::OpenConversationSearch { session_id } => session_id.hash(&mut hasher),
         PaletteAction::JumpToTranscriptItem { session_id, item_id, from_search } => {
             session_id.hash(&mut hasher);

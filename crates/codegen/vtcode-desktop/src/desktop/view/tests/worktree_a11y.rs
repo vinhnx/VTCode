@@ -266,7 +266,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         });
         window.click("refresh-workspace-review", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
         assert_eq!(window.find("diff-review-panel").label(), Some("Working tree review"));
         assert_eq!(window.find("refresh-workspace-review").disabled(), Some(true));
         let loading = window.find("workspace-review-loading");
@@ -315,7 +315,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
             assert!(view.transcript.is_empty());
             assert!(view.selected_session_id.is_none());
             // Session projection invalidation cannot close a Git review.
-            assert!(view.side_pane_shows(SidePaneTab::Changes));
+            assert!(view.side_pane_shows(&SidePaneTab::Changes));
         });
         window.render_frame(cx);
         let layout_options = window.find("workspace-review-layout-options");
@@ -413,7 +413,7 @@ fn working_tree_review_is_independent_refreshable_and_rejects_stale_results(cx: 
         // The pane is not modal: Escape hands focus back and keeps the review.
         window.press("escape", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes));
         assert!(!view.read(cx).review_screen.review_focus.contains_focused(window, cx));
         assert!(view.read(cx).review_screen.workspace_review.is_some());
         window.click("side-pane-close-changes", cx);
@@ -453,6 +453,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                     patch: Some("partial patch\n".into()),
                     truncated: true,
                     note: "Tracked changes".into(),
+                    ..Default::default()
                 },
                 cx,
             );
@@ -477,6 +478,7 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                         patch: patch.clone(),
                         truncated: false,
                         note: "Scope or unavailable reason".into(),
+                        ..Default::default()
                     },
                     cx,
                 );

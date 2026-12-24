@@ -198,7 +198,7 @@ fn an_ended_shell_says_so_and_restarts(cx: &mut TestAppContext) {
 fn closing_the_tab_or_changing_workspace_ends_the_shell(cx: &mut TestAppContext) {
     let (window, view, _dir) = open_terminal(cx);
     cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.close_side_pane_tab(SidePaneTab::Terminal, window, cx));
+        view.update(cx, |view, cx| view.close_side_pane_tab(&SidePaneTab::Terminal, window, cx));
         assert!(view.read(cx).terminal_pane.tab.is_none());
         window.press("cmd-j", cx);
         assert!(view.read(cx).terminal_pane.tab.is_some());
@@ -470,7 +470,7 @@ fn adding_a_selection_shows_the_draft_or_the_reason(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.press("cmd-shift-l", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Terminal));
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Terminal));
         assert!(window.try_find("terminal-notice").is_some());
         window.press("cmd-a", cx);
         view.update(cx, |view, cx| view.toggle_settings(window, cx));
@@ -548,10 +548,10 @@ fn settings_run_buttons_use_the_terminal(cx: &mut TestAppContext) {
             }
             window.click(button, cx);
             view.update(cx, |view, cx| {
-                assert!(view.side_pane_shows(SidePaneTab::Terminal), "{button} shows the terminal");
+                assert!(view.side_pane_shows(&SidePaneTab::Terminal), "{button} shows the terminal");
                 let pending = view.terminal_pane.pending.as_ref().expect("waiting for the prompt");
                 assert_eq!((pending.text.as_str(), pending.run), (command, true), "{button}");
-                view.close_side_pane_tab(SidePaneTab::Terminal, window, cx);
+                view.close_side_pane_tab(&SidePaneTab::Terminal, window, cx);
                 assert!(view.terminal_pane.pending.is_none());
             });
         }
@@ -582,4 +582,26 @@ fn a_transcript_command_goes_to_the_terminal_without_running(cx: &mut TestAppCon
         assert_eq!((pending.text.as_str(), pending.run), ("cargo check", false));
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_bulk_close_asks_before_ending_a_running_program(cx: &mut TestAppContext) {
+    use super::super::side_pane_state::CloseTabs;
+    let (window, view, _dir) = open_terminal(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_side_pane_tab(SidePaneTab::Files, window, cx);
+            assert!(!view.closing_interrupts_terminal(&SidePaneTab::Files, CloseTabs::Others), "an idle prompt");
+            view.open_side_pane_tab(SidePaneTab::Terminal, window, cx);
+        });
+    })
+    .unwrap();
+    type_line(window, "cat", cx);
+    wait_until(&view, cx, "the running program", is_busy);
+    view.read_with(cx, |view, _| {
+        assert!(view.closing_interrupts_terminal(&SidePaneTab::Files, CloseTabs::Others));
+        assert!(view.closing_interrupts_terminal(&SidePaneTab::Files, CloseTabs::All));
+        assert!(!view.closing_interrupts_terminal(&SidePaneTab::Terminal, CloseTabs::Others), "it stays open");
+        assert!(!view.closing_interrupts_terminal(&SidePaneTab::Terminal, CloseTabs::This), "named by the user");
+    });
 }

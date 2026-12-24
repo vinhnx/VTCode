@@ -11,7 +11,7 @@ pub mod handoff_url;
 pub mod slash_command;
 
 /// Current protocol version supported by the desktop client and service.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 54 };
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 55 };
 
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -293,7 +293,9 @@ pub use preview::{
 };
 pub mod review;
 pub use review::{
-    MAX_MCP_APP_BODY_BYTES, McpAppReadParams, McpAppReadResult, WorkspaceReviewParams, WorkspaceReviewResult,
+    MAX_MCP_APP_BODY_BYTES, McpAppReadParams, McpAppReadResult, WorkspaceReviewBranch, WorkspaceReviewCommit,
+    WorkspaceReviewComparison, WorkspaceReviewFile, WorkspaceReviewParams, WorkspaceReviewRefsParams,
+    WorkspaceReviewRefsResult, WorkspaceReviewResult,
 };
 
 pub mod trust;
@@ -316,9 +318,10 @@ pub use session_lock::{SESSION_BUSY_MARKER, is_session_busy_message, session_bus
 
 pub mod subagents;
 pub use subagents::{
-    MAX_SUBAGENT_COLOR_BYTES, MAX_SUBAGENT_ENTRIES, MAX_SUBAGENT_LABEL_BYTES, MAX_SUBAGENT_PREVIEW_BYTES,
-    MAX_SUBAGENT_SUMMARY_BYTES, SubagentHistoryParams, SubagentKind, SubagentRunState, SubagentSummary,
-    SubagentsChanged,
+    ExecBackgroundOutcome, ExecBackgroundResult, MAX_SUBAGENT_COLOR_BYTES, MAX_SUBAGENT_ENTRIES,
+    MAX_SUBAGENT_LABEL_BYTES, MAX_SUBAGENT_MESSAGE_BYTES, MAX_SUBAGENT_PREVIEW_BYTES, MAX_SUBAGENT_SUMMARY_BYTES,
+    SubagentHistoryParams, SubagentKind, SubagentMessageParams, SubagentRunState, SubagentSummary, SubagentsChanged,
+    TaskActionResult, TaskStopParams,
 };
 
 pub mod turn;

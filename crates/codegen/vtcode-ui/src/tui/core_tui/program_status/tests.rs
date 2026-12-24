@@ -26,6 +26,7 @@ fn child(id: &str, kind: LocalAgentKind, state: ProgramState, updated_at: i64) -
         kind,
         program_status: state,
         updated_at,
+        started_at: None,
         display_label: "secret command".into(),
         agent_name: "private agent".into(),
         status: LocalAgentStatus::Unknown,

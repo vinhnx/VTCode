@@ -114,6 +114,9 @@ impl DesktopView {
                 let Some(row) = self.restored_history.restored_activity.get_mut(index) else {
                     return true;
                 };
+                if !output.subagent_ids.is_empty() {
+                    row.subagent_ids.clone_from(&output.subagent_ids);
+                }
                 let payload = activity_payload(&row.text);
                 row.text = activity_text(&status, payload);
                 // Identity implies output: `output_for` resolves a selection by
@@ -153,6 +156,9 @@ impl DesktopView {
                 let status = describe_activity(&item.details, None).1;
                 let text = activity_text(&status, payload);
                 self.append_or_update_item(row_id.clone(), TranscriptRole::Tool.as_str(), &title, &text, true);
+                if !output.subagent_ids.is_empty() {
+                    self.transcript.set_subagent_ids(&row_id, &output.subagent_ids);
+                }
                 // A settled blank capture stores no output or identity.
                 let replace_previews = row_is_poll || !output.app_previews.is_empty();
                 if keep_previous {

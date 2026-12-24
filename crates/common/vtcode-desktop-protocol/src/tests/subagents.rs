@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 
 fn summary(id: &str, preview: String) -> SubagentSummary {
     SubagentSummary {
@@ -13,6 +14,7 @@ fn summary(id: &str, preview: String) -> SubagentSummary {
         summary: Some("s".repeat(MAX_SUBAGENT_SUMMARY_BYTES + 10)),
         preview,
         updated_at_ms: 1,
+        started_at_ms: None,
     }
 }
 
@@ -77,4 +79,28 @@ fn subagent_color_is_optional_and_oversized_tokens_are_dropped() {
     let mut hex = summary("c", "tail".into());
     hex.color = Some("#73a18e".into());
     assert_eq!(hex.bounded().color.as_deref(), Some("#73a18e"));
+}
+
+#[test]
+fn task_requests_use_camel_case_and_reject_unknown_fields() {
+    let stop = json!({ "sessionId": "s", "taskId": "run-1", "kind": "exec_session" });
+    let params: TaskStopParams = serde_json::from_value(stop.clone()).unwrap();
+    assert_eq!((params.task_id.as_str(), params.kind), ("run-1", SubagentKind::ExecSession));
+    assert_eq!(serde_json::to_value(&params).unwrap(), stop);
+    assert!(
+        serde_json::from_value::<TaskStopParams>(json!({
+            "sessionId": "s", "taskId": "run-1", "kind": "exec_session", "all": true
+        }))
+        .is_err()
+    );
+
+    let message = json!({ "sessionId": "s", "agentId": "agent-1", "message": "go on" });
+    let params: SubagentMessageParams = serde_json::from_value(message.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&params).unwrap(), message);
+
+    let result = ExecBackgroundResult {
+        session_id: "s".into(),
+        outcome: ExecBackgroundOutcome::AtCapacity,
+    };
+    assert_eq!(serde_json::to_value(result).unwrap(), json!({ "sessionId": "s", "outcome": "atCapacity" }));
 }

@@ -378,6 +378,7 @@ impl DesktopView {
             ThreadItemDetails::Plan(plan) => {
                 let title = rust_i18n::t!(i18n::TRANSCRIPT_PLAN_TITLE).to_string();
                 self.append_or_update_item(id, TranscriptRole::Assistant.as_str(), &title, &plan.text, false);
+                self.note_plan_row(&item.id);
             }
             ThreadItemDetails::Reasoning(reasoning) => {
                 if let Some(diagnostic) = reasoning.diagnostic.as_deref() {
@@ -457,6 +458,10 @@ impl DesktopView {
                     ThreadItemDetails::ToolOutput(tool_output) => tool_output.app_previews.clone(),
                     _ => Vec::new(),
                 };
+                let subagent_ids = match details {
+                    ThreadItemDetails::ToolOutput(tool_output) => tool_output.subagent_ids.as_slice(),
+                    _ => &[],
+                };
                 if historical {
                     let turn_id = item.context.as_deref().map(|context| context.turn_id.clone().into());
                     let mut item =
@@ -465,8 +470,10 @@ impl DesktopView {
                     item.turn_id = turn_id;
                     item.output = output;
                     item.app_previews = app_previews;
+                    item.subagent_ids = subagent_ids.to_vec();
                     item.activity_category = category;
                     item.tool_name = invocation_tool_name(details).map(Into::into);
+                    item.read_path = read_file_path(details, self.workspace.as_deref()).map(Into::into);
                     item.command = command.map(Into::into);
                     let change_id = format!("{}:changes", item.id);
                     item.edit_path = self.transcript.position_by_id(&change_id)
@@ -522,8 +529,19 @@ impl DesktopView {
                     if !app_previews.is_empty() {
                         self.transcript.set_app_previews(&id, app_previews);
                     }
+                    if !subagent_ids.is_empty() {
+                        self.transcript.set_subagent_ids(&id, subagent_ids);
+                    }
                     if let Some(tool_name) = invocation_tool_name(details) {
                         self.transcript.set_tool_name(&id, tool_name);
+                    }
+                    if let ThreadItemDetails::ToolInvocation(tool) = details
+                        && let Some(call_id) = tool.tool_call_id.as_deref()
+                    {
+                        self.transcript.set_tool_call_id(&id, call_id);
+                    }
+                    if let Some(path) = read_file_path(details, self.workspace.as_deref()) {
+                        self.transcript.set_read_path(&id, path);
                     }
                     if category == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);

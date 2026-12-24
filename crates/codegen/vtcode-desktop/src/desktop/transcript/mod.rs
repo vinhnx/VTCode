@@ -19,7 +19,7 @@ mod tool_summary;
 mod types;
 mod user_attachments;
 pub(super) use activity_verbs::{
-    ToolCategory, ToolCategoryCounts, describe_activity_verbs, split_tool_title_verb, tool_row_gist,
+    ToolCategory, ToolCategoryCounts, describe_activity_verbs, read_file_path, split_tool_title_verb, tool_row_gist,
 };
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
 pub(super) use output::{ToolTailCacheEntry, cached_tool_tail, resolve_tool_tail};
@@ -612,6 +612,8 @@ impl Transcript {
                 Some(clock) => Some(clock.observe(running)),
                 None => (running && !existing.is_running_tool()).then(RunClock::start),
             };
+            item.tool_call_id.clone_from(&existing.tool_call_id);
+            item.awaiting_approval = running && existing.awaiting_approval;
             item.expanded = existing.expanded;
             // Per-surface disclosures are reader state, not projected content:
             // a streaming status/output update must not collapse a command or
@@ -672,6 +674,13 @@ impl Transcript {
             }
             if item.edit_path.is_none() {
                 item.edit_path.clone_from(&existing.edit_path);
+            }
+            if item.subagent_ids.is_empty() {
+                item.subagent_ids.clone_from(&existing.subagent_ids);
+            }
+            item.is_plan |= existing.is_plan;
+            if item.read_path.is_none() {
+                item.read_path.clone_from(&existing.read_path);
             }
             let remeasure_row = role_changed
                 || title_changed

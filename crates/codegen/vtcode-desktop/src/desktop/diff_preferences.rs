@@ -39,6 +39,8 @@ pub(super) struct DiffPreferences {
     pub context_lines: Option<String>,
     /// Inline emphasis id (`words`/`characters`/`lines`).
     pub inline_unit: Option<String>,
+    /// Leave whitespace-only changes out of a Git review.
+    pub hide_whitespace: Option<bool>,
 }
 
 /// Case-insensitive id comparison for hand-edited preference files.
@@ -78,6 +80,14 @@ impl DiffPreferences {
 
     pub(super) fn set_soft_wrap(&mut self, enabled: bool) {
         self.soft_wrap = Some(enabled);
+    }
+
+    pub(super) fn hide_whitespace(&self) -> bool {
+        self.hide_whitespace.unwrap_or(false)
+    }
+
+    pub(super) fn set_hide_whitespace(&mut self, enabled: bool) {
+        self.hide_whitespace = Some(enabled);
     }
 
     pub(super) fn line_numbers(&self) -> bool {
@@ -274,6 +284,7 @@ mod tests {
         assert_eq!(prefs.hover_highlight(), DiffHoverHighlight::None);
         assert_eq!(prefs.context_lines(), Some(3));
         assert_eq!(prefs.inline_unit(), Some(DiffInlineUnit::Word));
+        assert!(!prefs.hide_whitespace());
     }
 
     #[test]
@@ -290,6 +301,7 @@ mod tests {
         prefs.set_hover_highlight(DiffHoverHighlight::Both);
         prefs.set_context_lines(None);
         prefs.set_inline_unit(Some(DiffInlineUnit::Character));
+        prefs.set_hide_whitespace(true);
         let serialized = serde_json::to_string(&prefs).unwrap();
         let loaded: DiffPreferences = serde_json::from_str(&serialized).unwrap();
         assert_eq!(loaded.mode(), DiffMode::Split);
@@ -303,6 +315,7 @@ mod tests {
         assert_eq!(loaded.hover_highlight(), DiffHoverHighlight::Both);
         assert_eq!(loaded.context_lines(), None);
         assert_eq!(loaded.inline_unit(), Some(DiffInlineUnit::Character));
+        assert!(loaded.hide_whitespace());
 
         let raw: serde_json::Value = serde_json::from_str(&serialized).unwrap();
         assert_eq!(raw.get("mode").and_then(serde_json::Value::as_str), Some("split"));

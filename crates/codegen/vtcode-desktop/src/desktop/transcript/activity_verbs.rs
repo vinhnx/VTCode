@@ -95,6 +95,37 @@ impl ToolCategory {
     }
 }
 
+/// The workspace file a read call names. `None` for calls that read something
+/// else, and for a path outside the workspace, which the viewer refuses.
+pub(crate) fn read_file_path(details: &ThreadItemDetails, workspace: Option<&Path>) -> Option<String> {
+    let (name, args) = match details {
+        ThreadItemDetails::ToolInvocation(tool) => (tool.tool_name.as_str(), tool.arguments.as_ref()?),
+        ThreadItemDetails::McpToolCall(call) => (call.tool_name.as_str(), call.arguments.as_ref()?),
+        _ => return None,
+    };
+    if ToolCategory::from_details(details) != Some(ToolCategory::Read) || name.ends_with("list_files") {
+        return None;
+    }
+    let named = ["path", "file_path", "filepath", "target_path"]
+        .into_iter()
+        .find_map(|key| args.get(key)?.as_str())?;
+    let path = Path::new(named.trim());
+    let path = if path.is_absolute() {
+        path.strip_prefix(workspace?).ok()?
+    } else {
+        path
+    };
+    let mut parts = Vec::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::Normal(part) => parts.push(part.to_str()?),
+            std::path::Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
 /// Per-verb totals folded over one group at render time. Plain `usize`
 /// counters: groups are bounded by the transcript cap, so incrementing once
 /// per row cannot overflow.
@@ -238,6 +269,36 @@ mod tests {
             },
             workspace,
         )
+    }
+
+    #[test]
+    fn a_read_call_names_its_workspace_file() {
+        use serde_json::json;
+        let read = |name: &str, args: serde_json::Value| {
+            read_file_path(
+                &ThreadItemDetails::ToolInvocation(Box::new(ToolInvocationItem {
+                    tool_name: name.into(),
+                    arguments: Some(args),
+                    tool_call_id: None,
+                    status: ToolCallStatus::Completed,
+                    outcome: None,
+                })),
+                Some(Path::new("/work")),
+            )
+        };
+        assert_eq!(read("read_file", json!({"path": "./src/a.rs"})).as_deref(), Some("src/a.rs"));
+        assert_eq!(read("read_file", json!({"file_path": "/work/b.rs"})).as_deref(), Some("b.rs"));
+        for (name, args) in [
+            ("read_file", json!({"path": "/etc/hosts"})),
+            ("read_file", json!({"path": "../secret"})),
+            ("read_file", json!({"path": "src/../../secret"})),
+            ("read_file", json!({"path": "."})),
+            ("list_files", json!({"path": "src"})),
+            ("web_fetch", json!({"url": "https://example.test/a.rs"})),
+            ("write_file", json!({"path": "src/a.rs"})),
+        ] {
+            assert_eq!(read(name, args.clone()), None, "{name} {args}");
+        }
     }
 
     #[test]

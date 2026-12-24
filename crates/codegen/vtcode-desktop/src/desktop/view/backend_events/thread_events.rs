@@ -223,6 +223,7 @@ impl DesktopView {
                         rust_i18n::t!(i18n::TRANSCRIPT_PLAN_TITLE).to_string().into(),
                         &delta.delta,
                     );
+                    self.note_plan_row(&delta.item_id);
                     if let Some(turn_id) = notification.turn_id.as_deref() {
                         self.transcript.set_item_turn(&delta.item_id, turn_id);
                     }
@@ -396,6 +397,16 @@ impl DesktopView {
                     .to_string(),
                     NoticeSeverity::Warning,
                 ));
+            }
+            ThreadEvent::PermissionRequested(event) => {
+                if let Some(call_id) = event.tool_call_id.as_deref() {
+                    self.transcript.set_awaiting_approval(call_id, true);
+                }
+            }
+            ThreadEvent::PermissionResolved(event) => {
+                if let Some(call_id) = event.tool_call_id.as_deref() {
+                    self.transcript.set_awaiting_approval(call_id, false);
+                }
             }
             ThreadEvent::MatrixUpdated(snapshot) => {
                 self.background_activity_count = event_signals::matrix_loading_count(snapshot);

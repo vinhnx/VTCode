@@ -92,6 +92,7 @@ pub(super) enum PaletteKind {
     Fonts(FontTarget),
     SettingsSearch,
     ReviewFiles,
+    ReviewComparison,
 }
 
 /// What confirming a palette entry does. Executed through existing methods so
@@ -144,6 +145,7 @@ pub(super) enum PaletteAction {
     InsertHistoryPrompt(String),
     InsertDraft(String),
     SelectWorkspaceReviewFile(String),
+    SelectReviewComparison(protocol::WorkspaceReviewComparison),
     RunCommand(shortcuts::CommandId),
     OpenGoTo,
 }
@@ -441,11 +443,12 @@ impl DesktopView {
                 !self.config_page.config_page_open && self.settings_page.settings_tab == *tab
             }
             PaletteAction::RunCommand(_) => false,
-            PaletteAction::SelectWorkspaceReviewFile(path) => self
+            PaletteAction::SelectWorkspaceReviewFile(path) => self.review_screen.shown_file() == Some(path),
+            PaletteAction::SelectReviewComparison(comparison) => self
                 .review_screen
                 .workspace_review
                 .as_ref()
-                .is_some_and(|review| review.selected_file.as_deref() == Some(path)),
+                .is_some_and(|review| review.compare == *comparison),
             _ => false,
         }
     }
@@ -550,6 +553,7 @@ impl DesktopView {
                     | PaletteKind::Fonts(_)
                     | PaletteKind::SettingsSearch
                     | PaletteKind::ReviewFiles
+                    | PaletteKind::ReviewComparison
             ))
             .then(|| {
                 self.palette_panel
@@ -700,6 +704,7 @@ impl DesktopView {
                 let _ = self.load_session_from_ui(session_id, window, cx);
             }
             PaletteAction::SelectWorkspaceReviewFile(path) => self.select_workspace_review_file(path, cx),
+            PaletteAction::SelectReviewComparison(comparison) => self.select_review_comparison(comparison, cx),
             PaletteAction::SelectModel { provider, model } => {
                 if !self.model_is_current(&provider, &model) {
                     self.select_model(provider, model, cx);
@@ -760,12 +765,15 @@ impl DesktopView {
             PaletteAction::OpenInCli => self.selected_session_id.is_some(),
             PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),
             PaletteAction::SelectWorkspaceReviewFile(_) => {
-                self.side_pane_shows(SidePaneTab::Changes)
+                self.side_pane_shows(&SidePaneTab::Changes) && self.review_screen.shown_viewer().is_some()
+            }
+            PaletteAction::SelectReviewComparison(_) => {
+                self.side_pane_shows(&SidePaneTab::Changes)
                     && self
                         .review_screen
                         .workspace_review
                         .as_ref()
-                        .is_some_and(|review| review.viewer.is_some())
+                        .is_some_and(|review| !review.pending)
             }
             PaletteAction::ChooseWorkspace => {
                 self.submissions.retained_submission.is_none()

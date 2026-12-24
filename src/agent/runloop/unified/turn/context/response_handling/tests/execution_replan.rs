@@ -30,6 +30,45 @@ async fn approved_execution_replan_continues_without_second_confirmation() {
         "the revised plan must schedule the continuation turn while keeping the session confirmation policy"
     );
 }
+/// A model that answers every implementation turn with a plan would otherwise
+/// start turns, and spend tokens, until the user stops it.
+#[tokio::test]
+async fn repeated_execution_replans_stop_for_the_user() {
+    // Session policy never lifts the limit, or an unattended run would loop.
+    for skip_confirmations in [false, true] {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        backing.persist_approved_plan_for_test(EXECUTION_REVISION_PLAN).await;
+        backing.set_approved_plan_execution_for_test(true);
+        backing.set_skip_confirmations_for_test(skip_confirmations);
+        let mut ctx = backing.turn_processing_context();
+
+        let mut continued = Vec::new();
+        for _ in 0..3 {
+            let outcome = ctx
+                .handle_text_response(
+                    "Replanning.".to_string(),
+                    Vec::new(),
+                    None,
+                    Some(EXECUTION_REVISION_PLAN.to_string()),
+                    false,
+                )
+                .await
+                .expect("a replan should reach the approval handoff");
+            continued.push(match outcome {
+                TurnHandlerOutcome::BreakWithPolicy {
+                    result: TurnLoopResult::Completed { plan_approved_execution_pending },
+                    ..
+                }
+                | TurnHandlerOutcome::Break(TurnLoopResult::Completed { plan_approved_execution_pending }) => {
+                    plan_approved_execution_pending
+                }
+                _ => panic!("a replan must complete its turn"),
+            });
+        }
+        assert_eq!(continued, [true, true, false], "skip_confirmations: {skip_confirmations}");
+        assert!(ctx.session_stats.plan_left_for_user(), "open tracker steps must not restart the work");
+    }
+}
 #[tokio::test]
 async fn full_auto_execution_replan_continues_without_second_confirmation() {
     let mut backing = TestTurnProcessingBacking::new().await;
@@ -150,6 +189,7 @@ async fn execution_mode_repaired_plan_waits_for_interactive_approval() {
         repaired,
         TurnHandlerOutcome::Break(TurnLoopResult::Completed { plan_approved_execution_pending: false })
     ));
+    assert!(ctx.session_stats.plan_left_for_user(), "a dismissed review is the user's decision");
     let mut approval_count = 0;
     while let Ok(command) = command_rx.try_recv() {
         if let InlineCommand::ShowTransient { request } = command

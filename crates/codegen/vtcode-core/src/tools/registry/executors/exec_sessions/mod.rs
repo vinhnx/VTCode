@@ -418,13 +418,20 @@ impl ToolRegistry {
             "command session close",
         )?;
 
+        // Closing kills what still runs, so only an exit seen before it is the
+        // command's own.
+        let ended_with = self.exec_sessions.is_session_completed(&sid).await.ok().flatten();
         let session_metadata = self.close_exec_session(&sid).await?;
 
-        Ok(json!({
+        let mut response = json!({
             "success": true,
             "session_id": sid,
             "backend": session_metadata.backend
-        }))
+        });
+        if let Some(code) = ended_with {
+            response["process_exit_code"] = json!(code);
+        }
+        Ok(response)
     }
 
     pub(super) async fn execute_command_session_terminate(&self, args: Value) -> Result<Value> {

@@ -128,12 +128,38 @@ fn local_agent(status: LocalAgentStatus, preview: &str) -> LocalAgentEntry {
         kind: LocalAgentKind::Delegated,
         program_status: vtcode_commons::program_status::ProgramState::Working,
         updated_at: 7,
+        started_at: Some(3),
         status,
         summary: Some("Implementing spool paging".into()),
         preview: preview.into(),
         transcript_path: None,
         session_id: Some("child".into()),
     }
+}
+
+#[test]
+fn a_command_is_titled_by_its_script_and_an_agent_by_its_own_label() {
+    let title = |kind: LocalAgentKind, label: &str| {
+        let entry = LocalAgentEntry {
+            kind,
+            display_label: label.into(),
+            ..local_agent(LocalAgentStatus::Running, "")
+        };
+        crate::cli::desktop_server::subagents::subagents_changed("parent", &[entry]).entries[0]
+            .display_label
+            .clone()
+    };
+    for (label, expected) in [
+        ("/bin/zsh -c make test", "make test"),
+        ("bash -lc cd src && ls -la", "cd src && ls -la"),
+        ("cargo check --locked", "cargo check --locked"),
+        ("grep -c make test", "grep -c make test"),
+        ("/bin/zsh", "/bin/zsh"),
+        ("bash -c", "bash -c"),
+    ] {
+        assert_eq!(title(LocalAgentKind::ExecSession, label), expected);
+    }
+    assert_eq!(title(LocalAgentKind::Delegated, "bash -c explained"), "bash -c explained");
 }
 
 #[tokio::test]
@@ -174,6 +200,7 @@ async fn session_pump_forwards_local_agents_once_per_change() {
     assert_eq!(published.len(), 2, "the unchanged refresh is not republished");
     let first = &published[0].entries[0];
     assert_eq!(first.session_id.as_deref(), Some("child"));
+    assert_eq!((first.started_at_ms, first.updated_at_ms), (Some(3), 7));
     assert_eq!((first.state, first.preview.as_str()), (protocol::SubagentRunState::Running, "cargo check"));
     let last = &published[1].entries[0];
     assert_eq!((last.state, last.exit_code), (protocol::SubagentRunState::Exited, Some(2)));
@@ -216,4 +243,52 @@ fn child_tool_results_render_as_call_headlines() {
     assert_eq!(rows[3], ("tool", ""), "a result without a recorded call is blanked");
     assert_eq!(rows[0], ("user", "find the package name"));
     assert_eq!(rows[4], ("assistant", "The package is vtcode."));
+}
+
+/// The viewer shows what the child was told and what it answered. The text the
+/// harness adds around both has the user role in the archive, tagged or not.
+#[test]
+fn a_child_transcript_shows_its_prompts_without_the_harness_text() {
+    let nudge = "Task tracker steps still open: #1 analyze (pending). Continue with the next one in this run.";
+    let tagged = Message::user("Any future notice.".into())
+        .with_metadata(vtcode_commons::message_metadata::MessageMetadata::harness_notice(0, 1));
+    let archived = [
+        Message::user("Fix the parser".into()),
+        Message::user("Task: Subagent default\nDescription: find the package name\nand its version".into()),
+        Message::user("You are the default VT Code execution subagent.".into()),
+        Message::user("Check the lock file too".into()),
+        Message::assistant("vtcode 1.0".into()),
+        Message::user(nudge.into()),
+        tagged,
+        Message::user("Task: Subagent default\nDescription: look again".into()),
+        Message::user("You are the default VT Code execution subagent.".into()),
+        Message::assistant("Still vtcode.".into()),
+    ]
+    .iter()
+    .map(SessionMessage::from)
+    .collect::<Vec<_>>();
+    let shown = |before: Option<usize>, limit: usize| {
+        let mut page = restored_history_page(&archived, before, limit);
+        crate::cli::desktop_server::subagents::hide_harness_prompts(&archived, &mut page.messages);
+        page.messages
+            .into_iter()
+            .inspect(|message| assert_eq!(message.hidden, message.text.is_empty()))
+            .filter(|message| !message.hidden)
+            .map(|message| message.text)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        shown(None, archived.len()),
+        [
+            "Fix the parser",
+            "find the package name\nand its version",
+            "Check the lock file too",
+            "vtcode 1.0",
+            "look again",
+            "Still vtcode.",
+        ]
+    );
+    // The instructions stay hidden when their frame is on the page before.
+    assert_eq!(shown(Some(5), 3), ["Check the lock file too", "vtcode 1.0"]);
 }

@@ -639,6 +639,7 @@ fn failed_working_tree_refresh_keeps_the_last_successful_snapshot(cx: &mut TestA
                     patch: Some(patch.into()),
                     truncated: false,
                     note: "Tracked changes against HEAD".into(),
+                    ..Default::default()
                 },
                 cx,
             );

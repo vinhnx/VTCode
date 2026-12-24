@@ -255,20 +255,17 @@ impl DesktopView {
     /// exact capture in the output viewer. Same affordance as the palette's
     /// per-row output action; callers gate on captured or archived output so
     /// the CTA never lands on an unrelated fallback.
-    pub(super) fn tool_output_cta(item: &TranscriptItem, cx: &mut Context<Self>) -> impl IntoElement {
-        let output_id = item.id.clone();
+    pub(super) fn tool_output_cta(&self, item: &TranscriptItem, cx: &mut Context<Self>) -> impl IntoElement {
         let output_title = item.title.to_string();
-        desktop_ghost_button(format!("tool-open-output-{}", item.id))
+        let button = desktop_ghost_button(format!("tool-open-output-{}", item.id))
             .icon(IconName::Terminal)
             .xsmall()
             .when(item.command.is_some(), |button| button.label("View output"))
             .accessibility_label(
                 rust_i18n::t!("app.inspector.view_output_for", title = output_title.as_str()).to_string(),
             )
-            .tooltip(rust_i18n::t!("app.inspector.view_captured_output").to_string())
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.select_activity_output(output_id.clone(), window, cx);
-            }))
+            .tooltip(rust_i18n::t!("app.inspector.view_captured_output").to_string());
+        pane_link(button, PaneTarget::Output { row_id: item.id.clone() }, self, cx)
     }
 
     /// Tool-kind icon for a transcript callout, Codex-style: what ran, not

@@ -35,15 +35,15 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = tab.label();
-        let meta = self.side_pane_tab_meta(tab, cx);
-        let shortcut = self.side_pane_tab_shortcut(tab);
+        let meta = self.side_pane_tab_meta(&tab, cx);
+        let shortcut = self.side_pane_tab_shortcut(&tab);
         // One accessible sentence; the parts below are its visual layout.
         let name = std::iter::once(label.as_str())
             .chain(meta.as_deref())
             .chain(shortcut.as_deref())
             .collect::<Vec<_>>()
             .join(", ");
-        desktop_ghost_button(format!("side-pane-launch-{}", tab.as_str()))
+        desktop_ghost_button(format!("side-pane-launch-{}", tab.id()))
             .w_full()
             .accessibility_label(name)
             .child(
@@ -62,13 +62,13 @@ impl DesktopView {
                             .child(detail)
                     })),
             )
-            .on_click(cx.listener(move |view, _, window, cx| view.open_side_pane_tab(tab, window, cx)))
+            .on_click(cx.listener(move |view, _, window, cx| view.open_side_pane_tab(tab.clone(), window, cx)))
             .into_any_element()
     }
 
     /// Live detail for one destination. `None` when it is not known, because
     /// a zero would claim something was checked.
-    fn side_pane_tab_meta(&self, tab: SidePaneTab, cx: &App) -> Option<String> {
+    fn side_pane_tab_meta(&self, tab: &SidePaneTab, cx: &App) -> Option<String> {
         match tab {
             SidePaneTab::Overview => self.context_percent().map(|percent| format!("{percent}%")),
             SidePaneTab::Activity => {
@@ -78,7 +78,7 @@ impl DesktopView {
             SidePaneTab::Changes => self
                 .current_review_totals(cx)
                 .map(|totals| format!("+{} −{}", totals.additions, totals.deletions)),
-            SidePaneTab::Files | SidePaneTab::Terminal => None,
+            SidePaneTab::Plan | SidePaneTab::Files | SidePaneTab::File(_) | SidePaneTab::Terminal => None,
         }
     }
 
@@ -94,7 +94,7 @@ impl DesktopView {
         (rust_i18n::t!("app.side_pane.pane_label").to_string(), rows)
     }
 
-    fn side_pane_tab_shortcut(&self, tab: SidePaneTab) -> Option<String> {
+    fn side_pane_tab_shortcut(&self, tab: &SidePaneTab) -> Option<String> {
         let chord = shortcuts::staged_value(&self.preferences.shortcuts, shortcuts::lookup(tab.command()?));
         (!chord.is_empty()).then(|| shortcuts::shortcut_accessibility_value(chord))
     }

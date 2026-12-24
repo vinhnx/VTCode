@@ -29,6 +29,16 @@ pub(in crate::desktop) enum RecordedScope {
     Call(String),
 }
 
+impl RecordedScope {
+    /// The transcript row the scope is anchored to.
+    pub(in crate::desktop) fn row_id(&self) -> Option<&str> {
+        match self {
+            Self::Conversation => None,
+            Self::Turn(id) | Self::Request(id) | Self::Call(id) => Some(id),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::desktop) struct RecordedEdits {
     /// One section per edit, in order. Sections of one file are adjacent, and

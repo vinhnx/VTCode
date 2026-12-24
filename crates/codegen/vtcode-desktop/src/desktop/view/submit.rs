@@ -309,7 +309,6 @@ impl DesktopView {
         self.interaction_panel.interaction_answer_texts.clear();
         self.interaction_panel.interaction_step_index = 0;
         self.interaction_panel.interaction_immediate_choice_id = None;
-        self.interaction_panel.interaction_plan_expanded = false;
     }
 
     pub(super) fn submit_interaction(

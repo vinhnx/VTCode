@@ -17,7 +17,10 @@ fn summary(entry: &LocalAgentEntry) -> protocol::SubagentSummary {
     protocol::SubagentSummary {
         id: entry.id.clone(),
         session_id: entry.session_id.clone(),
-        display_label: entry.display_label.clone(),
+        display_label: match entry.kind {
+            LocalAgentKind::ExecSession => command_title(&entry.display_label),
+            LocalAgentKind::Delegated | LocalAgentKind::Background => entry.display_label.clone(),
+        },
         agent_name: entry.agent_name.clone(),
         color: entry.color.clone(),
         kind: match entry.kind {
@@ -30,6 +33,18 @@ fn summary(entry: &LocalAgentEntry) -> protocol::SubagentSummary {
         summary: entry.summary.clone(),
         preview: entry.preview.clone(),
         updated_at_ms: entry.updated_at,
+        started_at_ms: entry.started_at,
+    }
+}
+
+/// A session's label joins its argv, so a command started through the shell
+/// reads `/bin/zsh -c make test`. The conversation shows `make test`; so does
+/// the task list.
+fn command_title(label: &str) -> String {
+    let argv: Vec<String> = label.splitn(3, ' ').map(str::to_owned).collect();
+    match vtcode_core::command_safety::shell_parser::shell_inline_script(&argv) {
+        Some(script) if argv.len() == 3 && script == argv[2] => script.to_owned(),
+        _ => label.to_owned(),
     }
 }
 
@@ -83,6 +98,7 @@ pub(super) async fn read_history(context: &ServiceContext, params: protocol::Sub
     }
     let mut page = restored_history_page(messages, params.before_index, params.limit);
     headline_tool_results(messages, &mut page.messages, &context.workspace);
+    hide_harness_prompts(messages, &mut page.messages);
     Ok(serde_json::to_value(protocol::SessionHistoryPage {
         session_id: params.child_session_id,
         request_id: params.request_id,
@@ -121,5 +137,37 @@ pub(super) fn headline_tool_results(
             let args = function.parsed_arguments().unwrap_or(Value::Null);
             vtcode_commons::tool_headlines::verb_callout_headline(&function.name, &args, Some(workspace))
         });
+    }
+}
+
+/// Keep only what a child was told: the prompt inside each task frame and
+/// input sent to it while it ran. The agent instructions that follow a frame
+/// and the harness's own notices also have the user role, and would read as if
+/// a person had typed them.
+pub(super) fn hide_harness_prompts(
+    archived: &[vtcode_core::utils::session_archive::SessionMessage],
+    messages: &mut [protocol::SessionHistoryMessage],
+) {
+    use crate::agent::runloop::unified::turn::{exec_task_description, is_harness_authored_prompt};
+    use vtcode_core::llm::provider::MessageRole;
+    let user_text = |index: usize| {
+        archived
+            .get(index)
+            .filter(|message| message.role == MessageRole::User)
+            .map(|message| (message.content.as_text(), message.metadata.as_deref()))
+    };
+    let is_frame =
+        |index: usize| user_text(index).is_some_and(|(text, _)| exec_task_description(text.trim()).is_some());
+    for message in messages.iter_mut().filter(|message| !message.hidden) {
+        let Some(index) = message.archive_index else { continue };
+        let Some((text, metadata)) = user_text(index) else {
+            continue;
+        };
+        if let Some(prompt) = exec_task_description(text.trim()) {
+            message.text = restore::bounded_text_projection(prompt, MAX_RESTORED_MESSAGE_BYTES);
+        } else if index.checked_sub(1).is_some_and(is_frame) || is_harness_authored_prompt(text.trim(), metadata) {
+            message.hidden = true;
+            message.text.clear();
+        }
     }
 }

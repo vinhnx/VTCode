@@ -81,11 +81,30 @@ impl DesktopView {
                     }
                 }
             }
+            // Settled in `process_drained_event`, where there is a window.
+            BackendEvent::TaskResponse { .. } => return false,
             BackendEvent::Response { method, result, error } => {
                 self.handle_response(method, result, error, cx);
             }
             BackendEvent::WorkspaceReviewResponse { request_id, result, error } => {
-                if self
+                if self.is_review_file_load(&request_id) {
+                    match (error, result.map(serde_json::from_value::<protocol::WorkspaceReviewResult>)) {
+                        (Some(error), _) => self.fail_review_file(error),
+                        (None, Some(Ok(result))) if result.request_id == request_id => {
+                            self.accept_review_file(result, cx);
+                        }
+                        _ => self.fail_review_file(rust_i18n::t!("app.service.review_invalid").to_string()),
+                    }
+                    cx.notify();
+                } else if self.is_review_refs_request(&request_id) {
+                    match result.map(serde_json::from_value::<protocol::WorkspaceReviewRefsResult>) {
+                        Some(Ok(refs)) if error.is_none() && refs.request_id == request_id => {
+                            self.accept_review_refs(refs);
+                        }
+                        _ => self.fail_review_refs(),
+                    }
+                    cx.notify();
+                } else if self
                     .review_screen
                     .workspace_review
                     .as_ref()
@@ -198,7 +217,7 @@ impl DesktopView {
                 self.interaction_panel.interaction_answer_texts = vec![None; interaction.steps.len()];
                 self.interaction_panel.interaction_step_index = 0;
                 self.interaction_panel.interaction_immediate_choice_id = None;
-                self.interaction_panel.interaction_plan_expanded = false;
+                self.set_loose_plan(interaction.plan_markdown.as_deref());
                 // A new interaction renders fresh content in the shared scroll
                 // region; a stale offset from the previous prompt would open
                 // it mid-list.
@@ -254,7 +273,7 @@ impl DesktopView {
                 self.interrupt_quit_confirm();
                 self.interrupt_output_requests(cx);
                 self.reset_update_state_on_disconnect();
-                self.fail_workspace_review(rust_i18n::t!("app.service.review_exited").to_string());
+                self.interrupt_review_requests(&rust_i18n::t!("app.service.review_exited"));
                 self.clear_pending_interaction();
                 self.session_load.session_request = None;
                 self.session_load.pending_new_thread = false;
@@ -269,6 +288,7 @@ impl DesktopView {
                 self.background_activity_count = 0;
                 self.activity.clear_session();
                 self.tracker_snapshot = None;
+                self.plan_pane = PlanPaneState::default();
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;
@@ -317,7 +337,7 @@ impl DesktopView {
                 self.cancel_session_load_task();
                 self.interrupt_output_requests(cx);
                 self.reset_update_state_on_disconnect();
-                self.fail_workspace_review(rust_i18n::t!("app.service.review_no_start").to_string());
+                self.interrupt_review_requests(&rust_i18n::t!("app.service.review_no_start"));
                 self.clear_pending_interaction();
                 self.session_load.session_request = None;
                 self.session_load.pending_new_thread = false;
@@ -336,6 +356,7 @@ impl DesktopView {
                 self.background_activity_count = 0;
                 self.activity.clear_session();
                 self.tracker_snapshot = None;
+                self.plan_pane = PlanPaneState::default();
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;

@@ -1,67 +1,12 @@
 //! A large, read-only output surface. Rendering is limited to one sanitized
 //! page; source pages remain separate so terminal escapes can cross boundaries.
 
-use super::super::output_sections::{STRUCTURED_OUTPUT_MARKER, human_output_text};
+use super::super::output_sections::human_output_text;
 use super::*;
-use vtcode_commons::ansi::AnsiStripStream;
 
-const VIEWER_PAGE_BYTES: usize = 16 * 1024;
-const LEGACY_MARKER: &str = "Structured result with fields:";
-
-#[derive(Default)]
-struct OutputProcessor {
-    ansi: AnsiStripStream,
-    /// Enough preceding input to recognize a marker crossing a source boundary.
-    marker_tail: String,
-    bytes_seen: usize,
-    requires_projection: bool,
-}
-impl OutputProcessor {
-    fn observe_metadata(&mut self, text: &str) {
-        let keep = STRUCTURED_OUTPUT_MARKER.len().max(LEGACY_MARKER.len()) + 1;
-        let prefix_end = text.floor_char_boundary(keep.min(text.len()));
-        let mut probe = String::with_capacity(self.marker_tail.len() + prefix_end);
-        probe.push_str(&self.marker_tail);
-        probe.push_str(text.split_at(prefix_end).0);
-        let probe_start = self.bytes_seen.saturating_sub(self.marker_tail.len());
-        let structured = probe.match_indices(STRUCTURED_OUTPUT_MARKER).any(|(index, _)| {
-            (index == 0 && probe_start == 0) || (index > 0 && probe.as_bytes().get(index - 1) == Some(&b'\n'))
-        }) || text.match_indices(STRUCTURED_OUTPUT_MARKER).any(|(index, _)| {
-            if index == 0 {
-                self.bytes_seen == 0 || self.marker_tail.ends_with('\n')
-            } else {
-                text.as_bytes().get(index - 1) == Some(&b'\n')
-            }
-        });
-        let legacy = probe_start == 0 && probe.starts_with(LEGACY_MARKER);
-        self.bytes_seen = self.bytes_seen.saturating_add(text.len());
-        if text.len() >= keep {
-            let start = text.ceil_char_boundary(text.len() - keep);
-            self.marker_tail.clear();
-            self.marker_tail.push_str(text.split_at(start).1);
-        } else {
-            self.marker_tail.push_str(text);
-            let start = self.marker_tail.ceil_char_boundary(self.marker_tail.len().saturating_sub(keep));
-            drop(self.marker_tail.drain(..start));
-        }
-        self.requires_projection |= structured || legacy;
-    }
-
-    fn append(&mut self, chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString> {
-        let mut pages = Vec::new();
-        for chunk in chunks {
-            let mut start = 0;
-            while start < chunk.len() {
-                let end = chunk.floor_char_boundary((start + VIEWER_PAGE_BYTES).min(chunk.len()));
-                let part = chunk.split_at(start).1.split_at(end - start).0;
-                self.observe_metadata(part);
-                pages.push(self.ansi.strip_chunk(part).into());
-                start = end;
-            }
-        }
-        pages
-    }
-}
+mod live;
+mod processor;
+use processor::{OutputProcessor, join_pages, output_pages};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -71,6 +16,7 @@ enum Source {
 }
 
 pub(super) struct OutputViewer {
+    row_id: String,
     item_id: String,
     title: gpui_kit::SharedString,
     source: Source,
@@ -82,6 +28,14 @@ pub(super) struct OutputViewer {
     page: usize,
     truncated: bool,
     running: bool,
+    /// The row's output moved on while pages were being built.
+    outdated: bool,
+    /// Show the end once the pages in progress are ready.
+    follow: bool,
+    /// Show the start once the pages in progress are ready.
+    to_top: bool,
+    /// The pages in progress continue the last one instead of starting anew.
+    join: bool,
     next_offset: Option<u64>,
     total_bytes: Option<u64>,
     pending: Option<PendingOutputPage>,
@@ -97,17 +51,14 @@ pub(super) struct OutputViewer {
     scroll: ScrollHandle,
 }
 
-/// Reuse the canonical human projection on the joined raw capture whenever
-/// a possible metadata marker is present. Parsing the joined input is
-/// necessary because the marker and JSON can cross arbitrary page boundaries.
-fn output_pages(chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString> {
-    let raw = chunks.iter().map(|chunk| chunk.as_str()).collect::<String>();
-    let human = human_output_text(&raw);
-    OutputProcessor::default().append(&[human.into()])
-}
 impl OutputViewer {
     pub(super) fn focus(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// The transcript row whose output this is.
+    pub(super) fn row_id(&self) -> &str {
+        &self.row_id
     }
 }
 
@@ -184,6 +135,7 @@ impl DesktopView {
         };
         let from_conversation = self.side_pane_placement(window) != SidePanePlacement::Full;
         let viewer = OutputViewer {
+            row_id: output.row_id,
             item_id: output.id,
             title: output.title,
             source,
@@ -195,6 +147,10 @@ impl DesktopView {
             page: 0,
             truncated,
             running: output.running,
+            outdated: false,
+            follow: false,
+            to_top: false,
+            join: false,
             next_offset: (source == Source::LiveSpool).then_some(0),
             total_bytes: None,
             pending: None,
@@ -264,11 +220,13 @@ impl DesktopView {
                     view.rebuild_output_viewer(cx);
                     return;
                 }
-                let mut reset_scroll = viewer.replace_pages;
                 let previous_page = viewer.page;
+                let join = std::mem::take(&mut viewer.join);
                 if projected || viewer.replace_pages {
                     viewer.pages = pages;
                     viewer.replace_pages = false;
+                } else if join {
+                    join_pages(&mut viewer.pages, pages);
                 } else {
                     viewer.pages.extend(pages);
                 }
@@ -276,6 +234,17 @@ impl DesktopView {
                     view.rebuild_output_viewer(cx);
                     return;
                 }
+                if std::mem::take(&mut viewer.follow) {
+                    viewer.page = viewer.pages.len().saturating_sub(1);
+                    viewer.advance = false;
+                    viewer.scroll.scroll_to_bottom();
+                    if std::mem::take(&mut viewer.outdated) {
+                        view.follow_live_output(cx);
+                    }
+                    cx.notify();
+                    return;
+                }
+                let mut reset_scroll = std::mem::take(&mut viewer.to_top);
                 if viewer.advance {
                     viewer.page = (viewer.page + 1).min(viewer.pages.len().saturating_sub(1));
                     viewer.advance = false;
@@ -285,6 +254,9 @@ impl DesktopView {
                 }
                 if reset_scroll || viewer.page != previous_page {
                     viewer.scroll.set_offset(point(px(0.), px(0.)));
+                }
+                if std::mem::take(&mut viewer.outdated) {
+                    view.follow_live_output(cx);
                 }
                 cx.notify();
             });
@@ -430,6 +402,8 @@ impl DesktopView {
             viewer.processed_raw = 0;
             viewer.replace_pages = true;
             viewer.page = 0;
+            viewer.follow = false;
+            viewer.to_top = true;
             viewer.advance = false;
         }
         viewer.raw.push(page.text.into());
@@ -486,12 +460,15 @@ impl DesktopView {
                 .and_then(|(id, error)| (id == &viewer.item_id).then(|| error.clone()))
         });
         let notice = if viewer.running {
-            Some("Snapshot of running output; later output is not included.")
+            Some("Follows the command while it runs.")
         } else if viewer.truncated && viewer.source != Source::LiveSpool {
             Some("Output capture is incomplete or unavailable; only retained output is shown.")
         } else {
             None
         };
+        // Only the end was kept while the command ran; the capture has it all.
+        let unread_capture =
+            viewer.source == Source::LiveSpool && viewer.next_offset == Some(0) && !loaded_more && !pending;
         let text = viewer.pages.get(viewer.page).cloned().unwrap_or_default();
         let page_label = format!("Page {} of {} loaded", viewer.page + 1, viewer.pages.len().max(1));
         let scroll = viewer.scroll.clone();
@@ -572,7 +549,9 @@ impl DesktopView {
                     .child(div().text_sm().child(page_label))
                     .child(
                         desktop_ghost_button("output-viewer-next")
-                            .label(if error.is_some() {
+                            .label(if unread_capture {
+                                "Load full output"
+                            } else if error.is_some() {
                                 "Retry / next page"
                             } else {
                                 "Next page"
@@ -584,7 +563,9 @@ impl DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.next_output_viewer_page(cx))),
                     ),
             )
-            .when(viewer.building || pending, |panel| panel.child(div().px_3().text_sm().child("Loading output…")))
+            .when((viewer.building && viewer.pages.is_empty()) || pending, |panel| {
+                panel.child(div().px_3().text_sm().child("Loading output…"))
+            })
             .when(another_pending && !loaded_more, |panel| {
                 panel.child(div().px_3().text_sm().child("Another capture is loading."))
             })
@@ -606,10 +587,11 @@ impl DesktopView {
                     .track_scroll(&viewer.scroll)
                     .overflow_y_scroll()
                     .vertical_scrollbar(&viewer.scroll)
-                    .p_3()
                     .font_family(cx.theme().mono_font_family.clone())
                     .text_size(cx.theme().mono_font_size)
-                    .child(render_selectable_output_text("output-viewer-text", &text)),
+                    // Padding on the scroller itself would count as overflow,
+                    // so output that fits would never be at its end.
+                    .child(div().p_3().child(render_selectable_output_text("output-viewer-text", &text))),
             )
             .into_any_element()
     }
@@ -619,85 +601,6 @@ impl DesktopView {
 mod tests {
     use super::*;
     use gpui_kit::test::TestWindowExt as _;
-
-    #[test]
-    fn structured_projection_crosses_source_and_display_pages() {
-        let leading = format!("{}界\n", "x".repeat(VIEWER_PAGE_BYTES - 5));
-        let chunks = vec![
-            format!("{leading}Struct").into(),
-            "ured output:\n{\"backend\":\"private\",\"spool_".into(),
-            "note\":\"kept note\",\"preview\":\"hidden\"}\ntrailing \u{1b}[3".into(),
-            "1mred\u{1b}[0m\n".into(),
-        ];
-        let pages = output_pages(&chunks);
-        assert!(pages.iter().all(|page| page.len() <= VIEWER_PAGE_BYTES));
-        assert_eq!(
-            pages.iter().map(|page| page.as_str()).collect::<String>(),
-            format!("{}界\nkept note\ntrailing red", "x".repeat(VIEWER_PAGE_BYTES - 5))
-        );
-    }
-    #[test]
-    fn projection_keeps_invalid_and_midline_markers_and_strips_legacy_prefix() {
-        let cases = [
-            (
-                vec!["prefix Structured out", "put:\n{\"hidden\":true}"],
-                "prefix Structured output:\n{\"hidden\":true}",
-            ),
-            (vec!["before\nStructured out", "put:\n{\"broken\":"], "before\nStructured output:\n{\"broken\":"),
-            (vec!["Structured result with ", "fields: status\nvisible\n"], "visible\n"),
-            (vec!["before\nStructured output:\n{\"pid\":1}\n", "tail\n"], "before\ntail"),
-        ];
-        for (chunks, expected) in cases {
-            let chunks = chunks.into_iter().map(gpui_kit::SharedString::from).collect::<Vec<_>>();
-            let pages = output_pages(&chunks);
-            assert_eq!(pages.iter().map(|page| page.as_str()).collect::<String>(), expected);
-        }
-    }
-    #[test]
-    fn ordinary_chunks_are_processed_once_and_keep_ansi_state() {
-        let mut processor = OutputProcessor::default();
-        let first = "a".repeat(VIEWER_PAGE_BYTES * 3);
-        let pages = processor.append(&[first.clone().into(), " \u{1b}[3".into()]);
-        assert_eq!(processor.bytes_seen, first.len() + 4);
-        assert!(!processor.requires_projection);
-        let next = processor.append(&["1m界\u{1b}[0m".into()]);
-        assert_eq!(processor.bytes_seen, first.len() + 4 + "1m界\u{1b}[0m".len());
-        assert!(!processor.requires_projection);
-        assert_eq!(pages.iter().map(|page| page.as_str()).collect::<String>(), format!("{first} "));
-        assert_eq!(next.iter().map(|page| page.as_str()).collect::<String>(), "界");
-
-        let mut metadata = OutputProcessor::default();
-        let _pages = metadata.append(&["plain\nStruct".into()]);
-        assert!(!metadata.requires_projection);
-        let _pages = metadata.append(&["ured output:\n{\"pid\":1}".into()]);
-        assert!(metadata.requires_projection);
-    }
-
-    #[test]
-    fn marker_detection_handles_every_chunk_boundary_and_long_unicode_prefixes() {
-        let text = format!("{}界\nStructured output:\n{{\"pid\":1}}", "x".repeat(VIEWER_PAGE_BYTES + 5));
-        let marker_start = text.find(STRUCTURED_OUTPUT_MARKER).unwrap();
-        for split in text.char_indices().map(|(index, _)| index).filter(|&index| {
-            index == 0 || (marker_start - 4..=marker_start + STRUCTURED_OUTPUT_MARKER.len()).contains(&index)
-        }) {
-            let (first, second) = text.split_at(split);
-            let mut processor = OutputProcessor::default();
-            processor.observe_metadata(first);
-            processor.observe_metadata(second);
-            assert!(processor.requires_projection, "missed boundary {split}");
-            assert!(processor.marker_tail.len() <= LEGACY_MARKER.len() + 1);
-        }
-
-        let mut processor = OutputProcessor::default();
-        processor.observe_metadata("text Structured out");
-        processor.observe_metadata("put:\n{\"pid\":1}");
-        assert!(!processor.requires_projection, "mid-line text is not metadata");
-
-        let mut processor = OutputProcessor::default();
-        processor.observe_metadata("Structured result with ");
-        processor.observe_metadata("fields: status\nvisible");
-        assert!(processor.requires_projection);
-    }
 
     #[gpui_kit::test]
     fn background_restored_page_preserves_reader_scroll(cx: &mut gpui_kit::TestAppContext) {

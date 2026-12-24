@@ -14,6 +14,8 @@ pub const MAX_SUBAGENT_PREVIEW_BYTES: usize = 4096;
 pub const MAX_SUBAGENT_SUMMARY_BYTES: usize = 1024;
 /// Byte cap for identity and label fields.
 pub const MAX_SUBAGENT_LABEL_BYTES: usize = 256;
+/// Byte cap for one message to a delegated agent.
+pub const MAX_SUBAGENT_MESSAGE_BYTES: usize = 32 * 1024;
 /// Byte cap for an agent color token (`#rrggbb` or a short color name).
 pub const MAX_SUBAGENT_COLOR_BYTES: usize = 32;
 
@@ -97,6 +99,10 @@ pub struct SubagentSummary {
     pub preview: String,
     /// Unix milliseconds of the last update.
     pub updated_at_ms: i64,
+    /// Unix milliseconds when the work started, when the service knows it.
+    /// Protocol 1.55.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<i64>,
 }
 
 impl SubagentSummary {
@@ -170,6 +176,63 @@ pub struct SubagentHistoryParams {
     /// Number of messages requested, capped by
     /// [`crate::MAX_SESSION_HISTORY_PAGE_MESSAGES`].
     pub limit: usize,
+}
+
+/// `session/task/stop` request: end one entry of the selected session's list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TaskStopParams {
+    /// Selected session.
+    pub session_id: String,
+    /// [`SubagentSummary::id`] of the entry.
+    pub task_id: String,
+    /// [`SubagentSummary::kind`] of the entry, which decides how it ends.
+    pub kind: SubagentKind,
+}
+
+/// `session/subagent/message` request: a follow-up for one delegated agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubagentMessageParams {
+    /// Selected (parent) session.
+    pub session_id: String,
+    /// [`SubagentSummary::id`] of the agent.
+    pub agent_id: String,
+    /// Message text, at most [`MAX_SUBAGENT_MESSAGE_BYTES`].
+    pub message: String,
+}
+
+/// Answer to [`TaskStopParams`] and [`SubagentMessageParams`], sent once the
+/// task ended or took the message. Failure is an error instead.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskActionResult {
+    /// Session the task belongs to.
+    pub session_id: String,
+    /// The task that was acted on.
+    pub task_id: String,
+}
+
+/// What became of a request to move the running command to the background.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExecBackgroundOutcome {
+    /// The command continues in the background.
+    Requested,
+    /// The background already holds as many commands as it may.
+    AtCapacity,
+    /// No command was running in the foreground.
+    NoForeground,
+}
+
+/// `session/exec/background` result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecBackgroundResult {
+    /// Session that was asked.
+    pub session_id: String,
+    /// What happened.
+    pub outcome: ExecBackgroundOutcome,
 }
 
 /// Truncate `text` to at most `max_bytes`, keeping its head.

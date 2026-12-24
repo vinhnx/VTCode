@@ -41,8 +41,6 @@ pub(super) mod keys {
     pub const ITEM_ID: &str = "itemId";
     pub const OFFSET: &str = "offset";
     pub const STATUS: &str = "status";
-    pub const SCOPE: &str = "scope";
-    pub const INCLUDE_UNTRACKED: &str = "includeUntracked";
     /// Whether a `session/ui_progress` notification marks the run active.
     pub const ACTIVE: &str = "active";
     /// Whether a failed turn was recovered by a service restart.

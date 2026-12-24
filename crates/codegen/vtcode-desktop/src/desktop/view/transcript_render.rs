@@ -245,6 +245,7 @@ impl DesktopView {
                 transcript_content =
                     transcript_content.child(turn_pending_row(self.turn_activity_label(), self.content_width(), cx));
             }
+            transcript_content = transcript_content.children(self.render_task_links(cx));
             transcript_content.into_any_element()
         };
         let wrap_colors = cx.theme().colors;
@@ -635,7 +636,7 @@ impl DesktopView {
                         // bubble collapses to a ~23px pill. Give list content the
                         // definite width it needs; the 80% max keeps it trailing
                         // and short non-list messages keep their pills.
-                        .when(user && item.has_list, |bubble| bubble.w_full())
+                        .when((user && item.has_list) || item.is_plan, |bubble| bubble.w_full())
                         .content(
                             // Kit owns the bubble geometry: radius_2xl for the
                             // user surface, none for the transparent Ghost.
@@ -651,6 +652,7 @@ impl DesktopView {
                                     } else {
                                         Some(self.user_attachment_cards(&item.id, &item.user_attachments, cx))
                                     };
+                                    let plan = item.is_plan.then(|| self.render_plan_card(item, cx));
                                     // One builder for the prompt body: attachment echoes stack
                                     // the file cards above it, while text-only rows keep the
                                     // previous single-child shape exactly.
@@ -678,6 +680,7 @@ impl DesktopView {
                                             ))
                                     };
                                     match cards {
+                                        None if plan.is_some() => div().children(plan).into_any_element(),
                                         None => body().into_any_element(),
                                         Some(cards) => div()
                                             .flex()

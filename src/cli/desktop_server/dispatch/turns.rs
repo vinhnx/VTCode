@@ -167,7 +167,11 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             let result = quit_assessment(context, &params.session_id).await;
             Ok((serde_json::to_value(result)?, false))
         }
-        method::EXEC_FORCE_CANCEL | method::EXEC_BACKGROUND => {
+        method::EXEC_BACKGROUND => {
+            let params: protocol::SessionIdParams = parse_params(&request.params)?;
+            Ok((serde_json::to_value(tasks::background_foreground(context, params).await?)?, false))
+        }
+        method::EXEC_FORCE_CANCEL => {
             let params: protocol::SessionIdParams = parse_params(&request.params)?;
             let (input, stop, turn_active) = {
                 let state = context.state.lock().await;
@@ -184,27 +188,21 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             // session can outlive its turn, and the escape hatch must work
             // whenever sessions exist. When idle the parked driver consumes
             // it immediately.
-            let event = if request.method == method::EXEC_FORCE_CANCEL {
-                // The queued event is only consumed between turns, so a force
-                // stop for a mid-turn long-running process also fires the
-                // forced stop signal: the runloop's cancel paths observe it
-                // immediately and widen the exec-session teardown to every
-                // session, foreground and background. Gated on an active turn
-                // because an unhandled stop signal belongs to the next
-                // submitted turn and would cancel it on arrival.
-                if turn_active {
-                    stop_requests::fire_forced_stop_signal(&stop);
-                }
-                InlineEvent::ForceCancelPtySession
-            } else {
-                InlineEvent::BackgroundOperation
-            };
-            if input.send(event).is_err() {
+            //
+            // The queued event is only consumed between turns, so a force
+            // stop for a mid-turn long-running process also fires the
+            // forced stop signal: the runloop's cancel paths observe it
+            // immediately and widen the exec-session teardown to every
+            // session, foreground and background. Gated on an active turn
+            // because an unhandled stop signal belongs to the next
+            // submitted turn and would cancel it on arrival.
+            if turn_active {
+                stop_requests::fire_forced_stop_signal(&stop);
+            }
+            if input.send(InlineEvent::ForceCancelPtySession).is_err() {
                 bail!("selected session runtime has stopped");
             }
-            if request.method == method::EXEC_FORCE_CANCEL {
-                cancel::spawn_direct_exec_kill(&stop, &params.session_id, turn_active);
-            }
+            cancel::spawn_direct_exec_kill(&stop, &params.session_id, turn_active);
             Ok((json!({ "accepted": true }), false))
         }
         method::TURN_QUEUE_TAKE_LATEST => {

@@ -1,9 +1,11 @@
-//! Files tab state: the workspace listing and its tree, the filter, the open
-//! preview, and a rename in progress.
+//! Files state: the workspace listing and its tree, the filter, the files open
+//! in tabs, and a rename in progress.
 
 use super::file_tree::{file_tree_items, find_file_tree_item};
 use super::*;
 use crate::desktop::files::{self, FileEntry, WorkspaceSnapshot};
+use gpui_kit::SharedString;
+use gpui_kit::component::diff::{DiffLinePosition, DiffLineRange, DiffSide};
 use gpui_kit::component::tree::{TreeEvent, TreeItem, TreeState};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -16,17 +18,44 @@ impl Drop for ScanGuard {
     }
 }
 
-/// One file open in the tab.
+/// What one file tab holds.
 pub(super) struct OpenFile {
-    pub(super) rel_path: String,
     pub(super) content: OpenFileContent,
-    pub(super) return_focus: Option<FocusHandle>,
+    /// Show the source of a file that also has a rendered preview.
+    pub(super) view_source: bool,
+    /// A line to bring on screen once the text is there.
+    pub(super) reveal: Option<usize>,
     pub(super) _task: Task<()>,
+}
+
+impl OpenFile {
+    /// Mark the requested line and scroll to it. A line the file does not
+    /// have leaves the view alone.
+    pub(super) fn reveal_line(&mut self, cx: &mut App) {
+        if let OpenFileContent::Text { viewer, .. } = &self.content
+            && let Some(line) = self.reveal.take()
+        {
+            viewer.update(cx, |viewer, cx| {
+                let Some(path) = viewer.files().first().map(|file| file.path().clone()) else {
+                    return;
+                };
+                let position = DiffLinePosition::new(path.clone(), DiffSide::Modified, line);
+                if viewer.has_line(&position) {
+                    viewer.set_selected_lines(Some(DiffLineRange::new(path, DiffSide::Modified, line, line)), cx);
+                    viewer.scroll_to_line(position, cx);
+                }
+            });
+        }
+    }
 }
 
 pub(super) enum OpenFileContent {
     Loading,
-    Text { viewer: Entity<DiffState>, truncated: bool },
+    Text {
+        viewer: Entity<DiffState>,
+        text: SharedString,
+        truncated: bool,
+    },
     Image(Arc<gpui_kit::Image>),
     Unavailable,
 }
@@ -55,7 +84,16 @@ pub(super) struct FilesPaneState {
     pub(super) filter: Entity<InputState>,
     /// Ranked hits for the filter; `None` while browsing.
     pub(super) hits: Option<usize>,
-    pub(super) open_file: Option<OpenFile>,
+    /// Contents of the open file tabs. A restored tab has no entry until it
+    /// is first shown.
+    pub(super) open_files: HashMap<Rc<str>, OpenFile>,
+    /// The tab the next opened file reuses, until the user keeps it.
+    pub(super) preview: Option<Rc<str>>,
+    /// Show the tree beside an open file when there is room.
+    pub(super) tree_docked: bool,
+    pub(super) show_hidden: bool,
+    /// Supported apps found on this Mac.
+    pub(super) installed_apps: Vec<preferences::ExternalEditor>,
     pub(super) preview_focus: FocusHandle,
     pub(super) rename: Option<FileRename>,
     /// Failure of the last action on a file.
@@ -98,7 +136,11 @@ impl FilesPaneState {
             tree,
             filter,
             hits: None,
-            open_file: None,
+            open_files: HashMap::new(),
+            preview: None,
+            tree_docked: true,
+            show_hidden: false,
+            installed_apps: Vec::new(),
             preview_focus: cx.focus_handle().tab_stop(true),
             rename: None,
             error: None,
@@ -118,7 +160,8 @@ impl FilesPaneState {
         self.scanned = false;
         self.scan = None;
         self.expanded.clear();
-        self.open_file = None;
+        self.open_files.clear();
+        self.preview = None;
         self.rename = None;
         self.error = None;
         self.launch = None;
@@ -171,6 +214,20 @@ impl FilesPaneState {
                 tree.set_selected_index(Some(0), cx);
             }
         });
+    }
+
+    /// Select `path` in the tree, opening the folders above it. A filter keeps
+    /// its own list.
+    pub(super) fn reveal_in_tree(&mut self, path: &str, cx: &mut Context<DesktopView>) {
+        if self.hits.is_some() || self.selected_path(cx).as_deref() == Some(path) {
+            return;
+        }
+        self.expanded.extend(
+            path.match_indices('/')
+                .filter_map(|(end, _)| path.get(..end))
+                .map(str::to_owned),
+        );
+        self.rebuild_tree(Some(path.to_owned()), cx);
     }
 
     pub(super) fn tree_has_rows(&self) -> bool {

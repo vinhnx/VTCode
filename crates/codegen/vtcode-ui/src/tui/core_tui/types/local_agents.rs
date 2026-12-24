@@ -88,6 +88,8 @@ pub struct LocalAgentEntry {
     pub program_status: vtcode_commons::program_status::ProgramState,
     /// Unix milliseconds used to prioritize recently updated retained records.
     pub updated_at: i64,
+    /// Unix milliseconds when the work started, when that is known.
+    pub started_at: Option<i64>,
     pub status: LocalAgentStatus,
     pub summary: Option<String>,
     pub preview: String,
@@ -150,6 +152,7 @@ mod tests {
                 kind: LocalAgentKind::Delegated,
                 program_status: vtcode_commons::program_status::ProgramState::Idle,
                 updated_at: 0,
+                started_at: None,
                 status,
                 summary: None,
                 preview: String::new(),

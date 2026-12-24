@@ -3,6 +3,8 @@
 pub const INITIALIZE: &str = "desktop/initialize";
 /// Capture a bounded read-only Git preview, including valid unborn branches.
 pub const WORKSPACE_REVIEW: &str = "workspace/review";
+/// List the local branches and recent commits a review can compare with.
+pub const WORKSPACE_REVIEW_REFS: &str = "workspace/review/refs";
 /// List sessions in the selected workspace.
 pub const SESSION_LIST: &str = "session/list";
 /// Create a session.
@@ -56,7 +58,8 @@ pub const TURN_UNDO: &str = "turn/undo";
 
 /// Force-terminate the selected session's foreground exec sessions.
 pub const EXEC_FORCE_CANCEL: &str = "session/exec/force-cancel";
-/// Move the selected session's foreground exec session to the background.
+/// Move the selected session's foreground exec session to the background, now
+/// and also during a turn. Answers with [`crate::ExecBackgroundResult`].
 pub const EXEC_BACKGROUND: &str = "session/exec/background";
 /// Respond to a pending interaction.
 pub const INTERACTION_RESPOND: &str = "interaction/respond";
@@ -130,6 +133,10 @@ pub const UI_PROGRESS: &str = "session/ui_progress";
 pub const SUBAGENTS_CHANGED: &str = "session/subagents";
 /// Read a read-only page of a child subagent's transcript.
 pub const SUBAGENT_HISTORY: &str = "session/subagent/history";
+/// Send a follow-up message to one delegated child agent.
+pub const SUBAGENT_MESSAGE: &str = "session/subagent/message";
+/// Stop one background command or agent; the others keep running.
+pub const TASK_STOP: &str = "session/task/stop";
 
 /// List applicable setup repairs for the workspace (pure detection, no writes).
 pub const DIAGNOSTICS_CHECKUP: &str = "diagnostics/checkup";

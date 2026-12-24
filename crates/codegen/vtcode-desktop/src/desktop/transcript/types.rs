@@ -159,7 +159,7 @@ impl ActivityState {
     }
 }
 
-/// Client-side stopwatch for work whose start the wire does not report.
+/// Client-side stopwatch for running work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::desktop) struct RunClock {
     started: std::time::Instant,
@@ -168,7 +168,16 @@ pub(in crate::desktop) struct RunClock {
 
 impl RunClock {
     pub(in crate::desktop) fn start() -> Self {
-        Self { started: std::time::Instant::now(), settled: None }
+        Self::running_for(std::time::Duration::ZERO)
+    }
+
+    /// Time work that already runs for `age`.
+    pub(in crate::desktop) fn running_for(age: std::time::Duration) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            started: now.checked_sub(age).unwrap_or(now),
+            settled: None,
+        }
     }
 
     /// Follow a state change. A task that resumes keeps its original start.

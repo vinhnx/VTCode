@@ -46,14 +46,27 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.open_recorded_changes(scope, Some(path), window, cx) {
-            self.open_workspace_review_for_file(path.to_owned(), window, cx);
+        if !self.open_recorded_changes(scope.clone(), Some(path), window, cx) {
+            self.open_working_tree_in_place_of(scope, path.to_owned(), window, cx);
         }
+    }
+
+    /// Let Git answer for edits in `scope` that were not recorded.
+    pub(super) fn open_working_tree_in_place_of(
+        &mut self,
+        scope: RecordedScope,
+        path: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_workspace_review_for_file(path, window, cx);
+        self.review_screen.stands_in_for = Some(scope);
     }
 
     /// Switch between the conversation's edits and the working tree.
     pub(super) fn select_changes_source(&mut self, recorded: bool, cx: &mut Context<Self>) {
         self.review_screen.source_chosen = true;
+        self.review_screen.stands_in_for = None;
         if recorded {
             let changes = self.collect_recorded_changes(RecordedScope::Conversation, None, cx);
             self.show_recorded_changes(changes, cx);

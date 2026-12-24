@@ -3,9 +3,11 @@
 //! its own only while nothing else reaches it (see
 //! [`TranscriptItem::is_hidden_change`]). Files open in the Changes tab.
 
+use super::file_menu::{file_copy_items, file_open_items, file_reveal_item};
 use super::turn_undo::{TurnUndoState, undo_turn_id};
 use super::*;
 use crate::desktop::transcript::RecordedScope;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::theme::ThemeColor;
 use gpui_kit::{Rems, rems};
 use std::collections::HashMap;
@@ -118,7 +120,7 @@ pub(super) fn render_changes_card(
         .iter()
         .map(|file| {
             let ambiguous = names.get(file.name()).is_some_and(|count| *count > 1);
-            render_file_row(item, file, scope.as_ref(), ambiguous, largest, cx)
+            render_file_row(view, item, file, scope.as_ref(), ambiguous, largest, cx)
         })
         .collect();
 
@@ -202,7 +204,7 @@ fn render_header(
                     .child(label),
             )
         })
-        .children(scope.map(|scope| render_view_changes(item, scope.clone(), &colors, cx)))
+        .children(scope.map(|scope| render_view_changes(view, item, scope.clone(), &colors, cx)))
         .children(render_undo(view, item, muted, cx).map(|undo| div().ml_auto().child(undo)))
 }
 
@@ -211,16 +213,16 @@ fn partial_status(color: gpui_kit::Hsla) -> (String, gpui_kit::Hsla) {
 }
 
 fn render_view_changes(
+    view: &DesktopView,
     item: &TranscriptItem,
     scope: RecordedScope,
     colors: &ThemeColor,
     cx: &mut Context<DesktopView>,
 ) -> gpui_kit::Div {
-    let first_path = item.first_changed_path().map(str::to_owned);
     let label = rust_i18n::t!("app.transcript.turn_view_changes").to_string();
     let group = format!("turn-changes-group-{}", item.id);
     let foreground = colors.foreground;
-    div().group(group.clone()).child(
+    div().group(group.clone()).child(pane_link(
         desktop_ghost_button(format!("turn-changes-{}", item.id))
             .accessibility_label(label.clone())
             .small()
@@ -229,15 +231,11 @@ fn render_view_changes(
                     .text_color(themes::muted_text(colors))
                     .group_hover(group, move |label| label.text_color(foreground))
                     .child(label),
-            )
-            .on_click(cx.listener(move |view, _, window, cx| {
-                if !view.open_recorded_changes(scope.clone(), None, window, cx)
-                    && let Some(path) = first_path.clone()
-                {
-                    view.open_workspace_review_for_file(path, window, cx);
-                }
-            })),
-    )
+            ),
+        PaneTarget::Changes { scope, file: None },
+        view,
+        cx,
+    ))
 }
 
 fn render_undo(
@@ -276,6 +274,7 @@ fn render_undo(
 }
 
 fn render_file_row(
+    view: &DesktopView,
     item: &TranscriptItem,
     file: &CardFile<'_>,
     scope: Option<&RecordedScope>,
@@ -307,7 +306,7 @@ fn render_file_row(
         .gap(themes::layout::gap::TITLE)
         .text_size(themes::layout::typography::ROW)
         .child(
-            transcript_icon_slot(Icon::new(IconName::FileCode).xsmall().text_color(muted))
+            transcript_icon_slot(Icon::new(file_tree::file_icon(&path)).xsmall().text_color(muted))
                 .id(format!("turn-file-icon-{}-{path}", item.id))
                 .test_support(),
         )
@@ -344,9 +343,7 @@ fn render_file_row(
 
     let row = match scope {
         Some(scope) => {
-            let scope = scope.clone();
-            let open_path = path.clone();
-            desktop_ghost_button(format!("turn-file-{}-{path}", item.id))
+            let button = desktop_ghost_button(format!("turn-file-{}-{path}", item.id))
                 .accessibility_label(file.accessibility_label())
                 .tooltip(path.clone())
                 // Concentric with the card: rows sit CARD_INSET inside it.
@@ -355,11 +352,9 @@ fn render_file_row(
                 .w_full()
                 .justify_start()
                 .min_w_0()
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    view.open_changed_file(scope.clone(), &open_path, window, cx);
-                }))
-                .child(content)
-                .into_any_element()
+                .child(content);
+            let target = PaneTarget::Changes { scope: scope.clone(), file: Some(path.clone()) };
+            pane_link(button, target, view, cx).into_any_element()
         }
         None => div()
             .h_6()
@@ -369,13 +364,30 @@ fn render_file_row(
             .child(content)
             .into_any_element(),
     };
-    div()
+    let card = div()
         .id(format!("turn-file-card-{}-{path}", item.id))
         .test_support()
         .group(group)
         .w_full()
-        .child(row)
-        .into_any_element()
+        .child(row);
+    let Some(target) = scope.map(|scope| PaneTarget::Changes { scope: scope.clone(), file: Some(path.clone()) }) else {
+        return card.into_any_element();
+    };
+    let (view, deleted) = (cx.entity().downgrade(), file.kind == DiffFileKind::Delete);
+    card.context_menu(move |menu, window, cx| {
+        let (diff_view, target) = (view.clone(), target.clone());
+        let menu = menu.item(PopupMenuItem::new("Open diff").on_click(move |_, window, cx| {
+            let _updated = diff_view.update(cx, |view, cx| view.open_pane_target(target.clone(), window, cx));
+        }));
+        if deleted {
+            return file_copy_items(menu.separator(), &path, &view);
+        }
+        let menu = file_open_items(menu, &path, &view, window, cx)
+            .item(file_reveal_item(&path, &view))
+            .separator();
+        file_copy_items(menu, &path, &view)
+    })
+    .into_any_element()
 }
 
 /// A bar at rest and the counts while the row is hovered. The counts always

@@ -253,6 +253,10 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Desktop shell and app icon?", "How does Concept workspace layout
     work?"
 
+- **File**: `docs/development/desktop-side-pane.md`
+  - **Content**: Desktop side pane
+  - **User Questions**: "What can you tell me about Desktop side pane?"
+
 - **File**: `docs/development/desktop-terminal.md`
   - **Content**: Desktop terminal
   - **Topics**: Open and close, Which shell, Commands from the conversation and Settings, Terminal text in a message,

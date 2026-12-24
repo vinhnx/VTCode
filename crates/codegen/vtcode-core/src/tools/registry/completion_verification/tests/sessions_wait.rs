@@ -176,3 +176,67 @@ async fn completion_verification_restored_mutators_create_debt_without_live_hand
         assert!(!registry.completion_verification_pending());
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn stopping_one_background_command_spares_the_rest_and_releases_only_its_block() {
+    use hashbrown::HashMap;
+    let dir = tempfile::tempdir().unwrap();
+    let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
+    let workspace = registry.workspace_root().clone();
+    let manager = registry.exec_session_manager();
+    let sleep = || vec!["/bin/sh".to_string(), "-c".to_string(), "sleep 30".to_string()];
+    for (id, background) in [("first", true), ("second", true), ("foreground", false)] {
+        manager
+            .create_pipe_session_with_sandbox_and_background(
+                id.to_string().into(),
+                sleep(),
+                workspace.clone(),
+                HashMap::new(),
+                false,
+                background,
+            )
+            .await
+            .unwrap();
+        registry.observe_completion_mutation(
+            tools::EXEC_COMMAND,
+            &json!({"cmd":"cargo fmt"}),
+            &json!({"session_id":id}),
+        );
+    }
+    manager
+        .create_pipe_session_for_managed_background("managed".to_string().into(), sleep(), workspace, HashMap::new())
+        .await
+        .unwrap();
+
+    for refused in ["foreground", "managed", "unknown", ""] {
+        assert!(
+            registry
+                .stop_background_exec_session_and_observe_cleanup(refused)
+                .await
+                .is_err(),
+            "{refused:?} is not a listed background command"
+        );
+    }
+    registry
+        .stop_background_exec_session_and_observe_cleanup("first")
+        .await
+        .unwrap();
+    assert!(manager.is_session_completed("first").await.unwrap().is_some());
+    for spared in ["second", "foreground", "managed"] {
+        assert!(manager.is_session_completed(spared).await.unwrap().is_none(), "{spared} keeps running");
+    }
+    let pending = |registry: &ToolRegistry| {
+        let state = registry.harness_context.completion_verification.lock();
+        let mut ids: Vec<_> = state.pending_mutation_sessions.iter().cloned().collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(pending(&registry), ["foreground", "second"]);
+    // A second press finds it ended already.
+    registry
+        .stop_background_exec_session_and_observe_cleanup("first")
+        .await
+        .unwrap();
+    registry.terminate_all_exec_sessions_async().await.unwrap();
+}

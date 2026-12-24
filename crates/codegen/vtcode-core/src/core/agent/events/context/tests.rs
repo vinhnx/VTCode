@@ -1,3 +1,4 @@
+use super::exec_launch::MAX_TRACKED_EXEC_LAUNCHES;
 use super::*;
 use serde_json::json;
 
@@ -363,6 +364,74 @@ fn non_verification_poll_settles_the_original_command_card() {
     assert_eq!(output.exit_code, Some(0));
     assert!(tracker.detached_launches.is_empty(), "the settled session must leave the detached index");
     assert!(tracker.exec_launches.is_empty(), "ordinary commands must not gain verifier result rows");
+}
+
+/// Closing a session ends its watcher, so the close itself has to end the item
+/// that says the command runs.
+#[test]
+fn closing_a_session_ends_the_item_that_reports_it_as_running() {
+    use crate::exec::events::ToolCallStatus;
+    let close = json!({"session_id":"run-1","action":"close"});
+    for (reported, ended_with, expected) in [
+        (true, None, Some((ToolCallStatus::Failed, None))),
+        (true, Some(0), Some((ToolCallStatus::Completed, Some(0)))),
+        (true, Some(3), Some((ToolCallStatus::Failed, Some(3)))),
+        // No item says that this one runs.
+        (false, None, None),
+    ] {
+        let mut tracker = ExecutionContextTracker::default();
+        tracker.begin("session", "turn", "Serve", InputOrigin::User);
+        let args = json!({"command": "make serve"});
+        let mut started =
+            super::super::tool_started_event("launch".into(), "exec_command", Some(&args), Some("launch"));
+        tracker.annotate(&mut started);
+        let launched = json!({"session_id":"run-1"});
+        assert!(
+            tracker
+                .exec_session_output_event("launch", "exec_command", &args, &launched)
+                .is_none()
+        );
+        if reported {
+            assert!(tracker.detached_exec_progress_event("run-1", "ready".into()).is_some());
+        }
+        let mut refuse = |output| tracker.exec_session_output_event("close", "write_stdin", &close, &output);
+        assert!(refuse(json!({"success":false,"error":"denied"})).is_none());
+        let mut closed = json!({"success":true,"session_id":"run-1","backend":"pipe"});
+        if let Some(code) = ended_with {
+            closed["process_exit_code"] = json!(code);
+        }
+        let settled = tracker
+            .exec_session_output_event("close", "write_stdin", &close, &closed)
+            .map(|event| {
+                let ThreadEvent::ItemCompleted(completed) = event else {
+                    panic!("a closed session is over")
+                };
+                assert_eq!(completed.item.id, "launch:exec-session-output");
+                let ThreadItemDetails::ToolOutput(output) = completed.item.details else {
+                    panic!("tool output expected")
+                };
+                assert_eq!(output.output, "ready", "the end keeps what the command printed");
+                (output.status, output.exit_code)
+            });
+        assert_eq!(settled, expected);
+        assert!(tracker.detached_launches.is_empty(), "the session is gone");
+    }
+}
+
+/// A verifier is followed twice, but its item ends once.
+#[test]
+fn closing_a_finished_verifier_does_not_end_its_item_again() {
+    let mut tracker = ExecutionContextTracker::default();
+    tracker.begin("session", "turn", "Verify", InputOrigin::User);
+    track_launch(&mut tracker, "check", "run-1");
+    assert!(tracker.detached_exec_progress_event("run-1", "compiling".into()).is_some());
+    let mut send = |action: &str, output| {
+        let args = json!({"session_id":"run-1","action":action});
+        tracker.exec_session_output_event("poll", "write_stdin", &args, &output)
+    };
+    assert!(send("wait", json!({"session_id":"run-1","exit_code":0,"output":"ok"})).is_some());
+    let closed = json!({"success":true,"session_id":"run-1","process_exit_code":0});
+    assert!(send("close", closed).is_none());
 }
 
 #[test]

@@ -227,6 +227,7 @@ fn negotiation_selects_server_version_and_rejects_major_mismatch() {
     let tracked_only: WorkspaceReviewParams =
         serde_json::from_value(serde_json::json!({"requestId":"old-client"})).unwrap();
     assert!(!tracked_only.include_untracked);
+    assert_eq!(tracked_only.compare, WorkspaceReviewComparison::Uncommitted);
     let with_untracked: WorkspaceReviewParams =
         serde_json::from_value(serde_json::json!({"requestId":"new-client","includeUntracked":true})).unwrap();
     assert!(with_untracked.include_untracked);

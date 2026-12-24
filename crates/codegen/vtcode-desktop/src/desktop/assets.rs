@@ -36,6 +36,7 @@ icon_assets!(
         MessageSquare,
         MessagesSquare,
         ChevronsDown,
+        NotebookText,
         Paperclip,
         Pencil,
         PanelRight,

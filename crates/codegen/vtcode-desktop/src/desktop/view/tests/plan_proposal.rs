@@ -1,3 +1,4 @@
+use super::super::PaneTarget;
 use super::*;
 use vtcode_desktop_protocol::{InteractionChoice, InteractionKind, InteractionRequest};
 
@@ -37,9 +38,9 @@ fn plan_approval_interaction(id: &str, plan_markdown: Option<&str>) -> Interacti
 }
 
 #[gpui_kit::test]
-fn plan_toggle_hides_without_viewable_markdown(cx: &mut TestAppContext) {
+fn the_plan_link_hides_without_viewable_markdown(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
-    // None, empty, and blank all hide: only real content earns the toggle.
+    // None, empty, and blank all hide: only real content earns the link.
     for (id, markdown) in [
         ("plan-none", None),
         ("plan-empty", Some("")),
@@ -48,56 +49,134 @@ fn plan_toggle_hides_without_viewable_markdown(cx: &mut TestAppContext) {
         deliver(&view, plan_approval_interaction(id, markdown), cx);
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            assert!(window.try_find("interaction-plan-toggle").is_none(), "{id}: no toggle without viewable markdown");
-            assert!(
-                window.try_find("interaction-plan-proposal").is_none(),
-                "{id}: no viewer without viewable markdown"
-            );
+            assert!(window.try_find("interaction-plan-open").is_none(), "{id}: no link without viewable markdown");
+            assert_eq!(view.read(cx).shown_plan(), None, "{id}: nothing to show in the tab");
         })
         .unwrap();
     }
 }
 
 #[gpui_kit::test]
-fn plan_toggle_expands_and_collapses_the_full_proposal(cx: &mut TestAppContext) {
+fn the_full_proposal_opens_beside_the_request(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     deliver(&view, plan_approval_interaction("plan-1", Some("# Retry plan\n\nWrap generate in retry.")), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("interaction-plan-toggle").label(), Some("Show full plan"));
-        assert!(window.try_find("interaction-plan-proposal").is_none(), "collapsed until toggled");
-        window.click("interaction-plan-toggle", cx);
+        assert_eq!(window.find("interaction-plan-open").label(), Some("Show full plan"));
+        assert_eq!(window.find("interaction-plan-open").checked(), Some(false));
+        window.click("interaction-plan-open", cx);
         window.render_frame(cx);
-        let viewer = window.find("interaction-plan-proposal");
-        assert!(viewer.visible(), "the expanded viewer lays out");
-        let spoken = viewer.label().unwrap_or_default();
+        let spoken = window.find("plan-text").label().unwrap_or_default().to_owned();
         assert!(spoken.contains("Wrap generate in retry."), "plan body is exposed: {spoken}");
-        assert_eq!(window.find("interaction-plan-toggle").label(), Some("Hide full plan"));
-        window.click("interaction-plan-toggle", cx);
-        window.render_frame(cx);
-        assert!(window.try_find("interaction-plan-proposal").is_none(), "second click collapses");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn plan_expanded_resets_when_a_new_interaction_arrives(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    deliver(&view, plan_approval_interaction("plan-1", Some("# First plan\n\nFirst body.")), cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("interaction-plan-toggle", cx);
-        window.render_frame(cx);
-        assert!(window.find("interaction-plan-proposal").visible());
+        assert_eq!(window.find("interaction-plan-open").checked(), Some(true));
+        assert!(window.find("choice-execute").visible(), "the decision stays in reach");
+        window.click("plan-copy", cx);
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied.as_deref(), Some("# Retry plan\n\nWrap generate in retry."));
     })
     .unwrap();
     deliver(&view, plan_approval_interaction("plan-2", Some("# Second plan\n\nSecond body.")), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("interaction-plan-toggle").label(), Some("Show full plan"));
-        assert!(window.try_find("interaction-plan-proposal").is_none(), "a new interaction starts collapsed");
+        let spoken = window.find("plan-text").label().unwrap_or_default().to_owned();
+        assert!(spoken.contains("Second body."), "the open tab follows the new proposal: {spoken}");
     })
     .unwrap();
+}
+
+fn push_row(view: &mut DesktopView, id: &str, role: &str, text: &str) {
+    view.transcript
+        .push(TranscriptItem::new(id.into(), role.into(), "Plan".into(), text.into()));
+}
+
+#[gpui_kit::test]
+fn each_plan_card_opens_its_own_plan(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            for (id, text) in [
+                ("old", "# Old plan\n\nFirst idea."),
+                ("new", "# New plan\n\nBetter idea."),
+            ] {
+                push_row(view, id, "assistant", text);
+                view.note_plan_row(id);
+            }
+            cx.notify();
+        });
+        window.render_frame(cx);
+        window.click("plan-open-old", cx);
+        window.render_frame(cx);
+        assert!(window.find("plan-text-old").label().unwrap().contains("First idea."));
+        assert_eq!(window.find("plan-open-old").checked(), Some(true));
+        assert_eq!(window.find("plan-open-new").checked(), Some(false));
+        assert_eq!(window.find("plan-note").label(), Some("A newer plan is available"));
+
+        window.click("plan-show-newest", cx);
+        window.render_frame(cx);
+        assert!(window.find("plan-text-new").visible());
+        assert!(window.try_find("plan-note").is_none());
+        assert_eq!(window.find("plan-open-new").checked(), Some(true));
+
+        view.update(cx, |view, cx| {
+            push_row(view, "question", "user", "Is this still right?");
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("plan-note").label(), Some("Not updated since your last message"));
+    })
+    .unwrap();
+}
+
+/// The approval brings its own copy of the plan, which can differ from the card
+/// in details such as an added checklist.
+#[gpui_kit::test]
+fn the_card_of_the_plan_that_waits_for_approval_is_the_newest(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            push_row(view, "earlier", "assistant", "# Earlier plan");
+            view.note_plan_row("earlier");
+            push_row(view, "ask", "user", "Plan it again");
+            view.set_loose_plan(Some("# Plan without a card"));
+            assert_eq!(view.newest_plan().unwrap().row_id, None, "the user wrote since the last card");
+            push_row(view, "current", "assistant", "# Plan");
+            view.note_plan_row("current");
+            view.set_loose_plan(Some("# Plan\n\n- [ ] Step"));
+            cx.notify();
+        });
+        window.render_frame(cx);
+        window.click("plan-open-current", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("plan-open-current").checked(), Some(true));
+        assert!(window.try_find("plan-note").is_none(), "nothing is newer");
+        assert!(window.try_find("plan-show-newest").is_none());
+        view.update(cx, |view, cx| view.open_pane_target(PaneTarget::Plan { row_id: None }, window, cx));
+        assert_eq!(view.read(cx).shown_plan().unwrap().text, "# Plan\n\n- [ ] Step", "what is approved is shown");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_restored_plan_is_the_newest_until_another_is_written(cx: &mut TestAppContext) {
+    use vtcode_exec_events::{ItemCompletedEvent, PlanItem, ThreadEvent, ThreadItem, ThreadItemDetails};
+    let saved = |text: &str| {
+        vtcode_exec_events::VersionedThreadEvent::new(ThreadEvent::ItemCompleted(ItemCompletedEvent {
+            item: ThreadItem {
+                context: None,
+                id: "plan".into(),
+                details: ThreadItemDetails::Plan(PlanItem { text: text.into() }),
+            },
+        }))
+    };
+    let (_, view) = open_desktop(cx);
+    cx.update_entity(&view, |view, _| {
+        assert_eq!(view.shown_plan(), None);
+        view.restore_plan(&[saved("First"), saved("Second"), saved(" ")]);
+        assert_eq!(view.shown_plan().unwrap().text, "Second");
+        push_row(view, "later", "assistant", "Third");
+        view.note_plan_row("later");
+        assert_eq!(view.shown_plan().unwrap().row_id.as_deref(), Some("later"));
+    });
 }
 
 #[gpui_kit::test]
@@ -109,15 +188,15 @@ fn interaction_header_cards_actions_share_left_spine(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let title = window.find("interaction-title-row").bounds();
         let card = window.find("choice-execute").bounds();
-        let toggle = window.find("interaction-plan-toggle").bounds();
+        let open = window.find("interaction-plan-open").bounds();
         let cancel = window.find("cancel-interaction").bounds();
         assert!(
             (title.origin.x - card.origin.x).abs() <= px(1.),
             "title and cards share one left spine: title={title:?} card={card:?}"
         );
         assert!(
-            (title.origin.x - toggle.origin.x).abs() <= px(1.),
-            "title and plan toggle share one left spine: title={title:?} toggle={toggle:?}"
+            (title.origin.x - open.origin.x).abs() <= px(1.),
+            "title and plan link share one left spine: title={title:?} open={open:?}"
         );
         assert!(
             (title.origin.x - cancel.origin.x).abs() <= px(1.),
@@ -201,7 +280,7 @@ fn plan_edit_round_trip_locks_panel_until_reshow(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("interaction-plan-edit").is_some(), "the panel stays through the edit round-trip");
-        assert_eq!(window.find("interaction-plan-toggle").disabled(), Some(true), "controls stay locked");
+        assert_eq!(window.find("interaction-plan-edit").disabled(), Some(true), "controls stay locked");
         assert_eq!(view.read(cx).status, "Editing plan…");
         assert!(
             view.read(cx).interaction_panel.pending_interaction_response.is_some(),
@@ -215,11 +294,11 @@ fn plan_edit_round_trip_locks_panel_until_reshow(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(!view.read(cx).interaction_panel.interaction_edit_pending, "re-show clears the edit lock");
-        assert_ne!(window.find("interaction-plan-toggle").disabled(), Some(true), "re-show unlocks the controls");
+        assert_ne!(window.find("interaction-plan-edit").disabled(), Some(true), "re-show unlocks the controls");
         assert!(window.try_find("interaction-response-status").is_none(), "re-show clears the editing copy");
-        window.click("interaction-plan-toggle", cx);
+        window.click("interaction-plan-open", cx);
         window.render_frame(cx);
-        let viewer = window.find("interaction-plan-proposal");
+        let viewer = window.find("plan-text");
         let spoken = viewer.label().unwrap_or_default();
         assert!(spoken.contains("Second body."), "re-show carries the edited proposal: {spoken}");
     })

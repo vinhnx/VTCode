@@ -585,7 +585,7 @@ fn focus_composer_shortcut_lands_from_every_route(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).side_pane_contains_focus(window, cx));
         window.press("cmd-l", cx);
-        assert!(view.read(cx).side_pane_shows(SidePaneTab::Changes), "cmd-l keeps a docked pane open");
+        assert!(view.read(cx).side_pane_shows(&SidePaneTab::Changes), "cmd-l keeps a docked pane open");
         assert!(
             view.read(cx)
                 .composer_panel

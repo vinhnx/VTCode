@@ -65,7 +65,18 @@ fn open_in_editor_uses_the_chosen_destination(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.open_file_externally("gone.rs".into(), cx));
     cx.run_until_parked();
     assert!(take_launches().is_empty());
-    view.read_with(cx, |view, _| assert!(view.files_pane.error.is_some()));
+    view.update(cx, |view, cx| {
+        assert!(view.error.take().is_some(), "with no file list on screen, the conversation reports it");
+        assert!(view.files_pane.error.is_none());
+        view.side_pane.select(SidePaneTab::Files);
+        view.side_pane.reveal();
+        view.open_file_externally("gone.rs".into(), cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.files_pane.error.is_some());
+        assert!(view.error.is_none());
+    });
 }
 
 #[gpui_kit::test]
