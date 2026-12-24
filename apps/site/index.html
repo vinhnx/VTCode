@@ -111,7 +111,7 @@
       <h2>You approve each command. <span>Once, for the session, or always.</span></h2>
       <div class="scene" role="img" aria-label="VT Code asks before it runs cargo test: approve once, allow for the session, or always approve."><div class="card">
         <p><b>Would you like to run the following command?</b></p>
-        <p class="s-rule">$ cargo test</p>
+        <p class="s-rule"><kbd>cargo test</kbd></p>
         <ol><li>1. Approve Once<small>Allow this time only</small></li><li>2. [Session] Allow for Session<small>For the current session</small></li><li>3. [Permanent] Always approve<small>Remember this in the workspace</small></li></ol>
       </div></div>
   </article>
@@ -129,16 +129,16 @@
   <article class="panel">
     <h2>Rewind to any prompt. <span><code>/rewind</code> restores files and conversation.</span></h2>
       <div class="scene" role="img" aria-label="The saved checkpoints of a session, one before each prompt."><div class="card">
-        <p><b>$ vtcode snapshots</b></p>
-        <p class="s-rule">[SNAPSHOTS]</p>
-        <ol><li>1. turn 3&ensp;messages=32&ensp;files=5<small>note: Add a test for repeated spaces, then run the tests.</small></li><li>2. turn 2&ensp;messages=6&ensp;files=5<small>note: Fix slugify so the tests pass, then rerun them.</small></li><li>3. turn 1&ensp;messages=0&ensp;files=5<small>note: Run the tests and tell me what fails. Do not change any files.</small></li></ol>
+        <p><kbd>vtcode snapshots</kbd></p>
+        <p class="s-rule out">[SNAPSHOTS]</p>
+        <ol class="out"><li>1. turn 3&ensp;messages=32&ensp;files=5<small>note: Add a test for repeated spaces, then run the tests.</small></li><li>2. turn 2&ensp;messages=6&ensp;files=5<small>note: Fix slugify so the tests pass, then rerun them.</small></li><li>3. turn 1&ensp;messages=0&ensp;files=5<small>note: Run the tests and tell me what fails. Do not change any files.</small></li></ol>
       </div></div>
   </article>
   <article class="panel">
       <h2>Set a goal and step away. <span>It keeps going, within your limits.</span></h2>
       <div class="scene" role="img" aria-label="The goal command: set a goal, pause it, resume it, or give it a token budget."><div class="card">
         <p><b>/goal Make every test pass</b></p>
-        <p class="s-rule">Goal set: Make every test pass</p>
+        <p class="s-rule out">Goal set: Make every test pass</p>
         <ul><li>/goal pause<small>Pause the loop (the clock stops)</small></li><li>/goal resume<small>Resume a paused goal and continue working</small></li><li>/goal budget<small>Show, set, or clear the token budget</small></li></ul>
       </div></div>
   </article>
@@ -147,11 +147,9 @@
 <section class="panel security" id="security">
   <div class="split">
     <h2>Security in layers. <span>Here, the macOS sandbox says no.</span></h2>
-<pre aria-label="The macOS sandbox stops a write to the home folder and a network request"><b>$ vtcode debug seatbelt --cmd /bin/sh -c 'echo hi &gt; ~/vtcode-sandbox-probe.txt'</b>
-Error: sandboxed command failed: /bin/sh: …/vtcode-sandbox-probe.txt: <em>Operation not permitted</em>
+<pre aria-label="The macOS sandbox stops a write to the home folder and a network request"><kbd>vtcode debug seatbelt --cmd /bin/sh -c 'echo hi &gt; ~/vtcode-sandbox-probe.txt'</kbd><em>Error: sandboxed command failed: /bin/sh: …/vtcode-sandbox-probe.txt: Operation not permitted</em>
 
-<b>$ vtcode debug seatbelt --cmd /usr/bin/curl -sS -m 5 https://example.com</b>
-Error: sandboxed command failed: curl: (7) <em>Failed to connect</em> to example.com …</pre>
+<kbd>vtcode debug seatbelt --cmd /usr/bin/curl -sS -m 5 https://example.com</kbd><em>Error: sandboxed command failed: curl: (7) Failed to connect to example.com …</em></pre>
   </div>
   <dl class="grid">
     <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><dt>A sandbox for commands</dt><dd>For macOS and Linux. Turn it on with <code>sandbox.enabled = true</code>.</dd></div>
@@ -176,14 +174,12 @@ Error: sandboxed command failed: curl: (7) <em>Failed to connect</em> to example
 <article class="panel" id="scripts">
   <h2>Works in scripts too. <span><code>exec</code> does the job. <code>ask</code> only answers.</span></h2>
   <div class="outputs">
-<pre><b>$ vtcode exec --json "Fix slugify so the tests pass"</b>
-{"type":"thread.started", …}
+<pre><kbd>vtcode exec --json "Fix slugify so the tests pass"</kbd>{"type":"thread.started", …}
 …
 {"type":"item.completed","item":{"type":"agent_message", …}}
 …
 {"type":"thread.completed", …}</pre>
-<pre><b>$ vtcode ask "In one sentence: Rc vs Arc?"</b>
-Rc&lt;T&gt; is a single-threaded reference-counted pointer … while Arc&lt;T&gt; is the multi-threaded counterpart …</pre>
+<pre><kbd>vtcode ask "In one sentence: Rc vs Arc?"</kbd>Rc&lt;T&gt; is a single-threaded reference-counted pointer … while Arc&lt;T&gt; is the multi-threaded counterpart …</pre>
   </div>
 </article>
 </div>
@@ -209,7 +205,7 @@ Rc&lt;T&gt; is a single-threaded reference-counted pointer … while Arc&lt;T&gt
       <div><dt>Script <small>macOS, Linux, WSL. <a href="https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh">Read it first</a></small></dt><dd class="install main"><code>curl -fsSL <wbr>https://raw.githubusercontent.com/<wbr>vinhnx/vtcode/main/scripts/<wbr><span class="keep">install.sh | bash</span></code><button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash">Copy</button></dd></div>
       <div><dt>Homebrew <small>macOS, Linux</small></dt><dd class="install"><code>brew install vinhnx/tap/vtcode</code><button type="button" data-copy="brew install vinhnx/tap/vtcode">Copy</button></dd></div>
       <div><dt>Cargo <small>any platform</small></dt><dd class="install"><code>cargo install vtcode</code><button type="button" data-copy="cargo install vtcode">Copy</button></dd></div>
-      <div><dt>PowerShell <small>Windows, best effort</small></dt><dd class="install"><code>irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex</code><button type="button" data-copy="irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex">Copy</button></dd></div>
+      <div><dt>PowerShell <small>Windows, best effort</small></dt><dd class="install"><code class="powershell">irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex</code><button type="button" data-copy="irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex">Copy</button></dd></div>
     </dl>
 </section>
 </main>

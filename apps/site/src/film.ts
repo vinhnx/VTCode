@@ -138,7 +138,7 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
       const back = end < player.at;
       spotlight.hold(player);
       player.travel(end, !reducedMotion.matches);
-      showCommand(back ? `$ ${revertCommand(index + 1)}` : "");
+      showCommand(back ? revertCommand(index + 1) : "");
     });
     turns.append(turn);
   });
