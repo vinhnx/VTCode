@@ -3,10 +3,13 @@ import type { Cue } from "./replay";
 /** Small synthesized cues, no audio files. On by default, but a browser may hold them back until the visitor acts. */
 export class Sound {
   readonly #context = new AudioContext();
+  /** Every note passes through here, so turning sound off also silences notes already scheduled. */
+  readonly #output = new GainNode(this.#context);
   #on = true;
   changed: () => void = () => {};
 
   constructor(private readonly cues: readonly Cue[]) {
+    this.#output.connect(this.#context.destination);
     this.#context.addEventListener("statechange", () => this.changed());
   }
 
@@ -28,6 +31,7 @@ export class Sound {
   toggle(): void {
     if (this.waiting) return this.unlock();
     this.#on = !this.#on;
+    this.#output.gain.value = this.#on ? 1 : 0;
     this.unlock();
     this.changed();
   }
@@ -65,7 +69,7 @@ export class Sound {
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(level, start + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    oscillator.connect(gain).connect(context.destination);
+    oscillator.connect(gain).connect(this.#output);
     oscillator.start(start);
     oscillator.stop(start + length);
   }

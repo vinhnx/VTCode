@@ -28,8 +28,9 @@ bun scripts/prepare-session.ts --workspace <project-dir> --version <vtcode-versi
   turn1.jsonl turn2.jsonl turn3.jsonl > src/session.json
 ```
 
-The script shortens waits, keeps a message repeated back to back once, and stops if a turn did not complete or the
-text looks private (home paths, emails, keys). Text is not otherwise rewritten. The turn names on the timeline are in
+The script shortens waits, keeps a message repeated back to back once, and stops if a turn did not complete, a command
+has no output, or the text looks private (home paths, emails, keys). Patterns cannot catch everything: read the result
+and look at new images before you commit them. Text is not otherwise rewritten. The turn names on the timeline are in
 `src/film.ts`. The model name in both windows is a label in `index.html`, not the model that made the recording, so the
 note in the hero must keep saying it is an example.
 

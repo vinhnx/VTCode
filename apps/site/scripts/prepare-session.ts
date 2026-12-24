@@ -19,6 +19,7 @@ export interface PrepareOptions {
 const OPENING = 2 * 1060;
 const PRIVATE: readonly (readonly [string, RegExp])[] = [
   ["home or temporary path", /\/(?:Users|home|private|tmp|var\/folders)\//],
+  ["Windows home path", /\b[a-z]:[\\/]users[\\/]/i],
   ["email address", /[\w.+-]+@[\w-]+\.[\w.]+/],
   ["key-like string", /\b(?:sk|pk|ghp|gho|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}/],
   ["long opaque token", /\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b/],
@@ -35,6 +36,17 @@ export function assertPublic(text: string): void {
 function testLines(output: string): string[] {
   return output.split("\n").map((line) => line.trimEnd()).filter((line) => /^test (?:tests::|result:)/.test(line) && !/ 0 passed; 0 failed/.test(line))
     .map((line) => line.replace(/; 0 ignored.*$/, ""));
+}
+
+/** One event per file. The runtime joins the previews of a patch that touches several files into one output. */
+function patches(output: string): { file: string; lines: string[] }[] {
+  return output.split(/^(?=diff preview for )/m).map((preview) => {
+    const lines = preview.trimEnd().split("\n");
+    const hunk = lines.findIndex((line) => line.startsWith("@@"));
+    if (hunk < 0) throw new Error("a recorded file change has no diff; retake it");
+    const name = (prefix: string) => lines.slice(0, hunk).find((line) => line.startsWith(prefix))?.slice(prefix.length);
+    return { file: name("+++ b/") ?? name("--- a/") ?? "", lines: lines.slice(hunk + 1) };
+  });
 }
 
 type Raw = Record<string, any>;
@@ -57,22 +69,26 @@ export function prepare(turns: readonly string[], options: PrepareOptions): Sess
       .filter((item, index, all) => item.type !== "agent_message" || item.text !== all[index - 1]?.text);
     const messages = items.filter((item) => item.type === "agent_message" && !String(item.text).startsWith("Task: "));
     const answer = messages.at(-1);
+    // Commands that run side by side finish in any order, so each is shown together with its own output.
+    const commands = new Map<string, string>();
     for (const item of items) {
       if (item.type === "agent_message" && messages.includes(item)) {
         const streaming = Math.min(1100, item.text.length * 9);
         events.push({ at, kind: "say", text: item.text, streaming, final: item === answer });
         at += streaming + (item === answer ? 1900 : 450);
       } else if (item.type === "tool_invocation" && item.tool_name === "exec_command") {
-        events.push({ at, kind: "run", command: item.arguments.cmd });
-        at += 750;
+        commands.set(item.id, item.arguments.cmd);
       } else if (item.type === "tool_output" && typeof item.output === "string") {
         const output = item.output.split("\nStructured output:")[0] as string;
         if (output.startsWith("diff preview for ")) {
-          const lines = output.split("\n");
-          const file = (lines.find((line) => line.startsWith("+++ b/")) ?? "").slice(6);
-          events.push({ at, kind: "patch", file, lines: lines.slice(lines.findIndex((line) => line.startsWith("@@")) + 1) });
-          at += 1700;
-        } else {
+          for (const patch of patches(output)) {
+            events.push({ at, kind: "patch", ...patch });
+            at += 1700;
+          }
+        } else if (commands.has(item.call_id)) {
+          events.push({ at, kind: "run", command: commands.get(item.call_id) as string });
+          commands.delete(item.call_id);
+          at += 750;
           events.push({
             at, kind: "ran", exit: Number(item.exit_code ?? 0), total: output.split("\n").length, lines: testLines(output),
           });
@@ -80,14 +96,19 @@ export function prepare(turns: readonly string[], options: PrepareOptions): Sess
         }
       }
     }
+    if (commands.size > 0) throw new Error("a recorded command has no output; retake it");
     ends.push(at - 1);
   }
   const session: Session = {
     version: options.version, model: options.model, opening: OPENING, duration: at, turns: ends, events,
   };
-  const text = JSON.stringify(session).replaceAll(options.workspace, "~/slug");
-  assertPublic(text);
-  return JSON.parse(text) as Session;
+  // Check decoded text: JSON doubles the backslashes of a Windows path.
+  return JSON.parse(JSON.stringify(session), (_, value) => {
+    if (typeof value !== "string") return value;
+    const text = value.replaceAll(options.workspace, "~/slug");
+    assertPublic(text);
+    return text;
+  }) as Session;
 }
 
 if (import.meta.main) {

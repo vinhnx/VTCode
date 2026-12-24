@@ -4,9 +4,10 @@ import { Sound } from "../src/sound";
 let started = 0;
 let state: "suspended" | "running" = "suspended";
 
+const destination = {};
 class FakeContext extends EventTarget {
   currentTime = 0;
-  destination = {};
+  destination = destination;
   get state(): string {
     return state;
   }
@@ -16,9 +17,12 @@ class FakeContext extends EventTarget {
     return Promise.resolve();
   }
 }
+/** The node every note must go through to be heard. */
+let output: FakeNode | undefined;
 class FakeNode {
-  gain = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  gain = { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
   connect(next: unknown): unknown {
+    if (next === destination) output = this;
     return next;
   }
   start(): void {
@@ -65,4 +69,15 @@ test("the first press starts held-back sound, the next turns it off, and later c
   sound.unlock();
   sound.passed(0, 30);
   expect([sound.on, sound.waiting, started, changes]).toEqual([false, false, 0, 2]);
+});
+
+test("turning sound off silences notes that are already playing or scheduled", () => {
+  state = "running";
+  const sound = new Sound(cues);
+  sound.passed(0, 30);
+  expect(output?.gain.value).toBe(1);
+  sound.toggle();
+  expect(output?.gain.value).toBe(0);
+  sound.toggle();
+  expect(output?.gain.value).toBe(1);
 });

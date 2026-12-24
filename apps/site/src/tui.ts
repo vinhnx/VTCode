@@ -12,10 +12,8 @@ function row(item: Row): HTMLElement {
       return el("div", "t-say", ...inline(item.text));
     case "command": {
       const bullet = el("span", "t-ok", "• ");
-      if (item.status === "running" || item.lines.length === 0) {
-        return el("div", "t-tool", bullet, el("b", "", "Ran"), ` ${item.command}`);
-      }
-      const summary = el("div", "", bullet, el("b", "", "Ran"), ` ${item.command} · +${item.total} lines`);
+      const summary = el("div", "", bullet, el("b", "", "Ran"), ` ${item.command}`);
+      if (item.lines.length > 0) summary.append(` · +${item.total} lines`);
       if (item.status === "failed") summary.append(" · ", el("span", "t-bad", `✗ exit ${item.exit}`));
       const lines = item.lines.map((line) => el("div", /FAILED/.test(line) ? "t-bad" : "t-dim", line));
       return el("div", "t-tool", summary, ...lines);

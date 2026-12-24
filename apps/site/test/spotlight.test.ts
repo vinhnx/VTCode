@@ -67,3 +67,11 @@ test("dragging one video pauses the other", () => {
   spotlight.hold(terminal);
   expect(app.playing).toBe(false);
 });
+
+test("a video started by hand gives way once it leaves the screen", () => {
+  const { terminal, scroll } = setup();
+  scroll(1, 1);
+  terminal.play();
+  expect(scroll(1, 0.05)).toEqual([false, true]);
+  expect(scroll(1, 0)).toEqual([true, false]);
+});

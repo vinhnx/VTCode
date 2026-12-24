@@ -21,7 +21,9 @@ export class Spotlight<T extends Playable> {
     for (const [candidate, shown] of this.#shares) {
       if (shown >= ENOUGH && shown > most) [best, most] = [candidate, shown];
     }
-    if (best === this.#inView) return;
+    // A video the visitor started keeps playing beside a larger one until it has left the screen.
+    const currentShows = this.#current !== undefined && (this.#shares.get(this.#current) ?? 0) > 0;
+    if (best === this.#inView && (currentShows || best === undefined)) return;
     this.#inView = best;
     if (best && !this.#held.has(best)) best.play();
     else this.#current?.pause();

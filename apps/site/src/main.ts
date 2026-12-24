@@ -1,6 +1,7 @@
 import { desktop } from "./desktop";
 import { byId, part } from "./dom";
 import { film } from "./film";
+import { flash } from "./flash";
 import type { Player } from "./player";
 import { cuesFor } from "./replay";
 import type { Session } from "./session";
@@ -55,17 +56,6 @@ const watcher = new IntersectionObserver((entries) => {
   }
 }, { threshold: Array.from({ length: 21 }, (_, step) => step / 20) });
 for (const { root } of films) watcher.observe(root);
-
-/** Show `message` on a button for a moment. */
-function flash(label: Element, message: string): void {
-  const usual = label.textContent;
-  label.textContent = message;
-  label.classList.add("flash");
-  setTimeout(() => {
-    label.textContent = usual;
-    label.classList.remove("flash");
-  }, 1600);
-}
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   button.addEventListener("click", async () => {
