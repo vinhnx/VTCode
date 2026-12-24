@@ -237,6 +237,7 @@ echo "Testing upload_release_asset_with_retry..."
 
 # Stub sleep to keep the test fast; count gh invocations via a file so
 # command substitution / subshells do not lose the counter.
+# shellcheck disable=SC2329
 sleep() { :; }
 retry_calls="$tmp/retry-calls"
 : >"$retry_calls"
@@ -479,6 +480,71 @@ if [[ "$filtered_calls" == $'200\n100' ]]; then
 else
     fail_test "unexpected artifact lookup sequence: '$filtered_calls'"
 fi
+
+echo "Testing required targets and the wait for a running CI build..."
+
+# Run 200 is a successful build of this version without Windows; run 100 has it.
+# Both publish the Linux archives.
+# shellcheck disable=SC2329
+gh() {
+    if [[ "$1" == "run" ]]; then
+        printf '200\n100\n'
+    elif [[ "$*" == *"/runs/200/"* ]]; then
+        printf 'vtcode-9.9.9-x86_64-unknown-linux-gnu\n'
+    else
+        printf 'vtcode-9.9.9-x86_64-unknown-linux-gnu\nvtcode-9.9.9-x86_64-pc-windows-msvc\n'
+    fi
+}
+export -f gh
+got=$(find_ci_run_for_version "9.9.9" 20 x86_64-unknown-linux-gnu x86_64-pc-windows-msvc || true)
+if [[ "$got" == "100" ]]; then
+    pass "a run without a required target is skipped"
+else
+    fail_test "required targets: expected 100, got '$got'"
+fi
+
+# `ci_waits` counts the waits. The build is not listed yet, then runs, then succeeds.
+# Real jq evaluates the filters, so a wrong filter fails here.
+ci_waits="$tmp/ci-waits"
+# shellcheck disable=SC2329
+sleep() { echo wait >>"$ci_waits"; }
+# shellcheck disable=SC2329
+gh() {
+    if [[ "$1" == "api" ]]; then
+        printf 'vtcode-9.9.9-x86_64-unknown-linux-gnu\n'
+        return
+    fi
+    local filter="" rows
+    while [[ $# -gt 0 ]]; do
+        [[ "$1" != "--jq" ]] || filter=$2
+        shift
+    done
+    case "$SCENARIO:$(grep -c wait "$ci_waits")" in
+    appears:[01] | never:*) rows='' ;;
+    appears:[2-9] | appears:1[0-9]) rows='{"databaseId":7,"status":"in_progress","conclusion":""}' ;;
+    *) rows='{"databaseId":7,"status":"completed","conclusion":"success"}' ;;
+    esac
+    printf '[%s]' "$rows" | jq '[.[] | . + {headBranch: "main", event: "workflow_dispatch"}]' | jq -r "$filter"
+}
+export -f gh sleep
+
+: >"$ci_waits"
+got=$(SCENARIO=appears wait_for_ci_run "9.9.9" x86_64-unknown-linux-gnu 2>/dev/null || true)
+if [[ "$got" == "7" && "$(grep -c wait "$ci_waits")" -eq 20 ]]; then
+    pass "wait_for_ci_run waits for a build that appears late and finishes later"
+else
+    fail_test "wait_for_ci_run: got '$got' after $(grep -c wait "$ci_waits") waits"
+fi
+
+: >"$ci_waits"
+if SCENARIO=never wait_for_ci_run "9.9.9" x86_64-unknown-linux-gnu >/dev/null 2>&1; then
+    fail_test "wait_for_ci_run should fail when no build exists"
+elif [[ "$(grep -c wait "$ci_waits")" -eq 12 ]]; then
+    pass "wait_for_ci_run gives up when no build appears"
+else
+    fail_test "wait_for_ci_run gave up after $(grep -c wait "$ci_waits") waits"
+fi
+unset -f sleep
 
 echo "Testing ensure_release_push_access..."
 

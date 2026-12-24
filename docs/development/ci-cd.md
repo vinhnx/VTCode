@@ -436,7 +436,8 @@ waiting for one, and a runner spent about 15 minutes compiling for seconds of te
 It lints and tests the desktop app, and runs the desktop service, sandbox path-policy, TUI snapshot and PTY tests. It runs:
 
 - from the pre-push hook, on a Mac, when a change touches `DESKTOP_PATHS` or `PLATFORM_PREFIXES` in `scripts/ci_scope.py`
-  (install the hooks once with `./scripts/install-hooks.sh`);
+  (install the hooks once with `./scripts/install-hooks.sh`). The hook refuses to push such a change from a branch
+  that is not checked out, because it can only test the checkout;
 - from `scripts/release.sh`, before the version is tagged;
 - every Monday (05:30 UTC) in `desktop-macos.yml`, which also builds the app bundle. Start it by hand with
   `gh workflow run desktop-macos.yml --ref <branch>`.

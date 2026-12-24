@@ -491,45 +491,6 @@ main() {
 		# Download Linux and Windows binaries from CI artifacts
 		print_info "Downloading Linux and Windows binaries from CI..."
 
-		# Newest successful run that actually built THIS version. Falling
-		# back to the plain newest successful run would select the previous
-		# release's run while this version's CI is still queued/building;
-		# its artifacts are named for the old version, so every download
-		# misses and the release aborts. Match on the version embedded in
-		# the artifact names instead.
-		print_info "Looking for a successful CI run that built $released_version..."
-		local run_id
-		run_id=$(find_ci_run_for_version "$released_version" 20 || true)
-
-		if [[ -z "$run_id" ]]; then
-			# No success yet: CI started in Step 3.5 and is still building. Wait
-			# for the newest active run instead of aborting.
-			# gh 2.102.0 quirk: server-side `--branch`/`--event` filters
-			# return `[]` with `--json` (see find_ci_run_for_version), so
-			# filter locally in jq instead.
-			local active_run=""
-			active_run=$(gh run list --workflow build-linux-windows.yml --limit 5 --json databaseId,status,headBranch,event --jq '.[] | select((.status == "in_progress" or .status == "queued") and .headBranch == "main" and .event == "workflow_dispatch") | .databaseId' 2>/dev/null | head -1 || true)
-			if [[ -n "$active_run" ]]; then
-				print_info "CI run $active_run still in progress; waiting for completion..."
-				# `gh run watch` blocks until the run completes and exits
-				# nonzero unless the conclusion is success. CI jobs carry
-				# 45m timeouts, so a stalled run is bounded server-side. The
-				# active run is not guaranteed to be this version's (a retry of
-				# a previous version could still be building), so confirm it
-				# published this version's artifacts before adopting it.
-				if gh run watch "$active_run" --exit-status >/dev/null 2>&1; then
-					if ci_run_has_version_artifact "$active_run" "$released_version"; then
-						print_success "CI builds completed successfully"
-						run_id="$active_run"
-					else
-						print_warning "CI run $active_run did not build $released_version - will use macOS binaries only"
-					fi
-				else
-					print_warning "CI run $active_run did not succeed - will use macOS binaries only"
-				fi
-			fi
-		fi
-
 		# Windows x86_64 is REQUIRED for the legacy updater bridge by default so
 		# every release rescues all users. The bridge also rescues Windows
 		# v0.141.0-v0.141.4 users, whose updater used the `{target}.tar.gz`
@@ -538,6 +499,16 @@ main() {
 		# emergency macOS/Linux rescue when Windows CI is flaky and would
 		# otherwise block the release.
 		local require_windows="${RELEASE_REQUIRE_WINDOWS:-true}"
+
+		# CI started in Step 3.5 and may still be building. Only a run with every
+		# required target of THIS version will do.
+		local -a ci_targets=(x86_64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-gnu)
+		if [[ "$require_windows" == "true" ]]; then
+			ci_targets+=(x86_64-pc-windows-msvc)
+		fi
+		print_info "Looking for a successful CI run that built $released_version..."
+		local run_id
+		run_id=$(wait_for_ci_run "$released_version" "${ci_targets[@]}" || true)
 
 		if [[ -n "$run_id" ]]; then
 			# Download all artifacts from the CI run

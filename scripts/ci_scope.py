@@ -124,8 +124,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", required=True, help="git sha to diff against")
     parser.add_argument("--main", action="store_true", help="also cover what pull requests leave to main")
+    parser.add_argument("--head", default="HEAD", help="Commit to compare instead of the checkout.")
     args = parser.parse_args()
-    changed = changed_files_for_base(args.base, str(Path(__file__).resolve().parents[1]))
+    changed = changed_files_for_base(args.base, str(Path(__file__).resolve().parents[1]), args.head)
     needs = {
         "rust": needs_rust(changed),
         "web": needs_web(changed),

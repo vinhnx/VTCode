@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -165,6 +166,24 @@ class ScopeTests(unittest.TestCase):
         gates = job(CI, "fast-gates")
         self.assertIn("VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ needs.scope.outputs.base ||", gates)
         self.assertIn("    needs: scope\n    if: ${{ !cancelled() }}\n", gates, "a failed scope job must not skip the gate")
+
+    def test_another_commit_can_be_compared_without_checking_it_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"]
+                return subprocess.check_output(["git", *identity, *args], cwd=tmp, text=True).strip()
+
+            git("init", "-q")
+            git("commit", "-q", "--allow-empty", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            (Path(tmp) / "pushed.rs").touch()
+            git("add", ".")
+            git("commit", "-q", "-m", "other")
+            other = git("rev-parse", "HEAD")
+            git("checkout", "-q", base)
+            (Path(tmp) / "untracked.rs").touch()
+            self.assertEqual(ci_scope.changed_files_for_base(base, tmp, head=other), ["pushed.rs"])
+            self.assertEqual(ci_scope.changed_files_for_base(base, tmp), ["untracked.rs"])
 
     def test_pull_requests_leave_shared_code_on_windows_to_main(self):
         shared = ["crates/codegen/vtcode-core/src/lib.rs"]

@@ -12,16 +12,36 @@
 
 set -euo pipefail
 
-./scripts/check-dev.sh --quiet --workspace
+# Whether the commit $1 needs the macOS checks. Without origin/main there is
+# nothing to compare with, so it does. Only a clear "no" from the scope script
+# skips them, so an error there runs them too.
+needs_mac() {
+	local base
+	base=$(git merge-base origin/main "$1" 2>/dev/null || true)
+	[ "$base" != "$1" ] || return 1
+	[ -n "$base" ] || return 0
+	! python3 scripts/ci_scope.py --base "$base" --head "$1" | grep -x 'mac=false' >/dev/null
+}
 
+# Git lists each pushed ref on stdin: <local ref> <commit> <remote ref> <commit>.
+# An all-zero commit deletes the remote ref.
+run_mac=false
 if [ "$(uname -s)" = "Darwin" ]; then
-	# Without origin/main there is nothing to compare with, so the checks run.
-	base=$(git merge-base origin/main HEAD 2>/dev/null || true)
-	if [ "$base" = "$(git rev-parse HEAD)" ]; then
-		exit 0
-	fi
-	# Only a clear "no" skips them, so an error in the scope script runs them too.
-	if [ -z "$base" ] || ! python3 scripts/ci_scope.py --base "$base" | grep -x 'mac=false' >/dev/null; then
-		./scripts/check.sh macos
-	fi
+	head=$(git rev-parse HEAD)
+	while read -r ref commit _; do
+		[ -n "${commit//0/}" ] || continue
+		commit=$(git rev-parse --verify --quiet "$commit^{commit}") || continue
+		needs_mac "$commit" || continue
+		if [ "$commit" != "$head" ]; then
+			echo "pre-push: $ref needs the macOS checks, but it is not checked out here." >&2
+			echo "Check it out and push again. To push without any checks, use git push --no-verify." >&2
+			exit 1
+		fi
+		run_mac=true
+	done
+fi
+
+./scripts/check-dev.sh --quiet --workspace
+if [ "$run_mac" = true ]; then
+	./scripts/check.sh macos
 fi

@@ -322,9 +322,12 @@ download_ci_artifact_with_retry() {
     done
 }
 
-# Return 0 when CI run <run-id> published a build artifact for <version>.
+# Return 0 when CI run <run-id> published <version> for every <target>.
 #
-#   ci_run_has_version_artifact <run-id> <version>
+#   ci_run_has_version_artifact <run-id> <version> [target...]
+#
+# The default target is x86_64-unknown-linux-gnu. Name the targets a release
+# needs: a manual run can skip Windows and still succeed.
 #
 # `build-linux-windows.yml` names its artifacts `vtcode-<tag>-<target>`, and a
 # `workflow_dispatch` run does NOT expose its `tag` input through the API
@@ -332,22 +335,27 @@ download_ci_artifact_with_retry() {
 # which release a run built. Uses the `{owner}/{repo}` placeholder so it works
 # from any checkout of the repo. Returns nonzero on any API failure.
 ci_run_has_version_artifact() {
-    if [[ $# -ne 2 ]]; then
-        echo "usage: ci_run_has_version_artifact <run-id> <version>" >&2
+    if [[ $# -lt 2 ]]; then
+        echo "usage: ci_run_has_version_artifact <run-id> <version> [target...]" >&2
         return 2
     fi
     local run_id=$1
     local version=$2
+    shift 2
+    [[ $# -gt 0 ]] || set -- x86_64-unknown-linux-gnu
     local names
     names=$(gh api --paginate "repos/{owner}/{repo}/actions/runs/${run_id}/artifacts" \
         --jq '.artifacts[].name' 2>/dev/null) || return 1
-    grep -qxF "vtcode-${version}-x86_64-unknown-linux-gnu" <<<"$names"
+    local target
+    for target in "$@"; do
+        grep -qxF "vtcode-${version}-${target}" <<<"$names" || return 1
+    done
 }
 
 # Print the newest successful `build-linux-windows.yml` run that built
 # <version>, or nothing (nonzero) when no such run exists.
 #
-#   find_ci_run_for_version <version> [max-runs]
+#   find_ci_run_for_version <version> [max-runs] [target...]
 #
 # Recency alone is not enough to identify a release's CI run. While a new
 # version's run is still queued or building, the newest *successful* run
@@ -363,22 +371,62 @@ ci_run_has_version_artifact() {
 # `--json` without those filters). Filter `--branch main --event
 # workflow_dispatch` locally in `--jq` instead of passing them server-side.
 find_ci_run_for_version() {
-    if [[ $# -lt 1 || $# -gt 2 ]]; then
-        echo "usage: find_ci_run_for_version <version> [max-runs]" >&2
+    if [[ $# -lt 1 ]]; then
+        echo "usage: find_ci_run_for_version <version> [max-runs] [target...]" >&2
         return 2
     fi
     local version=$1
     local max_runs=${2:-20}
+    shift $(($# > 1 ? 2 : 1))
     local candidate
     while IFS= read -r candidate; do
         [[ -n "$candidate" ]] || continue
-        if ci_run_has_version_artifact "$candidate" "$version"; then
+        if ci_run_has_version_artifact "$candidate" "$version" "$@"; then
             printf '%s\n' "$candidate"
             return 0
         fi
     done < <(gh run list --workflow build-linux-windows.yml --limit "$max_runs" \
         --json databaseId,conclusion,headBranch,event \
         --jq '.[] | select(.conclusion == "success" and .headBranch == "main" and .event == "workflow_dispatch") | .databaseId' 2>/dev/null)
+    return 1
+}
+
+# Wait for a successful run that built <version> for every <target>, and print
+# its id. Progress goes to stderr.
+#
+#   wait_for_ci_run <version> [target...]
+#
+# A run does not show which version it builds until it uploads artifacts, so this
+# looks again while any build runs. A new run can take minutes to appear: give up
+# after 6 minutes without one, or after 2 hours.
+wait_for_ci_run() {
+    if [[ $# -lt 1 ]]; then
+        echo "usage: wait_for_ci_run <version> [target...]" >&2
+        return 2
+    fi
+    local version=$1
+    shift
+    local polls active idle=0
+    for ((polls = 0; polls < 240; polls++)); do
+        if find_ci_run_for_version "$version" 20 "$@"; then
+            return 0
+        fi
+        # Filtered in jq, not with --branch/--event: see find_ci_run_for_version.
+        active=$(gh run list --workflow build-linux-windows.yml --limit 20 \
+            --json databaseId,status,headBranch,event \
+            --jq '[.[] | select(.status != "completed" and .headBranch == "main" and .event == "workflow_dispatch") | .databaseId] | join(" ")' 2>/dev/null || true)
+        if [[ -n "$active" ]]; then
+            idle=0
+        elif ((idle >= 12)); then
+            echo "no CI build of $version succeeded, and none is running" >&2
+            return 1
+        else
+            idle=$((idle + 1))
+        fi
+        ((polls % 10 != 0)) || echo "waiting for the CI build of $version (running: ${active:-none yet})..." >&2
+        sleep 30
+    done
+    echo "gave up waiting for the CI build of $version" >&2
     return 1
 }
 
