@@ -17,7 +17,7 @@
   the newest row until the visitor scrolls up.
 - Never draw inside a `ResizeObserver` callback: drawing can resize the window. Wait for the next frame.
 - Sound is on by default. Browsers hold sound until the first click or key, so never queue notes
-  while the context is paused. Under reduced motion the videos still play, but the
+  while the context is paused; the button shows sound as on meanwhile. Under reduced motion the videos still play, but the
   opening close-up dissolves instead of moving and jumps to a turn are not animated.
 - Everything wears Noir, the theme the Mac app starts with: the page (`site.css`), the Mac window (`desk.css`), and the
   terminal and terminal output (`term.css`). Controls are the Mac app's: 8 px buttons, 12 px cards, 16 px frames, one

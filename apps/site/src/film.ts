@@ -161,8 +161,9 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
     player,
     showSound() {
       soundButton.setAttribute("aria-pressed", String(sound.on));
-      const audible = sound.on && !sound.waiting;
-      setIcon(soundButton, audible ? "sound" : "muted", sound.waiting ? "Click for sound" : audible ? "Sound on" : "Sound off");
+      // Sound the browser still holds back shows as on, because it starts by itself with the visitor's first click.
+      const label = sound.waiting ? "Sound on, starts with your first click" : sound.on ? "Sound on" : "Sound off";
+      setIcon(soundButton, sound.on ? "sound" : "muted", label);
     },
   };
 }

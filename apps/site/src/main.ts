@@ -33,8 +33,7 @@ sound.changed();
 const unlock = ({ target }: Event): void => {
   if (!(target instanceof Element && target.closest(".sound"))) sound.unlock();
 };
-document.addEventListener("click", unlock);
-document.addEventListener("keydown", unlock);
+for (const type of ["pointerdown", "click", "keydown"]) document.addEventListener(type, unlock);
 
 const requested = new URLSearchParams(location.search).get("t");
 const frozen = requested === null || requested === "" ? Number.NaN : Number(requested);
