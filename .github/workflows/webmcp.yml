@@ -11,6 +11,10 @@ on:
       - .github/workflows/webmcp.yml
       - apps/site/**
       - apps/webmcp/**
+      - resources/icons/**
+      - crates/codegen/vtcode-ui/src/theme/registry/curated.rs
+      - crates/codegen/vtcode-config/src/constants/defaults.rs
+      - crates/codegen/vtcode-desktop/src/desktop/themes/mod.rs
 
 concurrency:
   group: webmcp-app-pages
