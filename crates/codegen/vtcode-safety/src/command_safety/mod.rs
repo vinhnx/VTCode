@@ -19,6 +19,7 @@ pub mod rm_approval;
 pub mod safe_command_registry;
 pub mod shell_parser;
 pub mod unified;
+mod vanishing_words;
 #[cfg(windows)]
 pub mod windows;
 #[cfg(windows)]
@@ -42,6 +43,7 @@ pub use rm_approval::recursive_rm_targets_require_approval_in_directory;
 pub use safe_command_registry::{SafeCommandRegistry, SafetyDecision};
 pub use shell_parser::{is_inline_script_shell, parse_bash_lc_commands, shell_inline_script};
 pub use unified::{EvaluationReason, EvaluationResult, UnifiedCommandEvaluator};
+pub use vanishing_words::without_vanishing_words;
 #[cfg(windows)]
 pub use windows_cmdlet_db::{CmdletCategory, CmdletDatabase, CmdletInfo, CmdletSeverity};
 #[cfg(windows)]

@@ -20,12 +20,14 @@
 //! Falls back to basic tokenization for minimal shell syntax.
 
 mod ast;
+mod dynamic_find;
 
 use anyhow::Result;
 
 #[cfg(test)]
 pub(crate) use ast::bash_grammar_has_command_substitution;
 pub use ast::{BashNode, BashTree, prewarm_bash_parser};
+pub use dynamic_find::contains_dynamic_find_syntax;
 
 /// Parses a shell script into individual commands using tree-sitter bash grammar
 ///
@@ -128,71 +130,6 @@ pub fn contains_dynamic_shell_syntax(command: &str) -> bool {
     }
 
     quote.is_some()
-}
-
-/// Returns whether a `find` command contains shell syntax that can change the
-/// literal option tokens after approval-time tokenization.
-pub fn contains_dynamic_find_syntax(script: &str) -> bool {
-    // A clean grammar parse makes per-command verdicts authoritative: only a
-    // find command's own text can implicate it, so a glob in a neighboring
-    // `;`-segment (session 20261202T051141Z: a static find chained with an
-    // `rg dir-*/` tail) no longer blocks the whole script. Raw command spans
-    // — not extracted words — are scanned so node kinds the extractor drops
-    // (brace expansion) stay covered.
-    match BashTree::parse(script) {
-        Ok(tree) if !tree.has_error() => {
-            let mut spans = Vec::new();
-            collect_find_command_spans(tree.root(), &mut spans);
-            if spans.iter().any(|span| contains_dynamic_shell_syntax(span)) {
-                return true;
-            }
-            // A find word with no bare-command span (sudo/command/env wrapper,
-            // nested `sh -c` script, find-as-argument) escapes the span walk:
-            // stay conservative for exactly that residue. On a clean parse
-            // every bare find contributes one span, so any surplus find word
-            // proves an unwalkable shape.
-            count_find_words(script) > spans.len() && contains_dynamic_shell_syntax(script)
-        }
-        // Be conservative when the grammar cannot identify the command shape:
-        // a raw script containing a find invocation and dynamic syntax must
-        // not pass preflight just because parsing was incomplete.
-        _ => fallback_dynamic_find_syntax(script),
-    }
-}
-
-/// Raw source spans of every `find` command in the tree, nested commands
-/// included. Spans (rather than extracted words) keep brace expansion and
-/// other dropped node kinds visible to the dynamic-syntax scan.
-fn collect_find_command_spans<'a>(node: BashNode<'a>, spans: &mut Vec<&'a str>) {
-    if matches!(node.kind(), "command" | "simple_command")
-        && node
-            .children()
-            .iter()
-            .any(|child| child.kind() == "command_name" && base_command_name(child.text().trim()) == "find")
-    {
-        spans.push(node.text());
-    }
-    for child in node.children() {
-        collect_find_command_spans(child, spans);
-    }
-}
-
-/// Script-wide fallback for input the grammar cannot parse: any find word
-/// plus any dynamic syntax anywhere rejects.
-fn fallback_dynamic_find_syntax(script: &str) -> bool {
-    count_find_words(script) > 0 && contains_dynamic_shell_syntax(script)
-}
-
-/// Whitespace words resolving to the `find` command (absolute paths unwrapped,
-/// surrounding punctuation trimmed).
-fn count_find_words(script: &str) -> usize {
-    script
-        .split_whitespace()
-        .filter(|word| {
-            let command = word.trim_matches(|character: char| !character.is_ascii_alphanumeric() && character != '/');
-            base_command_name(command) == "find"
-        })
-        .count()
 }
 
 /// Returns whether every redirection in a static shell script only routes
@@ -560,39 +497,19 @@ fn extract_command_from_node(node: BashNode<'_>) -> Option<Vec<String>> {
         }
     }
 
-    // Extract arguments from command node
+    // Every child except a redirection is one word of the command, so the whole
+    // span is kept whatever its node kind: `KEY=value` prefixes, quoted and
+    // concatenated values, bare numbers, and expansions. Listing accepted kinds
+    // instead would silently drop the rest and shift later arguments
+    // (`timeout 600 prog` read as `timeout prog`), which both hides the wrapped
+    // program from the dangerous-command detector and rejects safe commands.
     for child in node.children() {
-        if child.kind() == "command_name" {
-            let trimmed = child.text().trim();
-            if !trimmed.is_empty() {
-                command.push(trimmed.to_string());
-            }
+        if child.kind().ends_with("_redirect") {
             continue;
         }
-
-        // Leading `KEY=value` prefixes and concatenated assignment values
-        // (`NODE_OPTIONS='--require ./x'`) are part of the command's
-        // environment contract. Keep them as one word so intent/activity
-        // classification can inspect injection keys;
-        // `command_words_after_environment_prefix` still strips them before
-        // locating the executable. `concatenation` must use the full span
-        // text — its children are only the `NAME=` and quoted value pieces.
-        if matches!(child.kind(), "variable_assignment" | "concatenation") {
-            let trimmed = child.text().trim();
-            if !trimmed.is_empty() {
-                command.push(trimmed.to_string());
-            }
-            continue;
-        }
-
-        if matches!(
-            child.kind(),
-            "word" | "string" | "raw_string" | "ansi_c_string" | "simple_expansion" | "variable_expansion"
-        ) {
-            let trimmed = child.text().trim();
-            if !trimmed.is_empty() {
-                command.push(trimmed.to_string());
-            }
+        let trimmed = child.text().trim();
+        if !trimmed.is_empty() {
+            command.push(trimmed.to_string());
         }
     }
 

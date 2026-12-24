@@ -445,3 +445,129 @@ fn segment_split_rejection_names_substitution_construct_and_offset() {
         assert!(message.contains(remedy), "rejection must name the quoting remedy ({script:?}): {message}");
     }
 }
+
+#[test]
+fn every_command_argument_kind_is_extracted() {
+    // The grammar gives bare numbers, expansions, and substitutions their own
+    // node kinds. Dropping any of them shifts later arguments onto the wrong
+    // position for every classifier that reads the words by index.
+    for (script, expected) in [
+        ("timeout 600 ./check.sh --changed", vec!["timeout", "600", "./check.sh", "--changed"]),
+        ("head -n 5 notes.txt", vec!["head", "-n", "5", "notes.txt"]),
+        ("echo ${HOME} $((1+2)) $(date) end", vec!["echo", "${HOME}", "$((1+2))", "$(date)", "end"]),
+        // Redirections route output and are not arguments.
+        ("sleep 3 2>/dev/null", vec!["sleep", "3"]),
+    ] {
+        assert_eq!(
+            parse_shell_commands_tree_sitter(script),
+            Ok(vec![expected.into_iter().map(String::from).collect()])
+        );
+    }
+}
+
+#[test]
+fn runner_operands_do_not_hide_or_misreport_the_wrapped_program() {
+    use crate::command_safety::validate_shell_script;
+
+    // The duration used to vanish, so `--changed` was read as the program.
+    assert!(validate_shell_script("timeout 600 ./scripts/check-dev.sh --changed 2>&1 | tail -c 4000").is_ok());
+    // The same shift made the real program look like the runner's operand.
+    for script in [
+        "timeout 5 mkfs /dev/disk9",
+        "nice -n 10 shutdown now",
+        "echo ok; timeout 5 mkfs /dev/disk9",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "must stay blocked: {script}");
+    }
+}
+
+#[test]
+fn quoted_interpreter_heredoc_text_is_not_a_find_command() {
+    // Sessions 20261215 and 20261221: a Python comment containing the word
+    // "find" plus ordinary indexing rejected the whole script.
+    assert!(!contains_dynamic_find_syntax(
+        "python3 - << 'PY' > out.txt 2>&1\n# find first index\nx = d['a']\nPY\ncat out.txt"
+    ));
+    assert!(!contains_dynamic_find_syntax("timeout 30 python3 <<\"PY\"\n# find x\ny = [1]\nPY"));
+
+    // Commands outside the body keep their own verdict.
+    assert!(contains_dynamic_find_syntax("python3 <<'PY'\n# find x\nPY\nsudo find $DIR -name x"));
+    // An unquoted delimiter expands the body in the outer shell.
+    assert!(contains_dynamic_find_syntax("python3 <<PY\n# find $X\nPY"));
+    // A body that a shell reads, directly or through a pipe, is a script.
+    assert!(contains_dynamic_find_syntax("bash <<'EOF'\nfind src -exe$''c touch x {} +\nEOF"));
+    assert!(contains_dynamic_find_syntax("sudo bash <<'EOF'\nfind src -exe$''c touch x {} +\nEOF"));
+    assert!(contains_dynamic_find_syntax("cat <<'EOF' | bash\nfind src -exe$''c touch x {} +\nEOF"));
+    // Unterminated bodies are malformed and stay conservative.
+    assert!(contains_dynamic_find_syntax("python3 <<'PY'\n# find x\ny = [1]"));
+}
+
+#[test]
+fn expansions_that_may_vanish_do_not_shift_a_dangerous_command() {
+    use crate::command_safety::validate_shell_script;
+
+    // An unset, unquoted variable leaves no argument behind, so the shell runs
+    // the command without that word.
+    for script in [
+        "git ${X} reset --hard",
+        "git $X reset --hard",
+        "rm ${X} -rf /",
+        "sudo -u ${X} root mkfs /dev/disk9",
+        "timeout ${X} 5 mkfs /dev/disk9",
+        "nice -n ${X} 5 mkfs /dev/disk9",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "must stay blocked: {script}");
+    }
+    for script in [
+        "git ${X} status",
+        "git -C ${DIR} log -n 5",
+        "timeout $T cargo test",
+        "timeout ${T} make",
+        "timeout $T npm init",
+        // Quoting keeps an empty argument in place, so nothing shifts.
+        "git \"${X}\" reset --hard",
+    ] {
+        assert!(validate_shell_script(script).is_ok(), "must stay allowed: {script}");
+    }
+}
+
+#[test]
+fn heredoc_output_that_reaches_a_shell_keeps_the_body_in_the_find_check() {
+    let find = "find src -exe$''c touch x {} +";
+    for script in [
+        format!("python3 <<'PY' | bash\nprint(\" {find}\")\nPY"),
+        format!("python3 <<'PY' > >(bash)\nprint(\" {find}\")\nPY"),
+        format!("python3 > >(bash) <<'PY'\nprint(\" {find}\")\nPY"),
+        format!("bash <(python3 <<'PY'\nprint(\" {find}\")\nPY\n)"),
+        format!("{{ python3 <<'PY'\nprint(\" {find}\")\nPY\n}} | bash"),
+        // The name does not have to reach the interpreter.
+        format!("python3() {{ bash; }}\npython3 <<'PY'\n{find}\nPY"),
+        format!("./python3 <<'PY'\n{find}\nPY"),
+    ] {
+        assert!(contains_dynamic_find_syntax(&script), "{script}");
+    }
+}
+
+#[test]
+fn heredoc_delimiters_the_grammar_misreads_do_not_hide_commands() {
+    use crate::command_safety::validate_shell_script;
+
+    // Bash keeps the backslash in a quoted delimiter and ends the body at
+    // `P\Y`; the grammar drops it and reads on to `PY`.
+    for delimiter in ["'P\\Y'", "\"P\\Y\""] {
+        let script = format!("cat <<{delimiter}\nx\nP\\Y\nmkfs /dev/disk9\nPY");
+        assert!(validate_shell_script(&script).is_err(), "{script}");
+        assert!(parse_shell_commands_tree_sitter(&script).is_err(), "{script}");
+        let script = format!("python3 <<{delimiter}\nx=1\nP\\Y\nfind src -exe$''c touch x {{}} +\nPY");
+        assert!(contains_dynamic_find_syntax(&script), "{script}");
+    }
+    // A nested script hides its write targets when it cannot be parsed, so the
+    // command around it has to be rejected.
+    assert_eq!(output_redirection_destinations("bash -c \"cat > .git/config <<'EOF'\nx\nEOF\""), [".git/config"]);
+    assert!(validate_shell_script("bash -c \"cat > .git/config <<'P\\Y'\nx\nP\\Y\"").is_err());
+    for opener in ["EOF", "'EOF'", "\"EOF\"", "\\EOF", "'END-1'"] {
+        let end = opener.trim_matches(['\'', '"', '\\']);
+        let script = format!("cat <<{opener} > out.txt\nx\n{end}");
+        assert_eq!(parse_shell_commands_tree_sitter(&script), Ok(vec![vec!["cat".to_string()]]), "{script}");
+    }
+}

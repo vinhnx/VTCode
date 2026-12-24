@@ -17,9 +17,17 @@
 /// Checks if a command appears dangerous to execute.
 /// Returns true if the command should be blocked before execution.
 pub fn command_might_be_dangerous(command: &[String]) -> bool {
-    let Some(command) = unwrap_command_prefix(command) else {
+    let Some(unwrapped) = unwrap_command_prefix(command) else {
         return !command.is_empty();
     };
+    // Some words only exist when a variable is set. A reading without them
+    // that does not unwrap is not runnable, so only a positive match counts.
+    unwrapped_command_is_dangerous(unwrapped)
+        || super::without_vanishing_words(command)
+            .is_some_and(|reduced| unwrap_command_prefix(&reduced).is_some_and(unwrapped_command_is_dangerous))
+}
+
+fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
     let Some(executable) = command.first() else {
         return false;
     };
@@ -55,6 +63,11 @@ pub fn command_might_be_dangerous(command: &[String]) -> bool {
         // text is statically known until the substitution runs, so the script
         // cannot be admitted as safe.
         if super::contains_command_substitution(script) {
+            return true;
+        }
+        // Checks on nested redirections see nothing when the grammar rejects the
+        // script, so a heredoc it cannot delimit is not admitted either.
+        if script.contains("<<") && crate::command_safety::shell_parser::BashTree::parse(script).is_err() {
             return true;
         }
         if let Ok(sub_commands) = crate::command_safety::shell_parser::parse_shell_commands(script) {
@@ -105,6 +118,11 @@ pub(super) fn strip_nested_script_quotes(script: &str) -> &str {
 /// perform arbitrary effects that argv-level command classification cannot
 /// prove safe.
 pub fn command_requires_approval(command: &[String]) -> bool {
+    literal_command_requires_approval(command)
+        || super::without_vanishing_words(command).is_some_and(|reduced| literal_command_requires_approval(&reduced))
+}
+
+fn literal_command_requires_approval(command: &[String]) -> bool {
     let Some(command) = unwrap_command_prefix(command) else {
         return false;
     };
@@ -321,7 +339,12 @@ fn skip_runner_options<'a>(arguments: &'a [String], grammar: &RunnerGrammar) -> 
             break;
         }
     }
-    let program = rest.get(grammar.leading_operands..)?;
+    let (operands, program) = rest.split_at_checked(grammar.leading_operands)?;
+    // `timeout` rejects an operand that is not a duration, so one that cannot
+    // be a duration means the words were misread.
+    if !operands.iter().all(|operand| may_be_duration(operand)) {
+        return None;
+    }
     // GNU getopt permutes options past positional operands, so a value-taking
     // option can sit after the duration (`timeout 5 -s KILL rm`). The prefix
     // scan cannot account for it: presenting that option as the program would
@@ -330,6 +353,14 @@ fn skip_runner_options<'a>(arguments: &'a [String], grammar: &RunnerGrammar) -> 
         return None;
     }
     Some(program)
+}
+
+/// Whether a `timeout` operand is a number (`5`, `1.5h`, `inf`), or is quoted
+/// or expanded text that could hold one.
+fn may_be_duration(operand: &str) -> bool {
+    operand.starts_with(|character: char| {
+        character.is_ascii_digit() || matches!(character, '.' | '+' | '$' | '`' | '\'' | '"')
+    }) || operand.to_ascii_lowercase().starts_with("inf")
 }
 
 /// `-10` / `-+5`: a `nice` priority given without `-n`.

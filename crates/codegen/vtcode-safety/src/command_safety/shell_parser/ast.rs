@@ -192,6 +192,9 @@ pub(crate) fn parse_bash_tree(script: &str) -> Result<(tree_sitter::Tree, bool),
         let parser_guard = get_bash_parser()?;
         let mut parser = parser_guard.lock().map_err(|e| format!("Failed to lock parser: {e}"))?;
         let tree = parser.parse(script, None).ok_or_else(|| "Failed to parse script".to_string())?;
+        if script.contains("<<") && has_misread_heredoc_delimiter(BashNode { node: tree.root_node(), source: script }) {
+            return Err("heredoc delimiter needs a plain word without escapes or partial quotes".to_string());
+        }
         let has_error = tree.root_node().has_error();
         (tree, has_error)
     };
@@ -199,6 +202,34 @@ pub(crate) fn parse_bash_tree(script: &str) -> Result<(tree_sitter::Tree, bool),
     let mut cache = shell_tree_cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     drop(cache.put(script.to_string(), tree.clone()));
     Ok((tree, has_error))
+}
+
+/// Whether a heredoc delimiter is written so that the grammar and Bash may
+/// disagree about where the body ends.
+///
+/// The grammar's scanner drops a backslash that Bash keeps inside quotes, so
+/// `<<'P\Y'` ends the body at a different line and live commands after the real
+/// end are read as heredoc text. Only a bare word, one fully quoted word, and
+/// the `\WORD` form are read alike by both.
+fn has_misread_heredoc_delimiter(node: BashNode<'_>) -> bool {
+    if node.kind() == "heredoc_start" {
+        let text = node.text();
+        let word = ['\'', '"']
+            .iter()
+            .find_map(|quote| text.strip_prefix(*quote)?.strip_suffix(*quote))
+            .or_else(|| text.strip_prefix('\\'))
+            .unwrap_or(text);
+        let is_plain = !word.is_empty()
+            && !word.contains(|character: char| character.is_whitespace() || "\\'\"$`".contains(character));
+        let end = node.start_byte() + text.len();
+        let is_whole_word = node.source.get(end..).is_some_and(|rest| {
+            rest.chars()
+                .next()
+                .is_none_or(|character| character.is_whitespace() || ";&|<>()".contains(character))
+        });
+        return !(is_plain && is_whole_word);
+    }
+    node.children().into_iter().any(has_misread_heredoc_delimiter)
 }
 
 // Avoid a known upstream Bash external scanner crash (tree-sitter-bash #337).
@@ -236,8 +267,8 @@ pub(crate) fn bash_grammar_has_command_substitution(script: &str) -> Option<bool
     Some(tree_contains_kind(parsed.root(), "command_substitution"))
 }
 
-#[cfg(test)]
-fn tree_contains_kind(node: BashNode<'_>, kind: &str) -> bool {
+/// Whether `node` or any descendant has the given kind.
+pub(super) fn tree_contains_kind(node: BashNode<'_>, kind: &str) -> bool {
     node.kind() == kind || node.children().into_iter().any(|child| tree_contains_kind(child, kind))
 }
 
