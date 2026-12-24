@@ -75,7 +75,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")
 }
 
 // The light on a card follows the pointer; the style sheet draws it.
-for (const card of document.querySelectorAll<HTMLElement>(".panel:not(.film, .intro)")) {
+for (const card of document.querySelectorAll<HTMLElement>(".panel")) {
   card.addEventListener("pointermove", (event) => {
     const box = card.getBoundingClientRect();
     card.style.setProperty("--x", `${event.clientX - box.left}px`);

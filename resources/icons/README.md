@@ -20,6 +20,7 @@ smallest icon that looks sharp; larger files are for app bundles and in-app disp
 | `vtcode-app-dynamic.icns` | 285K | Prebuilt macOS bundle icon fallback, installed as `VTCode.icns` (used on macOS < 26). |
 | `AppIcon.icon/` | 35K | Layered Liquid Glass source: `icon.json` + `Assets/Foreground.png` (1024 V glyph mask). |
 | `liquid-glass/` | 380K | Tahoe appearance sources: per-variant layer pairs (see its `README.md`). |
+| `vtcode-logo.svg` | vector, 220B | Main logo: the outline `V` in the Ciapre accent (`#bfb38f`), cut to the shape. Used by the website, its tab icon and the share card. |
 | `vtcode.svg` | vector, 245B | Scalable source for docs. |
 | `vtcode-mark.svg` | vector, 195B | Outline `V` mark; the desktop welcome view draws it in the active theme. |
 | `vtcode-mono.svg` | vector, 195B | Monochrome V mark (white on transparent) for program registries. |
