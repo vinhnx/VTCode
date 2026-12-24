@@ -1,6 +1,6 @@
 /* What both windows share: the frame, the traffic lights, scrolling and the diff. Each has its own style beside this:
    desk.css for the Mac app and term.css for the terminal. Rebuilt from captures of VT Code 0.193.0. */
-.win { position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; color: var(--ink);
+.win { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; color: var(--ink);
   box-shadow: 0 0 0 0.5px #ffffff30, 0 14px 36px #0005; }
 .win i { font-style: normal; }
 .t-bar, .d-bar { display: flex; align-items: center; gap: 7px; }
