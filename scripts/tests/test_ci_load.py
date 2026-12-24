@@ -13,22 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RELEASE = (ROOT / ".github/workflows/build-linux-windows.yml").read_text()
-DESKTOP = (ROOT / ".github/workflows/desktop-macos.yml").read_text()
-
-
-def trigger_paths(text, event):
-    """Return the `on.<event>.paths` entries of a workflow."""
-    event_block = re.search(
-        rf"^  {re.escape(event)}:\n(.*?)(?=^  [\w-]+:|^\S|\Z)", text, re.M | re.S
-    )
-    if event_block is None:
-        raise AssertionError(f"missing trigger: {event}")
-    paths_block = re.search(
-        r"^    paths:\n(.*?)(?=^    [\w-]+:|^\S|\Z)", event_block.group(1), re.M | re.S
-    )
-    if paths_block is None:
-        raise AssertionError(f"missing paths filter: {event}")
-    return re.findall(r'^      - "([^"]+)"\s*$', paths_block.group(1), re.M)
 
 
 def job(text, name):
@@ -507,20 +491,6 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
             RELEASE.count("https://github.com/${GITHUB_REPOSITORY}.git"), 3
         )
         self.assertNotIn("vinhnx/VTCode.git", RELEASE)
-
-    def test_desktop_workflow_watches_its_inputs(self):
-        """These paths start the bundle build on main and, through scripts/ci_scope.py, the check on a pull request."""
-        watched = trigger_paths(DESKTOP, "push")
-        for path in (
-            "crates/codegen/vtcode-desktop/**",
-            "crates/codegen/vtcode-core/src/cli/**",
-            "crates/codegen/vtcode-ui/src/tui/**",
-            "crates/common/vtcode-desktop-protocol/**",
-            "src/cli/desktop_server/**",
-            "tests/desktop_server.rs",
-            ".github/workflows/desktop-macos.yml",
-        ):
-            self.assertIn(path, watched)
 
 
 class ZizmorGateTests(unittest.TestCase):

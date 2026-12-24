@@ -1,21 +1,26 @@
 # Pull-request and main-branch quality gate: formatting, workspace lint, the
-# full nextest suite on Linux, and a bounded nextest smoke matrix on macOS and
-# Windows, plus the website and WebMCP editor checks. A short `scope` job reads
-# the diff first, so a change that cannot reach Rust starts no Rust, macOS or
-# Windows runner (scripts/ci_scope.py). Fast gates always run.
+# full nextest suite on Linux, a bounded nextest smoke matrix on macOS and
+# Windows, the desktop app, and the website and WebMCP editor.
+#
+# A short `scope` job reads the diff first, so a change starts only the jobs it
+# can break (scripts/ci_scope.py). Fast gates always run.
 #
 # Design contract (docs/development/ci-cd.md):
 # - Same gates as the local scripts: `cargo fmt --all -- --check`,
 #   `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and
 #   `cargo nextest run --locked --workspace --profile ci-partition` (retries = 0:
 #   a test that passes only on retry is a bug, not a flake to absorb).
-# - Pushes to main run the full suite and seed the rust-cache lineage that PR
-#   jobs restore, so cache hits stay high without a separate seeding workflow.
+# - Pushes to main are compared with the last commit whose run passed, so what a
+#   cancelled or failed run left untested is picked up by the next one. When Rust
+#   changed they run the full suite, and they alone save the Rust caches that PR
+#   jobs restore.
 # - PRs run only the packages the diff can reach (scripts/select_tests.py):
 #   changed packages plus every package that transitively depends on them via
 #   normal/dev/build edges. The inputs that rerun everything are listed in
 #   scripts/select_tests.py (`--explain-rerun-all`).
-# - Every check in a job runs even after another fails, so one red run lists
+# - macOS and Windows runners start after the fast gates pass. At most one job
+#   uses a Mac.
+# - Every check in a job runs even after another fails, so one red job lists
 #   every failure instead of the first.
 
 name: CI
@@ -47,24 +52,39 @@ jobs:
       rust: ${{ steps.scope.outputs.rust }}
       web: ${{ steps.scope.outputs.web }}
       desktop: ${{ steps.scope.outputs.desktop }}
+      macos: ${{ steps.scope.outputs.macos }}
+    permissions:
+      contents: read
+      actions: read # find the last run that passed on main
     steps:
       - name: Check out source
-        if: github.event_name == 'pull_request'
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
-      # Pushes to main and manual runs leave the outputs empty, which runs every job.
+      # Manual runs, and main without an earlier green run, leave the outputs empty, which runs every job.
       - name: Read the diff
         id: scope
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
+          args=()
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            BASE_SHA=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+              --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+            args+=(--main)
+          fi
+          if [ -z "$BASE_SHA" ]; then
+            echo "Nothing to compare with: every job runs."
+            exit 0
+          fi
+          echo "Comparing with $BASE_SHA"
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          python3 scripts/ci_scope.py --base "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/ci_scope.py --base "$BASE_SHA" "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
   web:
     name: Website and WebMCP editor
@@ -104,12 +124,11 @@ jobs:
           bun test
           ./build.sh
 
-  # Takes over the macOS smoke tests from `platform-smoke`, so a pull request never needs two macOS runners.
-  # Pushes to main start this workflow through its own trigger.
+  # Also runs the macOS smoke tests, so `platform-smoke` leaves macOS out when this job runs.
   desktop:
     name: Desktop
-    needs: scope
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.desktop != 'false' }}
+    needs: [scope, fast-gates]
+    if: ${{ !cancelled() && needs.fast-gates.result == 'success' && needs.scope.outputs.desktop != 'false' }}
     uses: $/.github/workflows/desktop-macos.yml
 
   fast-gates:
@@ -140,7 +159,6 @@ jobs:
         run: |
           bash scripts/tests/test_repo_hooks.sh
           python3 -m unittest discover -s scripts/tests -p test_select_tests.py
-          python3 -m unittest discover -s scripts/tests -p test_ci_scope.py
           python3 -m unittest \
             scripts/tests/test_check_no_unwrap_expect_prod.py \
             scripts/tests/test_check_no_panic_in_result_fn.py \
@@ -192,6 +210,8 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: clippy
+          # Only main saves: the 10 GB cache limit is shared, and nothing else can read a pull request's cache.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run clippy
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
@@ -235,6 +255,7 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
         id: nextest
@@ -320,17 +341,16 @@ jobs:
   # (tool schemas, TUI rendering, sandbox path policy, PTY sessions) should.
   platform-smoke:
     name: Platform smoke (${{ matrix.os }})
-    needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
+    needs: [scope, fast-gates]
+    if: ${{ !cancelled() && needs.fast-gates.result == 'success' && needs.scope.outputs.rust != 'false' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # No macOS leg when the `desktop` job runs, because that job runs the same tests. The two conditions must stay
-      # equal (scripts/tests/test_ci_scope.py). Windows sets no run_pty: pty_tests and the real CLI sandbox launcher
-      # are Unix-only.
+      # The macOS leg runs only when the `desktop` job, which runs the same tests, does not. An unknown scope starts that
+      # job. Windows sets no run_pty: pty_tests and the real CLI sandbox launcher are Unix-only.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.scope.outputs.desktop != 'false' && '[{"os":"windows-latest","run_pty":false}]' || '[{"os":"macos-15","run_pty":true},{"os":"windows-latest","run_pty":false}]') }}
+        include: ${{ fromJSON(needs.scope.outputs.desktop == 'false' && needs.scope.outputs.macos != 'false' && '[{"os":"macos-15","run_pty":true},{"os":"windows-latest","run_pty":false}]' || '[{"os":"windows-latest","run_pty":false}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -349,6 +369,7 @@ jobs:
         with:
           # Cross-OS matrix jobs must not share a cache key (docs/development/ci-cd.md).
           key: platform-smoke-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
         id: nextest

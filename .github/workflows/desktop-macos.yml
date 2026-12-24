@@ -1,42 +1,22 @@
 name: Desktop macOS
 
 on:
-  # Pull requests: ci.yml calls this when scripts/ci_scope.py finds one of the paths below in the diff.
+  # ci.yml calls this for pull requests and pushes to main that touch a path in DESKTOP_PATHS (scripts/ci_scope.py).
   workflow_call:
-  # Pushes to main also build the bundle.
-  push:
-    branches: [main]
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "crates/codegen/vtcode-desktop/**"
-      - "crates/codegen/vtcode-bash-runner/**"
-      - "crates/codegen/vtcode-core/src/cli/**"
-      - "crates/codegen/vtcode-ui/src/tui/**"
-      - "crates/common/vtcode-desktop-protocol/**"
-      - "src/agent/runloop/unified/**"
-      - "src/cli/desktop_server.rs"
-      - "src/cli/desktop_server/**"
-      - "src/cli/dispatch/commands.rs"
-      - "src/cli/mod.rs"
-      - "src/main.rs"
-      - "src/startup/**"
-      - "tests/desktop_server.rs"
-      - "crates/codegen/vtcode-ui/AGENTS.md"
-      - "scripts/package-desktop-macos.sh"
-      - "scripts/open-desktop-macos.sh"
-      - "scripts/install.sh"
-      - "scripts/tests/test_package_desktop_macos.sh"
-      - "scripts/tests/test_open_desktop_macos.sh"
-      - "scripts/tests/test_install_desktop.sh"
-      - ".github/workflows/desktop-macos.yml"
+  # The bundle build takes 10 to 28 minutes of a macOS runner and releases build their own, so it runs once a week, or
+  # on demand.
+  workflow_dispatch:
+    inputs:
+      bundle:
+        description: "Also build and upload the app bundle"
+        type: boolean
+        default: true
+  schedule:
+    # Every Monday 05:30 UTC.
+    - cron: "30 5 * * 1"
 
 permissions:
   contents: read
-
-concurrency:
-  group: desktop-macos-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   validate-and-package:
@@ -58,6 +38,8 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: desktop-macos
+          # Only main saves: the 10 GB cache limit is shared, and nothing else can read a pull request's cache.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
         id: nextest
@@ -111,9 +93,7 @@ jobs:
         run: bash scripts/tests/test_install_desktop.sh
 
       - name: Build and verify the app bundle
-        # Push-to-main only: PRs pay ~35 min for a bundle whose upload is
-        # main-only, so the artifact would be discarded.
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ inputs.bundle || github.event_name == 'schedule' }}
         env:
           # The CI bundle is an ad hoc signed, 7-day artifact: thin LTO +
           # 4 codegen units instead of fat LTO + 1 (same as Linux/Windows
@@ -122,7 +102,7 @@ jobs:
         run: scripts/package-desktop-macos.sh "$RUNNER_TEMP/VT Code.app"
 
       - name: Upload the app bundle
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ inputs.bundle || github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: vtcode-desktop-macos-${{ github.sha }}

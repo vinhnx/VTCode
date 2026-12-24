@@ -197,11 +197,10 @@ run_repo_governance_gates() {
 		scripts/tests/test_ci_load.py \
 		CiLoadTests.test_musl_release_build_command_and_wiring \
 		CiLoadTests.test_musl_guards_reject_drifting_allocator_and_build_condition || failed=1
-	print_status "Checking desktop workflow trigger paths..."
-	run_python_gate "Desktop macOS workflow watches its inputs." \
-		"desktop-macos.yml no longer watches an input of the desktop app." \
-		scripts/tests/test_ci_load.py \
-		CiLoadTests.test_desktop_workflow_watches_its_inputs || failed=1
+	print_status "Checking which CI jobs each change starts..."
+	run_python_gate "CI job selection covers every input." \
+		"CI job selection drifted from the workflows (see scripts/ci_scope.py)." \
+		scripts/tests/test_ci_scope.py || failed=1
 	print_status "Checking the documented accessibility contract..."
 	run_python_gate "Accessibility contract is consistent." \
 		"Accessibility switch documentation or desktop locale parity drifted." \

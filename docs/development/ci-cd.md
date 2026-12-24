@@ -378,8 +378,10 @@ path-dep pins in member manifests.
 
 **Triggers:** every pull request, pushes to `main`, and manual dispatch.
 
-**Jobs:** on a pull request, `scope` reads the diff first and the others start from its answer. Everything except
-`scope` and `fast-gates` can be skipped; a skipped job counts as passed. If `scope` fails, every job runs.
+**Jobs:** `scope` reads the diff first and the others start from its answer. A pull request is compared with its base,
+and `main` with the last commit whose push run passed, so changes from a cancelled or failed run are tested by the next
+one. Manual runs start every job. Everything except `scope` and `fast-gates` can be skipped; a skipped job counts as
+passed. If `scope` fails, the jobs run as if everything had changed.
 
 - **scope** (seconds, no Rust toolchain): runs `scripts/ci_scope.py`. The Rust jobs (`clippy`, `tests`,
   `platform-smoke`) are skipped only when every changed file is on its short list of paths that cannot reach a Rust
@@ -387,9 +389,10 @@ path-dep pins in member manifests.
   folders. Unknown paths run them. `scripts/tests/test_ci_scope.py` fails if Rust code embeds a file on that list.
 - **web**: typechecks, tests and builds the website and the WebMCP editor when their inputs change. `webmcp.yml`
   repeats these checks on `main` before it deploys.
-- **desktop**: calls `desktop-macos.yml` when the diff touches one of the `paths` in that file, which also start it on
-  `main`. On pull requests it also runs the macOS smoke tests, and `platform-smoke` then keeps only Windows. One macOS
-  runner does both, and the `vtcode` crates build once for them. If `scope` fails, this job runs.
+- **desktop**: calls `desktop-macos.yml` when the diff touches `DESKTOP_PATHS` in `scripts/ci_scope.py`. It also runs the
+  macOS smoke tests, so one macOS runner does both and the `vtcode` crates build once for them. It does not build the
+  app bundle: that takes 10 to 28 minutes, so `desktop-macos.yml` does it every Monday (05:30 UTC) or on demand with
+  `gh workflow run desktop-macos.yml`. After changing how the app is packaged, start it by hand.
 - **fast-gates** (seconds): `cargo fmt --all -- --check` plus the governance gates
   sourced from `scripts/common.sh` (`run_repo_governance_gates`), the structured
   logging lint, and the agent legibility lint. Every step runs even after another
@@ -399,7 +402,9 @@ path-dep pins in member manifests.
 - **tests**: `cargo nextest run --locked --profile ci-partition`. Pushes to main and
   manual dispatches run `--workspace`; pull requests run only the packages the diff
   can reach via `scripts/select_tests.py` (see [test selection](#test-selection-on-pull-requests)).
-- **platform-smoke**: a bounded macOS (`macos-15`, unless `desktop` runs) and Windows (`windows-latest`)
+- **platform-smoke**: runs when Rust changed. Windows (`windows-latest`) always runs. macOS (`macos-15`) runs only when
+  `desktop` does not, and on pull requests only for `MACOS_PREFIXES` in `scripts/ci_scope.py` (sandbox and terminal
+  code); other Rust changes are tested on macOS once they reach `main`. This is a bounded
   nextest matrix, each running one `cargo nextest run` invocation whose `-E`
   filter combines the sandbox path-policy tests
   (`vtcode-safety::sandboxing::policy`), the platform-neutral TUI/tool-schema
@@ -415,9 +420,13 @@ path-dep pins in member manifests.
 
 - `profile.ci-partition` sets `retries = 0`: a test that passes only on retry has a
   bug, and retrying hides it. It also sets `fail-fast = false`, so all failures list.
-- Pushes to `main` run the full suite and seed the `rust-cache` lineage that PR
-  jobs restore (cache lookup falls back to the default branch), keeping PR cache
-  hit rates high without a separate seeding workflow.
+- Pushes to `main` that change Rust run the full suite and save the `rust-cache`
+  lineage that PR jobs restore (cache lookup falls back to the default branch).
+  Pull requests never save Rust caches: the repository shares 10 GB, one PR used
+  over 4 GB of it, and nothing else can read a PR's cache. A PR that changes
+  `Cargo.lock` therefore rebuilds the changed dependencies on every push.
+- `platform-smoke` and `desktop` wait for `fast-gates` to pass, so a formatting
+  or governance error does not occupy a macOS or Windows runner.
 - Concurrency cancels a branch's in-progress run when a new commit lands.
 - Platform coverage is deliberately bounded. The full suite stays on Linux;
   `platform-smoke` runs a small cross-platform subset on macOS and Windows to
