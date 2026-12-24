@@ -4,4 +4,4 @@ set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf dist
 bun build ./index.html --outdir dist --minify
-cp -R public/companion public/social.jpg dist/
+cp -R public/companion public/social.jpg public/still.jpg dist/

@@ -33,5 +33,17 @@ text looks private (home paths, emails, keys). Text is not otherwise rewritten. 
 `src/film.ts`. The model name in both windows is a label in `index.html`, not the model that made the recording, so the
 note in the hero must keep saying it is an example.
 
-`public/social.jpg` is a 1200x630 capture of the finished Mac app frame. It is the social preview and what visitors
-without JavaScript see, so retake it with the recording.
+`public/still.jpg` is a 1200x630 capture of the finished Mac app frame, for visitors without JavaScript. Retake it with
+the recording.
+
+## Retake the share card
+
+`public/social.jpg` is the preview that X and other sites show for a link. `social.html` draws it from the page's own
+styles and app window. It is not published.
+
+```bash
+bun ./index.html ./social.html          # then open /social
+```
+
+Capture it at 1280x640 with a device pixel ratio of 2, as a JPEG under 1 MB, which is GitHub's limit. GitHub does not
+read it from the site: upload the same file under Settings, General, Social preview.
