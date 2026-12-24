@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VT Code: let it code, keep control</title>
+<meta name="description" content="VT Code is an open-source coding agent for the terminal and macOS. Approve what runs, sandbox what it can reach, and rewind to any prompt.">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://vinhnx.github.io/VTCode/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vinhnx.github.io/VTCode/">
+<meta property="og:title" content="VT Code: let it code, keep control">
+<meta property="og:description" content="An open-source coding agent for the terminal and macOS. Approve what runs, sandbox what it can reach, rewind any prompt.">
+<meta property="og:image" content="https://vinhnx.github.io/VTCode/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@vinhnx">
+<link rel="icon" href="./public/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles/site.css">
+<link rel="stylesheet" href="./styles/twins.css">
+<noscript><style>.film { display: none !important; }</style></noscript>
+</head>
+<body>
+<header class="glass">
+  <a class="brand" href="./" aria-label="VT Code home">&gt; VT Code</a>
+  <nav><a href="#mac">Mac app</a><a href="https://github.com/vinhnx/vtcode/blob/main/docs/README.md">Docs</a><a href="https://github.com/vinhnx/vtcode">GitHub</a><a href="https://x.com/vinhnx" rel="me">X</a><button type="button" class="pill" id="share" title="Share this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M8 7l4-4 4 4M7.500 10.500H5.500v10h13v-10h-2"/></svg><span id="share-label" aria-live="polite">Share</span></button><a class="pill" id="to-install" href="#install">Install</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div class="panel intro">
+    <div>
+      <h1>Let it code. Keep control.</h1>
+      <p class="lead">An open-source coding agent for your Mac and your terminal. <span>Both share sessions, settings and rules. You approve what runs, and can rewind to any prompt.</span></p>
+      <div class="install main"><code>curl -fsSL <wbr>https://raw.githubusercontent.com/<wbr>vinhnx/vtcode/main/scripts/<wbr><span class="keep">install.sh | bash</span></code><button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash">Copy</button></div>
+      <p class="more"><span>macOS, Linux and WSL</span><a href="https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh">Read the script</a><a href="#install">Other installs</a></p>
+      <a class="pill get-mac" href="#mac"><img src="./public/app-icon.png" width="24" height="24" alt="">Get the Mac app</a>
+      <p class="film-note">The videos replay one recorded session, shortened. The model name is an example.</p>
+    </div>
+  </div>
+  <div class="panel film" id="app" role="group" aria-label="Video: a VT Code session in the Mac app. The agent finds a failing test, fixes it, and adds another test.">
+    <div class="win desk">
+      <div class="d-bar"><i></i><i></i><i></i><span class="d-arrows">←&ensp;→</span><b>VT Code</b> / Hello World</div>
+      <div class="d-body">
+        <div class="d-rail"><svg viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4V9.500h-3v4h-4z"/></svg><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><svg viewBox="0 0 16 16"><path d="M6 4h7.500M6 8h7.500M6 12h7.500M2.500 4h.6M2.500 8h.6M2.500 12h.6"/></svg></div>
+        <div class="d-panel">
+          <div class="d-column">
+            <div class="d-title"></div>
+            <div class="d-empty"><svg viewBox="-1 7 20 21" width="28" height="28"><path d="m8.406 20.625 5.281-11.469h2.469l-7.75 16.844-7.781-16.844h2.469z" fill="currentColor"/></svg><span>VT Code</span></div>
+            <div class="d-rows"></div>
+            <div class="d-status"></div>
+            <div class="d-composer">
+              <div class="d-draft"></div>
+              <div class="d-controls"><span>+</span><span>Autonomous ⌄</span><span class="d-end">GPT-6.3 Astra (OpenAI) ⌄</span><span class="d-send">↑</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <noscript><img class="still-frame" src="./social.jpg" width="1200" height="630" alt="The finished session in the Mac app: a failing test was fixed and all three tests pass."></noscript>
+</section>
+
+<section class="mac" id="mac">
+  <div class="panel mac-head">
+    <div>
+      <img src="./public/app-icon.png" width="72" height="72" alt="">
+      <h2>VT Code for Mac. <span>The same agent, sessions and settings, in a native app.</span></h2>
+    </div>
+    <div>
+      <div class="install main"><code>brew install --cask <span class="keep">vinhnx/tap/vtcode-desktop</span></code><button type="button" data-copy="brew install --cask vinhnx/tap/vtcode-desktop">Copy</button></div>
+      <p class="more"><span>macOS 15 or later, Apple silicon</span><a href="#install">First launch needs one approval</a></p>
+    </div>
+  </div>
+  <dl class="panel">
+    <div><dt>See what changed</dt><dd>Each turn lists the files it touched. Open them as a diff, unified or split.</dd></div>
+    <div><dt>Undo one turn</dt><dd>Take back exactly the file changes that turn recorded.</dd></div>
+    <div><dt>Know when it needs you</dt><dd>Get a notification when a run ends, or waits for your approval or answer.</dd></div>
+    <div><dt>Move to the terminal</dt><dd>Continue in terminal gives you the command that opens the thread there.</dd></div>
+  </dl>
+</section>
+
+<section class="cli-film" id="terminal">
+  <div class="panel">
+    <h2>Or work in the terminal. <span>It is the same session. Type <code>/desktop</code> to open a copy in the Mac app.</span></h2>
+  </div>
+  <div class="panel film" id="tui" role="group" aria-label="Video: the same session in the terminal.">
+    <div class="win term">
+      <div class="t-bar"><i></i><i></i><i></i><span>Hello World</span></div>
+      <div class="t-screen">
+        <div class="t-head"><b>&gt; VT Code</b> <span class="t-version"></span><span class="t-model">OpenAI GPT-6.3-Astra</span></div>
+        <div class="t-rows"></div>
+        <div class="t-status"></div>
+        <div class="t-input"><span class="t-draft"></span><span class="t-caret"></span><span class="t-hint"></span></div>
+        <div class="t-foot"><span>main✓</span><b>• Build</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="features">
+  <article class="panel">
+    <div class="scene" role="img" aria-label="VT Code asks before it runs cargo test: approve once, allow for the session, or always approve.">
+      <p><b>Would you like to run the following command?</b></p>
+      <p class="s-rule">$ cargo test</p>
+      <ol><li>1. Approve Once<small>Allow this time only</small></li><li>2. [Session] Allow for Session<small>For the current session</small></li><li>3. [Permanent] Always approve<small>Remember this in the workspace</small></li></ol>
+    </div>
+    <h2>You approve what runs. <span>Once, for the session, or always in this workspace.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="A finished plan waits for approval: implement it, switch to the Auto agent, or stay in Plan mode.">
+      <p><b>Ready to code?</b></p>
+      <p class="s-rule">A plan is ready to execute. Would you like to proceed?</p>
+      <ul><li>Yes, implement this plan<small>Continue with the current context and confirmation policy.</small></li><li>Yes, switch to Auto and implement<small>Implement and verify autonomously.</small></li><li>No, stay in Plan mode<small>Return to planning and revise the plan.</small></li></ul>
+    </div>
+    <h2>Plan first. <span><code>/plan</code> can read and search, but not edit. Nothing changes until you approve the plan.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="The saved checkpoints of a session, one before each prompt.">
+      <p><b>$ vtcode snapshots</b></p>
+      <p class="s-rule">[SNAPSHOTS]</p>
+      <ol><li>1. turn 3&ensp;messages=32&ensp;files=5<small>note: Add a test for repeated spaces, then run the tests.</small></li><li>2. turn 2&ensp;messages=6&ensp;files=5<small>note: Fix slugify so the tests pass, then rerun them.</small></li><li>3. turn 1&ensp;messages=0&ensp;files=5<small>note: Run the tests and tell me what fails. Do not change any files.</small></li></ol>
+    </div>
+    <h2>Rewind to any prompt. <span>Interactive sessions save a checkpoint before each one. Files and conversation go back together.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="The goal command: set a goal, pause it, resume it, or give it a token budget.">
+      <p><b>/goal Make every test pass</b></p>
+      <p class="s-rule">Goal set: Make every test pass</p>
+      <ul><li>/goal pause<small>Pause the loop (the clock stops)</small></li><li>/goal resume<small>Resume a paused goal and continue working</small></li><li>/goal budget<small>Show, set, or clear the token budget</small></li></ul>
+    </div>
+    <h2>Set a goal and step away. <span>VT Code keeps working across turns, within limits on turns and tokens that you control.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="A list of model providers: Anthropic, Gemini, OpenAI, DeepSeek, OpenRouter, Mistral, Ollama and LM Studio.">
+      <p><b>$ vtcode models list</b></p>
+      <p class="s-rule">Available Providers &amp; Models</p>
+      <ul class="s-many"><li>ANTHROPIC</li><li>GEMINI</li><li>OPENAI</li><li>DEEPSEEK</li><li>OPENROUTER</li><li>MISTRAL</li><li>OLLAMA</li><li>LMSTUDIO</li></ul>
+    </div>
+    <h2>Any provider. <span>Hosted or local. Switch models without changing how you work.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="The skills manager: browse, list or search skills.">
+      <p><b>Skills Manager</b></p>
+      <p class="s-rule">Configure skills interactively.</p>
+      <ul><li>[Recommended] Browse skills<small>Open the skills catalog and per-skill actions</small></li><li>List skills<small>Show all discoverable skills</small></li><li>Search skills<small>Filter skills by name or description</small></li></ul>
+    </div>
+    <h2>Extends on demand. <span>Skills, MCP servers and plugins load only when the task needs them.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="The built-in subagents: explorer, plan and worker.">
+      <p><b>Built-in subagents</b></p>
+      <p class="s-rule">Each has its own context and tool limits.</p>
+      <ul><li>explorer<small>Read-only code search, file discovery, and repository understanding</small></li><li>plan<small>Read-only planning research and constraint gathering</small></li><li>worker<small>Bounded implementation and multi-step execution</small></li></ul>
+    </div>
+    <h2>Hand off the busywork. <span>Subagents explore or build in their own threads, so your main session stays focused.</span></h2>
+  </article>
+  <article class="panel">
+    <div class="scene" role="img" aria-label="Two scheduled tasks: a weekday review and a one-time reminder.">
+      <p><b>$ vtcode schedule list</b></p>
+      <p class="s-rule">[automation.scheduled_tasks] enabled = true</p>
+      <ul><li>eb887d2a&ensp;nightly&ensp;cron 0 9 * * 1-5<small>next=2026-12-24 09:04:10&ensp;status=never_run</small></li><li>4d5510b7&ensp;release&ensp;once at 2026-12-24 15:00<small>next=2026-12-24 14:59:47&ensp;status=never_run</small></li></ul>
+    </div>
+    <h2>Work on a schedule. <span>Run a prompt every morning, or set a reminder. Turn it on in <code>vtcode.toml</code>.</span></h2>
+  </article>
+</section>
+
+<section class="panel also">
+  <h2>And there is more. <span>Use only the parts you need.</span></h2>
+  <dl>
+    <div><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/hooks-guide.md">Hooks</a></dt><dd>Run your own scripts before a tool, after it, or when a session starts.</dd></div>
+    <div><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/zed-acp.md">Editors</a></dt><dd>Use VT Code inside Zed through the Agent Client Protocol.</dd></div>
+    <div><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/webmcp.md">Browser editor</a></dt><dd>Pair a web editor with a session. Changes still need approval in the terminal.</dd></div>
+    <div><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/computer-use.md">Computer Use</a></dt><dd>Let a model test your static build in an offline browser. You approve each batch.</dd></div>
+    <div><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/user-guide/interactive-mode.md#execution-explanations">Explanations</a></dt><dd><code>/explain</code> sums up a task: its goal, changes, checks and what to review first.</dd></div>
+    <div><dt><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/eval.md">Evals</a></dt><dd>Score the agent on your own tasks, by checks on the result and not by its word.</dd></div>
+  </dl>
+</section>
+
+<section class="panel security" id="security">
+  <div class="split">
+    <h2>Security in layers. <span>Several checks stand between a model and your machine. Here, the macOS sandbox blocks a write and a network request.</span></h2>
+<pre aria-label="The macOS sandbox stops a write to the home folder and a network request"><b>$ vtcode debug seatbelt --cmd /bin/sh -c 'echo hi &gt; ~/vtcode-sandbox-probe.txt'</b>
+Error: sandboxed command failed: /bin/sh: …/vtcode-sandbox-probe.txt: <em>Operation not permitted</em>
+
+<b>$ vtcode debug seatbelt --cmd /usr/bin/curl -sS -m 5 https://example.com</b>
+Error: sandboxed command failed: curl: (7) <em>Failed to connect</em> to example.com …</pre>
+  </div>
+  <dl>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9l3 3-3 3M13 15h3"/></svg><dt>A sandbox for commands</dt><dd>Turn it on with <code>sandbox.enabled = true</code>. It uses Seatbelt on macOS, Landlock and seccomp on Linux.</dd></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3zM9 13l2 2 4-4"/></svg><dt>Files stay in the workspace</dt><dd>File tools resolve every path, so <code>../</code> and symlinks cannot lead out.</dd></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 14c0-4 10-2 10-7M7 4a2 2 0 1 0 0 .1M17 7a2 2 0 1 0 0-.1"/></svg><dt>Repos get no free pass</dt><dd>A cloned repo's hooks wait for approval. Its config cannot redirect your provider.</dd></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M12 12h9v4M17 12v3"/></svg><dt>Keys stay encrypted</dt><dd>They live in encrypted storage or the OS keychain, never in your config file.</dd></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h5M15 12h5M4 17h9M10.500 12h3"/></svg><dt>Secrets get redacted</dt><dd>Secret-shaped values are removed from tool output, history and logs.</dd></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3M12 14.500v2"/></svg><dt>Ready for post-quantum</dt><dd>Connections prefer hybrid post-quantum key exchange when the provider supports it.</dd></div>
+  </dl>
+  <p class="more"><a href="https://github.com/vinhnx/vtcode/blob/main/docs/guides/security.md">Read the security guide</a> <a href="https://github.com/vinhnx/vtcode/security/advisories/new">Report a vulnerability privately</a></p>
+</section>
+
+<section class="panel cli">
+  <h2>Made to be scripted. <span>The same agent, without the interface. Real output, trimmed to fit.</span></h2>
+  <div class="commands">
+  <details name="cli">
+    <summary><code>vtcode ask</code></summary>
+    <p>One answer. It never runs tools.</p>
+<pre><b>$ vtcode ask "In one sentence: Rc vs Arc?"</b>
+Rc&lt;T&gt; is a single-threaded reference-counted pointer with a non-atomic counter, while Arc&lt;T&gt; is the multi-threaded counterpart using an atomic counter to allow safe shared ownership across threads.</pre>
+  </details>
+  <details name="cli" open>
+    <summary><code>vtcode exec --json</code></summary>
+    <p>The full tool loop, headless, as a stream of events. It needs a trusted workspace.</p>
+<pre><b>$ vtcode exec --json "Fix slugify so the tests pass"</b>
+{"type":"thread.started", …}
+{"type":"turn.started", …}
+{"type":"item.completed","item":{"type":"tool_invocation", …}}
+{"type":"item.completed","item":{"type":"tool_output", …}}
+{"type":"item.completed","item":{"type":"agent_message", …}}
+{"type":"turn.completed", …}
+{"type":"thread.completed", …}</pre>
+  </details>
+  <details name="cli">
+    <summary><code>vtcode revert --turn</code></summary>
+    <p>Put files and conversation back to before a prompt in an interactive session. In the chat, use <code>/rewind</code>.</p>
+<pre><b>$ vtcode revert --turn 2</b>
+[REVERT]
+
+Applied code changes from checkpoint turn 2.
+Conversation history has 6 messages. Use /rewind in chat to review.</pre>
+  </details>
+  </div>
+</section>
+
+<section class="panel split" id="install">
+  <h2>Install VT Code. <span>Then run <code>vtcode init</code> in your project and add a key with <code>vtcode secret add &lt;provider&gt;</code>.</span></h2>
+  <dl class="methods">
+      <div><dt>Script <small>macOS, Linux, WSL. <a href="https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh">Read the script</a></small></dt><dd class="install main"><code>curl -fsSL <wbr>https://raw.githubusercontent.com/<wbr>vinhnx/vtcode/main/scripts/<wbr><span class="keep">install.sh | bash</span></code><button type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.sh | bash">Copy</button></dd></div>
+      <div><dt>Homebrew <small>macOS, Linux</small></dt><dd class="install"><code>brew install vinhnx/tap/vtcode</code><button type="button" data-copy="brew install vinhnx/tap/vtcode">Copy</button></dd></div>
+      <div><dt>Cargo <small>any platform</small></dt><dd class="install"><code>cargo install vtcode</code><button type="button" data-copy="cargo install vtcode">Copy</button></dd></div>
+      <div><dt>PowerShell <small>Windows, best effort</small></dt><dd class="install"><code>irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex</code><button type="button" data-copy="irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 | iex">Copy</button></dd></div>
+      <div><dt>Mac app <small>macOS 15+, Apple Silicon</small></dt><dd><div class="install"><code>brew install --cask vinhnx/tap/vtcode-desktop</code><button type="button" data-copy="brew install --cask vinhnx/tap/vtcode-desktop">Copy</button></div><p>First launch needs one approval: open the app, then choose System Settings › Privacy &amp; Security › Open Anyway.</p></dd></div>
+    </dl>
+</section>
+</main>
+<footer>
+  <span>MIT OR Apache-2.0</span>
+  <nav aria-label="More"><a href="https://github.com/vinhnx/vtcode/releases/latest">Releases</a><a href="./webmcp/">WebMCP editor</a><a href="#security">Security</a><a href="https://github.com/sponsors/vinhnx">Sponsor</a><a href="https://x.com/vinhnx" rel="me">X @vinhnx</a></nav>
+</footer>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

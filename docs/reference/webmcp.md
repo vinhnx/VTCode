@@ -4,20 +4,20 @@ VT Code's maintained WebMCP browser app is published at two URLs. Both pages use
 in safe in-memory fallback mode; the ChatGPT Site is the primary hosted demonstration, while GitHub Pages is a static
 fallback and reference deployment.
 
-| Deployment   | URL                                   | Exact browser origin                 | Active pairing command                            |
-| ------------ | ------------------------------------- | ------------------------------------ | ------------------------------------------------- |
-| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/> | `https://vtcode.vinhnx.chatgpt.site` | `/webmcp pair https://vtcode.vinhnx.chatgpt.site` |
-| GitHub Pages | <https://vinhnx.github.io/VTCode/>    | `https://vinhnx.github.io`           | `/webmcp pair https://vinhnx.github.io`           |
+| Deployment   | URL                                       | Exact browser origin                 | Active pairing command                            |
+| ------------ | ----------------------------------------- | ------------------------------------ | ------------------------------------------------- |
+| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/>     | `https://vtcode.vinhnx.chatgpt.site` | `/webmcp pair https://vtcode.vinhnx.chatgpt.site` |
+| GitHub Pages | <https://vinhnx.github.io/VTCode/webmcp/> | `https://vinhnx.github.io`           | `/webmcp pair https://vinhnx.github.io`           |
 
-The page derives its origin from `window.location.origin`. The GitHub Pages `/VTCode/` path is a URL path, not part of
-the origin; do not include it in a pairing command or bridge allowlist. The same rule applies to ports on local or
-custom deployments.
+The page derives its origin from `window.location.origin`. The GitHub Pages `/VTCode/webmcp/` path is a URL path, not
+part of the origin; do not include it in a pairing command or bridge allowlist. The same rule applies to ports on local
+or custom deployments.
 
 ## Select a deployment
 
 Use the [ChatGPT Site](https://vtcode.vinhnx.chatgpt.site/) when demonstrating the browser WebMCP experience. Use
-[GitHub Pages](https://vinhnx.github.io/VTCode/) when a stable static fallback or repository-hosted reference is more
-useful. Neither page hosts the Rust WebSocket bridge. Without an explicit bridge pairing, the editor remains page-local
+[GitHub Pages](https://vinhnx.github.io/VTCode/webmcp/) when a stable static fallback or repository-hosted reference is
+more useful. Neither page hosts the Rust WebSocket bridge. Without an explicit bridge pairing, the editor remains page-local
 and cannot read or write a local workspace.
 
 Browser WebMCP and the VT Code bridge are separate interfaces:

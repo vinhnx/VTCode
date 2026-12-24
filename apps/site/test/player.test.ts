@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Player, REST } from "../src/player";
+
+let frame: ((now: number) => void) | undefined;
+let now = 0;
+const usual = globalThis.requestAnimationFrame;
+
+beforeEach(() => {
+  now = 0;
+  globalThis.requestAnimationFrame = (callback) => {
+    frame = callback;
+    return 1;
+  };
+});
+afterEach(() => { globalThis.requestAnimationFrame = usual; });
+
+/** Runs frames of 50 ms for `length` ms. */
+function run(length: number): void {
+  for (let left = length; left >= 0; left -= 50, now += 50) {
+    const callback = frame;
+    frame = undefined;
+    callback?.(now);
+  }
+}
+
+test("loops by default: rests on the last frame, then starts again", () => {
+  const player = new Player(1000, () => {}, () => {});
+  player.play();
+  run(1000 + REST - 100);
+  expect([player.playing, player.at]).toEqual([true, 1000]);
+  run(300);
+  expect(player.playing).toBe(true);
+  expect(player.at).toBeLessThan(400);
+});
+
+test("stops at the end with looping off, and plays again from the start", () => {
+  const player = new Player(1000, () => {}, () => {});
+  player.loop = false;
+  player.play();
+  run(1000 + REST * 2);
+  expect([player.playing, player.at]).toEqual([false, 1000]);
+  player.play();
+  run(100);
+  expect(player.playing).toBe(true);
+  expect(player.at).toBeLessThan(200);
+});

@@ -57,15 +57,17 @@ before publishing policy claims. This document is not a legal policy.
 
 The public `vinhnx/VTCode` repository has Issues and GitHub Pages enabled. A
 read-only GitHub API check on 2026-10-17 reported Pages built with HTTPS enforced
-at `https://vinhnx.github.io/VTCode/`. The following plugin-specific paths are
+at `https://vinhnx.github.io/VTCode/`, which is now the product website; the browser
+editor and its companion page live under `/VTCode/webmcp/`, and `/VTCode/companion/`
+redirects there. The following plugin-specific paths are
 **proposed**, not published or verified listing URLs:
 
 | Proposed Pages path | Contents to prepare |
 | --- | --- |
-| `/VTCode/companion/` | VT Code Companion purpose, author, supported hosts, local prerequisites, setup, limitations, and branding banner. |
-| `/VTCode/companion/support/` | Link to GitHub Issues, supported versions, troubleshooting, and instructions for reporting problems without secrets or private source. |
-| `/VTCode/companion/privacy/` | Creator-approved statements about local storage/logs, model-provider data flow, any publisher backend/analytics, retention/deletion, and contact. |
-| `/VTCode/companion/terms/` | Creator-approved usage terms, open-source license relationship, provider responsibilities, and support arrangements. The source license alone does not supply these terms. |
+| `/VTCode/webmcp/companion/` | VT Code Companion purpose, author, supported hosts, local prerequisites, setup, limitations, and branding banner. |
+| `/VTCode/webmcp/companion/support/` | Link to GitHub Issues, supported versions, troubleshooting, and instructions for reporting problems without secrets or private source. |
+| `/VTCode/webmcp/companion/privacy/` | Creator-approved statements about local storage/logs, model-provider data flow, any publisher backend/analytics, retention/deletion, and contact. |
+| `/VTCode/webmcp/companion/terms/` | Creator-approved usage terms, open-source license relationship, provider responsibilities, and support arrangements. The source license alone does not supply these terms. |
 
 [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 serves static sites. It can host these pages but cannot execute the MCP service

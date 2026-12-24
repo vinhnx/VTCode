@@ -1,4 +1,4 @@
-name: Deploy WebMCP application
+name: Deploy website and WebMCP application
 
 permissions: {}
 
@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - .github/workflows/webmcp.yml
+      - apps/site/**
       - apps/webmcp/**
 
 concurrency:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy static WebMCP application
+    name: Deploy website and static WebMCP application
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -52,6 +53,14 @@ jobs:
             working-directory: apps/webmcp
             run: bun run test
 
+          - name: Typecheck website
+            working-directory: apps/site
+            run: ../webmcp/node_modules/.bin/tsc -p .
+
+          - name: Test website
+            working-directory: apps/site
+            run: bun test
+
       - name: Build Vite editor
         working-directory: apps/webmcp
         env:
@@ -59,13 +68,18 @@ jobs:
           VITE_WEBMCP_ORIGIN_TRIAL_TOKENS: ${{ vars.WEBMCP_ORIGIN_TRIAL_TOKENS }}
         run: bun run build
 
+      - name: Build website with the editor under webmcp/
+        run: |
+          ./apps/site/build.sh
+          cp -R apps/webmcp/dist apps/site/dist/webmcp
+
       - name: Configure Pages
         uses: actions/configure-pages@v6.0.0
 
-      - name: Upload WebMCP application artifact
+      - name: Upload website artifact
         uses: actions/upload-pages-artifact@v5.0.0
         with:
-          path: apps/webmcp/dist
+          path: apps/site/dist
 
       - name: Deploy to GitHub Pages
         id: deployment

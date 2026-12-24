@@ -33,10 +33,10 @@ The browser cannot start or approve the bridge. Keep the TUI running while the b
 `<origin>` is the exact origin of the page in the browser: scheme, hostname, and port, without the page path. The
 maintained app has two published deployments:
 
-| Deployment   | URL                                   | Origin for pairing                   |
-| ------------ | ------------------------------------- | ------------------------------------ |
-| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/> | `https://vtcode.vinhnx.chatgpt.site` |
-| GitHub Pages | <https://vinhnx.github.io/VTCode/>    | `https://vinhnx.github.io`           |
+| Deployment   | URL                                       | Origin for pairing                   |
+| ------------ | ----------------------------------------- | ------------------------------------ |
+| ChatGPT Site | <https://vtcode.vinhnx.chatgpt.site/>     | `https://vtcode.vinhnx.chatgpt.site` |
+| GitHub Pages | <https://vinhnx.github.io/VTCode/webmcp/> | `https://vinhnx.github.io`           |
 
 Do not use the `/VTCode/` path or a trailing slash in the pair command. The browser app derives this value from
 `window.location.origin`, so local and custom deployments follow the same exact-origin rule.
@@ -519,11 +519,11 @@ Confirm that the bridge is still running and that the browser uses the exact Web
 its port and `/webmcp` path. For active-session mode, the URL must come from the TUI where you ran `/webmcp pair`; a
 standalone `webmcp serve` URL cannot receive agent turns.
 
-For the ChatGPT Site, use `/webmcp pair https://vtcode.vinhnx.chatgpt.site`; for `https://vinhnx.github.io/VTCode/`, use
-`/webmcp pair https://vinhnx.github.io`. Use `--replace` only when the active sessions should be revoked, then paste the
-newly printed URL and code. Do not pair either deployed page with a bridge allowlisted only for `http://localhost:5173`.
-If the browser is remote or sandboxed, a `ws://127.0.0.1:...` URL is also unreachable; use a reachable `wss://` proxy
-endpoint instead.
+For the ChatGPT Site, use `/webmcp pair https://vtcode.vinhnx.chatgpt.site`; for
+`https://vinhnx.github.io/VTCode/webmcp/`, use `/webmcp pair https://vinhnx.github.io`. Use `--replace` only when the
+active sessions should be revoked, then paste the newly printed URL and code. Do not pair either deployed page with a
+bridge allowlisted only for `http://localhost:5173`. If the browser is remote or sandboxed, a `ws://127.0.0.1:...` URL
+is also unreachable; use a reachable `wss://` proxy endpoint instead.
 
 ### “WebMCP session is not authorized”
 
@@ -541,7 +541,7 @@ The browser form is missing one or both pairing values. Paste the URL into **Web
 
 Use the browser's actual origin in `--origin`. Check the hostname, port, scheme, and trailing slash. For the published
 editor, use `https://vtcode.vinhnx.chatgpt.site` for the ChatGPT Site or `https://vinhnx.github.io` for GitHub Pages,
-not the full `https://vinhnx.github.io/VTCode/` URL. `localhost` and `127.0.0.1` are not interchangeable.
+not the full `https://vinhnx.github.io/VTCode/webmcp/` URL. `localhost` and `127.0.0.1` are not interchangeable.
 
 ### “Pairing code is invalid” or expired
 

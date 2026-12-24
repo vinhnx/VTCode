@@ -1,0 +1,202 @@
+/* Ciapre Dark, VT Code's `ciapre-dark` theme: github.com/vinhnx/Ciapre.tmTheme */
+:root {
+  color-scheme: dark;
+  --ground: #1a1a1a;
+  --panel: #262626;
+  --raised: #32312e;
+  --line: #4a4840;
+  --ink: #bfb38f;
+  --quiet: #a39b80;
+  --accent: #d99a4e;
+  --alert: #ff8a8a;
+  --red: #bf4545;
+  --green: #bab972;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-underline-offset: 3px; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+h1, h2, p, dl, dd, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+code, pre { font-family: var(--mono); }
+
+/* Liquid Glass, for controls only: it floats over the content, which stays solid. The tint keeps text readable over any
+   panel that scrolls underneath. */
+.glass { background: #262626c2; backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: inset 0 1px 0 #ffffff4d, inset 0 0 0 1px #ffffff1a, inset 0 -8px 16px -10px #ffffff2e, 0 8px 24px #0004; }
+.pill, .install button, .controls button { border-radius: 999px; color: #f6efdc; background: #ffffff1f; box-shadow: inset 0 1px 0 #ffffff40, inset 0 0 0 1px #ffffff14;
+  transition: background 0.2s, scale 0.2s; }
+.pill:hover, .install button:hover, .controls button:hover { background: #ffffff33; }
+.pill:active, .install button:active, .controls button:active { scale: 0.96; }
+/* The one prominent action. */
+.install.main button { background: var(--accent); color: #1a1a1a; box-shadow: inset 0 1px 0 #ffffff8c; }
+.install.main button:hover { background: #e5aa62; }
+
+header { position: sticky; top: 8px; z-index: 2; margin: 8px 8px 0; min-height: 52px; padding: 6px 8px 6px 22px; border-radius: 26px;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; }
+header nav { align-items: center; color: #e9dfc0; }
+.pill { padding: 7px 16px; font-weight: 600; }
+.get-mac { width: fit-content; display: flex; align-items: center; gap: 9px; margin-top: 26px; padding-left: 9px; font-size: 15px; color: #f6efdc; text-decoration: none; }
+#share { position: relative; display: flex; align-items: center; gap: 7px; }
+#share svg { width: 17px; margin-top: -2px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+main { padding: 8px 8px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.panel { padding: clamp(20px, 2.6vw, 40px); border-radius: 26px; background: var(--panel); overflow: hidden; }
+h1 { font-size: clamp(38px, 3.8vw, 62px); line-height: 1.03; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; }
+h2 { font-size: clamp(24px, 2.4vw, 38px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; max-width: 23em; text-wrap: pretty; }
+h1, h2, .lead { color: #e9dfc0; }
+h2 span, .lead span { color: var(--quiet); }
+h2 code { font-size: 0.84em; letter-spacing: -0.04em; color: var(--ink); }
+nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+nav a, .brand { text-decoration: none; }
+nav a:hover { color: var(--accent); }
+.more { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+
+.hero { display: grid; grid-template-columns: minmax(376px, 1fr) minmax(0, 3fr); gap: 8px; height: calc(100svh - 76px); min-height: 640px; max-height: 1080px; }
+.mac, .cli-film { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.cli-film .film { height: calc(100svh - 76px); min-height: 640px; max-height: 1080px; }
+.mac-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: end; gap: 28px clamp(28px, 5vw, 80px); }
+.mac-head img { display: block; margin: -6px 0 14px -6px; }
+.mac-head h2 { font-size: clamp(34px, 4vw, 62px); line-height: 1.06; letter-spacing: -0.032em; }
+.mac-head .more { margin-top: 14px; color: var(--quiet); }
+.mac dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px clamp(20px, 2.6vw, 40px); }
+.mac dd, .also dd { font-size: 16px; color: var(--quiet); }
+.also dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px clamp(24px, 3.4vw, 52px); margin-top: 32px; }
+.also dt a { text-decoration-color: var(--accent); }
+.also dt a:hover { color: var(--accent); }
+.also code { font-size: 14px; color: var(--ink); }
+.intro { display: flex; flex-direction: column; justify-content: center; padding: clamp(20px, 2.2vw, 34px); }
+.brand { font-size: 18px; font-weight: 600; color: #e9dfc0; }
+.lead { margin: 20px 0 26px; font-size: 18px; max-width: 32em; }
+.intro .more { margin-top: 14px; color: var(--quiet); }
+.install { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 18px; border-radius: 26px; background: var(--ground); }
+.install code { font-size: 13.5px; overflow-wrap: anywhere; padding-block: 8px; }
+.install button { flex: none; min-width: 72px; min-height: 40px; font-size: 14px; font-weight: 600; }
+@container (max-width: 330px) { .install code { font-size: 12px; letter-spacing: -0.03em; } }
+.keep { white-space: nowrap; }
+.install.main { flex-wrap: wrap; }
+.install.main code { flex: 1 1 240px; }
+@container (max-width: 480px) { .install.main button { flex: 1 0 100%; } }
+
+.film { position: relative; isolation: isolate; perspective: 1500px; display: flex; flex-direction: column; padding: 12px 12px 66px; background: linear-gradient(155deg, #383b73, #171c26); }
+/* Depth of field for the opening close-up: sharp around the cursor, softer in two steps away from it. */
+.blur { position: absolute; inset: 0; pointer-events: none; }
+.blur i { position: absolute; inset: 0; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  --mask: radial-gradient(60% 26% at var(--focus), transparent 40%, #000 100%); mask-image: var(--mask); -webkit-mask-image: var(--mask); }
+.blur i + i { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); --mask: radial-gradient(85% 48% at var(--focus), transparent 45%, #000 100%); }
+.still-frame { display: block; width: 100%; height: auto; border-radius: 26px; }
+.timeline { position: absolute; z-index: 1; inset: auto 12px 10px; display: flex; flex-direction: column-reverse; padding: 6px 16px 6px 6px; border-radius: 23px; }
+/* Unfolds upward, over the window, so the row at rest wastes no space. */
+.extra { display: grid; grid-template-rows: 0fr; padding-left: 122px; transition: grid-template-rows 0.25s; }
+.extra > div { min-height: 0; overflow: hidden; }
+.timeline:is(:hover, :has(:focus-visible)) .extra { grid-template-rows: 1fr; }
+.turns { display: flex; }
+.turns button { flex: 1 1 0; min-height: 34px; overflow: hidden; white-space: nowrap; text-align: left; font-size: 14px; color: #d3c8a6; }
+.turns button:hover, .turns .current { color: #f3b469; }
+.turns .current { font-weight: 600; }
+.playhead { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 30px; min-width: 0; margin-block: 0; background: none; cursor: grab; touch-action: pan-y;
+  --track: linear-gradient(90deg, transparent var(--at, 0%), #1a1a1aa6 var(--at, 0%)), var(--spans, var(--line)); }
+.playhead:active { cursor: grabbing; }
+.playhead::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+.playhead::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+.playhead::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 20px; margin-top: -7px; border-radius: 10px; background: #f6efdc; box-shadow: inset 0 -2px 4px #0002, 0 1px 5px #0007; }
+.playhead::-moz-range-thumb { width: 30px; height: 20px; border: 0; border-radius: 10px; background: #f6efdc; box-shadow: 0 1px 5px #0007; }
+.controls { display: flex; align-items: center; gap: 6px; }
+.controls button { flex: none; display: grid; place-items: center; width: 34px; height: 34px; }
+.controls svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.controls .solid svg { fill: currentColor; }
+.controls [aria-pressed="true"] { color: #f3b469; }
+.controls [aria-pressed="false"] { color: #a39b80; }
+.playhead { margin-left: 8px; }
+.note { font: 600 14px var(--mono); color: #f3b469; }
+.note:not(:empty) { padding-top: 6px; }
+.film-note { margin-top: 26px; font-size: 13px; color: var(--quiet); }
+
+.features { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.features .panel { display: flex; flex-direction: column; justify-content: space-between; gap: 28px; }
+.features h2 { font-size: clamp(19px, 1.6vw, 24px); line-height: 1.3; letter-spacing: -0.012em; }
+.scene { flex: 1; overflow: hidden; border-radius: 16px; background: var(--ground); padding: 18px 0; font: 13.5px/21px var(--mono); }
+.scene p, .scene li { padding-inline: 20px; }
+.scene b, pre b { color: var(--accent); }
+.scene small { display: block; font-size: inherit; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scene .s-rule { margin: 10px 0; padding-block: 7px; border-block: 1px solid #3a3934; }
+.scene li { padding-block: 5px; }
+.scene ol li:first-child, .scene ul:not(.s-many) li:first-child { background: var(--raised); box-shadow: inset 2px 0 var(--accent); }
+.s-many { columns: 2; }
+.scene .s-many li { padding-block: 8px; }
+
+.split { display: grid; grid-template-columns: 1fr 1.35fr; gap: 28px clamp(28px, 4vw, 64px); align-items: start; }
+pre { margin: 0; padding: 20px 22px; border-radius: 16px; background: var(--ground); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre em { font-style: normal; color: var(--alert); }
+
+/* The one light panel: Ciapre's sand as the ground, its charcoal as the ink. */
+.security { background: #bfb38f; color: #262626; }
+.security h2 { color: #1a1a1a; }
+.security h2 span { color: #48432f; }
+.security pre { color: var(--ink); }
+.security dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px clamp(24px, 3.4vw, 52px); margin: clamp(32px, 4vw, 56px) 0 28px; }
+.security svg { width: 30px; margin: 0 0 8px -2px; fill: none; stroke: #8a2f2f; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+dt { font-weight: 600; }
+.security dd { margin-top: 3px; font-size: 16px; color: #3f3b2e; }
+.security dd code { font-size: 14px; color: #1a1a1a; }
+
+.commands { position: relative; min-height: 270px; margin-top: 32px; }
+.commands details { width: 38%; border-top: 1px solid var(--line); }
+.commands summary { list-style: none; cursor: pointer; padding: 14px 0; color: var(--quiet); font-size: 16px; }
+.commands summary::-webkit-details-marker { display: none; }
+.commands summary:hover, .commands [open] summary { color: var(--accent); }
+.commands p { margin-bottom: 18px; font-size: 16px; color: var(--quiet); }
+.commands p code { font-size: 14px; color: var(--ink); }
+.commands pre { position: absolute; inset: 0 0 0 auto; width: 57%; overflow: auto; }
+
+.methods { display: grid; gap: 16px; }
+.methods dt { margin-bottom: 6px; }
+.methods small { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--quiet); }
+.methods dd p { margin-top: 8px; font-size: 14px; color: var(--quiet); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 26px clamp(28px, 3.2vw, 48px); font-size: 14px; color: var(--quiet); }
+
+/* The controls step back while a video plays. Pointing at them, tapping them or reaching them by keyboard brings them back. */
+.timeline { transition: opacity 0.2s; }
+.playing .timeline:not(:hover, :has(:focus-visible)) { opacity: 0.1; transition: opacity 0.6s 1s; }
+
+html { scroll-padding-top: 68px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .playing .timeline:not(:hover, :has(:focus-visible)) { opacity: 1; }
+  .glass { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--quiet); }
+}
+@media (max-width: 1180px) {
+  .hero { grid-template-columns: minmax(0, 1fr); height: auto; max-height: none; }
+  .cli-film .film { height: auto; min-height: 0; max-height: none; }
+  .mac dl { grid-template-columns: 1fr 1fr; }
+  /* Fixed, so the transcript scrolls inside the window and never stretches it. */
+  .win { flex: none; height: 620px; }
+}
+@media (max-width: 900px) {
+  .win { height: 560px; }
+  .split, .mac-head { grid-template-columns: minmax(0, 1fr); }
+  .security dl, .also dl { grid-template-columns: 1fr 1fr; }
+  .features .panel { padding: 16px 16px 20px; }
+  .scene { font-size: 12.5px; line-height: 20px; }
+  .scene p, .scene li { padding-inline: 14px; }
+  .commands { min-height: 0; margin-top: 22px; }
+  .commands details { width: auto; }
+  .commands pre { position: static; width: auto; margin-bottom: 18px; }
+}
+@media (max-width: 600px) {
+  .features, .security dl, .also dl, .mac dl { grid-template-columns: minmax(0, 1fr); }
+  header { padding-left: 16px; }
+  .brand { white-space: nowrap; }
+  /* The hero's own install box is right below, so the toolbar gives its room to the links. */
+  #to-install { display: none; }
+  #share { padding: 9px; }
+  #share-label:not(.flash) { position: absolute; clip-path: inset(50%); }
+  #share-label.flash { position: absolute; top: calc(100% + 14px); right: 0; padding: 6px 14px; white-space: nowrap; border-radius: 999px; background: var(--raised); }
+  header nav { gap: 8px 14px; font-size: 14px; }
+  .pill { padding-inline: 12px; }
+  .turns button { font-size: 13px; }
+  pre { padding: 16px; font-size: 12.5px; }
+}
