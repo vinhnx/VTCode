@@ -544,6 +544,22 @@ elif [[ "$(grep -c wait "$ci_waits")" -eq 12 ]]; then
 else
     fail_test "wait_for_ci_run gave up after $(grep -c wait "$ci_waits") waits"
 fi
+
+# A query that fails is not an empty list: say so, and show gh's error.
+: >"$ci_waits"
+# shellcheck disable=SC2329
+gh() {
+    echo "HTTP 502" >&2
+    return 1
+}
+export -f gh
+if got=$(wait_for_ci_run "9.9.9" x86_64-unknown-linux-gnu 2>&1); then
+    fail_test "wait_for_ci_run should fail when GitHub cannot be reached"
+elif [[ "$got" == *"HTTP 502"*"could not list"* && "$got" != *"none is running"* ]]; then
+    pass "wait_for_ci_run reports a failed query"
+else
+    fail_test "wait_for_ci_run hid the failed query: '$got'"
+fi
 unset -f sleep
 
 echo "Testing ensure_release_push_access..."

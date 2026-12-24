@@ -37,6 +37,14 @@ if [ "$(uname -s)" = "Darwin" ]; then
 			echo "Check it out and push again. To push without any checks, use git push --no-verify." >&2
 			exit 1
 		fi
+		# The checks build the files on disk, so they must match the commit.
+		dirty=$(git status --porcelain -- .cargo Cargo.toml Cargo.lock build.rs crates scripts src tests)
+		if [ -n "$dirty" ]; then
+			echo "pre-push: $ref needs the macOS checks, but there are uncommitted changes:" >&2
+			echo "$dirty" >&2
+			echo "Commit them and push again. To push without any checks, use git push --no-verify." >&2
+			exit 1
+		fi
 		run_mac=true
 	done
 fi

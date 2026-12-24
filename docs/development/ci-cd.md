@@ -437,13 +437,14 @@ It lints and tests the desktop app, and runs the desktop service, sandbox path-p
 
 - from the pre-push hook, on a Mac, when a change touches `DESKTOP_PATHS` or `PLATFORM_PREFIXES` in `scripts/ci_scope.py`
   (install the hooks once with `./scripts/install-hooks.sh`). The hook refuses to push such a change from a branch
-  that is not checked out, because it can only test the checkout;
+  that is not checked out, or with uncommitted code, because it can only test the files on disk;
 - from `scripts/release.sh`, before the version is tagged;
 - every Monday (05:30 UTC) in `desktop-macos.yml`, which also builds the app bundle. Start it by hand with
   `gh workflow run desktop-macos.yml --ref <branch>`.
 
-GitHub does not enforce these checks on a pull request. Before merging one from someone without a Mac, read
-the change, then run them on its branch: they execute its code on your machine.
+GitHub does not enforce these checks on a pull request. For one from another contributor, do not run them on your own
+machine: they execute the branch's code with your account's access to files and credentials. Read the change, including
+`.github/`, push it to a branch of this repository, and start `desktop-macos.yml` on that branch.
 
 ### Test selection on pull requests
 

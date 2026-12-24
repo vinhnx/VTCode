@@ -48,53 +48,87 @@ if bash scripts/hooks/pre-commit > format.log 2>&1; then
 fi
 grep -q 'staged formatting check failed' format.log
 
-# The pre-push hook runs the Mac checks only on a Mac, and only for changes that need them.
+# The pre-push hook runs the Mac checks only on a Mac, and only for pushed commits that need them. The real scope
+# scripts decide, so these cases fail if the hook asks about the wrong commit.
+export CALLS="$fixture/calls"
+mkdir -p "$fixture/bin" "$fixture/push/scripts/hooks"
+# shellcheck disable=SC2016
+printf '#!/bin/bash\necho "$FAKE_OS"\n' > "$fixture/bin/uname"
+chmod +x "$fixture/bin/uname"
+cd "$fixture/push"
+git init -q
+cp "$repo_root/scripts/hooks/pre-push" scripts/hooks/
+cp "$repo_root/scripts/ci_scope.py" "$repo_root/scripts/select_tests.py" scripts/
 # shellcheck disable=SC2016
 printf '#!/bin/bash\necho "dev $*" >> "$CALLS"\n' > scripts/check-dev.sh
 # shellcheck disable=SC2016
 printf '#!/bin/bash\necho "check $*" >> "$CALLS"\n' > scripts/check.sh
-printf 'print("rust=true\\nmac=" + open("needs-mac").read().strip())\n' > scripts/ci_scope.py
-mkdir -p bin
-# shellcheck disable=SC2016
-printf '#!/bin/bash\necho "$FAKE_OS"\n' > bin/uname
-chmod +x scripts/check-dev.sh scripts/check.sh bin/uname
-export CALLS="$fixture/calls"
+chmod +x scripts/check-dev.sh scripts/check.sh
+echo __pycache__ > .gitignore
+
+# Usage: commit_file <branch> <path>. Commits a change to <path> on a new branch from main.
+commit_file() {
+	git checkout -q -B "$1" main
+	mkdir -p "$(dirname "$2")"
+	echo change >> "$2"
+	git add .
+	git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm "$1"
+}
 zero=0000000000000000000000000000000000000000
-# Usage: expect_push <os> <mac=true|false> <expected calls> [pushed commit]. An "exit 1" call means a refused push.
+# Usage: expect_push <os> <pushed commit, or ""> <expected calls>. An "exit 1" call means a refused push.
 expect_push() {
-	local os=$1 needs_mac=$2 expected=$3 pushed=${4-$(git rev-parse HEAD)}
+	local os=$1 pushed=$2 expected=$3
 	: > "$CALLS"
-	echo "$needs_mac" > needs-mac
-	local refs=""
-	[ -z "$pushed" ] || refs="refs/heads/x $pushed refs/heads/x $zero"
-	printf '%s' "${refs:+$refs
-}" | FAKE_OS=$os PATH="$fixture/bin:$PATH" bash scripts/hooks/pre-push > push.log 2>&1 || echo "exit $?" >> "$CALLS"
+	if [ -n "$pushed" ]; then
+		[ "$pushed" = "$zero" ] || pushed=$(git rev-parse "$pushed")
+		echo "refs/heads/x $pushed refs/heads/x $zero"
+	fi | FAKE_OS=$os PATH="$fixture/bin:$PATH" bash scripts/hooks/pre-push > "$fixture/push.log" 2>&1 || echo "exit $?" >> "$CALLS"
 	if [ "$(paste -sd, "$CALLS")" != "$expected" ]; then
-		echo "pre-push of '$pushed' on $os with mac=$needs_mac ran: $(paste -sd, "$CALLS")" >&2
+		echo "pre-push of '$2' on $os ran: $(paste -sd, "$CALLS")" >&2
+		cat "$fixture/push.log" >&2
 		exit 1
 	fi
 }
-commit() { git -c user.name=Fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null commit -qm "$1" --allow-empty; }
 dev='dev --quiet --workspace'
-expect_push Darwin true "$dev,check macos" # no origin/main to compare with
-git update-ref refs/remotes/origin/main HEAD
-expect_push Darwin true "$dev" # nothing new to push
-commit change
-expect_push Darwin true "$dev,check macos"
-expect_push Darwin false "$dev"
-expect_push Linux true "$dev"
-expect_push Darwin true "$dev" "$zero" # deletes a remote branch
-expect_push Darwin true "$dev" "" # everything is up to date
+mac_file=crates/codegen/vtcode-safety/src/lib.rs
+git checkout -q -b main
+git add .
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm base
+expect_push Darwin main "$dev,check macos" # no origin/main to compare with
+git update-ref refs/remotes/origin/main main
+expect_push Darwin main "$dev" # nothing new to push
+commit_file notes docs/notes.md
+commit_file sandbox "$mac_file"
+expect_push Darwin sandbox "$dev,check macos"
+expect_push Linux sandbox "$dev"
+expect_push Darwin "$zero" "$dev" # deletes a remote branch
+expect_push Darwin "" "$dev" # everything is up to date
 
-# The checks run on the checkout, so they say nothing about another branch.
-other=$(git -c user.name=Fixture -c user.email=fixture@example.invalid commit-tree -p HEAD -m other 'HEAD^{tree}')
-expect_push Darwin true "exit 1" "$other"
-grep -q 'needs the macOS checks' push.log
-expect_push Darwin false "$dev" "$other"
-expect_push Linux true "$dev" "$other"
-expect_push Darwin true "$dev" "$(git rev-parse origin/main)" # HEAD has changes, but they are not pushed
+# Each pushed commit counts, not the checkout. The checks cannot test one that is not checked out.
+expect_push Darwin notes "$dev"
+expect_push Darwin main "$dev"
+git checkout -q notes
+expect_push Darwin notes "$dev"
+expect_push Darwin sandbox "exit 1"
+grep -q 'not checked out' "$fixture/push.log"
+expect_push Linux sandbox "$dev"
+
+# The checks would test an uncommitted fix that the push does not contain.
+git checkout -q sandbox
+echo fix >> "$mac_file"
+expect_push Darwin sandbox "exit 1"
+grep -q 'uncommitted changes' "$fixture/push.log"
+expect_push Darwin notes "$dev"
+git checkout -q -f sandbox
+echo fix > "${mac_file%/*}/new.rs"
+expect_push Darwin sandbox "exit 1"
+rm "${mac_file%/*}/new.rs"
+echo unrelated > notes.txt
+expect_push Darwin sandbox "$dev,check macos"
 
 # A scope script that fails must not skip the checks.
+commit_file broken docs/notes.md
 printf 'raise SystemExit(1)\n' > scripts/ci_scope.py
-expect_push Darwin false "$dev,check macos"
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qam broken
+expect_push Darwin broken "$dev,check macos"
 echo "Repository hook tests passed."

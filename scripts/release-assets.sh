@@ -406,24 +406,29 @@ wait_for_ci_run() {
     fi
     local version=$1
     shift
-    local polls active idle=0
+    local polls active state idle=0
     for ((polls = 0; polls < 240; polls++)); do
         if find_ci_run_for_version "$version" 20 "$@"; then
             return 0
         fi
         # Filtered in jq, not with --branch/--event: see find_ci_run_for_version.
-        active=$(gh run list --workflow build-linux-windows.yml --limit 20 \
+        state="none is running"
+        if ! active=$(gh run list --workflow build-linux-windows.yml --limit 20 \
             --json databaseId,status,headBranch,event \
-            --jq '[.[] | select(.status != "completed" and .headBranch == "main" and .event == "workflow_dispatch") | .databaseId] | join(" ")' 2>/dev/null || true)
+            --jq '[.[] | select(.status != "completed" and .headBranch == "main" and .event == "workflow_dispatch") | .databaseId] | join(" ")'); then
+            active=""
+            state="could not list the running builds"
+        fi
         if [[ -n "$active" ]]; then
+            state="running: $active"
             idle=0
         elif ((idle >= 12)); then
-            echo "no CI build of $version succeeded, and none is running" >&2
+            echo "no successful CI build of $version found ($state)" >&2
             return 1
         else
             idle=$((idle + 1))
         fi
-        ((polls % 10 != 0)) || echo "waiting for the CI build of $version (running: ${active:-none yet})..." >&2
+        ((polls % 10 != 0)) || echo "waiting for the CI build of $version ($state)..." >&2
         sleep 30
     done
     echo "gave up waiting for the CI build of $version" >&2
