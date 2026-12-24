@@ -31,7 +31,7 @@ class McpProviderDocsGateTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="vtcode-mcp-gate-")
         self.root = Path(self._tmp.name)
-        self.git("init", "-q")
+        self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "test@example.com")
         self.git("config", "user.name", "Test")
 
