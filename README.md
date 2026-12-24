@@ -15,19 +15,13 @@
 [![Desktop: Apple Silicon](https://img.shields.io/badge/Desktop-arm64-30363D?style=flat-square)](#desktop-app)
 
 <p>
-  <video width="960" controls preload="none" playsinline
-    poster="./resources/videos/vtcode-mac-film-poster.jpg">
-    <source src="./resources/videos/vtcode-mac-film.mp4" type="video/mp4" />
-    VT Code Desktop app running an agent coding task — <a href="./resources/videos/vtcode-mac-film.mp4">watch the film</a>
-  </video>
+  <a href="./resources/videos/vtcode-mac-film.mp4"><img src="./resources/videos/vtcode-mac-film-poster.jpg"
+    width="960" alt="VT Code Desktop app running an agent coding task (plays the film)" loading="lazy" /></a>
   <br />
   <sub>Desktop app</sub>
   <br />
-  <video width="960" controls preload="none" playsinline
-    poster="./resources/videos/vtcode-cli-film-poster.jpg">
-    <source src="./resources/videos/vtcode-cli-film.mp4" type="video/mp4" />
-    VT Code terminal TUI running an agent coding task — <a href="./resources/videos/vtcode-cli-film.mp4">watch the film</a>
-  </video>
+  <a href="./resources/videos/vtcode-cli-film.mp4"><img src="./resources/videos/vtcode-cli-film-poster.jpg"
+    width="960" alt="VT Code terminal TUI running an agent coding task (plays the film)" loading="lazy" /></a>
   <br />
   <sub>Terminal TUI</sub>
 </p>
