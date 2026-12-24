@@ -15,7 +15,8 @@ impl TurnProcessingContext<'_> {
         // flight continues without a second confirmation gate: the user
         // already approved implementing this goal, and the revision is a
         // course correction inside that approval. Telemetry records the
-        // resolution as automatic so clients can reconstruct the flow.
+        // resolution as automatic so clients can reconstruct the flow. The
+        // number of such revisions in a row is limited below.
         let approved_execution_revision = !planning_active && self.harness_state.is_approved_plan_execution();
         tracing::info!(
             target: "vtcode.planning_workflow",
@@ -125,15 +126,23 @@ impl TurnProcessingContext<'_> {
             supports_inline_ui = supports_inline,
             "plan approval overlay condition check"
         );
-        let approval_route = if approved_execution_revision {
+        let approval_route = if approved_execution_revision && self.plan_session.allow_automatic_plan_revision() {
             PlanApprovalRoute::Automatic
         } else {
-            plan_approval_route(
+            self.plan_session.reset_automatic_plan_revisions();
+            let route = plan_approval_route(
                 require_confirmation,
                 supports_inline,
                 self.skip_confirmations && !explicit_approval_required,
                 self.full_auto && !explicit_approval_required,
-            )
+            );
+            // Too many revisions in a row: no policy may approve this one, or
+            // an unattended run would plan forever instead of implementing.
+            if approved_execution_revision && route == PlanApprovalRoute::Automatic {
+                PlanApprovalRoute::Headless
+            } else {
+                route
+            }
         };
         tracing::info!(
             target: "vtcode.planning_workflow",
@@ -191,6 +200,7 @@ impl TurnProcessingContext<'_> {
                 &outcome,
                 TurnHandlerOutcome::Break(TurnLoopResult::Completed { plan_approved_execution_pending: false })
             ) {
+                self.session_stats.set_plan_left_for_user(true);
                 self.handle_assistant_response(
                     PLAN_APPROVAL_DISMISSED_NOTICE.to_string(),
                     Vec::new(),
@@ -221,6 +231,7 @@ impl TurnProcessingContext<'_> {
             self.renderer.line(MessageStyle::Warning, &warning)?;
         }
         if approval_route == PlanApprovalRoute::Headless {
+            self.session_stats.set_plan_left_for_user(true);
             self.handle_assistant_response(
                 PLAN_APPROVAL_WAITING_NOTICE.to_string(),
                 Vec::new(),

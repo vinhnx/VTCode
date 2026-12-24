@@ -76,6 +76,7 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
     // and model refusal prose. Permission, verification and stop gates remain
     // authoritative; queue failure falls through to the existing handoff.
     if session_stats.preflight_recovery.corrective_pending()
+        && !session_stats.plan_left_for_user()
         && !session_stats.navigation_recovery.blocked()
         && !turn_refused
         && crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_none()
@@ -367,6 +368,9 @@ pub(super) fn auto_continue_kill_switch(
     !matches!(outcome_result, RunLoopTurnLoopResult::Cancelled | RunLoopTurnLoopResult::Exit)
         && crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_none()
         && tracker_continue::tracker_auto_continue_enabled(vt_cfg)
+        // Open tracker steps or a goal must not start the work of a plan that
+        // the user just declined, or has not decided on yet.
+        && !session_stats.plan_left_for_user()
         && !session_stats.navigation_recovery.blocked()
         && !session_stats.preflight_recovery.exhausted()
         && !session_stats.preflight_recovery.corrective_pending()

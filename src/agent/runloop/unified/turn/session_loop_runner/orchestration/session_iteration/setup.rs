@@ -252,7 +252,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     )
     .await?;
     let mut plan_session = PlanningWorkflowSessionState::default();
-    stages::enter_startup_planning(
+    let entry_source = stages::enter_startup_planning(
         &mut session_stats,
         &mut plan_session,
         &mut active_primary_agent,
@@ -281,6 +281,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
     let queue_paused_after_interrupt = false;
     restore_planning_on_resume(PlanningResumeContext {
         resuming: resume_ref.is_some(),
+        entry_source,
         tool_registry: &tool_registry,
         plan_session: &mut plan_session,
         runtime: &mut runtime,

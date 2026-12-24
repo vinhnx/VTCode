@@ -78,6 +78,9 @@ pub(crate) struct PlanningWorkflowSessionState {
     /// lets the next explicit user turn reset the validation-repair budget
     /// instead of terminally rejecting the first invalid draft again.
     execution_plan_rejection_pending: bool,
+    /// Revisions of the approved plan that continued without asking since the
+    /// last plan that went through approval.
+    automatic_plan_revisions: u8,
 }
 
 /// Maximum number of pseudo-tool-call-markup re-prompts per planning session.
@@ -89,6 +92,11 @@ pub(crate) const MAX_PLAN_PSEUDO_TOOL_CALL_REPROMPTS: u32 = 2;
 /// Maximum number of automatic validation-repair prompts after the initial
 /// invalid plan candidate in one planning turn.
 pub(crate) const MAX_PLAN_VALIDATION_REPAIR_REPROMPTS: u8 = 2;
+
+/// Maximum number of consecutive revisions of an approved plan that continue
+/// without asking. Each one starts another turn, so a model that keeps
+/// planning instead of implementing must come back to the user.
+pub(crate) const MAX_AUTOMATIC_PLAN_REVISIONS: u8 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingPlanApproval {
@@ -358,6 +366,18 @@ impl PlanningWorkflowSessionState {
     /// after final-response validation.
     pub(crate) fn take_plan_entry_agent_switch(&mut self) -> bool {
         std::mem::take(&mut self.plan_entry_agent_switch_pending)
+    }
+
+    /// Count a revision of the approved plan. Returns whether it may continue
+    /// without asking the user.
+    pub(crate) fn allow_automatic_plan_revision(&mut self) -> bool {
+        self.automatic_plan_revisions = self.automatic_plan_revisions.saturating_add(1);
+        self.automatic_plan_revisions <= MAX_AUTOMATIC_PLAN_REVISIONS
+    }
+
+    /// Start a new count once a plan goes through approval.
+    pub(crate) fn reset_automatic_plan_revisions(&mut self) {
+        self.automatic_plan_revisions = 0;
     }
 
     /// Record a terminal execution-mode plan rejection. Consumed once by the

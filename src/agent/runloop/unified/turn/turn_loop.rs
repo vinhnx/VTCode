@@ -172,6 +172,8 @@ pub(crate) async fn run_turn_loop(
         ctx.session_stats.preflight_recovery = Default::default();
     }
 
+    ctx.session_stats.set_plan_left_for_user(false);
+
     // Initialize the outcome result
     let stopped_at_text_cap = false;
     let result = TurnLoopResult::Completed { plan_approved_execution_pending: false };

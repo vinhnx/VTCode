@@ -245,6 +245,17 @@ impl SessionStats {
         self.last_turn_ended_on_safety_block
     }
 
+    /// Record whether this turn left a plan for the user to decide: the review
+    /// was dismissed, or the plan waits for a reply.
+    pub(crate) fn set_plan_left_for_user(&mut self, left: bool) {
+        self.plan_left_for_user = left;
+    }
+
+    /// Whether automatic work must wait for the user's decision on a plan.
+    pub(crate) fn plan_left_for_user(&self) -> bool {
+        self.plan_left_for_user
+    }
+
     /// Only new completion progress restores the auto-continue episode.
     /// Recreating a checklist or toggling statuses must not refresh retries.
     pub(crate) fn note_tracker_completed_count(&mut self, completed: u32) -> bool {
