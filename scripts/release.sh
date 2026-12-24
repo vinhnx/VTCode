@@ -209,6 +209,10 @@ main() {
 	fi
 
 	if [[ "$publish_only" == 'true' ]]; then
+		if [[ "$release_draft" == 'true' ]]; then
+			print_error "--draft keeps a release hidden and --publish makes it public; use one of them"
+			exit 1
+		fi
 		if [[ ! "$release_argument" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 			print_error "Name the version to publish, e.g. $0 1.2.3 --publish"
 			exit 1

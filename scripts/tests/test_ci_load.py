@@ -528,6 +528,7 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
             )
 
         self.assertNotEqual(run("--publish").returncode, 0, "publishing needs a named version")
+        self.assertNotEqual(run("9.9.9", "--draft", "--publish", "--dry-run").returncode, 0, "opposite options")
         named = run("9.9.9", "--publish", "--dry-run")
         self.assertEqual(named.returncode, 0, named.stderr)
         self.assertIn("9.9.9", named.stdout)

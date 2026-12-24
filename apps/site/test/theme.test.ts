@@ -79,8 +79,11 @@ test("only the page sizes the windows, so the transcript cannot stretch them", (
   // The build and the dev server load the style sheets in different orders, so a second size could win in one of them.
   expect(page).toMatch(/\.win \{ flex: none; height: /);
   for (const css of [windows, desk, term]) {
-    for (const [rule] of css.matchAll(/(?:^|[\s,}])\.(?:win|desk|term)\s*\{[^}]*\}/g)) {
-      expect(rule).not.toMatch(/[\s;{](?:flex|flex-grow|flex-basis|height|min-height|max-height):/);
+    const rules = [...css.replace(/\/\*.*?\*\//gs, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selectors = ""]) => selectors.split(",").some((one) => /\.(?:win|desk|term)$/.test(one.trim())));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [rule, , declarations] of rules) {
+      expect(declarations, rule).not.toMatch(/(?:^|[\s;])(?:flex|flex-grow|flex-basis|height|min-height|max-height):/);
     }
   }
 });

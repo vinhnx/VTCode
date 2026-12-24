@@ -135,19 +135,29 @@ gh() { forbidden; }
 curl() { forbidden; }
 cargo() { forbidden; }
 """
-        result = subprocess.run(
-            [
-                "bash",
-                "-c",
-                preamble + function + '\npublish_homebrew_tap "1.2.3" || true',
-                "fixture",
-                str(ROOT / "scripts" / "homebrew-formula.sh"),
-            ],
-            cwd=self.workspace,
-            env={**os.environ, "HOMEBREW_TAP_TOKEN": "", "GITHUB_TOKEN": ""},
-            capture_output=True,
-            text=True,
-        )
+        def publish(arguments):
+            return subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    f"{preamble}{function}\npublish_homebrew_tap {arguments} || true",
+                    "fixture",
+                    str(ROOT / "scripts" / "homebrew-formula.sh"),
+                ],
+                cwd=self.workspace,
+                env={**os.environ, "HOMEBREW_TAP_TOKEN": "", "GITHUB_TOKEN": ""},
+                capture_output=True,
+                text=True,
+            )
+
+        # An empty desktop checksum says the release has no desktop app, whatever dist/ still holds.
+        before = self.cask.read_text()
+        absent = publish('"1.2.3" "" "" "" "" ""')
+        self.assertEqual(absent.returncode, 0, absent.stderr)
+        self.assertIn('version "1.2.3"', formula.read_text())
+        self.assertEqual(self.cask.read_text(), before)
+
+        result = publish('"1.2.3"')
         # The missing tap token stops publication after the local update.
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('version "1.2.3"', self.cask.read_text())
