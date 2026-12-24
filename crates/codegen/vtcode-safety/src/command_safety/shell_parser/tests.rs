@@ -511,6 +511,9 @@ fn expansions_that_may_vanish_do_not_shift_a_dangerous_command() {
     for script in [
         "git ${X} reset --hard",
         "git $X reset --hard",
+        "git ${X}reset --hard",
+        "git re${X}set --hard",
+        "git $X\"reset\" --hard",
         "rm ${X} -rf /",
         "sudo -u ${X} root mkfs /dev/disk9",
         "timeout ${X} 5 mkfs /dev/disk9",
