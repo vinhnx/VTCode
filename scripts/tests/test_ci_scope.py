@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Checks which CI job groups a diff turns on."""
 
+import json
 import os
 import re
 import subprocess
@@ -14,6 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import ci_scope  # noqa: E402
 
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
+DESKTOP = (ROOT / ".github/workflows/desktop-macos.yml").read_text()
 EMBED = re.compile(r'include(?:_str|_bytes)?!\s*\(\s*(concat!\(\s*env!\("CARGO_MANIFEST_DIR"\)\s*,\s*)?"([^"]+)"')
 
 
@@ -98,6 +100,47 @@ class ScopeTests(unittest.TestCase):
         self.assertGreater(len(paths), 1)
         for path in paths:
             self.assertTrue(ci_scope.needs_web([path.replace("**", "file")]), path)
+
+    def test_desktop_inputs_select_the_desktop_job(self):
+        for path in (
+            "Cargo.lock",
+            "crates/codegen/vtcode-desktop/src/main.rs",
+            "src/cli/desktop_server/turns.rs",
+            "tests/desktop_server.rs",
+            ".github/workflows/desktop-macos.yml",
+        ):
+            self.assertTrue(ci_scope.needs_desktop(["docs/faq.md", path]), path)
+        for path in (
+            "crates/codegen/vtcode-core/src/lib.rs",
+            "crates/codegen/vtcode-desktop-extra/src/lib.rs",
+            "tests/desktop_server.rs.bak",
+            "apps/site/index.html",
+        ):
+            self.assertFalse(ci_scope.needs_desktop([path]), path)
+
+    def test_an_empty_diff_runs_the_desktop_job(self):
+        self.assertTrue(ci_scope.needs_desktop([]))
+
+    def test_one_macos_job_always_runs_the_smoke_tests(self):
+        # The same condition starts the desktop job and drops the macOS leg here, so exactly one of them runs the tests.
+        # An unknown scope starts the desktop job.
+        condition = "github.event_name == 'pull_request' && needs.scope.outputs.desktop != 'false'"
+        self.assertIn(f"if: ${{{{ !cancelled() && {condition} }}}}\n    uses: $/.github/workflows/desktop-macos.yml\n", CI)
+        legs = re.search(r"include: \$\{\{ fromJSON\((.+?) && '(\[.*?\])' \|\| '(\[.*?\])'\) \}\}", CI)
+        assert legs is not None
+        windows = {"os": "windows-latest", "run_pty": False}
+        self.assertEqual(legs.group(1), condition)
+        self.assertEqual(json.loads(legs.group(2)), [windows])
+        self.assertEqual(json.loads(legs.group(3)), [{"os": "macos-15", "run_pty": True}, windows])
+        self.assertNotRegex(DESKTOP, r"(?m)^  pull_request:")
+        self.assertRegex(DESKTOP, r"(?m)^  workflow_call:")
+
+    def test_the_desktop_job_runs_every_macos_smoke_test(self):
+        shared = re.search(r"filter='(\(package\(vtcode-safety\).+)'", CI)
+        pty = re.search(r'filter="\$filter \| (.+)"', CI)
+        assert shared is not None and pty is not None
+        self.assertIn(f"{shared.group(1)} | {pty.group(1)}", DESKTOP)
+        self.assertIn("--profile ci-partition -p vtcode-safety -p vtcode -p vtcode-core", DESKTOP)
 
     def test_jobs_run_when_the_scope_is_unknown(self):
         # A failed scope job leaves the output empty, which must not skip anything.

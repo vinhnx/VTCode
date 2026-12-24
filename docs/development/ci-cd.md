@@ -387,6 +387,9 @@ path-dep pins in member manifests.
   folders. Unknown paths run them. `scripts/tests/test_ci_scope.py` fails if Rust code embeds a file on that list.
 - **web**: typechecks, tests and builds the website and the WebMCP editor when their inputs change. `webmcp.yml`
   repeats these checks on `main` before it deploys.
+- **desktop**: calls `desktop-macos.yml` when the diff touches one of the `paths` in that file, which also start it on
+  `main`. On pull requests it also runs the macOS smoke tests, and `platform-smoke` then keeps only Windows. One macOS
+  runner does both, and the `vtcode` crates build once for them. If `scope` fails, this job runs.
 - **fast-gates** (seconds): `cargo fmt --all -- --check` plus the governance gates
   sourced from `scripts/common.sh` (`run_repo_governance_gates`), the structured
   logging lint, and the agent legibility lint. Every step runs even after another
@@ -396,7 +399,7 @@ path-dep pins in member manifests.
 - **tests**: `cargo nextest run --locked --profile ci-partition`. Pushes to main and
   manual dispatches run `--workspace`; pull requests run only the packages the diff
   can reach via `scripts/select_tests.py` (see [test selection](#test-selection-on-pull-requests)).
-- **platform-smoke**: a bounded macOS (`macos-15`) and Windows (`windows-latest`)
+- **platform-smoke**: a bounded macOS (`macos-15`, unless `desktop` runs) and Windows (`windows-latest`)
   nextest matrix, each running one `cargo nextest run` invocation whose `-E`
   filter combines the sandbox path-policy tests
   (`vtcode-safety::sandboxing::policy`), the platform-neutral TUI/tool-schema

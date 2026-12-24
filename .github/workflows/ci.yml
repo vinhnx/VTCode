@@ -46,6 +46,7 @@ jobs:
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
       web: ${{ steps.scope.outputs.web }}
+      desktop: ${{ steps.scope.outputs.desktop }}
     steps:
       - name: Check out source
         if: github.event_name == 'pull_request'
@@ -102,6 +103,14 @@ jobs:
           ../webmcp/node_modules/.bin/tsc -p .
           bun test
           ./build.sh
+
+  # Takes over the macOS smoke tests from `platform-smoke`, so a pull request never needs two macOS runners.
+  # Pushes to main start this workflow through its own trigger.
+  desktop:
+    name: Desktop
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.desktop != 'false' }}
+    uses: $/.github/workflows/desktop-macos.yml
 
   fast-gates:
     name: Fast gates (fmt + governance)
@@ -317,13 +326,11 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # No macOS leg when the `desktop` job runs, because that job runs the same tests. The two conditions must stay
+      # equal (scripts/tests/test_ci_scope.py). Windows sets no run_pty: pty_tests and the real CLI sandbox launcher
+      # are Unix-only.
       matrix:
-        include:
-          - os: macos-15
-            run_pty: true
-          - os: windows-latest
-            # pty_tests and the real CLI sandbox launcher are Unix-only.
-            run_pty: false
+        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.scope.outputs.desktop != 'false' && '[{"os":"windows-latest","run_pty":false}]' || '[{"os":"macos-15","run_pty":true},{"os":"windows-latest","run_pty":false}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1

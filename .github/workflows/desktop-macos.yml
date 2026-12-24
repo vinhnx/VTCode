@@ -1,33 +1,9 @@
 name: Desktop macOS
 
 on:
-  # Keep the pull_request and push path lists identical; the PR run validates
-  # desktop inputs while main also builds the bundle from those same inputs.
-  pull_request:
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "crates/codegen/vtcode-desktop/**"
-      - "crates/codegen/vtcode-bash-runner/**"
-      - "crates/codegen/vtcode-core/src/cli/**"
-      - "crates/codegen/vtcode-ui/src/tui/**"
-      - "crates/common/vtcode-desktop-protocol/**"
-      - "src/agent/runloop/unified/**"
-      - "src/cli/desktop_server.rs"
-      - "src/cli/desktop_server/**"
-      - "src/cli/dispatch/commands.rs"
-      - "src/cli/mod.rs"
-      - "src/main.rs"
-      - "src/startup/**"
-      - "tests/desktop_server.rs"
-      - "crates/codegen/vtcode-ui/AGENTS.md"
-      - "scripts/package-desktop-macos.sh"
-      - "scripts/open-desktop-macos.sh"
-      - "scripts/install.sh"
-      - "scripts/tests/test_package_desktop_macos.sh"
-      - "scripts/tests/test_open_desktop_macos.sh"
-      - "scripts/tests/test_install_desktop.sh"
-      - ".github/workflows/desktop-macos.yml"
+  # Pull requests: ci.yml calls this when scripts/ci_scope.py finds one of the paths below in the diff.
+  workflow_call:
+  # Pushes to main also build the bundle.
   push:
     branches: [main]
     paths:
@@ -110,12 +86,20 @@ jobs:
       - name: Run host, UI, protocol, and GUI tests
         run: cargo nextest run --locked -p vtcode-ui -p vtcode-desktop-protocol -p vtcode-desktop
 
-      # One nextest run for both `vtcode` package slices: separate invocations
-      # repeat target discovery and can recompile the same package graph.
-      - name: Test the headless service process and concurrent-install refusal
+      # The smoke tests shell out to rg, like in ci.yml.
+      - name: Install ripgrep
+        uses: taiki-e/install-action@v2.90.13
+        with:
+          tool: ripgrep@15.2.0
+
+      # One nextest run for the desktop service tests and the macOS smoke tests of ci.yml's platform-smoke job, so they
+      # share one build. Separate runs recompile the `vtcode` package graph.
+      - name: Test the headless service, concurrent-install refusal and macOS smoke set
         run: |
-          cargo nextest run --locked --no-tests fail -p vtcode --test desktop_server --bin vtcode \
-            -E 'binary(/desktop_server/) | test(update_install_refuses_a_second_concurrent_install)'
+          desktop='(package(vtcode) & (binary(/desktop_server/) | test(update_install_refuses_a_second_concurrent_install)))'
+          smoke='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/))) | (package(vtcode-core) & binary(/pty_tests/))'
+          cargo nextest run --locked --no-tests fail --profile ci-partition -p vtcode-safety -p vtcode -p vtcode-core \
+            -E "$desktop | $smoke"
 
       - name: Test macOS bundle assembly safeguards
         run: bash scripts/tests/test_package_desktop_macos.sh

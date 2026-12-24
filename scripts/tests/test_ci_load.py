@@ -508,11 +508,9 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
         )
         self.assertNotIn("vinhnx/VTCode.git", RELEASE)
 
-    def test_desktop_workflow_watches_the_same_paths_on_pr_and_main(self):
-        """The PR validation and the main-only bundle build cover the same inputs."""
-        pull_request = trigger_paths(DESKTOP, "pull_request")
-        push = trigger_paths(DESKTOP, "push")
-        self.assertEqual(pull_request, push)
+    def test_desktop_workflow_watches_its_inputs(self):
+        """These paths start the bundle build on main and, through scripts/ci_scope.py, the check on a pull request."""
+        watched = trigger_paths(DESKTOP, "push")
         for path in (
             "crates/codegen/vtcode-desktop/**",
             "crates/codegen/vtcode-core/src/cli/**",
@@ -522,7 +520,7 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
             "tests/desktop_server.rs",
             ".github/workflows/desktop-macos.yml",
         ):
-            self.assertIn(path, pull_request)
+            self.assertIn(path, watched)
 
 
 class ZizmorGateTests(unittest.TestCase):
