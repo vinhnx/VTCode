@@ -1,18 +1,22 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::PoisonError;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use anstyle::Color;
 use tokio::{
     sync::{mpsc, oneshot},
     task::JoinHandle,
+    time::Instant,
 };
 use vtcode_core::config::PtyConfig;
 use vtcode_core::tools::registry::ToolProgressCallback;
 use vtcode_ui::tui::app::{InlineHandle, InlineMessageKind};
 
 use crate::agent::runloop::unified::progress::ProgressReporter;
+use crate::agent::runloop::unified::tool_output_handler::LiveLineCounter;
 
 use super::state::PtyStreamState;
 
@@ -75,9 +79,11 @@ fn truncate_to_byte_limit(text: &str, limit: usize) -> String {
 }
 
 /// Character budget for a compact running header: the standard cap, reduced
-/// on narrow terminals so `• Ran ` plus the headline stays on one row.
-fn compact_headline_limit() -> usize {
-    let by_width = crossterm::terminal::size().map_or(usize::MAX, |(cols, _)| (cols as usize).saturating_sub(6));
+/// on narrow terminals so `• Ran `, the headline and a suffix of
+/// `suffix_width` columns stay on one row.
+fn compact_headline_limit(suffix_width: usize) -> usize {
+    let by_width =
+        crossterm::terminal::size().map_or(usize::MAX, |(cols, _)| (cols as usize).saturating_sub(6 + suffix_width));
     by_width.clamp(1, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH)
 }
 
@@ -111,31 +117,64 @@ fn replace_preview(
     }
 }
 
-async fn process_output(
-    handle: &InlineHandle,
-    progress_reporter: &ProgressReporter,
-    state: &mut PtyStreamState,
-    output: String,
+/// Shortest time between two redraws of a compact row.
+const COMPACT_REDRAW_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Paints one running command. A compact row changes only when its line count
+/// does, so it redraws on that change and at most once per interval.
+struct LivePainter {
+    handle: InlineHandle,
+    progress_reporter: ProgressReporter,
+    state: PtyStreamState,
     tail_limit: usize,
-    stream_owner: &Option<String>,
-) {
-    if output.is_empty() {
-        return;
+    stream_owner: Option<String>,
+    compact: bool,
+    /// Written before output enters the bounded queue, so chunks the preview
+    /// drops still count.
+    line_count: Arc<AtomicUsize>,
+    drawn_line_count: usize,
+    next_redraw: Instant,
+}
+
+impl LivePainter {
+    fn draw(&mut self) {
+        if self.compact {
+            let count = self.line_count.load(Ordering::Acquire);
+            let suffix_width = if count == 0 {
+                0
+            } else {
+                vtcode_commons::tool_headlines::line_count_suffix(count).chars().count()
+            };
+            self.state.set_line_count(count, compact_headline_limit(suffix_width));
+            self.drawn_line_count = count;
+            self.next_redraw = Instant::now() + COMPACT_REDRAW_INTERVAL;
+        }
+        let (replace_count, segments, link_ranges, _) = self.state.render_current_segments(self.tail_limit);
+        if !segments.is_empty() {
+            replace_preview(&self.handle, &self.stream_owner, replace_count, segments, link_ranges);
+        }
     }
 
-    state.apply_chunk(&output, tail_limit);
-
-    // One bounded transcript block is replaced in place on every chunk. This
-    // is the only reliable realtime surface: the spinner/status line is
-    // suppressed while progress owns the footer, so never rely on it alone.
-    // The complete capture stays in the spool / Ctrl+T viewer.
-    let (replace_count, segments, link_ranges, last_line) = state.render_current_segments(tail_limit);
-    if !segments.is_empty() {
-        replace_preview(handle, stream_owner, replace_count, segments, link_ranges);
+    fn count_changed(&self) -> bool {
+        self.compact && self.line_count.load(Ordering::Acquire) != self.drawn_line_count
     }
 
-    if let Some(last_line) = last_line {
-        update_status_line(progress_reporter, &last_line).await;
+    async fn output(&mut self, output: String) {
+        if output.is_empty() {
+            return;
+        }
+        self.state.apply_chunk(&output, self.tail_limit);
+
+        // One bounded transcript block is replaced in place. This is the only
+        // reliable realtime surface: the spinner/status line is suppressed
+        // while progress owns the footer, so never rely on it alone. The
+        // complete capture stays in the spool / Ctrl+T viewer.
+        if !self.compact || (self.count_changed() && Instant::now() >= self.next_redraw) {
+            self.draw();
+        }
+        if let Some(last_line) = self.state.last_display_line(self.tail_limit) {
+            update_status_line(&self.progress_reporter, &last_line).await;
+        }
     }
 }
 
@@ -164,118 +203,84 @@ impl PtyStreamRuntime {
         let worker_drop_state = Arc::clone(&drop_state);
         let effective_tail_limit = tail_limit.clamp(1, Self::MAX_LIVE_STREAM_LINES);
 
+        let line_count = Arc::new(AtomicUsize::new(0));
+        let worker_line_count = Arc::clone(&line_count);
+
         let task = tokio::spawn(async move {
             let mut state = PtyStreamState::new(command_prompt, pty_config, owned_root.as_deref());
             let header_max_len = if compact_command_header {
-                compact_headline_limit()
+                compact_headline_limit(0)
             } else {
                 vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH
             };
             state.set_compact_command_header(compact_command_header, header_max_len);
-            let (replace_count, segments, link_ranges, _) = state.render_segments("", effective_tail_limit);
-            if !segments.is_empty() && worker_active.load(Ordering::Relaxed) {
-                replace_preview(&handle, &stream_owner, replace_count, segments, link_ranges);
+            let mut painter = LivePainter {
+                handle,
+                progress_reporter,
+                state,
+                tail_limit: effective_tail_limit,
+                stream_owner,
+                compact: compact_command_header,
+                line_count: worker_line_count,
+                drawn_line_count: 0,
+                next_redraw: Instant::now(),
+            };
+            if worker_active.load(Ordering::Relaxed) {
+                painter.draw();
+                // The first output shows at once.
+                painter.next_redraw = Instant::now();
             }
 
-            let mut finish_requested = None;
-            loop {
-                if !worker_active.load(Ordering::Relaxed) {
-                    break;
-                }
-
-                if let Some(final_color) = finish_requested.take() {
-                    // The status channel is deliberately separate from output,
-                    // so a busy stream cannot strand the final status behind a
-                    // full output queue. Drain output accepted before shutdown
-                    // before applying the final color to the complete block.
-                    while let Ok(message) = rx.try_recv() {
-                        let PtyStreamMessage::Output(output) = message;
-                        if let Some(coalesced) = worker_drop_state.take_pending() {
-                            process_output(
-                                &handle,
-                                &progress_reporter,
-                                &mut state,
-                                coalesced,
-                                effective_tail_limit,
-                                &stream_owner,
-                            )
-                            .await;
-                        }
-                        process_output(
-                            &handle,
-                            &progress_reporter,
-                            &mut state,
-                            output,
-                            effective_tail_limit,
-                            &stream_owner,
-                        )
-                        .await;
-                    }
-                    if let Some(coalesced) = worker_drop_state.take_pending() {
-                        process_output(
-                            &handle,
-                            &progress_reporter,
-                            &mut state,
-                            coalesced,
-                            effective_tail_limit,
-                            &stream_owner,
-                        )
-                        .await;
-                    }
-
-                    state.set_header_color(final_color);
-                    let (replace_count, segments, link_ranges, _) = state.render_current_segments(effective_tail_limit);
-                    if !segments.is_empty() {
-                        replace_preview(&handle, &stream_owner, replace_count, segments, link_ranges);
-                    }
-                    break;
-                }
-
+            while worker_active.load(Ordering::Relaxed) {
                 tokio::select! {
                     biased;
                     result = &mut finish_rx => {
-                        let Ok(color) = result else {
+                        let Ok(final_color) = result else {
                             break;
                         };
-                        finish_requested = Some(color);
-                    }
-                    message = rx.recv() => {
-                        match message {
-                            Some(PtyStreamMessage::Output(output)) => {
-                                if let Some(coalesced) = worker_drop_state.take_pending() {
-                                    process_output(
-                                        &handle,
-                                        &progress_reporter,
-                                        &mut state,
-                                        coalesced,
-                                        effective_tail_limit,
-                                        &stream_owner,
-                                    )
-                                    .await;
-                                }
-                                process_output(
-                                    &handle,
-                                    &progress_reporter,
-                                    &mut state,
-                                    output,
-                                    effective_tail_limit,
-                                    &stream_owner,
-                                )
-                                .await;
+                        // The status channel is deliberately separate from
+                        // output, so a busy stream cannot strand the final
+                        // status behind a full output queue. Drain output
+                        // accepted before shutdown before applying the final
+                        // color to the complete block.
+                        while let Ok(PtyStreamMessage::Output(output)) = rx.try_recv() {
+                            if let Some(coalesced) = worker_drop_state.take_pending() {
+                                painter.output(coalesced).await;
                             }
-                            None => break,
+                            painter.output(output).await;
                         }
+                        if let Some(coalesced) = worker_drop_state.take_pending() {
+                            painter.output(coalesced).await;
+                        }
+                        painter.state.set_header_color(final_color);
+                        painter.draw();
+                        break;
+                    }
+                    () = tokio::time::sleep_until(painter.next_redraw), if painter.count_changed() => painter.draw(),
+                    message = rx.recv() => {
+                        let Some(PtyStreamMessage::Output(output)) = message else {
+                            break;
+                        };
+                        if let Some(coalesced) = worker_drop_state.take_pending() {
+                            painter.output(coalesced).await;
+                        }
+                        painter.output(output).await;
                     }
                 }
             }
         });
 
+        let live_counter = StdMutex::new(LiveLineCounter::default());
         let callback_active = Arc::clone(&active);
         let callback_tx = tx.clone();
         let callback_drop_state = Arc::clone(&drop_state);
         let callback: ToolProgressCallback = Arc::new(move |_name: &str, output: &str| {
             if !callback_active.load(Ordering::Relaxed) || output.is_empty() {
                 return;
+            }
+            if compact_command_header {
+                let mut counter = live_counter.lock().unwrap_or_else(PoisonError::into_inner);
+                line_count.store(counter.feed(output), Ordering::Release);
             }
             match callback_tx.try_send(PtyStreamMessage::Output(output.to_string())) {
                 Ok(()) => {}

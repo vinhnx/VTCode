@@ -151,8 +151,8 @@ pub struct UiConfig {
     pub vim_mode: bool,
 
     /// How plain Enter submits while a turn is running ("queue" or "steer").
-    /// "queue" (default) holds each message for the next turn; "steer" injects
-    /// plain-text input into the live turn via the steering channel. Slash
+    /// "steer" (default) injects plain-text input into the live turn after the
+    /// current tool call; "queue" holds each message for the next turn. Slash
     /// commands and attachments always queue. Options: "queue", "steer".
     #[serde(default = "default_busy_enter_behavior")]
     pub busy_enter_behavior: BusyEnterBehavior,
@@ -400,7 +400,7 @@ fn default_vim_mode() -> bool {
 }
 
 fn default_busy_enter_behavior() -> BusyEnterBehavior {
-    BusyEnterBehavior::Queue
+    BusyEnterBehavior::Steer
 }
 
 fn env_bool_var(name: &str) -> Option<bool> {

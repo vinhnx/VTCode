@@ -129,7 +129,11 @@ impl ProgramStatus {
             ProgramStatusUpdate::Outcome(state) => {
                 if matches!(
                     state,
-                    ProgramState::Done | ProgramState::Error | ProgramState::Idle | ProgramState::Blocked
+                    ProgramState::Done
+                        | ProgramState::Error
+                        | ProgramState::Idle
+                        | ProgramState::Blocked
+                        | ProgramState::Working
                 ) {
                     self.underlying = state;
                     self.phase = None;

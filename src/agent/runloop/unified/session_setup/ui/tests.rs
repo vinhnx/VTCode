@@ -493,6 +493,7 @@ fn file_open_callback_defers_terminal_editors_to_idle_drain() {
 fn busy_model_and_goal_steers_route_to_settings_events() {
     use vtcode_core::core::agent::steering::SteeringMessage;
     let state = Arc::new(state::CtrlCState::new());
+    state.open_steering_window();
     let notify = Arc::new(Notify::new());
     let (steering_tx, mut steering_rx) = tokio::sync::mpsc::unbounded_channel::<SteeringMessage>();
     let (settings_events, mut settings_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -528,6 +529,7 @@ fn busy_model_and_goal_steers_route_to_settings_events() {
 fn ordinary_steer_still_routes_to_steering_channel() {
     use vtcode_core::core::agent::steering::SteeringMessage;
     let state = Arc::new(state::CtrlCState::new());
+    state.open_steering_window();
     let notify = Arc::new(Notify::new());
     let (steering_tx, mut steering_rx) = tokio::sync::mpsc::unbounded_channel::<SteeringMessage>();
     let (settings_events, mut settings_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -561,6 +563,7 @@ fn steer_row_edit_tombstones_at_send_time_before_the_poll_drains_it() {
     use vtcode_core::core::agent::steering::SteeringMessage;
 
     let state = Arc::new(state::CtrlCState::new());
+    state.open_steering_window();
     let notify = Arc::new(Notify::new());
     let (steering_tx, mut steering_rx) = tokio::sync::mpsc::unbounded_channel::<SteeringMessage>();
     let (settings_events, _settings_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -605,6 +608,29 @@ fn steer_row_edit_tombstones_at_send_time_before_the_poll_drains_it() {
         target_is_steer: true,
     });
     assert!(state.is_steer_cancelled(seq_second), "local-id steer edit must tombstone at send time");
+}
+
+#[test]
+fn steer_after_the_turn_closed_steering_falls_back_to_the_queue() {
+    let state = Arc::new(state::CtrlCState::new());
+    state.open_steering_window();
+    state.close_steering_window();
+    let (steering_tx, mut steering_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (settings_events, _settings_rx) = tokio::sync::mpsc::unbounded_channel();
+    let callback = build_session_event_callback(
+        state.clone(),
+        Arc::new(Notify::new()),
+        Some(steering_tx),
+        settings_events,
+        Arc::new(EditorOpenDispatcher::new(true)),
+        PathBuf::from("/tmp"),
+        test_exec_sessions(),
+        subagent_watch_channel().0,
+    );
+
+    callback(&InlineEvent::Steer("too late".into()));
+    assert!(steering_rx.try_recv().is_err(), "nothing would answer it until some later turn");
+    assert!(state.take_pending_steer(&"too late".into()).is_none(), "unpaired, so the runloop queues it");
 }
 
 #[test]
@@ -672,4 +698,28 @@ fn session_event_callback_forwards_subagent_viewer_requests_immediately() {
     assert_eq!(watch.borrow().as_deref(), Some("agent-1"));
     callback(&InlineEvent::WatchSubagentTranscript(None));
     assert_eq!(watch.borrow().as_deref(), None);
+}
+
+#[test]
+fn quit_keys_at_the_open_quit_dialog_quit_now() {
+    for key in [InlineEvent::Interrupt, InlineEvent::Exit] {
+        let state = Arc::new(state::CtrlCState::new());
+        let (settings_events, _settings_rx) = tokio::sync::mpsc::unbounded_channel();
+        let callback = build_session_event_callback(
+            state.clone(),
+            Arc::new(Notify::new()),
+            None,
+            settings_events,
+            Arc::new(EditorOpenDispatcher::new(true)),
+            PathBuf::from("/tmp"),
+            test_exec_sessions(),
+            subagent_watch_channel().0,
+        );
+        callback(&InlineEvent::Exit);
+        assert!(!state.is_exit_requested(), "the first quit only asks");
+        state.set_quit_dialog_open(true);
+        callback(&key);
+        assert!(state.is_exit_requested(), "{key:?}");
+        assert!(!state.is_cancel_requested());
+    }
 }

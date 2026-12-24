@@ -246,6 +246,8 @@ mod background_exit;
 mod capacity_nesting;
 mod child_config;
 mod child_tools;
+mod finished_agents;
+mod live_work;
 mod model_resolution;
 mod parent_tool_ceiling;
 mod progress_checkpoint;

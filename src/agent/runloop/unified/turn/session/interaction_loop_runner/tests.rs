@@ -162,3 +162,15 @@ fn only_outcomes_that_start_a_turn_take_over_the_submission() {
     settle_submission_without_turn(&mut status, &handle);
     assert_eq!(phases(&mut receiver), [SubmissionPhase::TurnStarted]);
 }
+
+#[test]
+fn an_accepted_steer_waits_for_the_model_picker_and_a_pending_quit() {
+    let state = CtrlCState::new();
+    assert!(may_start_accepted_steer(false, &state));
+    assert!(
+        !may_start_accepted_steer(true, &state),
+        "polling without a delay would spin until the picker closes"
+    );
+    let _ = state.request_quit_intent();
+    assert!(!may_start_accepted_steer(false, &state));
+}

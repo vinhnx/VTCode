@@ -212,7 +212,14 @@ pub(super) async fn poll_inline_action_phase(
     }
 
     let interrupts = InlineInterruptCoordinator::new(ctx.ctrl_c_state.as_ref());
-    let idle_wake_delay = STATUS_REFRESH_INTERVAL.saturating_sub(locals.last_status_refresh.elapsed());
+    let idle_wake_delay = if ctx.runtime_steering.has_pending_follow_up_inputs()
+        && may_start_accepted_steer(state.model_picker_state.is_some(), ctx.ctrl_c_state)
+    {
+        // Only drain what is buffered; an accepted steer is waiting to run.
+        Duration::ZERO
+    } else {
+        STATUS_REFRESH_INTERVAL.saturating_sub(locals.last_status_refresh.elapsed())
+    };
     let harness_snapshot = ctx.tool_registry.harness_context_snapshot();
     let resources = InlineEventLoopResources {
         renderer: ctx.renderer,
@@ -279,7 +286,17 @@ pub(super) async fn drain_background_phase(
         {
             tracing::warn!(error = %error, "Failed to reconcile lagged background completions");
         }
-        for event in completion_drain.events.iter().chain(exec_completion_drain.events.iter()) {
+        let finished_agents = ctx
+            .tool_registry
+            .subagent_controller()
+            .map(|controller| ctx.pending_background_completions.drain_finished_agents(&controller))
+            .unwrap_or_default();
+        for event in completion_drain
+            .events
+            .iter()
+            .chain(&exec_completion_drain.events)
+            .chain(&finished_agents)
+        {
             let style = if matches!(event.status, vtcode_core::subagents::BackgroundSubprocessStatus::Error) {
                 MessageStyle::Error
             } else {
@@ -321,6 +338,7 @@ pub(super) async fn drain_background_phase(
             completion_drain
                 .added
                 .saturating_add(exec_completion_drain.added)
+                .saturating_add(finished_agents.len())
                 .saturating_add(monitor_added),
             controller.as_ref().is_some_and(|controller| controller.has_matrix_completion()),
         ) {
@@ -331,8 +349,28 @@ pub(super) async fn drain_background_phase(
             }
             return Ok(Some(outcome));
         }
+        release_held_completion(ctx).await;
     }
     Ok(None)
+}
+
+/// Report a completion that waited for agents, once none is left and none
+/// resumed the parent (the user closed the last one, for example).
+async fn release_held_completion(ctx: &mut InteractionLoopContext<'_>) {
+    if !ctx.session_stats.turn_completion_held {
+        return;
+    }
+    if let Some(controller) = ctx.tool_registry.subagent_controller()
+        && controller.agents_awaited().await > 0
+    {
+        return;
+    }
+    ctx.session_stats.turn_completion_held = false;
+    ctx.handle
+        .program_status(vtcode_commons::program_status::ProgramStatusUpdate::Outcome(
+            vtcode_commons::program_status::ProgramState::Done,
+        ));
+    crate::agent::runloop::unified::turn::turn_loop::notify_turn_completed().await;
 }
 
 pub(super) async fn poll_durable_scheduler(

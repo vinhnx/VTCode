@@ -8,6 +8,21 @@ use vtcode_core::notifications::{CompletionStatus, NotificationEvent, send_globa
 use super::HarnessTurnState;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
 
+fn turn_completed_notification() -> NotificationEvent {
+    NotificationEvent::Completion {
+        task: "turn".to_string(),
+        status: CompletionStatus::Success,
+        details: None,
+    }
+}
+
+/// Send the completion notification that a turn held back for its agents.
+pub(crate) async fn notify_turn_completed() {
+    if let Err(err) = send_global_notification(turn_completed_notification()).await {
+        tracing::debug!(error = %err, "Failed to emit held turn completion notification");
+    }
+}
+
 pub(super) async fn emit_turn_outcome_notification(
     vt_cfg: Option<&VTCodeConfig>,
     working_history: &[uni::Message],
@@ -16,11 +31,7 @@ pub(super) async fn emit_turn_outcome_notification(
     result: &TurnLoopResult,
 ) {
     let event = match result {
-        TurnLoopResult::Completed { .. } => Some(NotificationEvent::Completion {
-            task: "turn".to_string(),
-            status: CompletionStatus::Success,
-            details: None,
-        }),
+        TurnLoopResult::Completed { .. } => Some(turn_completed_notification()),
         TurnLoopResult::Blocked { reason } => Some(NotificationEvent::Completion {
             task: "turn".to_string(),
             status: CompletionStatus::PartialSuccess,

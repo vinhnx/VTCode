@@ -359,7 +359,7 @@ pub fn line_to_compact_segments(
     });
     if metadata.hidden_line_count > 0 {
         segments.push(InlineSegment {
-            text: format!(" · +{} lines", metadata.hidden_line_count),
+            text: vtcode_commons::tool_headlines::line_count_suffix(metadata.hidden_line_count),
             style: Arc::clone(&styles.truncation),
         });
     }

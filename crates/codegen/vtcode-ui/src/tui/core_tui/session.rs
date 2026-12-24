@@ -360,6 +360,10 @@ pub struct Session {
     /// global loading shimmer so background work is visible without opening
     /// the drawer; it never feeds the turn-busy guards.
     pub(crate) background_activity_count: usize,
+    /// Published by the runloop; see `InlineCommand::SetTurnActive`.
+    pub(crate) turn_active: bool,
+    /// Live delegated agents, a subset of `background_activity_count`.
+    pub(crate) awaited_agent_count: usize,
     /// Retained finished background rows (completed/failed/stopped/exited).
     pub(crate) background_finished_count: usize,
     /// Absolute hit rects for clickable background-indicator spans on the

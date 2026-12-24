@@ -143,6 +143,7 @@ fn other_name(command: &InlineCommand) -> &'static str {
         InlineCommand::ProgramStatus(_) => "ProgramStatus",
         InlineCommand::ProgramResume(_) => "ProgramResume",
         InlineCommand::SetActivityState(_) => "SetActivityState",
+        InlineCommand::SetTurnActive(_) => "SetTurnActive",
         InlineCommand::UpdateProgress(_) => "UpdateProgress",
         InlineCommand::SetTheme { .. } => "SetTheme",
         InlineCommand::SetColorSchemeAuto { .. } => "SetColorSchemeAuto",

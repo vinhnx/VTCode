@@ -1,5 +1,6 @@
 use super::ToolRegistry;
 use super::exec_support::sanitize_subagent_tool_output_paths;
+use crate::subagents::SubagentController;
 use anyhow::{Context, Result, anyhow};
 use futures::future::BoxFuture;
 use serde::Serialize;
@@ -51,7 +52,7 @@ fn wait_targets(args: &Value) -> Result<Vec<String>> {
 }
 
 impl ToolRegistry {
-    fn require_subagent_controller(&self) -> Result<Arc<crate::subagents::SubagentController>> {
+    fn require_subagent_controller(&self) -> Result<Arc<SubagentController>> {
         self.subagent_controller()
             .ok_or_else(|| anyhow!("Subagent controller is not active in this session"))
     }
@@ -64,7 +65,7 @@ impl ToolRegistry {
     async fn execute_subagent_call<Response, F, Fut>(&self, executor: F) -> Result<Value>
     where
         Response: Serialize,
-        F: FnOnce(Arc<crate::subagents::SubagentController>) -> Fut,
+        F: FnOnce(Arc<SubagentController>) -> Fut,
         Fut: Future<Output = Result<Response>>,
     {
         let controller = self.require_subagent_controller()?;
@@ -84,7 +85,7 @@ impl ToolRegistry {
     where
         Request: DeserializeOwned,
         Response: Serialize,
-        F: FnOnce(Arc<crate::subagents::SubagentController>, Request) -> Fut,
+        F: FnOnce(Arc<SubagentController>, Request) -> Fut,
         Fut: Future<Output = Result<Response>>,
     {
         let request = serde_json::from_value::<Request>(args).with_context(|| parse_context.to_string())?;
@@ -195,14 +196,18 @@ impl ToolRegistry {
             let targets = wait_targets(&args)?;
             let timeout_ms = args.get("timeout_ms").and_then(Value::as_u64);
             self.execute_subagent_call(move |controller| async move {
+                // An unknown id never settles. Reported as a timeout it looks
+                // like an agent that is still running.
+                let (targets, unknown) = controller.partition_known_targets(targets).await;
+                if targets.is_empty() {
+                    return Err(unknown_wait_targets(&unknown, &controller.known_target_ids().await));
+                }
                 // `agent wait` spans two scopes: delegated child threads
                 // (`state.children`) and managed background subprocesses
                 // (`state.background_children`). Race both under one deadline
                 // so a target that settles in either scope wins immediately,
                 // instead of waiting out a still-running target in the other
-                // scope or consuming the timeout once per scope. Unknown ids
-                // in both scopes stay `completed: false` with no entry
-                // (fail-closed).
+                // scope or consuming the timeout once per scope.
                 //
                 // Both futures are cancel-safe: each re-reads state on every
                 // loop iteration and holds no lock across `.await`.
@@ -214,25 +219,22 @@ impl ToolRegistry {
                 tokio::select! {
                     result = &mut delegated_wait => {
                         if let Some(entry) = result? {
-                            return Ok(json!({ "completed": true, "entry": entry }));
+                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
                         }
                         if let Some(entry) = (&mut background_wait).await? {
-                            return Ok(json!({ "completed": true, "entry": entry }));
+                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
                         }
                     }
                     result = &mut background_wait => {
                         if let Some(entry) = result? {
-                            return Ok(json!({ "completed": true, "entry": entry }));
+                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
                         }
                         if let Some(entry) = (&mut delegated_wait).await? {
-                            return Ok(json!({ "completed": true, "entry": entry }));
+                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
                         }
                     }
                 }
-                Ok(json!({
-                    "completed": false,
-                    "entry": None::<Value>,
-                }))
+                Ok(with_unknown_ids(json!({ "completed": false, "entry": None::<Value> }), &unknown))
             })
             .await
         })
@@ -257,10 +259,39 @@ impl ToolRegistry {
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow!("close_agent requires id"))?
                 .to_string();
-            self.execute_subagent_call(move |controller| async move { controller.close(&target).await })
-                .await
+            self.execute_subagent_call(move |controller| async move {
+                let entry = controller.close(&target).await?;
+                controller.acknowledge_finished_agent(&target);
+                Ok(entry)
+            })
+            .await
         })
     }
+}
+
+/// The parent now has this result, so it must not be resumed for it again.
+fn wait_result(controller: &SubagentController, id: &str, entry: Value, unknown: &[String]) -> Value {
+    controller.acknowledge_finished_agent(id);
+    with_unknown_ids(json!({ "completed": true, "entry": entry }), unknown)
+}
+
+fn with_unknown_ids(mut result: Value, unknown: &[String]) -> Value {
+    if !unknown.is_empty() {
+        result["unknown_ids"] = json!(unknown);
+    }
+    result
+}
+
+fn unknown_wait_targets(unknown: &[String], known: &[String]) -> anyhow::Error {
+    let known = if known.is_empty() {
+        "no agents have been spawned".to_string()
+    } else {
+        format!("known ids: {}", known.join(", "))
+    };
+    anyhow!(
+        "wait_agent: unknown agent id {}; {known}. Use the `id` that spawn returned, not a tool call id.",
+        unknown.join(", ")
+    )
 }
 
 /// Infer the `agent` action for alias calls that omit it. A payload that

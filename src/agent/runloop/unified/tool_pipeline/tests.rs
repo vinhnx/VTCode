@@ -327,3 +327,54 @@ fn command_launch_names_cover_canonical_and_legacy_launchers_only() {
         assert!(!is_command_launch_tool_name(other), "{other:?} is not a launcher");
     }
 }
+
+/// Counts its calls and finishes only after the test has sent stray wakes.
+struct SlowCounter(Arc<std::sync::atomic::AtomicUsize>);
+
+#[async_trait::async_trait]
+impl vtcode_core::tools::traits::Tool for SlowCounter {
+    async fn execute(&self, _args: Value) -> anyhow::Result<Value> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Ok(json!({"ok": true}))
+    }
+
+    fn name(&self) -> &str {
+        "slow_counter"
+    }
+
+    fn description(&self) -> &str {
+        "Counts calls"
+    }
+}
+
+#[tokio::test]
+async fn an_unanswered_quit_does_not_run_the_tool_twice() {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let dir = tempfile::tempdir().unwrap();
+    let registry = create_test_registry(dir.path()).await;
+    registry
+        .register_tool(vtcode_core::tools::registry::ToolRegistration::from_tool_instance(
+            "slow_counter",
+            vtcode_core::config::types::CapabilityLevel::CodeSearch,
+            SlowCounter(calls.clone()),
+        ))
+        .await
+        .unwrap();
+    registry.allow_all_tools().await.unwrap();
+    let state = Arc::new(CtrlCState::new());
+    let notify = Arc::new(Notify::new());
+    let press_quit = async {
+        for _ in 0..3 {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let _ = state.request_quit_intent();
+            notify.notify_one();
+        }
+    };
+    let (result, ()) = tokio::join!(
+        execute_tool_with_timeout(&registry, "slow_counter", json!({}), &state, &notify, None, 0),
+        press_quit,
+    );
+    assert!(matches!(result, ToolExecutionStatus::Success { .. }), "got {result:?}");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

@@ -13,6 +13,7 @@ use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineSession, TransientEve
 
 use super::{SlashCommandContext, SlashCommandControl};
 use crate::agent::runloop::slash_commands::SecretCommandAction;
+use crate::agent::runloop::unified::quit_guard::redeliver_quit;
 use crate::agent::runloop::unified::session_setup::create_provider_client;
 use crate::agent::runloop::unified::settings_interactive::secrets::SECRETS_VIEW;
 use crate::agent::runloop::unified::state::CtrlCState;
@@ -376,7 +377,7 @@ async fn wait_for_secure_prompt_input(
                 }
             }
             InlineEvent::Exit => {
-                ctrl_c_state.reset();
+                redeliver_quit(handle, ctrl_c_state);
                 dismiss_modal(handle);
                 return None;
             }

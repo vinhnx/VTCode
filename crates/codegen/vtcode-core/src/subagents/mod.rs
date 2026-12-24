@@ -27,6 +27,7 @@ pub use config::{
     ResolvedAgentRuntimeView, build_child_config, compose_subagent_instructions, filter_child_tools,
     normalize_background_child_max_turns, normalize_child_max_turns, prepare_child_runtime_config,
 };
+pub use controller_live_work::LiveWork;
 pub use discovery::discover_controller_subagents;
 pub use messaging::{SendInputDelivery, SendInputRequest, SendInputResult, SendInputTargetResult};
 pub use model::{
@@ -231,6 +232,7 @@ pub struct SubagentController {
     /// subtree down.
     closing: Arc<AtomicBool>,
     background_completion_channel: Arc<ParkingMutex<BackgroundCompletionChannel>>,
+    finished_agents: Arc<ParkingMutex<controller_finished_agents::FinishedAgents>>,
     background_completion_notify: Arc<Notify>,
     background_completion_shutdown: CancellationToken,
     background_completion_monitor: Arc<Mutex<Option<JoinHandle<()>>>>,
@@ -256,6 +258,7 @@ impl Clone for SubagentController {
             shutdown_requested: Arc::clone(&self.shutdown_requested),
             closing: Arc::clone(&self.closing),
             background_completion_channel: Arc::clone(&self.background_completion_channel),
+            finished_agents: Arc::clone(&self.finished_agents),
             background_completion_notify: Arc::clone(&self.background_completion_notify),
             background_completion_shutdown: self.background_completion_shutdown.clone(),
             background_completion_monitor: Arc::clone(&self.background_completion_monitor),
@@ -337,6 +340,7 @@ impl SubagentController {
             shutdown_requested: Arc::new(AtomicBool::new(false)),
             closing: Arc::new(AtomicBool::new(false)),
             background_completion_channel: Arc::new(ParkingMutex::new(BackgroundCompletionChannel::new())),
+            finished_agents: Arc::default(),
             background_completion_notify: Arc::new(Notify::new()),
             background_completion_shutdown: CancellationToken::new(),
             background_completion_monitor: Arc::new(Mutex::new(None)),
@@ -439,7 +443,9 @@ impl SubagentController {
 
 mod controller_background_ops;
 mod controller_child_loop;
+mod controller_finished_agents;
 mod controller_helpers;
+mod controller_live_work;
 mod controller_spawn_run;
 mod controller_verify;
 

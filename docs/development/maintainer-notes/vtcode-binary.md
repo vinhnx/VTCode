@@ -94,5 +94,18 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
   Managed background subprocesses owning an exec session count once, under exec.
 - While a quit is pending, queued dispatch holds; Stay clears the intent and resumes untouched. In
   unrelated overlays the modal cancels and the Exit event defers to the guard — never a silent exit.
+- `SubagentController::live_work()` is the one definition of live agents for the guard, the status row, and the
+  turn-end wait. Do not filter `background` children out of it.
+- `Notify` wakes carry no meaning: a prompt closes on a wake only when the quit gate or a stop says so, and the tool
+  wait keeps polling the same future. Treating a bare wake as an answer made the quit key confirm its own dialog.
+- Mid-turn quits use `state/ctrl_c/mid_turn_quit.rs`; the task that serves overlays during a turn shows the dialog.
 - Escapes stay distinct: second quit keypress at the dialog (keyboard), repeated OS signals (hard exit,
   no popup). Initialization-time quit intents exit init directly: no admission exists there yet.
+
+## Steering window
+
+- The runloop publishes turn start and end (`InlineCommand::SetTurnActive`). Input routing uses that flag, never the
+  status text, which is empty in reduced-motion and screen-reader modes.
+- `state/ctrl_c/steering_window.rs` holds one lock over "is the turn still taking steers" and the send, so a late steer
+  is either drained and rejected by the runtime or refused into the ordinary queue.
+- A turn that ends blocked with an accepted steer reports `BackgroundCompletionReady`, so the next turn delivers it.

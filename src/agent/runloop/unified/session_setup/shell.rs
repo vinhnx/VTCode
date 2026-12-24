@@ -37,6 +37,7 @@ use vtcode_ui::tui::app::{
 
 use super::EditorOpenDispatcher;
 use super::ui::SessionUiLaunchOptions;
+use crate::agent::runloop::unified::overlay_prompt::is_quit_dialog_answer;
 
 /// Shared handle to the live `ExecSessionManager`.
 ///
@@ -297,6 +298,13 @@ pub(crate) fn build_session_event_callback(
         InlineEvent::OpenFileInEditor(path) => {
             editor_open.try_forward_immediate(path, &editor_workspace);
         }
+        // Ctrl+C at the open quit dialog is the documented "quit now" escape,
+        // not a cancel of whatever runs behind the dialog.
+        InlineEvent::Interrupt | InlineEvent::Exit if state.is_quit_dialog_open() => {
+            state.force_quit();
+            notify.notify_one();
+            let _ = settings_events.send(InlineEvent::Exit);
+        }
         InlineEvent::Interrupt => {
             crate::agent::runloop::unified::stop_requests::request_local_cancel(&state, &notify);
         }
@@ -312,6 +320,8 @@ pub(crate) fn build_session_event_callback(
             // shutdown uses `fire_exit_signal` and still latches.
             let _ = state.request_quit_intent();
             notify.notify_one();
+            // While a turn runs, the settings task shows the dialog.
+            let _ = settings_events.send(InlineEvent::Exit);
         }
         InlineEvent::Submit(_) | InlineEvent::QueueSubmit(_) if state.reset_handled_cancel() => {
             notify.notify_one();
@@ -348,24 +358,26 @@ pub(crate) fn build_session_event_callback(
             // after the current tool call. The runloop parks the receipt
             // until the runtime reports acceptance; a rejection (or a
             // dropped receipt on turn replacement) routes it through the
-            // ordinary queue once. Without a live channel nothing is
+            // ordinary queue once. Without a live channel or turn nothing is
             // registered, so the runloop queues the message directly
             // instead of dropping it.
             if !input.has_attachments()
                 && let Some(sender) = steering_sender.as_ref()
             {
-                let (mut steer, receipt) = FollowUpSteer::channel(input.text.clone());
-                let seq = state.register_pending_steer(receipt, input.clone());
-                // Seq 0 means the registry is at its bound: skip the live
-                // handoff entirely. The Steer event still reaches the
-                // runloop watcher, finds no pairing, and queues the
-                // message once through the ordinary path.
-                if seq != 0 {
-                    steer.client_id = Some(seq);
-                    if sender.send(SteeringMessage::FollowUpInput(steer)).is_err() {
-                        state.unregister_pending_steer(seq);
+                state.hand_off_steer(|| {
+                    let (mut steer, receipt) = FollowUpSteer::channel(input.text.clone());
+                    let seq = state.register_pending_steer(receipt, input.clone());
+                    // Seq 0 means the registry is at its bound: skip the live
+                    // handoff entirely. The Steer event still reaches the
+                    // runloop watcher, finds no pairing, and queues the
+                    // message once through the ordinary path.
+                    if seq != 0 {
+                        steer.client_id = Some(seq);
+                        if sender.send(SteeringMessage::FollowUpInput(steer)).is_err() {
+                            state.unregister_pending_steer(seq);
+                        }
                     }
-                }
+                });
             }
         }
         InlineEvent::EditQueue { entry_id, text, target_is_steer } => {
@@ -390,6 +402,9 @@ pub(crate) fn build_session_event_callback(
         InlineEvent::Transient(
             vtcode_ui::tui::app::TransientEvent::Submitted(_) | vtcode_ui::tui::app::TransientEvent::Cancelled,
         ) => {
+            if is_quit_dialog_answer(event) {
+                state.note_mid_turn_dialog_answer();
+            }
             let _ = settings_events.send(event.clone());
         }
         _ => {}

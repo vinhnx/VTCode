@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use tokio::time::timeout;
+use vtcode_commons::program_status::{ProgramState, ProgramStatusUpdate};
 use vtcode_core::core::agent::events::{tool_invocation_completed_event, tool_output_completed_event};
 use vtcode_core::exec::events::{ToolCallStatus, ToolOutcome, Usage as HarnessUsage};
 use vtcode_core::llm::provider as uni;
@@ -32,6 +33,19 @@ use crate::agent::runloop::unified::turn::context::TurnLoopResult;
 /// re-runs (2 s cap) and the OS reaps any remainder at process exit — never
 /// park the fullscreen TUI waiting for a child.
 const TURN_EXIT_EXEC_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// What the terminal reports for a finished turn. A completed turn is still
+/// working while an agent it started is running.
+fn turn_program_state(result: &TurnLoopResult, waiting_on_agents: bool) -> ProgramState {
+    match result {
+        TurnLoopResult::Completed { .. } if waiting_on_agents => ProgramState::Working,
+        TurnLoopResult::Completed { .. } => ProgramState::Done,
+        TurnLoopResult::Aborted => ProgramState::Error,
+        TurnLoopResult::Blocked { .. } => ProgramState::Blocked,
+        TurnLoopResult::Cancelled | TurnLoopResult::Exit => ProgramState::Idle,
+    }
+}
+
 /// Finalize the turn: terminate sessions if needed, emit outcome events,
 /// and send notifications.
 pub(super) async fn finalize_turn(
@@ -40,14 +54,16 @@ pub(super) async fn finalize_turn(
     result: &TurnLoopResult,
     turn_usage: &HarnessUsage,
 ) {
-    use vtcode_commons::program_status::{ProgramState, ProgramStatusUpdate};
-    let state = match result {
-        TurnLoopResult::Completed { .. } => ProgramState::Done,
-        TurnLoopResult::Aborted => ProgramState::Error,
-        TurnLoopResult::Blocked { .. } => ProgramState::Blocked,
-        TurnLoopResult::Cancelled | TurnLoopResult::Exit => ProgramState::Idle,
-    };
-    ctx.handle.program_status(ProgramStatusUpdate::Outcome(state));
+    // The session is not done while an agent it started is still running. The
+    // idle loop resumes the parent, or reports completion, when they settle.
+    let waiting_on_agents = matches!(result, TurnLoopResult::Completed { .. })
+        && match ctx.tool_registry.subagent_controller() {
+            Some(controller) => controller.agents_awaited().await > 0,
+            None => false,
+        };
+    ctx.session_stats.turn_completion_held = waiting_on_agents;
+    ctx.handle
+        .program_status(ProgramStatusUpdate::Outcome(turn_program_state(result, waiting_on_agents)));
     if let TurnLoopResult::Blocked { reason } = result {
         let reason_text = reason.as_deref().unwrap_or("turn blocked");
         let outcome = if reason_text.contains(ASSISTANT_TEXT_RESPONSE_CAP_REASON) {
@@ -199,6 +215,9 @@ pub(super) async fn finalize_turn(
             }
         }
     }
+    if waiting_on_agents {
+        return;
+    }
     let _ = crate::agent::runloop::unified::stop_requests::await_with_stop(
         ctx.ctrl_c_state,
         ctx.ctrl_c_notify,
@@ -346,4 +365,18 @@ pub(super) async fn normalize_recovery_break(
         )
         .await,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_completed_turn_without_live_agents_is_done() {
+        let completed = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+        assert_eq!(turn_program_state(&completed, false), ProgramState::Done);
+        assert_eq!(turn_program_state(&completed, true), ProgramState::Working);
+        assert_eq!(turn_program_state(&TurnLoopResult::Aborted, true), ProgramState::Error);
+        assert_eq!(turn_program_state(&TurnLoopResult::Cancelled, true), ProgramState::Idle);
+    }
 }

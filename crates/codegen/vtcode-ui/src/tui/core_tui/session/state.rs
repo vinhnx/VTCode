@@ -562,7 +562,7 @@ impl Session {
     }
 
     pub(crate) fn is_running_activity(&self) -> bool {
-        if self.activity_state.is_busy() {
+        if self.turn_active || self.activity_state.is_busy() {
             return true;
         }
         // Blocked keeps a persistent status label containing "blocked", but

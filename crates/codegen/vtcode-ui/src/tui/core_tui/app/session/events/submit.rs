@@ -18,6 +18,9 @@ pub(crate) fn enqueue_tab_draft(session: &mut Session) -> Option<InlineEvent> {
     };
     session.mark_dirty();
     if session.is_running_activity() {
+        if submitted.is_quit_request() {
+            return Some(InlineEvent::Exit);
+        }
         match extract_slash_command_name(&submitted.text) {
             Some("stop") => Some(InlineEvent::Interrupt),
             Some("pause") => Some(InlineEvent::Pause),
@@ -89,7 +92,7 @@ pub(crate) fn handle_running_slash_command_block_for_input(session: &mut Session
     // a retype after the turn and reads as "doesn't trigger". Falling
     // through lets the immediate-submit path queue them so they run right
     // after the current turn instead of being dropped.
-    if matches!(command_name, "new" | "exit") {
+    if matches!(command_name, "new" | "exit" | "quit") {
         return false;
     }
 

@@ -23,8 +23,10 @@ use crate::agent::runloop::unified::model_selection::{ModelSwitchCompactionTarge
 use crate::agent::runloop::unified::palettes::ActivePalette;
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 use crate::agent::runloop::unified::settings_interactive::{reload_state_from_disk, show_settings_palette};
+use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::state::is_follow_up_prompt_like;
 use crate::agent::runloop::unified::status_line;
+use crate::agent::runloop::unified::stop_requests::allows_auto_resume;
 use crate::agent::runloop::unified::turn::background_completion::{
     background_completion_thread_event, drain_background_completions, drain_exec_session_completions,
     format_completion_banner, monitor_wake_summary_line, render_monitor_wake_note,
@@ -78,6 +80,24 @@ fn idle_completion_outcome(
         .then_some(InteractionOutcome::BackgroundCompletionReady)
 }
 
+/// Whether nothing the user is doing holds back an accepted steer. The idle
+/// wait polls without a delay only while this is true, so both must agree.
+fn may_start_accepted_steer(model_picker_open: bool, ctrl_c_state: &CtrlCState) -> bool {
+    !model_picker_open && allows_auto_resume(ctrl_c_state) && !ctrl_c_state.is_quit_pending()
+}
+
+/// Whether a steer the last turn accepted but never applied (it ended blocked
+/// or failed first) can start the next turn. Buffered events go first, so a
+/// queue edit can still take the message back.
+fn accepted_steer_ready(ctx: &mut InteractionLoopContext<'_>, state: &InteractionState<'_>) -> bool {
+    if !ctx.session.events.is_empty() || !may_start_accepted_steer(state.model_picker_state.is_some(), ctx.ctrl_c_state)
+    {
+        return false;
+    }
+    ctx.ctrl_c_state.drop_cancelled_pending_intents(ctx.runtime_steering);
+    ctx.runtime_steering.has_pending_follow_up_inputs()
+}
+
 /// Tell the host that the last submission ended without a turn. A dialog the
 /// command opened keeps the submission open until the user answers it.
 fn settle_submission_without_turn(status: &mut status_line::InputStatusState, handle: &InlineHandle) {
@@ -124,6 +144,10 @@ pub(super) async fn run_interaction_loop_impl(
         };
         if let Some(outcome) = drain_background_phase(ctx, &inline_action).await? {
             return Ok(outcome);
+        }
+        if matches!(inline_action, InlineLoopAction::Continue) && accepted_steer_ready(ctx, state) {
+            // The outer loop delivers it as the next turn's input.
+            return Ok(InteractionOutcome::BackgroundCompletionReady);
         }
         if matches!(poll_durable_scheduler(ctx, state, &mut locals).await?, SchedulerFlow::RestartIteration) {
             continue;

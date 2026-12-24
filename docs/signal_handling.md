@@ -99,6 +99,12 @@ The `emergency_exit(130)` call bypasses:
 - Any pending background tasks
 - Any blocking operations
 
+`emergency_exit` first sends SIGKILL to every process group in the owned-process registry
+(`vtcode_commons::owned_processes`), because no destructor will run to stop them. Commands, PTY sessions, and hooks
+register when they start and leave the registry when they are reaped, so a reused pid is never signalled. A guard
+dropped without a reap lost its owner, for example when the async runtime shuts down, and kills its group at once.
+Normal exit uses the same registry after the bounded session shutdown, for anything a cleanup timeout left behind.
+
 This ensures the program exits immediately, even if other tasks are blocked.
 
 ### 3. SIGTERM Emergency Handler
@@ -128,9 +134,10 @@ supervisor-kill code).
 Ordinary interactive quit requests (`exit`/`quit`, `/exit`/`/quit`, second Ctrl+C, Ctrl+D, desktop app quit/Cmd+Q/
 Dock quit, and non-hide window close) first record a *reversible* pending intent on `CtrlCState` — deliberately
 separate from the terminal `ExitRequested` latch. The guard then assesses, side-effect-free and bounded, the
-work VT Code itself owns: active turn, nonterminal delegated agents (queued/running/waiting), managed background
-agents, live exec/PTY sessions, and queued input, deduplicating managed background subprocesses that own an exec
-session. Completed work, idle MCP/support infrastructure, and unrelated OS processes never count.
+work VT Code itself owns: active turn, nonterminal delegated agents (queued/running/waiting, foreground or
+background, including their own children), managed background agents, live exec/PTY sessions, and queued input,
+deduplicating managed background subprocesses that own an exec session.
+Completed work, idle MCP/support infrastructure, and unrelated OS processes never count.
 
 - **Idle** → commit at once (historic behavior).
 - **Work/unknown** → Stay-default confirmation naming each kind with bounded counts (queued input is called out
@@ -140,8 +147,8 @@ session. Completed work, idle MCP/support infrastructure, and unrelated OS proce
 - **No inline UI** → the first quit warns in text and stays; repeating the quit commits.
 - **During another overlay** → the modal cancels safely and the quit intent is deferred (never silently dropped)
   to the guard at the next boundary; dialogs never stack.
-- **During a turn** → the first Ctrl+C has already cancelled it; a quit intent recorded mid-turn (e.g. Ctrl+D)
-  takes effect at the turn boundary, where the guard re-assesses whatever still owns work.
+- **During a turn** → the dialog opens at once. **Stay** leaves the turn and its running tool untouched; **Stop work
+  and quit** cancels them. A wake without a confirmed quit never answers the dialog and never restarts a running tool.
 
 Emergency escapes, deliberately distinct from ordinary quit: a second quit keypress while the confirmation is
 open (keyboard), and repeated OS SIGINT/SIGTERM outside raw mode (§2–§3), which hard-exits without any popup.

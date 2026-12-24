@@ -279,6 +279,11 @@ pub(crate) fn stop_outcome(state: &CtrlCState) -> Option<super::turn::context::T
     }
 }
 
+/// Whether accepted input may start a turn without a fresh submission.
+pub(crate) fn allows_auto_resume(state: &CtrlCState) -> bool {
+    !state.is_cancel_handled() && stop_outcome(state).is_none()
+}
+
 /// Wait until authoritative stop state is set. Notifications also wake fresh
 /// submissions after a handled cancellation, so a permit alone is not a stop.
 pub(crate) async fn wait_for_stop(state: &CtrlCState, notify: &Notify) {

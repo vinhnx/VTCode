@@ -74,6 +74,10 @@ macro_rules! impl_inline_control_methods {
             self.send_command($command::SetActivityState(state));
         }
 
+        pub fn set_turn_active(&self, active: bool) {
+            self.send_command($command::SetTurnActive(active));
+        }
+
         pub fn set_theme(&self, theme: vtcode_commons::ui_protocol::InlineTheme) {
             self.send_command($command::SetTheme { theme });
         }

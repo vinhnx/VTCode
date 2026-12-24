@@ -5,7 +5,7 @@ pub(crate) use preflight_recovery::{PREFLIGHT_CORRECTIVE_FOLLOW_UP_PREFIX, Prefl
 mod ctrl_c;
 #[cfg(test)]
 pub(crate) use ctrl_c::steer_entry_id;
-pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState, QuitIntent, steer_seq_from_entry_id};
+pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState, MidTurnDialog, QuitIntent, steer_seq_from_entry_id};
 mod follow_up;
 #[cfg(test)]
 pub(crate) use follow_up::FollowUpPromptAction;
@@ -53,6 +53,9 @@ pub(crate) struct SessionStats {
     pub(crate) navigation_recovery: NavigationRecovery,
     tools: std::collections::BTreeSet<String>,
     pub task_panel_visible: bool,
+    /// The last turn completed while delegated agents were still running, so
+    /// "done" has not been reported yet.
+    pub(crate) turn_completion_held: bool,
     /// Auto permission classifier consecutive denial count.
     auto_permission_consecutive_denials: u32,
     /// Auto permission classifier total denial count.

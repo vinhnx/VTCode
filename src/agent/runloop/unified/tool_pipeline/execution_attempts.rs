@@ -313,12 +313,12 @@ async fn run_single_tool_attempt(
         vtcode_commons::TaskGuard::with_label(handle, "tool-progress-update")
     };
 
-    let status = loop {
+    let status = 'execution: {
         if let Err(_e) = tokens.state.check_cancellation() {
             progress_reporter.set_message(format!("{name} cancelled")).await;
             progress_reporter.set_progress(100).await;
             warning_guard.cancel().await;
-            break ToolExecutionStatus::Cancelled;
+            break 'execution ToolExecutionStatus::Cancelled;
         }
 
         progress_reporter.set_message(format!("Executing {name}...")).await;
@@ -374,7 +374,6 @@ async fn run_single_tool_attempt(
         }
 
         enum ExecutionControl {
-            Continue,
             Completed(Result<Value, Error>),
             TimedOut,
             Cancelled,
@@ -395,11 +394,13 @@ async fn run_single_tool_attempt(
             let control = tokio::select! {
                 biased;
                 _ = &mut cancel_notifier => {
-                    if let Err(_e) = tokens.state.check_cancellation() {
-                        ExecutionControl::Cancelled
-                    } else {
-                        ExecutionControl::Continue
+                    if tokens.state.check_cancellation().is_ok() {
+                        // A wake without a stop (an unanswered quit request,
+                        // a fresh submission) keeps polling this same call.
+                        // Rebuilding the future would run the tool twice.
+                        continue;
                     }
+                    ExecutionControl::Cancelled
                 }
                 result = &mut exec_future => {
                     match result {
@@ -421,15 +422,14 @@ async fn run_single_tool_attempt(
         };
 
         match control {
-            ExecutionControl::Continue => continue,
             ExecutionControl::Cancelled => {
                 terminate_active_exec_sessions(registry, name, "cancelled", &tokens.state).await;
                 progress_reporter.set_message(format!("{name} cancelled")).await;
                 progress_reporter.set_progress(100).await;
-                break ToolExecutionStatus::Cancelled;
+                break 'execution ToolExecutionStatus::Cancelled;
             }
             ExecutionControl::Completed(result) => {
-                break match result {
+                break 'execution match result {
                     Ok(output) => {
                         progress_reporter.set_message(format!("{name} completed")).await;
                         progress_reporter.set_progress(100).await;
@@ -455,7 +455,7 @@ async fn run_single_tool_attempt(
                 terminate_active_exec_sessions(registry, name, "timed out", &tokens.state).await;
                 progress_reporter.set_message(format!("{name} timed out")).await;
                 let timeout_category = registry.timeout_category_for_args(name, args).await;
-                break create_timeout_error(name, timeout_category, Some(tool_timeout));
+                break 'execution create_timeout_error(name, timeout_category, Some(tool_timeout));
             }
         }
     };

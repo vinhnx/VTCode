@@ -61,6 +61,7 @@ impl SubagentController {
         );
         record.status = SubagentStatus::Queued;
         record.updated_at = Utc::now();
+        self.finished_agents.lock().start_run(child_id);
 
         // Install the task handle before releasing the admission lock.
         let controller = self.clone();
@@ -85,6 +86,9 @@ impl SubagentController {
             {
                 controller.run_worktree_reconciliation(&target, &wt_path, &wt_name).await;
             }
+
+            // Last, so the parent resumes on settled hooks and worktrees.
+            controller.publish_finished_agent(&target).await;
         });
 
         record.handle = Some(handle);

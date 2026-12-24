@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::session::config::BusyEnterBehavior;
 
 #[test]
 fn streaming_state_set_on_agent_append_pasted_message() {
@@ -16,6 +17,7 @@ fn streaming_state_set_on_agent_append_pasted_message() {
 #[test]
 fn busy_enter_queues_for_next_turn() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.set_input("keep searching in docs/".to_string());
 
@@ -41,6 +43,7 @@ fn busy_enter_queues_for_next_turn() {
 #[test]
 fn retained_foreground_session_queues_busy_composer() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
     session.set_input("start a new turn".to_string());
 
@@ -62,6 +65,7 @@ fn retained_foreground_session_queues_busy_composer() {
 #[test]
 fn app_retained_foreground_session_queues_busy_composer() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.core.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     session.core.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
     session.core.set_input("start a new turn".to_string());
 
@@ -157,6 +161,7 @@ fn app_busy_control_enter_queues_batchable_submission() {
 #[test]
 fn app_busy_plain_enter_queues_for_next_turn() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.core.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_app_session_busy_status(&mut session);
     session.core.set_input("one turn".to_string());
 
@@ -176,6 +181,7 @@ fn busy_plain_enter_queues_preserve_fifo_order() {
     // Asymmetric FIFO check: two distinct busy Enters must land oldest-first
     // so the first typed runs first after the current turn.
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
 
     session.set_input("first queued".to_string());
@@ -239,6 +245,7 @@ fn composer_status_reports_single_queued_follow_up_while_busy() {
     // The active turn's own "Running tool: …" status is the reserved phase
     // acknowledgement, so it keeps priority over the queued preview.
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.set_input("check the failing test next".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -256,6 +263,7 @@ fn composer_status_reports_queued_count_while_transcript_progress_owns_row() {
     // the composer keeps no runtime status text, so the queued follow-up
     // acknowledgement must still surface there.
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.handle_command(InlineCommand::UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate::Begin {
         operation: vtcode_commons::ui_protocol::ProgressOperation::start(),
@@ -279,6 +287,7 @@ fn composer_status_reports_queued_count_while_transcript_progress_owns_row() {
 #[test]
 fn composer_status_truncates_long_single_queued_follow_up() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.handle_command(InlineCommand::UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate::Begin {
         operation: vtcode_commons::ui_protocol::ProgressOperation::start(),

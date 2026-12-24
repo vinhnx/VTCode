@@ -9,6 +9,7 @@
 //! - Verify: `cargo check -p vtcode && cargo test -p vtcode --bin vtcode inline_events::tests`
 
 mod active_goal;
+mod active_quit;
 mod active_settings;
 mod header_context;
 mod local_agents;

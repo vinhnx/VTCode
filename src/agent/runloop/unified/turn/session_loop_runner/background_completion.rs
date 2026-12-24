@@ -5,7 +5,7 @@ use vtcode_core::exec::events::{
     HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ThreadEvent, ThreadItem, ThreadItemDetails,
 };
 use vtcode_core::subagents::{
-    BACKGROUND_COMPLETION_IDENTITY_CAPACITY, BackgroundCompletionEvent, BackgroundSubprocessStatus,
+    BACKGROUND_COMPLETION_IDENTITY_CAPACITY, BackgroundCompletionEvent, BackgroundSubprocessStatus, SubagentController,
 };
 use vtcode_core::tools::exec_session::{ExecSessionCompletionEvent, MonitorWakeNote};
 
@@ -13,6 +13,8 @@ pub(crate) const MAX_PENDING_BACKGROUND_COMPLETIONS: usize = 16;
 pub(crate) const MONITOR_WAKE_NOTE_MAX_BYTES: usize = 4_096;
 const BACKGROUND_COMPLETION_NOTE_MAX_BYTES: usize = 4_096;
 const BACKGROUND_COMPLETION_FIELD_MAX_BYTES: usize = 512;
+/// An agent summary can be a full report; the transcript shows one line.
+const BACKGROUND_COMPLETION_BANNER_MAX_BYTES: usize = 200;
 const BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES: usize = 32;
 
 #[derive(Debug, Default)]
@@ -80,6 +82,17 @@ impl PendingBackgroundCompletions {
             && self.observed_exec_sessions.contains(&event.exec_session_id)
     }
 
+    /// Move finished delegated agents into the queue, as far as it has room.
+    /// The controller keeps the rest, and hands out each result only once.
+    pub(crate) fn drain_finished_agents(&mut self, controller: &SubagentController) -> Vec<BackgroundCompletionEvent> {
+        let room = MAX_PENDING_BACKGROUND_COMPLETIONS.saturating_sub(self.events.len());
+        let finished = controller.take_finished_agents(room);
+        for event in &finished {
+            let _ = self.events.insert(completion_identity(event), event.clone());
+        }
+        finished
+    }
+
     pub(crate) fn push(&mut self, event: BackgroundCompletionEvent) -> bool {
         let identity = completion_identity(&event);
         if self.events.contains_key(&identity) || self.delivered_identities.contains(&identity) {
@@ -140,7 +153,14 @@ impl PendingBackgroundCompletions {
             return None;
         }
         self.continuation_queued = false;
-        let consumed_identities = self.events.keys().cloned().collect::<Vec<_>>();
+        // An agent can run again under the same id, so only the controller
+        // decides whether its result was delivered.
+        let consumed_identities = self
+            .events
+            .iter()
+            .filter(|(_, event)| event.delegated_agent.is_none())
+            .map(|(identity, _)| identity.clone())
+            .collect::<Vec<_>>();
         let mut note = String::from(
             "Authoritative background subprocess completions received. Use these terminal states directly; do not poll or wait for these tasks again:\n",
         );
@@ -177,7 +197,35 @@ impl PendingBackgroundCompletions {
     }
 }
 
+/// A delegated agent completes or fails; "stopped" describes a subprocess.
+fn completion_status_label(event: &BackgroundCompletionEvent) -> &'static str {
+    match (&event.delegated_agent, event.status) {
+        (Some(_), BackgroundSubprocessStatus::Error) => "failed",
+        (Some(_), _) => "completed",
+        (None, status) => status.as_str(),
+    }
+}
+
+/// The full summary is not repeated here: `wait` on a finished agent returns
+/// it at once.
+fn render_agent_line(event: &BackgroundCompletionEvent, max_field_bytes: usize) -> String {
+    let result = event
+        .error
+        .as_deref()
+        .or(event.summary.as_deref())
+        .unwrap_or("no summary recorded");
+    format!(
+        "- agent_id={}, status={}; result={}; full result: agent action=wait with this id (returns immediately)\n",
+        bounded_completion_field(&event.task_id),
+        completion_status_label(event),
+        bounded_completion_field_with_limit(result, max_field_bytes),
+    )
+}
+
 fn render_completion_line(event: &BackgroundCompletionEvent) -> String {
+    if event.delegated_agent.is_some() {
+        return render_agent_line(event, BACKGROUND_COMPLETION_FIELD_MAX_BYTES);
+    }
     let summary = event
         .summary
         .as_deref()
@@ -233,6 +281,9 @@ fn render_completion_line(event: &BackgroundCompletionEvent) -> String {
 }
 
 fn render_compact_completion_line(event: &BackgroundCompletionEvent) -> String {
+    if event.delegated_agent.is_some() {
+        return render_agent_line(event, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES);
+    }
     let exit = event.exit_code.map(|code| format!(", exit_code={code}")).unwrap_or_default();
     format!(
         "- task_id={}, status={}{}; session_id={}, exec_session_id={}\n",
@@ -354,6 +405,7 @@ pub(crate) fn background_completion_from_exec_session(
         transcript_path: None,
         exit_code: Some(event.exit_code),
         foreground_detached: !event.background,
+        delegated_agent: None,
         output_preview: event.output_preview,
         spool_path: event.spool_path,
     })
@@ -459,7 +511,11 @@ pub(crate) fn format_completion_banner(event: &BackgroundCompletionEvent) -> Str
         .or(event.error.as_deref())
         .unwrap_or("no summary recorded");
     let exit = event.exit_code.map(|code| format!(" (exit {code})")).unwrap_or_default();
-    if event.foreground_detached {
+    if let Some(label) = &event.delegated_agent {
+        let detail = event.error.as_deref().unwrap_or(detail);
+        let detail = bounded_completion_field_with_limit(detail, BACKGROUND_COMPLETION_BANNER_MAX_BYTES);
+        format!("Agent {label} {}: {detail}", completion_status_label(event))
+    } else if event.foreground_detached {
         format!("{detail}{exit}")
     } else {
         format!("Background task {} {}: {}{}", event.task_id, event.status.as_str(), detail, exit)
@@ -484,8 +540,8 @@ pub(crate) fn background_completion_thread_event(event: &BackgroundCompletionEve
                 task_id: Some(event.task_id.clone()),
                 session_id: Some(event.session_id.clone()),
                 correlation_id: None,
-                exec_session_id: Some(event.exec_session_id.clone()),
-                status: Some(event.status.as_str().to_string()),
+                exec_session_id: event.delegated_agent.is_none().then(|| event.exec_session_id.clone()),
+                status: Some(completion_status_label(event).to_string()),
                 transcript_path: event.transcript_path.as_ref().map(|path| path.display().to_string()),
                 archive_path: event.archive_path.as_ref().map(|path| path.display().to_string()),
             })),

@@ -89,12 +89,23 @@ impl SubmittedInput {
         slash_command_name(&self.text)
     }
 
+    /// Whether this submission asks to leave the program, bare or as a slash
+    /// command. During a turn it is a quit request, never text for the model.
+    pub fn is_quit_request(&self) -> bool {
+        !self.has_attachments() && is_quit_text(&self.text)
+    }
+
     /// Whether this submission may steer a live turn: plain text only.
     /// Slash commands are runloop actions and the steering channel is
     /// text-only, so those stay queued.
     pub fn is_steerable_text(&self) -> bool {
         !self.has_attachments() && !self.text.trim_start().starts_with('/')
     }
+}
+
+/// Whether `text` is one of the typed ways to leave the program.
+pub fn is_quit_text(text: &str) -> bool {
+    matches!(text.trim(), "exit" | "quit" | "/exit" | "/quit")
 }
 
 impl From<String> for SubmittedInput {

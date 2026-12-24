@@ -211,9 +211,9 @@ fn diff_preview_mode_defaults_to_inline_and_parses_side_by_side() {
 }
 
 #[test]
-fn busy_enter_behavior_defaults_to_queue_and_parses_steer() {
-    assert_eq!(UiConfig::default().busy_enter_behavior, BusyEnterBehavior::Queue);
-    assert_eq!(toml::from_str::<UiConfig>("").expect("empty parses").busy_enter_behavior, BusyEnterBehavior::Queue);
+fn busy_enter_behavior_defaults_to_steer_and_parses_queue() {
+    assert_eq!(UiConfig::default().busy_enter_behavior, BusyEnterBehavior::Steer);
+    assert_eq!(toml::from_str::<UiConfig>("").expect("empty parses").busy_enter_behavior, BusyEnterBehavior::Steer);
 
     let steer: UiConfig = toml::from_str("busy_enter_behavior = \"steer\"").expect("steer mode parses");
     assert_eq!(steer.busy_enter_behavior, BusyEnterBehavior::Steer);

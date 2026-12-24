@@ -44,6 +44,9 @@ define_inline_message_commands! {
         ProgramStatus(vtcode_commons::program_status::ProgramStatusUpdate),
         ProgramResume(vtcode_commons::program_resume::ProgramResumeUpdate),
         SetActivityState(ActivityState),
+        /// Whether the runloop is running a turn. Input routing follows this, never
+        /// the status text, which reduced motion and custom labels change.
+        SetTurnActive(bool),
         UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate),
         SetTheme {
             theme: InlineTheme,

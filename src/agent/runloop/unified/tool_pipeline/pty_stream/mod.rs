@@ -290,6 +290,55 @@ mod tests {
         state.apply_chunk("Compiling vtcode-core\nChecking vtcode\n", 5);
         assert_eq!(state.render_lines(5), vec!["• Ran cargo check".to_string()]);
         assert_eq!(state.last_display_line(5), Some("Checking vtcode".to_string()));
+
+        state.set_line_count(2, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
+        let (_, segments, _, _) = state.render_current_segments(5);
+        assert_eq!(segments.len(), 1);
+        assert_eq!(flatten_text(&segments[0]), "• Ran cargo check · +2 lines");
+    }
+
+    #[tokio::test]
+    async fn compact_row_counts_lines_live_and_limits_redraws() {
+        let (sender, mut receiver) = mpsc::unbounded_channel();
+        let handle = InlineHandle::new_for_tests(sender);
+        let (runtime, callback) = PtyStreamRuntime::start(
+            handle,
+            Default::default(),
+            8,
+            Some("cargo check".to_string()),
+            true,
+            test_pty_config(),
+            None,
+            None,
+        );
+        let mut rows = || {
+            std::iter::from_fn(|| receiver.try_recv().ok())
+                .filter_map(|command| match command {
+                    InlineCommand::ReplaceLast { lines, .. } => lines.first().map(|line| flatten_text(line)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let settle = || tokio::time::sleep(Duration::from_millis(30));
+
+        settle().await;
+        assert_eq!(rows(), vec!["• Ran cargo check"]);
+        callback("exec_command", "one\n");
+        settle().await;
+        assert_eq!(rows(), vec!["• Ran cargo check · +1 lines"], "the first output shows at once");
+
+        // More chunks than the preview queue holds: dropped previews still count.
+        for _ in 0..400 {
+            callback("exec_command", "more\n");
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let burst = rows();
+        assert_eq!(burst.last().map(String::as_str), Some("• Ran cargo check · +401 lines"));
+        assert!(burst.len() <= 3, "redraws follow the interval, not the chunks: {burst:?}");
+
+        callback("exec_command", "last");
+        runtime.shutdown(anstyle::Color::Ansi(AnsiColor::Green)).await;
+        assert_eq!(rows().last().map(String::as_str), Some("• Ran cargo check · +402 lines"));
     }
 
     #[test]
@@ -566,7 +615,8 @@ mod tests {
             .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
             .find(|line| line.starts_with("• Ran"))
             .expect("first preview carries the header");
-        assert!(header.ends_with("12000"), "tail lost: {header}");
+        let command = vtcode_commons::tool_headlines::strip_line_count_suffix(&header);
+        assert!(command.ends_with("12000"), "tail lost: {header}");
     }
 
     #[tokio::test]

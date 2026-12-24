@@ -713,6 +713,8 @@ child threads and is now explicitly opt-in:
   instead
 - inside the view, `Enter` inspects the selected item, `Alt+O` opens its transcript or archive, `Ctrl+K` requests a
   stop, and `Ctrl+X` force-cancels a background subprocess
+- while the composer holds a draft, `Enter` and the `Ctrl` and `Alt` shortcuts belong to the draft until `Up` or `Down`
+  selects a row
 - raw `exec-session` rows additionally use `Ctrl+R` to toggle stdin focus and `Ctrl+P` to preview bounded output; exited
   raw sessions remain visible until explicitly closed
 

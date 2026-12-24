@@ -365,3 +365,21 @@ fn slash_panel_height_stays_fixed_for_short_results() {
 
     assert_eq!(short_height, full_height, "slash panel height should stay fixed regardless of result count");
 }
+
+#[test]
+fn typed_quit_is_not_replaced_by_the_closest_command() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.slash_palette.set_commands(vec![app_types::SlashCommandItem::new(
+        "doctor",
+        "Run the setup checkup (usage: /doctor [--quick|--full])",
+    )]);
+    for ch in "/quit".chars() {
+        let _ = session.process_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+    }
+
+    let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(
+        matches!(&submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/quit"),
+        "{submit:?}"
+    );
+}

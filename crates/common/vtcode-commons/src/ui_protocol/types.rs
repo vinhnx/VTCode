@@ -118,10 +118,10 @@ pub enum ReasoningDisplayMode {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum BusyEnterBehavior {
-    /// Queue the message for the next turn (default; each Enter stays its own turn).
-    #[default]
+    /// Queue the message for the next turn; each Enter stays its own turn.
     Queue,
-    /// Steer plain-text input into the live turn via the steering channel.
+    /// Steer plain-text input into the live turn via the steering channel (default).
+    #[default]
     Steer,
 }
 

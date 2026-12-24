@@ -375,6 +375,8 @@ use capture_lines::*;
 use command_summary::*;
 use pipe_streams::*;
 use render_common::*;
+pub(crate) use terminal_lines::LiveLineCounter;
+use terminal_lines::normalize_terminal_output_lines;
 use tracker_block::*;
 
 pub(crate) use tracker_block::write_tracker_progress_transcript;
@@ -384,6 +386,7 @@ mod capture_lines;
 mod command_summary;
 mod pipe_streams;
 mod render_common;
+mod terminal_lines;
 mod tracker_block;
 
 #[cfg(test)]

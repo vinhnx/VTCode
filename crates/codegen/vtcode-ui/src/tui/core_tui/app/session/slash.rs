@@ -1,5 +1,6 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{prelude::*, widgets::Clear};
+use vtcode_commons::ui_protocol::is_quit_text;
 
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::app::session::transient::TransientSurface;
@@ -375,7 +376,13 @@ pub(super) fn try_handle_slash_navigation(
             // the generic Enter arm (busy-queue/block/help-modal
             // checks + Submit). Tab remains the complete-without-run
             // path for editing args before submitting.
-            let _ = apply_selected_slash_suggestion(session);
+            // A typed `/quit` is complete: the palette lists only `/exit`, and
+            // its closest match would run an unrelated command.
+            if is_quit_text(session.core.input_manager.content()) {
+                clear_slash_suggestions(session);
+            } else {
+                let _ = apply_selected_slash_suggestion(session);
+            }
             return false;
         }
         KeyCode::Esc => {
@@ -433,6 +440,7 @@ const IMMEDIATE_SUBMIT_COMMANDS: &[&str] = &[
     "/history",
     "/transcript",
     "/exit",
+    "/quit",
 ];
 
 pub(crate) fn should_submit_immediately_from_palette(session: &Session) -> bool {

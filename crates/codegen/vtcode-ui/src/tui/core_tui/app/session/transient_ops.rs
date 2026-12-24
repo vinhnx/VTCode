@@ -52,6 +52,7 @@ impl AppSession {
 
     pub(crate) fn open_local_agents_drawer(&mut self, auto_opened: bool) {
         self.local_agents_auto_opened = auto_opened;
+        self.set_local_agents_focus(!auto_opened || (self.local_agents_visible() && self.local_agents_focused()));
         self.show_transient_surface(TransientSurface::LocalAgents);
     }
 
@@ -74,7 +75,12 @@ impl AppSession {
             return;
         };
 
-        match surface.focus_policy() {
+        let policy = if surface == TransientSurface::LocalAgents && !self.local_agents_focused() {
+            TransientFocusPolicy::SharedInput
+        } else {
+            surface.focus_policy()
+        };
+        match policy {
             TransientFocusPolicy::Modal | TransientFocusPolicy::CapturedInput => {
                 self.core.set_input_enabled(false);
                 self.core.set_cursor_visible(false);

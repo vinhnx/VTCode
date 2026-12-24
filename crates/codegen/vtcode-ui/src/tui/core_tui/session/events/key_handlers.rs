@@ -316,15 +316,14 @@ pub(super) fn handle_enter_key(
 
     session.mark_dirty();
 
-    // While a turn is actively running, enqueue the message so it
-    // dispatches after the current turn completes. This avoids racing
-    // a mid-turn steer against the tool-batch boundary and the
-    // steering-channel lifetime: the MPSC FIFO plus the runloop's
-    // drain-then-flush_sync keeps UI-optimistic and authoritative
-    // queue snapshots in order. Each plain-Enter stays its own
-    // non-batchable turn. In steer mode, plain-text input instead
-    // injects into the live turn via `Steer`.
+    // During a turn, plain text steers it by default. In queue mode, and for
+    // slash commands and attachments, the message waits for its own FIFO turn:
+    // the MPSC FIFO plus the runloop's drain-then-flush_sync keeps
+    // UI-optimistic and authoritative queue snapshots in order.
     if session.is_running_activity() {
+        if submitted.is_quit_request() {
+            return Some(InlineEvent::Exit);
+        }
         if submitted.slash_command_name() == Some("goal") {
             return Some(InlineEvent::GoalCommand(submitted));
         }

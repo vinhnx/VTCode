@@ -377,11 +377,13 @@ impl AppSession {
                 // child dismisses it even while the parent turn runs on (which
                 // can be minutes of unrelated work), and a later spawn reopens
                 // it. Panels the user opened themselves stay put.
-                let has_live_delegated = self.local_agents_state.has_live_delegated();
+                let awaited_agents = self.local_agents_state.live_delegated_count();
+                let has_live_delegated = awaited_agents > 0;
                 let background_count = self.local_agents_state.loading_count();
                 let finished_count = self.local_agents_state.finished_count();
                 self.core.set_local_agents(entries);
                 self.core.set_background_activity_count(background_count);
+                self.core.set_awaited_agent_count(awaited_agents);
                 self.core.set_background_finished_count(finished_count);
                 if update.has_new_delegated_entries && self.should_auto_open_local_agents() {
                     self.local_agents_auto_open_pending = false;

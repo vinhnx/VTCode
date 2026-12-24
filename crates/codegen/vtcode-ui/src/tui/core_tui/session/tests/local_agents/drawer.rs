@@ -30,6 +30,7 @@ fn local_agents_window_captures_keys_but_keeps_status_line() {
     session.handle_command(app_types::InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
+    let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
 
     assert!(session.local_agents_visible());
     assert!(!session.core.input_enabled());
@@ -86,6 +87,41 @@ fn local_agents_drawer_navigation_works_with_existing_draft() {
         Some(app_types::InlineEvent::WatchSubagentTranscript(Some(id))) if id == "agent-2"
     ));
     assert_eq!(session.core.input_manager.content(), "draft command");
+}
+#[test]
+fn panel_shortcuts_leave_an_edited_draft_to_the_composer() {
+    let mut session = app_session_with_input("draft command", "draft".len());
+    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+        entries: vec![
+            sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Delegated),
+            sample_local_agent_entry_with_id("agent-2", "qa-reviewer", app_types::LocalAgentKind::Delegated),
+        ],
+    });
+    assert!(session.local_agents_visible());
+    let hint = |session: &mut AppSession| rendered_app_session_lines(session, 20).join("\n");
+    assert!(!hint(&mut session).contains("Ctrl+K stop"), "the key edits the draft now");
+
+    let end = session.process_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+    assert!(end.is_none());
+    assert_eq!(session.core.input_manager.cursor(), "draft command".len());
+    assert!(!hint(&mut session).contains("expanded"));
+
+    session.core.input_manager.set_cursor("draft".len());
+    let delete = session.process_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
+    assert!(delete.is_none(), "no agent may be stopped: {delete:?}");
+    assert_eq!(session.core.input_manager.content(), "draft");
+
+    for key in ['x', 'n', 'p'] {
+        let event = session.process_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL));
+        assert!(!matches!(event, Some(app_types::InlineEvent::Submit(_))), "Ctrl+{key}: {event:?}");
+        assert!(session.core.input_enabled(), "Ctrl+{key} must not move the focus");
+    }
+
+    // Choosing a row hands the shortcuts to the panel.
+    let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    assert!(hint(&mut session).contains("Ctrl+K stop"));
+    let stop = session.process_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
+    assert!(matches!(stop, Some(app_types::InlineEvent::Submit(_))), "{stop:?}");
 }
 #[test]
 fn new_background_local_agent_does_not_auto_open_drawer() {
@@ -316,4 +352,33 @@ fn panel_title_names_local_agents_only_when_delegated_children_are_listed() {
     let lines = rendered_app_session_lines(&mut session, 20);
     assert!(lines.iter().any(|line| line.contains("Local Agents")), "with a child: {lines:?}");
     assert!(lines.iter().any(|line| line.contains("1 local agent")), "with a child: {lines:?}");
+}
+
+/// A new agent opens the panel by itself. It must not take over a message the
+/// user types to the main agent, during its turn or after.
+#[test]
+fn typed_message_is_sent_while_the_auto_opened_panel_shows() {
+    for (turn_active, text) in [(true, "look at b.rs too"), (false, "next task"), (true, "/quit")] {
+        let mut session = app_session_with_input("", 0);
+        session.core.turn_active = turn_active;
+        session.handle_command(app_types::InlineCommand::SetLocalAgents {
+            entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
+        });
+        assert!(session.local_agents_visible());
+        // Navigating first proves that typing takes the focus back.
+        let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        for ch in text.chars() {
+            let _ = session.process_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(session.core.input_enabled(), "the composer owns the cursor while typing");
+
+        let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        match (turn_active, text, &event) {
+            (_, "/quit", Some(app_types::InlineEvent::Exit)) => {}
+            (true, _, Some(app_types::InlineEvent::Steer(value))) if value.text == text => {}
+            (false, _, Some(app_types::InlineEvent::Submit(value))) if value.text == text => {}
+            other => panic!("{text:?} was not sent: {other:?}"),
+        }
+        assert_eq!(session.core.input_manager.content(), "");
+    }
 }

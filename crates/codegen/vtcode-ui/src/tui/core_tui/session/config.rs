@@ -174,7 +174,7 @@ impl Default for AppearanceConfig {
             thinking_display: ThinkingBlockState::Collapsed,
             communication_style: CommunicationStyle::Balanced,
             readline_mode: false,
-            busy_enter_behavior: BusyEnterBehavior::Queue,
+            busy_enter_behavior: BusyEnterBehavior::default(),
             screen_reader_mode: false,
             reduce_motion_mode: false,
             reduce_motion_keep_progress_animation: false,

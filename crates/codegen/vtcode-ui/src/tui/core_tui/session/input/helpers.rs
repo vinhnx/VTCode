@@ -236,6 +236,7 @@ pub(crate) fn status_requires_shimmer(text: &str) -> bool {
         "input required",
         "waiting for approval",
         "waiting for input",
+        "waiting on ",
         "blocked",
         "[blocked]",
         "recovery: tools disabled",

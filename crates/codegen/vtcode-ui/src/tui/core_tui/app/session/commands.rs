@@ -54,6 +54,7 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         InlineCommand::ProgramStatus(update) => CoreCommand::ProgramStatus(*update),
         InlineCommand::ProgramResume(update) => CoreCommand::ProgramResume(update.clone()),
         InlineCommand::SetActivityState(state) => CoreCommand::SetActivityState(*state),
+        InlineCommand::SetTurnActive(active) => CoreCommand::SetTurnActive(*active),
         InlineCommand::UpdateProgress(update) => CoreCommand::UpdateProgress(*update),
         InlineCommand::SetTheme { theme } => CoreCommand::SetTheme { theme: theme.clone() },
         InlineCommand::SetColorSchemeAuto { enabled } => CoreCommand::SetColorSchemeAuto { enabled: *enabled },

@@ -1,3 +1,5 @@
+use vtcode_commons::tool_headlines::strip_line_count_suffix;
+
 use super::*;
 
 impl AppSession {
@@ -84,7 +86,9 @@ impl AppSession {
             if line.kind != InlineMessageKind::Pty {
                 break;
             }
-            if folded_pty_header(&self.core, line_index).trim_end() == header.trim_end() {
+            let live_header = folded_pty_header(&self.core, line_index);
+            // The live row ends with its running line count.
+            if strip_line_count_suffix(&live_header).trim_end() == header.trim_end() {
                 return Some(line_index);
             }
             index = line_index;

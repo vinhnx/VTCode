@@ -34,7 +34,7 @@ pub(crate) fn read_user_prompt() -> Result<Option<String>> {
 /// Whether the line ends a harness REPL session.
 #[must_use]
 pub(crate) fn should_exit_session(input: &str) -> bool {
-    matches!(input.trim(), "exit" | "quit" | "/exit" | "/quit")
+    vtcode_commons::ui_protocol::is_quit_text(input)
 }
 
 /// Archive label for a workspace: its directory name, or `workspace`.

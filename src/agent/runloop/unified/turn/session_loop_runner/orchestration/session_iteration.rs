@@ -180,6 +180,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
 
     if !startup_update_requested_restart {
         loop {
+            turn_prep::end_steering(&ctrl_c_state, &mut runtime, &handle);
             let mut executing_approved_plan = approved_plan_execution_turn;
             approved_plan_execution_turn = false;
             use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
@@ -265,8 +266,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
             }
 
             let mut active_task_follow_up = false;
-            let can_resume = !ctrl_c_state.is_cancel_handled()
-                && crate::agent::runloop::unified::stop_requests::stop_outcome(&ctrl_c_state).is_none();
+            let can_resume = crate::agent::runloop::unified::stop_requests::allows_auto_resume(&ctrl_c_state);
             let admitted_goal = goal_loop::admit_pending_goal_continuation(goal_loop::PendingGoalAdmission {
                 pending: &mut pending_goal_continuation,
                 can_resume,
@@ -483,6 +483,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     }
                 }
             };
+            handle.set_turn_active(true);
             let session_id = tool_registry.harness_context_snapshot().session_id;
             let route = ResumedRouteContext {
                 config: &*config,
@@ -646,7 +647,10 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 });
 
                 let primary_agent_snapshot = active_primary_agent.active().clone();
+                let active_turn = ctrl_c_state.begin_turn();
                 let result = crate::agent::runloop::unified::turn::run_turn_loop(working_history, turn_loop_ctx).await;
+                drop(active_turn);
+                handle.set_turn_active(false);
 
                 // Prompt overlays can receive queued mode events while the
                 // turn owns the input surface. Restore the write-capable

@@ -14,6 +14,6 @@ mod tests;
 
 pub(crate) use action::InlineLoopAction;
 pub(crate) use context::InlineEventContext;
-pub(crate) use driver::{InlineEventLoopResources, poll_inline_loop_action};
+pub(crate) use driver::{InlineEventLoopResources, interjected_event, poll_inline_loop_action};
 pub(crate) use interrupts::InlineInterruptCoordinator;
 pub(crate) use queue::{InlineQueueState, QueuedInput, retag_pending_primary_agent};

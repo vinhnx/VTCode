@@ -39,6 +39,14 @@ use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::turn::background_completion::PendingBackgroundCompletions;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
 
+/// No turn runs from here until the next one opens the steering window, so
+/// answer late steers now: rejection sends them to the queue.
+pub(super) fn end_steering(ctrl_c_state: &CtrlCState, runtime: &mut AgentRuntime, handle: &InlineHandle) {
+    ctrl_c_state.close_steering_window();
+    runtime.drain_rejected_steers();
+    handle.set_turn_active(false);
+}
+
 /// Mutable turn-preparation state threaded through the prep gate.
 pub(super) struct TurnPrep<'a> {
     pub plan_session: &'a mut PlanningWorkflowSessionState,

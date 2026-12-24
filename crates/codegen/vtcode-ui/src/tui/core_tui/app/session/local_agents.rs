@@ -7,6 +7,9 @@ use super::{AppSession, InlineEvent};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct LocalAgentsState {
+    /// Whether the panel owns `Enter`. An auto-opened panel leaves the composer
+    /// in charge until the user navigates it; typing gives the focus back.
+    focused: bool,
     entries: Vec<LocalAgentEntry>,
     navigator: ListNavigator,
     active_ids: HashSet<String>,
@@ -68,9 +71,14 @@ impl LocalAgentsState {
     /// Whether a delegated subagent is still running: the attention signal
     /// that keeps an auto-opened panel up and retries a blocked auto-open.
     pub(super) fn has_live_delegated(&self) -> bool {
+        self.live_delegated_count() > 0
+    }
+
+    pub(super) fn live_delegated_count(&self) -> usize {
         self.entries
             .iter()
-            .any(|entry| entry.kind == LocalAgentKind::Delegated && entry.is_loading())
+            .filter(|entry| entry.kind == LocalAgentKind::Delegated && entry.is_loading())
+            .count()
     }
 
     /// Retained terminal rows (completed / failed / stopped / exited).
@@ -179,10 +187,44 @@ impl AppSession {
             && self.local_agents_state.has_entries()
     }
 
+    pub(super) fn local_agents_focused(&self) -> bool {
+        self.local_agents_state.focused
+    }
+
+    pub(super) fn set_local_agents_focus(&mut self, focused: bool) {
+        if self.local_agents_state.focused != focused {
+            self.local_agents_state.focused = focused;
+            self.sync_transient_focus();
+        }
+    }
+
+    /// Whether Enter, Ctrl and Alt shortcuts act on the selected row. A message
+    /// typed while agents work belongs to the main agent, and so do the keys
+    /// that edit it: Ctrl+K deletes text there, it does not stop an agent.
+    pub(super) fn local_agents_own_shortcuts(&self) -> bool {
+        self.local_agents_state.focused || self.core.input_manager.content().trim().is_empty()
+    }
+
     pub(super) fn handle_local_agents_key(&mut self, key: &KeyEvent) -> LocalAgentsKeyResult {
         if !self.local_agents_visible() {
             return LocalAgentsKeyResult::NotHandled;
         }
+
+        let owns_shortcuts = self.local_agents_own_shortcuts();
+        if !owns_shortcuts
+            && matches!(key.code, KeyCode::Char(_))
+            && key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return LocalAgentsKeyResult::NotHandled;
+        }
+
+        self.set_local_agents_focus(match key.code {
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => true,
+            KeyCode::Char('n' | 'p') if key.modifiers.contains(KeyModifiers::CONTROL) => true,
+            KeyCode::Char(_) if !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => false,
+            KeyCode::Backspace | KeyCode::Delete | KeyCode::Left | KeyCode::Right => false,
+            _ => self.local_agents_state.focused,
+        });
 
         match key.code {
             KeyCode::Up => {
@@ -238,7 +280,7 @@ impl AppSession {
                 self.mark_dirty();
                 LocalAgentsKeyResult::Handled
             }
-            KeyCode::Enter => self
+            KeyCode::Enter if owns_shortcuts => self
                 .selected_local_agent_inspect_event()
                 .map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit),
             KeyCode::Esc => {

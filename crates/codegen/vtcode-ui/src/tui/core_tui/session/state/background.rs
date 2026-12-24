@@ -33,6 +33,15 @@ impl Session {
         }
     }
 
+    /// How many of the live background tasks are delegated agents. The parent
+    /// resumes when they finish, so they read as waiting, not as background.
+    pub(crate) fn set_awaited_agent_count(&mut self, count: usize) {
+        if self.awaited_agent_count != count {
+            self.awaited_agent_count = count;
+            self.mark_dirty();
+        }
+    }
+
     pub(crate) fn has_background_activity(&self) -> bool {
         self.background_activity_count > 0
     }
@@ -68,12 +77,20 @@ impl Session {
     /// loading row the count moves to that row (plus a static header badge),
     /// so the composer line never blinks as turn phases toggle underneath.
     pub(crate) fn background_activity_status_text(&self) -> Option<String> {
-        if self.has_background_activity() {
-            return Some(format!(
-                "Running {} background task{}...",
-                self.background_activity_count,
-                if self.background_activity_count == 1 { "" } else { "s" }
-            ));
+        let plural = |count: usize| if count == 1 { "" } else { "s" };
+        let agents = self.awaited_agent_count;
+        let tasks = self.background_activity_count.saturating_sub(agents);
+        match (agents, tasks) {
+            (0, 0) => {}
+            (0, _) => return Some(format!("Running {tasks} background task{}...", plural(tasks))),
+            (_, 0) => return Some(format!("Waiting on {agents} agent{}...", plural(agents))),
+            _ => {
+                return Some(format!(
+                    "Waiting on {agents} agent{}, running {tasks} background task{}...",
+                    plural(agents),
+                    plural(tasks)
+                ));
+            }
         }
         self.has_background_history().then(|| {
             format!(

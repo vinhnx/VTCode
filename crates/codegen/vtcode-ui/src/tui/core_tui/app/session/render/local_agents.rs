@@ -173,6 +173,8 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
     let expand_hint = if expanded { "Ctrl+E collapse" } else { "Ctrl+E expand" };
     let info_line = if entries.is_empty() {
         "Background subagents are opt-in. Configure one, then use Ctrl+B or /subprocesses.".to_string()
+    } else if !session.local_agents_own_shortcuts() {
+        "↑↓ Select an agent to use its shortcuts · Esc close".to_string()
     } else if selected_exec_session {
         format!(
             "↑↓ Navigate · Enter inspect · Ctrl+K stop · Ctrl+X close · Ctrl+R focus · Ctrl+P preview · {expand_hint} · Esc close"

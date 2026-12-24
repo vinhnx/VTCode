@@ -421,7 +421,7 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
                 vec![
                     Binding::new("!cmd", "shell mode"),
                     Binding::new("@path", "file reference"),
-                    Binding::new("Enter", "run / queue busy turn"),
+                    Binding::new("Enter", "run / steer busy turn"),
                     Binding::new("Ctrl+Enter", "queue for next turn"),
                     Binding::new("Tab", "queue for next turn"),
                     Binding::new("Shift+Enter", "new line"),

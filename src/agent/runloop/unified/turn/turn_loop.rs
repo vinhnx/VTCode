@@ -57,6 +57,7 @@ use settings::{apply_mid_turn_mode_switch, apply_mid_turn_settings};
 mod block_kind;
 #[path = "turn_loop/notifications.rs"]
 mod notifications;
+pub(super) use notifications::notify_turn_completed;
 #[path = "turn_loop/post_tool_recovery/mod.rs"]
 mod post_tool_recovery;
 #[path = "turn_loop/recovery_compaction.rs"]

@@ -72,6 +72,17 @@ async fn slash_command_aliases_resolve_to_canonical_backends() {
     }
 }
 #[tokio::test]
+async fn exit_and_quit_leave_the_session() {
+    let workspace = tempfile::TempDir::new().expect("workspace");
+    for name in ["exit", "quit"] {
+        let mut renderer = renderer_for_tests();
+        let outcome = handle_slash_command(name, &mut renderer, workspace.path())
+            .await
+            .expect("quit command");
+        assert!(matches!(outcome, SlashCommandOutcome::Exit), "/{name}");
+    }
+}
+#[tokio::test]
 async fn config_consolidated_sections_match_hidden_aliases() {
     let workspace = tempfile::TempDir::new().expect("workspace");
 

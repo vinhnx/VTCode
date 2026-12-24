@@ -184,11 +184,17 @@ pub(super) async fn configure_terminal_and_tasks(
         session.set_skip_confirmations(true);
     }
 
-    let busy_goal = active_goal::BusyGoal::new(goal_handle_slot, steering_sender);
+    let busy_quit = active_quit::BusyQuit::new(
+        Arc::clone(waiter.ctrl_c_state),
+        Arc::clone(waiter.ctrl_c_notify),
+        goal_handle_slot.clone(),
+    );
+    let busy_goal = active_goal::BusyGoal::new(goal_handle_slot, steering_sender, Arc::clone(waiter.ctrl_c_state));
     let settings_task_guard = BackgroundTaskGuard::new(tokio::spawn(active_settings::run(
         settings_event_receiver,
         settings_sender,
         busy_goal,
+        busy_quit,
         handle.clone(),
         config.clone(),
         settings_snapshot.clone(),

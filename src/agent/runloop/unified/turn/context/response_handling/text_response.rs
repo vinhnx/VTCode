@@ -283,6 +283,7 @@ impl TurnProcessingContext<'_> {
             &self.goal_tracker,
             self.ctrl_c_state,
             self.handle,
+            self.harness_emitter,
         )
         .await?;
         // Validation may await the goal tracker. Preserve the existing

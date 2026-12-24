@@ -8,7 +8,7 @@ use vtcode_commons::preview::{
     format_hidden_lines_summary as shared_hidden_lines_summary, split_head_tail_preview_with_limit,
     summary_window as shared_summary_window,
 };
-use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args};
+use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args, line_count_suffix};
 use vtcode_core::config::PtyConfig;
 use vtcode_core::tools::pty::PtyPreviewRenderer;
 
@@ -155,6 +155,8 @@ pub(super) struct PtyStreamState {
     /// Compact blocks stay one row high while running: output rows are
     /// buffered for the status line but never painted.
     suppress_output_rows: bool,
+    /// Output lines so far, shown after a compact header.
+    line_count: usize,
     line_styles: PtyLineStyles,
     legacy: LegacyPtyStreamState,
     preview: PtyPreviewRenderer,
@@ -180,6 +182,7 @@ impl PtyStreamState {
                 .unwrap_or_default(),
             command_prompt,
             suppress_output_rows: false,
+            line_count: 0,
             line_styles: PtyLineStyles::new(),
             legacy: LegacyPtyStreamState::new(),
             preview,
@@ -230,6 +233,7 @@ impl PtyStreamState {
             .map(|line| relativize_workspace_paths(&line, self.workspace_root.as_deref()).into_owned())
     }
 
+    #[cfg(test)]
     pub(super) fn render_segments(&mut self, chunk: &str, tail_limit: usize) -> RenderedPtyPreview {
         self.apply_chunk(chunk, tail_limit);
         self.render_current_segments(tail_limit)
@@ -241,7 +245,16 @@ impl PtyStreamState {
             .into_iter()
             .map(|line| line_to_segments(&line, &self.line_styles))
             .collect::<Vec<_>>();
-        let (segments, link_ranges): (Vec<_>, Vec<_>) = rendered_lines.into_iter().unzip();
+        let (mut segments, link_ranges): (Vec<_>, Vec<_>) = rendered_lines.into_iter().unzip();
+        if self.suppress_output_rows
+            && self.line_count > 0
+            && let Some(header) = segments.first_mut()
+        {
+            header.push(InlineSegment {
+                text: line_count_suffix(self.line_count),
+                style: std::sync::Arc::clone(&self.line_styles.truncation),
+            });
+        }
         let replace_count = self.displayed_count;
         self.displayed_count = segments.len();
         let last_line = self.last_display_line(tail_limit);
@@ -261,6 +274,13 @@ impl PtyStreamState {
                 format_command_header_lines(command, self.workspace_root.as_deref(), compact, header_max_len)
             })
             .unwrap_or_default();
+    }
+
+    /// Show `count` after the compact header, which shrinks to `header_max_len`
+    /// so the row keeps its one line.
+    pub(super) fn set_line_count(&mut self, count: usize, header_max_len: usize) {
+        self.line_count = count;
+        self.set_compact_command_header(true, header_max_len);
     }
 
     pub(super) fn set_header_color(&mut self, color: anstyle::Color) {

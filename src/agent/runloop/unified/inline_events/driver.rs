@@ -16,6 +16,7 @@ use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineHeaderContext, Inline
 use crate::agent::runloop::model_picker::ModelPickerState;
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
+use crate::agent::runloop::unified::overlay_prompt::is_answered_mid_turn;
 use crate::agent::runloop::unified::palettes::ActivePalette;
 use crate::agent::runloop::unified::session_setup::{EditorOpenDispatcher, EditorOpenRequestSender};
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
@@ -47,7 +48,7 @@ pub(super) fn interjection_for_event(
 
 /// Build the durable interjection record. Interjections reach the event log
 /// and archived recent prompts, so pasted credentials are redacted first.
-pub(super) fn interjected_event(source: InterjectionSource, image_count: u32, text: Option<&str>) -> ThreadEvent {
+pub(crate) fn interjected_event(source: InterjectionSource, image_count: u32, text: Option<&str>) -> ThreadEvent {
     ThreadEvent::Interjected(InterjectedEvent {
         text: text.map(|s| Box::new(vtcode_commons::sanitizer::redact_secrets(s.to_owned()))),
         source,
@@ -319,6 +320,9 @@ impl<'a> InlineEventLoop<'a> {
         session: &mut InlineSession,
         ctrl_c_notify: &Arc<Notify>,
     ) -> Result<InlineLoopAction> {
+        if is_answered_mid_turn(self.ctrl_c_state, &event) {
+            return Ok(InlineLoopAction::Continue);
+        }
         let interjection = interjection_for_event(&event, self.model_picker_state.is_some());
 
         let interrupts = self.interrupts;

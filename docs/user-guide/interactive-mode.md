@@ -314,29 +314,35 @@ Transcript Review.
 - Pressing `Enter` on an empty draft opens `/config jobs` when active jobs exist; otherwise VT Code keeps the normal
   empty-enter behavior.
 
-## Active Run Queueing
+## Running Commands and Agents
 
-When a task is already running, VT Code keeps the active turn alive and queues follow-up input to run after it:
+- A running command shows its output size as it grows: `• Ran cargo check · +128 lines`. When it finishes, the row
+  collapses to `• Ran 1 command · +128 lines`. The count stops at the moment a command moves to the background.
+- When a turn ends while delegated agents still work, the status reads `Waiting on N agents...` and the completion
+  notification is held. The composer stays usable. VT Code resumes the main agent when an agent finishes, unless you
+  stopped that agent or its result was already read.
+- The Local Agents panel opens by itself for a new agent and leaves the composer in charge: a typed message goes to the
+  main agent. Arrow keys move the focus into the panel, where `Enter` inspects the selected agent; typing returns it.
 
-- `Enter` queues the draft for the next turn: the composer clears immediately and the message appears in the queue
-  overlay above the input (`↳ [i/n] …`) until it dispatches after the current task completes. Every queued message
-  dispatches as its own turn in FIFO order; queued messages are never merged. Queued attachments stay with their
-  message and dispatch alone. If the turn ends before the queue drains,
-  the message simply runs at the next turn boundary — nothing is lost. Because queueing goes through the MPSC FIFO plus
-  the runloop's drain-then-`flush_sync`, rapid Enters keep FIFO order with one consistent overlay snapshot and avoids racing
-  a mid-turn injection. Queued text queued before a question picker opens does not answer the picker — the
-  picker shows it in its instruction lines (`↳ queued: …`) and typing in the picker answers immediately; the
-  queued message still runs as its own turn after this one.
-  Harness-generated continuations (tracker/plan auto-continue, recoverable blocked-end resume, background
+## Input During an Active Turn
+
+When a task is already running, VT Code keeps the active turn alive:
+
+- `Enter` steers the live turn: plain text reaches the agent at the next model or tool boundary, including the
+  final-response boundary, which schedules one more request. The composer shows how many messages are steering and how
+  many are queued. Each steer gets one accepted-or-rejected answer from the runtime, even while a tool or the model
+  request is blocked. A steer that the turn can no longer take becomes an ordinary queued message, so it is neither lost
+  nor delivered twice. A steer accepted by a turn that then ends blocked opens the next turn.
+- `Tab` or `Ctrl+Enter` queues the draft to run after the turn instead. Slash commands and attachments always queue.
+- Set `ui.busy_enter_behavior = "queue"` (via `/config` or `vtcode.toml`) to make plain `Enter` queue too. The default
+  is `"steer"`.
+- A queued message appears in the overlay above the input (`↳ [i/n] …`) until it dispatches. Every queued message runs
+  as its own turn in FIFO order and is never merged; attachments stay with their message. Text queued before a question
+  picker opens does not answer the picker: the picker shows it in its instruction lines (`↳ queued: …`), typing in the
+  picker answers immediately, and the queued message still runs after this turn.
+- Harness-generated continuations (tracker/plan auto-continue, recoverable blocked-end resume, background
   completion, verification recovery) stay quiet and never echo their full internal prompt.
-- Set `ui.busy_enter_behavior = "steer"` (via `/config` or `vtcode.toml`) to inject busy plain-Enter text into the
-  live turn instead of queueing it. Each steer carries a one-shot receipt: the runtime is authoritative and sends a
-  single accepted-or-rejected outcome when it admits or refuses the intent. Admission is acknowledged even while an
-  ordinary tool or the primary provider request is blocked; accepted steers still apply at the next model/tool boundary
-  mid-turn (including the final-response boundary, which schedules one more request). A rejected steer, a closing turn,
-  or an unavailable steering channel falls through to the ordinary queue instead of vanishing or being delivered twice.
-  Slash commands and attachments always queue, even in steer mode, and `Ctrl+Enter`/`Tab` keep their explicit queue role.
-  The default is `"queue"`.
+- `exit`, `quit`, `/exit`, and `/quit` ask to quit at once. **Stay** leaves the running turn untouched.
 - `Ctrl+Enter` queues the current draft for its own turn, the same FIFO drain as `Enter` and `Tab`. Every queued
   message — plain text, slash command, or attachment-bearing — dispatches alone on its own turn; queued messages are
   never merged. Slash commands other than `/stop`, `/pause`, `/resume`, and `/model` are queued so their intent is

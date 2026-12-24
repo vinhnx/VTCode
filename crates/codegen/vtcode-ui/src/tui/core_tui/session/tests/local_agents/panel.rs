@@ -106,7 +106,7 @@ fn live_and_finished_counts_split_loading_from_history() {
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running, finished, failed_bg] });
 
     // Live work drives the running indicator; finished rows stay out of it.
-    assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Running 1 background task..."));
+    assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Waiting on 1 agent..."));
     let lines = rendered_app_session_lines(&mut session, 30);
     assert!(
         lines.iter().any(|line| line.contains("1 running · 2 finished")),

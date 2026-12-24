@@ -296,7 +296,15 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "support"
     ),
     built_in_command_spec!("help", "Show slash command help", "/help [command]", "support"),
-    built_in_command_spec!("exit", "Exit the session", "/exit", "session"),
+    CommandSkillSpec {
+        slash_name: "exit",
+        skill_name: "cmd-exit",
+        description: "Exit the session",
+        usage: "/exit (alias: /quit)",
+        category: "session",
+        aliases: &["quit"],
+        backend: CommandSkillBackend::BuiltInCommand { executor: BuiltInCommandExecutor::SlashAlias },
+    },
     built_in_command_spec!("donate", "Support the project by buying the author a coffee", "/donate", "support"),
     built_in_command_spec!(
         "terminal-setup",

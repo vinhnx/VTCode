@@ -1,6 +1,8 @@
 use anyhow::Result;
 use serde_json::json;
 
+use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
+use crate::agent::runloop::unified::inline_events::interjected_event;
 use crate::agent::runloop::unified::planning_workflow::detect_enter_planning_intent;
 use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::turn::context::{TurnLoopResult, last_user_message};
@@ -14,6 +16,7 @@ use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::core::agent::steering::{FollowUpProvenance, FollowUpSteer, SteerRejection, SteeringMessage};
+use vtcode_core::exec::events::InterjectionSource;
 use vtcode_core::llm::provider as uni;
 use vtcode_ui::tui::app::InlineHandle;
 
@@ -117,87 +120,15 @@ pub(super) async fn handle_steering_messages(
     working_history: &mut Vec<uni::Message>,
     result: &mut TurnLoopResult,
 ) -> Result<bool> {
-    let renderer = &mut *ctx.renderer;
-    let tool_registry = &mut *ctx.tool_registry;
-    let ctrl_c_state = ctx.ctrl_c_state;
-    let ctrl_c_notify = ctx.ctrl_c_notify;
-
     let mut receiver = ctx.runtime_steering.take_receiver();
     // Inputs accepted during this call are acknowledged once their outcome is
     // known: delivered mid-turn ("Steered into active turn") or deferred to
     // the next turn after an interrupt ("Queued Follow-up Input").
     let mut accepted_this_call: Vec<String> = Vec::new();
-    let steering_result: Result<bool> = loop {
-        // Mid-block admission resolves follow-up receipts promptly but leaves
-        // control messages for this boundary. Replay them before newer channel
-        // messages so pause/resume/stop retain arrival order and precedence.
-        let mut pending = ctx.runtime_steering.take_deferred_control_messages();
-        if let Some(receiver) = receiver.as_mut() {
-            while let Ok(message) = receiver.try_recv() {
-                pending.push(message);
-            }
-        }
+    let steering_result = drain_steering_channel(ctx, &mut receiver, &mut accepted_this_call, result).await;
 
-        if pending.is_empty() {
-            break Ok(false);
-        }
-
-        if pending.iter().any(|message| matches!(message, SteeringMessage::SteerStop)) {
-            // Cancellation outranks steering: reject every steer in this batch
-            // with an explicit reason so senders fall back exactly once.
-            ctx.runtime_steering.set_cancellation_precedence(true);
-            for message in pending {
-                if let SteeringMessage::FollowUpInput(steer) = message {
-                    steer.reject(SteerRejection::CancellationPrecedence);
-                }
-            }
-            cancel_for_steering_stop(tool_registry, result).await;
-            display_status(renderer, "Stop requested by steering signal.")?;
-            break Ok(true);
-        }
-
-        if let Some(pause_index) = pending.iter().position(|message| matches!(message, SteeringMessage::Pause)) {
-            for message in pending.drain(..pause_index) {
-                if let SteeringMessage::FollowUpInput(steer) = message {
-                    queue_follow_up_input(renderer, ctx.runtime_steering, steer, &mut accepted_this_call)?;
-                }
-            }
-            pending.remove(0);
-            if let Some(receiver) = receiver.as_mut() {
-                if handle_pause_signal(
-                    renderer,
-                    tool_registry,
-                    ctrl_c_state,
-                    ctrl_c_notify,
-                    receiver,
-                    ctx.runtime_steering,
-                    result,
-                    pending,
-                    &mut accepted_this_call,
-                )
-                .await?
-                {
-                    break Ok(true);
-                }
-            } else {
-                // A disconnected channel cannot resume. The stop branch above
-                // already ran, so retain any follow-ups and drop only controls.
-                for message in pending {
-                    if let SteeringMessage::FollowUpInput(steer) = message {
-                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, &mut accepted_this_call)?;
-                    }
-                }
-            }
-            continue;
-        }
-
-        for message in pending {
-            if let SteeringMessage::FollowUpInput(steer) = message {
-                queue_follow_up_input(renderer, ctx.runtime_steering, steer, &mut accepted_this_call)?;
-            }
-        }
-    };
-
+    // Restore the receiver before surfacing an error: losing it would disable
+    // steering for the rest of the session.
     ctx.runtime_steering.set_receiver(receiver);
     let steering_interrupted = steering_result?;
     if !steering_interrupted {
@@ -206,12 +137,13 @@ pub(super) async fn handle_steering_messages(
         // and are acknowledged by the post-turn history checkpoint, exactly
         // like turn-boundary delivery.
         let user_input = apply_pending_follow_ups_mid_turn(
-            renderer,
+            ctx.renderer,
             ctx.runtime_steering,
             working_history,
             &ctx.goal_tracker,
             ctx.ctrl_c_state,
             ctx.handle,
+            ctx.harness_emitter,
         )
         .await?;
         record_planning_steering_revision(ctx, user_input).await?;
@@ -246,6 +178,90 @@ pub(super) async fn handle_steering_messages(
     Ok(false)
 }
 
+/// Admit everything waiting in the channel. Returns `true` when a stop or
+/// cancellation interrupts the turn.
+async fn drain_steering_channel(
+    ctx: &mut TurnLoopContext<'_>,
+    receiver: &mut Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>,
+    accepted: &mut Vec<String>,
+    result: &mut TurnLoopResult,
+) -> Result<bool> {
+    let renderer = &mut *ctx.renderer;
+    let tool_registry = &mut *ctx.tool_registry;
+    let ctrl_c_state = ctx.ctrl_c_state;
+    let ctrl_c_notify = ctx.ctrl_c_notify;
+    loop {
+        // Mid-block admission resolves follow-up receipts promptly but leaves
+        // control messages for this boundary. Replay them before newer channel
+        // messages so pause/resume/stop retain arrival order and precedence.
+        let mut pending = ctx.runtime_steering.take_deferred_control_messages();
+        if let Some(receiver) = receiver.as_mut() {
+            while let Ok(message) = receiver.try_recv() {
+                pending.push(message);
+            }
+        }
+
+        if pending.is_empty() {
+            return Ok(false);
+        }
+
+        if pending.iter().any(|message| matches!(message, SteeringMessage::SteerStop)) {
+            // Cancellation outranks steering: reject every steer in this batch
+            // with an explicit reason so senders fall back exactly once.
+            ctx.runtime_steering.set_cancellation_precedence(true);
+            for message in pending {
+                if let SteeringMessage::FollowUpInput(steer) = message {
+                    steer.reject(SteerRejection::CancellationPrecedence);
+                }
+            }
+            cancel_for_steering_stop(tool_registry, result).await;
+            display_status(renderer, "Stop requested by steering signal.")?;
+            return Ok(true);
+        }
+
+        if let Some(pause_index) = pending.iter().position(|message| matches!(message, SteeringMessage::Pause)) {
+            for message in pending.drain(..pause_index) {
+                if let SteeringMessage::FollowUpInput(steer) = message {
+                    queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                }
+            }
+            pending.remove(0);
+            if let Some(receiver) = receiver.as_mut() {
+                if handle_pause_signal(
+                    renderer,
+                    tool_registry,
+                    ctrl_c_state,
+                    ctrl_c_notify,
+                    receiver,
+                    ctx.runtime_steering,
+                    result,
+                    pending,
+                    accepted,
+                )
+                .await?
+                {
+                    return Ok(true);
+                }
+            } else {
+                // A disconnected channel cannot resume. The stop branch above
+                // already ran, so retain any follow-ups and drop only controls.
+                for message in pending {
+                    if let SteeringMessage::FollowUpInput(steer) = message {
+                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                    }
+                }
+            }
+            continue;
+        }
+
+        for message in pending {
+            if let SteeringMessage::FollowUpInput(steer) = message {
+                queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+            }
+        }
+    }
+}
+
 fn queue_follow_up_input(
     _renderer: &mut vtcode_tui_runtime::utils::ansi::AnsiRenderer,
     runtime_steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,
@@ -276,6 +292,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     goal_tracker: &SharedGoalTracker,
     ctrl_c_state: &CtrlCState,
     handle: &InlineHandle,
+    harness_emitter: Option<&HarnessEventEmitter>,
 ) -> Result<bool> {
     // A clear, pause, or replacement can land after an activation prompt was
     // admitted but before this boundary applies it. Revalidate under the
@@ -308,6 +325,11 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
         user_input = true;
         if let Some(seq) = client_id {
             applied_client_seqs.push(seq);
+        }
+        if let Some(emitter) = harness_emitter
+            && let Err(error) = emitter.emit(interjected_event(InterjectionSource::Steer, 0, Some(&input)))
+        {
+            tracing::warn!(%error, "Failed to record the applied steer");
         }
         display_status(renderer, &format!("Steered into active turn: {input}"))?;
     }

@@ -10,6 +10,7 @@ use vtcode_ui::tui::app::{
     TransientHotkeyAction, TransientHotkeyKey, TransientRequest, TransientSelectionChange, TransientSubmission,
 };
 
+use crate::agent::runloop::unified::quit_guard::redeliver_quit;
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 
 use super::{
@@ -238,9 +239,12 @@ pub(super) async fn wait_for_inspector_action(
                 return Some(InspectorAction { kind, selection: current_selection.clone() });
             }
             vtcode_ui::tui::app::InlineEvent::Transient(TransientEvent::Cancelled)
-            | vtcode_ui::tui::app::InlineEvent::Cancel
-            | vtcode_ui::tui::app::InlineEvent::Exit => {
+            | vtcode_ui::tui::app::InlineEvent::Cancel => {
                 ctrl_c_state.reset();
+                return None;
+            }
+            vtcode_ui::tui::app::InlineEvent::Exit => {
+                redeliver_quit(handle, ctrl_c_state);
                 return None;
             }
             vtcode_ui::tui::app::InlineEvent::Interrupt => {

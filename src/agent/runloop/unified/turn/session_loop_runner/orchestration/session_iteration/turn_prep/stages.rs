@@ -46,6 +46,7 @@ pub(super) fn reset_and_begin_task<'a>(
     let registered_after = ctrl_c_state.pending_steer_watermark();
     runtime.drain_rejected_steers();
     runtime.open_admission();
+    ctrl_c_state.open_steering_window();
     // Admission alone does not mark a registry row (the outcome watcher
     // marks it when the Steer event drains, which can lag a turn), so
     // hand the abandonment every seq with a live admitted intent.

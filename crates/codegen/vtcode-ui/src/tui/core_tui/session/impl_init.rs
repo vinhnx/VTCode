@@ -184,6 +184,8 @@ impl Session {
 
             // --- Background Activity ---
             background_activity_count: 0,
+            awaited_agent_count: 0,
+            turn_active: false,
             background_finished_count: 0,
             background_indicator_hits: Vec::new(),
 

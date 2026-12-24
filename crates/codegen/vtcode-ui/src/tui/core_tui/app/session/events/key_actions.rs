@@ -186,21 +186,19 @@ pub(super) fn handle_enter_key(
 
     session.mark_dirty();
 
+    if session.is_running_activity() && submitted.is_quit_request() {
+        return Some(InlineEvent::Exit);
+    }
+
     if should_submit_now {
         return Some(InlineEvent::Submit(submitted));
     }
 
-    // While a turn is actively running, enqueue plain text so it runs
-    // after the current turn completes. Queueing avoids racing a
-    // mid-turn steer against the tool-batch boundary and the
-    // steering-channel latch: the MPSC FIFO plus the runloop's
-    // drain-then-flush_sync keeps UI-optimistic and authoritative
-    // queue snapshots in order. Every queued message dispatches on its
-    // own FIFO turn. Unblocked slash keeps the existing queue path
-    // (blockable slash is rejected earlier), except `/goal` which
-    // executes live; Ctrl+Enter keeps the queue role for other commands.
-    // In steer mode,
-    // plain-text input instead injects into the live turn via `Steer`.
+    // During a turn, plain text steers it by default. In queue mode, and for
+    // slash commands and attachments, the message waits for its own FIFO turn:
+    // the MPSC FIFO plus the runloop's drain-then-flush_sync keeps
+    // UI-optimistic and authoritative queue snapshots in order. Blockable
+    // slash commands were rejected earlier; `/goal` executes live.
     if session.is_running_activity() {
         if submitted.slash_command_name() == Some("goal") {
             return Some(InlineEvent::GoalCommand(submitted));

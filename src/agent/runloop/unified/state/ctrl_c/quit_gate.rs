@@ -50,6 +50,7 @@ impl CtrlCState {
                 // stale dialog answer can never match a fresh request.
                 let generation = self.next_quit_generation.fetch_add(1, Ordering::SeqCst);
                 *gate = QuitGateState::Pending { generation };
+                self.mid_turn_quit.clear_answered_quit();
                 self.quit_requested.store(true, Ordering::SeqCst);
                 QuitIntent::Requested { generation }
             }
@@ -94,6 +95,7 @@ impl CtrlCState {
         let _ = generation;
         self.quit_requested.store(true, Ordering::SeqCst);
         self.request_exit();
+        self.mid_turn_quit.wake();
     }
 
     /// Stay: release the pending intent. Background work, queued input,
@@ -112,6 +114,13 @@ impl CtrlCState {
 
     pub(crate) fn is_quit_pending(&self) -> bool {
         matches!(*self.quit_gate_lock(), QuitGateState::Pending { .. })
+    }
+
+    pub(crate) fn pending_quit_generation(&self) -> Option<u64> {
+        match *self.quit_gate_lock() {
+            QuitGateState::Pending { generation } => Some(generation),
+            QuitGateState::Idle | QuitGateState::Confirmed { .. } => None,
+        }
     }
 
     pub(crate) fn is_quit_confirmed(&self) -> bool {

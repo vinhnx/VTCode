@@ -15,7 +15,7 @@ use anyhow::Result;
 use tokio::sync::Notify;
 use vtcode_tui_runtime::interfaces::ui::UiSession;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::{InlineHandle, InlineListSelection, ListOverlayRequest, TransientRequest};
+use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineListSelection, ListOverlayRequest, TransientRequest};
 
 use super::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
 use super::state::{CtrlCState, QuitIntent};
@@ -25,6 +25,11 @@ use crate::agent::runloop::ui_list::{self, Tone};
 const ASSESS_TIMEOUT: Duration = Duration::from_secs(2);
 /// Bounded exec probe width. Counts beyond the cap read as `cap+`.
 pub(crate) const QUIT_EXEC_PROBE_CAP: usize = 64;
+
+/// Dialog answers. Namespaced so a queued answer is never mistaken for
+/// another surface's selection.
+pub(crate) const QUIT_STAY_ACTION: &str = "quit:stay";
+pub(crate) const QUIT_STOP_ACTION: &str = "quit:stop";
 
 /// Bounded exec count for the confirmation message. Other work kinds are
 /// already bounded by their own registries and are reported exactly.
@@ -141,20 +146,13 @@ pub(crate) async fn assess_quit_work(
         let Some(controller) = registry.subagent_controller() else {
             anyhow::bail!("subagent controller is not published yet");
         };
-        let delegated = controller.status_entries().await;
-        summary.delegated_agents = delegated
+        let live = controller.live_work().await;
+        summary.delegated_agents = live.delegated_agents;
+        summary.background_agents = live
+            .managed_exec_sessions
             .iter()
-            .filter(|entry| !entry.background && !entry.status.is_terminal())
-            .map(|entry| entry.id.as_str())
-            .collect::<std::collections::HashSet<_>>()
-            .len();
-        let background = controller.background_status_entries().await;
-        summary.background_agents = background
-            .iter()
-            .filter(|entry| entry.status.is_active() && !exec_ids.contains(entry.exec_session_id.as_str()))
-            .map(|entry| entry.id.as_str())
-            .collect::<std::collections::HashSet<_>>()
-            .len();
+            .filter(|session_id| !exec_ids.contains(session_id.as_str()))
+            .count();
         Ok::<QuitWorkSummary, anyhow::Error>(summary)
     };
     match tokio::time::timeout(ASSESS_TIMEOUT, probe).await {
@@ -185,17 +183,17 @@ pub(crate) fn quit_confirm_request(assessment: &QuitAssessment) -> TransientRequ
                 "Keep working; nothing is stopped",
                 None,
                 Tone::Accent,
-                Some(InlineListSelection::ConfigAction("stay".into())),
+                Some(InlineListSelection::ConfigAction(QUIT_STAY_ACTION.into())),
             ),
             ui_list::action(
                 "Stop work and quit",
                 "Stop owned work and exit",
                 Some("Destructive".to_string()),
                 Tone::Warning,
-                Some(InlineListSelection::ConfigAction("stop".into())),
+                Some(InlineListSelection::ConfigAction(QUIT_STOP_ACTION.into())),
             ),
         ],
-        selected: Some(InlineListSelection::ConfigAction("stay".into())),
+        selected: Some(InlineListSelection::ConfigAction(QUIT_STAY_ACTION.into())),
         search: None,
         hotkeys: Vec::new(),
         status: None,
@@ -289,7 +287,7 @@ where
     handle.close_modal();
     handle.force_redraw();
     match outcome {
-        OverlayWaitOutcome::Submitted(action) if action == "stop" => {
+        OverlayWaitOutcome::Submitted(action) if action == QUIT_STOP_ACTION => {
             let _ = ctrl_c_state.confirm_quit(generation);
             Ok(QuitDecision::Quit)
         }
@@ -328,6 +326,19 @@ where
     let _ = ctrl_c_state.request_quit_intent();
     let assessment = assess_quit_work(registry, active_turn, queued_inputs).await;
     run_quit_guard(handle, session, renderer, ctrl_c_state, ctrl_c_notify, assessment).await
+}
+
+/// Hand a quit keypress that closed an idle prompt back to the interaction
+/// loop, which owns the confirmation. Dropping it would leave the pending
+/// gate set with nobody to resolve it, and that gate holds queued input.
+pub(crate) fn redeliver_quit(handle: &InlineHandle, ctrl_c_state: &CtrlCState) {
+    ctrl_c_state.reset();
+    if let Err(error) = handle.defer_event(InlineEvent::Exit) {
+        tracing::warn!(%error, "could not redeliver a quit request; press the quit key again");
+        if let Some(generation) = ctrl_c_state.pending_quit_generation() {
+            let _ = ctrl_c_state.cancel_quit(generation);
+        }
+    }
 }
 
 fn assessment_lines(assessment: &QuitAssessment) -> Vec<String> {

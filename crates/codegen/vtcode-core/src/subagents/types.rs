@@ -99,6 +99,10 @@ pub struct BackgroundCompletionEvent {
     /// yielded still running and later exited under detached observation.
     #[serde(default)]
     pub foreground_detached: bool,
+    /// Display label when a delegated agent finished. `task_id` is then the
+    /// agent id, and there is no exec session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegated_agent: Option<String>,
     /// Bounded, redacted tail of command output captured at exit, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_preview: Option<String>,

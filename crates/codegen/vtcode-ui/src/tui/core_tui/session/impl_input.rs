@@ -168,6 +168,7 @@ impl Session {
                     command_needs_redraw = false;
                 }
             }
+            InlineCommand::SetTurnActive(active) => self.turn_active = active,
             InlineCommand::SetActivityState(state) => {
                 self.program_status.activity(state);
                 self.activity_state = state;

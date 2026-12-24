@@ -13,6 +13,7 @@ fn completion(task_id: &str, status: BackgroundSubprocessStatus) -> BackgroundCo
         transcript_path: None,
         exit_code: Some(0),
         foreground_detached: false,
+        delegated_agent: None,
         output_preview: None,
         spool_path: None,
     }
@@ -426,4 +427,37 @@ fn monitor_wake_summary_line_bounds_command_to_one_line() {
     assert!(!line.contains('\n'), "summary must stay one line: {line}");
     assert!(!line.contains('\u{7}'), "controls must not reach the transcript: {line}");
     assert!(line.len() <= 512 + 64, "command stays within the field budget: {}", line.len());
+}
+
+fn finished_agent(id: &str, status: BackgroundSubprocessStatus) -> BackgroundCompletionEvent {
+    BackgroundCompletionEvent {
+        exec_session_id: String::new(),
+        exit_code: None,
+        delegated_agent: Some("explore".into()),
+        ..completion(id, status)
+    }
+}
+
+#[test]
+fn finished_agent_note_names_the_agent_and_how_to_read_its_report() {
+    let mut pending = PendingBackgroundCompletions::default();
+    let event = finished_agent("agent-1", BackgroundSubprocessStatus::Stopped);
+    assert!(pending.push(event.clone()));
+    assert!(pending.should_schedule_continuation(false, false), "the parent resumes on its own");
+    let note = pending.take_transient_note().expect("note");
+    assert!(note.contains("agent_id=agent-1, status=completed; result=summary-agent-1"), "{note}");
+    assert!(note.contains("action=wait"), "{note}");
+    assert!(!note.contains("exec_session_id"), "{note}");
+
+    // The same agent can run again, so its next result is not a duplicate.
+    assert!(pending.push(event));
+}
+
+#[test]
+fn failed_agent_banner_is_one_bounded_line_with_the_error() {
+    let mut event = finished_agent("agent-1", BackgroundSubprocessStatus::Error);
+    event.error = Some(format!("loop detected\n{}", "x".repeat(900)));
+    let banner = format_completion_banner(&event);
+    assert!(banner.starts_with("Agent explore failed: loop detected"), "{banner}");
+    assert!(banner.len() < 260 && !banner.contains('\n'), "{banner}");
 }

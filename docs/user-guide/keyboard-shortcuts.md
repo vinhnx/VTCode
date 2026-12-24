@@ -23,7 +23,7 @@ running to open the in-app shortcut overlay (mirrors this guide).
 
 | Shortcut                                             | Idle                                                       | Active turn / busy                                                                                                                                |
 | :--------------------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Enter`                                              | Submit draft.                                              | Queue draft for the next turn (`QueueSubmit`); each queued draft dispatches as its own FIFO turn, slash keeps queue routing (but see steer mode below). |
+| `Enter`                                              | Submit draft.                                              | Steer the live turn (`Steer`). Slash commands and attachments queue for their own turn (`QueueSubmit`).                                           |
 | `Ctrl+Enter` or `Tab`                                | Submit draft; empty draft processes newest queued message. | Queue draft (`QueueSubmit`) for its own turn; every queued draft dispatches alone in FIFO order (never merged). App handles `/stop`, `/pause`, `/resume` immediately. |
 | `Tab` (first)                                        | Accept visible ghost suggestion.                           | Same accept-first priority.                                                                                                                       |
 | `Shift+Enter` / `Alt+Enter` / `\`+`Enter` / `Ctrl+J` | Insert newline.                                            | Same.                                                                                                                                             |
@@ -32,8 +32,8 @@ running to open the in-app shortcut overlay (mirrors this guide).
 Palettes consume `Tab`/`Enter`/`Esc` first: agent/file palettes select best match on `Tab`, slash navigation
 autocompletes on `Tab`, history picker consumes navigation keys.
 
-With `ui.busy_enter_behavior = "steer"`, busy plain-text `Enter` steers the live turn (`Steer`) instead of
-queueing; slash commands and attachments still queue, and `Ctrl+Enter`/`Tab` keep their queue role.
+With `ui.busy_enter_behavior = "queue"`, busy plain-text `Enter` queues the draft for the next turn instead of
+steering; each queued draft dispatches as its own FIFO turn.
 
 Scrolled up with a non-empty draft, the first plain `Enter` jumps to the latest message and keeps the draft;
 the next `Enter` submits (idle) or queues/steers (busy). `Ctrl+Enter`/`Cmd+Enter` bypass the jump, and the
@@ -89,7 +89,7 @@ be retained per VT Code runtime. A modal that owns input before action dispatch 
 | Slash palette | `Tab` autocomplete, navigation via slash keys. |
 | History picker (`Ctrl+R`/`Ctrl+S`) | Pre-filtered by the composer draft when non-empty; type to refine, `Enter` accepts into the composer, `Tab`/`Shift+Tab`/`Ctrl+R` cycle, `Esc`/`Ctrl+C`/`Ctrl+G` cancel and restore the draft; `Backspace` deletes query text. Matching is fuzzy and multi-token, so `impl chg` finds `Implement current changes`; results rank by match score, deduplicate by prompt text, and cap at 200, listing newest first for an empty query. Ctrl-modified characters are always shortcuts, never search text. `Ctrl+S` opens the picker, and cycles the search scope (Everywhere → Project → Session) while open; the header shows the active scope. The desktop app shares this picker logic. |
 | Modal list | `Tab`/`BackTab` move per modal, `Esc`/`Enter` cancel/submit per overlay. Modals and multi-step wizards without a search box number their options when nine or fewer are visible: `1`–`9` jumps to an option (`Enter` still confirms, except wizards confirm immediately). In numbered modals, out-of-range digits are swallowed, never typed into the composer. |
-| Local agents inline view | `Down` opens on empty composer; `Alt+S` focuses. Compact by default, `Ctrl+E` or header click expands to ~75% (`Ctrl+E` again collapses). The open shortcut (`Ctrl+B` by default) toggle-closes the panel when no foreground command is running. `Enter` inspects; `Ctrl+K` stops; `Ctrl+X` force-terminates or closes. For `exec-session` rows, `Ctrl+R` toggles stdin focus and `Ctrl+P` previews the bounded snapshot. |
+| Local agents inline view | `Down` opens on empty composer; `Alt+S` focuses. Compact by default, `Ctrl+E` or header click expands to ~75% (`Ctrl+E` again collapses). The open shortcut (`Ctrl+B` by default) toggle-closes the panel when no foreground command is running. `Enter` inspects; `Ctrl+K` stops; `Ctrl+X` force-terminates or closes. While the composer holds a draft, these keys edit the draft until `Up` or `Down` selects a row. For `exec-session` rows, `Ctrl+R` toggles stdin focus and `Ctrl+P` previews the bounded snapshot. |
 | Queued-input edit | `Alt+Up` (or `Shift+Left` in tmux) pops newest queued message into composer. |
 
 With the composer focused, Shift/Alt+Enter inserts a newline before command dispatch, including `/stop`, `/plan`, and

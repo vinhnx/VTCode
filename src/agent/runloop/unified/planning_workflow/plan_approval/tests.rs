@@ -541,3 +541,43 @@ async fn execute_plan_confirmation_editor_hotkey_reshows_overlay_without_edit_co
     );
     assert!(!saw_edit_input, "Ctrl+G must open the plan file directly, not seed a bare /edit command");
 }
+
+#[tokio::test]
+async fn plan_approval_waits_for_an_open_quit_dialog() {
+    let (command_tx, mut command_rx) = mpsc::unbounded_channel();
+    let (event_tx, event_rx) = mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(command_tx);
+    let mut session = InlineSession {
+        handle: handle.clone(),
+        events: event_rx,
+        worker: None,
+    };
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let ctrl_c_notify = Arc::new(Notify::new());
+    let _turn = ctrl_c_state.begin_turn();
+    let dialog = ctrl_c_state.open_mid_turn_dialog().expect("quit dialog");
+
+    let approval =
+        execute_plan_confirmation(&handle, &mut session, sample_plan(), false, &ctrl_c_state, &ctrl_c_notify);
+    tokio::pin!(approval);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(30), approval.as_mut())
+            .await
+            .is_err()
+    );
+    while let Ok(command) = command_rx.try_recv() {
+        assert!(!matches!(command, InlineCommand::ShowTransient { .. }), "the quit dialog must stay on screen");
+    }
+
+    drop(dialog);
+    event_tx
+        .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+            InlineListSelection::PlanApprovalExecute,
+        ))))
+        .expect("approve");
+    let outcome = tokio::time::timeout(std::time::Duration::from_secs(5), approval)
+        .await
+        .expect("the approval is answerable after the quit dialog closes")
+        .expect("approval result");
+    assert_eq!(outcome, PlanConfirmationOutcome::Execute);
+}

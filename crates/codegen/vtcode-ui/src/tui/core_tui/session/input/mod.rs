@@ -157,7 +157,16 @@ impl Session {
                 format!("Queued: {preview}{ellipsis} — runs after this turn")
             });
         }
-        Some(format!("{pending} turns queued — running after this turn"))
+        let steering = self
+            .queued_inputs
+            .iter()
+            .filter(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer)
+            .count();
+        Some(match (steering, pending - steering) {
+            (0, queued) => format!("{queued} turns queued — running after this turn"),
+            (steering, 0) => format!("Steering: {steering} messages — apply after this tool call"),
+            (steering, queued) => format!("{steering} steering · {queued} queued for after this turn"),
+        })
     }
 
     #[cfg_attr(feature = "profiling", hotpath::measure)]

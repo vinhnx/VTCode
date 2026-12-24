@@ -348,6 +348,8 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         crate::updater::display_release_notes(&handle, version, highlights);
         crate::updater::record_current_version_seen();
     }
+    // Terminal sessions need it too: a quit confirmed mid-turn lists live work.
+    crate::agent::runloop::unified::stop_requests::publish_exec_registry(&goal_slot, &tool_registry);
     if let Some(slot) = stop_slot.as_ref() {
         // The exec-session handle lets a host escalation kill owned processes
         // directly when the runloop is wedged; sessions cannot predate the
@@ -356,7 +358,6 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         // direct kills retire the same bookkeeping as the runloop's own
         // teardown instead of stranding it.
         crate::agent::runloop::unified::stop_requests::publish_exec_sessions(slot, &exec_session_manager);
-        crate::agent::runloop::unified::stop_requests::publish_exec_registry(slot, &tool_registry);
         crate::agent::runloop::unified::stop_requests::mark_host_turns_ready(slot);
     }
     let goal_tracker = finalize_harness_on_err(

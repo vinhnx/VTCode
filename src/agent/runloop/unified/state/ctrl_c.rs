@@ -49,7 +49,10 @@ pub(crate) struct TakenPendingSteer {
     pub(crate) row_retired: bool,
 }
 
+mod mid_turn_quit;
 mod quit_gate;
+mod steering_window;
+pub(crate) use mid_turn_quit::MidTurnDialog;
 use quit_gate::QuitGateState;
 pub(crate) use quit_gate::QuitIntent;
 
@@ -154,6 +157,7 @@ pub(crate) struct CtrlCState {
     /// durable queue. Entries are retired by `seq` at application,
     /// rejection, or queue-edit — never cleared wholesale by a queue flush.
     pending_steers: std::sync::Mutex<VecDeque<PendingSteerEntry>>,
+    steering_window: steering_window::SteeringWindow,
     /// Next pending-steer identity. Starts at 1 so 0 is never a valid
     /// client id; monotonic for the life of this state.
     next_steer_seq: AtomicU64,
@@ -196,6 +200,8 @@ pub(crate) struct CtrlCState {
     /// Generation already warned about in no-inline-UI text mode, so a
     /// callback-recorded intent cannot commit without the warning.
     quit_text_warned_generation: AtomicU64,
+    /// Input ownership for a quit confirmation shown while a turn runs.
+    mid_turn_quit: mid_turn_quit::MidTurnQuit,
 }
 
 const DOUBLE_CTRL_C_WINDOW: Duration = Duration::from_millis(1000);
@@ -208,6 +214,7 @@ impl Default for CtrlCState {
             signal_clock_origin: Instant::now(),
             last_signal_time: AtomicU64::default(),
             pending_steers: std::sync::Mutex::new(VecDeque::new()),
+            steering_window: Default::default(),
             next_steer_seq: AtomicU64::new(1),
             cancelled_steer_seqs: std::sync::Mutex::new(VecDeque::new()),
             last_queue_entries: std::sync::Mutex::new(Vec::new()),
@@ -218,6 +225,7 @@ impl Default for CtrlCState {
             next_quit_generation: AtomicU64::new(1),
             quit_dialog_open: AtomicBool::default(),
             quit_text_warned_generation: AtomicU64::default(),
+            mid_turn_quit: Default::default(),
         }
     }
 }

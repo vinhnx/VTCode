@@ -150,3 +150,17 @@ fn exited_exec_entries_do_not_drive_shimmer_while_running_ones_do() {
     assert!(text.contains("1 agent finished"), "finished summary should show, got: {text:?}");
     assert!(text.contains("local agents"), "retained exec must keep the drawer hint, got: {text:?}");
 }
+#[test]
+fn live_delegated_agents_read_as_waiting() {
+    use crate::tui::core_tui::runner::TuiSessionDriver;
+    let mut session = app_session_with_input("", 0);
+    let agent = |id| sample_local_agent_entry_with_id(id, "explorer", app_types::LocalAgentKind::Delegated);
+    let status = |session: &AppSession| session.core.background_activity_status_text();
+    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![agent("a"), agent("b")] });
+    assert_eq!(status(&session).as_deref(), Some("Waiting on 2 agents..."));
+    assert!(!TuiSessionDriver::is_running_activity(&session), "the composer stays usable");
+
+    let command = sample_local_agent_entry_with_id("exec-1", "cargo check", app_types::LocalAgentKind::ExecSession);
+    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![agent("a"), command] });
+    assert_eq!(status(&session).as_deref(), Some("Waiting on 1 agent, running 1 background task..."));
+}

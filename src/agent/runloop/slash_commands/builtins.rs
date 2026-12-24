@@ -572,7 +572,7 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "docs" => Ok(SlashCommandOutcome::OpenDocs),
         "desktop" => handle_desktop_command(args, renderer),
         "feedback" => handle_feedback_command(args, renderer),
-        "exit" => Ok(SlashCommandOutcome::Exit),
+        "exit" | "quit" => Ok(SlashCommandOutcome::Exit),
         "skills" => handle_skills_command(input, renderer),
         "plugin" => handle_plugin_command(input, renderer),
         "agent" => handle_agent_command(args, renderer),

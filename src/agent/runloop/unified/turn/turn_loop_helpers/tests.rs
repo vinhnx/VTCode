@@ -747,6 +747,37 @@ async fn applied_mid_turn_steer_retires_its_pending_row() {
 }
 
 #[tokio::test]
+async fn applied_steer_is_recorded_as_a_steer_interjection() {
+    use vtcode_core::exec::events::{InterjectionSource, ThreadEvent, VersionedThreadEvent};
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let path = backing.enable_harness_emitter();
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (steer, _receipt) = FollowUpSteer::channel("use the other file".to_string());
+    sender.send(SteeringMessage::FollowUpInput(steer)).expect("steer");
+    backing.set_steering_receiver(receiver);
+
+    let mut working_history = Vec::new();
+    let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
+    let mut ctx = backing.turn_loop_context();
+    let emitter = ctx.harness_emitter.cloned().expect("emitter");
+    handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        .await
+        .expect("handle steering");
+    assert!(ctx.runtime_steering.take_receiver().is_some(), "later steers still need the channel");
+    emitter.finish().await.expect("flush events");
+
+    let recorded: Vec<_> = std::fs::read_to_string(path)
+        .expect("event log")
+        .lines()
+        .filter_map(|line| match serde_json::from_str::<VersionedThreadEvent>(line).expect("event").into_event() {
+            ThreadEvent::Interjected(event) => Some((event.source, event.text.map(|text| *text))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(recorded, vec![(InterjectionSource::Steer, Some("use the other file".to_string()))]);
+}
+
+#[tokio::test]
 async fn steering_stop_rejects_queued_receipts_with_cancellation_precedence() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();

@@ -40,7 +40,7 @@ fn dialog_defaults_to_stay_and_names_every_kind() {
     let request = list_request(&assessment);
     assert_eq!(
         request.selected,
-        Some(InlineListSelection::ConfigAction("stay".into())),
+        Some(InlineListSelection::ConfigAction(QUIT_STAY_ACTION.into())),
         "safe default must be Stay"
     );
     let body = request.lines.join("\n");
@@ -112,4 +112,88 @@ async fn assess_without_registry_is_known_idle() {
     assert_eq!(assessment, QuitAssessment::Known(QuitWorkSummary::default()));
     let queued = assess_quit_work(None, false, 2).await;
     assert!(queued.needs_confirmation(), "queued input alone must warn");
+}
+
+fn busy_assessment() -> QuitAssessment {
+    QuitAssessment::Known(QuitWorkSummary { background_agents: 1, ..Default::default() })
+}
+
+/// The quit keypress stores a wake permit before its `Exit` event is
+/// queued, and the driver takes the event first. That leftover permit must
+/// not answer the dialog the same keypress opened.
+#[tokio::test]
+async fn leftover_keypress_permit_does_not_answer_the_quit_dialog() {
+    for stay in [true, false] {
+        let mut host = vtcode_ui::tui::app::new_host_session();
+        let handle = host.session.handle.clone();
+        let input = host.input.clone();
+        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+        let state = Arc::new(CtrlCState::new());
+        let notify = Arc::new(Notify::new());
+        let _ = state.request_quit_intent();
+        notify.notify_one();
+
+        let answer = async {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            assert!(state.is_quit_dialog_open(), "the dialog must still be waiting for an answer");
+            assert!(!state.is_exit_requested(), "the leftover permit must not commit the quit");
+            let action = if stay { QUIT_STAY_ACTION } else { QUIT_STOP_ACTION };
+            input
+                .send(InlineEvent::Transient(vtcode_ui::tui::app::TransientEvent::Submitted(
+                    vtcode_ui::tui::app::TransientSubmission::Selection(InlineListSelection::ConfigAction(
+                        action.into(),
+                    )),
+                )))
+                .expect("answer the dialog");
+        };
+        let (decision, ()) = tokio::join!(
+            run_quit_guard(&handle, &mut host.session, &mut renderer, &state, &notify, busy_assessment()),
+            answer,
+        );
+        let expected = if stay { QuitDecision::Stay } else { QuitDecision::Quit };
+        assert_eq!(decision.expect("guard decision"), expected);
+        assert_eq!(state.is_exit_requested(), !stay);
+        assert!(!state.is_quit_pending());
+    }
+}
+
+#[tokio::test]
+async fn second_quit_keypress_answers_the_open_dialog() {
+    let mut host = vtcode_ui::tui::app::new_host_session();
+    let handle = host.session.handle.clone();
+    let input = host.input.clone();
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let state = Arc::new(CtrlCState::new());
+    let notify = Arc::new(Notify::new());
+    let press = async {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        input.send(InlineEvent::Exit).expect("second keypress");
+    };
+    let (decision, ()) = tokio::join!(
+        run_quit_guard(&handle, &mut host.session, &mut renderer, &state, &notify, busy_assessment()),
+        press,
+    );
+    assert_eq!(decision.expect("guard decision"), QuitDecision::Quit);
+    assert!(state.is_quit_confirmed());
+}
+
+#[test]
+fn a_quit_that_closes_an_idle_prompt_reaches_the_interaction_loop() {
+    let host = vtcode_ui::tui::app::new_host_session();
+    let state = CtrlCState::new();
+    let _ = state.request_quit_intent();
+    redeliver_quit(&host.session.handle, &state);
+    assert!(host.session.handle.has_deferred_event(), "the loop must still see the quit");
+    assert!(state.is_quit_pending());
+}
+
+#[test]
+fn an_undeliverable_quit_releases_the_gate() {
+    let host = vtcode_ui::tui::app::new_host_session();
+    let handle = &host.session.handle;
+    while handle.defer_event(InlineEvent::Exit).is_ok() {}
+    let state = CtrlCState::new();
+    let _ = state.request_quit_intent();
+    redeliver_quit(handle, &state);
+    assert!(!state.is_quit_pending(), "a lost quit must not hold queued input forever");
 }

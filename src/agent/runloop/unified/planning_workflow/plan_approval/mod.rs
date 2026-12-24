@@ -415,6 +415,9 @@ pub(crate) async fn execute_plan_confirmation_with_context(
         options.context_usage_percent,
         options.auto_agent_active,
     );
+    // This shows its own first overlay, so it must also wait out an open quit
+    // dialog itself: replacing that dialog would leave both unanswerable.
+    let _owner = ctrl_c_state.begin_prompt().await;
     let _status_wait = handle.program_status_wait(vtcode_commons::program_status::InteractionKind::Permission);
     handle.show_transient(first_request.clone());
     handle.force_redraw();

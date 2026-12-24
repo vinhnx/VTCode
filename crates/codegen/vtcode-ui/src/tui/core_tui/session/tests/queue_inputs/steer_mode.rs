@@ -2,8 +2,8 @@ use super::*;
 use crate::tui::core_tui::session::config::BusyEnterBehavior;
 
 #[test]
-fn default_busy_enter_behavior_is_queue() {
-    assert_eq!(AppearanceConfig::default().busy_enter_behavior, BusyEnterBehavior::Queue);
+fn default_busy_enter_behavior_is_steer() {
+    assert_eq!(AppearanceConfig::default().busy_enter_behavior, BusyEnterBehavior::Steer);
 }
 
 #[test]
@@ -169,4 +169,50 @@ fn app_steer_mode_bare_slash_stays_queued() {
         matches!(&event, Some(AppInlineEvent::QueueSubmit(value)) if value.text == "/"),
         "expected QueueSubmit for bare slash in steer mode, got: {event:?}"
     );
+}
+
+#[test]
+fn typed_quit_during_a_turn_is_a_quit_request() {
+    for behavior in [BusyEnterBehavior::Steer, BusyEnterBehavior::Queue] {
+        for text in ["exit", "quit", "/exit", "/quit"] {
+            let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+            session.appearance.busy_enter_behavior = behavior;
+            set_busy_status(&mut session);
+            session.set_input(text.to_string());
+            let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert!(matches!(event, Some(InlineEvent::Exit)), "{text}: {event:?}");
+            assert!(session.queued_input_labels().is_empty());
+        }
+    }
+}
+
+#[test]
+fn enter_steers_an_active_turn_that_shows_no_busy_status() {
+    // Reduced motion hides the animated status, so routing must follow the
+    // published turn state rather than the text on screen.
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.appearance.reduce_motion_mode = true;
+    session.handle_command(InlineCommand::SetTurnActive(true));
+    session.set_input("use the other file".to_string());
+    let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(matches!(event, Some(InlineEvent::Steer(_))), "got: {event:?}");
+
+    session.handle_command(InlineCommand::SetTurnActive(false));
+    session.set_input("next task".to_string());
+    let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(matches!(event, Some(InlineEvent::Submit(_))), "got: {event:?}");
+}
+
+#[test]
+fn composer_status_tells_steering_from_queued_turns() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.handle_command(InlineCommand::SetTurnActive(true));
+    session.push_queued_steer_input("one".to_string());
+    session.push_queued_steer_input("two".to_string());
+    assert_eq!(
+        session.queued_input_status_text().as_deref(),
+        Some("Steering: 2 messages — apply after this tool call")
+    );
+    session.push_queued_input("three".to_string());
+    assert_eq!(session.queued_input_status_text().as_deref(), Some("2 steering · 1 queued for after this turn"));
 }

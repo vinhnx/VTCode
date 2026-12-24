@@ -7,8 +7,11 @@ use vtcode_core::notifications::NotificationEvent;
 #[cfg(not(test))]
 use vtcode_core::notifications::send_global_notification;
 use vtcode_tui_runtime::interfaces::ui::UiSession;
-use vtcode_ui::tui::app::{InlineEvent, InlineHandle, TransientEvent, TransientRequest, TransientSubmission};
+use vtcode_ui::tui::app::{
+    InlineEvent, InlineHandle, InlineListSelection, TransientEvent, TransientRequest, TransientSubmission,
+};
 
+use super::quit_guard::{QUIT_STAY_ACTION, QUIT_STOP_ACTION};
 use super::state::CtrlCState;
 
 /// Attention intent for a blocking overlay. Navigation, help, and pickers use
@@ -196,6 +199,8 @@ where
         target: "vtcode.planning_workflow",
         "show_overlay_and_wait: showing transient request"
     );
+    // A quit dialog opened mid-turn must be answered before this replaces it.
+    let _owner = ctrl_c_state.begin_prompt().await;
     let notification = attention.map(|attention| attention.event(&request));
     handle.show_transient(request);
     handle.force_redraw();
@@ -230,6 +235,7 @@ where
     // a deferred bridge prompt discarded the user's decision. Everything that
     // is not an answer goes straight to the session queue, so it also survives
     // a caller that drops this future on a timeout.
+    let _owner = ctrl_c_state.begin_prompt().await;
     let outcome: Result<OverlayWaitOutcome<T>> = 'wait: loop {
         if ctrl_c_state.is_cancel_requested() {
             break 'wait Ok(OverlayWaitOutcome::Interrupted);
@@ -249,14 +255,14 @@ where
             target: "vtcode.planning_workflow",
             "wait_for_overlay_submission: waiting for event"
         );
-        let maybe_event = tokio::select! {
+        let wake = tokio::select! {
             _ = notify.notified() => None,
-            event = session.next_live_event() => event,
+            event = session.next_live_event() => Some(event),
         };
-        let wake_source = if maybe_event.is_some() {
-            "event"
-        } else {
-            "control_notification"
+        let wake_source = match &wake {
+            Some(Some(_)) => "event",
+            Some(None) => "events_closed",
+            None => "control_notification",
         };
         tracing::debug!(
             target: "vtcode.planning_workflow",
@@ -264,16 +270,24 @@ where
             "wait_for_overlay_submission: wait wake-up"
         );
 
-        let Some(event) = maybe_event else {
-            if ctrl_c_state.is_cancel_requested()
-                || (ctrl_c_state.is_quit_requested()
-                    && !ctrl_c_state.is_quit_confirmed()
-                    && !ctrl_c_state.is_quit_dialog_open())
-            {
-                break 'wait Ok(OverlayWaitOutcome::Interrupted);
+        let event = match wake {
+            Some(Some(event)) => event,
+            // The UI is gone, so no answer can arrive.
+            Some(None) => break 'wait Ok(OverlayWaitOutcome::Exit),
+            None => {
+                if ctrl_c_state.is_quit_confirmed() {
+                    break 'wait Ok(OverlayWaitOutcome::Exit);
+                }
+                // A wake alone is not an answer: the permit can be left over
+                // from the keypress that opened this prompt. The checks at
+                // the top of the loop act on real stop and quit state.
+                continue 'wait;
             }
-            break 'wait Ok(OverlayWaitOutcome::Exit);
         };
+
+        if is_answered_mid_turn(ctrl_c_state, &event) {
+            continue 'wait;
+        }
 
         match event {
             InlineEvent::Interrupt => {
@@ -362,6 +376,28 @@ where
     };
     close_overlay(handle).await;
     outcome
+}
+
+/// Whether a mid-turn quit dialog already acted on this queued event. The
+/// session channel is parked during a turn, so its answers and the `Exit`
+/// that opened it arrive again later and must not answer a newer prompt.
+pub(crate) fn is_answered_mid_turn(ctrl_c_state: &CtrlCState, event: &InlineEvent) -> bool {
+    match event {
+        InlineEvent::Exit => ctrl_c_state.is_answered_quit_event(),
+        event if is_quit_dialog_answer(event) => ctrl_c_state.take_queued_dialog_answer(),
+        _ => false,
+    }
+}
+
+/// Whether `event` can answer the quit confirmation dialog.
+pub(crate) fn is_quit_dialog_answer(event: &InlineEvent) -> bool {
+    match event {
+        InlineEvent::Transient(TransientEvent::Cancelled) => true,
+        InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+            InlineListSelection::ConfigAction(action),
+        ))) => matches!(action.as_str(), QUIT_STAY_ACTION | QUIT_STOP_ACTION),
+        _ => false,
+    }
 }
 
 async fn close_overlay(handle: &InlineHandle) {

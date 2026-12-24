@@ -96,7 +96,7 @@ async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mu
     let local_agent_count = if let Some(controller) = ctx.tool_registry.subagent_controller() {
         let entries = controller.status_entries().await;
         crate::agent::runloop::ui::sync_active_subagent_badges(ctx.header_context, ctx.handle, &entries);
-        let delegated_count = entries.iter().filter(|entry| !entry.status.is_terminal()).count();
+        let live = controller.live_work().await;
         // Live-work count only (status line "Running N background tasks...").
         // Intentionally NOT the same predicate as `visible_background_local_agents`:
         // the expanded window retains finished rows, while the status indicator
@@ -104,24 +104,20 @@ async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mu
         // refresh loop (`refresh_local_agents` every ~2s), so read cached
         // entries here to avoid duplicate exec-session snapshots on the status
         // cadence.
-        let background_count = controller
+        let restarting_count = controller
             .background_status_entries()
             .await
             .into_iter()
             .filter(|entry| {
-                matches!(
-                    entry.status,
-                    vtcode_core::subagents::BackgroundSubprocessStatus::Starting
-                        | vtcode_core::subagents::BackgroundSubprocessStatus::Running
-                ) || (entry.desired_enabled
-                    && matches!(entry.status, vtcode_core::subagents::BackgroundSubprocessStatus::Error))
+                entry.desired_enabled
+                    && matches!(entry.status, vtcode_core::subagents::BackgroundSubprocessStatus::Error)
             })
             .count();
         // Raw background exec sessions (Ctrl+B) have no subagent controller
         // record but still drive the global shimmer via `SetLocalAgents`;
         // count live ones here so the status line agrees with the drawer.
         let exec_background_count = live_exec_background_count(ctx.tool_registry).await;
-        delegated_count + background_count + exec_background_count
+        live.delegated_agents + live.managed_exec_sessions.len() + restarting_count + exec_background_count
     } else {
         crate::agent::runloop::ui::sync_active_subagent_badges(ctx.header_context, ctx.handle, &[]);
         live_exec_background_count(ctx.tool_registry).await

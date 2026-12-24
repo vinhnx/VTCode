@@ -10,6 +10,7 @@ use crate::agent::runloop::unified::session_settings::{
 };
 
 use super::active_goal::BusyGoal;
+use super::active_quit::BusyQuit;
 
 enum Picker {
     Model(Box<ModelPickerState>),
@@ -19,14 +20,30 @@ pub(super) async fn run(
     mut events: mpsc::UnboundedReceiver<InlineEvent>,
     settings: mpsc::UnboundedSender<SessionSettingsControl>,
     mut busy_goal: BusyGoal,
+    mut busy_quit: BusyQuit,
     handle: InlineHandle,
     config: AgentConfig,
     settings_snapshot: SharedSettingsSnapshot,
 ) {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
     let mut picker = None;
-    while let Some(event) = events.recv().await {
+    loop {
+        let event = tokio::select! {
+            event = events.recv() => event,
+            () = busy_quit.retry() => Some(InlineEvent::Exit),
+        };
+        let Some(event) = event else { return };
+        if busy_quit.answer(&event, &handle) {
+            continue;
+        }
         match event {
+            InlineEvent::Exit => {
+                if busy_quit.ask(&handle).await {
+                    // The dialog replaced any open settings surface.
+                    picker = None;
+                    busy_goal.cancel();
+                }
+            }
             InlineEvent::GoalCommand(input) => {
                 if picker.is_some() {
                     let _ = renderer.line(MessageStyle::Error, "Complete or cancel the current settings picker first.");
