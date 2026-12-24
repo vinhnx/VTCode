@@ -15,13 +15,13 @@
 [![Desktop: Apple Silicon](https://img.shields.io/badge/Desktop-arm64-30363D?style=flat-square)](#desktop-app)
 
 <p>
-  <img src="./resources/gif/demo-desktop.gif" width="640"
-    alt="VT Code Desktop app running an agent coding task" loading="lazy" />
+  <a href="./resources/videos/vtcode-mac-film.mp4"><img src="./resources/videos/vtcode-mac-film-poster.jpg"
+    width="960" alt="VT Code Desktop app running an agent coding task (plays the film)" loading="lazy" /></a>
   <br />
   <sub>Desktop app</sub>
   <br />
-  <img src="./resources/screenshots/vtcode-cli-tui.gif" width="640"
-    alt="VT Code terminal TUI running an agent coding task" loading="lazy" />
+  <a href="./resources/videos/vtcode-cli-film.mp4"><img src="./resources/videos/vtcode-cli-film-poster.jpg"
+    width="960" alt="VT Code terminal TUI running an agent coding task (plays the film)" loading="lazy" /></a>
   <br />
   <sub>Terminal TUI</sub>
 </p>
@@ -32,7 +32,8 @@
 
 VT Code is an open-source coding agent for the terminal TUI and the native
 macOS app. Both surfaces share one runloop, provider config, tool policy, and
-session store, under **MIT OR Apache-2.0** (see [License](#license)).
+session store, so a task started in the TUI can continue in the desktop app.
+Licensed under **MIT OR Apache-2.0** (see [License](#license)).
 
 The model surface stays lean by design: six default tools (`apply_patch`,
 `exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`),
@@ -56,8 +57,9 @@ and planning load on demand via `search_tools`. See
 
 ## Quick start
 
-Three steps on macOS, Linux, or Windows/WSL. For every install option, update
-path, and platform note, see the [installation guide](./docs/installation/README.md).
+macOS, Linux, or Windows/WSL — three steps to your first task. For every
+install option, update path, and platform note, see the
+[installation guide](./docs/installation/README.md).
 
 ### 1. Install
 
@@ -70,12 +72,12 @@ Pick one:
 | Cargo (any platform) | `cargo install vtcode` |
 | Windows PowerShell | `irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 \| iex` |
 
-Review the installer first: [scripts/install.sh](https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh).
-Then verify with `vtcode --version`. If `vtcode` is not found, reopen your
-shell to refresh `PATH`. For the desktop app, see [Desktop app](#desktop-app).
-
-Windows builds are best-effort and may lag macOS/Linux. After any install,
-`vtcode dependencies install search-tools` is optional.
+Review the installer script before running it:
+[scripts/install.sh](https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh).
+Then verify with `vtcode --version` (if `vtcode` is not found, reopen your
+shell to refresh `PATH`). Windows builds are best-effort and may lag
+macOS/Linux. After any install, `vtcode dependencies install search-tools`
+is optional. For the desktop app, see [Desktop app](#desktop-app).
 
 ### 2. Configure
 
@@ -102,7 +104,7 @@ vtcode
 ```
 
 Ask one focused question in the TUI, review the diff and test results, then
-commit. For headless runs, see [Usage](#usage).
+commit. For headless runs and trust levels, see [Usage](#usage).
 
 ## Usage
 
@@ -141,7 +143,8 @@ See
 Dated baseline — 2026-12-13, VT Code 0.190.0, `meta` / `muse-ember-1.1`
 (debug build, repo full-auto config). Suites run autonomously in isolated
 worktrees and pass only on environment probes plus process grading — never
-on the agent's own claim.
+on the agent's own claim. These numbers are a point-in-time baseline, not a
+current-release scorecard.
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
