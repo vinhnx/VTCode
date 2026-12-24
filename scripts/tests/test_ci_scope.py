@@ -200,9 +200,13 @@ class ScopeTests(unittest.TestCase):
     def test_main_compares_with_its_last_green_run(self):
         # The previous commit is not enough: a newer push cancels a run, and its changes would never be tested.
         scope = job(CI, "scope")
-        self.assertIn("--branch main --event push --status success", scope)
+        self.assertIn("actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1", scope)
         self.assertIn("      actions: read ", scope)
-        self.assertNotIn("github.event.before", CI)
+        self.assertNotIn("github.event.before", scope)
+
+    def test_a_new_push_to_main_does_not_cancel_the_running_one(self):
+        # A cancelled run is never green, so main would keep testing the same changes again.
+        self.assertIn("  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", CI)
 
 
 if __name__ == "__main__":

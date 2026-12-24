@@ -427,7 +427,9 @@ passed. If `scope` fails, the jobs run as if everything had changed.
   `Cargo.lock` therefore rebuilds the changed dependencies on every push.
 - `platform-smoke` and `desktop` wait for `fast-gates` to pass, so a formatting
   or governance error does not occupy a macOS or Windows runner.
-- Concurrency cancels a branch's in-progress run when a new commit lands.
+- A new commit cancels a pull request's running checks. On `main` the running checks
+  finish first, and only the newest waiting run follows, covering every change since
+  the last green one.
 - Platform coverage is deliberately bounded. The full suite stays on Linux;
   `platform-smoke` runs a small cross-platform subset on macOS and Windows to
   catch shared-code regressions early without letting platform quirks in

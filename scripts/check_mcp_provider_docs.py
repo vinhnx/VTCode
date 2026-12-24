@@ -77,18 +77,6 @@ REMOVAL_HINT = (
 )
 
 
-def tracked_provider_docs(root: Path) -> set[str]:
-    """Provider guide/example paths that already exist in the committed tree.
-
-    `git ls-tree HEAD` is used instead of `git ls-files` on purpose: `ls-files`
-    also lists staged additions, which would let a newly `git add`-ed provider
-    guide grandfather itself and slip through the pre-commit path.
-    """
-    return {
-        _provider_key(path) for path in _committed_paths(root) if _provider_key(path)
-    }
-
-
 def tracked_provider_docs(root: Path, base: str | None = None) -> set[str]:
     """Provider guide/example paths that already exist in the comparison base.
 
@@ -98,23 +86,18 @@ def tracked_provider_docs(root: Path, base: str | None = None) -> set[str]:
     pass. `git ls-tree` is used instead of `git ls-files` for the same reason it
     replaced it earlier: `ls-files` also lists staged additions.
     """
-    return {
-        _provider_key(path)
-        for path in _committed_paths(root, base)
-        if _provider_key(path)
-    }
+    return {key for path in _committed_paths(root, base) if (key := _provider_key(path))}
 
 
 def _resolve_base(root: Path, base: str | None) -> str | None:
     """The revision to compare against, or None when it cannot be determined.
 
     Order: an explicit base, the CI-provided base SHA (BASE_SHA_ENV), the
-    merge-base with the upstream default branch, then the root commit. Falling
-    back to the root commit keeps the gate strict in a full local checkout:
-    every provider doc present at that point is treated as pre-existing, so a
-    new one is still rejected. In a shallow CI checkout the root commit is
-    absent and the merge-base is the merge commit itself, which would
-    grandfather the violation; the CI base SHA avoids both.
+    merge-base with the upstream default branch, the first parent, then the root
+    commit. On main itself, and on CI's pull request merge commit, the merge-base
+    can be HEAD, which would grandfather every addition; the first parent is what
+    the latest change was added to. The root commit is only for a repository with
+    a single commit: later docs would all look new against it.
     """
     if base:
         return base
@@ -130,12 +113,11 @@ def _resolve_base(root: Path, base: str | None) -> str | None:
         )
         if result.returncode == 0:
             merged = result.stdout.decode("utf-8", errors="ignore").strip()
-            # On a merge commit (CI's pull_request checkout) the merge-base
-            # with main is HEAD itself, which would grandfather every
-            # addition. Fall through to the root commit instead.
             if merged and merged != head:
                 return merged
-    # No usable upstream: use the root commit so additions still stand out.
+    parent = _rev_parse(root, "HEAD^1")
+    if parent:
+        return parent
     result = subprocess.run(
         ["git", "rev-list", "--max-parents=0", "HEAD"],
         cwd=root,

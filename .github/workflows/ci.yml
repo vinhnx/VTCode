@@ -36,7 +36,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main the running one finishes, so its result and caches count; only the newest waiting run follows it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -74,8 +75,9 @@ jobs:
           set -o pipefail
           args=()
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            BASE_SHA=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
-              --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+            # Not `gh run list`: some gh versions return nothing when --json is combined with these filters.
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
+            BASE_SHA=$(gh api "$runs" --jq '.workflow_runs[0].head_sha // ""')
             args+=(--main)
           fi
           if [ -z "$BASE_SHA" ]; then
@@ -171,9 +173,9 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         env:
-          # The provider-docs gate needs the PR base revision; a shallow or
-          # merge-commit checkout cannot derive it from local refs.
-          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # The provider-docs gate compares with what the change was added to: the
+          # PR base, or the commit main was at before this push.
+          VTCODE_PROVIDER_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           # shellcheck disable=SC1091
           source scripts/common.sh
