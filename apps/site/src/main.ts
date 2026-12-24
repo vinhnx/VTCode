@@ -58,15 +58,17 @@ const watcher = new IntersectionObserver((entries) => {
 for (const { root } of films) watcher.observe(root);
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
-  // A button with an icon keeps it: only its words change, and its width holds still while they do.
+  // A button with an icon keeps it: only its words change. Its width holds still while they do,
+  // but never past the space it has, and is let go afterwards so that a turned phone lays it out afresh.
   const label = button.querySelector("span") ?? button;
+  const done = () => button.style.removeProperty("min-width");
   button.addEventListener("click", async () => {
-    button.style.minWidth = `${button.offsetWidth}px`;
+    button.style.minWidth = `min(100%, ${button.offsetWidth}px)`;
     try {
       await navigator.clipboard.writeText(button.dataset.copy ?? "");
-      flash(label, "Copied");
+      flash(label, "Copied", { done });
     } catch {
-      flash(label, "Press Ctrl+C");
+      flash(label, "Press Ctrl+C", { done });
       const code = button.closest(".get, .install")?.querySelector("code");
       if (code) getSelection()?.selectAllChildren(code);
     }
