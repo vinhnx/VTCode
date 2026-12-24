@@ -14,7 +14,9 @@
 //! controlling terminal, without which Ctrl-C, resizes, and job control fail.
 
 use anyhow::Result;
-use portable_pty::{Child, CommandBuilder, PtyPair};
+use portable_pty::{Child, ChildKiller, CommandBuilder, ExitStatus, PtyPair};
+use std::io;
+use vtcode_commons::owned_processes::OwnedProcessGroup;
 
 /// Spawn `builder` on `pair`'s terminal, preferring the native launcher.
 ///
@@ -23,9 +25,67 @@ use portable_pty::{Child, CommandBuilder, PtyPair};
 pub fn spawn_in_pty(pair: &PtyPair, builder: CommandBuilder) -> Result<Box<dyn Child + Send + Sync>> {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     if let Some(child) = native::spawn(pair, &builder) {
-        return Ok(Box::new(child));
+        return Ok(OwnedPtyChild::new(Box::new(child)));
     }
-    pair.slave.spawn_command(builder)
+    Ok(OwnedPtyChild::new(pair.slave.spawn_command(builder)?))
+}
+
+/// A PTY child tracked as an owned process group until it is reaped. Both
+/// launchers make the child a session leader, so its pid names its group.
+#[derive(Debug)]
+struct OwnedPtyChild {
+    /// Before the child, so an unreaped group is killed while its id is ours.
+    group: Option<OwnedProcessGroup>,
+    child: Box<dyn Child + Send + Sync>,
+}
+
+impl OwnedPtyChild {
+    #[expect(clippy::new_ret_no_self, reason = "callers only need the portable-pty trait object")]
+    fn new(child: Box<dyn Child + Send + Sync>) -> Box<dyn Child + Send + Sync> {
+        let group = child.process_id().and_then(OwnedProcessGroup::register);
+        Box::new(Self { group, child })
+    }
+
+    fn release_group(&mut self) {
+        if let Some(group) = self.group.take() {
+            group.reaped();
+        }
+    }
+}
+
+impl ChildKiller for OwnedPtyChild {
+    fn kill(&mut self) -> io::Result<()> {
+        self.child.kill()
+    }
+
+    fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
+        self.child.clone_killer()
+    }
+}
+
+impl Child for OwnedPtyChild {
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        let status = self.child.try_wait()?;
+        if status.is_some() {
+            self.release_group();
+        }
+        Ok(status)
+    }
+
+    fn wait(&mut self) -> io::Result<ExitStatus> {
+        let status = self.child.wait()?;
+        self.release_group();
+        Ok(status)
+    }
+
+    fn process_id(&self) -> Option<u32> {
+        self.child.process_id()
+    }
+
+    #[cfg(windows)]
+    fn as_raw_handle(&self) -> Option<std::os::windows::io::RawHandle> {
+        self.child.as_raw_handle()
+    }
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

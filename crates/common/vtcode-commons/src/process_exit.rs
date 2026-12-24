@@ -24,7 +24,10 @@
     unix,
     expect(unsafe_code, reason = "raw _exit syscall skips all exit handlers by design")
 )]
+///
+/// Commands VT Code still owns are killed first, because no destructor will.
 pub fn emergency_exit(code: i32) -> ! {
+    crate::owned_processes::kill_all_for_exit();
     #[cfg(unix)]
     {
         // SAFETY: `_exit` consumes only a process status, cannot return, and

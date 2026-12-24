@@ -71,7 +71,7 @@ pub(super) async fn drain_session_teardown(context: SessionTeardownContext<'_>, 
     // Independent, individually-bounded teardown steps run concurrently:
     // their worst-case caps overlap (max) instead of adding (sum) the way
     // the previous sequential chain did. Every await carries a timeout; a
-    // timeout only skips waiting (the OS reaps children at process exit),
+    // timeout only skips waiting (process exit kills owned process groups),
     // it never leaks the terminal.
     // `/new` skips the end code-change snapshot: the delta only feeds the
     // exit summary, which `/new` bypasses via `continue`, so spawning `git`
@@ -137,6 +137,8 @@ pub(super) async fn drain_session_teardown(context: SessionTeardownContext<'_>, 
             }
         },
         async {
+            // Agents first: a live agent could start a command after the sweep.
+            shutdown_subagents(tool_registry).await;
             // Best-effort backstop: a Ctrl+C exit from idle (no turn
             // running) can leave exec/PTY sessions alive because
             // turn-level cancellation never ran. Terminate them before
@@ -155,9 +157,16 @@ pub(super) async fn drain_session_teardown(context: SessionTeardownContext<'_>, 
                 // Empty registries return immediately inside `terminate_all_*`
                 // without touching backends, so the idle `/new` hot path pays
                 // only a map snapshot + pipe-manager check.
-                match timeout(exec_shutdown_timeout, tool_registry.terminate_all_exec_sessions_for_exit_async()).await {
-                    Ok(Ok(())) => {}
+                // The sweep keeps running past the timeout: a host process
+                // lives on after this session, and only waiting is bounded.
+                let registry = tool_registry.clone();
+                let sweep = tokio::spawn(async move { registry.terminate_all_exec_sessions_for_exit_async().await });
+                match timeout(exec_shutdown_timeout, sweep).await {
+                    Ok(Ok(Ok(()))) => {}
                     Ok(Err(error)) => {
+                        tracing::warn!(%error, "exec session sweep task failed during session exit");
+                    }
+                    Ok(Ok(Err(error))) => {
                         tracing::warn!(%error, "failed to terminate exec sessions during session exit");
                     }
                     Err(_elapsed) => {
@@ -493,7 +502,6 @@ pub(super) async fn run_session_tail(context: SessionTailContext<'_>) -> Result<
                         Err(error) => { tracing::error!(%error, "failed to finalize session"); }
                     }
                 },
-                shutdown_subagents(tool_registry),
                 async {
                     if !matches!(session_end_reason, SessionEndReason::Exit | SessionEndReason::Cancelled) {
                         finalize_persistent_memory(config.clone(), vt_cfg.clone(), runtime.state.messages.clone(), turn_run_id.0.clone()).await;

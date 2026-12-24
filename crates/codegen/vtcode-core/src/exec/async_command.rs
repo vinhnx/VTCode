@@ -141,6 +141,7 @@ impl AsyncProcessRunner {
             .with_context(|| format!("failed to spawn '{}' with args {:?}", options.program, options.args))?;
 
         let child_pid = child.id();
+        let mut owned_group = child_pid.and_then(vtcode_commons::owned_processes::OwnedProcessGroup::register);
         let stdout_handle = child.stdout.take();
         let stderr_handle = child.stderr.take();
 
@@ -167,6 +168,9 @@ impl AsyncProcessRunner {
             tokio::select! {
                 res = child.wait(), if exit_status.is_none() => {
                     exit_status = Some(res?);
+                    if let Some(group) = owned_group.take() {
+                        group.reaped();
+                    }
                     // Continue to drain streams
                 }
                 res = &mut stdout_future, if stdout_result.is_none() => {
@@ -207,6 +211,11 @@ impl AsyncProcessRunner {
         // original, unbounded behavior because EOF and exit status are
         // guaranteed once the process has exited normally.
         let bounded_drain = matches!(completion, Completion::TimedOut | Completion::Cancelled);
+        if bounded_drain {
+            // Kills an unreaped group now: the waits below reap the leader,
+            // after which its id is no longer ours to signal.
+            drop(owned_group.take());
+        }
 
         let (timed_out, cancelled, status) = match completion {
             Completion::Finished => {

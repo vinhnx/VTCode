@@ -335,3 +335,36 @@ async fn test_pipe_legacy_output_receiver_does_not_wait_for_reliable_consumer() 
 
     Ok(())
 }
+
+/// Process exit drops the runtime with the wait task unfinished. The command
+/// ignores the graceful signals, so only a group kill ends it and its child.
+#[test]
+#[cfg(unix)]
+fn dropping_the_runtime_kills_an_unfinished_command_and_its_children() -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Runtime::new()?;
+    let (program, args) = shell_command("trap '' TERM HUP INT; echo ready; sleep 30; echo late");
+    let mut spawned =
+        runtime.block_on(async { spawn_pipe_process(&program, &args, Path::new("."), &HashMap::new(), None).await })?;
+    let ready =
+        runtime.block_on(async { tokio::time::timeout(Duration::from_secs(5), spawned.output_rx.recv()).await })?;
+    assert_eq!(ready?.as_ref(), b"ready\n");
+    let group = spawned.process_id.to_string();
+    // Held until the end: it stands for a session that teardown never reached.
+    let _session = spawned.session;
+
+    runtime.shutdown_background();
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let members = std::process::Command::new("ps").args(["-axo", "pgid=,stat="]).output()?.stdout;
+        let alive = String::from_utf8_lossy(&members)
+            .lines()
+            .filter_map(|line| line.trim().split_once(char::is_whitespace))
+            .any(|(pgid, stat)| pgid == group && !stat.trim().starts_with('Z'));
+        if !alive {
+            return Ok(());
+        }
+        assert!(std::time::Instant::now() < deadline, "process group {group} outlived its runtime");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}

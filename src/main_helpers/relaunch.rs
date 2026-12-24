@@ -92,6 +92,7 @@ pub(crate) fn perform_queued_runtime_relaunch() {
 }
 
 fn prepare_for_runtime_relaunch() {
+    vtcode_commons::owned_processes::kill_all_for_exit();
     vtcode_core::utils::trace_writer::flush_trace_log();
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();

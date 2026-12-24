@@ -20,6 +20,7 @@ use tokio::task::JoinHandle;
 
 use crate::process::{ChildTerminator, ProcessExitState, ProcessHandle, SpawnedProcess};
 use crate::process_group;
+use vtcode_commons::owned_processes::OwnedProcessGroup;
 
 mod launch;
 #[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
@@ -167,8 +168,9 @@ async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess
     }
 
     let prepared = launch::PreparedLaunch::from_options(&opts)?;
-    let launch::LaunchedChild { mut child, stdin, stdout, stderr } = launch::launch(&prepared)?;
+    let launch::LaunchedChild { child, stdin, stdout, stderr } = launch::launch(&prepared)?;
     let pid = child.id().ok_or_else(|| io::Error::other("missing child pid"))?;
+    let owned_group = OwnedProcessGroup::register(pid);
 
     #[cfg(unix)]
     let process_group_id = pid;
@@ -237,10 +239,16 @@ async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess
     let wait_exit_state = Arc::clone(&exit_state);
 
     let wait_handle: JoinHandle<()> = tokio::spawn(async move {
+        // Declared after the child, so an unfinished task drops it first.
+        let mut child = child;
+        let owned_group = owned_group;
         let (code, observed) = match child.wait().await {
             Ok(status) => (status.code().unwrap_or(-1), true),
             Err(_) => (-1, false),
         };
+        if let Some(group) = owned_group {
+            group.reaped();
+        }
         ProcessExitState::publish(&wait_exit_state, observed, code);
         let _ = exit_tx.send(code);
     });

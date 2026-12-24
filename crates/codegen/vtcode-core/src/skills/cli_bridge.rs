@@ -29,8 +29,10 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 use tracing::{debug, info, warn};
+use vtcode_commons::owned_processes::OwnedProcessGroup;
 
 /// Configuration for a CLI tool skill
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +63,37 @@ pub struct CliToolConfig {
 
     /// Working directory for execution
     pub working_dir: Option<PathBuf>,
+}
+
+/// Run `cmd` in its own process group and collect its output. Dropping the
+/// future, at a timeout or when VT Code exits, kills the whole group. Once the
+/// tool itself has exited, what it left running is no longer ours to kill, even
+/// while that still holds the output open.
+async fn run_owned(mut cmd: Command) -> std::io::Result<std::process::Output> {
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let mut child = cmd.kill_on_drop(true).spawn()?;
+    // Declared after the child, so it drops first, while the id is still ours.
+    let mut group = child.id().and_then(OwnedProcessGroup::register);
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let exited = async {
+        let status = child.wait().await?;
+        // Not after the pipes close: the id is free from here on.
+        if let Some(group) = group.take() {
+            group.reaped();
+        }
+        Ok(status)
+    };
+    let (status, stdout, stderr) = tokio::try_join!(exited, read_all(stdout), read_all(stderr))?;
+    Ok(std::process::Output { status, stdout, stderr })
+}
+
+async fn read_all(pipe: Option<impl AsyncRead + Unpin>) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        let _length = pipe.read_to_end(&mut bytes).await?;
+    }
+    Ok(bytes)
 }
 
 /// Tool execution result
@@ -245,7 +278,7 @@ impl CliToolBridge {
 
         // Execute with timeout
         let timeout_duration = Duration::from_secs(self.config.timeout_seconds.unwrap_or(30));
-        let output_result = async_utils::with_timeout(cmd.output(), timeout_duration, "CLI tool execution").await??;
+        let output_result = async_utils::with_timeout(run_owned(cmd), timeout_duration, "CLI tool execution").await??;
 
         let execution_time_ms = start_time.elapsed().as_millis() as u64;
 
@@ -513,6 +546,66 @@ mod tests {
 
         assert_eq!(result.exit_code, 0);
         assert!(result.stdout.contains("hello world"));
+    }
+
+    /// Run `script` until it times out. Returns the id it wrote to `child.pid`.
+    #[cfg(unix)]
+    async fn child_of_timed_out_tool(body: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = TempDir::new().expect("tempdir");
+        let script = temp.path().join("slow-tool");
+        std::fs::write(&script, body).expect("script");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let bridge = CliToolBridge::new(CliToolConfig {
+            name: "slow-tool".to_string(),
+            description: "Slow".to_string(),
+            executable_path: script,
+            readme_path: None,
+            schema_path: None,
+            timeout_seconds: Some(1),
+            supports_json: false,
+            environment: None,
+            working_dir: Some(temp.path().to_path_buf()),
+        })
+        .expect("bridge");
+
+        assert!(bridge.execute_internal(Value::Null).await.is_err(), "the tool times out");
+
+        let pid = std::fs::read_to_string(temp.path().join("child.pid")).expect("the child started");
+        pid.trim().to_string()
+    }
+
+    /// Send `signal` to `pid`. Returns whether that process exists.
+    #[cfg(unix)]
+    fn signal(signal: &str, pid: &str) -> bool {
+        std::process::Command::new("kill")
+            .args([signal, pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_tool_that_exited_is_not_signalled_at_the_timeout() {
+        // The child keeps the output open, so the call lasts until the timeout,
+        // long after the tool was reaped and its id became free.
+        let pid = child_of_timed_out_tool("#!/bin/sh\nsleep 60 &\necho $! > child.pid\n").await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(signal("-KILL", &pid), "the group of a reaped tool was signalled");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_timed_out_tool_and_its_children_are_killed() {
+        let pid = child_of_timed_out_tool("#!/bin/sh\nsleep 60 &\necho $! > child.pid\nwait\n").await;
+        for _ in 0..100 {
+            if !signal("-0", &pid) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the tool's child outlived the timeout");
     }
 
     #[cfg(unix)]

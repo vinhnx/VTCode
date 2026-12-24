@@ -64,6 +64,7 @@ pub mod misconfiguration;
 pub mod modal_hints;
 pub mod model_family;
 pub mod network_guard;
+pub mod owned_processes;
 pub mod path_search;
 pub mod paths;
 pub mod preview;

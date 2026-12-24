@@ -142,7 +142,10 @@ fn main() -> std::process::ExitCode {
         }
     };
 
-    match handle.join() {
+    let outcome = handle.join();
+    // Teardown is bounded, so commands may still run; none may outlive us.
+    vtcode_commons::owned_processes::kill_all_for_exit();
+    match outcome {
         Ok(Ok(_)) => std::process::ExitCode::SUCCESS,
         Ok(Err(err)) => {
             panic_hook::print_error_report(err);

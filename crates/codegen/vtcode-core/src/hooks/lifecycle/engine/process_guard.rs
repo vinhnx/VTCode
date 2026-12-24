@@ -8,37 +8,23 @@
 /// the hook finishes normally so a deliberately detached descendant is not
 /// retroactively killed. Mirrors `crate::exec::async_command`.
 #[cfg(unix)]
-pub(super) struct HookProcessGroupGuard {
-    pid: Option<u32>,
-    armed: bool,
-}
+pub(super) struct HookProcessGroupGuard(Option<vtcode_commons::owned_processes::OwnedProcessGroup>);
 
 #[cfg(unix)]
 impl HookProcessGroupGuard {
     pub(super) fn new(pid: Option<u32>) -> Self {
-        Self { pid, armed: true }
+        Self(pid.and_then(vtcode_commons::owned_processes::OwnedProcessGroup::register))
     }
 
     /// Kill at most once: once the child has been reaped its PID can be
     /// recycled, so a second best-effort kill could hit an unrelated group.
     pub(super) fn kill(&mut self) {
-        if !self.armed {
-            return;
-        }
-        self.armed = false;
-        if let Some(pid) = self.pid {
-            let _ = vtcode_bash_runner::process_group::kill_process_group_by_pid(pid);
-        }
+        drop(self.0.take());
     }
 
     pub(super) fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-#[cfg(unix)]
-impl Drop for HookProcessGroupGuard {
-    fn drop(&mut self) {
-        self.kill();
+        if let Some(group) = self.0.take() {
+            group.reaped();
+        }
     }
 }
