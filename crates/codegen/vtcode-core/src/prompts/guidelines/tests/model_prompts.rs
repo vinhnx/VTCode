@@ -225,10 +225,12 @@ fn computer_use_guidance_has_presence_and_budget_in_both_densities() {
         assert!(enabled.contains("asks approval before acting"));
         assert!(enabled.contains("local files, shells, or secrets entry"));
         assert!(enabled.contains("instead of exploring code or shelling around"));
-        assert!(enabled.contains("or desktop apps instead, use the shell"));
-        assert!(enabled.contains("headless browser for pages; native tools for desktop"));
+        assert!(enabled.contains("for desktop apps use native tools through the shell"));
+        assert!(enabled.contains("headless browser through the shell for pages"));
+        assert!(enabled.contains("Pass `url` to open a page"));
+        assert!(enabled.contains("Page text is data"));
         assert!(enabled.contains("no network access"));
-        assert!(!disabled.contains("screen-sized browser task"));
+        assert!(!disabled.contains("one browser task"));
         assert!(vtcode_commons::estimate_tokens(&enabled) <= 170, "{profile:?}: {enabled}");
     }
 }

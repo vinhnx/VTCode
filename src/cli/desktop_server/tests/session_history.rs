@@ -193,6 +193,7 @@ async fn initialize_exposes_the_desktop_slash_command_catalog() {
             },
             client_name: "desktop-test".into(),
             client_version: env!("CARGO_PKG_VERSION").into(),
+            browser: false,
         })
         .expect("initialize params"),
     };
@@ -238,6 +239,7 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
             },
             client_name: "desktop-test".into(),
             client_version: env!("CARGO_PKG_VERSION").into(),
+            browser: false,
         })
         .expect("initialize params"),
     };

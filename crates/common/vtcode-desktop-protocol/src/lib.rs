@@ -7,11 +7,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vtcode_exec_events::VersionedThreadEvent;
 
+pub mod browser;
 pub mod handoff_url;
 pub mod slash_command;
 
 /// Current protocol version supported by the desktop client and service.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 55 };
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 56 };
 
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -133,6 +134,9 @@ pub struct InitializeParams {
     pub client_name: String,
     /// Client application version.
     pub client_version: String,
+    /// Whether the client answers `browser/request`. Protocol 1.56.
+    #[serde(default)]
+    pub browser: bool,
 }
 
 /// Successful initialization response.

@@ -1,9 +1,9 @@
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use anyhow::{Result, anyhow};
 use url::Url;
+use vtcode_commons::network_guard::is_non_public_host;
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection, ListOverlayRequest, TransientRequest};
 
 pub(crate) const URL_GUARD_TITLE: &str = "Open External Link";
@@ -49,7 +49,7 @@ impl UrlGuardPrompt {
             url,
             host_label,
             insecure_transport: scheme == "http",
-            local_or_private: is_local_or_private_host(&host),
+            local_or_private: is_non_public_host(&host),
             trusted_host: is_trusted_host(&host),
         })
     }
@@ -162,34 +162,6 @@ fn host_matches_domain(host: &str, domain: &str) -> bool {
     host == domain || host.strip_suffix(domain).is_some_and(|prefix| prefix.ends_with('.'))
 }
 
-fn is_local_or_private_host(host: &str) -> bool {
-    if matches!(host, "localhost" | "0.0.0.0") || host.ends_with(".local") || host.ends_with(".internal") {
-        return true;
-    }
-
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return match ip {
-            IpAddr::V4(addr) => is_local_or_private_ipv4(addr),
-            IpAddr::V6(addr) => is_local_or_private_ipv6(addr),
-        };
-    }
-
-    false
-}
-
-fn is_local_or_private_ipv4(addr: Ipv4Addr) -> bool {
-    addr.is_private()
-        || addr.is_loopback()
-        || addr.is_link_local()
-        || addr.is_broadcast()
-        || addr.is_documentation()
-        || addr.is_unspecified()
-}
-
-fn is_local_or_private_ipv6(addr: Ipv6Addr) -> bool {
-    addr.is_loopback() || addr.is_unspecified() || addr.is_unique_local() || addr.is_unicast_link_local()
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
@@ -233,6 +205,19 @@ mod tests {
 
         let lines = prompt.lines();
         assert!(lines.iter().any(|line| line.contains("Local/private")));
+    }
+
+    #[test]
+    fn parse_marks_bracketed_ipv6_and_root_dot_hosts_local() {
+        for url in [
+            "https://[::1]:1455/",
+            "https://[fd00::1]/",
+            "https://localhost./",
+            "https://100.64.0.1/",
+        ] {
+            let lines = UrlGuardPrompt::parse(url.to_string()).expect(url).lines();
+            assert!(lines.iter().any(|line| line.contains("Local/private")), "{url}: {lines:?}");
+        }
     }
 
     #[test]

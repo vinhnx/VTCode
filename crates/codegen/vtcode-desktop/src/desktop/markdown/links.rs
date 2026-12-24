@@ -19,6 +19,19 @@ pub(in crate::desktop) struct OpenFileLink {
     pub(in crate::desktop) line: Option<usize>,
 }
 
+/// Show a web page in the browser tab. Sent only while [`WebLinksInApp`] is on.
+#[derive(Action, Clone, Debug, PartialEq, Eq)]
+#[action(namespace = desktop, no_json)]
+pub(in crate::desktop) struct OpenWebLink {
+    pub(in crate::desktop) url: String,
+}
+
+/// Whether web links open in the browser tab. Text views cannot read the
+/// preferences, so the setting reaches them here.
+pub(in crate::desktop) struct WebLinksInApp(pub(in crate::desktop) bool);
+
+impl gpui_kit::Global for WebLinksInApp {}
+
 /// Put a code block at the terminal's prompt. It is typed, never run: the text
 /// is untrusted, so pressing Return stays with the user.
 #[derive(Action, Clone, Debug, PartialEq, Eq)]
@@ -55,7 +68,11 @@ pub(super) fn open_link(raw: &str, folder: &str, event: &ClickEvent, window: &mu
         return;
     }
     if let Some(url) = external_web_url(raw) {
-        cx.open_url(url.as_str());
+        if cx.try_global::<WebLinksInApp>().is_some_and(|links| links.0) {
+            window.dispatch_action(Box::new(OpenWebLink { url: url.into() }), cx);
+        } else {
+            cx.open_url(url.as_str());
+        }
     } else if let Some(link) = file_link(raw, folder) {
         window.dispatch_action(Box::new(link), cx);
     }

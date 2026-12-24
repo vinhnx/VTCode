@@ -31,6 +31,8 @@
 - `handoff_url` owns both `vtcode://` shapes: `session/<id>` opens a thread, `settings/<tab>` opens a
   settings tab; both are fail-closed and carry a workspace only.
 - `session_lock` owns the session-busy text: the service builds it, the app detects it; never retype the marker.
+- `browser/request` goes from the service to the app and `browser/respond` answers it; an answer names session, turn, and
+  request. Page pixels and typed text travel only here, and every `Debug` omits them.
 - Bump `PROTOCOL_VERSION` minor for additive methods/fields (range-negotiated); major only for breaking changes.
 - `goal/execute` carries `overrideConfirmed` bound to `overrideGoalId`; the service rechecks both at commit.
 - `session/recent_prompts` returns newest-first prompts bounded by `MAX_RECENT_PROMPTS`,

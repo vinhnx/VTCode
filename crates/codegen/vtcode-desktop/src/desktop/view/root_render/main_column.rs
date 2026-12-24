@@ -39,7 +39,8 @@ impl DesktopView {
             .children(top_chrome)
             .when(!zen_mode, |main| main.child(pane_divider("toolbar-divider", false, &cx.theme().colors)))
             .child(div().flex_1().min_w_0().min_h_0().flex().child(content))
-            .when(zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)));
+            .when(zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)))
+            .children(self.render_web_float(window, cx));
         div()
             .flex_1()
             .min_w_0()

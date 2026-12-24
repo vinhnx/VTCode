@@ -62,6 +62,7 @@ impl HarnessTurnState {
             failure_diagnosis_model_calls: 0,
             auto_permission_probe_model_calls: 0,
             stop_hook_active: false,
+            approved_browser_origins: std::collections::HashSet::new(),
             seen_task_tracker_create_signatures: HashSet::new(),
             failed_patch_signatures: HashSet::new(),
             recently_written_files: HashSet::new(),

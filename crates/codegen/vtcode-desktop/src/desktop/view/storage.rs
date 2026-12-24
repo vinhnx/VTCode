@@ -206,6 +206,7 @@ impl DesktopView {
                     .sessions
                     .retain(|session| session.session_id != outcome.session_id);
                 self.remove_tab(&outcome.session_id);
+                self.forget_session_cookies(&outcome.session_id, cx);
                 self.unpin_deleted_thread(&outcome.session_id, cx);
                 self.request_storage_summary(cx);
             }

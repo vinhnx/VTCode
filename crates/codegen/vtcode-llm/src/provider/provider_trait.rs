@@ -9,8 +9,8 @@ use vtcode_commons::llm::BackendKind;
 use vtcode_commons::tool_types::CompactStr;
 
 use super::{
-    LLMNormalizedStream, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, Message, NativeResponse, NativeStream,
-    ResponsesCompactionOptions, SamplingOverrides,
+    LLMNormalizedStream, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, Message, NativeExchange, NativeResponse,
+    NativeStream, ResponsesCompactionOptions, SamplingOverrides,
 };
 pub use vtcode_commons::llm::{LLMError, LLMErrorMetadata, PersistentDeadline};
 
@@ -202,8 +202,13 @@ pub trait LLMProvider: Send + Sync {
     /// declare native tools implement this; the default reports unsupported
     /// without I/O. Implementations verify the provider/protocol route
     /// against the computer-use gate before sending anything; any model on a
-    /// declared route is admitted.
-    async fn generate_native(&self, _request: LLMRequest) -> Result<NativeResponse, LLMError> {
+    /// declared route is admitted. `history` holds the earlier steps of the
+    /// same task, oldest first, and follows the messages of the request.
+    async fn generate_native(
+        &self,
+        _request: LLMRequest,
+        _history: &[NativeExchange],
+    ) -> Result<NativeResponse, LLMError> {
         Err(LLMError::Provider {
             message: "Computer use is unsupported for this provider".to_owned(),
             metadata: None,

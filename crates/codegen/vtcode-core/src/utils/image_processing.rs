@@ -5,8 +5,7 @@
 use anyhow::{Context, Result};
 use url::Url;
 pub use vtcode_commons::image::*;
-
-use crate::tools::web_fetch::{is_blocked_special_use_tld, is_private_host};
+use vtcode_commons::network_guard::is_non_public_host;
 
 /// Maximum redirects followed for a remote image. Each hop is re-validated
 /// against the SSRF guards: a public URL that redirects to a private host
@@ -26,7 +25,7 @@ fn validate_image_url(url: &str) -> Result<Url> {
         .host_str()
         .filter(|host| !host.is_empty())
         .with_context(|| format!("Invalid URL (no host): {url}"))?;
-    if is_private_host(host) || is_blocked_special_use_tld(host) {
+    if is_non_public_host(host) {
         anyhow::bail!("Refusing to fetch image from private/local host '{host}'");
     }
     Ok(parsed)
@@ -41,8 +40,7 @@ fn image_redirect_hop_allowed(next: &Url, previous_hops: usize) -> bool {
     if !matches!(next.scheme(), "http" | "https") {
         return false;
     }
-    next.host_str()
-        .is_some_and(|host| !is_private_host(host) && !is_blocked_special_use_tld(host))
+    next.host_str().is_some_and(|host| !is_non_public_host(host))
 }
 
 /// Reads an image from a URL and converts it to base64 format

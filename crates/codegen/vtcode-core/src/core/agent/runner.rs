@@ -435,6 +435,7 @@ impl AgentRunner {
             deferred_tool_policy,
             anthropic_native_memory_enabled,
             tool_profile: session_config.effective().tools.profile,
+            computer_use_enabled: false,
         };
         let available_tools = tool_registry
             .model_tools(session_tools_config.clone())

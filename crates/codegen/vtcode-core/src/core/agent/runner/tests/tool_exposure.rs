@@ -248,6 +248,7 @@ async fn build_universal_tools_matches_registry_agent_runner_snapshot() {
                 Some(runner.config()),
             ),
             tool_profile: runner.config().tools.profile,
+            computer_use_enabled: false,
         })
         .await;
     let registry_tool_names = registry_tools

@@ -1,5 +1,6 @@
 use super::*;
 use crate::agent::runloop::unified::stop_requests;
+use crate::agent::runloop::unified::turn::tool_outcomes::handlers::computer_use::pane;
 
 mod config;
 mod lifecycle;
@@ -41,6 +42,11 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                 })
                 .collect(),
         };
+        pane::link::attach(
+            params
+                .browser
+                .then(|| browser_link::spawn_browser_link(&context.state, context.notifications.clone())),
+        );
         context.state.lock().await.initialized = true;
         return Ok((serde_json::to_value(result)?, false));
     }
@@ -102,6 +108,10 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
             let params: protocol::TurnSteerParams = parse_params(&request.params)?;
             let result = handle_turn_steer(context, params).await?;
             Ok((result, false))
+        }
+        method::BROWSER_RESPOND => {
+            browser_link::accept_reply(context, parse_params(&request.params)?).await?;
+            Ok((json!({ "accepted": true }), false))
         }
         method::GOAL_EXECUTE => goal::handle_goal_execute(context, request).await,
         method::TURN_UNDO => turn_undo::handle_undo_turn(context, request).await,

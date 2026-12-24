@@ -13,14 +13,23 @@ use super::ToolRegistry;
 use hashbrown::HashSet;
 
 impl ToolRegistry {
-    fn matrix_catalog_config(&self, mut config: SessionToolsConfig) -> SessionToolsConfig {
+    fn session_catalog_config(&self, mut config: SessionToolsConfig) -> SessionToolsConfig {
         if self.matrix_coordinator.load(std::sync::atomic::Ordering::Acquire) && self.matrix_worker.read().is_none() {
             // This small control catalogue must remain available without a search tool.
             config.tool_profile = crate::config::ToolProfile::AdvancedVtCode;
             config.deferred_tool_policy = Default::default();
         }
+        config.computer_use_enabled |= self.computer_use_enabled.load(std::sync::atomic::Ordering::Acquire);
         config
     }
+
+    /// Follow the `[computer_use] enabled` switch. The tool list must be built
+    /// again to show it.
+    pub fn set_computer_use_enabled(&self, enabled: bool) {
+        self.computer_use_enabled.store(enabled, std::sync::atomic::Ordering::Release);
+        *self.cached_available_tools.write() = None;
+    }
+
     pub(super) async fn rebuild_tool_assembly(&self) {
         let registrations = self.inventory.registrations_snapshot();
         let next = super::assembly::ToolAssembly::from_registrations(registrations);
@@ -30,7 +39,7 @@ impl ToolRegistry {
     pub async fn public_tool_names(&self, surface: SessionSurface, capability_level: CapabilityLevel) -> Vec<String> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut names = assembly.catalog().public_tool_names(
-            self.matrix_catalog_config(
+            self.session_catalog_config(
                 SessionToolsConfig::full_public(
                     surface,
                     capability_level,
@@ -58,7 +67,7 @@ impl ToolRegistry {
 
     pub async fn schema_entries(&self, config: SessionToolsConfig) -> Vec<ToolSchemaEntry> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut entries = assembly.catalog().schema_entries(self.matrix_catalog_config(config));
+        let mut entries = assembly.catalog().schema_entries(self.session_catalog_config(config));
         if !self.has_subagent_controller() {
             entries.retain(|entry| !is_subagent_tool(entry.name.as_str()));
         }
@@ -71,7 +80,7 @@ impl ToolRegistry {
 
     pub async fn function_declarations(&self, config: SessionToolsConfig) -> Vec<FunctionDeclaration> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut declarations = assembly.catalog().function_declarations(self.matrix_catalog_config(config));
+        let mut declarations = assembly.catalog().function_declarations(self.session_catalog_config(config));
         if !self.has_subagent_controller() {
             declarations.retain(|entry| !is_subagent_tool(entry.name.as_str()));
         }
@@ -84,7 +93,7 @@ impl ToolRegistry {
 
     pub async fn model_tools(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut tools = assembly.catalog().model_tools(self.matrix_catalog_config(config));
+        let mut tools = assembly.catalog().model_tools(self.session_catalog_config(config));
         if !self.has_subagent_controller() {
             tools.retain(|entry| !is_subagent_tool(entry.function_name()));
         }
@@ -126,7 +135,7 @@ impl ToolRegistry {
         if self.enforce_matrix_role(name).is_err() {
             return None;
         }
-        assembly.catalog().schema_for_name(name, self.matrix_catalog_config(config))
+        assembly.catalog().schema_for_name(name, self.session_catalog_config(config))
     }
 
     pub(crate) fn resolve_public_tool_name_sync(&self, name: &str) -> Result<String, ToolCallError> {

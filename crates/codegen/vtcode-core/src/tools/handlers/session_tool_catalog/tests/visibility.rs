@@ -17,6 +17,7 @@ fn task_tracker_stays_visible_outside_planning_workflow() {
         deferred_tool_policy: DeferredToolPolicy::default(),
         anthropic_native_memory_enabled: false,
         tool_profile: ToolProfile::AdvancedVtCode,
+        computer_use_enabled: false,
     });
 
     assert_eq!(names, vec![tools::TASK_TRACKER.to_string()]);

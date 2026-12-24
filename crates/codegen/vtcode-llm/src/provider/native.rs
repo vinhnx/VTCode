@@ -89,6 +89,17 @@ pub struct NativeResponse {
     pub organization_id: Option<String>,
 }
 
+/// One finished look-act step, replayed so the model can go on from it.
+#[derive(Clone)]
+pub struct NativeExchange {
+    /// The assistant blocks of that step, unchanged.
+    pub assistant_blocks: Vec<Value>,
+    /// The answer to every call in those blocks, in the provider's shape.
+    pub results: Vec<Value>,
+    /// Something the model must know that no result can say.
+    pub note: Option<String>,
+}
+
 // Debug reveals routing metadata only. Text content, thinking, assistant
 // blocks, and decoded actions never implement it, so payloads cannot reach
 // logs through these types.

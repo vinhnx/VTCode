@@ -1,7 +1,7 @@
 pub(super) use super::*;
 pub(super) use crate::agent::runloop::unified::stop_requests;
 
-fn test_startup_context(workspace: &Path) -> StartupContext {
+pub(super) fn test_startup_context(workspace: &Path) -> StartupContext {
     use std::collections::BTreeMap;
     use vtcode_core::config::core::PromptCachingConfig;
     use vtcode_core::config::loader::VTCodeConfig;
@@ -65,7 +65,7 @@ pub(super) fn hermetic_workspace() -> tempfile::TempDir {
     workspace
 }
 
-fn test_service_context(
+pub(super) fn test_service_context(
     startup: StartupContext,
     workspace: PathBuf,
 ) -> (ServiceContext, mpsc::Receiver<OutboundNotification>) {

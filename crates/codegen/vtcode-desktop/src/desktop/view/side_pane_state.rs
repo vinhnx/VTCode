@@ -24,19 +24,21 @@ pub(in crate::desktop) enum SidePaneTab {
     Changes,
     Files,
     Terminal,
+    Browser,
     /// One workspace file, by its path relative to the workspace.
     File(Rc<str>),
 }
 
 impl SidePaneTab {
     /// The fixed destinations. File tabs are opened by path instead.
-    pub(in crate::desktop) const ALL: [Self; 6] = [
+    pub(in crate::desktop) const ALL: [Self; 7] = [
         Self::Overview,
         Self::Plan,
         Self::Activity,
         Self::Changes,
         Self::Files,
         Self::Terminal,
+        Self::Browser,
     ];
 
     /// Stable id: persisted in preferences and used in element ids.
@@ -48,6 +50,7 @@ impl SidePaneTab {
             Self::Changes => "changes",
             Self::Files => "files",
             Self::Terminal => "terminal",
+            Self::Browser => "browser",
             Self::File(path) => return Cow::Owned(format!("{FILE_TAB_PREFIX}{path}")),
         })
     }
@@ -71,6 +74,7 @@ impl SidePaneTab {
             Self::Changes => rust_i18n::t!("app.side_pane.tab_changes").to_string(),
             Self::Files => rust_i18n::t!("app.side_pane.tab_files").to_string(),
             Self::Terminal => rust_i18n::t!("app.side_pane.tab_terminal").to_string(),
+            Self::Browser => rust_i18n::t!("app.web_pane.tab").to_string(),
             Self::File(path) => crate::desktop::files::file_name(path).to_owned(),
         }
     }
@@ -79,7 +83,7 @@ impl SidePaneTab {
     pub(super) const fn command(&self) -> Option<shortcuts::CommandId> {
         match self {
             Self::Terminal => Some(shortcuts::CommandId::Terminal),
-            Self::Overview | Self::Plan | Self::Activity | Self::Files | Self::File(_) => None,
+            Self::Overview | Self::Plan | Self::Activity | Self::Files | Self::Browser | Self::File(_) => None,
             Self::Changes => Some(shortcuts::CommandId::WorkspaceReview),
         }
     }
@@ -92,6 +96,7 @@ impl SidePaneTab {
             Self::Changes => IconName::GitCompare,
             Self::Files => IconName::Folder,
             Self::Terminal => IconName::SquareTerminal,
+            Self::Browser => IconName::Globe,
             Self::File(path) => file_tree::file_icon(path),
         }
     }

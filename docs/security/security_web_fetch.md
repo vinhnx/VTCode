@@ -14,7 +14,13 @@ privacy-compromising URLs. These checks are applied at the validation stage befo
 
 ### 2. Network Isolation
 
-- **Blocks local/private networks**: `localhost`, `127.0.0.1`, `0.0.0.0`, `::1`, `.local`, `.internal`
+- **Blocks special-use names**: `localhost`, `.localhost`, `.local`, `.internal`, `.test`, `.invalid`, `.home.arpa`,
+  with or without a trailing dot
+- **Blocks non-public addresses**: private, loopback, link-local, carrier-grade NAT (`100.64.0.0/10`), documentation,
+  benchmarking, multicast, and reserved ranges; for IPv6, everything outside global unicast. IPv4 destinations carried
+  in IPv6 (IPv4-mapped, NAT64, 6to4) are judged by the IPv4 address
+- **Applies to every redirect**, and to `@<url>` image fetches, through `vtcode_commons::network_guard`
+- **Does not inspect DNS answers**: a public name that resolves to a private address is not detected here
 - **Prevents SSRF attacks**: Protects against Server-Side Request Forgery
 
 ### 3. Sensitive Domain Blocklist

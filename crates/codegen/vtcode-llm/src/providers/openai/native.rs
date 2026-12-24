@@ -6,10 +6,12 @@
 //! follow-up request restates the original calls plus their outputs without
 //! server-side chaining.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error_display;
-use crate::provider::{FinishReason, LLMError, NativeCall, NativeCallBody, NativeProvider, NativeResponse, Usage};
+use crate::provider::{
+    FinishReason, LLMError, NativeCall, NativeCallBody, NativeExchange, NativeProvider, NativeResponse, Usage,
+};
 use crate::providers::shared::{
     RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, parse_cache_write_tokens_from_usage,
     parse_cached_prompt_tokens_from_usage, usage_u32_from_keys,
@@ -35,6 +37,32 @@ pub(super) fn declare(body: &mut Value) {
             obj.insert("tools".to_owned(), Value::Array(vec![entry]));
         }
     }
+}
+
+/// Append finished steps to the input: the original items, then their outputs.
+///
+/// # Errors
+///
+/// Returns an error when the request has no input list to extend.
+pub(super) fn replay(body: &mut Value, history: &[NativeExchange]) -> Result<(), LLMError> {
+    if history.is_empty() {
+        return Ok(());
+    }
+    let input = body
+        .get_mut("input")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| LLMError::Provider {
+            message: "Invalid Responses API request: missing input array".to_owned(),
+            metadata: None,
+        })?;
+    for step in history {
+        input.extend(step.assistant_blocks.iter().cloned());
+        input.extend(step.results.iter().cloned());
+        if let Some(note) = &step.note {
+            input.push(json!({"role": "user", "content": [{"type": "input_text", "text": note}]}));
+        }
+    }
+    Ok(())
 }
 
 /// Parse a bound-route response: text, ordinary calls, and decoded native

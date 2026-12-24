@@ -96,6 +96,7 @@ pub(super) async fn initialize_registry_tools_and_controller(
     tool_registry.ensure_workspace_policy_manager(&config.workspace).await;
     tool_registry.initialize_async().await?;
     if let Some(cfg) = vt_cfg {
+        tool_registry.set_computer_use_enabled(cfg.computer_use.enabled);
         if let Err(err) = tool_registry
             .apply_session_runtime_config(&cfg.commands, &cfg.permissions, &cfg.sandbox, &cfg.timeouts, &cfg.tools)
             .await

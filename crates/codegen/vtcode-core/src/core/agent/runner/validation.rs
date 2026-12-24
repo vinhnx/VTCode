@@ -33,6 +33,7 @@ impl AgentRunner {
                 Some(self.config()),
             ),
             tool_profile: self.config().tools.profile,
+            computer_use_enabled: false,
         }
     }
 

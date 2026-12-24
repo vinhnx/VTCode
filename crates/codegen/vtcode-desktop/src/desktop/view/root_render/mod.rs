@@ -154,6 +154,7 @@ impl DesktopView {
                 column.child(self.render_navigation_loading(cx))
             })
             .child(self.render_transcript(route_changed, window, cx))
+            .child(self.render_composer_mark(cx))
             .child(self.render_composer(window, cx));
         // The conversation is the window's canvas, not a card on it: it runs
         // edge to edge between the chrome hairlines in every mode.
@@ -183,6 +184,7 @@ impl Render for DesktopView {
         // when the title has not changed. Keyed state is window-scoped and
         // keeps the cache out of the already-large DesktopView struct.
         let layout = self.prepare_root_layout(window, cx);
+        let _ended = self.end_stale_web_control();
 
         let colors = cx.theme().colors;
         let content = self.render_pane_root(layout.center, layout.navigation_visible, colors, window);

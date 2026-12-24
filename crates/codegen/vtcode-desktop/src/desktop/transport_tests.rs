@@ -3,6 +3,27 @@ use serde_json::json;
 use super::*;
 
 #[test]
+fn a_browser_request_decodes_in_either_key_order() {
+    use protocol::browser::{BrowserOperation, BrowserRequest};
+    let request = BrowserRequest {
+        session_id: "session".into(),
+        turn_id: "turn".into(),
+        request_id: "request".into(),
+        control_id: "control".into(),
+        operation: BrowserOperation::Expand,
+    };
+    let method = protocol::method::BROWSER_REQUEST;
+    let params = serde_json::to_string(&request).unwrap();
+    for frame in [
+        format!(r#"{{"jsonrpc":"2.0","method":"{method}","params":{params}}}"#),
+        format!(r#"{{"jsonrpc":"2.0","params":{params},"method":"{method}"}}"#),
+    ] {
+        let event = decode_frame(frame.as_bytes(), &mut HashMap::new()).unwrap();
+        assert!(matches!(event, Some(BackendEvent::Browser(received)) if received == request), "{frame}");
+    }
+}
+
+#[test]
 fn startup_interaction_error_is_typed_only_for_turn_submission() {
     for (method, typed) in [
         (protocol::method::TURN_SUBMIT, true),

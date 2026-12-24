@@ -1,5 +1,4 @@
 use super::*;
-use serde_json::json;
 use vtcode_computer_use::{Action, Point};
 
 #[test]
@@ -139,9 +138,38 @@ async fn computer_use_native_accepts_arbitrary_model_and_endpoint() {
             messages: vec![Message::user("fixture".into())].into(),
             ..Default::default()
         },
+        &[],
     )
     .await
     .expect("arbitrary model on a declared route must be admitted");
     assert_eq!(response.content.as_deref(), Some("acting now"));
     server.verify().await;
+}
+
+#[test]
+fn computer_use_native_replays_steps_after_the_request() {
+    let mut body = json!({"input": [{"role": "user", "content": "task"}]});
+    let step = |id: &str, note: Option<&str>| NativeExchange {
+        assistant_blocks: vec![
+            json!({"type": "reasoning", "id": id}),
+            json!({"type": "computer_call", "call_id": id}),
+        ],
+        results: vec![json!({"type": "computer_call_output", "call_id": id})],
+        note: note.map(str::to_owned),
+    };
+    replay(&mut body, &[step("a", Some("stay here")), step("b", None)]).unwrap();
+    assert_eq!(
+        body["input"],
+        json!([
+            {"role": "user", "content": "task"},
+            {"type": "reasoning", "id": "a"},
+            {"type": "computer_call", "call_id": "a"},
+            {"type": "computer_call_output", "call_id": "a"},
+            {"role": "user", "content": [{"type": "input_text", "text": "stay here"}]},
+            {"type": "reasoning", "id": "b"},
+            {"type": "computer_call", "call_id": "b"},
+            {"type": "computer_call_output", "call_id": "b"},
+        ])
+    );
+    assert!(replay(&mut json!({}), &[step("a", None)]).is_err());
 }

@@ -235,6 +235,7 @@ New reusable logic belongs in an existing small crate (or a new one) rather than
 | `vtcode-diff`               | Bounded structured diffs and renderer-neutral preview rows.                                 |
 | `vtcode-webmcp`             | Authenticated browser editor bridge, pairing, event replay, and bounded workspace adapter.  |
 | `vtcode-computer-use`      | Computer-use action types and turn-local driver lifecycle.                                  |
+| `vtcode-browser-policy`     | Page and network egress policy for the desktop browser (non-publishable).                  |
 | `vtcode-commons`            | Shared utilities.                                                                           |
 | `vtcode-macros`             | Procedural macros.                                                                          |
 | `vtcode-threads`            | Thread identifiers and lifecycle types.                                                     |

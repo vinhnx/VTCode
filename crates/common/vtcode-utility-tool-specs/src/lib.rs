@@ -167,15 +167,15 @@ pub fn cron_parameters() -> Value {
     })
 }
 
-/// Model-visible description of the `computer_use` tool: one approved turn
-/// driving an isolated browser. Trigger-led so task-to-tool matching wins
+/// Model-visible description of the `computer_use` tool: one approved task in
+/// the desktop app's browser or in the isolated preview. Trigger-led so task-to-tool matching wins
 /// over shell workarounds at selection time; states the approval gate and
 /// the redaction contract so the model invokes it correctly and sets
 /// expectations. Prerequisites stay out on purpose: the model cannot verify
 /// them, and the fail-closed `Disabled` outcomes (`disabled`, `unsupported
 /// provider`, `no target configured`, external scope) guide the off-state
 /// instead. Turn limits and the browser target stay in configuration.
-pub const COMPUTER_USE_DESCRIPTION: &str = "Use when the user asks to see, screenshot, or operate the isolated browser preview through its UI. The turn screenshots, clicks, types, and scrolls in an isolated browser with no network access, then reports a redacted summary. Not for the open web, local servers, or desktop apps — capture pages with a headless browser and automate native apps through the shell, all via exec_command. Every turn asks for human approval before acting, and screenshots never reach the transcript.";
+pub const COMPUTER_USE_DESCRIPTION: &str = "Use when the user asks to see, screenshot, or operate a page through its UI: it looks, clicks, types, and scrolls until the task is done, then reports a summary. In VT Code Desktop it drives the app's browser, on the web or a local server; the user approves each site. Elsewhere it has only the isolated browser preview, with no network access: capture pages with a headless browser instead. It needs human approval, cannot fill in passwords, codes, or card fields, and its screenshots never reach the transcript. To automate native apps, go through the shell with exec_command.";
 
 #[must_use]
 pub fn computer_use_parameters() -> Value {
@@ -183,7 +183,9 @@ pub fn computer_use_parameters() -> Value {
         "type": "object",
         "required": ["task"],
         "properties": {
-            "task": {"type": "string", "description": "Plain-words task for this turn, e.g. 'open the settings page and take a screenshot'. Keep it to one screen-sized goal; the turn budget caps executed actions."}
+            "task": {"type": "string", "description": "Plain-words task for this turn, e.g. 'open the settings page and take a screenshot'. Keep it to one goal; the turn budget caps executed actions."},
+            "url": {"type": "string", "description": "Desktop only: page to open first, http(s). Omit to use the open page."},
+            "view": {"type": "string", "enum": ["small", "side_pane"], "description": "Desktop only: small (default) floats; side_pane shows the page large when the user should follow it."}
         },
         "additionalProperties": false
     })
@@ -255,7 +257,7 @@ pub fn cron_delete_parameters() -> Value {
 
 /// Model-visible description of the `exec_command` tool. The escalation
 /// justification requirement is stated once, on the `justification` field.
-pub const EXEC_COMMAND_DESCRIPTION: &str = "Run a shell command through the active sandbox policy and permission checks. Put normal shell tools such as ls, rg, find, cat, sed, awk, build tools, and test tools in cmd. Returns output, exit status, and a reusable session id when the command is still running. Inspect current target source before edits, then verify the bounded change. For file edits, use apply_patch instead of shell redirection or in-place editors such as `sed -i`. Keep commands static: no backticks, $(...), or variable/brace expansion; use single quotes for literal patterns (backticks inside double quotes still substitute) and quote `=`-leading arguments such as '==='. Use computer_use for the isolated browser preview when available. Expanded sandbox_permissions modes trigger an approval check before the command runs.";
+pub const EXEC_COMMAND_DESCRIPTION: &str = "Run a shell command through the active sandbox policy and permission checks. Put normal shell tools such as ls, rg, find, cat, sed, awk, build tools, and test tools in cmd. Returns output, exit status, and a reusable session id when the command is still running. Inspect current target source before edits, then verify the bounded change. For file edits, use apply_patch instead of shell redirection or in-place editors such as `sed -i`. Keep commands static: no backticks, $(...), or variable/brace expansion; use single quotes for literal patterns (backticks inside double quotes still substitute) and quote `=`-leading arguments such as '==='. Use computer_use to operate web pages in a browser when available. Expanded sandbox_permissions modes trigger an approval check before the command runs.";
 
 #[must_use]
 pub fn exec_command_parameters() -> Value {

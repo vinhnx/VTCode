@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 use crate::error_display;
-use crate::provider::{LLMError, NativeCall, NativeCallBody, NativeProvider, NativeResponse, ToolCall};
+use crate::provider::{LLMError, NativeCall, NativeCallBody, NativeExchange, NativeProvider, NativeResponse, ToolCall};
 
 use super::computer_use::{declaration, decode_call};
 
@@ -29,6 +29,33 @@ pub(super) fn declare(body: &mut Value) {
             obj.insert("tools".to_owned(), Value::Array(vec![entry]));
         }
     }
+}
+
+/// Append finished steps to the messages: the assistant blocks unchanged, then
+/// one user message with their results.
+///
+/// # Errors
+///
+/// Returns an error when the request has no message list to extend.
+pub(super) fn replay(body: &mut Value, history: &[NativeExchange]) -> Result<(), LLMError> {
+    if history.is_empty() {
+        return Ok(());
+    }
+    let messages = body
+        .get_mut("messages")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| LLMError::Provider {
+            message: "Invalid Messages API request: missing messages array".to_owned(),
+            metadata: None,
+        })?;
+    for step in history {
+        messages.push(json!({"role": "assistant", "content": step.assistant_blocks}));
+        let mut answers = step.results.clone();
+        // Results must come first in the message that answers tool calls.
+        answers.extend(step.note.iter().map(|note| json!({"type": "text", "text": note})));
+        messages.push(json!({"role": "user", "content": answers}));
+    }
+    Ok(())
 }
 
 /// Parse a bound-route response: text, thinking, ordinary calls, and decoded

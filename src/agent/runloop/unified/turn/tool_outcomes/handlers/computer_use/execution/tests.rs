@@ -10,7 +10,8 @@ use vtcode_computer_use::browser::container::docker_available;
 use vtcode_computer_use::{Action, MouseButton, Observation, Point, Screenshot};
 use vtcode_core::llm::provider::{
     ChoiceDecisionAnswer, ChoiceDecisionRequest, ChoiceDecisionResponse, FinishReason, LLMError, LLMProvider,
-    LLMRequest, LLMResponse, NativeCall, NativeCallBody, NativeProvider, NativeResponse, ToolCall, Usage,
+    LLMRequest, LLMResponse, NativeCall, NativeCallBody, NativeExchange, NativeProvider, NativeResponse, ToolCall,
+    Usage,
 };
 
 struct ScriptedProvider {
@@ -77,7 +78,11 @@ impl LLMProvider for ScriptedProvider {
         })
     }
 
-    async fn generate_native(&self, _request: LLMRequest) -> Result<NativeResponse, LLMError> {
+    async fn generate_native(
+        &self,
+        _request: LLMRequest,
+        _history: &[NativeExchange],
+    ) -> Result<NativeResponse, LLMError> {
         *self.generate_calls.lock().unwrap() += 1;
         (self.native)()
     }

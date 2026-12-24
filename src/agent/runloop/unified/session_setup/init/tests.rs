@@ -64,6 +64,32 @@ async fn interactive_catalogue_uses_configured_tool_profile() {
     assert!(default_tools.iter().all(|tool| tool.function_name() != tools::CODE_SEARCH));
 }
 
+/// The switch in Settings must work with the default profile, not only with the
+/// advanced one.
+#[tokio::test]
+async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
+    let temp = TempDir::new().expect("temp dir");
+    let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
+    let mut config = VTCodeConfig::default();
+    for enabled in [false, true, false] {
+        config.computer_use.enabled = enabled;
+        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&registry, &config)
+            .expect("apply config");
+        let offered = interactive_session_base_tools(
+            &registry,
+            "gpt-5",
+            Some(&config),
+            vtcode_core::config::ToolDocumentationMode::default(),
+            DeferredToolPolicy::default(),
+            false,
+        )
+        .await;
+        assert_eq!(offered.iter().any(|tool| tool.function_name() == tools::COMPUTER_USE), enabled);
+        let callable = registry.available_tools().await;
+        assert_eq!(callable.iter().any(|tool| tool == tools::COMPUTER_USE), enabled);
+    }
+}
+
 #[tokio::test]
 async fn planning_transition_exposes_planning_tools_from_attached_base() {
     let temp = TempDir::new().expect("temp dir");

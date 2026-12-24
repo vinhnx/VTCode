@@ -846,6 +846,8 @@ mod turn_work_summary;
 mod turns_transcript;
 mod turns_transcript_notify;
 mod user_attachments;
+mod web_control;
+mod web_pane;
 mod welcome_window;
 mod window_helpers;
 pub(super) use window_helpers::{open_main_window_sync, open_window_sync};

@@ -2,7 +2,7 @@
 //! every window-level action binding.
 
 use super::*;
-use crate::desktop::markdown::{OpenFileLink, TypeInTerminal};
+use crate::desktop::markdown::{OpenFileLink, OpenWebLink, TypeInTerminal};
 
 impl DesktopView {
     pub(super) fn root_body(
@@ -166,6 +166,7 @@ impl DesktopView {
                 view.type_in_terminal(&code.command, window, cx);
             }))
             .on_action(cx.listener(|view, link: &OpenFileLink, window, cx| view.open_file_link(link, window, cx)))
+            .on_action(cx.listener(|view, link: &OpenWebLink, window, cx| view.open_web_link(&link.url, window, cx)))
             .on_action(cx.listener(|view, _: &ToggleStatusBar, _, cx| view.toggle_status_bar(cx)))
             .on_action(cx.listener(|view, _: &ReloadCliSettings, _, cx| view.reload_cli_settings(cx)))
             .on_action(cx.listener(|view, _: &SyncCliTheme, _, cx| view.sync_theme_to_cli(cx)))

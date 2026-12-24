@@ -636,6 +636,15 @@ pub(super) struct Preferences {
     pub side_pane_tabs: Option<Vec<String>>,
     /// The side pane tab that was showing.
     pub side_pane_active: Option<String>,
+    /// Where the browser tab keeps cookies. Missing or unknown values keep
+    /// them until the app quits.
+    pub browser_cookies: Option<String>,
+    /// Corner of the small browser window. Missing or unknown values use the
+    /// top right one.
+    pub browser_corner: Option<String>,
+    /// Open web links from conversations in the default browser instead of the
+    /// browser tab.
+    pub open_links_outside: bool,
     /// Open the main window maximized (zoomed). Missing values launch
     /// maximized so fresh installs start full-size.
     pub window_maximized: Option<bool>,

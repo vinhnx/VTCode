@@ -39,6 +39,8 @@ pub(crate) enum BackendCommand {
     reason = "transport constructs retained McpApp/ComputerPreview variants that dispatch intentionally ignores"
 )]
 pub(crate) enum BackendEvent {
+    /// The agent wants to use the page in the browser tab.
+    Browser(protocol::browser::BrowserRequest),
     /// The answer to a request about one running task or agent.
     TaskResponse {
         request: TaskRequest,
@@ -581,6 +583,10 @@ fn event_from_params_value(method: &str, params: Value) -> Result<Option<Backend
             .map(BackendEvent::ContextUsage)
             .map(Some)
             .map_err(|_error| ProtocolDecodeError),
+        protocol::method::BROWSER_REQUEST => serde_json::from_value::<protocol::browser::BrowserRequest>(params)
+            .map(BackendEvent::Browser)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
         protocol::method::TURN_STATUS => Ok(Some(BackendEvent::TurnStatus(params))),
         protocol::method::TURN_QUEUE_STATUS => Ok(Some(BackendEvent::TurnQueueStatus(params))),
         protocol::method::TURN_STEER_RESULT => Ok(Some(BackendEvent::TurnSteerResult(params))),
@@ -636,6 +642,9 @@ impl<'de> serde::de::Visitor<'de> for FrameVisitor<'_> {
                     }
                     Some(protocol::method::INTERACTION_REQUESTED) => {
                         event = Some(BackendEvent::Interaction(access.next_value()?));
+                    }
+                    Some(protocol::method::BROWSER_REQUEST) => {
+                        event = Some(BackendEvent::Browser(access.next_value()?));
                     }
                     Some(protocol::method::PRIMARY_AGENT_CHANGED) => {
                         event = Some(BackendEvent::PrimaryAgentChanged(access.next_value()?));

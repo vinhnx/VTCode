@@ -124,6 +124,7 @@ impl DesktopView {
         focus_handle.focus(window, cx);
         let system_motion_baseline = preferences::system_motion_baseline(cx);
         preferences::apply_reduced_motion(preferences.reduced_motion, system_motion_baseline, cx);
+        cx.set_global(crate::desktop::markdown::WebLinksInApp(!preferences.open_links_outside));
         let contrast_slider = cx.new(|_| {
             gpui_kit::component::slider::SliderState::new()
                 .min(0.)
@@ -419,6 +420,7 @@ impl DesktopView {
             activity: ActivityPaneState::default(),
             files_pane: FilesPaneState::new(window, cx),
             terminal_pane: TerminalPaneState::new(cx),
+            web_pane: WebPaneState::new(window, cx),
             routes: RouteNavigationState::default(),
             settings_page: SettingsPageState::new(cx),
             review_screen: ReviewScreenState::new(cx),

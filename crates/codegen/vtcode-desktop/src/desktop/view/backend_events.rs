@@ -108,6 +108,8 @@ impl DesktopView {
         if let Some(pending) = pending_item_update {
             changed |= self.process_drained_event(pending, window, cx);
         }
+        // The turn may have ended, or the service may be gone.
+        changed |= self.end_stale_web_control();
         if changed {
             cx.notify();
         }
@@ -119,6 +121,10 @@ impl DesktopView {
     fn process_drained_event(&mut self, event: BackendEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let BackendEvent::TaskResponse { request, result, error } = event {
             return self.handle_task_response(request, result, error, window, cx);
+        }
+        if let BackendEvent::Browser(request) = event {
+            self.handle_browser_request(request, window, cx);
+            return false;
         }
         let accepted_decision = matches!(&event,
             BackendEvent::InteractionResponded { identity, error: None }
@@ -150,8 +156,16 @@ impl DesktopView {
             BackendEvent::Response { method, result: Some(_), error: None }
                 if method == protocol::method::CONFIG_DISCOVER
         );
+        let session_created = matches!(
+            &event,
+            BackendEvent::Response { method, result: Some(_), error: None }
+                if method == protocol::method::SESSION_CREATE
+        );
         let was_running = self.running;
         let mut changed = self.handle_backend_event_tracked(event, cx);
+        if session_created {
+            self.keep_page_of_new_session(window, cx);
+        }
         self.follow_live_output(cx);
         if was_running && !self.running {
             self.workspace_disk_changed(cx);

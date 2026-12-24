@@ -22,13 +22,15 @@ frame-metrics = ["gpui-kit/profiler"]
 [target.'cfg(target_os = "macos")'.dependencies]
 anyhow = { workspace = true }
 base64 = { workspace = true }
+block2 = "0.6.2"
 chrono = { workspace = true }
 dirs = { workspace = true }
 futures = { workspace = true }
 gpui-kit = { version = "=1.0.0", features = ["syntect"] }
 mimalloc = { workspace = true }
 objc2 = "0.6.4"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSButton", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["block2", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventSource", "CGEventTypes"] }
 objc2-foundation = { version = "0.3.2", features = ["NSProcessInfo", "NSUserDefaults"] }
 objc2-service-management = { version = "0.3.2", default-features = false, features = [
     "std",
@@ -36,6 +38,34 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
     "SMErrors",
     "objc2",
     "objc2-foundation",
+] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "WKBackForwardList",
+    "WKBackForwardListItem",
+    "WKContentRuleList",
+    "WKContentRuleListStore",
+    "WKContentWorld",
+    "WKDownload",
+    "WKFrameInfo",
+    "WKNavigation",
+    "WKNavigationAction",
+    "WKNavigationDelegate",
+    "WKNavigationResponse",
+    "WKOpenPanelParameters",
+    "WKPreferences",
+    "WKSecurityOrigin",
+    "WKSnapshotConfiguration",
+    "WKUIDelegate",
+    "WKUserContentController",
+    "WKWebView",
+    "WKWebViewConfiguration",
+    "WKWebpagePreferences",
+    "WKWebsiteDataStore",
+    "WKWindowFeatures",
+    "block2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
 ] }
 plist = "1"
 pulldown-cmark = "0.13.4"
@@ -48,6 +78,7 @@ sha2 = { workspace = true }
 rust-i18n = "=4.2.4"
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 url = { workspace = true }
+vtcode-browser-policy = { workspace = true }
 vtcode-commons = { workspace = true }
 vtcode-bash-runner = { workspace = true, default-features = false, features = ["portable-pty"] }
 vtcode-config = { workspace = true }

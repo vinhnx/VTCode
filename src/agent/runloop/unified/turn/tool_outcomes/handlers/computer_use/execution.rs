@@ -11,13 +11,13 @@
 use std::future::Future;
 use std::time::Duration;
 
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::Value;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use vtcode_computer_use::browser::BrowserDriver;
 use vtcode_computer_use::browser::container::{ContainerHandle, ContainerSpec, TerminateOutcome, docker_available};
-use vtcode_computer_use::{Driver, TurnControl};
+use vtcode_computer_use::{Driver, Screenshot, TurnControl};
 use vtcode_config::ComputerUseConfig;
 use vtcode_core::core::agent::events::tool_output_updated_event;
 use vtcode_core::exec::events::AppPreviewItem;
@@ -55,7 +55,7 @@ pub(crate) struct ComputerTurnProgress<'a> {
 }
 
 impl ComputerTurnProgress<'_> {
-    fn emit(&self, message: String) {
+    pub(super) fn emit(&self, message: String) {
         let Some(emitter) = self.emitter else {
             return;
         };
@@ -147,14 +147,14 @@ pub(crate) enum ComputerTurnOutcomeKind {
 }
 
 /// Display data derived from decoded native calls.
-struct NativeCallSummary {
+pub(super) struct NativeCallSummary {
     call_ids: Vec<String>,
-    kinds: Vec<String>,
-    valid_actions: usize,
-    provider: NativeProvider,
+    pub(super) kinds: Vec<String>,
+    pub(super) valid_actions: usize,
+    pub(super) provider: NativeProvider,
 }
 
-fn summarize_native_calls(calls: &[NativeCall]) -> Result<NativeCallSummary> {
+pub(super) fn summarize_native_calls(calls: &[NativeCall]) -> Result<NativeCallSummary> {
     let Some(first) = calls.first() else {
         return Err(anyhow!("computer turn has no native calls"));
     };
@@ -312,7 +312,7 @@ pub(crate) async fn propose_computer_turn(
                 usage: None,
             }));
         }
-        response = provider.generate_native(request) => match response {
+        response = provider.generate_native(request, &[]) => match response {
             Ok(response) => response,
             Err(error) => {
                 return Ok(ComputerTurnProposal::Done(ComputerTurnOutcome {
@@ -517,15 +517,20 @@ fn retain_completed_preview(results: &NativeTurnResults, item_id: &str) -> Optio
             .find_map(|(_, block)| anthropic_use::screenshot_in_output(block)),
         NativeTurnResults::OpenAi(outputs) => outputs.iter().rev().find_map(openai_use::screenshot_in_output),
     }?;
+    Some(Box::new(retain_look(shot, item_id)))
+}
+
+/// Keep `shot` for the transcript row and return its reference.
+pub(super) fn retain_look(shot: Screenshot, item_id: &str) -> AppPreviewItem {
     let bytes = u64::try_from(shot.as_png().len()).unwrap_or(u64::MAX);
     super::preview::retain_preview(item_id, shot);
-    Some(Box::new(AppPreviewItem {
+    AppPreviewItem {
         uri: vtcode_desktop_protocol::preview_uri(item_id),
         mime_type: Some("image/png".to_string()),
         bytes,
         blocks: 1,
         ui: None,
-    }))
+    }
 }
 
 struct GuardedExecution {
@@ -582,9 +587,9 @@ async fn run_guarded_execution(
 ) -> GuardedExecution {
     let turn_timeout = Duration::from_secs(config.turn_timeout_secs);
     let launched = async {
-        // Direct destructure: Browser is the only target today, and adding a
-        // macOS variant must force this launch site to handle it at compile time.
-        let ComputerUseTarget::Browser { build_dir } = target;
+        let ComputerUseTarget::Browser { build_dir } = target else {
+            bail!("only the preview build runs in a container");
+        };
         let spec = ContainerSpec::approved(image, build_dir).await?;
         // Check the daemon after validating the build dir so configuration
         // errors keep their precise diagnostics (see the canonicalize
@@ -677,7 +682,7 @@ async fn run_guarded_execution(
     GuardedExecution { outcome, teardown_trigger: "finished", teardown }
 }
 
-fn stop_requested(stop: &CtrlCState) -> bool {
+pub(super) fn stop_requested(stop: &CtrlCState) -> bool {
     stop.is_cancel_requested() || stop.is_cancel_handled() || stop.is_exit_requested()
 }
 
@@ -693,7 +698,11 @@ async fn terminate_for_audit(handle: &ContainerHandle) -> TeardownOutcome {
 }
 
 /// Record auxiliary review usage without touching cache health.
-fn record_review_usage(stats: &mut SessionStats, provider: &str, review: &super::review::BatchReviewOutcome) {
+pub(super) fn record_review_usage(
+    stats: &mut SessionStats,
+    provider: &str,
+    review: &super::review::BatchReviewOutcome,
+) {
     stats.record_usage(provider, review.usage.as_ref());
     stats.record_cost(review.usage.as_ref().map(usage_cost::estimate_decisions_cost));
 }

@@ -69,7 +69,9 @@ pub use decisions::{
     DecisionProbability, is_standard_decisions_endpoint,
 };
 pub use message::{AssistantPhase, ContentPart, ImageDetail, Message, MessageClearAt, MessageContent, MessageRole};
-pub use native::{NativeCall, NativeCallBody, NativeProvider, NativeResponse, NativeStream, NativeStreamEvent};
+pub use native::{
+    NativeCall, NativeCallBody, NativeExchange, NativeProvider, NativeResponse, NativeStream, NativeStreamEvent,
+};
 #[cfg(test)]
 pub(crate) use provider_trait::catalog_or_generic_reasoning_efforts;
 pub use provider_trait::{

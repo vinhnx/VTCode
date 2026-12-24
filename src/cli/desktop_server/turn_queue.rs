@@ -82,6 +82,7 @@ impl ServerState {
         let turn_id = self.active_turn_id.take()?;
         self.cancel_requested_turn = None;
         self.interaction_registry.finish_turn(session_id, &turn_id);
+        self.browser_calls.clear();
         self.pending_interactions
             .retain(|_, interaction| interaction.session_id != session_id || interaction.turn_id != turn_id);
         Some(turn_id)

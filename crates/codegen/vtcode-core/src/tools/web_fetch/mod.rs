@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use url::Url;
 use vtcode_commons::VtCodePaths;
+use vtcode_commons::network_guard::is_non_public_host;
 
 pub mod classify_helpers;
 pub mod domains;
@@ -31,7 +32,6 @@ pub use classify_helpers::extract_http_status;
 pub use domains::{BUILTIN_BLOCKED_DOMAINS, BUILTIN_BLOCKED_PATTERNS, MALICIOUS_PATTERNS};
 use errors::web_fetch_error_response;
 use network_guards::{domain_matches_allowed, extract_domain};
-pub(crate) use network_guards::{is_blocked_special_use_tld, is_private_host};
 
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 const MAX_CONTENT_SIZE: usize = 500_000; // 500KB max content size
@@ -280,17 +280,7 @@ impl WebFetchTool {
 
             // Re-validate the redirect target's domain against the same security checks
             if let Ok(domain) = extract_domain(next_str) {
-                if is_private_host(&domain) {
-                    return attempt.stop();
-                }
-                let domain_lower = domain.to_ascii_lowercase();
-                if domain_lower.ends_with(".local")
-                    || domain_lower.ends_with(".internal")
-                    || domain_lower.ends_with(".localhost")
-                    || domain_lower.ends_with(".test")
-                    || domain_lower.ends_with(".invalid")
-                    || domain_lower.ends_with(".home.arpa")
-                {
+                if is_non_public_host(&domain) {
                     return attempt.stop();
                 }
                 // Check blocked domains
@@ -400,14 +390,9 @@ impl WebFetchTool {
         // userinfo credentials (http://evil@127.0.0.1/) from the host.
         let domain = extract_domain(url).map_err(|e| anyhow!("Failed to parse URL for security validation: {e}"))?;
 
-        // Reject private, loopback, link-local, and reserved IPs.
-        if is_private_host(&domain) {
-            return Err(anyhow!("Access to local/private networks is blocked"));
-        }
-
-        // Block special-use TLDs per RFC 6761 and mDNS/split-DNS conventions
-        // (shared predicate; also guards the `@<url>` image fetcher).
-        if is_blocked_special_use_tld(&domain) {
+        // Reject private, loopback, link-local and reserved addresses, and
+        // special-use names (shared predicate; also guards `@<url>` images).
+        if is_non_public_host(&domain) {
             return Err(anyhow!("Access to local/private networks is blocked"));
         }
 

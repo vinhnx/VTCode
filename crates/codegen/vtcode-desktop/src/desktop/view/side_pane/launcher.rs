@@ -78,7 +78,11 @@ impl DesktopView {
             SidePaneTab::Changes => self
                 .current_review_totals(cx)
                 .map(|totals| format!("+{} −{}", totals.additions, totals.deletions)),
-            SidePaneTab::Plan | SidePaneTab::Files | SidePaneTab::File(_) | SidePaneTab::Terminal => None,
+            SidePaneTab::Plan
+            | SidePaneTab::Files
+            | SidePaneTab::File(_)
+            | SidePaneTab::Terminal
+            | SidePaneTab::Browser => None,
         }
     }
 

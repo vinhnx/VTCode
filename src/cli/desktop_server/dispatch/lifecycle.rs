@@ -105,6 +105,7 @@ async fn shutdown_session(context: &ServiceContext, cancel_active: bool, preserv
                 state.live_output_spools.clear();
             }
             state.active_turn_id = None;
+            state.browser_calls.clear();
             state.cancel_requested_turn = None;
             // Ephemeral queue state dies with the session; a queued prompt is
             // only meaningful while its runtime can dispatch it.

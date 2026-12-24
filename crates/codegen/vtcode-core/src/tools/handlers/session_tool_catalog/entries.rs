@@ -157,7 +157,17 @@ impl ToolCatalogEntry {
             return false;
         }
 
-        if !profile_allows_tool(config.tool_profile, config.surface, self.public_name.as_str(), config.planning_active)
+        // Computer use has a switch of its own. A profile that hid its tool
+        // would make that switch do nothing.
+        let switched_on =
+            self.public_name == tools::COMPUTER_USE && config.computer_use_enabled && !config.planning_active;
+        if !switched_on
+            && !profile_allows_tool(
+                config.tool_profile,
+                config.surface,
+                self.public_name.as_str(),
+                config.planning_active,
+            )
         {
             return false;
         }

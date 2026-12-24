@@ -1,5 +1,9 @@
 # Computer Use
 
+In VT Code Desktop, the agent can work on live pages in the app's own browser; see the
+[desktop browser guide](../development/desktop-browser.md). The rest of this page describes the isolated preview, which
+is all the command line has. The desktop app uses it when no page is open and none is named.
+
 VT Code can drive an isolated, offline browser preview on your behalf. The model proposes
 actions (clicks, typing, scrolling, screenshots) over a provider-native computer-use tool;
 VT Code proposes the batch to you for approval, executes it against a disposable container,
@@ -11,7 +15,7 @@ and records only a redacted summary in the conversation.
   shown to you with the target and the screenshot recipient, and executed only after you
   approve. Nothing runs without an explicit approval, and approval is never cached or
   remembered.
-- **An isolated preview, not the web.** The browser runs in a disposable container with no
+- **An isolated preview, not the web.** The preview browser runs in a disposable container with no
   network access (`--network=none`, read-only filesystem, dropped capabilities). It serves
   one approved static build from your `computer_use.browser_build` directory. External
   pages, local servers, and desktop apps are out of scope; for those, VT Code falls back to
@@ -54,6 +58,11 @@ turn_timeout_secs = 300
 See the [configuration reference](../config/config_field_reference.md) for every field.
 The Desktop app exposes the same switches under Settings › Computer Use, with a ⌘K entry
 and `settings/computer-use` deeplink. Docker must be available for the browser target.
+
+With `enabled = true` the tool is offered in every tool profile, except while planning.
+
+In the desktop app, live pages need only that setting: no Docker, image, or `browser_build`. The action and time
+limits apply to them as well, and so does `decisions_review`.
 
 ## Privacy properties
 

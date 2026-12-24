@@ -33,6 +33,8 @@ icon_assets!(
         ListTree,
         Maximize2,
         Minimize2,
+        MousePointer2,
+        PictureInPicture2,
         MessageSquare,
         MessagesSquare,
         ChevronsDown,

@@ -1,6 +1,7 @@
 mod activity_tasks;
 mod app_icon;
 mod assets;
+mod browser;
 mod build_info;
 mod diff_preferences;
 mod files;

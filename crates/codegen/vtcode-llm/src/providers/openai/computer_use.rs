@@ -39,16 +39,22 @@ impl ComputerCall<'_> {
     }
 
     pub fn result(&self, screenshot: &Screenshot) -> Value {
-        json!({
-            "type": "computer_call_output",
-            "call_id": self.id,
-            "output": {
-                "type": "computer_screenshot",
-                "image_url": format!("data:image/png;base64,{}", STANDARD.encode(screenshot.as_png())),
-                "detail": "original",
-            }
-        })
+        answer_with(self.id, screenshot)
     }
+}
+
+/// Answer the call `id` with `screenshot`, the only answer the API accepts.
+/// Also for calls that did not run, so the model sees the page as it is.
+pub fn answer_with(id: &str, screenshot: &Screenshot) -> Value {
+    json!({
+        "type": "computer_call_output",
+        "call_id": id,
+        "output": {
+            "type": "computer_screenshot",
+            "image_url": format!("data:image/png;base64,{}", STANDARD.encode(screenshot.as_png())),
+            "detail": "original",
+        }
+    })
 }
 
 /// Recover the validated screenshot from a wire result this module built.

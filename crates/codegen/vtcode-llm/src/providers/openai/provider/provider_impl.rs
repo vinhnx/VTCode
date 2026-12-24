@@ -231,6 +231,7 @@ impl provider::LLMProvider for OpenAIProvider {
     async fn generate_native(
         &self,
         request: provider::LLMRequest,
+        history: &[provider::NativeExchange],
     ) -> Result<provider::NativeResponse, provider::LLMError> {
         // No WebSocket, harmony, chat fallback, flex retry, or model fallback:
         // native turns run Responses HTTP on any model that declares this route, and any
@@ -247,6 +248,7 @@ impl provider::LLMProvider for OpenAIProvider {
         }
         let mut openai_request = self.convert_to_openai_responses_format(&request)?;
         super::super::native::declare(&mut openai_request);
+        super::super::native::replay(&mut openai_request, history)?;
         let url = &self.responses_url[..];
         let client_request_id = Self::new_client_request_id();
         let response = self

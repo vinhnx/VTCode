@@ -444,3 +444,71 @@ fn side_pane_copy_resolves_in_every_language() {
         assert!(["3", "12", "5"].iter().all(|part| totals.contains(part)), "{locale} dropped a total: {totals}");
     }
 }
+
+#[test]
+fn browser_pane_copy_resolves_in_every_language() {
+    // English literals by design until full translations ship.
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for key in [
+            "app.web_pane.tab",
+            "app.web_pane.address",
+            "app.web_pane.address_placeholder",
+            "app.web_pane.back",
+            "app.web_pane.forward",
+            "app.web_pane.reload",
+            "app.web_pane.stop",
+            "app.web_pane.menu",
+            "app.web_pane.copy_link",
+            "app.web_pane.open_externally",
+            "app.web_pane.save_screenshot",
+            "app.web_pane.width",
+            "app.web_pane.width_fit",
+            "app.web_pane.width_tablet",
+            "app.web_pane.width_phone",
+            "app.web_pane.keep_cookies",
+            "app.web_pane.cookies_until_quit",
+            "app.web_pane.cookies_per_session",
+            "app.web_pane.cookies_shared",
+            "app.web_pane.links_in_app",
+            "app.web_pane.clear",
+            "app.web_pane.clear_title",
+            "app.web_pane.clear_detail",
+            "app.web_pane.clear_action",
+            "app.web_pane.cancel",
+            "app.web_pane.retry",
+            "app.web_pane.loading",
+            "app.web_pane.empty_title",
+            "app.web_pane.empty_description",
+            "app.web_pane.setup_failed",
+            "app.web_pane.address_invalid",
+            "app.web_pane.address_scheme",
+            "app.web_pane.address_credentials",
+            "app.web_pane.address_private",
+            "app.web_pane.refused_local",
+            "app.web_pane.refused_download",
+            "app.web_pane.refused_upload",
+            "app.web_pane.failed_offline",
+            "app.web_pane.failed_unreachable",
+            "app.web_pane.failed_timeout",
+            "app.web_pane.failed_certificate",
+            "app.web_pane.failed_other",
+            "app.web_pane.crashed",
+            "app.web_pane.screenshot_failed",
+            "app.web_pane.minimize",
+            "app.web_pane.expand",
+            "app.web_pane.close_page",
+            "app.web_pane.position",
+            "app.web_pane.top_right",
+            "app.web_pane.top_left",
+            "app.web_pane.bottom_right",
+            "app.web_pane.bottom_left",
+            "app.web_pane.small_view",
+            "app.web_pane.agent_has_page",
+            "app.web_pane.stop_agent",
+        ] {
+            let text = rust_i18n::t!(key, locale = locale).to_string();
+            assert!(!text.is_empty() && text != key, "{locale}/{key}");
+        }
+    }
+}

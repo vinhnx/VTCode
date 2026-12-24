@@ -10,7 +10,7 @@ use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 mod code_actions;
 mod links;
 use code_actions::fenced_copy_action;
-pub(super) use links::{OpenFileLink, TypeInTerminal, external_web_url};
+pub(super) use links::{OpenFileLink, OpenWebLink, TypeInTerminal, WebLinksInApp, external_web_url};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PreparedMarkdown {

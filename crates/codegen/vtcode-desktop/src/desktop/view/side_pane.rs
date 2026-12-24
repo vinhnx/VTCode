@@ -19,6 +19,7 @@ mod plan;
 mod subagent;
 mod tab_strip;
 mod terminal;
+mod web;
 
 pub(super) use terminal::PendingCommand;
 
@@ -104,6 +105,10 @@ impl DesktopView {
                 let _preview = self.files_pane.preview.take_if(|preview| preview == path);
             }
             SidePaneTab::Terminal => self.terminal_pane.close(),
+            SidePaneTab::Browser => {
+                self.take_web_page_back();
+                self.web_pane.close();
+            }
             SidePaneTab::Plan => self.plan_pane.picked = None,
             SidePaneTab::Overview => {}
         }
@@ -127,6 +132,7 @@ impl DesktopView {
     pub(super) fn focus_side_pane_content(&self, window: &mut Window, cx: &mut Context<Self>) {
         match &self.side_pane.active {
             Some(SidePaneTab::Terminal) if self.terminal_pane.tab.is_some() => &self.terminal_pane.focus,
+            Some(SidePaneTab::Browser) => return self.focus_web_pane(window, cx),
             Some(SidePaneTab::Files | SidePaneTab::File(_)) => return self.focus_files_pane(window, cx),
             Some(SidePaneTab::Changes) => &self.review_screen.review_focus,
             Some(SidePaneTab::Activity) => self
@@ -152,8 +158,10 @@ impl DesktopView {
             &self.files_pane.preview_focus,
             &self.files_pane.tree.focus_handle(cx),
             &self.terminal_pane.focus,
+            &self.web_pane.address.focus_handle(cx),
         ]
         .into_iter()
+        .chain(self.web_pane.page_focus(cx).as_ref())
         .chain(self.output_viewer.as_ref().map(OutputViewer::focus))
         .chain(self.activity.agent.as_ref().map(|agent| &agent.focus))
         .any(|focus| focus.contains_focused(window, cx))
@@ -239,6 +247,7 @@ impl DesktopView {
             Some(SidePaneTab::Files) => self.render_files_pane(window, cx),
             Some(SidePaneTab::File(path)) => self.render_file_pane(&path, window, cx),
             Some(SidePaneTab::Terminal) => self.render_terminal_pane(window, cx),
+            Some(SidePaneTab::Browser) => self.render_web_pane(cx),
         };
         let colors = cx.theme().colors;
         div()

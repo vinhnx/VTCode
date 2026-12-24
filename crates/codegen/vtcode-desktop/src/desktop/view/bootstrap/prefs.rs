@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::desktop::files;
+use crate::desktop::view::web_float::FloatCorner;
 
 pub(super) fn apply_initial_theme(
     preferences: &preferences::Preferences,
@@ -61,6 +62,7 @@ impl DesktopView {
         preferences.follow_cli_theme = Some(preferences.follow_cli_theme.unwrap_or(preferences.theme.is_none()));
         self.pane_layout.sidebar_width = preferences.sidebar_width();
         self.side_pane.restore(preferences);
+        self.web_pane.corner = FloatCorner::from_saved(preferences.browser_corner.as_deref());
         self.apply_typography(cx);
         self.refresh_dock_icon();
         cx.notify();

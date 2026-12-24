@@ -182,6 +182,7 @@ fn schema_entries_hide_request_user_input_when_disabled() {
         deferred_tool_policy: DeferredToolPolicy::default(),
         anthropic_native_memory_enabled: false,
         tool_profile: ToolProfile::VtCode,
+        computer_use_enabled: false,
     });
 
     assert!(names.is_empty());

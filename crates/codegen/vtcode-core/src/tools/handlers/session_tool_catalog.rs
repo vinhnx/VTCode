@@ -284,6 +284,8 @@ pub struct SessionToolsConfig {
     pub anthropic_native_memory_enabled: bool,
     /// Model-facing tool profile.
     pub tool_profile: ToolProfile,
+    /// The user turned computer use on, so every profile offers its tool.
+    pub computer_use_enabled: bool,
 }
 
 impl SessionToolsConfig {
@@ -304,6 +306,7 @@ impl SessionToolsConfig {
             deferred_tool_policy: DeferredToolPolicy::default(),
             anthropic_native_memory_enabled: false,
             tool_profile: ToolProfile::VtCode,
+            computer_use_enabled: false,
         }
     }
 

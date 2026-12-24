@@ -38,6 +38,8 @@ fn computer_use_schema_requires_task_and_states_the_contract() {
         task["description"].as_str().is_some_and(|text| text.contains("Plain-words")),
         "task description must steer phrasing"
     );
+    assert_eq!(schema["properties"]["url"]["type"], json!("string"));
+    assert_eq!(schema["properties"]["view"]["enum"], json!(["small", "side_pane"]));
     // Prerequisites (master switch, browser target, computer-use model)
     // stay out of the description on purpose: the model cannot verify
     // them, unverifiable preconditions route around the tool, and the
@@ -55,7 +57,9 @@ fn computer_use_schema_requires_task_and_states_the_contract() {
         "isolated browser preview",
         "no network access",
         "capture pages with a headless browser",
-        "automate native apps through the shell",
+        "automate native apps, go through the shell",
+        "the user approves each site",
+        "cannot fill in passwords",
     ] {
         assert!(COMPUTER_USE_DESCRIPTION.contains(needle), "description must state {needle}");
     }
@@ -278,7 +282,7 @@ fn agent_description_routes_shell_processes_to_exec_command() {
 fn exec_command_description_states_edit_routing_and_escalation_rules() {
     assert!(EXEC_COMMAND_DESCRIPTION.starts_with("Run a shell command through the active sandbox policy"));
     assert!(EXEC_COMMAND_DESCRIPTION.contains("For file edits, use apply_patch"));
-    assert!(EXEC_COMMAND_DESCRIPTION.contains("Use computer_use for the isolated browser preview when available"));
+    assert!(EXEC_COMMAND_DESCRIPTION.contains("Use computer_use to operate web pages in a browser when available"));
     assert!(EXEC_COMMAND_DESCRIPTION.contains("approval check"));
     // The justification requirement is stated once, on the `justification`
     // field description; the tool description keeps only the approval-check

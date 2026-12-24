@@ -243,6 +243,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
     does Transcript disclosure rows work?"
 
+- **File**: `docs/development/desktop-browser.md`
+  - **Content**: Desktop browser
+  - **Topics**: Browse, The small window, The agent on a page, Limits to know about, How it is guarded
+  - **User Questions**: "What can you tell me about Desktop browser?", "How does Browse work?", "How does The small
+    window work?"
+
 - **File**: `docs/development/desktop-component-review.md`
   - **Content**: Desktop component review
   - **User Questions**: "What can you tell me about Desktop component review?"

@@ -2,7 +2,7 @@
 
 Part of the [VT Code Desktop Workspace](desktop-workspace.md).
 
-The side pane docks secondary work beside a conversation that stays mounted. With no tab open it lists its six
+The side pane docks secondary work beside a conversation that stays mounted. With no tab open it lists its seven
 destinations, each with what is already known about it (`2 running`, `+120 −14`); unknown values are left out rather
 than shown as zero. Each tab opens at most once, and each file can have a tab of its own. Width, visibility, and open
 tabs persist in `desktop/preferences.json`. Drag the pane's edge, or focus it and use the arrow keys, to resize.
@@ -41,5 +41,6 @@ Closing several tabs asks first when that would end a program running in Termina
   12 levels. The listing and an open file are read again after each turn and on Refresh. Paths that leave the workspace,
   including through symlinks, are refused.
 - **Terminal** is your own login shell; see the [terminal guide](desktop-terminal.md).
+- **Browser** shows a live web page that you and the agent can share; see the [browser guide](desktop-browser.md).
 
 A new approval request takes focus only when you are not working in the pane, because digit keys answer approvals.

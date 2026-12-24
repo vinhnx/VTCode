@@ -95,6 +95,7 @@ pub(crate) fn apply_workspace_config_to_registry(
     tool_registry.apply_permissions_config(&vt_cfg.permissions);
     tool_registry.apply_sandbox_config(&vt_cfg.sandbox);
     tool_registry.apply_timeout_policy(&vt_cfg.timeouts);
+    tool_registry.set_computer_use_enabled(vt_cfg.computer_use.enabled);
     Ok(())
 }
 

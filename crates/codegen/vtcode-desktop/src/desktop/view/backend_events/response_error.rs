@@ -18,6 +18,10 @@ impl DesktopView {
         gate_freed: bool,
         cx: &mut Context<Self>,
     ) {
+        if method == protocol::method::BROWSER_RESPOND {
+            // The service no longer waits for this answer: the turn is over.
+            return;
+        }
         if method == protocol::method::SESSION_QUIT_ASSESSMENT {
             self.fail_quit_assessment(cx);
             return;

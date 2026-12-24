@@ -26,7 +26,8 @@ before adoption; the vendored patch carries seven deltas (see `patches/gpui-comp
 > Historical review: entries dated before 2026-12-19 describe surfaces removed in that refactor (embedded terminal,
 > inspector, Utilities, Files, and desktop WebMCP/MCP Apps). Current behavior is documented in
 > [desktop-workspace.md](desktop-workspace.md); removed rows are retained as decision history. Files and the terminal
-> returned later in December 2026 as side pane tabs; there is still no browser, WebMCP, or MCP App surface.
+> returned later in December 2026 as side pane tabs; a [browser](desktop-browser.md) followed.
+> There is still no WebMCP or MCP App surface.
 
 Base motion reviewed 2026-11-24 against the
 [GPUI Kit motion guide](https://gpui-kit.com/base/motion/) (site v0.11.0; claims re-verified against pinned

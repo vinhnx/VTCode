@@ -247,9 +247,13 @@ mod file_tree;
 mod files_pane_state;
 mod task_actions;
 mod terminal_pane_state;
+mod web_control;
+mod web_float;
+mod web_pane_state;
 use activity_pane_state::{ActivityKey, ActivityPaneState};
 use files_pane_state::FilesPaneState;
 use terminal_pane_state::TerminalPaneState;
+use web_pane_state::WebPaneState;
 mod side_pane_state;
 use side_pane_state::{SidePanePlacement, SidePaneState, SidePaneTab};
 mod recorded_changes;
@@ -445,6 +449,7 @@ struct DesktopView {
     pub(super) activity: ActivityPaneState,
     pub(super) files_pane: FilesPaneState,
     pub(super) terminal_pane: TerminalPaneState,
+    pub(super) web_pane: WebPaneState,
     pending_workspace: Option<PathBuf>,
     navigation_history: NavigationHistory,
     pending_navigation: Option<PendingNavigation>,

@@ -1,3 +1,4 @@
+mod browser_link;
 mod command_output;
 mod composer_resources;
 mod computer_preview;
@@ -138,6 +139,7 @@ struct ServerState {
     queue_dropped_total: usize,
     pending_interactions: std::collections::HashMap<String, PendingInteraction>,
     interaction_registry: InteractionRegistry,
+    browser_calls: browser_link::BrowserCalls,
     /// Provider/model override applied to every session started after a
     /// `config/select`; the session restarts so the runtime rebuilds cleanly.
     model_override: Option<ModelSelectParams>,

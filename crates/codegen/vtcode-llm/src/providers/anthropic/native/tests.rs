@@ -216,9 +216,36 @@ async fn computer_use_native_accepts_arbitrary_model_and_endpoint() {
             messages: vec![Message::user("fixture".into())].into(),
             ..Default::default()
         },
+        &[],
     )
     .await
     .expect("arbitrary model on a declared route must be admitted");
     assert_eq!(response.content.as_deref(), Some("acting now"));
     server.verify().await;
+}
+
+#[test]
+fn computer_use_native_replays_steps_as_alternating_messages() {
+    let mut body = json!({"messages": [{"role": "user", "content": "task"}]});
+    let blocks = vec![
+        json!({"type": "thinking", "thinking": "hm", "signature": "sig"}),
+        json!({"type": "tool_use", "id": "a", "name": "screenshot"}),
+    ];
+    let step = NativeExchange {
+        assistant_blocks: blocks.clone(),
+        results: vec![json!({"type": "tool_result", "tool_use_id": "a"})],
+        note: Some("stay here".to_owned()),
+    };
+    replay(&mut body, &[step]).unwrap();
+    assert_eq!(
+        body["messages"],
+        json!([
+            {"role": "user", "content": "task"},
+            {"role": "assistant", "content": blocks},
+            {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "a"},
+                {"type": "text", "text": "stay here"},
+            ]},
+        ])
+    );
 }

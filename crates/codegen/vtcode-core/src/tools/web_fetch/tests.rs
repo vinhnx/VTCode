@@ -467,53 +467,23 @@ fn max_bytes_and_timeout_are_clamped_to_hard_caps() {
     };
 }
 
+/// The address ranges are covered beside `is_non_public_host`; this proves the
+/// tool applies it, including spellings the old local copy let through.
 #[test]
-fn ipv4_mapped_ipv6_loopback_is_private() {
-    // ::ffff:127.0.0.1 should be caught as loopback
-    assert!(is_private_host("::ffff:127.0.0.1"));
-}
-
-#[test]
-fn ipv4_mapped_ipv6_private_is_private() {
-    // ::ffff:10.0.0.1 should be caught as private (class A)
-    assert!(is_private_host("::ffff:10.0.0.1"));
-    // ::ffff:192.168.1.1 should be caught as private (class C)
-    assert!(is_private_host("::ffff:192.168.1.1"));
-    // ::ffff:172.16.0.1 should be caught as private (class B)
-    assert!(is_private_host("::ffff:172.16.0.1"));
-}
-
-#[test]
-fn ipv4_mapped_ipv6_link_local_is_private() {
-    // ::ffff:169.254.0.1 should be caught as link-local
-    assert!(is_private_host("::ffff:169.254.0.1"));
-}
-
-#[test]
-fn ipv4_compatible_ipv6_loopback_is_private() {
-    // ::127.0.0.1 (IPv4-compatible) should be caught
-    assert!(is_private_host("::127.0.0.1"));
-}
-
-#[test]
-fn ipv6_loopback_is_private() {
-    assert!(is_private_host("::1"));
-}
-
-#[test]
-fn ipv6_unique_local_is_private() {
-    assert!(is_private_host("fd00::1"));
-}
-
-#[test]
-fn ipv6_link_local_is_private() {
-    assert!(is_private_host("fe80::1"));
-}
-
-#[test]
-fn ipv4_mapped_ipv6_public_is_not_private() {
-    // ::ffff:8.8.8.8 (Google DNS) should NOT be blocked
-    assert!(!is_private_host("::ffff:8.8.8.8"));
+fn validate_url_rejects_non_public_hosts_in_every_spelling() {
+    let tool = WebFetchTool::new();
+    for url in [
+        "https://localhost./",
+        "https://2130706433/",
+        "https://[::ffff:10.0.0.1]/",
+        "https://[64:ff9b::a9fe:a9fe]/",
+        "https://100.100.100.200/",
+        "https://user@127.0.0.1/",
+        "https://host.local./",
+    ] {
+        let error = tool.validate_url(url).expect_err(url).to_string();
+        assert!(error.contains("local/private networks"), "{url}: {error}");
+    }
 }
 
 #[tokio::test]

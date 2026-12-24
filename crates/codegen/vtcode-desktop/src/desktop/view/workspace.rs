@@ -567,6 +567,7 @@ impl DesktopView {
             },
             client_name: "VT Code Desktop".to_string(),
             client_version: env!("CARGO_PKG_VERSION").to_string(),
+            browser: true,
         };
         if send_request(&backend.commands, protocol::method::INITIALIZE, json!(initialize)) {
             self.backend = Some(backend);

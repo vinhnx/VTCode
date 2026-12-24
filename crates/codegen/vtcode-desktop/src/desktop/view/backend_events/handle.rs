@@ -11,6 +11,8 @@ impl DesktopView {
 
     pub(super) fn handle_backend_event_tracked(&mut self, event: BackendEvent, cx: &mut Context<Self>) -> bool {
         match event {
+            // Needs the window, so the drain answers it.
+            BackendEvent::Browser(_) => return false,
             BackendEvent::TurnBlockedByStartupInteraction { session_id } => {
                 if self.selected_session_id.as_deref() != Some(session_id.as_str())
                     || self.submissions.pending_submission.is_none()

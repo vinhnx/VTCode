@@ -1,8 +1,8 @@
 use super::super::execution::{NativeTurnResults, RedactedTurnSummary, TeardownOutcome};
 use super::*;
 use vtcode_core::llm::provider::{
-    FinishReason, LLMError, LLMProvider, LLMRequest, LLMResponse, NativeCall, NativeCallBody, NativeProvider,
-    NativeResponse,
+    FinishReason, LLMError, LLMProvider, LLMRequest, LLMResponse, NativeCall, NativeCallBody, NativeExchange,
+    NativeProvider, NativeResponse,
 };
 
 struct ScriptedNativeProvider;
@@ -36,7 +36,11 @@ impl LLMProvider for ScriptedNativeProvider {
         true
     }
 
-    async fn generate_native(&self, _request: LLMRequest) -> Result<NativeResponse, LLMError> {
+    async fn generate_native(
+        &self,
+        _request: LLMRequest,
+        _history: &[NativeExchange],
+    ) -> Result<NativeResponse, LLMError> {
         Ok(NativeResponse {
             content: Some("acting now".to_string()),
             reasoning: None,

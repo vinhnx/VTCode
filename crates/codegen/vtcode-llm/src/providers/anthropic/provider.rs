@@ -11,8 +11,8 @@
 
 use crate::client::LLMClient;
 use crate::provider::{
-    LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, NativeResponse, NativeStream,
-    ToolDefinition,
+    LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, NativeExchange, NativeResponse,
+    NativeStream, ToolDefinition,
 };
 use vtcode_commons::provider::Provider;
 use vtcode_config::constants::{models, urls};
@@ -695,7 +695,11 @@ impl LLMProvider for AnthropicProvider {
         vtcode_computer_use::gate::native_route_supported(Provider::Anthropic, super::computer_use::PROTOCOL)
     }
 
-    async fn generate_native(&self, request: LLMRequest) -> Result<NativeResponse, LLMError> {
+    async fn generate_native(
+        &self,
+        request: LLMRequest,
+        history: &[NativeExchange],
+    ) -> Result<NativeResponse, LLMError> {
         let resolved_model = self.resolved_request_model(&request).to_string();
         if !vtcode_computer_use::gate::native_route_supported(Provider::Anthropic, super::computer_use::PROTOCOL) {
             return Err(LLMError::Provider {
@@ -707,6 +711,7 @@ impl LLMProvider for AnthropicProvider {
         // native turn surfaces as an error for the run loop to decide on.
         let mut anthropic_request = self.convert_to_anthropic_format(&request)?;
         native::declare(&mut anthropic_request);
+        native::replay(&mut anthropic_request, history)?;
 
         let AnthropicHttpResponse { response, request_id, organization_id } =
             self.send_request(&request, &anthropic_request).await?;

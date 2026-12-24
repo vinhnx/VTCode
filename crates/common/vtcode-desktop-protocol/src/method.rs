@@ -142,3 +142,8 @@ pub const TASK_STOP: &str = "session/task/stop";
 pub const DIAGNOSTICS_CHECKUP: &str = "diagnostics/checkup";
 /// Apply one directly-appliable setup repair by id.
 pub const DIAGNOSTICS_APPLY: &str = "diagnostics/apply";
+
+/// Ask the app to look at, or act on, the page in its Browser tab.
+pub const BROWSER_REQUEST: &str = "browser/request";
+/// Answer one `browser/request`. A screenshot takes several answers.
+pub const BROWSER_RESPOND: &str = "browser/respond";
