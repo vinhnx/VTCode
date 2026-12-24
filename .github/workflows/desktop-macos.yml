@@ -1,16 +1,9 @@
 name: Desktop macOS
 
+# A weekly backstop for the checks that run on the developer's Mac (scripts/check.sh macos), plus an app bundle to try.
+# It does not run for each change: GitHub has few free macOS runners.
 on:
-  # ci.yml calls this for pull requests and pushes to main that touch a path in DESKTOP_PATHS (scripts/ci_scope.py).
-  workflow_call:
-  # The bundle build takes 10 to 28 minutes of a macOS runner and releases build their own, so it runs once a week, or
-  # on demand.
   workflow_dispatch:
-    inputs:
-      bundle:
-        description: "Also build and upload the app bundle"
-        type: boolean
-        default: true
   schedule:
     # Every Monday 05:30 UTC.
     - cron: "30 5 * * 1"
@@ -38,7 +31,6 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           key: desktop-macos
-          # Only main saves: the 10 GB cache limit is shared, and nothing else can read a pull request's cache.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
@@ -59,41 +51,16 @@ jobs:
           # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
           tool: nextest@${{ steps.nextest.outputs.version }}
 
-      # Workspace clippy runs with --all-features, which unifies away the
-      # desktop's reduced dependency features (e.g. vtcode-bash-runner without
-      # its default executors). Lint the desktop's own feature graph here.
-      - name: Lint the desktop feature graph
-        run: cargo clippy --locked -p vtcode-desktop --all-targets -- -D warnings
-
-      - name: Run host, UI, protocol, and GUI tests
-        run: cargo nextest run --locked -p vtcode-ui -p vtcode-desktop-protocol -p vtcode-desktop
-
-      # The smoke tests shell out to rg, like in ci.yml.
+      # The smoke tests shell out to rg.
       - name: Install ripgrep
         uses: taiki-e/install-action@v2.90.13
         with:
           tool: ripgrep@15.2.0
 
-      # One nextest run for the desktop service tests and the macOS smoke tests of ci.yml's platform-smoke job, so they
-      # share one build. Separate runs recompile the `vtcode` package graph.
-      - name: Test the headless service, concurrent-install refusal and macOS smoke set
-        run: |
-          desktop='(package(vtcode) & (binary(/desktop_server/) | test(update_install_refuses_a_second_concurrent_install)))'
-          smoke='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/))) | (package(vtcode-core) & binary(/pty_tests/))'
-          cargo nextest run --locked --no-tests fail --profile ci-partition -p vtcode-safety -p vtcode -p vtcode-core \
-            -E "$desktop | $smoke"
-
-      - name: Test macOS bundle assembly safeguards
-        run: bash scripts/tests/test_package_desktop_macos.sh
-
-      - name: Test exact-path desktop launch
-        run: bash scripts/tests/test_open_desktop_macos.sh
-
-      - name: Test desktop installer option
-        run: bash scripts/tests/test_install_desktop.sh
+      - name: Run the Mac checks
+        run: ./scripts/check.sh macos
 
       - name: Build and verify the app bundle
-        if: ${{ inputs.bundle || github.event_name == 'schedule' }}
         env:
           # The CI bundle is an ad hoc signed, 7-day artifact: thin LTO +
           # 4 codegen units instead of fat LTO + 1 (same as Linux/Windows
@@ -102,7 +69,6 @@ jobs:
         run: scripts/package-desktop-macos.sh "$RUNNER_TEMP/VT Code.app"
 
       - name: Upload the app bundle
-        if: ${{ inputs.bundle || github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: vtcode-desktop-macos-${{ github.sha }}

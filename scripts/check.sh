@@ -137,7 +137,8 @@ run_tests() {
 			print_warning "nextest profile 'ci' is unavailable; using the default profile."
 		fi
 		print_status "Using cargo-nextest (${test_profile} profile)..."
-		cargo nextest run --profile "$test_profile" || test_exit=$?
+		# The whole workspace, like CI. This includes the harness regression tests.
+		cargo nextest run --locked --workspace --profile "$test_profile" || test_exit=$?
 	else
 		print_warning "cargo-nextest not found. Falling back to cargo test."
 		cargo test --workspace || test_exit=$?
@@ -344,6 +345,44 @@ run_harness_regression_tests() {
 	fi
 }
 
+# Checks that need a Mac: the desktop app, and the sandbox, terminal and TUI code
+# that differs by platform. GitHub has few free macOS runners, so these run here:
+# from the pre-push hook, from release.sh, and weekly in desktop-macos.yml.
+run_macos_checks() {
+	if [ "$(uname -s)" != "Darwin" ]; then
+		print_error "The macOS checks need a Mac."
+		return 1
+	fi
+	print_status "Running macOS checks (desktop app, sandbox, terminal, TUI)..."
+	local failed=0
+	local script
+	for script in test_package_desktop_macos test_open_desktop_macos test_install_desktop; do
+		if ! bash "scripts/tests/$script.sh"; then
+			print_error "scripts/tests/$script.sh failed."
+			failed=1
+		fi
+	done
+
+	# Workspace clippy uses --all-features, which hides mistakes in the desktop's
+	# own reduced feature set (e.g. vtcode-bash-runner without default executors).
+	cargo clippy --locked -p vtcode-desktop --all-targets -- -D warnings || failed=1
+	cargo nextest run --locked --no-tests fail --profile ci-partition \
+		-p vtcode-ui -p vtcode-desktop-protocol -p vtcode-desktop || failed=1
+
+	# One run for the desktop service and smoke tests, so they share a build.
+	local desktop='(package(vtcode) & (binary(/desktop_server/) | test(update_install_refuses_a_second_concurrent_install)))'
+	local smoke='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/))) | (package(vtcode-core) & binary(/pty_tests/))'
+	cargo nextest run --locked --no-tests fail --profile ci-partition \
+		-p vtcode-safety -p vtcode -p vtcode-core -E "$desktop | $smoke" || failed=1
+
+	if [ "$failed" -eq 0 ]; then
+		print_success "macOS checks passed!"
+		return 0
+	fi
+	print_error "macOS checks failed."
+	return 1
+}
+
 # Run Zen governance checks. Both production scans are enforced (the allowlist
 # is clean and every entry names a current finding); allowlist hygiene stays
 # warn-first so refactors surface stale entries without blocking. The
@@ -535,7 +574,6 @@ main() {
 	run_bash_runner_feature_matrix || ((failed_checks++))
 	run_build || ((failed_checks++))
 	run_tests || ((failed_checks++))
-	run_harness_regression_tests || ((failed_checks++))
 	run_docs || ((failed_checks++))
 
 	echo ""
@@ -583,6 +621,9 @@ case "${1:-}" in
 "harness")
 	run_harness_regression_tests
 	;;
+"macos")
+	run_macos_checks
+	;;
 "perf-tools")
 	run_perf_tool_tests
 	;;
@@ -604,6 +645,7 @@ case "${1:-}" in
 	echo "  features - Clippy vtcode-bash-runner across its feature subsets"
 	echo "  test    - Run tests"
 	echo "  harness - Run focused PTY/TUI harness regression tests"
+	echo "  macos   - Desktop app, sandbox and terminal checks that need a Mac (CI does not run them per change)"
 	echo "  perf-tools - Run performance tool contract tests"
 	echo "  build   - Build the project"
 	echo "  docs    - Generate documentation and run doctests"

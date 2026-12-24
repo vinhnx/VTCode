@@ -7,7 +7,7 @@ This document describes the CI/CD pipeline and code quality tools used in the vt
 The project runs these GitHub Actions workflows: `ci.yml` (PR/main quality gate),
 `build-linux-windows.yml` (release binaries), `webmcp.yml` (Pages deploy),
 `hotpath-benchmark.yml` + `hotpath-relay.yml` (benchmarks), `desktop-macos.yml`
-(desktop validation), `deny.yml` (dependency audit), and `verify-lockfile.yml`
+(weekly macOS checks and app bundle), `deny.yml` (dependency audit), and `verify-lockfile.yml`
 (action pin verification). See [action lockfiles](#action-lockfiles)
 for how `uses:` refs are pinned.
 
@@ -131,7 +131,8 @@ relax a group or limit without updating that test and this section.
 **Triggers:**
 
 - Manual `workflow_dispatch` with release tag input
-- Dispatched from `scripts/release.sh` Step 3.5 via `gh workflow run`
+- Dispatched from `scripts/release.sh` Step 3.5 via `gh workflow run`. The script then builds the macOS binaries and
+  waits for this run in Step 4, so both happen at the same time
 
 **Rust toolchain:** every Rust setup step (three in this workflow, two in `hotpath-benchmark.yml`, one each in
 `deny.yml` and `desktop-macos.yml`) explicitly selects the version in `rust-toolchain.toml`, currently 1.100.1.
@@ -389,10 +390,6 @@ passed. If `scope` fails, the jobs run as if everything had changed.
   folders. Unknown paths run them. `scripts/tests/test_ci_scope.py` fails if Rust code embeds a file on that list.
 - **web**: typechecks, tests and builds the website and the WebMCP editor when their inputs change. `webmcp.yml`
   repeats these checks on `main` before it deploys.
-- **desktop**: calls `desktop-macos.yml` when the diff touches `DESKTOP_PATHS` in `scripts/ci_scope.py`. It also runs the
-  macOS smoke tests, so one macOS runner does both and the `vtcode` crates build once for them. It does not build the
-  app bundle: that takes 10 to 28 minutes, so `desktop-macos.yml` does it every Monday (05:30 UTC) or on demand with
-  `gh workflow run desktop-macos.yml`. After changing how the app is packaged, start it by hand.
 - **fast-gates** (seconds): `cargo fmt --all -- --check` plus the governance gates
   sourced from `scripts/common.sh` (`run_repo_governance_gates`), the structured
   logging lint, and the agent legibility lint. Every step runs even after another
@@ -402,19 +399,12 @@ passed. If `scope` fails, the jobs run as if everything had changed.
 - **tests**: `cargo nextest run --locked --profile ci-partition`. Pushes to main and
   manual dispatches run `--workspace`; pull requests run only the packages the diff
   can reach via `scripts/select_tests.py` (see [test selection](#test-selection-on-pull-requests)).
-- **platform-smoke**: runs when Rust changed. Windows (`windows-latest`) always runs. macOS (`macos-15`) runs only when
-  `desktop` does not, and on pull requests only for `MACOS_PREFIXES` in `scripts/ci_scope.py` (sandbox and terminal
-  code); other Rust changes are tested on macOS once they reach `main`. This is a bounded
-  nextest matrix, each running one `cargo nextest run` invocation whose `-E`
-  filter combines the sandbox path-policy tests
-  (`vtcode-safety::sandboxing::policy`), the platform-neutral TUI/tool-schema
-  snapshot binaries in `vtcode`, and on macOS the `#[cfg(unix)]` PTY harness
-  (`vtcode-core::pty_tests`). One invocation shares a single build graph:
-  separate per-package runs re-unify features per root and recompile the
-  workspace chain (~7 minutes on macOS). Toolchain pin, pinned nextest version,
-  ripgrep, and `profile.ci-partition` match the Linux `tests` job, with a per-OS
-  rust-cache key. The Linux-only `VTCODE_LINUX_SANDBOX_EXECUTABLE` hook is not set
-  because the selected tests do not need a sandbox launcher.
+- **platform-smoke**: a bounded Windows (`windows-latest`) nextest run. `main` runs it when Rust changed. Pull requests
+  run it only for sandbox, terminal and process code, `Cargo.lock` (`PLATFORM_PREFIXES` in `scripts/ci_scope.py`), or
+  `ci.yml`. One nextest run covers the sandbox path-policy tests (`vtcode-safety::sandboxing::policy`) and the
+  platform-neutral TUI and tool-schema snapshot binaries in `vtcode`, so they share one build.
+
+There is no macOS job here; see [macOS checks](#macos-checks).
 
 **Contract:**
 
@@ -425,16 +415,34 @@ passed. If `scope` fails, the jobs run as if everything had changed.
   Pull requests never save Rust caches: the repository shares 10 GB, one PR used
   over 4 GB of it, and nothing else can read a PR's cache. A PR that changes
   `Cargo.lock` therefore rebuilds the changed dependencies on every push.
-- `platform-smoke` and `desktop` wait for `fast-gates` to pass, so a formatting
-  or governance error does not occupy a macOS or Windows runner.
+- `platform-smoke` waits for `fast-gates` to pass, so a formatting or governance
+  error does not occupy a Windows runner.
 - A new commit cancels a pull request's running checks. On `main` the running checks
   finish first, and only the newest waiting run follows, covering every change since
   the last green one.
 - Platform coverage is deliberately bounded. The full suite stays on Linux;
-  `platform-smoke` runs a small cross-platform subset on macOS and Windows to
-  catch shared-code regressions early without letting platform quirks in
-  unrelated tests block PRs. `desktop-macos.yml` and the release build workflow
-  cover the desktop and release paths on those platforms.
+  `platform-smoke` runs a small subset on Windows to catch shared-code regressions
+  without letting platform quirks in unrelated tests block PRs.
+
+### macOS checks
+
+These run on the developer's Mac, not on GitHub. GitHub has few free macOS runners, jobs were cancelled while
+waiting for one, and a runner spent about 15 minutes compiling for seconds of tests.
+
+```bash
+./scripts/check.sh macos
+```
+
+It lints and tests the desktop app, and runs the desktop service, sandbox path-policy, TUI snapshot and PTY tests. It runs:
+
+- from the pre-push hook, on a Mac, when a change touches `DESKTOP_PATHS` or `PLATFORM_PREFIXES` in `scripts/ci_scope.py`
+  (install the hooks once with `./scripts/install-hooks.sh`);
+- from `scripts/release.sh`, before the version is tagged;
+- every Monday (05:30 UTC) in `desktop-macos.yml`, which also builds the app bundle. Start it by hand with
+  `gh workflow run desktop-macos.yml --ref <branch>`.
+
+GitHub does not enforce these checks on a pull request. Before merging one from someone without a Mac, read
+the change, then run them on its branch: they execute its code on your machine.
 
 ### Test selection on pull requests
 
@@ -589,7 +597,8 @@ Use the provided development check script to run the same checks locally:
 # Run specific checks
 ./scripts/check.sh fmt      # Format check
 ./scripts/check.sh clippy   # Clippy check
-./scripts/check.sh test     # Run tests
+./scripts/check.sh test     # Run the workspace tests
+./scripts/check.sh macos    # Desktop, sandbox and terminal checks that need a Mac
 ./scripts/check.sh build    # Build project
 ./scripts/check.sh docs     # Generate docs
 ./scripts/check.sh unsafe-docs # Gate unsafe SAFETY/allowance + type-position contract + unsafe fn # Safety docs
@@ -659,11 +668,11 @@ AGENTS.md, because agents skip steps):
 | Hook                       | Runs                                                                                                                                            | Budget       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | `scripts/hooks/pre-commit` | Compare staged `.rs` blobs against rustfmt output using the staged config + `run_repo_governance_gates` + docs-map regeneration for staged docs | ~2s          |
-| `scripts/hooks/pre-push`   | `./scripts/check-dev.sh --quiet --workspace` (the CI fast gate, workspace scope)                                                                | ~10-30s warm |
+| `scripts/hooks/pre-push`   | `./scripts/check-dev.sh --quiet --workspace`, and on a Mac `./scripts/check.sh macos` when needed                                               | ~10-30s warm |
 
-Tests are deliberately not repeated in hooks: CI runs the full suite on `main`
-and the diff-reachable selection on PRs, so a local re-run would only add the
-waiting the gate design removes. Remove the hooks with
+The Linux tests are deliberately not repeated in hooks: CI runs the full suite on
+`main` and the diff-reachable selection on PRs. The macOS checks are in the hook
+because CI does not run them for each change. Remove the hooks with
 `git config --unset core.hooksPath`.
 
 ### 2. Editor Integration

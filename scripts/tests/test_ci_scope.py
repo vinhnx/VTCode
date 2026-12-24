@@ -17,6 +17,8 @@ import ci_scope  # noqa: E402
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
 DESKTOP = (ROOT / ".github/workflows/desktop-macos.yml").read_text()
 GATED = "needs.fast-gates.result == 'success'"
+CHECK = (ROOT / "scripts/check.sh").read_text()
+HOOK = (ROOT / "scripts/hooks/pre-push").read_text()
 EMBED = re.compile(r'include(?:_str|_bytes)?!\s*\(\s*(concat!\(\s*env!\("CARGO_MANIFEST_DIR"\)\s*,\s*)?"([^"]+)"')
 
 
@@ -108,7 +110,7 @@ class ScopeTests(unittest.TestCase):
         for path in paths:
             self.assertTrue(ci_scope.needs_web([path.replace("**", "file")]), path)
 
-    def test_desktop_inputs_select_the_desktop_job(self):
+    def test_desktop_inputs_need_the_mac_checks(self):
         for path in (
             "Cargo.lock",
             "crates/codegen/vtcode-desktop/src/main.rs",
@@ -119,7 +121,7 @@ class ScopeTests(unittest.TestCase):
             "tests/desktop_server.rs",
             ".github/workflows/desktop-macos.yml",
         ):
-            self.assertTrue(ci_scope.needs_desktop(["docs/faq.md", path]), path)
+            self.assertTrue(ci_scope.needs_mac(["docs/faq.md", path]), path)
         for path in (
             "crates/codegen/vtcode-core/src/lib.rs",
             "crates/codegen/vtcode-desktop-extra/src/lib.rs",
@@ -128,28 +130,33 @@ class ScopeTests(unittest.TestCase):
             "crates/codegen/vtcode-desktop/AGENTS.md",
             "apps/site/index.html",
         ):
-            self.assertFalse(ci_scope.needs_desktop([path]), path)
-        self.assertTrue(ci_scope.needs_desktop([]), "an empty diff is unknown")
+            self.assertFalse(ci_scope.needs_mac([path]), path)
+        self.assertTrue(ci_scope.needs_mac([]), "an empty diff is unknown")
 
-    def test_desktop_and_macos_paths_exist(self):
-        # A renamed folder would silently stop selecting its job.
+    def test_desktop_and_platform_paths_exist(self):
+        # A renamed folder would silently stop selecting its checks.
         tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
-        for path in (*ci_scope.DESKTOP_PATHS, *ci_scope.MACOS_PREFIXES):
+        for path in (*ci_scope.DESKTOP_PATHS, *ci_scope.PLATFORM_PREFIXES):
             self.assertTrue(any(name.startswith(path) for name in tracked), path)
 
-    def test_pull_requests_use_a_mac_only_for_code_that_behaves_differently_there(self):
+    def test_sandbox_and_terminal_code_is_checked_on_every_platform(self):
         for path in (
             "crates/codegen/vtcode-safety/src/sandboxing/manager.rs",
             "crates/codegen/vtcode-core/src/tools/pty/manager.rs",
             "crates/codegen/vtcode-core/src/tools/pty.rs",
-            ".github/workflows/ci.yml",
+            "crates/codegen/vtcode-bash-runner/src/pipe.rs",
+            "Cargo.lock",
         ):
-            self.assertTrue(ci_scope.needs_macos([path], on_main=False), path)
+            self.assertTrue(ci_scope.needs_mac([path]), path)
+            self.assertTrue(ci_scope.needs_windows([path], on_main=False), path)
+
+    def test_pull_requests_leave_shared_code_on_windows_to_main(self):
         shared = ["crates/codegen/vtcode-core/src/lib.rs"]
-        self.assertFalse(ci_scope.needs_macos(shared, on_main=False))
-        self.assertTrue(ci_scope.needs_macos(shared, on_main=True), "main covers what pull requests leave out")
-        self.assertFalse(ci_scope.needs_macos(["apps/site/index.html"], on_main=True))
-        self.assertTrue(ci_scope.needs_macos([], on_main=False), "an empty diff is unknown")
+        self.assertFalse(ci_scope.needs_windows(shared, on_main=False))
+        self.assertTrue(ci_scope.needs_windows(shared, on_main=True))
+        self.assertTrue(ci_scope.needs_windows([".github/workflows/ci.yml"], on_main=False), "the job itself changed")
+        self.assertFalse(ci_scope.needs_windows(["apps/site/index.html"], on_main=True))
+        self.assertTrue(ci_scope.needs_windows([], on_main=False), "an empty diff is unknown")
 
     def test_jobs_run_when_the_scope_is_unknown(self):
         # A failed scope job leaves the outputs empty, which must not skip anything.
@@ -157,39 +164,30 @@ class ScopeTests(unittest.TestCase):
             ("web", "needs.scope.outputs.web != 'false'"),
             ("clippy", "needs.scope.outputs.rust != 'false'"),
             ("tests", "needs.scope.outputs.rust != 'false'"),
-            ("platform-smoke", f"{GATED} && needs.scope.outputs.rust != 'false'"),
-            ("desktop", f"{GATED} && needs.scope.outputs.desktop != 'false'"),
+            ("platform-smoke", f"{GATED} && needs.scope.outputs.windows != 'false'"),
         ):
             self.assertIn(f"    if: ${{{{ !cancelled() && {guard} }}}}\n", job(CI, name), name)
 
-    def test_macos_and_windows_runners_wait_for_the_fast_gates(self):
-        for name in ("platform-smoke", "desktop"):
-            self.assertIn("    needs: [scope, fast-gates]\n", job(CI, name), name)
+    def test_windows_waits_for_the_fast_gates(self):
+        self.assertIn("    needs: [scope, fast-gates]\n", job(CI, "platform-smoke"))
 
-    def test_at_most_one_macos_job_runs(self):
-        # The desktop job runs the smoke tests too, so the macOS leg is for diffs that do not start it.
-        self.assertIn("    uses: $/.github/workflows/desktop-macos.yml\n", job(CI, "desktop"))
-        legs = re.search(r"include: \$\{\{ fromJSON\((.+?) && '(\[.*?\])' \|\| '(\[.*?\])'\) \}\}", CI)
-        assert legs is not None
-        windows = {"os": "windows-latest", "run_pty": False}
-        self.assertEqual(
-            legs.group(1), "needs.scope.outputs.desktop == 'false' && needs.scope.outputs.macos != 'false'"
-        )
-        self.assertEqual(json.loads(legs.group(2)), [{"os": "macos-15", "run_pty": True}, windows])
-        self.assertEqual(json.loads(legs.group(3)), [windows])
-
-    def test_the_desktop_job_runs_every_macos_smoke_test(self):
-        shared = re.search(r"filter='(\(package\(vtcode-safety\).+)'", CI)
-        pty = re.search(r'filter="\$filter \| (.+)"', CI)
-        assert shared is not None and pty is not None
-        self.assertIn(f"{shared.group(1)} | {pty.group(1)}", DESKTOP)
-        self.assertIn("--profile ci-partition -p vtcode-safety -p vtcode -p vtcode-core", DESKTOP)
-
-    def test_only_ci_starts_the_desktop_checks_for_a_change(self):
+    def test_changes_do_not_wait_for_a_github_mac(self):
+        # GitHub has few free Macs and jobs were cancelled while waiting for one, so these checks run on the developer's Mac.
+        self.assertNotIn("macos", re.sub(r"(?m)^\s*#.*$", "", CI))
         triggers = DESKTOP.split("\npermissions:", 1)[0]
-        self.assertNotRegex(triggers, r"(?m)^  (push|pull_request):")
-        for trigger in ("workflow_call", "workflow_dispatch", "schedule"):
-            self.assertRegex(triggers, rf"(?m)^  {trigger}:", trigger)
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", triggers), ["workflow_dispatch", "schedule"])
+
+    def test_the_mac_checks_are_one_command_everywhere(self):
+        command = "./scripts/check.sh macos"
+        release = (ROOT / "scripts/release.sh").read_text()
+        for name, text in (("workflow", DESKTOP), ("pre-push hook", HOOK), ("release", release)):
+            self.assertIn(command, text, name)
+
+    def test_the_mac_checks_include_the_windows_smoke_set(self):
+        shared = re.search(r"-E '(\(package\(vtcode-safety\).+)'", job(CI, "platform-smoke"))
+        assert shared is not None
+        self.assertIn(shared.group(1), CHECK)
+        self.assertIn("(package(vtcode-core) & binary(/pty_tests/))", CHECK)
 
     def test_only_main_saves_rust_caches(self):
         # The 10 GB cache limit is shared, and only its own pull request can read what a pull request saves.

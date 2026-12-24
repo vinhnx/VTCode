@@ -1,6 +1,11 @@
 # Pull-request and main-branch quality gate: formatting, workspace lint, the
-# full nextest suite on Linux, a bounded nextest smoke matrix on macOS and
-# Windows, the desktop app, and the website and WebMCP editor.
+# full nextest suite on Linux, a bounded nextest smoke set on Windows, and the
+# website and WebMCP editor.
+#
+# The macOS checks are not here: GitHub has few free macOS runners, and jobs
+# were cancelled while waiting for one. They run on the developer's Mac (`scripts/check.sh
+# macos`, from the pre-push hook and scripts/release.sh), and once a week in
+# desktop-macos.yml.
 #
 # A short `scope` job reads the diff first, so a change starts only the jobs it
 # can break (scripts/ci_scope.py). Fast gates always run.
@@ -18,8 +23,7 @@
 #   changed packages plus every package that transitively depends on them via
 #   normal/dev/build edges. The inputs that rerun everything are listed in
 #   scripts/select_tests.py (`--explain-rerun-all`).
-# - macOS and Windows runners start after the fast gates pass. At most one job
-#   uses a Mac.
+# - The Windows runner starts after the fast gates pass.
 # - Every check in a job runs even after another fails, so one red job lists
 #   every failure instead of the first.
 
@@ -52,8 +56,7 @@ jobs:
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
       web: ${{ steps.scope.outputs.web }}
-      desktop: ${{ steps.scope.outputs.desktop }}
-      macos: ${{ steps.scope.outputs.macos }}
+      windows: ${{ steps.scope.outputs.windows }}
     permissions:
       contents: read
       actions: read # find the last run that passed on main
@@ -125,13 +128,6 @@ jobs:
           ../webmcp/node_modules/.bin/tsc -p .
           bun test
           ./build.sh
-
-  # Also runs the macOS smoke tests, so `platform-smoke` leaves macOS out when this job runs.
-  desktop:
-    name: Desktop
-    needs: [scope, fast-gates]
-    if: ${{ !cancelled() && needs.fast-gates.result == 'success' && needs.scope.outputs.desktop != 'false' }}
-    uses: $/.github/workflows/desktop-macos.yml
 
   fast-gates:
     name: Fast gates (fmt + governance)
@@ -335,24 +331,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Bounded cross-platform coverage: a platform-neutral subset of nextest on
-  # macOS and Windows, plus the Unix PTY harness on macOS. Deliberately not the
-  # full suite — Unix-only PTY/sandbox-launcher tests and memory-heavy agent
-  # runner tests stay in the Linux `tests` job. A platform quirk in an unrelated
-  # test must not block PRs, but a regression in shared, platform-sensitive code
-  # (tool schemas, TUI rendering, sandbox path policy, PTY sessions) should.
+  # Bounded Windows smoke job: the sandbox path policy, TUI baselines and tool schemas that shared code can break. The
+  # full suite stays on Linux, so platform quirks in unrelated tests do not block a change.
   platform-smoke:
-    name: Platform smoke (${{ matrix.os }})
+    name: Platform smoke (windows-latest)
     needs: [scope, fast-gates]
-    if: ${{ !cancelled() && needs.fast-gates.result == 'success' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.fast-gates.result == 'success' && needs.scope.outputs.windows != 'false' }}
+    runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      # The macOS leg runs only when the `desktop` job, which runs the same tests, does not. An unknown scope starts that
-      # job. Windows sets no run_pty: pty_tests and the real CLI sandbox launcher are Unix-only.
-      matrix:
-        include: ${{ fromJSON(needs.scope.outputs.desktop == 'false' && needs.scope.outputs.macos != 'false' && '[{"os":"macos-15","run_pty":true},{"os":"windows-latest","run_pty":false}]' || '[{"os":"windows-latest","run_pty":false}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -369,8 +355,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
-          # Cross-OS matrix jobs must not share a cache key (docs/development/ci-cd.md).
-          key: platform-smoke-${{ matrix.os }}
+          key: platform-smoke-windows-latest
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Resolve nextest version
@@ -391,17 +376,13 @@ jobs:
         with:
           tool: nextest@${{ steps.nextest.outputs.version }}
 
-      # Kept in sync with the Linux tests job: agent-loop tests shell out to rg.
-      # No sandbox launcher is configured here — VTCODE_LINUX_SANDBOX_EXECUTABLE is
-      # a Linux-only hook and the selected tests do not depend on it.
-      # Windows: install-action's cargo-binstall fallback needs `unzip`, which
-      # current windows-latest images no longer ship (Git 2.56 dropped it from
-      # Git Bash; Git's bin dirs vary by image), so fetch the pinned release
-      # zip directly and expand it with the in-box Expand-Archive. Use
-      # [IO.File]::AppendAllText for GITHUB_PATH: pwsh 7's utf8NoBOM encoding
+      # Agent-loop tests shell out to rg. install-action's cargo-binstall fallback
+      # needs `unzip`, which current windows-latest images no longer ship (Git
+      # 2.56 dropped it from Git Bash; Git's bin dirs vary by image), so fetch the
+      # pinned release zip directly and expand it with the in-box Expand-Archive.
+      # Use [IO.File]::AppendAllText for GITHUB_PATH: pwsh 7's utf8NoBOM encoding
       # does not exist on PowerShell 5.1 runners.
-      - name: Install ripgrep (Windows)
-        if: runner.os == 'Windows'
+      - name: Install ripgrep
         shell: pwsh
         run: |
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -415,25 +396,9 @@ jobs:
           $binDir = Join-Path $dest "ripgrep-$version-x86_64-pc-windows-msvc"
           [System.IO.File]::AppendAllText($env:GITHUB_PATH, "$binDir`n")
 
-      - name: Install ripgrep
-        if: runner.os != 'Windows'
-        uses: taiki-e/install-action@v2.90.13
-        with:
-          # Pinned like the Linux job (binstall fallback: TLS only, no checksum).
-          tool: ripgrep@15.2.0
-
-      # One nextest invocation for every smoke target so they share a build
-      # graph: separate per-package calls re-unify features per root and
-      # recompile the workspace chain (about 7 minutes on macOS).
-      - name: Smoke tests (sandbox policy, TUI baselines, macOS PTY harness)
+      # One nextest run, so the packages share a build. scripts/check.sh macos runs the same set on a Mac.
+      - name: Smoke tests (sandbox policy, TUI baselines, tool schemas)
         shell: bash
-        env:
-          RUN_PTY: ${{ matrix.run_pty }}
         run: |
-          packages=(-p vtcode-safety -p vtcode)
-          filter='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)))'
-          if [ "$RUN_PTY" = "true" ]; then
-            packages+=(-p vtcode-core)
-            filter="$filter | (package(vtcode-core) & binary(/pty_tests/))"
-          fi
-          cargo nextest run --locked --profile ci-partition "${packages[@]}" -E "$filter"
+          cargo nextest run --locked --profile ci-partition -p vtcode-safety -p vtcode \
+            -E '(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)))'

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Decide which groups of CI jobs a change needs: Rust, web, desktop and macOS.
+"""Decide which checks a change needs: Rust, web, Windows and Mac.
 
-Prints ``rust``, ``web``, ``desktop`` and ``macos`` as ``<name>=<bool>`` lines for ``$GITHUB_OUTPUT``. It needs no Rust
-toolchain, so ``ci.yml`` can ask before it starts any Rust, macOS or Windows runner. ``select_tests.py`` then narrows
-the Rust tests by package.
+Prints ``rust``, ``web``, ``windows`` and ``mac`` as ``<name>=<bool>`` lines. ``ci.yml`` starts its jobs from the first
+three. The pre-push hook reads ``mac``: those checks run on the developer's Mac (``scripts/check.sh macos``), because
+GitHub has few free macOS runners. It needs no Rust toolchain. ``select_tests.py`` then narrows the Rust tests by package.
 
 The Rust jobs are skipped only when every changed file is on the short list of paths that cannot reach a Rust build.
 Anything unknown runs them. ``scripts/tests/test_ci_scope.py`` checks that no file embedded in Rust code is on the list.
@@ -56,6 +56,7 @@ DESKTOP_PATHS = frozenset(
         "tests/desktop_server.rs",
         "scripts/package-desktop-macos.sh",
         "scripts/open-desktop-macos.sh",
+        "scripts/check.sh",
         "scripts/install.sh",
         "scripts/tests/test_package_desktop_macos.sh",
         "scripts/tests/test_open_desktop_macos.sh",
@@ -64,10 +65,11 @@ DESKTOP_PATHS = frozenset(
     }
 )
 
-# Sandbox and terminal code that takes another path on macOS than on Linux, and the workflow that tests it. The desktop
-# job covers its own paths. Everything else is smoke-tested on macOS after it reaches main.
-MACOS_PREFIXES = (
-    ".github/workflows/ci.yml",
+# Sandbox, terminal and process code that differs by operating system, and the lockfile, which holds dependencies for one
+# platform only. Windows runs these on pull requests; everything else is smoke-tested there after it reaches main.
+PLATFORM_PREFIXES = (
+    "Cargo.lock",
+    "crates/codegen/vtcode-bash-runner/",
     "crates/codegen/vtcode-core/src/sandboxing/",
     "crates/codegen/vtcode-core/src/tools/pty",
     "crates/codegen/vtcode-core/tests/pty_",
@@ -96,19 +98,23 @@ def needs_web(changed: list[str]) -> bool:
     return any(path.startswith(WEB_DIRS) or path in WEB_FILES for path in changed)
 
 
-def needs_desktop(changed: list[str]) -> bool:
-    """An empty diff counts as unknown, so it runs the desktop job."""
+def needs_mac(changed: list[str]) -> bool:
+    """An empty diff counts as unknown, so it runs the Mac checks."""
     folders = tuple(path for path in DESKTOP_PATHS if path.endswith("/"))
     return not changed or any(
-        path in DESKTOP_PATHS or (path.startswith(folders) and not cannot_reach_rust(path)) for path in changed
+        path in DESKTOP_PATHS or (path.startswith((*folders, *PLATFORM_PREFIXES)) and not cannot_reach_rust(path))
+        for path in changed
     )
 
 
-def needs_macos(changed: list[str], *, on_main: bool) -> bool:
-    """Whether the smoke tests need a Mac. Pull requests ask only for code that behaves differently there."""
+def needs_windows(changed: list[str], *, on_main: bool) -> bool:
+    """An empty diff counts as unknown, so it runs the Windows job."""
     if on_main or not changed:
         return needs_rust(changed)
-    return any(path.startswith(MACOS_PREFIXES) for path in changed)
+    return any(
+        path == ".github/workflows/ci.yml" or (path.startswith(PLATFORM_PREFIXES) and not cannot_reach_rust(path))
+        for path in changed
+    )
 
 
 def main() -> int:
@@ -120,8 +126,8 @@ def main() -> int:
     needs = {
         "rust": needs_rust(changed),
         "web": needs_web(changed),
-        "desktop": needs_desktop(changed),
-        "macos": needs_macos(changed, on_main=args.main),
+        "windows": needs_windows(changed, on_main=args.main),
+        "mac": needs_mac(changed),
     }
     for name, needed in needs.items():
         print(f"{name}={str(needed).lower()}")

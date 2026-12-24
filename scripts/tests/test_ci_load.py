@@ -492,6 +492,33 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
         )
         self.assertNotIn("vinhnx/VTCode.git", RELEASE)
 
+    def test_scripts_do_not_pass_jq_arguments_to_gh(self):
+        # `gh --jq` takes one expression. `--jq --arg name value` fails, and the release script hid the error for months.
+        for path in sorted((ROOT / "scripts").glob("*.sh")):
+            self.assertNotRegex(path.read_text(), r"--jq\s+--arg", path.name)
+
+    def test_release_builds_macos_while_ci_runs(self):
+        """The CI dispatch returns at once; Step 4 waits for the run after the local builds."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("gh", "git", "sleep"):
+                stub = Path(tmp) / name
+                stub.write_text(f'#!/bin/bash\nprintf "%s\\n" "{name} $*" >> "$CALLS"\n')
+                stub.chmod(0o755)
+            calls = Path(tmp) / "calls"
+            script = (
+                "print_info() { :; }; print_success() { :; }; print_warning() { :; }; "
+                f'source "{ROOT}/scripts/release-build.sh"; trigger_ci_builds 9.8.7 false'
+            )
+            env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls)}
+            subprocess.run(["bash", "-euo", "pipefail", "-c", script], env=env, check=True, timeout=20)
+            self.assertEqual(
+                calls.read_text().splitlines(),
+                [
+                    "git push origin --tags --no-verify",
+                    "gh workflow run build-linux-windows.yml --field tag=9.8.7",
+                ],
+            )
+
 
 class ZizmorGateTests(unittest.TestCase):
     """Guards the CI/local parity of the workflow static-analysis gate."""

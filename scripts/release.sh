@@ -230,12 +230,14 @@ main() {
 	# workspace (features, targets, lockfile) in ~1-2 min without codegen.
 	if [[ "$skip_binaries" == 'false' && "$skip_release" == 'false' ]]; then
 		if [[ "$dry_run" == 'true' ]]; then
-			print_info "Step 1 (dry-run): Would run cargo check for x86_64-apple-darwin and aarch64-apple-darwin"
+			print_info "Step 1 (dry-run): Would run cargo check for x86_64-apple-darwin and aarch64-apple-darwin, then ./scripts/check.sh macos"
 		else
 			print_info "Step 1: Local sanity check (macOS: both architectures)..."
 			ensure_macos_rust_targets
 			env CARGO_BUILD_RUSTC_WRAPPER= RUSTC_WRAPPER= cargo check --locked --profile release \
 				--target x86_64-apple-darwin --target aarch64-apple-darwin --jobs 4
+			# CI does not run the Mac checks for each change, so a release must.
+			(cd "$SCRIPT_DIR/.." && ./scripts/check.sh macos)
 		fi
 	fi
 
@@ -489,24 +491,19 @@ main() {
 		# Download Linux and Windows binaries from CI artifacts
 		print_info "Downloading Linux and Windows binaries from CI..."
 
-		# Use the run_id from step 3.5 if CI was successful, otherwise try to find one
-		local run_id="${CI_RUN_ID:-}"
+		# Newest successful run that actually built THIS version. Falling
+		# back to the plain newest successful run would select the previous
+		# release's run while this version's CI is still queued/building;
+		# its artifacts are named for the old version, so every download
+		# misses and the release aborts. Match on the version embedded in
+		# the artifact names instead.
+		print_info "Looking for a successful CI run that built $released_version..."
+		local run_id
+		run_id=$(find_ci_run_for_version "$released_version" 20 || true)
 
 		if [[ -z "$run_id" ]]; then
-			# Newest successful run that actually built THIS version. Falling
-			# back to the plain newest successful run would select the previous
-			# release's run while this version's CI is still queued/building;
-			# its artifacts are named for the old version, so every download
-			# misses and the release aborts. Match on the version embedded in
-			# the artifact names instead.
-			print_info "Looking for a successful CI run that built $released_version..."
-			run_id=$(find_ci_run_for_version "$released_version" 20 || true)
-		fi
-
-		if [[ -z "$run_id" ]]; then
-			# No success yet — the typical `--skip-release` resume while CI
-			# still builds. Wait for the newest active run instead of
-			# aborting into a macOS-only release.
+			# No success yet: CI started in Step 3.5 and is still building. Wait
+			# for the newest active run instead of aborting.
 			# gh 2.102.0 quirk: server-side `--branch`/`--event` filters
 			# return `[]` with `--json` (see find_ci_run_for_version), so
 			# filter locally in jq instead.

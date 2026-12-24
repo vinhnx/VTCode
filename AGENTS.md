@@ -34,7 +34,7 @@ Every crate has an `AGENTS.md` beside its `Cargo.toml` (the binary's is [src/AGE
 
 ## Build and test
 
-- Gates: `./scripts/check-dev.sh` (`--test`, `--changed`, `--workspace`, `--lints`), `./scripts/check.sh` (`harness`, `unsafe-docs`), `./scripts/hawk.sh` (`--deny`). The scripts' own help is the command table; pick scope with the `vtcode-dev-helper` skill.
+- Gates: `./scripts/check-dev.sh` (`--test`, `--changed`, `--workspace`, `--lints`), `./scripts/check.sh` (`macos`, `harness`, `unsafe-docs`), `./scripts/hawk.sh` (`--deny`). The scripts' own help is the command table; pick scope with the `vtcode-dev-helper` skill.
 - Runner is `cargo nextest run`, never `cargo test` (except `--doc`). Harness regressions: `binary(/pty_tests/)` in `vtcode-core`, `binary(/pipe_tests/)` in `vtcode-bash-runner`, `test(inline_events)` in `vtcode`.
 - Tests: small suites in-module, larger in private `#[cfg(test)] mod tests;` after all items; integration tests in `tests/`, script tests in `scripts/tests/`. Narrowest visibility (`pub(super)`); never widen APIs or add dependencies for tests. Assert independently derived outcomes with asymmetric inputs and both boundary sides ([root notes testing](docs/development/maintainer-notes/root.md#testing)).
 

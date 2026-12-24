@@ -47,4 +47,37 @@ if bash scripts/hooks/pre-commit > format.log 2>&1; then
 	exit 1
 fi
 grep -q 'staged formatting check failed' format.log
+
+# The pre-push hook runs the Mac checks only on a Mac, and only for changes that need them.
+# shellcheck disable=SC2016
+printf '#!/bin/bash\necho "dev $*" >> "$CALLS"\n' > scripts/check-dev.sh
+# shellcheck disable=SC2016
+printf '#!/bin/bash\necho "check $*" >> "$CALLS"\n' > scripts/check.sh
+printf 'print("rust=true\\nmac=" + open("needs-mac").read().strip())\n' > scripts/ci_scope.py
+mkdir -p bin
+# shellcheck disable=SC2016
+printf '#!/bin/bash\necho "$FAKE_OS"\n' > bin/uname
+chmod +x scripts/check-dev.sh scripts/check.sh bin/uname
+export CALLS="$fixture/calls"
+expect_push() {
+	local os=$1 needs_mac=$2 expected=$3
+	: > "$CALLS"
+	echo "$needs_mac" > needs-mac
+	FAKE_OS=$os PATH="$fixture/bin:$PATH" bash scripts/hooks/pre-push > /dev/null
+	if [ "$(paste -sd, "$CALLS")" != "$expected" ]; then
+		echo "pre-push on $os with mac=$needs_mac ran: $(paste -sd, "$CALLS")" >&2
+		exit 1
+	fi
+}
+dev='dev --quiet --workspace'
+expect_push Darwin true "$dev,check macos" # no origin/main to compare with
+git update-ref refs/remotes/origin/main HEAD
+expect_push Darwin true "$dev" # nothing new to push
+git -c user.name=Fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null commit -qm change
+expect_push Darwin true "$dev,check macos"
+expect_push Darwin false "$dev"
+expect_push Linux true "$dev"
+# A scope script that fails must not skip the checks.
+printf 'raise SystemExit(1)\n' > scripts/ci_scope.py
+expect_push Darwin false "$dev,check macos"
 echo "Repository hook tests passed."
