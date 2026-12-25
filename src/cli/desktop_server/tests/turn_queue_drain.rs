@@ -64,3 +64,70 @@ async fn terminal_event_drains_slash_prompt_alone_in_fifo_order() {
     drop(exit_sender);
     runtime_task.abort();
 }
+
+#[tokio::test]
+async fn a_blocked_turn_reports_one_stop_and_never_ends_the_queued_turn() {
+    use vtcode_core::exec::events::{ThreadEvent, TurnBlockedEvent, TurnFailedEvent, VersionedThreadEvent};
+
+    let (state, mut input_receiver, runtime_task, exit_sender) = runtime_state("session");
+    let (notifications, mut received) = mpsc::channel(16);
+    let finished = Notify::new();
+    let blocked_turn =
+        enqueue_turn(&state, &notifications, "session", "running".into(), Vec::new(), EnqueueMode::Immediate)
+            .await
+            .expect("idle submit")
+            .turn_id;
+    enqueue_turn(
+        &state,
+        &notifications,
+        "session",
+        "next".into(),
+        Vec::new(),
+        EnqueueMode::Queueable { batchable: false },
+    )
+    .await
+    .expect("queue behind the turn");
+
+    // The run loop ends a blocked turn with this pair.
+    let failed = ThreadEvent::TurnFailed(TurnFailedEvent {
+        completed_at: None,
+        message: "Checks are pending".into(),
+        usage: None,
+    });
+    let blocked = ThreadEvent::TurnBlocked(Box::new(TurnBlockedEvent {
+        completed_at: None,
+        message: "Checks are pending".into(),
+        last_tool: None,
+        blocked_streak: 0,
+        blocked_total: 0,
+        consecutive_cap: 0,
+        total_cap: 0,
+        recovery_active: false,
+        usage: None,
+    }));
+    publish_thread_event("session", VersionedThreadEvent::new(failed), &state, &notifications, &finished)
+        .await
+        .expect("failure drains the queue");
+    let queued_turn = state.lock().await.active_turn_id.clone().expect("queued prompt runs");
+    assert_ne!(queued_turn, blocked_turn);
+    publish_thread_event("session", VersionedThreadEvent::new(blocked), &state, &notifications, &finished)
+        .await
+        .expect("reason publishes");
+
+    assert_eq!(state.lock().await.active_turn_id.as_deref(), Some(queued_turn.as_str()));
+    let mut stops = Vec::new();
+    while let Ok(notification) = received.try_recv() {
+        let params = notification.params();
+        if notification.method() == protocol::method::THREAD_EVENT {
+            stops.push(params["turnId"].as_str().unwrap_or_default().to_owned());
+        }
+        if notification.method() == protocol::method::TURN_STATUS && params["turnId"] == queued_turn.as_str() {
+            assert_eq!(params["status"], "running");
+        }
+    }
+    assert_eq!(stops, [blocked_turn.as_str(), blocked_turn.as_str()]);
+
+    drop(input_receiver.recv().await);
+    drop(exit_sender);
+    runtime_task.abort();
+}

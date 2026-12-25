@@ -249,10 +249,10 @@ impl DesktopView {
         // carries the reason. Both describe one stop, so the second updates
         // the notice of the first.
         let notice_id = match &self.turn_lifecycle.stop_notice {
-            Some((stopped, notice_id)) if Some(stopped.as_str()) == turn_id => notice_id.clone(),
+            Some((stopped, notice_id)) if stopped.as_deref() == turn_id => notice_id.clone(),
             _ => format!("event-{}", uuid_like_id()),
         };
-        self.turn_lifecycle.stop_notice = turn_id.map(|turn_id| (turn_id.to_owned(), notice_id.clone()));
+        self.turn_lifecycle.stop_notice = Some((turn_id.map(str::to_owned), notice_id.clone()));
         self.transcript.upsert(TranscriptItem::notice(
             notice_id,
             rust_i18n::t!("app.transcript.run_status").to_string().into(),

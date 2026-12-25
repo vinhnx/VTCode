@@ -955,11 +955,15 @@ fn a_blocked_turn_leaves_one_notice_with_the_reason(cx: &mut TestAppContext) {
                 ("turn-2", ThreadEvent::TurnStarted(TurnStartedEvent::default())),
                 ("turn-2", failed("Provider unavailable")),
                 ("turn-2", failed("Provider unavailable: quota")),
+                // A turn the service continued by itself has no id.
+                ("", ThreadEvent::TurnStarted(TurnStartedEvent::default())),
+                ("", failed("Still pending")),
+                ("", failed("Still pending: tests")),
             ] {
                 view.handle_backend_event(
                     BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
                         session_id: "session".into(),
-                        turn_id: Some(turn.into()),
+                        turn_id: (!turn.is_empty()).then(|| turn.into()),
                         event: VersionedThreadEvent::new(event),
                     }),
                     cx,
@@ -970,7 +974,7 @@ fn a_blocked_turn_leaves_one_notice_with_the_reason(cx: &mut TestAppContext) {
             assert_eq!(cards.len(), 1);
             assert_eq!(cards[0].text.to_string(), "Checks are still pending");
             let folded: Vec<_> = cards[0].notice_stack.iter().map(|notice| notice.text.to_string()).collect();
-            assert_eq!(folded, ["Provider unavailable: quota"]);
+            assert_eq!(folded, ["Provider unavailable: quota", "Still pending: tests"]);
 
             // A restored thread has no live terminal event, so its item stays.
             view.project_runtime_item(&harness, true);

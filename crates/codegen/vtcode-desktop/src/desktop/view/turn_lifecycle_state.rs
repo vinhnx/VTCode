@@ -22,7 +22,9 @@ pub(crate) struct TurnLifecycleState {
     pub(super) turn_undos: HashMap<String, turn_undo::TurnUndoState>,
     /// Last turn that stopped without completing and the transcript notice
     /// that says so. A second terminal event of that turn updates the notice.
-    pub(super) stop_notice: Option<(String, String)>,
+    /// The service gives a turn it continued by itself no id, so the start of
+    /// the next turn clears this.
+    pub(super) stop_notice: Option<(Option<String>, String)>,
     /// The user asked to stop the running turn; kept until the turn ends
     /// so a send that could not be addressed yet is retried on later events.
     pub(super) cancel_requested: bool,

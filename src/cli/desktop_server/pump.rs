@@ -439,7 +439,7 @@ async fn publish_thread_event_for_runtime(
         ThreadEvent::TurnBlocked(_) => Some("blocked"),
         _ => None,
     };
-    let (turn_id, webmcp_event_hub, drained) = {
+    let (turn_id, terminal_status, webmcp_event_hub, drained) = {
         let mut state = state.lock().await;
         if !runtime_is_current(&state, session_id, generation) {
             return Ok(());
@@ -460,7 +460,17 @@ async fn publish_thread_event_for_runtime(
                 );
             }
         }
-        let turn_id = state.active_turn_id.clone();
+        let failed_turn = match event.event() {
+            ThreadEvent::TurnBlocked(_) => state.failed_turn_id.take(),
+            ThreadEvent::TurnStarted(_) => {
+                state.failed_turn_id = None;
+                None
+            }
+            _ => None,
+        };
+        // The reason of a stop already reported: it ends nothing further.
+        let terminal_status = terminal_status.filter(|_| failed_turn.is_none());
+        let turn_id = failed_turn.or_else(|| state.active_turn_id.clone());
         let mut drained = None;
         if terminal_status.is_some() && turn_id.is_some() && state.session_id.as_deref() == Some(session_id) {
             let taken = state.take_active_turn(session_id);
@@ -468,8 +478,11 @@ async fn publish_thread_event_for_runtime(
             // Atomically with the release: pop the next queued batch (if any)
             // so a concurrent submit cannot slip an immediate turn ahead of it.
             drained = state.pop_next_queued_turn();
+            if matches!(event.event(), ThreadEvent::TurnFailed(_)) {
+                state.failed_turn_id = taken;
+            }
         }
-        (turn_id, state.webmcp_event_hub.clone(), drained)
+        (turn_id, terminal_status, state.webmcp_event_hub.clone(), drained)
     };
 
     // Cleanup depends on the state transition, not on a potentially full or

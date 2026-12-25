@@ -123,6 +123,9 @@ struct ServerState {
     /// Identity of the installed runtime, distinct from the durable session id.
     runtime_generation: Option<uuid::Uuid>,
     active_turn_id: Option<String>,
+    /// Turn that `turn.failed` just released. The `turn.blocked` that follows
+    /// it belongs to this turn, not to a queued one dispatched in between.
+    failed_turn_id: Option<String>,
     session_transitioning: bool,
     cancel_requested_turn: Option<String>,
     /// Test-only escalation bounds so cancel-watchdog regressions run with

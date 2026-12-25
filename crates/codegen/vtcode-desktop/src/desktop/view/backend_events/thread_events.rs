@@ -164,6 +164,7 @@ impl DesktopView {
                 self.prune_attachment_thumbnails();
                 self.running = true;
                 self.turn_content_seen = false;
+                self.turn_lifecycle.stop_notice = None;
                 self.turn_lifecycle.active_turn_id = notification.turn_id;
                 self.turn_lifecycle.active_turn_started_at = Some(Instant::now());
                 self.set_selected_session_completed(false);

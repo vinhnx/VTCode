@@ -294,7 +294,7 @@ impl DesktopView {
     pub(super) fn render_workspace_picker(&self, cx: &mut Context<Self>) -> AnyElement {
         let current_label = self
             .workspace_file_name()
-            .unwrap_or_else(|| rust_i18n::t!(i18n::COMPOSER_CONTEXT_WORKSPACE).to_string());
+            .unwrap_or_else(|| rust_i18n::t!("app.workspace.choose_folder").to_string());
         let disabled = !self.workspace_switch_idle()
             || self.submissions.retained_submission.is_some()
             || self.workspace_selection.workspace_picker_open;

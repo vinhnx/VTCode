@@ -129,9 +129,10 @@ pub(super) async fn finalize_turn(
             TurnLoopResult::Cancelled => {
                 turn_failed_event("turn cancelled", has_turn_usage(turn_usage).then_some(turn_usage.clone()))
             }
-            TurnLoopResult::Blocked { .. } => {
-                turn_failed_event("turn blocked", has_turn_usage(turn_usage).then_some(turn_usage.clone()))
-            }
+            TurnLoopResult::Blocked { reason } => turn_failed_event(
+                reason.as_deref().unwrap_or("turn blocked"),
+                has_turn_usage(turn_usage).then_some(turn_usage.clone()),
+            ),
         };
         if let vtcode_core::exec::events::ThreadEvent::TurnCompleted(completed) = &mut event {
             completed.final_response_item_id =

@@ -390,6 +390,11 @@ async fn finalize_turn_blocked_event_without_fuse_keeps_legacy_fields() {
         .collect::<Vec<_>>();
     assert_eq!(blocked_events.len(), 1, "exactly one turn.blocked event");
     let blocked_event = blocked_events[0];
+    // Consumers that stop at `turn.failed` still learn why the turn ended.
+    assert!(events.iter().any(|event| matches!(
+        event,
+        ThreadEvent::TurnFailed(failed) if failed.message == PENDING_VERIFICATION_BLOCK_REASON
+    )));
     // Blocks that did not trip the fuse keep the live counters and the
     // previous `None`/zero fields.
     assert_eq!(blocked_event.last_tool, None);
