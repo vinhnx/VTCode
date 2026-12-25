@@ -1,0 +1,50 @@
+name: General Issue
+description: Report an issue that is not a bug, feature request, or accessibility barrier
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for issues that do not fit a bug report, feature request, or accessibility
+        barrier. For questions and design discussion, use
+        [GitHub Discussions](https://github.com/vinhnx/VTCode/discussions) instead. Report security
+        vulnerabilities privately through
+        [security advisories](https://github.com/vinhnx/VTCode/security/advisories/new); never in a
+        public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the issue in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What were you trying to do, and what happened? Add the steps or links needed to understand it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: VT Code version
+      description: Optional. First line of `vtcode --version`, or a commit hash.
+      placeholder: vtcode 0.194.0
+    validations:
+      required: false
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Optional.
+      placeholder: macOS 15.4 / Ubuntu 24.04 / Windows 11
+    validations:
+      required: false
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Optional. Anything else that helps us triage this issue.
+    validations:
+      required: false

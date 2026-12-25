@@ -1,0 +1,136 @@
+name: Bug Report
+description: Report unexpected behavior in VT Code
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Search existing issues and check the
+        [documentation](https://github.com/vinhnx/VTCode/tree/main/docs) first.
+
+        Redact API keys, tokens, and other secrets before pasting config or logs. For questions
+        use [Discussions](https://github.com/vinhnx/VTCode/discussions); for security
+        vulnerabilities use
+        [private vulnerability reporting](https://github.com/vinhnx/VTCode/security/advisories/new).
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the bug in one or two sentences.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      description: Where did the problem occur?
+      options:
+        - Terminal UI (TUI)
+        - Desktop app (macOS)
+        - Headless CLI (vtcode ask / exec / review)
+        - Install or update
+        - Not sure
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps that reliably trigger the problem.
+      placeholder: |
+        1. Run `vtcode ...`
+        2. Submit `...`
+        3. Observe `...`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: What actually happened? Include the exact error text if there is one.
+      placeholder: Include the error message or the unexpected output.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: VT Code version
+      description: First line of `vtcode --version`, or a commit hash.
+      placeholder: vtcode 0.194.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15.4 / Ubuntu 24.04 / Windows 11
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and shell
+      description: Optional. Skip this for the desktop app.
+      placeholder: iTerm2 / Ghostty / Windows Terminal + zsh / bash / PowerShell
+    validations:
+      required: false
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: How did you install VT Code?
+      description: Optional. Helps us tell packaging issues from runtime bugs.
+      options:
+        - Not sure / not applicable
+        - Installer script (curl / PowerShell)
+        - Homebrew formula
+        - Homebrew cask (desktop app)
+        - Cargo install
+        - Built from source
+        - Prebuilt GitHub release
+        - Other
+      default: 0
+    validations:
+      required: false
+  - type: input
+    id: rust_version
+    attributes:
+      label: Rust version
+      description: Optional. Only needed if you built from source (`rustc --version`).
+      placeholder: rustc 1.100.1
+    validations:
+      required: false
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Optional. Paste only the relevant changed parts of `vtcode.toml`, with secrets removed.
+      placeholder: |
+        # Paste redacted configuration here
+      render: toml
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: Optional. Paste terminal output or logs with secrets removed. Plain text is fine; screenshots are optional.
+      placeholder: Paste redacted output here
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Optional. Anything else that helps reproduce the problem, including a workaround you found.
+    validations:
+      required: false

@@ -1,0 +1,90 @@
+name: Accessibility barrier
+description: Report a keyboard, contrast, motion, or assistive-technology barrier in VT Code
+title: "[a11y]: "
+labels: ["bug", "accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make VT Code usable by everyone. Keyboard-only, contrast, motion,
+        screen-reader, and documentation barriers are all in scope.
+
+        Plain text is enough: screenshots, recordings, and logs are optional, and you do not need
+        to disclose a disability or prove a barrier to report it. Never include API keys, tokens,
+        or other secrets.
+
+        For general questions use [Discussions](https://github.com/vinhnx/VTCode/discussions); for
+        security vulnerabilities use
+        [private vulnerability reporting](https://github.com/vinhnx/VTCode/security/advisories/new).
+  - type: textarea
+    id: task
+    attributes:
+      label: What were you trying to do?
+      description: Describe the task and the workflow you were completing.
+      placeholder: I was trying to review a diff / approve a tool call / configure a provider...
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      description: Where did you encounter the barrier?
+      options:
+        - Terminal UI (TUI)
+        - Headless command (vtcode ask / exec / review)
+        - Desktop app (macOS)
+        - Docs or installation
+        - Not sure
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened?
+      description: What did you observe, and what did you expect instead?
+      placeholder: Describe the barrier in plain text. Note the keys, screen, or message involved.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, terminal, shell, and the first line of `vtcode --version`.
+      placeholder: |
+        OS: macOS 15.4 / Ubuntu 24.04 / Windows 11
+        VT Code: vtcode 0.194.0
+        Terminal: iTerm2 / Ghostty / Windows Terminal (skip for the desktop app)
+        Shell: zsh / bash / PowerShell
+        Assistive technology: VoiceOver / NVDA / magnifier / none
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Relevant settings
+      description: Optional. Accessibility settings in use and any `vtcode.toml` excerpt with secrets removed.
+      placeholder: |
+        ui.screen_reader_mode = true
+        ui.reduce_motion_mode = true
+        ui.high_contrast_mode = true
+        ui.minimum_contrast = 7.0
+        ui.fullscreen.mouse_capture = false
+        NO_COLOR=1
+      render: toml
+    validations:
+      required: false
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: Optional. If you found one, describe it here so others can use it while we work on a fix.
+    validations:
+      required: false
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Optional. Anything else that would help us reproduce and prioritize the barrier. You do not need to disclose a disability or attach media.
+    validations:
+      required: false

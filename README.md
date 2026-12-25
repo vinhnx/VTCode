@@ -268,8 +268,8 @@ See the [security policy](./docs/SECURITY.md).
 
 ## Community
 
-- [Report a bug](https://github.com/vinhnx/vtcode/issues/new?template=bug_report.md) ·
-  [Request a feature](https://github.com/vinhnx/vtcode/issues/new?template=feature_request.md) ·
+- [Report a bug](https://github.com/vinhnx/vtcode/issues/new?template=bug_report.yml) ·
+  [Request a feature](https://github.com/vinhnx/vtcode/issues/new?template=feature_request.yml) ·
   [Discussions](https://github.com/vinhnx/vtcode/discussions)
 - Elsewhere: [building VT Code, a year in](https://huggingface.co/blog/vinhnx90/building-vtcode-a-year-in) ·
   [podcast](https://www.youtube.com/watch?v=XLoswcd5rH0) ·

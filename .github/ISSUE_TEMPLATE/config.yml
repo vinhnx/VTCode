@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Documentation
+    url: https://github.com/vinhnx/VTCode/tree/main/docs
+    about: Read the installation, configuration, provider, and security guides.
+  - name: Community wiki
+    url: https://github.com/vinhnx/VTCode/wiki
+    about: Browse quick-start guides, workflows, and the FAQ.
   - name: Questions and discussion
     url: https://github.com/vinhnx/VTCode/discussions
     about: Ask questions, share ideas, or discuss VT Code with the community.

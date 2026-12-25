@@ -56,7 +56,7 @@ class ContractTests(unittest.TestCase):
             root = Path(directory)
             (root / ".github").mkdir()
             (root / ".github/ACCESSIBILITY.md").write_text(
-                "template=accessibility_report.md\n"
+                "template=accessibility_report.yml\n"
                 + "\n".join(module.REPORTING_SECTIONS),
                 encoding="utf-8",
             )
@@ -90,7 +90,7 @@ class ContractTests(unittest.TestCase):
         template_dir = root / ".github/ISSUE_TEMPLATE"
         template_dir.mkdir(parents=True)
         (root / ".github/ACCESSIBILITY.md").write_text(
-            "template=accessibility_report.md\n"
+            "template=accessibility_report.yml\n"
             + "\n".join(s for s in module.REPORTING_SECTIONS if s != omit_section),
             encoding="utf-8",
         )
@@ -99,7 +99,7 @@ class ContractTests(unittest.TestCase):
             if media_guidance
             else ""
         )
-        (template_dir / "accessibility_report.md").write_text(
+        (template_dir / "accessibility_report.yml").write_text(
             f"labels: {label}\n{guidance}", encoding="utf-8"
         )
         return root

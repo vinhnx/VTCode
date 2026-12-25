@@ -80,9 +80,8 @@ in the same search show what has already been fixed.
 
 ## Reporting accessibility issues
 
-1. Open an [accessibility barrier report](https://github.com/vinhnx/VTCode/issues/new?template=accessibility_report.md).
-   It requests the `accessibility` and `bug` labels; GitHub applies only labels that already exist, so maintainers add
-   `accessibility` during triage if it is missing. A [general bug report](https://github.com/vinhnx/VTCode/issues/new?template=bug_report.md)
+1. Open an [accessibility barrier report](https://github.com/vinhnx/VTCode/issues/new?template=accessibility_report.yml).
+   It requests the `accessibility` and `bug` labels. A [general bug report](https://github.com/vinhnx/VTCode/issues/new?template=bug_report.yml)
    with `[a11y]` in the title works too.
 2. Include whatever context you can: the task you were doing, the surface (TUI, headless command, desktop app, or
    docs), what you expected and what actually happened, your OS, terminal, and any assistive technology in use.
@@ -127,8 +126,8 @@ and Markdown documentation. No audio, video, or CAPTCHA content ships in the def
 
 ## Maintenance
 
-This statement is maintained by the VT Code maintainers alongside the docs. Last reviewed: 2026-11-24. To suggest a
+This statement is maintained by the VT Code maintainers alongside the docs. Last reviewed: 2026-12-25. To suggest a
 change to this statement or our accessibility practices, open an
-[accessibility barrier report](https://github.com/vinhnx/VTCode/issues/new?template=accessibility_report.md) or start a
+[accessibility barrier report](https://github.com/vinhnx/VTCode/issues/new?template=accessibility_report.yml) or start a
 [discussion](https://github.com/vinhnx/VTCode/discussions). If this file and the linked guides disagree, the guides
 describe current behavior; please file an issue so we can fix the statement.

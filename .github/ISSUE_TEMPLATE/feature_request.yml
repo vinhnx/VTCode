@@ -1,0 +1,54 @@
+name: Feature Request
+description: Suggest an improvement or new capability for VT Code
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. For open-ended questions, early ideas, or discussion
+        before a concrete request, use
+        [GitHub Discussions](https://github.com/vinhnx/VTCode/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem or limitation are you running into? Describe the workflow you were trying to complete.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      description: Optional. Where would this change apply?
+      options:
+        - Not sure
+        - Terminal UI (TUI)
+        - Desktop app (macOS)
+        - Headless CLI (vtcode ask / exec / review)
+        - Configuration or providers
+        - Docs or installation
+      default: 0
+    validations:
+      required: false
+  - type: textarea
+    id: proposed_solution
+    attributes:
+      label: Proposed solution
+      description: What would you like VT Code to do? Include a concrete example if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. What other approaches or workarounds have you tried, and why were they insufficient?
+    validations:
+      required: false
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Optional. Anything else that helps evaluate the request, such as related issues or docs. Screenshots are optional.
+    validations:
+      required: false

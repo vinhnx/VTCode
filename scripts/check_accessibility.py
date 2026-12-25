@@ -70,10 +70,10 @@ REMEDIATION = (
     "2. Regenerate docs/config/config_field_reference.md with\n"
     "   python3 scripts/generate_config_field_reference.py.\n"
     "3. Update .github/ACCESSIBILITY.md when user-facing behavior changes.\n"
-    "4. Keep .github/ISSUE_TEMPLATE/accessibility_report.md and its link in sync with the statement."
+    "4. Keep .github/ISSUE_TEMPLATE/accessibility_report.yml and its link in sync with the statement."
 )
 
-ACCESSIBILITY_TEMPLATE = ".github/ISSUE_TEMPLATE/accessibility_report.md"
+ACCESSIBILITY_TEMPLATE = ".github/ISSUE_TEMPLATE/accessibility_report.yml"
 REPORTING_SECTIONS = (
     "## Reporting accessibility issues",
     "## How we respond",
@@ -134,7 +134,7 @@ def check_reporting_contract(root: Path) -> list[str]:
     if not statement_path.is_file():
         return ["accessibility statement is missing"]
     statement = statement_path.read_text(encoding="utf-8")
-    if "template=accessibility_report.md" not in statement:
+    if "template=accessibility_report.yml" not in statement:
         errors.append(
             "accessibility statement does not link to the accessibility issue template"
         )
