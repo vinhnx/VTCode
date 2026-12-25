@@ -94,6 +94,36 @@ fn info_warning_error_lines_use_semantic_colors() {
     );
 }
 #[test]
+fn info_recedes_by_color_in_true_color_themes_and_stays_readable() {
+    let rgb = |r, g, b| Some(anstyle::Color::Rgb(RgbColor(r, g, b)));
+    // Noir and a light theme: receding means darker in one, lighter in the other.
+    for (foreground, background, recedes) in [
+        ((244, 244, 245), (10, 10, 11), std::cmp::Ordering::Less),
+        ((28, 28, 30), (250, 250, 250), std::cmp::Ordering::Greater),
+    ] {
+        let theme = InlineTheme {
+            foreground: rgb(foreground.0, foreground.1, foreground.2),
+            background: rgb(background.0, background.1, background.2),
+            ..InlineTheme::default()
+        };
+        let mut session = Session::new(theme, None, VIEW_ROWS);
+        session.push_line(InlineMessageKind::Info, vec![make_segment("a tip")]);
+        let lines = session.reflow_transcript_lines(80);
+        let span = lines
+            .iter()
+            .flat_map(|line| line.spans.iter())
+            .find(|span| span.content.contains("a tip"))
+            .expect("the notice renders");
+        let Some(Color::Rgb(r, g, b)) = span.style.fg else {
+            panic!("expected a true color, got {:?}", span.style.fg);
+        };
+        assert_eq!(r.cmp(&foreground.0), recedes);
+        assert!(!span.style.add_modifier.contains(Modifier::DIM), "terminals render DIM unevenly");
+        let ratio = crate::theme::contrast_ratio(RgbColor(r, g, b), RgbColor(background.0, background.1, background.2));
+        assert!(ratio >= 4.5, "notice contrast {ratio:.2} on {background:?}");
+    }
+}
+#[test]
 fn active_file_operation_indicator_shimmers_without_losing_text() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Editing vtcode.toml...")]);

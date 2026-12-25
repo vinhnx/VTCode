@@ -208,7 +208,7 @@ pub(super) async fn poll_inline_action_phase(
     );
     if ctx.session_stats.take_decisions_probe_suggestion(applicable) {
         ctx.renderer
-            .line(MessageStyle::Info, crate::agent::runloop::unified::auto_permission::DECISIONS_SUGGESTION)?;
+            .line(MessageStyle::Hint, crate::agent::runloop::unified::auto_permission::DECISIONS_SUGGESTION)?;
     }
 
     let interrupts = InlineInterruptCoordinator::new(ctx.ctrl_c_state.as_ref());

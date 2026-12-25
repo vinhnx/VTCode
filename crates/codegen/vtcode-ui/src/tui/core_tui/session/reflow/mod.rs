@@ -435,7 +435,7 @@ impl Session {
             for span in &mut spans {
                 span.style = span.style.remove_modifier(Modifier::BOLD);
                 if kind == InlineMessageKind::Info {
-                    span.style = span.style.add_modifier(Modifier::DIM);
+                    span.style = self.styles.notice_span_style(span.style);
                 }
             }
             let line_text: String = spans.iter().map(|span| &*span.content).collect();

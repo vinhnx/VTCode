@@ -253,11 +253,15 @@ fn format_human_token(token: &str) -> String {
     match lower.as_str() {
         "acp" => "ACP".to_string(),
         "api" => "API".to_string(),
+        "cli" => "CLI".to_string(),
+        "id" => "ID".to_string(),
+        "json" => "JSON".to_string(),
         "llm" => "LLM".to_string(),
         "mcp" => "MCP".to_string(),
         "oauth" => "OAuth".to_string(),
         "pty" => "PTY".to_string(),
         "ui" => "UI".to_string(),
+        "url" => "URL".to_string(),
         "vtcode" => "VT Code".to_string(),
         "openai" => "OpenAI".to_string(),
         "openrouter" => "OpenRouter".to_string(),
@@ -299,6 +303,8 @@ mod tests {
     fn humanize_identifier_preserves_acronyms_and_camel_case() {
         assert_eq!(humanize_identifier("askQuestions"), "Ask Questions");
         assert_eq!(humanize_identifier("mcp_ui"), "MCP UI");
+        assert_eq!(humanize_identifier("auth_url"), "Auth URL");
+        assert_eq!(humanize_identifier("client_id"), "Client ID");
         assert_eq!(humanize_identifier("openai"), "OpenAI");
         assert_eq!(humanize_identifier("meta"), "Meta AI");
     }

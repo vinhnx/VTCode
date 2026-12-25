@@ -156,7 +156,7 @@ pub(crate) fn desktop_config_catalog(config: &VTCodeConfig) -> Result<Vec<Deskto
                 && desktop_type_is_editable(&type_name));
 
         fields.push(DesktopConfigField {
-            label: items::advanced_label(&path),
+            label: catalog_label(&path),
             editable,
             default_value: doc.map_or_else(String::new, |entry| entry.default_value.clone()),
             description: doc.map_or_else(String::new, |entry| entry.description.clone()),
@@ -648,6 +648,21 @@ pub(crate) fn resolve_settings_view_path(path: &str) -> String {
     }
 }
 
+/// Leaf names that say nothing without their section.
+const GENERIC_BOOL_LEAVES: &[&str] = &["Enabled", "Disabled", "Show", "Hide", "On", "Off"];
+
+/// Label for a flat catalog, where no heading names the section: a generic
+/// leaf carries its parent ("Zed Enabled").
+fn catalog_label(path: &str) -> String {
+    let leaf = items::advanced_label(path);
+    match path.rsplit_once('.') {
+        Some((parent, _)) if GENERIC_BOOL_LEAVES.contains(&leaf.as_str()) => {
+            format!("{} {leaf}", items::advanced_label(parent))
+        }
+        _ => leaf,
+    }
+}
+
 /// Human-readable label for a settings path, used in change feedback messages.
 ///
 /// For generic boolean leaf names (`enabled`, `show`, ...) the parent section is
@@ -661,7 +676,6 @@ fn change_title(path: &str) -> String {
         .trim_end_matches(|c: char| c.is_numeric() || c == ']' || c == '[');
     let leaf = humanize_identifier(last_segment);
 
-    const GENERIC_BOOL_LEAVES: &[&str] = &["Enabled", "Disabled", "Show", "Hide", "On", "Off"];
     if GENERIC_BOOL_LEAVES.contains(&leaf.as_str()) {
         if let Some(parent) = path.rsplit_once('.') {
             let parent_leaf = parent

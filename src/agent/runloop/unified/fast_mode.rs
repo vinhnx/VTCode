@@ -97,7 +97,7 @@ pub(crate) fn maybe_render_fast_mode_suggestion(
         && cfg.is_some_and(|cfg| supports_fast_mode(config, cfg));
     if stats.take_fast_mode_suggestion(applicable) {
         renderer.line(
-            MessageStyle::Info,
+            MessageStyle::Hint,
             &format!(
                 "{} supports fast processing with your API key. Use /fast on for faster responses at higher cost (premium pricing); the choice is saved for future sessions. Switching Claude speeds affects prompt-cache reuse.",
                 config.model

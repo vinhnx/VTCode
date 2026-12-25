@@ -159,6 +159,24 @@ impl SessionStyles {
             .add_modifier(Modifier::DIM)
     }
 
+    /// Quieten one span of an informational notice, keeping its hue.
+    ///
+    /// Same rule as [`Self::border_style`]: recede by color, and use
+    /// `Modifier::DIM` only where there is no true color to blend.
+    pub(crate) fn notice_span_style(&self, style: Style) -> Style {
+        match (style.fg, self.theme.background) {
+            (Some(Color::Rgb(r, g, b)), Some(background @ AnsiColorEnum::Rgb(_))) => {
+                style.fg(ratatui_color_from_ansi(crate::theme::recede_toward_background(
+                    AnsiColorEnum::Rgb(RgbColor(r, g, b)),
+                    composer_surface(background, self.theme.foreground),
+                    ui::THEME_MUTED_TEXT_RECEDE_RATIO,
+                    ui::THEME_MIN_CONTRAST_RATIO,
+                )))
+            }
+            _ => style.add_modifier(Modifier::DIM),
+        }
+    }
+
     /// Muted foreground for secondary text (context labels, subtitles, hints).
     ///
     /// Deliberately an explicit color — [`muted_color`] with a `Gray`

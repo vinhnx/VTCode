@@ -52,6 +52,8 @@ impl FieldDocIndex {
 }
 
 static QUOTED_VALUE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\"([^\"]+)\""#).expect("valid regex"));
+static LIST_START_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"([\w)"`]) ((?:Options|Examples?):)"#).expect("valid regex"));
 pub(super) static FIELD_DOCS: LazyLock<FieldDocIndex> = LazyLock::new(parse_field_reference_markdown);
 
 fn parse_field_reference_markdown() -> FieldDocIndex {
@@ -65,12 +67,8 @@ fn parse_field_reference_markdown() -> FieldDocIndex {
         if line.contains("| Field | Type | Required | Default | Description |") {
             continue;
         }
-        if line.contains("|-------") {
-            continue;
-        }
-
         let columns = split_markdown_row(line);
-        if columns.len() < 7 {
+        if columns.len() < 7 || is_separator_row(&columns) {
             continue;
         }
 
@@ -81,13 +79,24 @@ fn parse_field_reference_markdown() -> FieldDocIndex {
 
         let type_name = columns[2].trim().to_string();
         let default_value = columns[4].trim().trim_matches('`').to_string();
-        let description = columns[5].trim().to_string();
+        let description = punctuate_lists(columns[5].trim());
 
         let options = extract_options(&description);
         by_path.insert(field, FieldDoc { type_name, default_value, description, options });
     }
 
     FieldDocIndex { by_path }
+}
+
+/// The generator joins doc-comment lines with spaces, so a list that had its
+/// own line runs on from the sentence before it. End that sentence.
+fn punctuate_lists(description: &str) -> String {
+    LIST_START_RE.replace_all(description, "$1. $2").into_owned()
+}
+
+/// The rule under a table header, whatever padding a formatter gave it.
+fn is_separator_row(columns: &[String]) -> bool {
+    columns.iter().all(|cell| cell.chars().all(|ch| matches!(ch, '-' | ':')))
 }
 
 fn split_markdown_row(line: &str) -> Vec<String> {
@@ -144,8 +153,16 @@ fn extract_options(description: &str) -> Vec<String> {
         && let (Some(start), Some(end)) = (description.find('('), description.find(')'))
         && end > start
     {
+        // An aside such as "(optional, for UI display)" is prose, and "e.g."
+        // or "etc." marks examples. Only a complete list of values offers a
+        // choice; a note may precede it, as in "(inline by default; auto, inline)".
         let inside = &description[start + 1..end];
-        values.extend(extract_comma_options(inside));
+        let list = inside.rsplit(';').next().unwrap_or(inside);
+        let listed = extract_comma_options(list);
+        let examples = list.contains("e.g.") || list.contains("etc.");
+        if !examples && listed.len() > 1 && listed.len() == list.split(',').count() {
+            values.extend(listed);
+        }
     }
 
     values.sort();
@@ -170,7 +187,43 @@ fn extract_comma_options(value: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::FIELD_DOCS;
+    use super::{FIELD_DOCS, extract_options, punctuate_lists};
+
+    #[test]
+    fn the_reference_table_yields_only_real_fields() {
+        let stray: Vec<_> = FIELD_DOCS
+            .sorted_paths()
+            .into_iter()
+            .filter(|path| !path.starts_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_'))
+            .collect();
+        assert_eq!(stray, Vec::<&str>::new());
+        assert!(FIELD_DOCS.lookup("agent.provider").is_some());
+    }
+
+    #[test]
+    fn prose_in_parentheses_is_not_a_list_of_options() {
+        for prose in [
+            "Where to get a key (optional, for UI display)",
+            "Custom directory (optional)",
+            "Provider key (e.g., \"mycorp\")",
+            "Shell to run (e.g. \"zsh\", \"bash\")",
+            "Events (created, added, etc.)",
+        ] {
+            assert_eq!(extract_options(prose), Vec::<String>::new(), "{prose}");
+        }
+        assert_eq!(extract_options("Output style (plain, ansi)"), ["ansi", "plain"]);
+        assert_eq!(
+            extract_options("Surface (inline by default; auto, alternate, inline)"),
+            ["alternate", "auto", "inline"]
+        );
+    }
+
+    #[test]
+    fn lists_start_their_own_sentence() {
+        assert_eq!(punctuate_lists("Method for agents Options: \"a\""), "Method for agents. Options: \"a\"");
+        assert_eq!(punctuate_lists("Name (optional) Examples: \"A\""), "Name (optional). Examples: \"A\"");
+        assert_eq!(punctuate_lists("Output style. Options: a"), "Output style. Options: a");
+    }
 
     #[test]
     fn computer_use_enabled_doc_names_every_supported_provider() {

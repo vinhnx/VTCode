@@ -74,6 +74,9 @@ fn desktop_config_catalog_reuses_cli_advanced_fields_and_curated_groups() {
     let config = VTCodeConfig::default();
     let draft = TomlValue::try_from(config.clone()).expect("default config draft");
     let fields = desktop_config_catalog(&config).expect("desktop CLI config catalog");
+    let label = |path: &str| fields.iter().find(|field| field.path == path).map(|field| field.label.as_str());
+    assert_eq!(label("acp.zed.enabled"), Some("Zed Enabled"), "a generic name carries its section");
+    assert_eq!(label("acp.zed.auth.auth_url"), Some("Auth URL"));
     let default_model = fields
         .iter()
         .find(|field| field.path == "agent.default_model")

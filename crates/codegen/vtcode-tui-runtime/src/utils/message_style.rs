@@ -8,6 +8,8 @@ use anstyle::Style;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageStyle {
     Info,
+    /// An optional tip nobody asked for. Quieter than [`Self::Info`].
+    Hint,
     Error,
     Output,
     Response,
@@ -29,6 +31,8 @@ impl MessageStyle {
         let styles = theme::active_styles();
         match self {
             Self::Info => styles.info,
+            // Blended toward the background, and held readable by the theme contrast gate.
+            Self::Hint => styles.pty_output,
             Self::Error => styles.error,
             Self::Output => styles.output,
             Self::Response => styles.response,
@@ -59,7 +63,7 @@ impl MessageStyle {
     /// Map MessageStyle to InlineMessageKind for TUI integration
     pub fn message_kind(self) -> InlineMessageKind {
         match self {
-            Self::Info => InlineMessageKind::Info,
+            Self::Info | Self::Hint => InlineMessageKind::Info,
             Self::Error => InlineMessageKind::Error,
             Self::Output | Self::ToolOutput => InlineMessageKind::Pty,
             Self::Response => InlineMessageKind::Agent,
@@ -70,5 +74,25 @@ impl MessageStyle {
             Self::ReasoningEmphasis => InlineMessageKind::Policy,
             Self::Warning => InlineMessageKind::Warning,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hint_is_an_unindented_notice_that_never_shouts() {
+        let hint = MessageStyle::Hint;
+        assert_eq!(hint.message_kind(), InlineMessageKind::Info);
+        assert_eq!(hint.indent(), MessageStyle::Info.indent());
+        let effects = hint.style().get_effects();
+        assert!(!effects.contains(anstyle::Effects::BOLD), "a tip must not outweigh the notice style");
+        assert!(!effects.contains(anstyle::Effects::DIMMED), "DIM is unreadable on some terminals");
+        let contrast = |style: MessageStyle| {
+            theme::style_contrast_ratio(&style.style()).expect("built-in themes set an RGB color")
+        };
+        assert!(contrast(hint) < contrast(MessageStyle::Info), "a tip must recede behind notices");
+        assert!(contrast(hint) < contrast(MessageStyle::Response), "a tip must recede behind answers");
     }
 }

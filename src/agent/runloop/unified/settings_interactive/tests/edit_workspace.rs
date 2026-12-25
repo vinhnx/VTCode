@@ -45,7 +45,7 @@ fn custom_providers_array_add_uses_valid_template() {
         let items = build_settings_items(&state, &draft).expect("custom provider fields should render");
         let base_url = items
             .iter()
-            .find(|item| item.title == "Base Url")
+            .find(|item| item.title == "Base URL")
             .expect("base URL field should be visible");
         assert_eq!(
             base_url.selection,
