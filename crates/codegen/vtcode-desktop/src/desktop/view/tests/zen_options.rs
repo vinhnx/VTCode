@@ -201,15 +201,14 @@ fn zen_surface_spans_the_window_edge_to_edge(cx: &mut TestAppContext) {
         assert!(window.try_find("title-bar").is_none(), "zen drops the toolbar");
         let surface = window.find("workspace-surface").bounds();
         assert_eq!(surface.origin, point(px(0.), px(40.)), "zen content starts below the drag strip");
-        // Exiting zen restores the toolbar and its hairline; the canvas stays flush.
+        // Exiting zen restores the toolbar; the canvas stays flush.
         window.press("ctrl-cmd-z", cx);
         window.render_frame(cx);
         let title_bar = window.find("title-bar").bounds();
         let windowed = window.find("workspace-surface").bounds();
-        let divider = window.find("toolbar-divider").bounds();
-        assert_eq!(divider.origin.y, title_bar.bottom());
-        assert_eq!(windowed.origin.y, divider.bottom(), "the canvas starts at the toolbar hairline");
-        assert_eq!(windowed.origin.x, title_bar.origin.x, "the canvas has no side gutter");
+        let gap = crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size();
+        assert_eq!(windowed.origin.y, title_bar.bottom() + gap, "one gap under the title bar");
+        assert_eq!(windowed.origin.x, title_bar.origin.x + gap, "the same gap at the side");
     })
     .unwrap();
     cx.update(|cx| {
@@ -246,7 +245,8 @@ fn zen_drag_strip_restores_window_dragging_in_windowed_zen(cx: &mut TestAppConte
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         let panel = window.find("settings-panel").bounds();
-        assert_eq!(panel.origin.y, strip.bottom(), "settings starts below the strip: {panel:?}");
+        let gap = crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size();
+        assert_eq!(panel.origin.y, strip.bottom() + gap, "settings starts below the strip: {panel:?}");
         // A click arms on press and disarms on release without starting a
         // native drag (headless `start_window_move` would panic): the strip
         // is a safe no-op for clicks, drags only.
@@ -537,16 +537,12 @@ fn welcome_wordmark_stays_aligned_with_the_composer_when_toggling_zen(cx: &mut T
             let composer = window.find("message-composer-frame").bounds();
             let transcript = window.find("transcript-scroll").bounds();
             let mark = window.find("welcome-brand-mark").bounds();
-            let divider = window.find("welcome-signature-divider").bounds();
-            assert_eq!(title.label(), Some("VT Code"));
-            // One compact signature row: the mark starts on the composer
-            // spine, the hairline follows it, and the wordmark follows the
-            // hairline with all three sharing the same row center.
+            assert_eq!(title.label(), Some("What are we building?"));
+            // The mark and the question under it both start on the composer
+            // spine.
             assert!((mark.left() - composer.left()).abs() <= px(1.));
-            assert_eq!(divider.size.width, px(1.));
-            assert!(mark.right() <= divider.left() && divider.right() <= title.bounds().left());
-            assert!((mark.center().y - divider.center().y).abs() <= px(1.));
-            assert!((mark.center().y - title.bounds().center().y).abs() <= px(1.));
+            assert!((title.bounds().left() - composer.left()).abs() <= px(1.));
+            assert!(title.bounds().top() >= mark.bottom());
             assert!(title.bounds().top() > transcript.center().y);
             assert!(title.bounds().bottom() < composer.top());
         }

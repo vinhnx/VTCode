@@ -222,7 +222,7 @@ fn notification_controls_share_the_trailing_edge(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        select_settings_category(window, 5, cx);
+        select_settings_category(window, SettingsTab::Notifications, cx);
         let toggle = window.find("notifications-enabled").bounds();
         let select = window.find("turn-completion-select").bounds();
         assert_eq!(select.right(), toggle.right(), "select={select:?} toggle={toggle:?}");
@@ -340,25 +340,26 @@ fn status_bar_long_labels_shrink_instead_of_pushing_siblings_out(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn settings_panel_spans_the_center_container_while_other_routes_stay_inset(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.open_settings(window, cx));
-        window.render_frame(cx);
-        let panel = window.find("settings-panel").bounds();
-        let gutter = window.find("route-page-gutter").bounds();
-        assert_eq!(panel.origin.x, gutter.origin.x, "settings reaches the leading center edge: {panel:?} {gutter:?}");
-        assert_eq!(panel.right(), gutter.right(), "settings reaches the trailing center edge: {panel:?} {gutter:?}");
+fn every_route_page_keeps_the_same_gap_on_all_sides(cx: &mut TestAppContext) {
+    // Wide enough that the centered browser reaches its 1500px cap.
+    for (width, browser_fills) in [(1280., true), (1900., false)] {
+        let (window, view) = open_desktop_sized(cx, width, 900.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| view.open_settings(window, cx));
+            window.render_frame(cx);
+            let gutter = window.find("route-page-gutter").bounds();
+            assert_eq!(gutter, window.find("settings-panel").bounds().dilate(px(8.)), "{width}px");
 
-        // Asymmetric comparison: the shared centered container must still
-        // inset the other routes, so the full-width change is settings-only.
-        view.update(cx, |view, cx| view.open_thread_browser(window, cx));
-        window.render_frame(cx);
-        let browser = window.find("thread-browser").bounds();
-        assert!(browser.origin.x > gutter.origin.x, "browser keeps its leading inset: {browser:?} {gutter:?}");
-        assert!(browser.right() < gutter.right(), "browser keeps its trailing inset: {browser:?} {gutter:?}");
-    })
-    .unwrap();
+            view.update(cx, |view, cx| view.open_thread_browser(window, cx));
+            window.render_frame(cx);
+            let browser = window.find("thread-browser").bounds();
+            assert_eq!(browser.top() - gutter.top(), px(8.), "{width}px");
+            assert_eq!(gutter.bottom() - browser.bottom(), px(8.), "{width}px");
+            assert_eq!(browser.left() - gutter.left(), gutter.right() - browser.right(), "{width}px: centered");
+            assert_eq!(browser.left() - gutter.left() == px(8.), browser_fills, "{width}px");
+        })
+        .unwrap();
+    }
 }
 
 #[gpui_kit::test]
@@ -382,18 +383,14 @@ fn settings_container_and_sections_keep_horizontal_air(cx: &mut TestAppContext) 
             window.render_frame(cx);
             let panel = window.find("settings-panel").bounds();
             let title = window.find("settings-title").bounds();
-            // Wide viewports host the Kit container: the sidebar rows and
-            // the full-width typography group proxy the legacy nav and
-            // content edges (Kit exposes no stable full-height content
-            // id, so the bottom inset has no equivalent here).
-            let sidebar_row = window.find("0-0").bounds();
+            let sidebar_row = window.find("settings-nav-vtcode").bounds();
             let group = window.find("appearance-typography-group").bounds();
             let panel_right = panel.origin.x + panel.size.width;
-            // Panel insets at `px_4` (1rem): sidebar and content sit one
-            // panel step inside the panel.
+            // The page sits at least 1rem inside the panel; navigation rows
+            // carry their own padding, so their fill may start at 0.75rem.
             let inset = base_size - 1.;
             assert!(
-                sidebar_row.origin.x - panel.origin.x >= px(inset),
+                sidebar_row.origin.x - panel.origin.x >= px(base_size * 0.75 - 1.),
                 "sidebar keeps a panel-scale leading inset at {base_size}px: row={sidebar_row:?} panel={panel:?}"
             );
             assert!(
@@ -404,8 +401,6 @@ fn settings_container_and_sections_keep_horizontal_air(cx: &mut TestAppContext) 
                 panel_right - (group.origin.x + group.size.width) >= px(inset),
                 "content keeps a panel-scale trailing inset at {base_size}px: group={group:?} panel={panel:?}"
             );
-            // The Kit sidebar sits beside the hosted content instead of
-            // overlapping it.
             assert!(
                 sidebar_row.origin.x + sidebar_row.size.width <= group.origin.x + px(1.),
                 "sidebar sits beside content at {base_size}px: row={sidebar_row:?} group={group:?}"
@@ -475,7 +470,7 @@ fn accessibility_switches_share_the_trailing_edge(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        select_settings_category(window, 2, cx);
+        select_settings_category(window, SettingsTab::Accessibility, cx);
         let card = window.find("accessibility-display-group").bounds();
         let status_bar = window.find("show-status-bar").bounds();
         let contrast = window.find("high-contrast").bounds();

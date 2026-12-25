@@ -44,9 +44,124 @@ fn the_title_bar_is_the_only_header_row(cx: &mut TestAppContext) {
             assert!(bar.contains(&bounds.center()), "{id} belongs to the title bar: {bounds:?} in {bar:?}");
         }
         assert!(window.try_find("title-bar-workspace").is_none(), "one identity at a time");
-        assert_eq!(window.find("conversation-column").bounds().top(), window.find("toolbar-divider").bounds().bottom());
+        assert_eq!(
+            window.find("conversation-column").bounds().top(),
+            bar.bottom() + crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size() + px(1.),
+            "only the gap and the canvas edge between"
+        );
     })
     .unwrap();
+}
+
+/// Whether a quad with these bounds is painted with four equal round corners.
+fn paints_even_corners(window: &gpui_kit::Window, bounds: Bounds<gpui_kit::Pixels>, radius: f32) -> bool {
+    let scale = window.scale_factor();
+    window.painted_quads().iter().any(|quad| {
+        let corners = quad.corner_radii;
+        (quad.bounds.origin.x.0 - bounds.left().as_f32() * scale).abs() < 1.
+            && (quad.bounds.size.width.0 - bounds.size.width.as_f32() * scale).abs() < 1.
+            && (quad.bounds.size.height.0 - bounds.size.height.as_f32() * scale).abs() < 1.
+            && [
+                corners.top_left,
+                corners.top_right,
+                corners.bottom_left,
+                corners.bottom_right,
+            ]
+            .iter()
+            .all(|corner| (corner.0 - radius * scale).abs() < 0.5)
+    })
+}
+
+/// The canvas is one panel on the chrome: the same gap, hairline, and corner on
+/// every side, wherever the navigation is.
+#[gpui_kit::test]
+fn the_canvas_has_equal_edges_on_every_side(cx: &mut TestAppContext) {
+    for on_right in [false, true] {
+        let (window, view) = open_desktop(cx);
+        seed_titled_thread(&view, cx);
+        view.update(cx, |view, _| {
+            view.preferences.navigation_on_right = Some(on_right);
+            view.pane_layout.sidebar_open = false;
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let gap = px(8.);
+            let bar = window.find("title-bar").bounds();
+            let canvas = window.find("workspace-surface").bounds();
+            let navigation = window.find("primary-navigation").bounds();
+            let viewport = window.viewport_size();
+            let (left, right) = if on_right {
+                (px(0.), navigation.left())
+            } else {
+                (navigation.right(), viewport.width)
+            };
+            assert_eq!(canvas.top() - bar.bottom(), gap, "right={on_right}");
+            assert_eq!(viewport.height - canvas.bottom(), gap, "right={on_right}");
+            assert_eq!(canvas.left() - left, gap, "right={on_right}");
+            assert_eq!(right - canvas.right(), gap, "right={on_right}");
+            assert_eq!(window.find("canvas-edge").bounds(), canvas, "the hairline follows the canvas");
+            assert!(paints_even_corners(window, canvas, cx.theme().radius_lg.as_f32()), "right={on_right}");
+            for line in ["navigation-divider", "toolbar-divider"] {
+                assert!(window.try_find(line).is_none(), "{line}: one line, not two");
+            }
+        })
+        .unwrap();
+    }
+}
+
+/// A docked pane is a second panel with the same frame, one gap away.
+#[gpui_kit::test]
+fn a_docked_pane_matches_the_canvas_frame(cx: &mut TestAppContext) {
+    for on_right in [true, false] {
+        let (window, view) = open_desktop_sized(cx, 1400., 800.);
+        seed_titled_thread(&view, cx);
+        view.update(cx, |view, _| view.preferences.navigation_on_right = Some(on_right));
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| view.toggle_side_pane(window, cx));
+            window.render_frame(cx);
+            let canvas = window.find("workspace-surface").bounds();
+            let pane = window.find("side-pane-body").bounds();
+            let slot = window.find("side-pane").bounds();
+            assert_eq!(pane.left() - canvas.right(), px(8.), "right={on_right}");
+            assert_eq!(slot.right() - pane.right(), px(8.), "right={on_right}");
+            assert_eq!((pane.top(), pane.bottom()), (canvas.top(), canvas.bottom()), "right={on_right}");
+            let radius = cx.theme().radius_lg.as_f32();
+            assert!(paints_even_corners(window, canvas, radius), "right={on_right}: canvas");
+            assert!(paints_even_corners(window, pane, radius), "right={on_right}: pane");
+            assert!(window.try_find("side-pane-divider").is_none());
+        })
+        .unwrap();
+    }
+}
+
+/// The glass title bar runs over the docked pane on both sides. Without the
+/// navigation there is no glass, so the pane paints its own chrome.
+#[gpui_kit::test]
+fn a_docked_pane_leaves_the_glass_title_bar_clear(cx: &mut TestAppContext) {
+    for (on_right, navigation, paints) in [(false, true, false), (true, true, false), (false, false, true)] {
+        let (window, view) = open_desktop_sized(cx, 1400., 800.);
+        seed_titled_thread(&view, cx);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.preferences.navigation_on_right = Some(on_right);
+                view.preferences.navigation_visible = Some(navigation);
+                view.set_translucent_sidebar(true, window, cx);
+                view.toggle_side_pane(window, cx);
+            });
+            window.render_frame(cx);
+            let scale = window.scale_factor();
+            let pane = window.find("side-pane").bounds();
+            let fill = crate::desktop::view::chrome_background(&cx.theme().colors).into();
+            let painted = window.painted_quads().iter().any(|quad| {
+                quad.background == fill
+                    && (quad.bounds.origin.x.0 - pane.left().as_f32() * scale).abs() < 1.
+                    && (quad.bounds.size.width.0 - pane.size.width.as_f32() * scale).abs() < 1.
+                    && (quad.bounds.size.height.0 - pane.size.height.as_f32() * scale).abs() < 1.
+            });
+            assert_eq!(painted, paints, "right={on_right} navigation={navigation}");
+        })
+        .unwrap();
+    }
 }
 
 /// Other routes and threadless windows name the workspace instead.
@@ -103,7 +218,7 @@ fn the_reported_column_width_matches_the_layout(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_wide_sidebar_leaves_the_conversation_its_floor(cx: &mut TestAppContext) {
     let floor = super::super::side_pane_state::CONVERSATION_MIN_WIDTH;
-    for (window_width, expected) in [(900., 460.), (1000., 560.), (1400., 560.)] {
+    for (window_width, expected) in [(900., 444.), (1000., 544.), (1400., 560.)] {
         let (window, view) = open_desktop_sized(cx, window_width, 800.);
         seed_titled_thread(&view, cx);
         view.update(cx, |view, _| {
@@ -136,7 +251,7 @@ fn a_splitter_step_starts_from_the_visible_width(cx: &mut TestAppContext) {
         let edge = super::super::ResizeEdge::Sidebar;
         view.update(cx, |view, _| assert!(view.step_pane_size(edge, -10., false)));
         window.render_frame(cx);
-        assert_eq!(window.find("project-thread-sidebar").bounds().size.width.as_f32(), 450.);
+        assert_eq!(window.find("project-thread-sidebar").bounds().size.width.as_f32(), 434.);
     })
     .unwrap();
 }
@@ -317,11 +432,10 @@ fn an_empty_thread_list_explains_itself(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-/// Settings rows stay readable on a wide display; Configuration keeps the full
-/// panel for its own columns.
+/// Settings rows stay readable on a wide display, Configuration included: its
+/// groups live in the navigation, so its rows need no extra columns.
 #[gpui_kit::test]
-fn settings_pages_stop_growing_except_configuration(cx: &mut TestAppContext) {
-    use super::super::settings::SettingsTab;
+fn every_settings_page_shares_one_capped_column(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1800., 900.);
     cx.update_window(window, |_, window, cx| {
         let cap = crate::desktop::themes::layout::settings::PAGE_MAX_WIDTH.0 * window.rem_size().as_f32();
@@ -330,7 +444,8 @@ fn settings_pages_stop_growing_except_configuration(cx: &mut TestAppContext) {
             view.select_settings_tab(SettingsTab::Appearance);
         });
         window.render_frame(cx);
-        let width = window.find("settings-page-column").bounds().size.width.as_f32();
+        let column = window.find("settings-page-column").bounds();
+        let width = column.size.width.as_f32();
         assert!((width - cap).abs() < 1., "capped page is {width}px, cap {cap}px");
         assert!(window.find("settings-panel").bounds().size.width.as_f32() > cap, "the panel stays full width");
 
@@ -339,8 +454,11 @@ fn settings_pages_stop_growing_except_configuration(cx: &mut TestAppContext) {
             cx.notify();
         });
         window.render_frame(cx);
-        let width = window.find("settings-page-column").bounds().size.width.as_f32();
-        assert!(width > cap, "Configuration keeps the panel: {width}px, cap {cap}px");
+        let configuration = window.find("settings-page-column").bounds();
+        assert_eq!(configuration.size.width, column.size.width);
+        // The other pages scroll as a whole, so their column centers inside a
+        // scrollbar gutter; half of it is the most the two may differ.
+        assert!((configuration.left() - column.left()).abs() <= px(8.), "{configuration:?} {column:?}");
     })
     .unwrap();
 }

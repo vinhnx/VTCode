@@ -12,9 +12,12 @@ pub(in crate::desktop::view) fn config_target_label(target: protocol::ConfigTarg
     }
 }
 
+/// The group for settings the CLI does not classify.
+const UNGROUPED: &str = "Advanced settings";
+
 /// Curated CLI `/config` group, defaulting to the shared advanced bucket.
 pub(in crate::desktop::view) fn config_group_name(setting: &protocol::ConfigSetting) -> &str {
-    setting.group.as_deref().unwrap_or("Advanced settings")
+    setting.group.as_deref().unwrap_or(UNGROUPED)
 }
 
 /// Catalog rows rendered per group before the "Show more" control. The
@@ -89,6 +92,8 @@ pub(in crate::desktop::view) fn build_config_catalog_cache(
             .find_map(|setting| setting.group_description.clone());
         groups.push(ConfigCatalogGroup { name: name.to_owned(), description, indices });
     }
+    // Alphabetical, except that the leftovers close the list.
+    groups.sort_by_key(|group| group.name == UNGROUPED);
     let editable_total = snapshot.settings.iter().filter(|setting| setting.editable).count();
     ConfigCatalogCache {
         query: query.to_owned(),
@@ -97,25 +102,6 @@ pub(in crate::desktop::view) fn build_config_catalog_cache(
         total: snapshot.settings.len(),
         editable_total,
         visible_count,
-    }
-}
-
-/// Rail icon per catalog group. Unknown groups (CLI additions, test fixtures)
-/// fall back to a neutral glyph so the rail never breaks.
-pub(in crate::desktop::view) fn config_group_icon(group: &str) -> UiIcon {
-    if group == curated::CURATED_GROUP_NAME {
-        return UiIcon::Named(IconName::House);
-    }
-    match group {
-        "Model & Provider" => UiIcon::BrandV,
-        "Agent & Automation" => UiIcon::Named(IconName::RefreshCw),
-        "Approvals & Security" => UiIcon::Named(IconName::ShieldCheck),
-        "Tools & Integrations" => UiIcon::Named(IconName::Wrench),
-        "Context & Memory" => UiIcon::Named(IconName::FileText),
-        "Interface & Terminal" => UiIcon::Named(IconName::Terminal),
-        "Performance & Diagnostics" => UiIcon::Named(IconName::Activity),
-        "Advanced settings" => UiIcon::Named(IconName::Settings2),
-        _ => UiIcon::Named(IconName::Ellipsis),
     }
 }
 
@@ -158,11 +144,7 @@ pub(in crate::desktop::view) fn config_palette_groups(
         }
         let label = setting.label.as_deref().unwrap_or(&setting.path);
         let mut entry = command(label.to_string(), PaletteAction::EditConfigSetting(setting.path.clone()));
-        let summary = if setting.value.is_null() {
-            rust_i18n::t!(i18n::CONFIGURATION_UNSET).to_string()
-        } else {
-            value_summary(&setting.value)
-        };
+        let summary = setting_value_label(setting);
         let origin = setting.origin.as_deref().map_or(String::new(), |origin| {
             let layer = match origin {
                 "user" => config_target_label(protocol::ConfigTarget::User),
@@ -191,7 +173,7 @@ pub(in crate::desktop::view) fn config_palette_groups(
             rust_i18n::t!("app.configuration.options_hint", options = joined.as_str()).to_string()
         };
         entry.description = Some(format!("{summary}{origin}{action_hint} · {description}{default}{options}").into());
-        entry.keywords = vec![setting.path.clone(), summary];
+        entry.keywords = vec![setting.path.clone(), summary, value_summary(&setting.value)];
         entry.keywords.extend(setting.options.iter().cloned());
         if let Some(origin) = setting.origin.as_ref() {
             entry.keywords.push(origin.clone());
@@ -228,10 +210,10 @@ pub(in crate::desktop::view) fn config_value_state(setting: &protocol::ConfigSet
     if setting.origin.as_deref().is_some_and(|origin| !origin.trim().is_empty()) {
         return ConfigValueState::Overridden;
     }
-    let at_default = setting.default_value.as_deref().is_none_or(|default| {
-        serde_json::from_str::<Value>(default).is_ok_and(|parsed| parsed == setting.value)
-            || matches!(&setting.value, Value::String(current) if current == default)
-    });
+    let at_default = setting
+        .default_value
+        .as_deref()
+        .is_none_or(|default| matches_default(&setting.value, default));
     if at_default {
         ConfigValueState::Default
     } else {
@@ -239,15 +221,25 @@ pub(in crate::desktop::view) fn config_value_state(setting: &protocol::ConfigSet
     }
 }
 
+/// Whether `value` is the documented default. Documented strings may be
+/// unquoted, so plain text matches too.
+fn matches_default(value: &Value, default: &str) -> bool {
+    serde_json::from_str::<Value>(default).is_ok_and(|parsed| parsed == *value)
+        || matches!(value, Value::String(current) if current == default)
+}
+
 /// Provenance line shared by catalog and curated rows: the dotted path plus
-/// the origin and documented-default hints, so both surfaces name the same
-/// tier markers for one setting.
+/// its origin, and the documented default where the value departs from it.
 pub(in crate::desktop::view) fn config_setting_meta(setting: &protocol::ConfigSetting) -> String {
     let mut meta = setting.path.clone();
     if let Some(origin) = setting.origin.as_deref() {
         meta.push_str(rust_i18n::t!(i18n::CONFIGURATION_ORIGIN_HINT, origin = origin).as_ref());
     }
-    if let Some(default) = setting.default_value.as_deref() {
+    if let Some(default) = setting
+        .default_value
+        .as_deref()
+        .filter(|default| !matches_default(&setting.value, default))
+    {
         meta.push_str(rust_i18n::t!(i18n::CONFIGURATION_DEFAULT_HINT, value = default).as_ref());
     }
     meta

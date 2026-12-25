@@ -51,7 +51,7 @@ fn install_progress_bar_appears_only_while_an_install_runs(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             view.apply_update_status(update_status_json("0.181.7", Some("0.181.8"), true));
             view.open_settings(window, cx);
-            view.settings_page.settings_tab = super::super::settings::SettingsTab::About;
+            view.settings_page.settings_tab = SettingsTab::About;
         });
         window.render_frame(cx);
         assert!(window.try_find("about-update-progress").is_none(), "idle installs show no bar");

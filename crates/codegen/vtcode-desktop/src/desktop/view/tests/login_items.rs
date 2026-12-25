@@ -1,5 +1,4 @@
 use super::super::login_items;
-use super::super::settings::SettingsTab;
 use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -199,7 +198,6 @@ fn settings_open_refreshes_login_status(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn sidebar_select_to_vtcode_refreshes_login_status(cx: &mut TestAppContext) {
     let _prefs_path = crate::desktop::preferences::install_test_preferences_path();
-    // Narrow viewport for the legacy navigation with clickable tab buttons.
     let (window, view) = open_desktop_sized(cx, 600., 700.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {

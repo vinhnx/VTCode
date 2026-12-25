@@ -1,13 +1,13 @@
 //! Launch-window geometry: base options plus system-environment probes.
 //!
-//! A maximized launch fills the main screen's visible frame explicitly (see
-//! `main_screen_visible_bounds`): AppKit `zoom:` targets the content-derived
+//! A launch fills the visible frame of the screen in use explicitly (see
+//! `active_screen_frame`): AppKit `zoom:` targets the content-derived
 //! standard frame, which leaves gaps and never satisfies `is_maximized`.
 //! `reduced_transparency_requested` probes the macOS accessibility setting
 //! that asks apps to keep surfaces opaque.
 use super::{TRAFFIC_LIGHT_X, TRAFFIC_LIGHT_Y};
 use gpui_kit::component::TitleBar;
-use gpui_kit::{Bounds, Pixels, WindowOptions, point, px, size};
+use gpui_kit::{Bounds, DisplayId, Pixels, WindowOptions, point, px, size};
 use objc2_foundation::NSRect;
 
 pub(super) fn desktop_window_options(translucent: bool) -> WindowOptions {
@@ -30,23 +30,47 @@ pub(super) fn desktop_window_options(translucent: bool) -> WindowOptions {
     options
 }
 
-/// Visible frame of the main screen in GPUI's top-left-origin coordinates,
-/// or `None` when AppKit has no answer. `None` keeps the zoom fallback, so
+/// Where the main window opens. GPUI reads `bounds` relative to `display` and
+/// takes the primary display without one, so the two always travel together.
+pub(super) struct LaunchFrame {
+    pub(super) display: DisplayId,
+    pub(super) bounds: Bounds<Pixels>,
+}
+
+/// Visible frame of the screen under the pointer, main or external, in GPUI's top-left-origin coordinates, or `None` when AppKit has no answer. `None` keeps the zoom fallback, so
 /// every probe failure degrades to the previous launch behavior instead of
 /// a broken window. The headless test platform has no screens, so tests
 /// take the stub below.
 #[cfg(not(test))]
-pub(super) fn main_screen_visible_bounds() -> Option<Bounds<Pixels>> {
+pub(super) fn active_screen_frame() -> Option<LaunchFrame> {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::NSScreen;
+    use objc2_app_kit::{NSEvent, NSScreen};
+    use objc2_foundation::{NSNumber, ns_string};
 
     let mtm = MainThreadMarker::new()?;
-    let screen = NSScreen::mainScreen(mtm)?;
-    visible_bounds_from_frames(screen.frame(), screen.visibleFrame())
+    // `mainScreen` names the primary display until the app is active, so the
+    // pointer says where the launch came from.
+    let pointer = NSEvent::mouseLocation();
+    let screen = NSScreen::screens(mtm)
+        .into_iter()
+        .find(|screen| {
+            let frame = screen.frame();
+            (frame.min().x..=frame.max().x).contains(&pointer.x) && (frame.min().y..=frame.max().y).contains(&pointer.y)
+        })
+        .or_else(|| NSScreen::mainScreen(mtm))?;
+    let number = screen
+        .deviceDescription()
+        .objectForKey(ns_string!("NSScreenNumber"))?
+        .downcast::<NSNumber>()
+        .ok()?;
+    Some(LaunchFrame {
+        display: DisplayId::new(number.as_u64()),
+        bounds: visible_bounds_from_frames(screen.frame(), screen.visibleFrame())?,
+    })
 }
 
 #[cfg(test)]
-pub(super) fn main_screen_visible_bounds() -> Option<Bounds<Pixels>> {
+pub(super) fn active_screen_frame() -> Option<LaunchFrame> {
     None
 }
 

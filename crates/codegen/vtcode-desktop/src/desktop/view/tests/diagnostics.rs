@@ -1,4 +1,3 @@
-use super::super::settings::SettingsTab;
 use super::*;
 use serde_json::Value;
 

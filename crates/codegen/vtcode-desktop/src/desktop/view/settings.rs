@@ -15,14 +15,26 @@ pub(super) enum SettingsTab {
     About,
 }
 
-/// One entry in the unified settings navigation: the ten tabs plus the CLI
-/// configuration page. This is the single ordering source for the Kit sidebar,
-/// the legacy nav, keyboard cycling, and index→page dispatch, so a reorder
-/// cannot desync one surface from another. About is deliberately last.
+/// One entry in the settings navigation: the ten tabs plus the CLI
+/// configuration page. This is the single ordering source for the navigation,
+/// keyboard cycling, and index-to-page dispatch, so a reorder cannot desync one
+/// from another. About is deliberately last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SettingsPage {
     Tab(SettingsTab),
     Configuration,
+}
+
+/// Runs of related pages. Each run opens with exactly one non-page element (a
+/// heading, or a rule before About), which [`SettingsPage::nav_child_index`]
+/// relies on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum SettingsSection {
+    /// How this app looks, sounds, and stores data.
+    App,
+    /// What the agent can reach and how it runs.
+    Agent,
+    About,
 }
 
 impl SettingsPage {
@@ -31,16 +43,58 @@ impl SettingsPage {
         Self::Tab(SettingsTab::Appearance),
         Self::Tab(SettingsTab::Accessibility),
         Self::Tab(SettingsTab::Shortcuts),
-        Self::Tab(SettingsTab::Connections),
         Self::Tab(SettingsTab::Notifications),
         Self::Tab(SettingsTab::Storage),
+        Self::Tab(SettingsTab::Connections),
         Self::Tab(SettingsTab::ComputerUse),
         Self::Tab(SettingsTab::LocalModels),
         Self::Configuration,
         Self::Tab(SettingsTab::About),
     ];
 
-    pub(super) const CONFIG_INDEX: usize = 9;
+    const fn section(self) -> SettingsSection {
+        match self {
+            Self::Tab(
+                SettingsTab::VtCode
+                | SettingsTab::Appearance
+                | SettingsTab::Accessibility
+                | SettingsTab::Shortcuts
+                | SettingsTab::Notifications
+                | SettingsTab::Storage,
+            ) => SettingsSection::App,
+            Self::Tab(SettingsTab::Connections | SettingsTab::ComputerUse | SettingsTab::LocalModels)
+            | Self::Configuration => SettingsSection::Agent,
+            Self::Tab(SettingsTab::About) => SettingsSection::About,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Self::Tab(tab) => tab.label(),
+            Self::Configuration => rust_i18n::t!("app.configuration.page_title").to_string(),
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Tab(tab) => tab.icon().map_or_else(vtcode_nav_mark, Icon::new),
+            Self::Configuration => Icon::new(IconName::Settings2),
+        }
+    }
+
+    /// Stable suffix for this page's element ids.
+    fn slug(self) -> String {
+        match self {
+            Self::Tab(tab) => format!("{tab:?}").to_lowercase(),
+            Self::Configuration => "configuration".to_owned(),
+        }
+    }
+
+    /// Position among the navigation list's children, where each section's
+    /// opening element takes a place of its own.
+    fn nav_child_index(self, page_index: usize) -> usize {
+        page_index + self.section() as usize + 1
+    }
 }
 
 mod tabs;
@@ -73,37 +127,51 @@ impl DesktopView {
         self.show_palette(PaletteKind::SettingsSearch, groups, window, cx);
     }
 
-    /// Unified full-screen settings: left navigation over the nine tabs
-    /// plus the CLI configuration entry, right content for the selection.
+    /// Unified full-screen settings: grouped navigation on the left, the
+    /// selected page on the right. Below the shared breakpoint the navigation
+    /// stacks above the page and shares the height.
     /// The dialog identity stays `Settings` in every language so reopening
     /// and assistive technology see one stable surface.
     pub(super) fn render_settings_page(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let title = rust_i18n::t!(i18n::SETTINGS_TITLE).to_string();
-        let content = self.render_settings_content(window, cx);
-        // Compact layout below the shared breakpoint (see
-        // NARROW_PANEL_BREAKPOINT): the nav stacks above the content and
-        // shares the height, mirroring the config rail breakpoint.
-        let narrow = Self::settings_use_legacy_layout(window);
-        let content = if narrow
-            && !(self.palette_panel.palette_kind == PaletteKind::SettingsSearch && self.palette_panel.palette.is_some())
+        let narrow = Self::settings_stack_vertically(window);
+        let content = if self.palette_panel.palette_kind == PaletteKind::SettingsSearch
+            && let Some(state) = self.palette_panel.palette.clone()
         {
-            self.render_settings_section_motion(self.settings_page_index(), content, window, cx)
+            self.render_command_palette(state, window, cx)
         } else {
-            content
+            let content = self.render_settings_content(narrow, window, cx);
+            self.render_settings_section_motion(content, window, cx)
         };
+        let heading = div()
+            .id("settings-title")
+            .test_support()
+            .child(panel_title(title.clone(), &colors));
+        // The X joins Escape, the bottom gutter, and toolbar Back as pointer
+        // dismissal. All four share the same guard, so a staged edit still
+        // prompts before close.
+        let dismiss = desktop_dismiss_button("settings-dismiss", rust_i18n::t!("app.settings.close").to_string())
+            .small()
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.request_panel_dismiss(window, cx);
+            }));
         dismissable_route_page_with_layout(
             div()
                 .id("settings-panel")
                 .test_support()
                 .track_focus(&self.settings_page.settings_focus)
+                // A press on the page background focuses the panel itself. A
+                // focused control inside keeps its own arrow keys.
+                .when(self.settings_page.settings_focus.is_focused(window), |panel| {
+                    self.settings_page_keys(panel, window, cx)
+                })
                 .role(gpui_kit::Role::Dialog)
-                .aria_label(title.clone())
+                .aria_label(title)
                 .relative()
                 .size_full()
                 .flex()
                 .flex_col()
-                .rounded_xl()
                 .bg(colors.secondary)
                 .text_sm()
                 // The embedded search has no scrim: any other press inside
@@ -122,118 +190,65 @@ impl DesktopView {
                         cx.stop_propagation();
                     }),
                 )
-                // Wide viewports host the Kit container instead of the
-                // legacy navigation, so the panel carries the settings key
-                // context and tab actions the nav owns in narrow mode.
-                .when(!narrow && !self.capture_suppresses_bindings(window), |panel| {
-                    panel.key_context(key_context::SETTINGS)
+                .map(|panel| {
+                    if narrow {
+                        panel
+                            // The shared header row insets at `px_3`; one extra
+                            // step lands the title on the `px_4` body spine.
+                            .child(panel_header(div().pl_1().child(heading), dismiss))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w_full()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_4()
+                                    .px_4()
+                                    .pb_4()
+                                    .child(self.render_settings_navigation(None, window, cx))
+                                    .child(pane_divider("settings-pane-divider", false, &colors))
+                                    .child(
+                                        // Stacked, the page gets twice the room of the list.
+                                        div()
+                                            .flex_1()
+                                            .flex_grow(2.)
+                                            .min_w_0()
+                                            .min_h_0()
+                                            .flex()
+                                            .flex_col()
+                                            .w_full()
+                                            .child(content),
+                                    ),
+                            )
+                    } else {
+                        panel.child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .w_full()
+                                .flex()
+                                .child(self.render_settings_navigation(Some(heading.into_any_element()), window, cx))
+                                .child(pane_divider("settings-pane-divider", true, &colors))
+                                .child(
+                                    div()
+                                        .relative()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .min_h_0()
+                                        .flex()
+                                        .flex_col()
+                                        .px_6()
+                                        // No bottom inset: rows scroll to the edge.
+                                        .pt_4()
+                                        .child(content)
+                                        // Last, so it stays above the page it closes.
+                                        .child(div().absolute().top_3().right_3().child(dismiss)),
+                                ),
+                        )
+                    }
                 })
-                .when(!narrow, |panel| {
-                    panel
-                        .on_action(cx.listener(|view, _: &NextSettingsTab, window, cx| {
-                            view.run_settings_panel_action(window, cx, |view, window, cx| {
-                                view.cycle_settings_tab(true, window, cx)
-                            })
-                        }))
-                        .on_action(cx.listener(|view, _: &PreviousSettingsTab, window, cx| {
-                            view.run_settings_panel_action(window, cx, |view, window, cx| {
-                                view.cycle_settings_tab(false, window, cx)
-                            })
-                        }))
-                        .on_action(cx.listener(|view, _: &OpenSettingsSearch, window, cx| {
-                            view.run_settings_panel_action(window, cx, |view, window, cx| {
-                                view.open_settings_search_palette(window, cx)
-                            })
-                        }))
-                        .on_action(cx.listener(|view, _: &OpenSettings, window, cx| {
-                            view.run_settings_panel_action(window, cx, |view, window, cx| {
-                                view.toggle_settings(window, cx)
-                            })
-                        }))
-                        .on_action(cx.listener(|view, _: &FirstSettingsTab, window, cx| {
-                            view.run_settings_panel_action(window, cx, |view, window, cx| {
-                                view.select_settings_page_from_keyboard(0, window, cx)
-                            })
-                        }))
-                        .on_action(cx.listener(|view, _: &LastSettingsTab, window, cx| {
-                            view.run_settings_panel_action(window, cx, |view, window, cx| {
-                                view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx)
-                            })
-                        }))
-                        // Bailout for Kit-sidebar focus: Kit 1.0 moves focus
-                        // to its menu on sidebar clicks, which the action
-                        // gate above refuses. Arrow/Home/End keys no deeper
-                        // handler consumed (Kit leaves flat-row Left/Right
-                        // unconsumed; sliders, segmented choices and text
-                        // inputs stop their own arrows) cycle pages here, so
-                        // the keyboard contract survives sidebar focus
-                        // without hijacking editing controls.
-                        .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
-                            if view.settings_page.settings_focus.is_focused(window) || window.default_prevented() {
-                                return;
-                            }
-                            match event.keystroke.key.as_str() {
-                                "right" | "down" => view.cycle_settings_tab(true, window, cx),
-                                "left" | "up" => view.cycle_settings_tab(false, window, cx),
-                                "home" => view.select_settings_page_from_keyboard(0, window, cx),
-                                "end" => {
-                                    view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx)
-                                }
-                                _ => return,
-                            }
-                            window.prevent_default();
-                            cx.stop_propagation();
-                        }))
-                })
-                .child(panel_header(
-                    div()
-                        // The shared header row insets at `px_3`; one extra
-                        // step lands the title on the `px_4` body spine.
-                        .pl_1()
-                        .child(div().id("settings-title").test_support().child(panel_title(title, &colors))),
-                    // The header X joins Escape, the bottom gutter, and
-                    // toolbar Back as pointer dismissal. All four share the
-                    // same guard, so a staged edit still prompts before close.
-                    desktop_dismiss_button("settings-dismiss", rust_i18n::t!("app.settings.close").to_string())
-                        .small()
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.request_panel_dismiss(window, cx);
-                        })),
-                ))
-                .child(if narrow {
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        // Two gaps flank the divider at one panel step each, so
-                        // the nav/content separation reads at major-region
-                        // scale (33px total) while the hairline owns the
-                        // boundary alone. The same gap stacks nav above
-                        // content in narrow mode.
-                        .gap_4()
-                        .px_4()
-                        .pb_4()
-                        .child(self.render_settings_navigation(window, cx, narrow))
-                        .child(pane_divider("settings-pane-divider", !narrow, &colors))
-                        .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().w_full().child(content))
-                        .into_any_element()
-                } else {
-                    // Wide viewports host the Kit container, which owns its
-                    // sidebar and search; the panel keeps the title row and
-                    // dismissal above it.
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .px_4()
-                        .pb_4()
-                        .child(content)
-                        .into_any_element()
-                })
+                .map(|panel| root_render::canvas::canvas_frame(panel, cx))
                 .when(self.config_page.config_editor.is_some(), |panel| panel.child(self.render_cli_config_editor(cx))),
             cx,
             RoutePageLayout::FullWidth,
@@ -241,97 +256,37 @@ impl DesktopView {
         .into_any_element()
     }
 
-    /// Left navigation: shared search plus one button per settings page,
-    /// grouped into desktop tabs and the CLI configuration entry.
-    /// Buttons keep Kit Button keyboard handling; the panel fill is
-    /// `secondary`, so selection uses the shared stronger interaction fill.
-    fn render_settings_navigation(&self, window: &Window, cx: &mut Context<Self>, narrow: bool) -> AnyElement {
-        let colors = cx.theme().colors;
-        let selected = self.settings_page_index();
-        // Single ordered pass over `SettingsPage::ALL`: tabs, the CLI config
-        // entry behind its divider/header, then About as the closing entry.
-        // Building in page order keeps keyboard cycling, the Kit sidebar, and
-        // this legacy rail on exactly the same index model.
-        let mut items = Vec::with_capacity(SettingsPage::ALL.len() + 3);
-        items.push(nav_group_header(
-            "settings-nav-group-settings",
-            rust_i18n::t!("app.settings.search.group_settings"),
-            &colors,
-        ));
-        for (index, page) in SettingsPage::ALL.iter().enumerate() {
-            if *page == SettingsPage::Configuration {
-                items.push(
-                    div()
-                        .id("settings-nav-group-divider")
-                        .test_support()
-                        .w_full()
-                        .child(row_divider(&colors))
-                        .into_any_element(),
-                );
-                items.push(nav_group_header(
-                    "settings-nav-group-cli-config",
-                    rust_i18n::t!("app.settings.search.group_cli_config"),
-                    &colors,
-                ));
-                let config_label = rust_i18n::t!("app.configuration.page_title").to_string();
-                items.push(
-                    desktop_ghost_button("settings-nav-configuration")
-                        .accessibility_label(config_label.clone())
-                        .child(nav_entry_content(
-                            "settings-nav-label-configuration",
-                            IconName::Settings2,
-                            "settings-nav-icon-configuration",
-                            config_label,
-                        ))
-                        .desktop_selected(selected == index, &colors)
-                        .w_full()
-                        .justify_start()
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.select_settings_page(SettingsTab::CONFIG_INDEX, window, cx);
-                        }))
-                        .into_any_element(),
-                );
-                continue;
-            }
-            let SettingsPage::Tab(tab) = page else {
-                continue;
-            };
-            let active = index == selected;
-            let icon = match tab.icon() {
-                Some(name) => Icon::new(name),
-                None => vtcode_nav_mark(),
-            };
-            items.push(
-                desktop_ghost_button(format!("settings-nav-{tab:?}").to_lowercase())
-                    .accessibility_label(tab.label())
-                    .child(nav_entry_content(
-                        format!("settings-nav-label-{tab:?}").to_lowercase(),
-                        icon,
-                        format!("settings-nav-icon-{tab:?}").to_lowercase(),
-                        tab.label(),
-                    ))
-                    .desktop_selected(active, &colors)
-                    .w_full()
-                    .justify_start()
-                    .on_click(cx.listener(move |view, _, window, cx| view.select_settings_page(index, window, cx)))
-                    .into_any_element(),
-            );
+    /// Fade between pages; [`Self::settings_page_index`] is the fade's key.
+    fn render_settings_section_motion(
+        &mut self,
+        content: AnyElement,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let page_index = self.settings_page_index();
+        let changed =
+            self.settings_page
+                .settings_motion
+                .update(page_index, false, false, cx.background_executor().now());
+        if changed {
+            // Pages share one scroller; each opens at its top.
+            self.settings_page.settings_scroll.set_offset(point(px(0.), px(0.)));
         }
-        let entries = div().w_full().flex().flex_col().gap_1().children(items);
-        div()
-            .id("settings-navigation")
-            .test_support()
-            .track_focus(&self.settings_page.settings_navigation_focus)
-            .when(!self.capture_suppresses_bindings(window), |nav| nav.key_context(key_context::SETTINGS))
-            .role(gpui_kit::Role::Group)
-            .aria_label(rust_i18n::t!("app.settings.categories").to_string())
-            .aria_description(rust_i18n::t!("app.settings.categories_navigation_hint").to_string())
-            .w(px(240.))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .when(narrow, |nav| nav.w_full().flex_1().min_h_0())
+        self.settings_page
+            .settings_motion
+            .fade(div().flex_1().min_h_0().min_w_0().flex().flex_col().child(content), true, window, cx)
+            .into_any_element()
+    }
+
+    /// Bind the keys that move between Settings pages to `surface`.
+    fn settings_page_keys<E: InteractiveElement + FluentBuilder>(
+        &self,
+        surface: E,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> E {
+        surface
+            .when(!self.capture_suppresses_bindings(window), |surface| surface.key_context(key_context::SETTINGS))
             .on_action(cx.listener(|view, _: &NextSettingsTab, window, cx| view.cycle_settings_tab(true, window, cx)))
             .on_action(
                 cx.listener(|view, _: &PreviousSettingsTab, window, cx| view.cycle_settings_tab(false, window, cx)),
@@ -346,16 +301,107 @@ impl DesktopView {
             .on_action(cx.listener(|view, _: &LastSettingsTab, window, cx| {
                 view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx)
             }))
+    }
+
+    /// Settings navigation: shared search plus one button per page, in
+    /// [`SettingsPage::ALL`] order under its section headings. `heading` is the
+    /// surface title, which leads this column when it stands beside the page.
+    fn render_settings_navigation(
+        &self,
+        heading: Option<AnyElement>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = cx.theme().colors;
+        let selected = self.settings_page_index();
+        let beside_page = heading.is_some();
+        let mut items = Vec::with_capacity(SettingsPage::ALL.len() + 3);
+        let mut section = None;
+        for (index, page) in SettingsPage::ALL.into_iter().enumerate() {
+            if section != Some(page.section()) {
+                section = Some(page.section());
+                items.push(settings_section_opening(page.section(), &colors));
+            }
+            let active = index == selected;
+            let slug = page.slug();
+            // The open Configuration row lists its groups beneath it. Only that
+            // page shows them, so they never shift another page's row index.
+            let groups = (active && beside_page && self.config_page.config_page_open)
+                .then(|| self.render_config_groups(true, cx))
+                .flatten();
+            items.push(
+                desktop_ghost_button(format!("settings-nav-{slug}"))
+                    .accessibility_label(page.label())
+                    .child(nav_entry_content(
+                        format!("settings-nav-label-{slug}"),
+                        // The selected page is the one row at full strength.
+                        page.icon().when(!active, |icon| icon.text_color(themes::muted_text(&colors))),
+                        format!("settings-nav-icon-{slug}"),
+                        page.label(),
+                    ))
+                    // One filled row marks the place: the open group, if any.
+                    .map(|row| {
+                        if groups.is_some() {
+                            row.toggled(true)
+                        } else {
+                            row.desktop_selected(active, &colors)
+                        }
+                    })
+                    .when(active, |row| row.font_medium())
+                    .text_sm()
+                    .px_2()
+                    .rounded_lg()
+                    .w_full()
+                    .flex_shrink_0()
+                    .justify_start()
+                    .press_when_clipped(!self.modal_open())
+                    .on_click(cx.listener(move |view, _, window, cx| view.select_settings_page(index, window, cx)))
+                    .into_any_element(),
+            );
+            items.extend(groups);
+        }
+        let nav_scroll = &self.settings_page.settings_nav_scroll;
+        div()
+            .id("settings-navigation")
+            .test_support()
+            .track_focus(&self.settings_page.settings_navigation_focus)
+            .map(|nav| self.settings_page_keys(nav, window, cx))
+            .role(gpui_kit::Role::Group)
+            .aria_label(rust_i18n::t!("app.settings.categories").to_string())
+            .aria_description(rust_i18n::t!("app.settings.categories_navigation_hint").to_string())
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .when(beside_page, |nav| {
+                nav.h_full()
+                    .w(themes::layout::settings::NAV_WIDTH)
+                    .max_w(gpui_kit::relative(themes::layout::settings::NAV_MAX_SHARE))
+                    .px_3()
+                    .pt_4()
+                    .pb_4()
+            })
+            .when(!beside_page, |nav| nav.w_full().flex_1().min_h(themes::layout::settings::NAV_STACKED_MIN_HEIGHT))
+            // Title, search glyph, headings, and page glyphs share one `px_2` spine.
+            .children(heading.map(|heading| div().px_2().child(heading)))
             .child(
-                desktop_ghost_button("settings-filter-search")
+                desktop_secondary_button("settings-filter-search")
                     .child(
                         div()
                             .w_full()
+                            .min_w_0()
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(Icon::new(IconName::Search))
-                            .child(rust_i18n::t!("app.settings.search.button").to_string()),
+                            .text_color(themes::muted_text(&colors))
+                            .child(Icon::new(IconName::Search).size(nav_entry_icon_size()).flex_shrink_0())
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(rust_i18n::t!("app.settings.search.button").to_string()),
+                            ),
                     )
                     .accessibility_label(rust_i18n::t!("app.settings.search.button").to_string())
                     .tooltip_with_action(
@@ -363,40 +409,82 @@ impl DesktopView {
                         &OpenSettingsSearch,
                         Some(key_context::DESKTOP),
                     )
-                    .small()
+                    .text_sm()
+                    .px_2()
+                    .rounded_lg()
                     .w_full()
                     .justify_start()
-                    .bg(colors.secondary)
-                    .rounded_md()
                     // Keep the press: the panel dismisses the search on any
                     // other mouse-down, so the click below toggles cleanly.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .dispatches_desktop_action(OpenSettingsSearch, self.focus_handle.clone()),
             )
-            .child(scroll_column("settings-nav-list", &self.settings_page.settings_nav_scroll, entries))
+            .child(
+                // The rows are direct children of the scroller, so keyboard
+                // selection can reveal one by its index.
+                div()
+                    .id("settings-nav-list")
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .lock_scroll_axis()
+                    .test_support()
+                    .track_scroll(nav_scroll)
+                    .overflow_y_scroll()
+                    // Rows first: the scrollbar is a child too, and would
+                    // otherwise shift every index.
+                    .children(items)
+                    .vertical_scrollbar(nav_scroll),
+            )
             .into_any_element()
     }
 
-    /// Right content for the selected page. The settings search palette
-    /// renders here while the navigation stays visible; selecting a tab
-    /// clears the configuration page and vice versa.
-    fn render_settings_content(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        if self.palette_panel.palette_kind == PaletteKind::SettingsSearch
-            && let Some(state) = self.palette_panel.palette.clone()
-        {
-            return self.render_command_palette(state, window, cx);
-        }
-        if !Self::settings_use_legacy_layout(window) {
-            return self.render_settings_kit(cx);
-        }
+    /// The selected page. Beside the navigation, its title stays put above the
+    /// scrolling rows; stacked, the title scrolls away to leave room for them.
+    fn render_settings_content(&self, narrow: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors;
+        let label = SettingsPage::ALL
+            .get(self.settings_page_index())
+            .map(|page| page.label())
+            .unwrap_or_default();
+        let title = div()
+            .id("settings-page-title")
+            .test_support()
+            .role(gpui_kit::Role::Heading)
+            .aria_label(label.clone())
+            .child(content_page_title(label, &colors));
+        // Pages are prose and rows, which get hard to scan when a
+        // label and its control drift apart, so the column is capped and sits
+        // in the middle of a wide pane.
+        let column = || {
+            div()
+                .w_full()
+                .min_w_0()
+                .max_w(themes::layout::settings::PAGE_MAX_WIDTH)
+                .mx_auto()
+        };
         if self.config_page.config_page_open {
-            // Side-by-side rail and rows need room for both navigations plus
-            // readable rows (settings nav 240 + chrome + config rail 240 +
-            // ~320 row minimum); narrower windows stack the rail above.
-            let wide = window.viewport_size().width >= px(configuration_render::CONFIG_WIDE_VIEWPORT);
-            return self.render_cli_config_page(wide, cx);
+            let page = self.render_cli_config_page(!narrow, cx);
+            if narrow {
+                return page;
+            }
+            // The page keeps its own toolbar above its scroller, so it fills
+            // the same capped column instead of sharing the scroller below.
+            return column()
+                .id("settings-page-column")
+                .test_support()
+                .h_full()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_6()
+                .child(title)
+                .child(page)
+                .into_any_element();
         }
-        let title = self.settings_page.settings_tab.label();
         let page = match self.settings_page.settings_tab {
             SettingsTab::VtCode => self.render_vtcode_settings(cx),
             SettingsTab::Appearance => self.render_appearance_settings(cx),
@@ -413,20 +501,22 @@ impl DesktopView {
             SettingsTab::ComputerUse => self.render_computer_use_settings(cx),
             SettingsTab::About => self.render_about_settings(cx),
         };
-        let content = div()
+        let rows = column().id("settings-page-column").test_support().flex().flex_col().gap_4();
+        let scroll = &self.settings_page.settings_scroll;
+        if narrow {
+            return scroll_column("settings-content", scroll, rows.child(title).child(page)).into_any_element();
+        }
+        div()
+            .size_full()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap_4()
-            .child(
-                div()
-                    .id("settings-page-title")
-                    .test_support()
-                    .role(gpui_kit::Role::Heading)
-                    .aria_label(title.clone())
-                    .child(content_page_title(title, &cx.theme().colors)),
-            )
-            .child(page);
-        scroll_column("settings-content", &self.settings_page.settings_scroll, content).into_any_element()
+            .gap_6()
+            // The same trailing gutter as the scroller below, so both columns
+            // center on one axis.
+            .child(div().flex_shrink_0().pr_2().child(column().child(title)))
+            .child(scroll_column("settings-content", scroll, rows.pb_8().child(page)))
+            .into_any_element()
     }
 
     pub(super) fn set_ui_language(&mut self, language: UiLanguage, window: &mut Window, cx: &mut Context<Self>) {
@@ -481,46 +571,16 @@ impl DesktopView {
         cx.notify();
     }
 
-    /// Legacy stacked layout (navigation above content) below the shared
-    /// breakpoint; wide viewports host the Kit `Settings` container.
-    fn settings_use_legacy_layout(window: &Window) -> bool {
+    /// Whether the navigation stacks above the page instead of beside it.
+    fn settings_stack_vertically(window: &Window) -> bool {
         window.viewport_size().width < px(NARROW_PANEL_BREAKPOINT)
     }
 
-    /// Focus the settings selection chrome: the legacy navigation in
-    /// narrow stacked mode, the panel root under the Kit host.
+    /// Focus the settings navigation, where the page-switching keys live.
     pub(super) fn focus_settings_selection(&self, window: &mut Window, cx: &mut App) {
-        if Self::settings_use_legacy_layout(window) {
-            self.settings_page.settings_navigation_focus.focus(window, cx);
-        } else {
-            self.settings_page.settings_focus.focus(window, cx);
-        }
+        self.settings_page.settings_navigation_focus.focus(window, cx);
     }
 
-    /// Run a panel-level settings action only from the panel root. The
-    /// legacy navigation scoped its key context to itself; the panel-level
-    /// replacement covers the hosted content too, so without this gate
-    /// tab-cycle arrows would hijack sliders, inputs, and lists while a
-    /// control holds focus. Matched actions stop propagation by default,
-    /// so the gate re-propagates for focused controls. Kit-sidebar focus
-    /// (Kit 1.0 focuses its menu on sidebar clicks, and VT cannot name
-    /// that handle) is covered by the panel's key-down bailout instead.
-    fn run_settings_panel_action(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        act: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>),
-    ) {
-        if self.settings_page.settings_focus.is_focused(window) {
-            act(self, window, cx);
-        } else {
-            cx.propagate();
-        }
-    }
-
-    /// Navigation index of the visible page in [`SettingsPage::ALL`]. The
-    /// config page wins while open (the view keeps a tab selected behind it),
-    /// and About resolves to the trailing slot past the config entry.
     pub(super) fn settings_page_index(&self) -> usize {
         let current = if self.config_page.config_page_open {
             SettingsPage::Configuration
@@ -545,7 +605,9 @@ impl DesktopView {
         if page == SettingsPage::Configuration {
             self.config_page.config_page_open = true;
             if reveal {
-                self.settings_page.settings_nav_scroll.scroll_to_item(index);
+                self.settings_page
+                    .settings_nav_scroll
+                    .scroll_to_item(page.nav_child_index(index));
             }
             self.focus_settings_selection(window, cx);
             cx.notify();
@@ -557,7 +619,9 @@ impl DesktopView {
         self.select_settings_tab(tab);
         self.on_settings_tab_selected(tab, cx);
         if reveal {
-            self.settings_page.settings_nav_scroll.scroll_to_item(index);
+            self.settings_page
+                .settings_nav_scroll
+                .scroll_to_item(page.nav_child_index(index));
         }
         self.focus_settings_selection(window, cx);
         cx.notify();
@@ -602,6 +666,29 @@ impl DesktopView {
         };
         self.select_settings_page_from_keyboard(index, window, cx);
     }
+}
+
+/// What stands before the first page of `section`: its heading, or a rule before
+/// About, which belongs to neither group.
+fn settings_section_opening(section: SettingsSection, colors: &gpui_kit::component::theme::ThemeColor) -> AnyElement {
+    let lane = div().flex_shrink_0().w_full();
+    match section {
+        SettingsSection::App => lane.pt_1().pb_1().child(nav_group_header(
+            "settings-nav-group-app",
+            rust_i18n::t!("app.settings.nav.group_app"),
+            colors,
+        )),
+        SettingsSection::Agent => lane.pt_4().pb_1().child(nav_group_header(
+            "settings-nav-group-agent",
+            rust_i18n::t!("app.settings.nav.group_agent"),
+            colors,
+        )),
+        SettingsSection::About => lane
+            .py_2()
+            .px_2()
+            .child(div().id("settings-nav-group-divider").test_support().child(row_divider(colors))),
+    }
+    .into_any_element()
 }
 
 /// Kit-compatible switch handler: the `cx.listener` one-liner replacement

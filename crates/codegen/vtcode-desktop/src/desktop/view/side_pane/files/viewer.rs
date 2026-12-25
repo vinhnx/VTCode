@@ -33,8 +33,8 @@ impl DesktopView {
         }
         self.load_file(path, cx);
         let pane_width = match self.side_pane_placement(window) {
-            SidePanePlacement::Beside(width) => width,
-            _ => self.main_column_width(window),
+            SidePanePlacement::Beside(width) => width - self.canvas_gap(window),
+            _ => self.dockable_width(window),
         };
         let has_room = pane_width >= DOCKED_TREE_MIN_PANE_WIDTH;
         let divider = pane_divider("open-file-tree-divider", true, &cx.theme().colors);

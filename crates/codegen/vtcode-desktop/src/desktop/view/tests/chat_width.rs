@@ -1,6 +1,5 @@
 use super::*;
 use crate::desktop::preferences::ChatWidth;
-use crate::desktop::view::settings::SettingsTab;
 
 #[test]
 fn appearance_search_finds_the_chat_width_setting() {

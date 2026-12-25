@@ -1,4 +1,3 @@
-use super::super::settings::SettingsTab;
 use super::super::themes::ThemeId;
 use super::*;
 use std::cell::Cell;
@@ -237,7 +236,10 @@ fn appearance_themes_scroll_horizontally_without_moving_typography(cx: &mut Test
         for (mode, strip) in [(ThemeMode::Light, light_strip), (ThemeMode::Dark, dark_strip)] {
             let count = super::super::themes::picker_entries_for(mode).len();
             let stride = super::super::appearance_theme_picker::THEME_SWATCH_STRIDE;
-            assert!(px(count as f32 * stride) > strip.size.width, "the {mode:?} group must overflow horizontally");
+            assert!(
+                window.rem_size() * (count as f32 * stride) > strip.size.width,
+                "the {mode:?} group must overflow horizontally"
+            );
         }
         assert_eq!(first_light.size.width, px(104.), "swatches must not shrink to fit");
         window.click("next-themes", cx);
@@ -470,4 +472,31 @@ fn theme_slash_action_notifies_when_settings_already_open(cx: &mut TestAppContex
     // window invalidators), so only the delta is meaningful — and without
     // the arm notify the count stays 0.
     assert!(notified.get() >= 1, "the arm must notify for its own mutations");
+}
+
+/// The swatch box follows the interface font, so a theme name is never cut off
+/// at the largest size and neighbours never overlap.
+#[gpui_kit::test]
+fn theme_swatches_grow_with_the_interface_font(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1200., 900.);
+    for (size, side) in [(16u8, 104.), (24u8, 156.)] {
+        view.update(cx, |view, cx| {
+            view.preferences.ui_font_size = Some(size);
+            view.apply_typography(cx);
+        });
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| view.open_settings_tab(SettingsTab::Appearance, window, cx));
+            window.render_frame(cx);
+            let second = themes_entry_id(1);
+            let first = window.find(themes_entry_id(0)).bounds();
+            let next = window.find(second).bounds();
+            assert_eq!(first.size, gpui_kit::size(px(side), px(f32::from(size) * 5.5)), "{size}px");
+            assert_eq!(next.left() - first.right(), px(f32::from(size) / 2.), "{size}px gap");
+        })
+        .unwrap();
+    }
+}
+
+fn themes_entry_id(index: usize) -> String {
+    format!("theme-{}", super::super::themes::picker_entries_for(ThemeMode::Light)[index].id())
 }

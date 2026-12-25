@@ -10,7 +10,7 @@ fn menu_bar_setting_keeps_the_window_and_draft_when_closed(cx: &mut TestAppConte
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("keep this draft", window, cx));
-            view.settings_page.settings_tab = super::super::settings::SettingsTab::VtCode;
+            view.settings_page.settings_tab = SettingsTab::VtCode;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -39,7 +39,7 @@ fn contrast_slider_keyboard_changes_persist_and_reset(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
-            view.settings_page.settings_tab = super::super::settings::SettingsTab::Accessibility;
+            view.settings_page.settings_tab = SettingsTab::Accessibility;
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
@@ -71,7 +71,7 @@ fn contrast_slider_keyboard_changes_persist_and_reset(cx: &mut TestAppContext) {
         assert_eq!(view.read(cx).appearance_controls.contrast_slider.read(cx).value().start(), f32::from(before + 1));
         // Reset lives on the Appearance page; Contrast moved to Accessibility.
         view.update(cx, |view, _| {
-            view.select_settings_tab(super::super::settings::SettingsTab::Appearance);
+            view.select_settings_tab(SettingsTab::Appearance);
         });
         // Geometry-driven scroll: center the reset button in the viewport
         // from the laid-out (possibly off-screen) bounds, so the click
@@ -664,7 +664,7 @@ fn reduced_motion_setting_overrides_and_restores_the_system_value(cx: &mut TestA
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 2, cx);
+        select_settings_category(window, SettingsTab::Accessibility, cx);
         scroll_settings_by(window, px(-240.), cx);
         window.render_frame(cx);
         // The wrapper is the only focus stop, so it must name itself and the
@@ -704,7 +704,7 @@ fn reduced_motion_segment_moves_with_keyboard_and_reports_selection(cx: &mut Tes
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        select_settings_category(window, 2, cx);
+        select_settings_category(window, SettingsTab::Accessibility, cx);
         scroll_settings_by(window, px(-240.), cx);
         window.render_frame(cx);
         view.read(cx).appearance_controls.motion_choice_focus.clone().focus(window, cx);
@@ -781,7 +781,8 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
         let initial_workspace = window.find("workspace-surface").bounds();
         let initial_panel = window.find("project-thread-sidebar").bounds();
         let initial_rail_button = window.find("nav-home").bounds();
-        assert_eq!(initial_workspace.right(), initial_navigation.left(), "the canvas meets the navigation edge");
+        let gap = themes::layout::canvas::GAP.0 * window.rem_size();
+        assert_eq!(initial_workspace.right() + gap, initial_navigation.left(), "one gap beside the navigation");
         assert!(initial_panel.right() < initial_rail_button.left());
 
         view.update(cx, |view, cx| view.open_settings(window, cx));
@@ -801,7 +802,7 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
         let workspace = window.find("workspace-surface").bounds();
         let panel = window.find("project-thread-sidebar").bounds();
         let rail_button = window.find("nav-home").bounds();
-        assert_eq!(navigation.right(), workspace.left(), "the canvas meets the navigation edge");
+        assert_eq!(navigation.right() + gap, workspace.left(), "one gap beside the navigation");
         assert!(rail_button.right() < panel.left());
         assert!(!crate::desktop::preferences::Preferences::load().navigation_on_right());
     })

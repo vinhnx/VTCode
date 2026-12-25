@@ -1,5 +1,5 @@
 use super::*;
-use crate::desktop::view::settings::SettingsTab;
+use gpui_kit::component::theme::Theme;
 
 /// Settings with the configuration page open: asymmetric group names ("Tools"
 /// vs "Model & Provider") so alignment assertions compare a short label
@@ -44,6 +44,17 @@ fn config_rail_entries_share_a_leading_spine_when_wide(cx: &mut TestAppContext) 
             curated.origin.x, model.origin.x,
             "the overview entry aligns with catalog groups: curated={curated:?} model={model:?}"
         );
+        // Nested rows carry no glyph; their labels hang under the parent's.
+        for base_size in [16., 24.] {
+            Theme::update(cx, |theme| theme.font_size = px(base_size));
+            window.render_frame(cx);
+            let parent = window.find("settings-nav-label-configuration").bounds();
+            let child = window.find("config-category-label-Tools").bounds();
+            assert!(
+                (parent.left() - child.left()).abs() <= px(1.),
+                "group labels leave the page label's edge at {base_size}px: {parent:?} {child:?}"
+            );
+        }
     })
     .unwrap();
 }
@@ -54,9 +65,7 @@ fn config_rail_entries_share_a_leading_spine_when_wide(cx: &mut TestAppContext) 
 /// with the font-relative 16px app baseline as the UI font size changes.
 #[gpui_kit::test]
 fn navigation_glyphs_share_one_box(cx: &mut TestAppContext) {
-    // The brand V-mark lives in the legacy navigation: narrow keeps it
-    // (wide viewports host the Kit sidebar, which takes a Lucide glyph).
-    let (window, view) = open_desktop_sized(cx, 600., 700.);
+    let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
@@ -66,43 +75,54 @@ fn navigation_glyphs_share_one_box(cx: &mut TestAppContext) {
             gpui_kit::AbsoluteLength::Rems(gpui_kit::rems(1.0)),
             "the rail box stays font-relative so it tracks the UI font size"
         );
-        let bounds = window.find("settings-nav-icon-vtcode").bounds();
-        assert_eq!(bounds.size, size(px(16.), px(16.)), "brand V fills the rail box: {bounds:?}");
+    })
+    .unwrap();
+    for base_size in [14., 16., 24.] {
+        cx.update(|cx| Theme::update(cx, |theme| theme.font_size = px(base_size)));
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let brand = window.find("settings-nav-icon-vtcode").bounds();
+            let catalog = window.find("settings-nav-icon-storage").bounds();
+            assert_eq!(brand.size, size(px(base_size), px(base_size)), "brand V fills the box at {base_size}px");
+            assert_eq!(catalog.size, brand.size, "catalog glyphs match it at {base_size}px");
+            assert_eq!(catalog.left(), brand.left(), "glyphs share one spine at {base_size}px");
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn config_groups_nest_under_the_configuration_row_only_while_it_is_open(cx: &mut TestAppContext) {
+    let (window, view) = open_config_panes(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let parent = window.find("settings-nav-configuration").bounds();
+        let rail = window.find("config-rail").bounds();
+        let about = window.find("settings-nav-about").bounds();
+        let content = window.find("cli-config-page-content").bounds();
+        assert!(rail.top() >= parent.bottom() && rail.bottom() <= about.top(), "{parent:?} {rail:?} {about:?}");
+        assert!(rail.right() <= content.left(), "the rows get one uninterrupted column");
+
+        // Leaving the page folds the groups away.
+        window.click("settings-nav-about", cx);
+        window.render_frame(cx);
+        assert!(!view.read(cx).config_page.config_page_open);
+        assert!(window.try_find("config-rail").is_none());
+        let about_selected = window.find("settings-nav-about").checked();
+        assert_eq!(about_selected, Some(true));
     })
     .unwrap();
 }
 
 #[gpui_kit::test]
-fn config_pane_divider_sits_between_rail_and_content(cx: &mut TestAppContext) {
-    let (window, _view) = open_config_panes(cx);
+fn a_config_group_opens_at_its_first_row(cx: &mut TestAppContext) {
+    let (window, view) = open_config_panes(cx);
     cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let rail = window.find("config-rail").bounds();
-        let divider = window.find("config-pane-divider").bounds();
-        let content = window.find("cli-config-page-content").bounds();
-        assert_eq!(divider.size.width, px(1.), "wide divider is a 1px vertical line: {divider:?}");
-        assert!(divider.size.height > px(0.), "the divider spans the body height: {divider:?}");
-        assert!(
-            rail.origin.x + rail.size.width <= divider.origin.x + px(1.)
-                && divider.origin.x + divider.size.width <= content.origin.x + px(1.),
-            "wide viewports put the divider between rail and content: rail={rail:?} divider={divider:?} content={content:?}"
-        );
-    })
-    .unwrap();
-
-    cx.simulate_window_resize(window, size(px(600.), px(700.)));
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let rail = window.find("config-rail").bounds();
-        let divider = window.find("config-pane-divider").bounds();
-        let content = window.find("cli-config-page-content").bounds();
-        assert_eq!(divider.size.height, px(1.), "stacked divider is a 1px horizontal line: {divider:?}");
-        assert!(divider.size.width > px(0.), "the divider spans the body width: {divider:?}");
-        assert!(
-            rail.origin.y + rail.size.height <= divider.origin.y + px(1.)
-                && divider.origin.y + divider.size.height <= content.origin.y + px(1.),
-            "narrow viewports stack rail, divider, content: rail={rail:?} divider={divider:?} content={content:?}"
-        );
+        let scroll = view.read(cx).settings_page.settings_scroll.clone();
+        scroll.set_offset(point(px(0.), px(-40.)));
+        window.click("config-category-Tools", cx);
+        assert_eq!(scroll.offset().y, px(0.), "a new group must not open partway down");
     })
     .unwrap();
 }
@@ -129,20 +149,19 @@ fn settings_sidebar_sits_beside_content_when_wide_and_stacks_when_narrow(cx: &mu
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        // Wide viewports host the Kit container: its sidebar rows sit
-        // beside the hosted pane content (no legacy divider involved).
-        for ix in 0..9 {
-            assert!(
-                window.try_find(format!("0-{ix}")).is_some(),
-                "Kit sidebar row 0-{ix} missing from settings navigation"
-            );
-        }
-        let sidebar_row = window.find("0-0").bounds();
-        let content = window.find("appearance-settings").bounds();
+        let navigation = window.find("settings-navigation").bounds();
+        let divider = window.find("settings-pane-divider").bounds();
+        let content = window.find("settings-content").bounds();
+        assert_eq!(divider.size.width, px(1.), "the divider is a 1px vertical line: {divider:?}");
         assert!(
-            sidebar_row.origin.x + sidebar_row.size.width <= content.origin.x + px(1.),
-            "wide viewports put the Kit sidebar beside content: row={sidebar_row:?} content={content:?}"
+            navigation.right() <= divider.left() + px(1.) && divider.right() <= content.left() + px(1.),
+            "navigation, divider, page: navigation={navigation:?} divider={divider:?} content={content:?}"
         );
+        assert_eq!(navigation.size.width, px(288.), "the navigation is 18rem at the default size");
+        // Title, search, headings, and rows share one leading edge.
+        let glyph = window.find("settings-nav-icon-vtcode").bounds();
+        let title = window.find("settings-title").bounds();
+        assert!((title.left() - glyph.left()).abs() <= px(1.), "title={title:?} glyph={glyph:?}");
     })
     .unwrap();
 
@@ -163,37 +182,75 @@ fn settings_sidebar_sits_beside_content_when_wide_and_stacks_when_narrow(cx: &mu
     .unwrap();
 }
 
+/// The navigation never takes more than a third of the window, so large text
+/// cannot squeeze the page out.
 #[gpui_kit::test]
-fn settings_navigation_groups_desktop_tabs_and_cli_config(cx: &mut TestAppContext) {
-    // Tab grouping lives in the legacy navigation: narrow keeps it (the
-    // Kit host sidebar is a single flat section in VT's hosting).
-    let (window, view) = open_desktop_sized(cx, 600., 700.);
+fn settings_navigation_leaves_room_for_the_page_at_large_text(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 920., 800.);
+    cx.update(|cx| Theme::update(cx, |theme| theme.font_size = px(24.)));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        let header_settings = window.find("settings-nav-group-settings").bounds();
-        let appearance = window.find("settings-nav-appearance").bounds();
-        let storage = window.find("settings-nav-storage").bounds();
-        let divider = window.find("settings-nav-group-divider").bounds();
-        let header_cli = window.find("settings-nav-group-cli-config").bounds();
-        let configuration = window.find("settings-nav-configuration").bounds();
-        let about = window.find("settings-nav-about").bounds();
-        assert!(
-            header_settings.origin.y < appearance.origin.y && appearance.origin.y < storage.origin.y,
-            "desktop tabs follow their group header: header={header_settings:?} appearance={appearance:?} storage={storage:?}"
-        );
-        assert!(
-            storage.origin.y + storage.size.height <= divider.origin.y + px(1.)
-                && divider.origin.y + divider.size.height <= header_cli.origin.y + px(1.)
-                && header_cli.origin.y + header_cli.size.height <= configuration.origin.y + px(1.),
-            "a divider and header separate the CLI config entry: storage={storage:?} divider={divider:?} header={header_cli:?} configuration={configuration:?}"
-        );
-        assert!(
-            configuration.origin.y + configuration.size.height <= about.origin.y + px(1.),
-            "About closes the settings list after CLI configuration: configuration={configuration:?} about={about:?}"
-        );
+        let panel = window.find("settings-panel").bounds();
+        let navigation = window.find("settings-navigation").bounds();
+        let share = navigation.size.width.as_f32() / panel.size.width.as_f32();
+        assert!((0.30..=0.34).contains(&share), "navigation takes {share} of the panel");
     })
     .unwrap();
+}
+
+/// Stacked in a short window, large text must still leave page rows in view.
+#[gpui_kit::test]
+fn stacked_navigation_shows_pages_in_a_short_window_at_large_text(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 760., 620.);
+    cx.update(|cx| Theme::update(cx, |theme| theme.font_size = px(24.)));
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        let list = window.find("settings-nav-list").bounds();
+        for page in ["settings-nav-vtcode", "settings-nav-appearance"] {
+            let row = window.find(page).bounds();
+            assert!(row.bottom() <= list.bottom(), "{page} is cut off: row={row:?} list={list:?}");
+        }
+        let panel = window.find("settings-panel").bounds();
+        let content = window.find("settings-content").bounds();
+        assert!(content.bottom() <= panel.bottom(), "content={content:?} panel={panel:?}");
+        // Five lines of the 24px interface text.
+        assert!(content.size.height >= px(120.), "the page keeps usable room: {content:?}");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn settings_navigation_groups_app_and_agent_pages(cx: &mut TestAppContext) {
+    for width in [600., 1280.] {
+        let (window, view) = open_desktop_sized(cx, width, 900.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| view.open_settings(window, cx));
+            window.render_frame(cx);
+            let order = [
+                "settings-nav-group-app",
+                "settings-nav-vtcode",
+                "settings-nav-appearance",
+                "settings-nav-storage",
+                "settings-nav-group-agent",
+                "settings-nav-connections",
+                "settings-nav-configuration",
+                "settings-nav-group-divider",
+                "settings-nav-about",
+            ];
+            for pair in order.windows(2) {
+                let (upper, lower) = (window.find(pair[0]).bounds(), window.find(pair[1]).bounds());
+                assert!(
+                    upper.bottom() <= lower.top() + px(1.),
+                    "{} comes before {} at {width}px: {upper:?} {lower:?}",
+                    pair[0],
+                    pair[1]
+                );
+            }
+        })
+        .unwrap();
+    }
 }
 
 /// Windowed zen hides the toolbar that otherwise owns the traffic-light
@@ -217,7 +274,8 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         );
     })
     .unwrap();
-    // Windowed zen: every route page reserves the light zone itself.
+    // Windowed zen: the 40px drag strip owns the light zone, and every route
+    // page keeps its 8px gap below that.
     view.update(cx, |view, cx| {
         view.pane_layout.zen_mode = true;
         cx.notify();
@@ -228,7 +286,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         let viewport = window.viewport_size();
         assert_eq!(
             panel.origin.y,
-            px(40.),
+            px(48.),
             "windowed-zen settings starts below the traffic lights (lights end at y = 29): panel={panel:?}"
         );
         assert!(
@@ -240,7 +298,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         let browser = window.find("thread-browser").bounds();
         assert_eq!(
             browser.origin.y,
-            px(40.),
+            px(48.),
             "windowed-zen browser starts below the traffic lights: browser={browser:?}"
         );
     })
@@ -253,7 +311,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         window.render_frame(cx);
         let panel = window.find("settings-panel").bounds();
         let viewport = window.viewport_size();
-        assert_eq!(panel.origin.y, px(40.), "narrow windowed-zen settings keeps the light clearance: panel={panel:?}");
+        assert_eq!(panel.origin.y, px(48.), "narrow windowed-zen settings keeps the light clearance: panel={panel:?}");
         assert!(
             panel.origin.x + panel.size.width <= viewport.width
                 && panel.origin.y + panel.size.height <= viewport.height,
@@ -262,7 +320,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
     })
     .unwrap();
     cx.simulate_window_resize(window, size(px(1280.), px(900.)));
-    // Fullscreen hides the lights: the clearance collapses to zero on every
+    // Fullscreen hides the lights: only the 8px gap is left on every
     // route, not just the current one.
     cx.update_window(window, |_, window, cx| {
         window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
@@ -275,16 +333,16 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         let settings = window.find("settings-panel").bounds();
         assert_eq!(
             settings.origin.y,
-            px(0.),
-            "fullscreen hides the lights, so settings reserves nothing: settings={settings:?}"
+            px(8.),
+            "fullscreen hides the lights, so settings keeps only its gap: settings={settings:?}"
         );
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
         let browser = window.find("thread-browser").bounds();
         assert_eq!(
             browser.origin.y,
-            px(0.),
-            "fullscreen hides the lights, so the browser reserves nothing: browser={browser:?}"
+            px(8.),
+            "fullscreen hides the lights, so the browser keeps only its gap: browser={browser:?}"
         );
     })
     .unwrap();
@@ -292,27 +350,33 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn settings_page_title_tracks_the_selected_tab(cx: &mut TestAppContext) {
-    // The per-tab Heading lives in the legacy content: narrow keeps it
-    // (Kit pages title themselves without a Heading role).
-    let (window, view) = open_desktop_sized(cx, 600., 700.);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| view.open_settings(window, cx));
+    for width in [600., 1280.] {
+        let (window, view) = open_desktop_sized(cx, width, 700.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| view.open_settings(window, cx));
+            window.render_frame(cx);
+            // Asymmetric pair: the second and last tabs prove the title follows
+            // selection instead of pinning one label.
+            select_settings_category(window, SettingsTab::Appearance, cx);
+            window.render_frame(cx);
+            let title = window.find("settings-page-title");
+            assert_eq!(title.role(), Some(gpui_kit::Role::Heading));
+            assert_eq!(title.label(), Some("Appearance"));
+            select_settings_category(window, SettingsTab::About, cx);
+            window.render_frame(cx);
+            assert_eq!(window.find("settings-page-title").label(), Some("About"));
+        })
+        .unwrap();
+    }
+
+    let (config_window, _config_view) = open_config_panes(cx);
+    cx.update_window(config_window, |_, window, cx| {
         window.render_frame(cx);
-        // Asymmetric pair: the second and last tabs prove the title follows
-        // selection instead of pinning one label.
-        select_settings_category(window, 1, cx);
-        window.render_frame(cx);
-        let title = window.find("settings-page-title");
-        assert_eq!(title.role(), Some(gpui_kit::Role::Heading));
-        assert_eq!(title.label(), Some("Appearance"));
-        select_settings_category(window, SettingsTab::ABOUT_INDEX, cx);
-        window.render_frame(cx);
-        assert_eq!(window.find("settings-page-title").label(), Some("About"));
+        assert_eq!(window.find("settings-page-title").label(), Some("Configuration"));
     })
     .unwrap();
-
-    // The config page carries its own headers, so the shared title stays out.
-    let (config_window, _config_view) = open_config_panes(cx);
+    // Stacked, the configuration page needs the height more than a title.
+    cx.simulate_window_resize(config_window, size(px(600.), px(700.)));
     cx.update_window(config_window, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("settings-page-title").is_none());

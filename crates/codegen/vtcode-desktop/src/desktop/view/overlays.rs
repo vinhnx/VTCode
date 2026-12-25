@@ -238,20 +238,6 @@ impl DesktopView {
         }
     }
 
-    /// Persist the native zoomed state when it changes. Fullscreen is not
-    /// maximized: skipping it keeps leaving fullscreen from clobbering the
-    /// saved launch state.
-    pub(super) fn persist_window_maximized(&mut self, window: &Window) {
-        if window.is_fullscreen() {
-            return;
-        }
-        let maximized = window.is_maximized();
-        if maximized != self.preferences.window_maximized() {
-            self.preferences.set_window_maximized(maximized);
-            self.preferences.save();
-        }
-    }
-
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.current_route() == Route::Settings {
             return;
@@ -646,8 +632,7 @@ pub(super) fn dismissable_route_page(panel: impl IntoElement, cx: &mut Context<D
 }
 
 /// Same gutter dismissal as [`dismissable_route_page`] with an explicit page
-/// width. Full-width routes keep the bottom gutter as their pointer-dismiss
-/// area because their horizontal gutters are gone.
+/// width.
 pub(super) fn dismissable_route_page_with_layout(
     panel: impl IntoElement,
     cx: &mut Context<DesktopView>,

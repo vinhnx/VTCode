@@ -118,7 +118,7 @@ impl DesktopView {
             self.web_pane.kept_small_in.is_some() && self.web_pane.kept_small_in == self.turn_lifecycle.active_turn_id;
         let fits = matches!(
             self.side_pane
-                .placement(true, self.main_column_width(window), compact_viewport(window)),
+                .placement(true, self.dockable_width(window), compact_viewport(window)),
             SidePanePlacement::Beside(_)
         );
         if kept_small

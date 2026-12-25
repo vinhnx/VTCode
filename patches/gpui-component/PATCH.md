@@ -71,6 +71,15 @@ And in `src/button/button.rs` (same contract, Button side):
   keeps storing/reading open state (a11y, call-site tests) but no longer
   paints the selected/pressed fill, so dropdown trigger pills stay quiet
   while their popup is up.
+  `check_caller_active_style` expects the ordinary pressed fill there.
+- `Button::press_when_clipped(bool)` (default off, upstream behavior) runs the
+  click handler directly for an accessibility press. GPUI's fallback clicks
+  the middle of the element, which misses a row scrolled out of view.
+
+And in `src/resizable.rs`:
+
+- `resize_handle_pill_appearance()` exposes the existing no-hairline handle, for
+  an edge that the neighbouring surface draws itself.
 
 And in `src/tab/tab_bar.rs` (application-owned keyboard contract):
 
@@ -163,7 +172,7 @@ the 30 FPS repeating-shimmer cap, the `pause_following_tail` addition and `reset
 tail-preserve, the
 `SidebarMenuItem` / `Tab` cursor changes, the sidebar leaf-row key rule, the `Select` trigger
 anchoring/width/outline contract, the `Button` open/selected paint
-separation, the `TabBar::keyboard_navigation` opt-out, the
+separation, `press_when_clipped` opt-in, and disabled caret color, the `TabBar::keyboard_navigation` opt-out, the
 `segmented_capsule` tab/bar styling opt-in, the `Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
 the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
 the `CommandState::pending_selection_index` timing fix, the

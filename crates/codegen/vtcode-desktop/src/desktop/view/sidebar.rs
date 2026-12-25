@@ -86,7 +86,7 @@ impl DesktopView {
             .w(px(width))
             .min_w(px(MIN_PANE_WIDTH))
             .flex_col()
-            .when(!self.preferences.navigation_on_right(), |sidebar| sidebar.pt(px(TOOLBAR_HEIGHT)))
+            .when(!self.preferences.navigation_on_right(), |sidebar| sidebar.pt(px(LEFT_NAVIGATION_TOP_INSET)))
             .rounded_lg();
 
         sidebar = sidebar.child(

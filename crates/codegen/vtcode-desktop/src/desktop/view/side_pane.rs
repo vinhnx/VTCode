@@ -38,7 +38,7 @@ impl DesktopView {
     fn workspace_pane_placement(&self, window: &Window) -> SidePanePlacement {
         let visible = self.side_pane.visible(self.pane_layout.zen_mode);
         self.side_pane
-            .placement(visible, self.main_column_width(window), compact_viewport(window))
+            .placement(visible, self.dockable_width(window), compact_viewport(window))
     }
 
     /// Whether the user sees the pane right now.
@@ -225,7 +225,10 @@ impl DesktopView {
             .w(px(width))
             .h_full()
             .flex()
-            .child(pane_divider("side-pane-divider", true, &cx.theme().colors))
+            // Framed panels are parted by the gap between them.
+            .when(!self.canvas_framed(), |pane| {
+                pane.child(pane_divider("side-pane-divider", true, &cx.theme().colors))
+            })
             .child(self.render_side_pane(window, cx))
             .child(self.render_resize_handle(ResizeEdge::SidePane, cx))
             .into_any_element()
@@ -250,6 +253,22 @@ impl DesktopView {
             Some(SidePaneTab::Browser) => self.render_web_pane(cx),
         };
         let colors = cx.theme().colors;
+        let framed = self.canvas_framed();
+        // The conversation's own gap already parts a docked pane from it.
+        let docked = matches!(self.side_pane_placement(window), SidePanePlacement::Beside(_));
+        let body = div()
+            .id("side-pane-body")
+            .test_support()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .bg(colors.background)
+            .children(self.render_covered_interaction(window, cx))
+            .child(div().flex_1().min_h_0().w_full().flex().flex_col().child(content))
+            .when(framed, |body| root_render::canvas::canvas_frame(body, cx));
         div()
             .id("side-pane")
             .test_support()
@@ -260,11 +279,22 @@ impl DesktopView {
             .h_full()
             .flex()
             .flex_col()
-            .bg(colors.background)
+            // The chrome fill backs the header and the gap around the body. In translucent mode the root body paints it
+            // whenever the navigation shows, whichever side it is on.
+            .when(!self.effective_translucent_sidebar() || !framed, |pane| pane.bg(chrome_background(&colors)))
             .child(self.render_side_pane_header(window, cx))
-            .child(pane_divider("side-pane-header-divider", false, &colors))
-            .children(self.render_covered_interaction(window, cx))
-            .child(div().flex_1().min_h_0().w_full().flex().flex_col().child(content))
+            .when(!framed, |pane| pane.child(pane_divider("side-pane-header-divider", false, &colors)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .when(framed, |slot| slot.p(themes::layout::canvas::GAP))
+                    .when(framed && docked, |slot| slot.pl_0())
+                    .child(body),
+            )
             .into_any_element()
     }
 
@@ -347,7 +377,7 @@ impl DesktopView {
     /// Maximize only means something when the window could dock the pane.
     fn side_pane_can_dock(&self, window: &Window) -> bool {
         !compact_viewport(window)
-            && self.main_column_width(window)
+            && self.dockable_width(window)
                 >= side_pane_state::CONVERSATION_MIN_WIDTH + side_pane_state::SIDE_PANE_MIN_WIDTH
     }
 

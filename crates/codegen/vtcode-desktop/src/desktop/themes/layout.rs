@@ -61,18 +61,29 @@ pub(in crate::desktop) mod padding {
     pub(in crate::desktop) const TITLE_SPINE: Rems = rems(2.);
 }
 
+/// The panels that sit on the window chrome.
+pub(in crate::desktop) mod canvas {
+    use super::*;
+
+    /// 8px: the gap on every side of a panel, and between two panels.
+    pub(in crate::desktop) const GAP: Rems = rems(0.5);
+}
+
 /// Conversation column insets. The layout and the width arithmetic in
 /// `root_render` both read these, so the pixel width reported to fixed-width
 /// popups cannot drift from the column the user sees.
 pub(in crate::desktop) mod conversation {
     use super::*;
 
-    /// 12px: the gutter on each side of the centered column. The canvas runs
-    /// to its hairlines, so this is the only horizontal inset.
+    /// 12px: the gutter on each side of the centered column. This is the
+    /// only horizontal inset inside the canvas.
     pub(in crate::desktop) const GUTTER: Rems = rems(0.75);
 
     /// 16px: clearance under the composer.
     pub(in crate::desktop) const BOTTOM_INSET: Rems = rems(1.);
+
+    /// 40px: the brand V over the start screen's question.
+    pub(in crate::desktop) const START_MARK_REMS: f32 = 2.5;
 }
 
 /// Settings page geometry.
@@ -82,6 +93,18 @@ pub(in crate::desktop) mod settings {
     /// 832px: the widest a page of settings rows may grow, so a label and its
     /// control stay within one glance of each other on a wide display.
     pub(in crate::desktop) const PAGE_MAX_WIDTH: Rems = rems(52.);
+    /// 288px: the navigation column, wide enough for every page name in every
+    /// language beside its icon.
+    pub(in crate::desktop) const NAV_WIDTH: Rems = rems(18.);
+    /// 144px: stacked above the page, the search and a few rows stay in view
+    /// however short the window is.
+    pub(in crate::desktop) const NAV_STACKED_MIN_HEIGHT: Rems = rems(9.);
+    /// 32px: where a navigation row's label starts (inset, glyph, gap), so
+    /// nested rows without a glyph line up with it.
+    pub(in crate::desktop) const NAV_LABEL_INSET: Rems = rems(2.);
+    /// At large font sizes the navigation stops here, so the page keeps two
+    /// thirds of the window.
+    pub(in crate::desktop) const NAV_MAX_SHARE: f32 = 1. / 3.;
     /// 40px between groups. Rows sit 25px apart, so the larger step is what
     /// says a new group starts.
     pub(in crate::desktop) const GROUP_GAP: Rems = rems(2.5);

@@ -146,7 +146,7 @@ impl DesktopView {
             .items_center()
             .gap_2()
             .py_2()
-            .when(!navigation_on_right, |rail| rail.pt(px(TOOLBAR_HEIGHT)))
+            .when(!navigation_on_right, |rail| rail.pt(px(TOOLBAR_HEIGHT + LEFT_NAVIGATION_TOP_INSET)))
             // The rail is part of the navigation panel the translucent
             // sidebar setting makes glassy: leave it unpainted so the root
             // body's chrome glass shows through, matching the container below.
@@ -218,6 +218,9 @@ impl DesktopView {
         let sidebar = expanded.then(|| {
             div()
                 .h_full()
+                // On the left the title-bar band runs above the panel, so its fill
+                // never ends behind the macOS window buttons.
+                .when(!navigation_on_right, |panel| panel.pt(px(TOOLBAR_HEIGHT)))
                 .when(peeking, |panel| panel.bg(chrome_background(&colors)).shadow_lg())
                 .child(self.render_sidebar(sidebar_width, cx))
         });

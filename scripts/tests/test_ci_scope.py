@@ -99,7 +99,7 @@ class ScopeTests(unittest.TestCase):
     def test_no_embedded_file_is_treated_as_unable_to_reach_rust(self):
         embedded = set(embedded_files())
         self.assertIn("docs/config/config_field_reference.md", embedded, "the scan must see known embeds")
-        self.assertIn("resources/icons/vtcode-mono.svg", embedded, "the scan must see known embeds")
+        self.assertIn("resources/icons/vtcode-glyph.svg", embedded, "the scan must see known embeds")
         self.assertEqual(sorted(filter(ci_scope.cannot_reach_rust, embedded)), [])
 
     def test_every_path_that_deploys_the_web_apps_is_checked_on_pull_requests(self):

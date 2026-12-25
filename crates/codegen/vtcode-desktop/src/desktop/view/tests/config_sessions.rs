@@ -150,7 +150,7 @@ fn settings_dialog_copies_the_credential_setup_command(cx: &mut TestAppContext) 
         window.render_frame(cx);
         view.update(cx, |view, cx| view.toggle_settings(window, cx));
         window.render_frame(cx);
-        select_settings_category(window, 0, cx);
+        select_settings_category(window, SettingsTab::VtCode, cx);
         window.render_frame(cx);
         assert_eq!(window.find("provider-details").role(), Some(gpui_kit::Role::Group));
         assert_eq!(window.find("provider-details").label(), Some("Provider and model configuration"));
@@ -161,11 +161,11 @@ fn settings_dialog_copies_the_credential_setup_command(cx: &mut TestAppContext) 
             window.find("config-target-workspace").label(),
             Some("Write CLI settings to Workspace configuration (selected)")
         );
-        select_settings_category(window, 4, cx);
+        select_settings_category(window, SettingsTab::Connections, cx);
         window.render_frame(cx);
         assert_eq!(window.find("local-service-settings-group").role(), Some(gpui_kit::Role::Group));
         assert_eq!(window.find("local-service-details").label(), Some("Local service connection details"));
-        select_settings_category(window, 0, cx);
+        select_settings_category(window, SettingsTab::VtCode, cx);
         window.render_frame(cx);
         window.click("copy-credential-command", cx);
         assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("vtcode login ollama"));
@@ -246,6 +246,33 @@ fn escape_closes_cli_config_editor_before_the_settings_page(cx: &mut TestAppCont
     .unwrap();
 }
 
+/// A closed editor leaves focus on the panel, outside the navigation, and the
+/// page keys must still work there.
+#[gpui_kit::test]
+fn page_keys_work_while_the_settings_panel_itself_holds_focus(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let last = SettingsTab::PAGE_COUNT - 1;
+    for (key, from, expected) in [
+        ("right", SettingsTab::Appearance, 2),
+        ("left", SettingsTab::Accessibility, 1),
+        ("home", SettingsTab::Accessibility, 0),
+        ("end", SettingsTab::Accessibility, last),
+    ] {
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.open_settings_tab(from, window, cx);
+                view.settings_page.settings_focus.clone().focus(window, cx);
+            });
+            window.render_frame(cx);
+            assert!(view.read(cx).settings_page.settings_focus.is_focused(window), "{key}");
+            window.press(key, cx);
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).settings_page_index(), expected, "{key}");
+        })
+        .unwrap();
+    }
+}
+
 #[gpui_kit::test]
 fn settings_surface_close_clears_the_editor_first_and_never_during_a_write(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
@@ -304,6 +331,10 @@ fn settings_surface_close_clears_the_editor_first_and_never_during_a_write(cx: &
         assert!(view.read(cx).config_page.config_editor.is_none());
         assert!(window.try_find("cancel-cli-config-edit").is_none());
         assert!(view.read(cx).current_route() == Route::Settings);
+        assert!(
+            view.read(cx).settings_page.settings_navigation_focus.is_focused(window),
+            "focus returns to the list that always answers the page keys"
+        );
 
         // With no editor, the same path backs out of the page.
         view.update(cx, |view, cx| assert!(view.go_route_back(window, cx)));
@@ -432,7 +463,7 @@ fn sync_cli_theme_persists_through_the_protocol_and_preserves_composer_draft(cx:
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 0, cx);
+        select_settings_category(window, SettingsTab::VtCode, cx);
         window.click("sync-cli-theme", cx);
         let BackendCommand::Request { method, params } = requests.try_recv().expect("theme request") else {
             panic!("expected a theme request");

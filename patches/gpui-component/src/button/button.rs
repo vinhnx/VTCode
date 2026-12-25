@@ -12,7 +12,7 @@ use crate::{
     tooltip::{ManagedTooltipExt as _, Tooltip},
 };
 use gpui::{
-    AnyElement, App, Background, ClickEvent, Corners, Edges, ElementId, FocusHandle, Hsla,
+    AccessibleAction, AnyElement, App, Background, ClickEvent, Corners, Edges, ElementId, FocusHandle, Hsla,
     InteractiveElement, Interactivity, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, relative, transparent_white,
@@ -241,6 +241,7 @@ pub struct Button {
     tooltip_show_delay: Option<Duration>,
     tooltip_builder: Option<Rc<dyn Fn(&mut Window, &mut App) -> gpui::AnyView>>,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
+    press_when_clipped: bool,
     on_hover: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
     loading: bool,
     loading_icon: Option<Icon>,
@@ -292,6 +293,7 @@ impl Button {
             tooltip_show_delay: None,
             tooltip_builder: None,
             on_click: None,
+            press_when_clipped: false,
             focus_ring_enabled: true,
             focus_handle: None,
             on_hover: None,
@@ -482,6 +484,17 @@ impl Button {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Run the click handler directly for an accessibility press.
+    ///
+    /// GPUI answers a press by clicking the middle of the element, which misses
+    /// a row scrolled out of view. Rows in a scroller should opt in. Leave it
+    /// off for a popover trigger, whose wrapper listens for the real click.
+    /// It skips hit testing, so pass `false` while a modal covers the row.
+    pub fn press_when_clipped(mut self, enabled: bool) -> Self {
+        self.press_when_clipped = enabled;
         self
     }
 
@@ -885,8 +898,14 @@ impl RenderOnce for Button {
             })
             .children(children)
             .when(self.dropdown_caret, |this| {
+                // A disabled trigger dims as one piece, caret included.
+                let caret = if self.disabled {
+                    self.variant.disabled(self.outline, cx).fg
+                } else {
+                    normal_style.fg.opacity(0.75)
+                };
                 this.when(has_content, |this| this.justify_between())
-                    .child(Caret::new(self.size).text_color(normal_style.fg.opacity(0.75)))
+                    .child(Caret::new(self.size).text_color(caret))
             });
         root.role(self.role.resolve(|| {
             if self.variant.is_link() {
@@ -961,6 +980,16 @@ impl RenderOnce for Button {
                 crate::global_state::GlobalState::suppress_text_selection(cx);
             })
         })
+        .when_some(
+            self.on_click
+                .clone()
+                .filter(|_| self.press_when_clipped && !disabled && !loading),
+            |this, on_click| {
+                this.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                    on_click(&ClickEvent::default(), window, cx);
+                })
+            },
+        )
         .when_some(self.on_click, |this, on_click| {
             this.on_click(move |event, window, cx| {
                 if loading {
@@ -2015,7 +2044,8 @@ mod tests {
         press(cx);
         assert_eq!(width(cx), px(PRESSED));
         cx.update(|window, cx| {
-            let expected = if selected || open {
+            // An open popup never paints the selection, so pressing shows as usual.
+            let expected = if selected {
                 ButtonVariant::Ghost.selected(false, cx).bg
             } else {
                 ButtonVariant::Ghost.active(false, cx).bg

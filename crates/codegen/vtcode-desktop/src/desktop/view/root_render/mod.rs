@@ -6,6 +6,7 @@ use super::*;
 use gpui_kit::Div;
 
 mod body;
+pub(super) mod canvas;
 mod head;
 mod main_column;
 mod overlays;
@@ -88,6 +89,7 @@ impl DesktopView {
         let room = window.viewport_size().width.as_f32()
             - NAVIGATION_RAIL_WIDTH
             - SIDEBAR_RESIZE_SLOP
+            - 2. * self.canvas_gap(window)
             - side_pane_state::CONVERSATION_MIN_WIDTH;
         self.pane_layout.sidebar_width.min(room).max(MIN_PANE_WIDTH)
     }
@@ -106,14 +108,14 @@ impl DesktopView {
         window.viewport_size().width.as_f32() - navigation_footprint
     }
 
-    /// Main-column width left for the title bar and conversation once the side
-    /// pane has taken its share.
+    /// Width left for the conversation once the side pane and the gaps around
+    /// the canvas have taken their share.
     pub(super) fn conversation_width(&self, window: &Window) -> f32 {
         let docked = match self.side_pane_placement(window) {
             SidePanePlacement::Beside(width) => width,
             SidePanePlacement::Hidden | SidePanePlacement::Full => 0.,
         };
-        self.main_column_width(window) - docked
+        self.dockable_width(window) - docked
     }
 
     /// The forced trust wizard on the same centred column as the banner above
@@ -167,8 +169,8 @@ impl DesktopView {
             .child(self.render_transcript(route_changed, window, cx))
             .child(self.render_composer_mark(cx))
             .child(self.render_composer(window, cx));
-        // The conversation is the window's canvas, not a card on it: it runs
-        // edge to edge between the chrome hairlines in every mode.
+        // The conversation is the window's canvas: one panel on the chrome,
+        // with the same edge on every side (see `canvas`).
         div()
             .id("workspace-surface")
             .test_support()
@@ -183,6 +185,7 @@ impl DesktopView {
             .pb(themes::layout::conversation::BOTTOM_INSET)
             .bg(colors.background)
             .child(conversation)
+            .when(self.canvas_framed(), |surface| canvas::canvas_frame(surface, cx))
             .into_any_element()
     }
 }
@@ -198,7 +201,7 @@ impl Render for DesktopView {
         let _ended = self.end_stale_web_control();
 
         let colors = cx.theme().colors;
-        let content = self.render_pane_root(layout.center, layout.navigation_visible, colors, window);
+        let content = self.render_pane_root(layout.center, layout.navigation_visible, colors);
         let main = self.render_main_column(content, window, cx);
         let body = self.root_body(window, cx, layout.navigation_visible, colors);
         self.render_root_overlays(

@@ -30,7 +30,7 @@ fn cli_theme_inheritance_respects_explicit_desktop_override_and_keeps_draft(cx: 
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 0, cx);
+        select_settings_category(window, SettingsTab::VtCode, cx);
         focus_element_by_tab(window, "use-cli-theme", cx);
         window.press("enter", cx);
         assert_eq!(view.read(cx).theme_id, themes::ThemeId::solarized::LIGHT);
@@ -64,7 +64,7 @@ fn cli_shortcut_import_preserves_unsaved_edits_and_explicit_unbinds(cx: &mut Tes
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         assert_button_fill(window, "save-shortcuts", cx.theme().colors.button_primary);
         assert_button_fill(window, "import-cli-shortcuts", cx.theme().colors.button_secondary);
         window.click("import-cli-shortcuts", cx);
@@ -139,7 +139,7 @@ fn status_bar_is_opt_in_and_keyboard_toggle_persists_without_losing_draft(cx: &m
         assert!(crate::desktop::preferences::Preferences::load().show_status_bar);
         window.press("cmd-,", cx);
         window.render_frame(cx);
-        select_settings_category(window, 2, cx);
+        select_settings_category(window, SettingsTab::Accessibility, cx);
         window.click("show-status-bar", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).preferences.show_status_bar);

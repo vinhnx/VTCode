@@ -179,7 +179,7 @@ fn cli_settings_reload_button_and_action_share_the_transition_guard(cx: &mut Tes
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 0, cx);
+        select_settings_category(window, SettingsTab::VtCode, cx);
         window.click("reload-cli-settings", cx);
         assert!(matches!(requests.try_recv(), Ok(BackendCommand::Stop)));
         assert!(view.read(cx).pending_workspace.is_some());
@@ -218,7 +218,7 @@ fn navigation_sidebar_spans_the_full_window_height(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn left_navigation_surface_stays_full_height_while_content_clears_the_toolbar(cx: &mut TestAppContext) {
+fn left_navigation_keeps_the_title_bar_band_clear(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| view.preferences.navigation_on_right = Some(false));
     cx.update_window(window, |_, window, cx| {
@@ -229,7 +229,12 @@ fn left_navigation_surface_stays_full_height_while_content_clears_the_toolbar(cx
         let panel = window.find("project-thread-sidebar").bounds();
         assert_eq!(navigation.top(), toolbar.top(), "left navigation surface stays full height");
         assert_eq!(navigation.bottom(), viewport.height);
-        assert_eq!(panel.top(), toolbar.top());
+        assert_eq!(panel.top(), toolbar.bottom(), "the panel fill ends below the window buttons");
+        assert_eq!(
+            window.find("nav-home").bounds().top(),
+            window.find("new-session").bounds().top(),
+            "Home and New thread share a line"
+        );
         assert!(
             window.find("nav-home").bounds().top() >= toolbar.bottom(),
             "rail buttons start below the traffic-light row"

@@ -8,19 +8,13 @@ impl DesktopView {
         center: AnyElement,
         navigation_visible: bool,
         colors: gpui_kit::component::theme::ThemeColor,
-        window: &Window,
     ) -> AnyElement {
-        // Route panels are dismissible dialogs floating on the chrome, so they
-        // keep a gutter. The conversation is the canvas and Zen is
-        // distraction-free: both meet the chrome hairlines with no inset.
-        let floats = self.current_route() != Route::Workspace && !self.pane_layout.zen_mode;
+        // A route page draws this gap itself, so a press in it can dismiss.
+        let framed = self.current_route() == Route::Workspace && self.canvas_framed();
         div()
             .id("pane-root")
             .test_support()
-            .when(floats, |pane| pane.p_3())
-            // Fullscreen hides the native traffic lights and titlebar, so a top
-            // gutter reads as a dead band there.
-            .when(window.is_fullscreen(), |pane| pane.pt_0())
+            .when(framed, |pane| pane.p(themes::layout::canvas::GAP))
             .flex_1()
             .min_w_0()
             .min_h_0()

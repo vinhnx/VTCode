@@ -348,7 +348,7 @@ impl DesktopView {
             option_select,
             initial: text,
         });
-        self.config_page.config_editor_return_focus = Some(self.settings_page.settings_focus.clone());
+        self.config_page.config_editor_return_focus = Some(self.settings_page.settings_navigation_focus.clone());
         cx.on_next_frame(window, |view, window, cx| {
             let option_select = view
                 .config_page
@@ -674,7 +674,7 @@ impl DesktopView {
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(path.to_string()));
     }
 
-    /// Copy one setting's effective value as shown in its row. Missing rows
+    /// Copy one setting's effective value as JSON. Missing rows
     /// write nothing rather than a stale or empty string.
     pub(super) fn copy_config_value(&self, path: &str, cx: &mut App) {
         let value = self
@@ -689,18 +689,46 @@ impl DesktopView {
     }
 }
 
-pub(super) fn value_summary(value: &Value) -> String {
-    let rendered = match value {
-        Value::Null => rust_i18n::t!(i18n::CONFIGURATION_UNSET).to_string(),
-        Value::String(value) => {
-            let safe = value
+/// The value as a settings row reads it: "On" for a switch, a word for a
+/// documented choice, and other text without its JSON quotes. An empty string
+/// keeps them, so it stays visible.
+pub(super) fn setting_value_label(setting: &protocol::ConfigSetting) -> String {
+    match &setting.value {
+        Value::Bool(true) => rust_i18n::t!("app.configuration.value_on").to_string(),
+        Value::Bool(false) => rust_i18n::t!("app.configuration.value_off").to_string(),
+        Value::String(value) if !value.is_empty() => {
+            // Provider and model values are names with their own spelling.
+            let leaf = setting.path.rsplit('.').next().unwrap_or_default();
+            let named = leaf.contains("provider") || leaf.contains("model");
+            let word = value
                 .chars()
-                .map(|character| if character.is_control() { ' ' } else { character })
-                .collect::<String>();
-            format!("\"{safe}\"")
+                .all(|character| character.is_ascii_lowercase() || character == '_');
+            if word && !named && setting.options.contains(value) {
+                curated::humanize_config_value(value)
+            } else {
+                shorten(printable(value))
+            }
         }
+        value => value_summary(value),
+    }
+}
+
+/// The value as JSON, for search and the clipboard.
+pub(super) fn value_summary(value: &Value) -> String {
+    shorten(match value {
+        Value::Null => rust_i18n::t!(i18n::CONFIGURATION_UNSET).to_string(),
+        Value::String(value) => format!("\"{}\"", printable(value)),
         _ => value.to_string(),
-    };
+    })
+}
+
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|character| if character.is_control() { ' ' } else { character })
+        .collect()
+}
+
+fn shorten(rendered: String) -> String {
     if rendered.chars().count() <= 96 {
         rendered
     } else {

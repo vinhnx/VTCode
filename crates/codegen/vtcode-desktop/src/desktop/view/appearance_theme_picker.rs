@@ -9,36 +9,36 @@
 //! per-swatch `hairline` cost is separately cached in `themes/hairline.rs`.
 
 use super::*;
+use gpui_kit::{Rems, rems};
 
-/// Swatch button box: matches the fixed button below. Cells add the
-/// inter-item gap so consecutive swatches land exactly as the previous
-/// flex `gap_2` row laid them (112px steps at the default scale); buttons
-/// are fixed px, so the table is static.
-const SWATCH_CELL_WIDTH: f32 = 104.0;
-const SWATCH_CELL_GAP: f32 = 8.0;
-const SWATCH_CELL_HEIGHT: f32 = 112.0;
+/// Swatch button box in rems, so a larger interface font grows the cell with
+/// its label instead of clipping it. Cells add the inter-item gap so
+/// consecutive swatches land as a flex `gap_2` row would lay them.
+const SWATCH_CELL_WIDTH: f32 = 6.5;
+const SWATCH_CELL_GAP: f32 = 0.5;
+const SWATCH_CELL_HEIGHT: f32 = 7.0;
 /// The caption lane that names a swatch's light or dark profile. Without
 /// separate profiles there is nothing to name, so rows give the lane back.
-const SWATCH_CAPTION_HEIGHT: f32 = 24.0;
+const SWATCH_CAPTION_HEIGHT: f32 = 1.5;
 
 /// Swatch height with or without the profile caption lane.
-fn swatch_height(separate_profiles: bool) -> f32 {
-    if separate_profiles {
+fn swatch_height(separate_profiles: bool) -> Rems {
+    rems(if separate_profiles {
         SWATCH_CELL_HEIGHT
     } else {
         SWATCH_CELL_HEIGHT - SWATCH_CAPTION_HEIGHT
-    }
+    })
 }
 /// Room under a row for its horizontal scrollbar.
 const SCROLLBAR_LANE: f32 = 16.0;
-/// One swatch plus its trailing gap: the row's uniform step. Chevron paging
+/// One swatch plus its trailing gap, in rems: the row's uniform step. Chevron paging
 /// and scroll-into-view math share it so the pixels cannot drift.
 pub(super) const THEME_SWATCH_STRIDE: f32 = SWATCH_CELL_WIDTH + SWATCH_CELL_GAP;
 
 /// Size table for one mode's row: uniform cells, so only the visible
 /// window builds per frame. The count comes from the same grid entries the
 /// item closure indexes, so a saved custom theme extends the scroll range.
-fn swatch_sizes(count: usize) -> Rc<Vec<Size<Pixels>>> {
+fn swatch_sizes(count: usize, rem_size: Pixels) -> Rc<Vec<Size<Pixels>>> {
     Rc::new(
         (0..count)
             .map(|ix| {
@@ -47,18 +47,19 @@ fn swatch_sizes(count: usize) -> Rc<Vec<Size<Pixels>>> {
                 } else {
                     THEME_SWATCH_STRIDE
                 };
-                size(px(width), px(SWATCH_CELL_HEIGHT))
+                size(rem_size * width, rem_size * SWATCH_CELL_HEIGHT)
             })
             .collect(),
     )
 }
 
-/// Refresh the size table only when the row count actually changes. A saved
+/// Refresh the size table only when the row count or font scale changes. A saved
 /// theme rename rebuilds entries and duplicates but must not reallocate the
 /// geometry the virtual list holds.
-fn refresh_swatch_sizes(sizes: &mut Rc<Vec<Size<Pixels>>>, count: usize) {
-    if sizes.len() != count {
-        *sizes = swatch_sizes(count);
+fn refresh_swatch_sizes(sizes: &mut Rc<Vec<Size<Pixels>>>, count: usize, rem_size: Pixels) {
+    let height = rem_size * SWATCH_CELL_HEIGHT;
+    if sizes.len() != count || sizes.first().is_some_and(|cell| cell.height != height) {
+        *sizes = swatch_sizes(count, rem_size);
     }
 }
 
@@ -122,17 +123,18 @@ impl ThemeGrid {
     }
 
     /// Rebuild the swatch projections after a saved-theme mutation. Called
-    /// from the save/delete callbacks, never from `render`: all three tables
-    /// stay pointer-stable across frames so virtualization does no O(n) work.
+    /// from the save/delete callbacks, never from `render`, so virtualization
+    /// does no O(n) work per frame. The size table follows in `render`, which
+    /// knows the font scale and keeps the table while nothing changed.
     pub(super) fn set_customs(&mut self, customs: &[themes::CustomTheme]) {
         self.entries = Rc::new(themes::grid_entries_for(self.mode, customs));
         self.duplicates = Rc::new(themes::grid_duplicate_labels(customs));
-        refresh_swatch_sizes(&mut self.sizes, self.entries.len());
     }
 }
 
 impl Render for ThemeGrid {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        refresh_swatch_sizes(&mut self.sizes, self.entries.len(), window.rem_size());
         let mode = self.mode;
         let light = mode == ThemeMode::Light;
         let label = if light {
@@ -176,7 +178,7 @@ impl Render for ThemeGrid {
                     .w_full()
                     .min_w_0()
                     .flex_shrink_0()
-                    .h(px(swatch_height(separate) + SCROLLBAR_LANE))
+                    .h(swatch_height(separate).to_pixels(window.rem_size()) + px(SCROLLBAR_LANE))
                     .relative()
                     .child(
                         h_virtual_list(cx.entity(), scroller_id, sizes, move |grid, range, _, cx| {
@@ -257,7 +259,7 @@ impl DesktopView {
             .gap_1()
             .child(
                 div()
-                    .h(px(40.))
+                    .h(rems(2.5))
                     .rounded_md()
                     .bg(background)
                     .border_1()
@@ -283,7 +285,7 @@ impl DesktopView {
                     div()
                         .id(format!("theme-{entry_id}-profile"))
                         .test_support()
-                        .h(px(20.))
+                        .h(rems(1.25))
                         .text_xs()
                         .truncate()
                         .text_color(cx.theme().colors.muted_foreground)
@@ -295,9 +297,9 @@ impl DesktopView {
         desktop_ghost_button(id)
             .accessibility_label(if badged { format!("{label} ({badge})") } else { label })
             .toggled(active)
-            .w(px(SWATCH_CELL_WIDTH))
+            .w(rems(SWATCH_CELL_WIDTH))
             .flex_shrink_0()
-            .h(px(swatch_height(separate)))
+            .h(swatch_height(separate))
             .p_2()
             .when(active, |button| button.bg(cx.theme().colors.popover))
             .rounded_lg()
@@ -342,20 +344,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn swatch_sizes_reuse_the_table_until_the_count_changes() {
+    fn swatch_sizes_reuse_the_table_until_the_count_or_scale_changes() {
+        let rem = px(16.);
         let mut sizes = Rc::new(Vec::new());
-        refresh_swatch_sizes(&mut sizes, 7);
+        refresh_swatch_sizes(&mut sizes, 7, rem);
         let first = Rc::clone(&sizes);
-        refresh_swatch_sizes(&mut sizes, 7);
+        refresh_swatch_sizes(&mut sizes, 7, rem);
         assert!(Rc::ptr_eq(&first, &sizes));
         assert_eq!(first.len(), 7);
-        assert_eq!(first[0].width, px(THEME_SWATCH_STRIDE));
-        assert_eq!(first[0].height, px(SWATCH_CELL_HEIGHT));
-        assert_eq!(first[6].width, px(SWATCH_CELL_WIDTH), "only the last cell drops the trailing gap");
+        assert_eq!(first[0], size(px(112.), px(112.)));
+        assert_eq!(first[6].width, px(104.), "only the last cell drops the trailing gap");
 
-        refresh_swatch_sizes(&mut sizes, 8);
+        refresh_swatch_sizes(&mut sizes, 8, rem);
         assert!(!Rc::ptr_eq(&first, &sizes));
         assert_eq!(sizes.len(), 8);
-        assert_eq!(sizes[7].width, px(SWATCH_CELL_WIDTH));
+        assert_eq!(sizes[7].width, px(104.));
+
+        refresh_swatch_sizes(&mut sizes, 8, px(24.));
+        assert_eq!(sizes[0], size(px(168.), px(168.)), "cells grow with the font scale");
     }
 }

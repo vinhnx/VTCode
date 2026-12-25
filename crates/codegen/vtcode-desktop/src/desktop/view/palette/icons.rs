@@ -101,7 +101,7 @@ mod tests {
             (PaletteAction::SelectSessionOptions(protocol::SessionOptionsSelectParams::default()), None),
             (PaletteAction::ToggleZenMode, Some(IconName::Leaf)),
             (PaletteAction::OpenSidePane(SidePaneTab::Activity), Some(IconName::Activity)),
-            (PaletteAction::ToggleComputerUse, Some(IconName::Computer)),
+            (PaletteAction::ToggleComputerUse, Some(IconName::MousePointerClick)),
             (PaletteAction::AttachFiles, Some(IconName::Paperclip)),
             (PaletteAction::AttachFile("a/b.txt".to_string()), Some(IconName::Paperclip)),
             (PaletteAction::InsertFileMention("a/b.txt".to_string()), Some(IconName::AtSign)),

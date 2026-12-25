@@ -1,5 +1,5 @@
 use super::super::config_search::ConfigSearchCorpus;
-use super::super::configuration::{CONFIG_GROUP_PAGE_SIZE, build_config_catalog_cache, config_group_icon};
+use super::super::configuration::{CONFIG_GROUP_PAGE_SIZE, build_config_catalog_cache};
 use super::*;
 
 fn paged_snapshot(prefix: &str, group: &str, count: usize) -> vtcode_desktop_protocol::ConfigSettingsSnapshot {
@@ -55,31 +55,8 @@ fn scroll_config_show_more_into_view(
     view: &Entity<DesktopView>,
     cx: &mut gpui_kit::App,
 ) {
-    // Wide viewports host the Kit container: Kit's list owns the page
-    // scroll, so drive the button into the panel viewport with outer
-    // scrolls only (the inner frame never overflows inside the list).
-    let legacy = window.try_find("settings-content").is_some();
     for _ in 0..120 {
         let frame = window.find("cli-config-page-content").bounds();
-        if !legacy {
-            let panel = window.find("settings-panel").bounds();
-            let item = window
-                .find_all("config-show-more")
-                .into_iter()
-                .next()
-                .expect("show-more renders while rows remain")
-                .bounds();
-            if item.top() >= panel.top() - px(1.) && item.bottom() <= panel.bottom() + px(1.) {
-                return;
-            }
-            if item.bottom() > panel.bottom() {
-                scroll_settings_by(window, px(-600.), cx);
-            } else {
-                scroll_settings_by(window, px(600.), cx);
-            }
-            window.render_frame(cx);
-            continue;
-        }
         let item = window
             .find_all("config-show-more")
             .into_iter()
@@ -243,23 +220,6 @@ fn config_rail_labels_drop_counts_for_scannability(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn config_group_icons_cover_the_catalog_with_a_neutral_fallback() {
-    use crate::desktop::view::components::UiIcon;
-    use gpui_kit::assets::IconName;
-    assert_eq!(config_group_icon("Configuration"), UiIcon::Named(IconName::House));
-    assert_eq!(config_group_icon("Model & Provider"), UiIcon::BrandV);
-    assert_eq!(config_group_icon("Agent & Automation"), UiIcon::Named(IconName::RefreshCw));
-    assert_eq!(config_group_icon("Approvals & Security"), UiIcon::Named(IconName::ShieldCheck));
-    assert_eq!(config_group_icon("Tools & Integrations"), UiIcon::Named(IconName::Wrench));
-    assert_eq!(config_group_icon("Context & Memory"), UiIcon::Named(IconName::FileText));
-    assert_eq!(config_group_icon("Interface & Terminal"), UiIcon::Named(IconName::Terminal));
-    assert_eq!(config_group_icon("Performance & Diagnostics"), UiIcon::Named(IconName::Activity));
-    assert_eq!(config_group_icon("Advanced settings"), UiIcon::Named(IconName::Settings2));
-    assert_eq!(config_group_icon("Tools"), UiIcon::Named(IconName::Ellipsis));
-    assert_eq!(config_group_icon("Some future group"), UiIcon::Named(IconName::Ellipsis));
-}
-
-#[test]
 fn catalog_cache_groups_filters_and_counts_in_catalog_order() {
     let setting = |path: &str, group: Option<&str>, editable: bool| {
         let mut setting = config_page_setting(path, json!(true), group.unwrap_or("Advanced settings"));
@@ -287,7 +247,7 @@ fn catalog_cache_groups_filters_and_counts_in_catalog_order() {
     assert_eq!(cache.editable_total, 2);
     assert_eq!(cache.visible_count, 3);
     let names: Vec<&str> = cache.groups.iter().map(|group| group.name.as_str()).collect();
-    assert_eq!(names, ["Advanced settings", "Alpha", "Zulu"]);
+    assert_eq!(names, ["Alpha", "Zulu", "Advanced settings"]);
     assert_eq!(cache.group("Alpha").expect("alpha group").indices, vec![1]);
     assert_eq!(cache.group("Advanced settings").expect("fallback group").indices, vec![2]);
     assert!(cache.group("Missing").is_none());

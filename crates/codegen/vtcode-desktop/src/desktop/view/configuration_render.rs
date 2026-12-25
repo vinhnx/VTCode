@@ -3,18 +3,14 @@ use super::config_editor_copy::config_editor_copy_group;
 use super::config_search::ConfigSearchCorpus;
 use super::configuration::{
     CONFIG_GROUP_PAGE_SIZE, CliConfigurationProps, ConfigCatalogCache, ConfigCatalogGroup, ConfigValueKind,
-    build_config_catalog_cache, config_group_icon, config_target_label, value_summary,
+    build_config_catalog_cache, config_target_label, setting_value_label,
 };
 use super::*;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::select::Select;
+use std::borrow::Cow;
 use std::rc::Rc;
-
-/// Viewport width at or above which the CLI configuration page renders
-/// the rail beside the rows instead of stacking it above. Shared by the
-/// legacy settings content and the Kit host so both agree on the break.
-pub(super) const CONFIG_WIDE_VIEWPORT: f32 = 960.;
 
 /// Cloned render inputs for the CLI configuration page (see
 /// `NotificationSettingsProps` for the Kit-hosting rationale). The
@@ -37,7 +33,6 @@ pub(super) struct ConfigPageProps {
     pub(super) write_notice: Option<String>,
     pub(super) row_limit: usize,
     pub(super) can_reload: bool,
-    pub(super) rail_scroll: ScrollHandle,
     pub(super) settings_scroll: ScrollHandle,
     pub(super) focus_handle: FocusHandle,
     curated: curated_overview::CuratedProps,
@@ -58,7 +53,6 @@ impl ConfigPageProps {
             write_notice: view.config_page.config_write_notice.clone(),
             row_limit: view.config_page.config_visible_row_limit,
             can_reload: view.can_reload_cli_settings(),
-            rail_scroll: view.config_page.config_rail_scroll.clone(),
             settings_scroll: view.settings_page.settings_scroll.clone(),
             focus_handle: view.focus_handle.clone(),
             curated: curated_overview::CuratedProps::capture(view),
@@ -66,44 +60,56 @@ impl ConfigPageProps {
     }
 }
 
+/// The grouped catalog for `query`. The cache is fresh on every production path
+/// (refresh runs on each snapshot and query change); the cold-start fallback
+/// keeps direct snapshot swaps correct without a second grouping
+/// implementation, and never runs per keystroke.
+fn resolve_catalog<'a>(
+    cache: Option<&'a ConfigCatalogCache>,
+    snapshot: Option<&protocol::ConfigSettingsSnapshot>,
+    query: &str,
+    epoch: u64,
+) -> Option<Cow<'a, ConfigCatalogCache>> {
+    if let Some(cached) = cache.filter(|cached| cached.is_fresh(query, epoch)) {
+        return Some(Cow::Borrowed(cached));
+    }
+    snapshot.map(|snapshot| {
+        let corpus = ConfigSearchCorpus::build(snapshot, epoch);
+        Cow::Owned(build_config_catalog_cache(snapshot, &corpus, query, epoch))
+    })
+}
+
+/// The group on screen: the overview until the user picks a group or searches,
+/// then that group, or the first one that still has matches.
+fn resolve_group<'a>(groups: &'a [ConfigCatalogGroup], picked: Option<&'a str>, searching: bool) -> Option<&'a str> {
+    if !searching && picked.is_none_or(|group| group == curated::CURATED_GROUP_NAME) {
+        return Some(curated::CURATED_GROUP_NAME);
+    }
+    picked
+        .filter(|picked| groups.iter().any(|group| group.name == *picked))
+        .or_else(|| groups.first().map(|group| group.name.as_str()))
+}
+
 impl DesktopView {
-    /// Configuration content for the settings page: fixed header plus the
-    /// group rail and scrolling rows. The settings shell owns the dialog
-    /// role, focus tracking, and the typed editor overlay.
+    /// Configuration content for the settings page: a fixed header, the group
+    /// strip when the Settings navigation is not beside the page, and the
+    /// scrolling rows. The settings shell owns the dialog role, focus tracking,
+    /// and the typed editor overlay.
     pub(super) fn render_cli_config_page_content(
         props: ConfigPageProps,
         view: Entity<Self>,
-        wide: bool,
+        groups_rail: Option<AnyElement>,
         cx: &mut App,
     ) -> AnyElement {
         let colors = cx.theme().colors;
         let query = props.search_input.read(cx).value().trim().to_string();
         let searching = !query.is_empty();
-        // The cache is fresh on every production path (refresh runs on each
-        // snapshot/query change); the cold-start fallback keeps direct
-        // snapshot swaps correct without a second grouping implementation.
-        let catalog_fallback;
-        let catalog = match props.catalog_cache.as_deref() {
-            Some(cached) if cached.is_fresh(&query, props.epoch) => Some(cached),
-            _ => {
-                // Cold start only: production paths refresh the stored corpus
-                // first, so this one-shot build never runs per keystroke.
-                catalog_fallback = props.snapshot.as_deref().map(|snapshot| {
-                    let corpus = ConfigSearchCorpus::build(snapshot, props.epoch);
-                    build_config_catalog_cache(snapshot, &corpus, &query, props.epoch)
-                });
-                catalog_fallback.as_ref()
-            }
-        };
+        let catalog = resolve_catalog(props.catalog_cache.as_deref(), props.snapshot.as_deref(), &query, props.epoch);
+        let catalog = catalog.as_deref();
         let groups: &[ConfigCatalogGroup] = catalog.map_or(&[], |catalog| catalog.groups.as_slice());
         let (total, editable_total, visible_count) =
             catalog.map_or((0, 0, 0), |catalog| (catalog.total, catalog.editable_total, catalog.visible_count));
-        let selected = props
-            .page_group
-            .as_ref()
-            .filter(|group| groups.iter().any(|cached| &cached.name == *group))
-            .or_else(|| groups.first().map(|group| &group.name))
-            .cloned();
+        let selected = resolve_group(groups, props.page_group.as_deref(), searching);
         let counts = if searching {
             rust_i18n::t!(
                 "app.configuration.match_summary",
@@ -139,15 +145,15 @@ impl DesktopView {
                             .cleanable(true),
                     )
                     .child(
-                        desktop_secondary_button("browse-cli-config")
-                            .label(rust_i18n::t!("app.configuration.browse_all").to_string())
-                            .accessibility_label(rust_i18n::t!("app.configuration.browse_all_label").to_string())
+                        desktop_secondary_button("open-config-file")
+                            .label(rust_i18n::t!("app.configuration.open_file").to_string())
+                            .accessibility_label(rust_i18n::t!("app.configuration.open_file_label").to_string())
                             .small()
-                            .desktop_disabled(!props.cli.has_snapshot || !props.cli.can_edit)
+                            .desktop_disabled(!props.curated.can_open)
                             .on_click({
                                 let view = view.clone();
-                                move |_, window: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.open_cli_config_palette(window, cx));
+                                move |_, _: &mut Window, cx: &mut App| {
+                                    view.update(cx, |view, cx| view.open_config_target_file(cx));
                                 }
                             }),
                     )
@@ -221,30 +227,14 @@ impl DesktopView {
             );
         }
 
-        let curated_selected = !searching
-            && props.cli.has_snapshot
-            && props
-                .page_group
-                .as_deref()
-                .is_none_or(|group| group == curated::CURATED_GROUP_NAME);
+        let curated_selected = props.cli.has_snapshot && selected == Some(curated::CURATED_GROUP_NAME);
         let body = if curated_selected {
-            let rail = Self::render_config_rail_content(
-                groups,
-                Some(curated::CURATED_GROUP_NAME),
-                true,
-                false,
-                wide,
-                &props.rail_scroll,
-                &colors,
-                view.clone(),
-            );
-            let content = Self::render_config_content_frame_content(
+            Self::render_config_content_frame_content(
                 &props.settings_scroll,
                 Self::render_curated_configuration_content(&props, view.clone(), cx),
-            );
-            Self::render_config_body_content(rail, content, wide, &colors)
+            )
         } else {
-            match (props.snapshot.as_deref(), selected.as_ref()) {
+            match (props.snapshot.as_deref(), selected) {
                 (None, _) if !props.cli.has_workspace => Self::render_config_content_frame_content(
                     &props.settings_scroll,
                     centered_empty_state(
@@ -316,20 +306,10 @@ impl DesktopView {
                         )),
                 ),
                 (Some(snapshot), Some(name)) => {
-                    let rail = Self::render_config_rail_content(
-                        groups,
-                        selected.as_deref(),
-                        !searching,
-                        searching,
-                        wide,
-                        &props.rail_scroll,
-                        &colors,
-                        view.clone(),
-                    );
                     let catalog_group = catalog.and_then(|catalog| catalog.group(name));
                     let row_count = catalog_group.map_or(0, |group| group.indices.len());
                     let limit = props.row_limit.max(1);
-                    let mut list = settings_group_box(name.clone(), &colors);
+                    let mut list = settings_group_box_untitled();
                     let mut shown = 0;
                     if let Some(catalog_group) = catalog_group {
                         for setting in catalog_group
@@ -384,7 +364,7 @@ impl DesktopView {
                     } else {
                         rust_i18n::t!("app.configuration.total_settings", count = row_count).to_string()
                     };
-                    let mut group = div().flex().flex_col().gap_2().child(section_label(name.clone(), &colors));
+                    let mut group = div().flex().flex_col().gap_2().child(section_label(name.to_owned(), &colors));
                     if let Some(description) =
                         catalog_group.and_then(|catalog_group| catalog_group.description.as_ref())
                     {
@@ -402,8 +382,7 @@ impl DesktopView {
                         props.server_version.as_deref(),
                         &colors,
                     ));
-                    let content = Self::render_config_content_frame_content(&props.settings_scroll, group);
-                    Self::render_config_body_content(rail, content, wide, &colors)
+                    Self::render_config_content_frame_content(&props.settings_scroll, group)
                 }
             }
         };
@@ -421,121 +400,111 @@ impl DesktopView {
             .flex_col()
             .gap_4()
             .child(header)
+            .children(groups_rail)
             .child(body)
             .into_any_element()
     }
 
-    /// Legacy Context shell: captures props and delegates to the
-    /// App-context content builder.
-    pub(super) fn render_cli_config_page(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// Captures props and delegates to the App-context content builder.
+    /// `nav_beside` says whether the Settings navigation already lists the groups.
+    pub(super) fn render_cli_config_page(&self, nav_beside: bool, cx: &mut Context<Self>) -> AnyElement {
+        let rail = if nav_beside {
+            None
+        } else {
+            self.render_config_groups(false, cx)
+        };
         let props = ConfigPageProps::capture(self);
         let view = cx.entity();
-        Self::render_cli_config_page_content(props, view, wide, cx)
+        Self::render_cli_config_page_content(props, view, rail, cx)
     }
 
-    /// Group navigation rail shared by the curated overview and the catalog.
-    /// The curated entry leads while the catalog is unfiltered, separated
-    /// from the catalog groups by a divider. Entries show an icon plus the
-    /// group name left-aligned on one spine (Kit `Button` centers its
-    /// built-in icon/label pair, so entries use a custom child); while
-    /// searching they also carry their match count so the result
-    /// distribution reads at a glance. Wide viewports get a vertical
-    /// master-detail rail under a group header; narrow ones keep the
-    /// horizontal rail above the content.
-    fn render_config_rail_content(
-        groups: &[ConfigCatalogGroup],
-        selected: Option<&str>,
-        show_curated_entry: bool,
-        searching: bool,
-        wide: bool,
-        rail_scroll: &ScrollHandle,
-        colors: &gpui_kit::component::theme::ThemeColor,
-        view: Entity<Self>,
-    ) -> AnyElement {
-        let mut rail = div()
-            .id("config-rail")
-            .lock_scroll_axis()
-            .test_support()
-            .role(gpui_kit::Role::Navigation)
-            .aria_label(rust_i18n::t!("app.configuration.groups").to_string())
-            .flex_shrink_0()
-            .track_scroll(rail_scroll)
-            .flex()
-            .when(wide, |rail| rail.w(px(240.)).flex_col().overflow_y_scroll())
-            .when(!wide, |rail| rail.w_full().flex_row().overflow_x_scroll())
-            .gap_1();
-        if wide {
-            rail = rail.child(nav_group_header(
-                "config-rail-groups-label",
-                rust_i18n::t!("app.configuration.groups"),
-                colors,
-            ));
+    /// The configuration groups. Nested, they hang under the Configuration row
+    /// of the Settings navigation, with labels on that row's label edge;
+    /// otherwise they form a strip that scrolls sideways above the rows. While
+    /// searching, each group carries its match count, so the spread of results
+    /// reads at a glance. `None` when there is nothing to choose between.
+    pub(super) fn render_config_groups(&self, nested: bool, cx: &Context<Self>) -> Option<AnyElement> {
+        let colors = cx.theme().colors;
+        let page = &self.config_page;
+        let query = page.config_search_input.read(cx).value().trim().to_string();
+        let searching = !query.is_empty();
+        let catalog = resolve_catalog(
+            page.config_catalog_cache.as_ref(),
+            page.cli_config_settings.as_deref(),
+            &query,
+            page.config_catalog_epoch,
+        )?;
+        let groups = catalog.groups.as_slice();
+        if groups.is_empty() {
+            return None;
         }
-        if show_curated_entry {
-            let active = selected == Some(curated::CURATED_GROUP_NAME);
-            let label = rust_i18n::t!("app.configuration.page_title").to_string();
-            rail = rail.child(
-                desktop_ghost_button("config-category-curated")
-                    .accessibility_label(label.clone())
-                    .child(nav_entry_content(
-                        "config-category-label-curated",
-                        config_group_icon(curated::CURATED_GROUP_NAME),
-                        "config-category-icon-curated",
-                        label,
-                    ))
-                    .small()
-                    .flex_shrink_0()
-                    .when(wide, |button| button.w_full().justify_start())
-                    .desktop_selected(active, colors)
-                    .on_click({
-                        let view = view.clone();
-                        move |_, _: &mut Window, cx: &mut App| {
-                            view.update(cx, |view, cx| {
-                                view.config_page.config_page_group = Some(curated::CURATED_GROUP_NAME.to_string());
-                                view.config_page.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
-                                cx.notify();
-                            });
-                        }
-                    }),
-            );
-        }
-        if show_curated_entry && !groups.is_empty() {
-            rail = rail.child(pane_divider("config-rail-overview-divider", !wide, colors));
-        }
-        for group in groups {
-            let name = group.name.clone();
+        let selected = resolve_group(groups, page.config_page_group.as_deref(), searching);
+        let entry = |id: String, label_id: String, name: String, label: String| {
             let active = selected == Some(name.as_str());
+            desktop_ghost_button(id)
+                .accessibility_label(label.clone())
+                .child(
+                    div()
+                        .id(label_id)
+                        .test_support()
+                        .when(nested, |label| label.w_full())
+                        .min_w_0()
+                        .truncate()
+                        .when(!active, |label| label.text_color(themes::muted_text(&colors)))
+                        .child(label),
+                )
+                .small()
+                .rounded_lg()
+                .flex_shrink_0()
+                .when(nested, |button| button.w_full().pl(themes::layout::settings::NAV_LABEL_INSET).justify_start())
+                .desktop_selected(active, &colors)
+                .press_when_clipped(!self.modal_open())
+                .on_click(cx.listener(move |view, _, _, cx| view.select_config_group(name.clone(), cx)))
+        };
+        let overview = (!searching).then(|| {
+            entry(
+                "config-category-curated".into(),
+                "config-category-label-curated".into(),
+                curated::CURATED_GROUP_NAME.into(),
+                rust_i18n::t!("app.configuration.overview_group").to_string(),
+            )
+        });
+        let entries = groups.iter().map(|group| {
+            let name = group.name.clone();
             let label = if searching {
-                format!("{} ({})", name, group.indices.len())
+                format!("{name} ({})", group.indices.len())
             } else {
                 name.clone()
             };
-            rail = rail.child(
-                desktop_ghost_button(format!("config-category-{name}"))
-                    .accessibility_label(label.clone())
-                    .child(nav_entry_content(
-                        format!("config-category-label-{name}"),
-                        config_group_icon(&name),
-                        format!("config-category-icon-{name}"),
-                        label,
-                    ))
-                    .small()
-                    .flex_shrink_0()
-                    .when(wide, |button| button.w_full().justify_start())
-                    .desktop_selected(active, colors)
-                    .on_click({
-                        let view = view.clone();
-                        move |_, _: &mut Window, cx: &mut App| {
-                            view.update(cx, |view, cx| {
-                                view.config_page.config_page_group = Some(name.clone());
-                                view.config_page.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
-                                cx.notify();
-                            });
-                        }
-                    }),
-            );
-        }
-        rail.into_any_element()
+            entry(format!("config-category-{name}"), format!("config-category-label-{name}"), name, label)
+        });
+        let rail = div()
+            .id("config-rail")
+            .when(!nested, |rail| rail.lock_scroll_axis())
+            .test_support()
+            .role(gpui_kit::Role::Navigation)
+            .aria_label(rust_i18n::t!("app.configuration.groups").to_string())
+            .w_full()
+            .flex_shrink_0()
+            .flex()
+            .gap_0p5()
+            .children(overview)
+            .children(entries);
+        Some(if nested {
+            rail.flex_col().into_any_element()
+        } else {
+            rail.track_scroll(&page.config_rail_scroll)
+                .overflow_x_scroll()
+                .into_any_element()
+        })
+    }
+
+    /// Open one configuration group from its first row.
+    fn select_config_group(&mut self, name: String, cx: &mut Context<Self>) {
+        self.config_page.config_page_group = Some(name);
+        self.config_page.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
+        self.settings_page.settings_scroll.set_offset(point(px(0.), px(0.)));
+        cx.notify();
     }
 
     /// Shared scroll frame for the configuration content column: one
@@ -545,35 +514,8 @@ impl DesktopView {
         scroll_column_flex("cli-config-page-content", scroll, child).into_any_element()
     }
 
-    /// Master-detail body shared by the curated and catalog branches: the
-    /// group rail sits beside the content on wide viewports and above it
-    /// on narrow ones, with a hairline divider owning the boundary in both
-    /// orientations.
-    fn render_config_body_content(
-        rail: impl IntoElement,
-        content: impl IntoElement,
-        wide: bool,
-        colors: &gpui_kit::component::theme::ThemeColor,
-    ) -> AnyElement {
-        div()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .flex()
-            .when(wide, |body| body.flex_row())
-            .when(!wide, |body| body.flex_col())
-            // Two gaps flank the divider, so each shrinks to 8px: the 17px
-            // total preserves the content width while the hairline owns the
-            // boundary.
-            .gap_2()
-            .child(rail)
-            .child(pane_divider("config-pane-divider", wide, colors))
-            .child(content)
-            .into_any_element()
-    }
-
     /// One value-first setting row: title and live value on stable lanes,
-    /// path and provenance beneath, description last. Boolean rows toggle
+    /// the description beneath, path and provenance last. Boolean rows toggle
     /// in place; every other editable row opens the typed editor dialog.
     fn render_config_setting_row_content(
         setting: &protocol::ConfigSetting,
@@ -587,6 +529,7 @@ impl DesktopView {
             .items_center()
             .gap_2()
             .child(div().flex_1().min_w_0().truncate().child(row_title(label.clone(), colors)));
+        let switch = setting.value.is_boolean() && setting.editable;
         if setting.value.is_null() {
             header = header.child(
                 div()
@@ -595,7 +538,8 @@ impl DesktopView {
                     .text_color(colors.muted_foreground)
                     .child(rust_i18n::t!(i18n::CONFIGURATION_UNSET).to_string()),
             );
-        } else {
+        } else if !switch {
+            // A switch already shows its state; every other row spells it out.
             let overridden = configuration::config_value_state(setting) == configuration::ConfigValueState::Overridden;
             header = header.child(
                 div()
@@ -605,10 +549,10 @@ impl DesktopView {
                     .text_sm()
                     .when(overridden, |value| value.font_semibold())
                     .text_color(colors.foreground)
-                    .child(value_summary(&setting.value)),
+                    .child(setting_value_label(setting)),
             );
         }
-        if setting.value.is_boolean() && setting.editable {
+        if switch {
             let path = setting.path.clone();
             let enabled = setting.value.as_bool().unwrap_or(false);
             header = header.child(
@@ -661,11 +605,11 @@ impl DesktopView {
             .flex_col()
             .gap_1()
             .py_2()
-            .child(header)
-            .child(div().text_xs().text_color(colors.muted_foreground).child(meta));
+            .child(header);
         if let Some(description) = setting.description.as_ref() {
             row = row.child(row_description(description.clone(), colors));
         }
+        row = row.child(div().text_xs().text_color(colors.muted_foreground).child(meta));
         let path = setting.path.clone();
         row.context_menu(move |menu, _, _| {
             menu.menu("Copy setting path", Box::new(configuration::CopyConfigPath { path: path.clone().into() }))
@@ -825,6 +769,8 @@ impl DesktopView {
             .items_center()
             .justify_center()
             .p_6()
+            // The scrim covers the settings panel, so it takes its corners.
+            .rounded_xl()
             .bg(modal_scrim(&colors))
             // Scrim dismissal, guarded for edited values; the press stops
             // here so the settings gutter never sees it.
@@ -968,9 +914,4 @@ fn switch_tooltip(enabled: bool) -> String {
     }
 }
 
-/// Left-aligned rail entry content: the icon in a fixed-size slot plus a
-/// truncated label pinned to the leading edge, so every entry in a vertical
-/// rail shares one reading spine. Callers set the button's accessible name
-/// separately since the built-in `.label()` (and its screen-reader fallback)
-/// is unused.
 mod curated_overview;

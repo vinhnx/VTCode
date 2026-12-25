@@ -31,6 +31,11 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 
 - The sidebar sections above the threads scroll on a short window, so three thread rows and the status line stay visible
   down to the 560px minimum height.
+- The title bar and the navigation are one sheet of chrome. The conversation, the side pane, and the route pages are
+  panels on it, each with the same `layout::canvas::GAP`, hairline, and `radius_lg` corner on all four sides.
+  `canvas_frame` draws the hairline as an overlay that takes no width. Do not add a divider to the rail or the title
+  bar: a line there runs through the macOS window buttons.
+- A sidebar on the left starts below the title bar, and `LEFT_NAVIGATION_TOP_INSET` keeps Home and New thread on a line.
 - Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.
 - `effective_sidebar_width` is the only sidebar width that layout may use. It clamps the saved width so the conversation
@@ -52,7 +57,18 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 - A group has a title only when it says more than the page title or its one row. The danger button is for a confirmation
   or for deleting data, not for a reset.
 - Chart colors come from `chart_series`: accent, secondary, then two neutrals, each kept clear of the others.
-- Settings pages cap their content at `settings::PAGE_MAX_WIDTH`. The Configuration index is exempt because it is a table.
+- Settings pages cap their content at `settings::PAGE_MAX_WIDTH` and center it in the pane. Configuration uses
+  the same column.
+- Settings has one navigation at every width, in `SettingsPage::ALL` order under an App and an Agent heading, with About
+  after a rule. It is `settings::NAV_WIDTH` wide and at most a third of the window, and stacks above the page below the
+  shared breakpoint, never shorter than `settings::NAV_STACKED_MIN_HEIGHT`. Its title, search glyph, headings and page
+  glyphs share one `px_2` spine.
+- Configuration groups are text-only rows nested under the open Configuration row, on the page labels' spine. Only the
+  open group is filled, so one row marks the place. In a narrow window they become a strip above the rows.
+- A navigation row uses `Button::press_when_clipped`, so an assistive press works while the row is scrolled out of view.
+  Pass `false` while a modal is open, because that press skips hit testing.
+- Navigation glyphs are muted and labels are not; the selected row alone is filled, medium weight and full strength. The
+  brand V is drawn from `vtcode-glyph.svg` so it matches the Lucide glyphs beside it.
 
 ## Layers and labels
 
@@ -72,8 +88,12 @@ names, so never set it in capitals or at full foreground.
 
 `message-composer-frame` is one raised box in every state: panel fill, 1px border, `radius_lg`, and a 12px inset. Its edge
 meets the conversation column; the draft and both button rows start on the inset. Focus brightens the border, and the
-accent border is reserved for computer use and an auto-expanded draft. The border width never changes, so nothing moves
+full accent border is reserved for computer use and an auto-expanded draft. The border width never changes, so nothing moves
 on focus. The Zen context row above it is a second box with the same inset.
+
+`composer-light` is the box's signature: a 1px accent gradient on the top edge that is brightest in the middle and fades
+out evenly to both sides. It is dim at rest and full while the draft is focused. A box paints its border over its own
+children, so the light is a sibling drawn after the frame, outside layout.
 
 The draft rests at two rows and grows with the text to five, one row at a time and without easing, so the row being typed
 is never clipped. A longer draft moves to the sixteen-row surface, and only that switch eases.
@@ -143,9 +163,11 @@ removed.
   marketing name. Semantic colors (`warning`, `success`, `danger`) are never decoration.
 - The `primary` button variant is reserved for the one default commit in a decision area (see `desktop_primary_button`);
   a control that merely reports an enabled state is a secondary button, however prominent its placement.
-- The welcome signature heading is the constant `VT Code` wordmark. Workspace identity lives in the chip/shimmer row
-  below it, so the signature bounds stay identical across validating, connecting, and ready states; there is no
-  day-period greeting.
+- The start screen stacks the brand mark over one constant heading. Workspace identity lives in the chip/shimmer row
+  below it, so the heading stays put across validating, connecting, and ready states; there is no day-period greeting.
+  The composer stays at the bottom of the window.
+- Starter prompts fill the draft and never send it. They stay mounted, and are disabled rather than hidden once the
+  draft holds typed words, so the screen does not move while someone types.
 
 ## Segmented choices
 

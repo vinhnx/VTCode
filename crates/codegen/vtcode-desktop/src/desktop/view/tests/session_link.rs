@@ -462,7 +462,7 @@ fn settings_link_opens_the_local_models_tab(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::LocalModels);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::LocalModels);
     });
 }
 
@@ -495,12 +495,12 @@ fn settings_link_prefers_the_window_showing_its_workspace(cx: &mut TestAppContex
     cx.update(|cx| {
         assert_eq!(
             second_view.read(cx).settings_page.settings_tab,
-            super::super::settings::SettingsTab::LocalModels,
+            SettingsTab::LocalModels,
             "the workspace-matching window receives the settings tab"
         );
         assert_ne!(
             first_view.read(cx).settings_page.settings_tab,
-            super::super::settings::SettingsTab::LocalModels,
+            SettingsTab::LocalModels,
             "the active non-matching window stays untouched"
         );
     });

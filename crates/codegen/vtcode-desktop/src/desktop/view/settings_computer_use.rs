@@ -151,7 +151,7 @@ impl DesktopView {
         let computer = desktop_secondary_button("computer-use-composer-badge")
             .small()
             .rounded(radius)
-            .icon(IconName::Computer)
+            .icon(IconName::MousePointerClick)
             .label(rust_i18n::t!("app.settings.computer_use.group").to_string())
             .tooltip(OPEN_COMPUTER_SETTINGS.clone())
             .accessibility_label(OPEN_COMPUTER_SETTINGS.clone())
@@ -288,7 +288,7 @@ impl DesktopView {
             .child(
                 div().flex().flex_wrap().items_center().gap_2().child(
                     desktop_ghost_button("computer-use-open-config")
-                        .icon(IconName::Computer)
+                        .icon(IconName::MousePointerClick)
                         .label(rust_i18n::t!("app.settings.computer_use.configure").to_string())
                         .on_click(move |_, window: &mut Window, cx: &mut App| {
                             view.update(cx, |view, cx| {

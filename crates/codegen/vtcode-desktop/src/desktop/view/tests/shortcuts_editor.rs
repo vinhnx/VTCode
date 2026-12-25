@@ -11,7 +11,7 @@ fn shortcut_search_filters_rows_and_reports_empty_results(cx: &mut TestAppContex
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         window.render_frame(cx);
         assert!(window.try_find("shortcut-row-model").is_some());
         assert!(window.try_find("shortcut-empty").is_none());
@@ -54,7 +54,7 @@ fn shortcut_usage_hint_is_a_footer_outside_the_group_surface(cx: &mut TestAppCon
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         window.render_frame(cx);
         let group = window.find("keyboard-shortcuts-group").bounds();
         let hint = window.find("shortcut-footer-hint").bounds();
@@ -88,7 +88,7 @@ fn shortcut_capture_suppresses_bound_chords_and_rejects_reserved(cx: &mut TestAp
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         let sidebar_open = view.read(cx).pane_layout.sidebar_open;
         window.click("shortcut-edit-commands", cx);
         window.render_frame(cx);
@@ -176,7 +176,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         window.click("shortcut-edit-commands", cx);
         window.render_frame(cx);
     })
@@ -222,7 +222,7 @@ fn shortcut_reset_from_defaults_reports_noop(cx: &mut TestAppContext) {
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         window.click("reset-shortcuts", cx);
         window.render_frame(cx);
         assert!(
@@ -247,7 +247,7 @@ fn shortcut_invalid_staged_value_marks_badge_and_blocks_save(cx: &mut TestAppCon
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         view.update(cx, |view, _| {
             let _previous = view.preferences.shortcuts.insert("model".into(), "a-b".into());
             view.shortcut_editor.shortcut_draft = super::super::shortcuts::draft_from(&view.preferences.shortcuts);
@@ -279,7 +279,7 @@ fn shortcut_unbind_marks_unassigned_and_persists(cx: &mut TestAppContext) {
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         view.update(cx, |view, cx| {
             view.shortcut_editor
                 .shortcut_search_input
@@ -335,9 +335,7 @@ fn command_palette_badges_shortcuts_and_deeplinks_to_shortcut_settings(cx: &mut 
         window.render_frame(cx);
         window.within("command-palette").input("keyboard", cx);
         window.render_frame(cx);
-        let deeplink_row = palette_action_id(&super::super::PaletteAction::SelectSettingsTab(
-            super::super::settings::SettingsTab::Shortcuts,
-        ));
+        let deeplink_row = palette_action_id(&super::super::PaletteAction::SelectSettingsTab(SettingsTab::Shortcuts));
         assert!(window.try_find(deeplink_row).is_some(), "keyboard query surfaces the shortcuts deeplink");
         assert!(
             window
@@ -357,7 +355,7 @@ fn command_palette_badges_shortcuts_and_deeplinks_to_shortcut_settings(cx: &mut 
                     matches!(
                         &entry.action,
                         super::super::PaletteAction::SelectSettingsTab(tab)
-                            if *tab == super::super::settings::SettingsTab::Shortcuts
+                            if *tab == SettingsTab::Shortcuts
                     )
                 })
                 .expect("command palette deeplinks to shortcut settings");
@@ -371,7 +369,7 @@ fn command_palette_badges_shortcuts_and_deeplinks_to_shortcut_settings(cx: &mut 
         });
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Shortcuts);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Shortcuts);
     })
     .unwrap();
 }
@@ -425,7 +423,7 @@ fn shortcut_save_applies_rebind_live_and_retires_old_chord(cx: &mut TestAppConte
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        select_settings_category(window, 3, cx);
+        select_settings_category(window, SettingsTab::Shortcuts, cx);
         view.update(cx, |view, _| {
             let _previous = view
                 .shortcut_editor

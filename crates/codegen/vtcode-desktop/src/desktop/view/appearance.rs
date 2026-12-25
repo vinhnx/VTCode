@@ -684,16 +684,17 @@ impl DesktopView {
                                             .small()
                                             .on_click({
                                                 let view = view.clone();
-                                                move |_, _: &mut Window, cx: &mut App| {
+                                                move |_, window: &mut Window, cx: &mut App| {
                                                     // Three swatches per page, in row-stride pixels shared
                                                     // with the virtual size table.
-                                                    let step = 3.0 * appearance_theme_picker::THEME_SWATCH_STRIDE;
+                                                    let step = window.rem_size()
+                                                        * (3.0 * appearance_theme_picker::THEME_SWATCH_STRIDE);
                                                     for (shown, scroll) in visible.into_iter().zip([&light, &dark]) {
                                                         if !shown {
                                                             continue;
                                                         }
                                                         let mut offset = scroll.offset();
-                                                        offset.x += px(if forward { -step } else { step });
+                                                        offset.x += if forward { -step } else { step };
                                                         scroll.set_offset(offset);
                                                     }
                                                     cx.notify(view.entity_id());

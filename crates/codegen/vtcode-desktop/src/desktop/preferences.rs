@@ -645,9 +645,6 @@ pub(super) struct Preferences {
     /// Open web links from conversations in the default browser instead of the
     /// browser tab.
     pub open_links_outside: bool,
-    /// Open the main window maximized (zoomed). Missing values launch
-    /// maximized so fresh installs start full-size.
-    pub window_maximized: Option<bool>,
     /// Client-local notification delivery preferences.
     pub notifications: NotificationPreferences,
 }
@@ -845,14 +842,6 @@ impl Preferences {
             .filter(|width| width.is_finite())
             .unwrap_or(DEFAULT_SIDE_PANE_WIDTH)
             .clamp(SIDE_PANE_MIN_WIDTH, SIDE_PANE_MAX_WIDTH)
-    }
-
-    pub(super) fn window_maximized(&self) -> bool {
-        self.window_maximized.unwrap_or(true)
-    }
-
-    pub(super) fn set_window_maximized(&mut self, maximized: bool) {
-        self.window_maximized = Some(maximized);
     }
 
     /// Effort levels shown in model controls, in canonical order. Unknown

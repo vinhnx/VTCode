@@ -845,6 +845,8 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
 
         // Close is gated on the turn ending, like the button state.
         view.update(cx, |view, _| {
+            let turn_ended_after = crate::desktop::view::browser::now_unix_secs();
+            assert_eq!(view.session_list.sessions[0].updated_at, None);
             view.handle_thread_event(vtcode_desktop_protocol::ThreadEventNotification {
                 session_id: "session-e".to_string(),
                 turn_id: Some("turn-9".to_string()),
@@ -864,6 +866,14 @@ fn first_submit_names_the_session_and_close_deselects_it(cx: &mut TestAppContext
             });
             assert!(!view.running, "turn completion re-enables session controls");
             assert!(view.session_list.sessions[0].completed, "the selected session row reflects completion locally");
+            // The service creates a thread without a time, so the row would
+            // show no age and sort below every older thread.
+            assert!(
+                view.session_list.sessions[0]
+                    .updated_at
+                    .is_some_and(|updated| updated >= turn_ended_after),
+                "a finished turn dates its row"
+            );
         });
 
         window.click("close-session", cx);

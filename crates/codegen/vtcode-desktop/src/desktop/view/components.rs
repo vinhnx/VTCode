@@ -412,10 +412,10 @@ pub(super) fn nav_entry_content(
 }
 
 /// Brand V mark shared by the welcome empty states and the settings
-/// navigation. Uses the monochrome V artwork (`vtcode-mono.svg`); GPUI paints
-/// SVGs as tinted monochrome sprites, so the mark follows the surrounding text
-/// color in every theme.
-const VTCODE_NAV_MARK_SVG: &[u8] = include_bytes!("../../../../../../resources/icons/vtcode-mono.svg");
+/// navigation. `vtcode-glyph.svg` crops and weights the V to the size of a
+/// Lucide glyph. GPUI paints SVGs as tinted monochrome sprites, so the mark
+/// follows the surrounding text color in every theme.
+const VTCODE_NAV_MARK_SVG: &[u8] = include_bytes!("../../../../../../resources/icons/vtcode-glyph.svg");
 
 /// Settings-nav leading mark for the VT Code entry: the brand V at the same
 /// [`nav_entry_icon_size`] and inherited color as the Lucide sibling rows.

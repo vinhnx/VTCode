@@ -78,9 +78,11 @@ impl DesktopView {
         let composer_highlighted = self.computer_use_running() || composer_auto_expanded;
         // One border width in every state, so focus and highlight change the
         // tone and never the geometry.
+        let composer_focused = self.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window);
+        let composer_lit = composer_focused || composer_highlighted;
         let composer_edge = if composer_highlighted {
             colors.primary
-        } else if self.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window) {
+        } else if composer_focused {
             themes::hairline(colors.secondary, colors.foreground)
         } else {
             themes::soft_edge_color(&colors)
@@ -272,7 +274,7 @@ impl DesktopView {
                     .child({
                         // A raised box at rest; computer use layers its badge
                         // and accent edge on top only while armed.
-                        div()
+                        let frame = div()
                             .id("message-composer-frame")
                             .test_support()
                             .w_full()
@@ -325,11 +327,41 @@ impl DesktopView {
                                             .child(buttons),
                                     );
                                 group.into_any_element()
-                            })
+                            });
+                        // A box paints its border over its own children, so
+                        // the light has to follow the frame as a sibling.
+                        div().relative().w_full().min_w_0().child(frame).child(composer_light(
+                            &colors,
+                            cx.theme().radius_lg,
+                            composer_lit,
+                        ))
                     }),
             ),
         )
     }
+}
+
+/// The composer's signature: accent light on the top edge, brightest in the
+/// middle and fading out evenly toward both corners. It dims while the draft is unfocused and paints over the border, so it never
+/// takes part in layout.
+fn composer_light(colors: &gpui_kit::component::theme::ThemeColor, radius: Pixels, lit: bool) -> impl IntoElement {
+    let peak = colors.primary.opacity(if lit { 1. } else { 0.4 });
+    let clear = colors.primary.opacity(0.);
+    let sweep = |from, to| {
+        gpui_kit::linear_gradient(90., gpui_kit::linear_color_stop(from, 0.), gpui_kit::linear_color_stop(to, 1.))
+    };
+    div()
+        .id("composer-light")
+        .test_support()
+        .absolute()
+        .top_0()
+        // Start past the rounded corner, where the edge runs straight.
+        .left(radius)
+        .right(radius)
+        .h(px(1.))
+        .flex()
+        .child(div().h_full().flex_1().bg(sweep(clear, peak)))
+        .child(div().h_full().flex_1().bg(sweep(peak, clear)))
 }
 
 mod attachments;

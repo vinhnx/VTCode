@@ -118,7 +118,6 @@ impl DesktopView {
             target.focus(window, cx);
         });
         let window_bounds_subscription = cx.observe_window_bounds(window, |view, window, cx| {
-            view.persist_window_maximized(window);
             view.refresh_full_screen_menus(window, cx);
         });
         focus_handle.focus(window, cx);

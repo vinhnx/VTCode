@@ -67,6 +67,10 @@ fn config_setting_meta_names_path_origin_and_default() {
     assert!(full.contains("sandbox.enabled"), "path anchors the line: {full}");
     assert!(full.contains("workspace"), "origin tier stays visible: {full}");
     assert!(full.contains("false"), "default tier stays visible: {full}");
+    // The fixture's value is `true`: a matching default would only repeat it.
+    let at_default = meta_line("sandbox.enabled", Some("workspace"), Some("true"));
+    assert!(at_default.contains("workspace"), "origin stays: {at_default}");
+    assert!(!at_default.contains("true"), "a matching default is noise: {at_default}");
     let bare = meta_line("sandbox.enabled", None, None);
     assert_eq!(bare, "sandbox.enabled", "no tiers collapse to the bare path");
     let origin_only = meta_line("sandbox.enabled", Some("user"), None);
@@ -238,4 +242,30 @@ fn config_search_requires_every_term_across_documented_fields() {
     assert!(!setting_matches_query(model, &config_search_terms("model zebra")));
     assert!(!setting_matches_query(model, &config_search_terms("service")));
     assert!(setting_matches_query(model, &config_search_terms("MODEL")));
+}
+
+#[test]
+fn row_values_read_as_words_while_names_keep_their_spelling() {
+    let label = |path: &str, value: serde_json::Value, options: &[&str]| {
+        super::setting_value_label(&vtcode_desktop_protocol::ConfigSetting {
+            path: path.to_string(),
+            value,
+            origin: None,
+            label: None,
+            type_name: None,
+            default_value: None,
+            description: None,
+            options: options.iter().map(|option| option.to_string()).collect(),
+            group: None,
+            group_description: None,
+            editable: true,
+        })
+    };
+    assert_eq!(label("acp.zed.auth.default_method", json!("env_var"), &["agent", "env_var"]), "Env var");
+    assert_eq!(label("agent.provider", json!("openai"), &["anthropic", "openai"]), "openai");
+    assert_eq!(label("agent.default_model", json!("gpt-5.4"), &["gpt-5.4"]), "gpt-5.4");
+    assert_eq!(label("tools.shell", json!("/bin/zsh"), &[]), "/bin/zsh");
+    assert_eq!(label("tools.shell", json!(""), &[]), "\"\"");
+    assert_eq!(label("acp.zed.enabled", json!(false), &[]), "Off");
+    assert_eq!(label("acp.zed.auth.auth_url", json!(null), &[]), "Not set");
 }

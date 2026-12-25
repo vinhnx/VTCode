@@ -38,9 +38,38 @@ pub(super) enum CuratedRowKind {
     BoolToggle,
 }
 
+/// What a group of overview rows governs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CuratedSection {
+    /// What the agent may touch, and when it asks.
+    Safety,
+    /// How answers are researched and written.
+    Responses,
+}
+
+impl CuratedSection {
+    pub(super) const ALL: [Self; 2] = [Self::Safety, Self::Responses];
+
+    pub(super) fn id(self) -> &'static str {
+        match self {
+            Self::Safety => "curated-safety-group",
+            Self::Responses => "curated-responses-group",
+        }
+    }
+
+    pub(super) fn title(self) -> String {
+        match self {
+            Self::Safety => rust_i18n::t!("app.configuration.section_safety"),
+            Self::Responses => rust_i18n::t!("app.configuration.section_responses"),
+        }
+        .to_string()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct CuratedRow {
     pub(super) id: &'static str,
+    pub(super) section: CuratedSection,
     pub(super) title: String,
     pub(super) description: String,
     pub(super) path: Option<&'static str>,
@@ -52,6 +81,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
     [
         CuratedRow {
             id: "sandboxing",
+            section: CuratedSection::Safety,
             title: rust_i18n::t!("app.configuration.row_sandboxing_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_sandboxing_description").to_string(),
             path: Some(SANDBOX_ENABLED_PATH),
@@ -59,6 +89,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "approval",
+            section: CuratedSection::Safety,
             title: rust_i18n::t!("app.configuration.row_approval_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_approval_description").to_string(),
             path: None,
@@ -66,6 +97,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "sandbox",
+            section: CuratedSection::Safety,
             title: rust_i18n::t!("app.configuration.row_sandbox_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_sandbox_description").to_string(),
             path: Some(SANDBOX_POLICY_PATH),
@@ -73,6 +105,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "network",
+            section: CuratedSection::Safety,
             title: rust_i18n::t!("app.configuration.row_network_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_network_description").to_string(),
             path: Some(NETWORK_POLICY_PATH),
@@ -80,6 +113,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "web-search",
+            section: CuratedSection::Responses,
             title: rust_i18n::t!("app.configuration.row_web_search_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_web_search_description").to_string(),
             path: Some(WEB_SEARCH_PROVIDER_PATH),
@@ -87,6 +121,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "verbosity",
+            section: CuratedSection::Responses,
             title: rust_i18n::t!("app.configuration.row_verbosity_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_verbosity_description").to_string(),
             path: Some(VERBOSITY_PATH),
@@ -94,6 +129,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "reasoning",
+            section: CuratedSection::Responses,
             title: rust_i18n::t!("app.configuration.row_reasoning_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_reasoning_description").to_string(),
             path: Some(REASONING_DISPLAY_PATH),
@@ -101,6 +137,7 @@ pub(super) fn curated_rows() -> [CuratedRow; 8] {
         },
         CuratedRow {
             id: "communication",
+            section: CuratedSection::Responses,
             title: rust_i18n::t!("app.configuration.row_communication_title").to_string(),
             description: rust_i18n::t!("app.configuration.row_communication_description").to_string(),
             path: Some(COMMUNICATION_STYLE_PATH),
@@ -282,7 +319,7 @@ mod tests {
         };
         assert_eq!(setting_display_value(&string), "Workspace write");
         let unset = protocol::ConfigSetting { value: Value::Null, ..string.clone() };
-        assert_eq!(setting_display_value(&unset), "<unset>");
+        assert_eq!(setting_display_value(&unset), "Not set");
     }
 
     #[test]

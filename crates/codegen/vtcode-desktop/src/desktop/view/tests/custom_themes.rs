@@ -6,7 +6,7 @@ use super::*;
 fn open_appearance(window: &mut gpui_kit::Window, view: &Entity<DesktopView>, cx: &mut gpui_kit::App) {
     view.update(cx, |view, cx| view.open_settings(window, cx));
     window.render_frame(cx);
-    assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Appearance);
+    assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Appearance);
 }
 
 fn set_name(view: &Entity<DesktopView>, name: &str, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
@@ -115,8 +115,8 @@ fn opening_the_custom_theme_editor_unfolds_the_section(cx: &mut TestAppContext) 
 
         // Leaving Appearance drops the draft and folds the section back.
         view.update(cx, |view, _| {
-            view.select_settings_tab(super::super::settings::SettingsTab::VtCode);
-            view.select_settings_tab(super::super::settings::SettingsTab::Appearance);
+            view.select_settings_tab(SettingsTab::VtCode);
+            view.select_settings_tab(SettingsTab::Appearance);
         });
         window.render_frame(cx);
         assert!(!view.read(cx).theme_picker.theme_editor.expanded, "returning to Appearance folds the section again");

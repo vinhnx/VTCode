@@ -111,9 +111,10 @@ impl DesktopView {
                 accessible_group_box(
                     "terminal-settings-group",
                     group_title.clone(),
-                    settings_group_box(group_title, &colors)
+                    // The first row already says it.
+                    settings_group_box_untitled()
                         .child(settings_row(
-                            rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string(),
+                            group_title,
                             command.clone(),
                             desktop_ghost_button("copy-terminal-command")
                                 .label(rust_i18n::t!(i18n::FILE_PREVIEW_COPY).to_string())
@@ -142,7 +143,7 @@ impl DesktopView {
                                 rust_i18n::t!("app.settings.connections.terminal_builtin").to_string(),
                                 run_command.clone(),
                                 {
-                                    desktop_primary_button("continue-builtin-terminal")
+                                    desktop_secondary_button("continue-builtin-terminal")
                                         .label(
                                             rust_i18n::t!("app.settings.connections.terminal_builtin_run").to_string(),
                                         )

@@ -44,7 +44,7 @@ fn license_settings_are_discoverable_and_have_an_accessible_action(cx: &mut Test
     cx.update_window(window, |_, window, cx| {
         window.within("command-palette").input("license", cx);
         window.render_frame(cx);
-        let action = super::super::PaletteAction::SelectSettingsTab(super::super::settings::SettingsTab::About);
+        let action = super::super::PaletteAction::SelectSettingsTab(SettingsTab::About);
         assert_eq!(window.find(palette_action_id(&action)).label(), Some("About"));
         window.within("command-palette").click(palette_action_id(&action), cx);
     })
@@ -52,7 +52,7 @@ fn license_settings_are_discoverable_and_have_an_accessible_action(cx: &mut Test
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::About);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::About);
         assert_eq!(window.find("about-settings-license").role(), Some(gpui_kit::Role::Button));
         assert_eq!(window.find("about-settings-license").label(), Some("VT Code license"));
         assert_eq!(window.find("about-settings-acknowledgments").label(), Some("Acknowledgments"));
@@ -63,7 +63,7 @@ fn license_settings_are_discoverable_and_have_an_accessible_action(cx: &mut Test
     cx.update_window(window, |_, window, cx| {
         window.within("command-palette").input("menu bar", cx);
         window.render_frame(cx);
-        let action = super::super::PaletteAction::SelectSettingsTab(super::super::settings::SettingsTab::VtCode);
+        let action = super::super::PaletteAction::SelectSettingsTab(SettingsTab::VtCode);
         assert_eq!(window.find(palette_action_id(&action)).label(), Some("VT Code"));
         window.within("command-palette").click(palette_action_id(&action), cx);
     })
@@ -73,7 +73,7 @@ fn license_settings_are_discoverable_and_have_an_accessible_action(cx: &mut Test
     cx.update_window(window, |_, window, cx| {
         window.within("command-palette").input("third-party notices", cx);
         window.render_frame(cx);
-        let action = super::super::PaletteAction::SelectSettingsTab(super::super::settings::SettingsTab::About);
+        let action = super::super::PaletteAction::SelectSettingsTab(SettingsTab::About);
         assert_eq!(window.find(palette_action_id(&action)).label(), Some("About"));
     })
     .unwrap();
@@ -84,9 +84,6 @@ fn clicking_settings_chrome_dismisses_the_search(cx: &mut TestAppContext) {
     let (window, _view) = open_settings_search(cx);
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("command-palette").is_some(), "search renders inline");
-        // The palette replaces the hosted content while open, so the Kit
-        // sidebar is unreachable: an outside click lands on the panel
-        // header, which dismisses through the shared panel handler.
         window.click("settings-title", cx);
         window.render_frame(cx);
         assert!(window.try_find("command-palette").is_none(), "outside click dismisses the search");
@@ -96,8 +93,7 @@ fn clicking_settings_chrome_dismisses_the_search(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn clicking_the_search_button_again_closes_the_search(cx: &mut TestAppContext) {
-    // The search button lives in the legacy navigation: narrow keeps it.
-    let (window, _view) = open_settings_search_sized(cx, 600., 700.);
+    let (window, _view) = open_settings_search(cx);
     cx.update_window(window, |_, window, cx| {
         assert!(window.try_find("command-palette").is_some(), "search renders inline");
         window.click("settings-filter-search", cx);
@@ -113,7 +109,7 @@ fn settings_search_matches_singular_and_plural_theme_queries(cx: &mut TestAppCon
     cx.update_window(window, |_, window, cx| {
         window.within("command-palette").input("themes", cx);
         window.render_frame(cx);
-        let action = super::super::PaletteAction::SelectSettingsTab(super::super::settings::SettingsTab::Appearance);
+        let action = super::super::PaletteAction::SelectSettingsTab(SettingsTab::Appearance);
         assert_eq!(window.find(palette_action_id(&action)).label(), Some("Appearance"));
         window.within("command-palette").click(palette_action_id(&action), cx);
     })
@@ -121,14 +117,14 @@ fn settings_search_matches_singular_and_plural_theme_queries(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Appearance);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Appearance);
     })
     .unwrap();
     reopen_settings_search(window, &view, cx);
     cx.update_window(window, |_, window, cx| {
         window.within("command-palette").input("theme", cx);
         window.render_frame(cx);
-        let action = super::super::PaletteAction::SelectSettingsTab(super::super::settings::SettingsTab::Appearance);
+        let action = super::super::PaletteAction::SelectSettingsTab(SettingsTab::Appearance);
         assert_eq!(window.find(palette_action_id(&action)).label(), Some("Appearance"));
     })
     .unwrap();
@@ -181,25 +177,20 @@ fn settings_search_filters_categories_and_cli_config_paths(cx: &mut TestAppConte
         window.render_frame(cx);
         assert_eq!(
             window
-                .find(palette_action_id(&super::super::PaletteAction::SelectSettingsTab(
-                    super::super::settings::SettingsTab::Appearance
-                )))
+                .find(palette_action_id(&super::super::PaletteAction::SelectSettingsTab(SettingsTab::Appearance)))
                 .label(),
             Some("Appearance")
         );
-        window.within("command-palette").click(
-            palette_action_id(&super::super::PaletteAction::SelectSettingsTab(
-                super::super::settings::SettingsTab::Appearance,
-            )),
-            cx,
-        );
+        window
+            .within("command-palette")
+            .click(palette_action_id(&super::super::PaletteAction::SelectSettingsTab(SettingsTab::Appearance)), cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings);
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Appearance);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Appearance);
 
         view.update(cx, |view, cx| view.open_settings_search_palette(window, cx));
         window.render_frame(cx);
@@ -296,7 +287,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
         window.click("config-category-Model & Provider", cx);
         window.render_frame(cx);
         assert!(window.try_find("config-edit-agent.default_model").is_some());
-        window.click("browse-cli-config", cx);
+        view.update(cx, |view, cx| view.open_cli_config_palette(window, cx));
         window.render_frame(cx);
         assert!(matches!(view.read(cx).palette_panel.palette_kind, super::super::PaletteKind::ConfigSettings));
         assert_eq!(window.find("command-palette").label(), Some("VT Code configuration"));
@@ -353,7 +344,7 @@ fn cli_config_page_keeps_header_fixed_while_catalog_scrolls_in_short_windows(cx:
         for id in [
             "cli-config-header",
             "config-search",
-            "browse-cli-config",
+            "open-config-file",
             "reload-cli-config",
             "config-rail",
             "cli-config-page-content",

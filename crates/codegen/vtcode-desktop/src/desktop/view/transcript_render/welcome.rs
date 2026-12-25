@@ -17,12 +17,10 @@ impl DesktopView {
         } else {
             ("welcome", rust_i18n::t!("app.transcript.welcome_label"), "welcome-prompt")
         };
-        // Constant wordmark, not a day-period greeting: the signature row
-        // must keep identical bounds across validating, connecting, and
-        // ready states (the h_7 context row below absorbs those changes),
-        // and the workspace identity already shows there. A name heading
-        // would shift width at each transition and duplicate the chip.
-        let title = "VT Code".to_string();
+        // One constant line, not a greeting or a name: the heading must keep
+        // identical bounds across validating, connecting, and ready states.
+        // The h_7 context row below absorbs those changes.
+        let title = rust_i18n::t!("app.transcript.start_heading").to_string();
         let workspace_context = if connecting {
             let label = rust_i18n::t!("app.workspace.starting_service").to_string();
             Some(
@@ -44,20 +42,20 @@ impl DesktopView {
             })
         };
 
-        // Compact signature: the brand V, a quiet hairline, and the wordmark
-        // share one row on the composer's leading spine. The mark owns the
-        // measured id so the row still starts exactly where the draft below
-        // starts in both normal and Zen modes; the workspace context keeps its
-        // own row underneath so validation cannot shift the heading.
-        let mark_size = gpui_kit::rems(1.25).to_pixels(window.rem_size()).as_f32();
+        // The brand V stands over the question on the composer's leading edge,
+        // sized with it, so the start screen opens on the mark.
+        let mark_size = gpui_kit::rems(themes::layout::conversation::START_MARK_REMS)
+            .to_pixels(window.rem_size())
+            .as_f32();
         let signature = div()
             .id("welcome-signature")
             .test_support()
             .w_full()
             .min_w_0()
             .flex()
-            .items_center()
-            .gap_3()
+            .flex_col()
+            .items_start()
+            .gap_4()
             .child(div().id("welcome-brand-mark").test_support().flex_shrink_0().child(brand_mark(
                 "welcome-brand-glyph",
                 mark_size,
@@ -65,22 +63,14 @@ impl DesktopView {
             )))
             .child(
                 div()
-                    .id("welcome-signature-divider")
-                    .test_support()
-                    .w(px(1.))
-                    .h(px(mark_size))
-                    .flex_shrink_0()
-                    .bg(themes::soft_edge_color(&colors)),
-            )
-            .child(
-                div()
                     .id(title_id)
                     .test_support()
                     .role(gpui_kit::Role::Heading)
                     .aria_label(title.clone())
+                    .w_full()
                     .min_w_0()
                     .truncate()
-                    .text_xl()
+                    .text_3xl()
                     .font_semibold()
                     .text_color(colors.foreground)
                     .child(title),
@@ -147,7 +137,7 @@ impl DesktopView {
             // chevron inset from both edges so the pill reads as a chip instead
             // of a highlight clipped to the text.
             .py_0()
-            .px_2()
+            .px_3()
             .min_w_0()
             // A Popover container has no definite width, so percentage
             // `max_w_full` cannot clamp a long label here; the column cap

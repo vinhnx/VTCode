@@ -11,10 +11,12 @@ fn gutter_press_dismisses_a_clean_settings_page(cx: &mut TestAppContext) {
         window.click("settings-title", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings, "inner press keeps the page");
-        // Full-width settings has no horizontal gutter; the bottom gutter is
-        // the pointer-dismiss area. Press 4px below the panel.
+        // The gap around the panel is the pointer-dismiss area, and it is the
+        // same on every side. Press 4px below the panel.
         let panel = window.find("settings-panel").bounds();
         let root = window.find("pane-root").bounds();
+        let gap = crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size();
+        assert_eq!(root, panel.dilate(gap), "one gap on all four sides");
         let gutter = point(
             panel.origin.x - root.origin.x + panel.size.width / 2.,
             panel.origin.y - root.origin.y + panel.size.height + px(4.),

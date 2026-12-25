@@ -53,7 +53,7 @@ fn open_storage_tab(
     cx.update_window(window, |_, window, cx| {
         window.within("command-palette").input("Storage", cx);
         window.render_frame(cx);
-        let action = super::super::PaletteAction::SelectSettingsTab(super::super::settings::SettingsTab::Storage);
+        let action = super::super::PaletteAction::SelectSettingsTab(SettingsTab::Storage);
         window.within("command-palette").click(palette_action_id(&action), cx);
         window.render_frame(cx);
     })
@@ -86,7 +86,7 @@ fn storage_keyboard_navigation_requests_summary_once(cx: &mut TestAppContext) {
             view.open_settings(window, cx);
         });
         window.render_frame(cx);
-        for _ in 0..5 {
+        for _ in 0..4 {
             window.dispatch_action(Box::new(super::super::NextSettingsTab), cx);
             window.render_frame(cx);
         }
@@ -94,7 +94,7 @@ fn storage_keyboard_navigation_requests_summary_once(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| {
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Storage);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Storage);
     });
     drain_summary_request(&mut requests);
     assert!(requests.try_recv().is_err(), "summary requested once while loading");
@@ -105,7 +105,7 @@ fn storage_reopened_page_settles_fully_on_screen(cx: &mut TestAppContext) {
     let (window, view, _requests) = open_storage_tab(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(view.read(cx).settings_page.settings_tab, super::super::settings::SettingsTab::Storage);
+        assert_eq!(view.read(cx).settings_page.settings_tab, SettingsTab::Storage);
         let viewport = window.viewport_size();
         let review = window.find("storage-review").bounds();
         assert!(
@@ -190,9 +190,7 @@ fn storage_refresh_resends_the_summary_request(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn kit_sidebar_click_fetches_the_storage_summary(cx: &mut TestAppContext) {
-    // Kit owns sidebar selection with no callback, so the Storage item
-    // fetches on display; without it a Kit click shows the empty state.
+fn navigation_click_fetches_the_storage_summary(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view) = open_desktop_sized(cx, 1280., 900.);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
@@ -204,12 +202,9 @@ fn kit_sidebar_click_fetches_the_storage_summary(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(requests.try_recv().is_err(), "no fetch before Storage displays");
         assert_eq!(view.read(cx).settings_page.settings_motion.started_at, None);
-        window.click("0-6", cx);
+        window.click("settings-nav-storage", cx);
         window.render_frame(cx);
-        assert!(
-            view.read(cx).settings_page.settings_motion.started_at.is_some(),
-            "the visible Kit page starts a reveal"
-        );
+        assert!(view.read(cx).settings_page.settings_motion.started_at.is_some(), "the visible page starts a reveal");
         assert!(!view.read(cx).settings_page.settings_motion.returning);
     })
     .unwrap();
@@ -220,26 +215,25 @@ fn kit_sidebar_click_fetches_the_storage_summary(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn failed_summary_send_leaves_no_stuck_loading(cx: &mut TestAppContext) {
-    // No backend: both the Kit fetch-on-display and the view-driven
-    // selection must leave the page idle, never on a stuck skeleton.
+    // No backend: a click and the keyboard must both leave the page idle,
+    // never on a stuck skeleton.
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view) = open_desktop_sized(cx, 1280., 900.);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        window.click("0-6", cx);
+        window.click("settings-nav-storage", cx);
         window.render_frame(cx);
     })
     .unwrap();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(!view.storage.loading, "failed Kit-click fetch must not stick loading");
+        assert!(!view.storage.loading, "failed click fetch must not stick loading");
         assert!(view.storage.summary.is_none());
     });
     cx.update_window(window, |_, window, cx| {
-        // The view still selects Appearance (Kit clicks do not sync back),
-        // so six tab cycles land on Storage through the view-driven path.
-        for _ in 0..6 {
+        // One full turn from Storage lands on it again.
+        for _ in 0..SettingsTab::PAGE_COUNT {
             window.dispatch_action(Box::new(super::super::NextSettingsTab), cx);
             window.render_frame(cx);
         }
@@ -247,7 +241,7 @@ fn failed_summary_send_leaves_no_stuck_loading(cx: &mut TestAppContext) {
     .unwrap();
     cx.update(|cx| {
         let view = view.read(cx);
-        assert!(!view.storage.loading, "failed view-driven fetch must not stick loading");
+        assert!(!view.storage.loading, "failed keyboard fetch must not stick loading");
         assert!(view.storage.summary.is_none());
     });
 }

@@ -24,6 +24,7 @@ smallest icon that looks sharp; larger files are for app bundles and in-app disp
 | `vtcode.svg` | vector, 245B | Scalable source for docs. |
 | `vtcode-mark.svg` | vector, 195B | Outline `V` mark; the desktop welcome view draws it in the active theme. |
 | `vtcode-mono.svg` | vector, 195B | Monochrome V mark (white on transparent) for program registries. |
+| `vtcode-glyph.svg` | vector, 236B | `V` cropped and weighted to sit beside Lucide glyphs; the desktop app embeds it for navigation and list icons. |
 | `vtcode-mono-32.png` | 32x32, 308B | Mono raster handoff for small icon tiles. |
 | `vtcode-mono-120.png` | 120x120, 827B | Monochrome registration art + HiDPI tile handoff. |
 | `vtcode-status-36.png` | 36x36, 824B | Desktop menu-bar status icon (AppKit template). Tightly framed V at 18pt @2x so the glyph fills the tile and maps 1:1 to Retina pixels; `menu_bar.rs` embeds it and marks it as a template. |

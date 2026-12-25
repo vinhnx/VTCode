@@ -125,6 +125,14 @@ fn maximized_launch_bounds_fill_the_main_screen_visible_frame() {
     assert_eq!(bounds.origin, point(px(0.), px(0.)));
     assert_eq!(bounds.size, size(px(1512.), px(982.)));
 
+    // External monitor left of and below the main one, menu bar on top: the
+    // origin stays relative to that monitor, whatever its place on the desk.
+    let frame = appkit_rect(-1920.0, -98.0, 1920.0, 1080.0);
+    let visible = appkit_rect(-1920.0, -98.0, 1920.0, 1055.0);
+    let bounds = super::super::launch_bounds::visible_bounds_from_frames(frame, visible).expect("external converts");
+    assert_eq!(bounds.origin, point(px(0.), px(25.)));
+    assert_eq!(bounds.size, size(px(1920.), px(1055.)));
+
     // Offset frame with insets on both axes: the origin stays relative to the frame.
     let frame = appkit_rect(100.0, 200.0, 1000.0, 800.0);
     let visible = appkit_rect(180.0, 260.0, 920.0, 512.0);
@@ -153,7 +161,7 @@ fn maximized_launch_bounds_reject_degenerate_or_escaped_frames() {
 #[test]
 fn headless_probe_keeps_the_zoom_fallback() {
     assert!(
-        super::super::launch_bounds::main_screen_visible_bounds().is_none(),
+        super::super::launch_bounds::active_screen_frame().is_none(),
         "no AppKit screens headless: launch keeps the zoom fallback"
     );
 }

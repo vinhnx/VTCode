@@ -121,6 +121,7 @@ impl DesktopView {
         };
         let (permission_icon, permission_icon_color) =
             composer_controls::permission_indicator(permission_mode, cx.theme().colors);
+        let selectable = self.can_select_session_options();
         desktop_ghost_button("composer-policy")
             .open(self.palette_open_for(&[PaletteKind::Permissions]))
             .accessibility_label(rust_i18n::t!("app.composer.execution_policy", policy = policy).to_string())
@@ -129,7 +130,8 @@ impl DesktopView {
                 &OpenPermissions,
                 Some(key_context::DESKTOP),
             )
-            .icon(Icon::new(permission_icon).text_color(permission_icon_color))
+            // The mode color is live status; a locked picker dims as one piece.
+            .icon(Icon::new(permission_icon).when(selectable, |icon| icon.text_color(permission_icon_color)))
             .child(
                 div()
                     .id("composer-policy-label")
@@ -141,8 +143,10 @@ impl DesktopView {
             .dropdown_caret(true)
             .small()
             .min_w_0()
+            // A wider cap would wrap the footer onto a second row in Zen; the
+            // tooltip carries the full name.
             .max_w(px(224.))
-            .desktop_disabled(!self.can_select_session_options())
+            .desktop_disabled(!selectable)
             .dispatches_desktop_action(OpenPermissions, self.focus_handle.clone())
     }
 

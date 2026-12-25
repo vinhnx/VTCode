@@ -265,6 +265,9 @@ impl DesktopView {
             .find(|session| session.session_id == session_id)
         {
             session.completed = completed;
+            // The same moment dates the row, which orders the list and shows
+            // its age. The service leaves the time of a new thread unknown.
+            session.updated_at = Some(browser::now_unix_secs());
         }
     }
 

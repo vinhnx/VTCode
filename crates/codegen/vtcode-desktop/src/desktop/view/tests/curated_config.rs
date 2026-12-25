@@ -455,7 +455,7 @@ fn sandboxing_row_writes_the_toggled_value(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn curated_value_rows_show_origin_and_default_tiers(cx: &mut TestAppContext) {
+fn curated_rows_explain_only_changed_values(cx: &mut TestAppContext) {
     let workspace = tempfile::tempdir().expect("workspace");
     let (window, view) = open_desktop(cx);
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -467,7 +467,7 @@ fn curated_value_rows_show_origin_and_default_tiers(cx: &mut TestAppContext) {
             let mut snapshot = curated_snapshot();
             for setting in &mut snapshot.settings {
                 if setting.path == "sandbox.default_policy" {
-                    setting.default_value = Some("\"workspace_write\"".into());
+                    setting.default_value = Some("\"read_only\"".into());
                 }
                 if setting.path == "tools.web_search.provider" {
                     setting.origin = None;
@@ -481,12 +481,8 @@ fn curated_value_rows_show_origin_and_default_tiers(cx: &mut TestAppContext) {
         let sandbox = window.find("curated-meta-sandbox").label().unwrap_or_default().to_string();
         assert!(sandbox.contains("sandbox.default_policy"), "path stays visible: {sandbox}");
         assert!(sandbox.contains("workspace"), "origin tier stays visible: {sandbox}");
-        assert!(sandbox.contains("workspace_write"), "default tier stays visible: {sandbox}");
-        assert_eq!(
-            window.find("curated-meta-web-search").label(),
-            Some("tools.web_search.provider"),
-            "no provenance or default collapses to the bare path"
-        );
+        assert!(sandbox.contains("read_only"), "default tier stays visible: {sandbox}");
+        assert!(window.try_find("curated-meta-web-search").is_none(), "a value at its default needs no provenance");
         assert!(window.try_find("curated-meta-sandboxing").is_some(), "toggle rows carry tiers too");
     })
     .unwrap();

@@ -486,11 +486,12 @@ impl DesktopView {
                 .track_focus(&self.session_list.browser_focus)
                 .role(gpui_kit::Role::Dialog)
                 .aria_label(title.clone())
+                .relative()
                 .size_full()
                 .flex()
                 .flex_col()
-                .rounded_xl()
                 .bg(colors.secondary)
+                .map(|panel| root_render::canvas::canvas_frame(panel, cx))
                 // Fullscreen Zen has no drag strip above the floating chrome.
                 .when(self.pane_layout.zen_mode && window.is_fullscreen(), |panel| panel.pt_10())
                 // Inner presses stop here so the gutter only sees true

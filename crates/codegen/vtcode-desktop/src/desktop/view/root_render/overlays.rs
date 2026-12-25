@@ -30,25 +30,6 @@ impl DesktopView {
                     .child(navigation)
                     .when(resizable, |sidebar| sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx)))
             };
-            // The resize handle draws the boundary while it is mounted. The
-            // overlay keeps the hairline out of the width arithmetic.
-            let sidebar = sidebar.when(!resizable, |sidebar| {
-                sidebar.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .map(|edge| {
-                            if navigation_on_right {
-                                edge.left_0()
-                            } else {
-                                edge.right_0()
-                            }
-                        })
-                        .flex()
-                        .child(pane_divider("navigation-divider", true, &cx.theme().colors)),
-                )
-            });
             if peeking {
                 // The preview floats above the conversation while the rail's
                 // lane stays reserved, so hovering never reflows the text.

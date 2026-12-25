@@ -536,8 +536,8 @@ fn settings_run_buttons_use_the_terminal(cx: &mut TestAppContext) {
             );
         });
         for (category, button, command) in [
-            (0, "run-credential-command", "vtcode login ollama"),
-            (4, "continue-builtin-terminal", "vtcode"),
+            (SettingsTab::VtCode, "run-credential-command", "vtcode login ollama"),
+            (SettingsTab::Connections, "continue-builtin-terminal", "vtcode"),
         ] {
             view.update(cx, |view, cx| view.toggle_settings(window, cx));
             window.render_frame(cx);

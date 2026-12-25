@@ -1,4 +1,4 @@
-//! Curated configuration overview: header, value rows with tier markers, effort switches.
+//! Curated configuration overview: titled groups of value rows with tier markers, effort switches.
 
 use super::*;
 
@@ -43,65 +43,28 @@ impl DesktopView {
             .flex()
             .flex_col()
             .gap(themes::layout::settings::GROUP_GAP)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .child(Self::render_curated_header_content(&props.curated, view.clone(), &colors))
-                    .child(Self::render_curated_overview_card_content(snapshot, &props.curated, view.clone(), &colors)),
+            .children(
+                curated::CuratedSection::ALL.map(|section| {
+                    Self::render_curated_section(section, snapshot, &props.curated, view.clone(), &colors)
+                }),
             )
             .child(Self::render_curated_efforts_card_content(&props.curated, view.clone(), &colors))
             .child(Self::render_config_page_footer_content(&props.cli, props.server_version.as_deref(), &colors))
             .into_any_element()
     }
 
-    fn render_curated_header_content(
-        curated: &CuratedProps,
-        view: Entity<Self>,
-        colors: &gpui_kit::component::theme::ThemeColor,
-    ) -> AnyElement {
-        let can_open = curated.can_open;
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            // The settings host already titles the page.
-            .child(row_description(rust_i18n::t!("app.configuration.tagline").to_string(), colors))
-            .child(
-                desktop_ghost_button("open-config-file")
-                    .label(rust_i18n::t!("app.configuration.open_file").to_string())
-                    .icon(IconName::ExternalLink)
-                    .accessibility_label(rust_i18n::t!("app.configuration.open_file_label").to_string())
-                    .small()
-                    .desktop_disabled(!can_open)
-                    .on_click({
-                        let view = view.clone();
-                        move |_, _: &mut Window, cx: &mut App| {
-                            view.update(cx, |view, cx| view.open_config_target_file(cx));
-                        }
-                    }),
-            )
-            .into_any_element()
-    }
-
-    fn render_curated_overview_card_content(
+    fn render_curated_section(
+        section: curated::CuratedSection,
         snapshot: Option<&protocol::ConfigSettingsSnapshot>,
         curated: &CuratedProps,
         view: Entity<Self>,
         colors: &gpui_kit::component::theme::ThemeColor,
     ) -> AnyElement {
-        let mut card = settings_group_box_untitled();
-        for row in curated::curated_rows().iter() {
+        let mut card = settings_group_box(section.title(), colors);
+        for row in curated::curated_rows().iter().filter(|row| row.section == section) {
             card = card.child(Self::render_curated_row_content(row, snapshot, curated, view.clone(), colors));
         }
-        accessible_group_box(
-            "curated-configuration-group",
-            rust_i18n::t!("app.configuration.overview_group").to_string(),
-            card,
-        )
+        accessible_group_box(section.id(), section.title(), card)
     }
 
     fn render_curated_row_content(
@@ -160,7 +123,7 @@ impl DesktopView {
                         }
                     });
                 let content = settings_row(row.title.as_str(), row.description.as_str(), control, colors);
-                match setting.map(configuration::config_setting_meta) {
+                match curated_meta(setting) {
                     Some(meta) => curated_value_row(row.id, content, meta, colors),
                     None => content.into_any_element(),
                 }
@@ -212,7 +175,7 @@ impl DesktopView {
                         }
                     });
                 let content = settings_row(row.title.as_str(), row.description.as_str(), control, colors);
-                match setting.map(configuration::config_setting_meta) {
+                match curated_meta(setting) {
                     Some(meta) => curated_value_row(row.id, content, meta, colors),
                     None => content.into_any_element(),
                 }
@@ -274,6 +237,13 @@ impl DesktopView {
             card,
         )
     }
+}
+
+/// Where a changed value comes from. Rows at their default need no provenance.
+fn curated_meta(setting: Option<&protocol::ConfigSetting>) -> Option<String> {
+    setting
+        .filter(|setting| configuration::config_value_state(setting) == configuration::ConfigValueState::Overridden)
+        .map(configuration::config_setting_meta)
 }
 
 /// One curated value row with its tier markers: the settings row plus the

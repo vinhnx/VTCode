@@ -33,7 +33,7 @@ fn feed_discover(view: &Entity<DesktopView>, snapshot: serde_json::Value, cx: &m
 fn open_provider_settings(view: &Entity<DesktopView>, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     view.update(cx, |view, cx| view.toggle_settings(window, cx));
     window.render_frame(cx);
-    select_settings_category(window, 0, cx);
+    select_settings_category(window, SettingsTab::VtCode, cx);
     window.render_frame(cx);
 }
 

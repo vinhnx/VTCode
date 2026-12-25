@@ -4,6 +4,8 @@ pub(super) use gpui_kit::component::theme::ActiveTheme;
 pub(super) use std::path::{Path, PathBuf};
 pub(super) use std::time::Duration;
 
+pub(super) use super::settings::SettingsTab;
+
 pub(super) use gpui_kit::component::WindowExt as _;
 pub(super) use gpui_kit::component::select::SelectEvent;
 pub(super) use gpui_kit::test::{TestEventExt as _, TestWindowExt};
@@ -524,10 +526,15 @@ fn click_editor_scrim(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.click_at("settings-panel", point(px(2.), px(2.)), cx);
 }
 
-fn select_settings_category(window: &mut gpui_kit::Window, index: usize, cx: &mut gpui_kit::App) {
+/// Walk to `tab` from the first page with the keyboard.
+fn select_settings_category(window: &mut gpui_kit::Window, tab: SettingsTab, cx: &mut gpui_kit::App) {
     window.press("home", cx);
     window.render_frame(cx);
-    for _ in 0..index {
+    let steps = super::settings::SettingsPage::ALL
+        .iter()
+        .position(|page| *page == super::settings::SettingsPage::Tab(tab))
+        .expect("every tab has a page");
+    for _ in 0..steps {
         window.press("right", cx);
         window.render_frame(cx);
     }
@@ -556,36 +563,24 @@ fn scroll_settings_into_view(
 ) {
     window.render_frame(cx);
     let target = target.into();
-    // Wide viewports host the Kit container (no legacy scroller): center
-    // against the panel and scroll from the visible host, whose center
-    // sits over the content list (a below-fold target cannot anchor a
-    // scroll: test scrolls dispatch at the anchor's position).
-    let legacy = window.try_find("settings-content").is_some();
-    let viewport = window.find(if legacy { "settings-content" } else { "settings-panel" }).bounds();
+    let viewport = window.find("settings-content").bounds();
     let viewport_center = viewport.origin.y + viewport.size.height / 2.;
     let tb = window.find(target).bounds();
     let target_center = tb.origin.y + tb.size.height / 2.;
     let delta = gpui_kit::ScrollDelta::Pixels(point(px(0.), viewport_center - target_center));
-    if legacy {
-        window.scroll("settings-content", delta, cx);
-    } else {
-        // The Kit host id is a state scope, not an element: scroll from
-        // the panel, whose center sits over the content list.
-        window.scroll("settings-panel", delta, cx);
-    }
+    window.scroll("settings-content", delta, cx);
     window.render_frame(cx);
 }
 
-/// Scroll the settings content by a fixed vertical delta. Wide viewports
-/// host the Kit container (no legacy scroller), so the scroll anchors on
-/// the panel, whose center sits over the content list.
+/// Scroll the settings content by a fixed vertical delta.
 fn scroll_settings_by(window: &mut gpui_kit::Window, dy: gpui_kit::Pixels, cx: &mut gpui_kit::App) {
-    let anchor = if window.try_find("settings-content").is_some() {
+    // Configuration scrolls its own rows beside its rail.
+    let scroller = if window.try_find("settings-content").is_some() {
         "settings-content"
     } else {
-        "settings-panel"
+        "cli-config-page-content"
     };
-    window.scroll(anchor, gpui_kit::ScrollDelta::Pixels(point(px(0.), dy)), cx);
+    window.scroll(scroller, gpui_kit::ScrollDelta::Pixels(point(px(0.), dy)), cx);
 }
 
 /// Scroll a theme row until `id` sits fully inside its viewport. The rows
@@ -813,8 +808,6 @@ mod session_navigation;
 mod session_poll_coalesce;
 mod sessions_startup;
 mod sessions_startup_catalog;
-mod settings_kit_host;
-mod settings_kit_spike;
 mod settings_navigation;
 mod settings_panes;
 mod settings_spacing;

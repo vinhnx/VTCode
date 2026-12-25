@@ -38,7 +38,7 @@ use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerStat
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::radio::Radio;
-use gpui_kit::component::resizable::{HandleEdge, resize_handle};
+use gpui_kit::component::resizable::{HandleEdge, resize_handle, resize_handle_pill_appearance};
 use gpui_kit::component::scroll::{ScrollableElement, ScrollableMask, Scrollbar};
 use gpui_kit::component::select::{Select, SelectEvent};
 use gpui_kit::component::shimmer::{ShimmerStyle, ShimmerText};
@@ -173,7 +173,6 @@ mod settings_accessibility;
 mod settings_computer_use;
 mod settings_connections;
 mod settings_diff;
-mod settings_kit;
 mod settings_local_models;
 mod settings_notifications;
 mod settings_vtcode;
@@ -289,7 +288,7 @@ pub(crate) use bootstrap::run;
 use bootstrap::{dispatch_handoff_links, init_keybindings, open_or_activate_main_window};
 pub(super) use components::desktop_ghost_button;
 use components::*;
-use launch_bounds::{desktop_window_options, main_screen_visible_bounds, reduced_transparency_requested};
+use launch_bounds::{active_screen_frame, desktop_window_options, reduced_transparency_requested};
 use palette::*;
 use queue::*;
 use resize::{PaneResize, ResizeEdge};
@@ -357,6 +356,9 @@ const NARROW_PANEL_BREAKPOINT: f32 = 900.;
 const MAIN_COLUMN_DETAILS_BREAKPOINT: f32 = 760.;
 /// Navigation rail width, shared with render_navigation.
 const NAVIGATION_RAIL_WIDTH: f32 = 48.;
+/// Space between the title bar and the first row of a navigation on the left.
+/// The rail and the sidebar share it, so Home and New thread stay on one line.
+const LEFT_NAVIGATION_TOP_INSET: f32 = 8.;
 /// Upper bound for the sidebar resize handle beside expanded navigation.
 /// Generous on purpose; the breakpoint margins absorb the slack.
 const SIDEBAR_RESIZE_SLOP: f32 = 12.;

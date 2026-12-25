@@ -19,7 +19,7 @@ fn segmented_choice_paints_capsules_at_both_ends_and_zoom_levels(cx: &mut TestAp
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        select_settings_category(window, 2, cx);
+        select_settings_category(window, SettingsTab::Accessibility, cx);
         scroll_settings_into_view(window, "reduced-motion-tabs", cx);
     })
     .unwrap();

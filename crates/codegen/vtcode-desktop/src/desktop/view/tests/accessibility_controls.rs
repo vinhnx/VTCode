@@ -1,6 +1,4 @@
 //! regressions for the accessibility pane controls.
-
-use super::super::settings::SettingsTab;
 use super::*;
 
 #[gpui_kit::test]

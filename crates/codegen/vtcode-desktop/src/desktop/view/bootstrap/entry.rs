@@ -123,22 +123,17 @@ pub(crate) fn open_or_activate_main_window(
         .theme
         .clone()
         .unwrap_or_else(|| themes::default_id(start_mode).to_string());
-    let start_maximized = preferences.window_maximized();
     let translucent = preferences.translucent_sidebar && !reduced_transparency_requested();
     let mut options = desktop_window_options(translucent);
-    // A maximized launch fills the main screen's visible frame explicitly:
-    // AppKit `zoom:` targets the content-derived standard frame (GPUI sets
-    // no standard-frame delegate), which leaves gaps and never satisfies
-    // `is_maximized`, so the bounds observer would persist windowed and
-    // regress the next launch. Zoom stays as the fallback when the probe
-    // fails (nil screen, off-main-thread, degenerate frame).
-    let mut zoom_after_open = false;
-    if start_maximized {
-        if let Some(bounds) = main_screen_visible_bounds() {
-            options.window_bounds = Some(WindowBounds::Windowed(bounds));
-        } else {
-            zoom_after_open = true;
-        }
+    // Every launch fills the screen in use. The frame is explicit because
+    // AppKit `zoom:` targets the content-derived standard frame (GPUI sets no
+    // standard-frame delegate), which leaves gaps. Zoom stays as the fallback
+    // when the probe fails (nil screen, off-main-thread, degenerate frame).
+    let launch_frame = active_screen_frame();
+    let zoom_after_open = launch_frame.is_none();
+    if let Some(frame) = launch_frame {
+        options.display_id = Some(frame.display);
+        options.window_bounds = Some(WindowBounds::Windowed(frame.bounds));
     }
     let open = gpui_kit::open_window(options, cx, move |window, cx| {
         window.set_window_title(app::NAME);

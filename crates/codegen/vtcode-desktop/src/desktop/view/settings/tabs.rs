@@ -10,21 +10,13 @@ impl SettingsTab {
         Self::Appearance,
         Self::Accessibility,
         Self::Shortcuts,
-        Self::Connections,
         Self::Notifications,
         Self::Storage,
+        Self::Connections,
         Self::ComputerUse,
         Self::LocalModels,
         Self::About,
     ];
-
-    /// Index of the CLI configuration entry in the unified settings
-    /// navigation: it sits just before About, which closes the list.
-    pub(in crate::desktop::view) const CONFIG_INDEX: usize = SettingsPage::CONFIG_INDEX;
-
-    /// Index of the About page: the last entry in the unified navigation.
-    #[cfg(test)]
-    pub(in crate::desktop::view) const ABOUT_INDEX: usize = Self::ALL.len();
 
     /// Tabs plus the configuration entry.
     pub(in crate::desktop::view) const PAGE_COUNT: usize = SettingsPage::ALL.len();
@@ -77,14 +69,14 @@ impl SettingsTab {
     pub(in crate::desktop::view) fn icon(self) -> Option<IconName> {
         match self {
             Self::VtCode => None,
-            Self::Appearance => Some(IconName::SunMoon),
+            Self::Appearance => Some(IconName::Palette),
             Self::Accessibility => Some(IconName::PersonStanding),
             Self::Shortcuts => Some(IconName::Keyboard),
             Self::Connections => Some(IconName::Plug),
-            Self::LocalModels => Some(IconName::Wrench),
+            Self::LocalModels => Some(IconName::Cpu),
             Self::Notifications => Some(IconName::Bell),
             Self::Storage => Some(IconName::HardDrive),
-            Self::ComputerUse => Some(IconName::Computer),
+            Self::ComputerUse => Some(IconName::MousePointerClick),
             Self::About => Some(IconName::Info),
         }
     }

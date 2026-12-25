@@ -564,23 +564,6 @@ fn widths_are_clamped_to_usable_bounds() {
 }
 
 #[test]
-fn window_maximized_defaults_to_true_and_round_trips() {
-    let legacy: Preferences = serde_json::from_str("{}").unwrap();
-    assert!(legacy.window_maximized(), "fresh installs launch maximized");
-
-    let mut preferences = Preferences::default();
-    preferences.set_window_maximized(false);
-    let serialized = serde_json::to_string(&preferences).unwrap();
-    assert!(serialized.contains("\"windowMaximized\":false"), "saved key is stable: {serialized}");
-    let loaded: Preferences = serde_json::from_str(&serialized).unwrap();
-    assert!(!loaded.window_maximized());
-
-    preferences.set_window_maximized(true);
-    let loaded: Preferences = serde_json::from_str(&serde_json::to_string(&preferences).unwrap()).unwrap();
-    assert!(loaded.window_maximized());
-}
-
-#[test]
 fn round_trips_through_json() {
     let mut preferences = Preferences {
         theme: Some(ThemeId::ciapre::BASE.to_string()),

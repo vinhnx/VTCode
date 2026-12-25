@@ -3,7 +3,7 @@
 use super::*;
 
 #[gpui_kit::test]
-fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppContext) {
+fn welcome_stacks_the_mark_question_and_project_on_the_composer_spine(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
@@ -14,28 +14,28 @@ fn welcome_signature_is_one_compact_row_on_the_composer_spine(cx: &mut TestAppCo
 
         let signature = window.find("welcome-signature").bounds();
         let mark = window.find("welcome-brand-mark").bounds();
-        let divider = window.find("welcome-signature-divider").bounds();
         let heading = window.find("welcome-prompt").bounds();
         let workspace = window.find("welcome-workspace").bounds();
         let composer = window.find("message-composer-frame").bounds();
 
-        // One row: V, hairline, wordmark share a single center line, in that
-        // reading order — not merely overlapping vertical ranges.
-        assert!((mark.center().y - divider.center().y).abs() <= px(1.));
-        assert!((mark.center().y - heading.center().y).abs() <= px(1.));
-        assert!(mark.right() <= divider.left() && divider.right() <= heading.left());
-        assert_eq!(divider.size.width, px(1.), "the signature separator is a 1px hairline");
-        assert!(
-            mark.left() >= composer.left() && heading.right() <= composer.right(),
-            "the signature stays inside the composer column: mark={mark:?} heading={heading:?} composer={composer:?}"
-        );
-        assert_eq!(signature.origin.x, mark.origin.x);
+        for (name, left) in [
+            ("signature", signature.left()),
+            ("mark", mark.left()),
+            ("heading", heading.left()),
+        ] {
+            assert!((left - composer.left()).abs() <= px(1.), "{name} leaves the composer spine: {left:?}");
+        }
+        assert!(heading.right() <= composer.right() + px(1.));
 
-        // The workspace context and composer keep their original placement
-        // below the signature; the compact row does not move the draft.
+        // Reading order runs down into the draft.
+        assert!(heading.top() >= mark.bottom());
         assert!(workspace.top() >= heading.bottom());
         assert!(composer.top() >= workspace.bottom());
-        assert_eq!(window.find("welcome-prompt").label(), Some("VT Code"));
+        assert_eq!(window.find("welcome-prompt").label(), Some("What are we building?"));
+
+        // The composer keeps the bottom edge.
+        let below = window.viewport_size().height - composer.bottom();
+        assert!(below <= px(40.), "the composer leaves the bottom edge: {below:?}");
     })
     .unwrap();
 }
@@ -106,7 +106,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         );
         let heading = window.find("welcome-prompt");
         assert_eq!(heading.role(), Some(gpui_kit::Role::Heading));
-        assert_eq!(heading.label(), Some("VT Code"));
+        assert_eq!(heading.label(), Some("What are we building?"));
         assert!(heading.bounds().bottom() <= link.bounds().top());
 
         window.click("welcome-workspace", cx);
@@ -130,7 +130,7 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
         view.update(cx, |view, _| view.workspace = None);
         window.render_frame(cx);
         assert!(window.try_find("welcome-workspace").is_none());
-        assert_eq!(window.find("welcome-prompt").label(), Some("VT Code"));
+        assert_eq!(window.find("welcome-prompt").label(), Some("What are we building?"));
         // With the sidebar collapsed, the window shortcut still opens the picker.
         window.press("cmd-o", cx);
         assert!(view.read(cx).workspace_selection.workspace_picker_open);
@@ -141,66 +141,19 @@ fn welcome_keeps_a_long_workspace_name_action_within_the_composer_column(cx: &mu
 }
 
 #[gpui_kit::test]
-fn window_maximized_state_persists_on_bounds_changes(cx: &mut TestAppContext) {
-    let preferences_path = isolate_preferences();
-    let (window, view) = open_desktop_sized_with_preferences_path(cx, 1280., 900., preferences_path.clone(), true);
-    // Seed the file so the no-write check compares bytes: any save rewrites in pretty form.
-    std::fs::write(&preferences_path, "{\"windowMaximized\":false}").expect("seed preferences file");
-    view.update(cx, |view, _| {
-        view.preferences.set_window_maximized(false);
-    });
-    cx.update_window(window, |_, window, cx| window.bounds_changed(cx)).unwrap();
-    let seeded = std::fs::read_to_string(&preferences_path).expect("seeded file remains readable");
-    assert_eq!(seeded, "{\"windowMaximized\":false}", "unchanged zoomed state must not rewrite preferences");
-    // Headless windows report windowed, so flipping from maximized persists the change to disk.
-    view.update(cx, |view, _| {
-        view.preferences.set_window_maximized(true);
-    });
-    cx.update_window(window, |_, window, cx| window.bounds_changed(cx)).unwrap();
-    let saved = std::fs::read_to_string(&preferences_path).expect("maximized flip is persisted");
-    assert!(saved.contains("\"windowMaximized\": false"), "unexpected preferences content: {saved}");
-    cx.update(|cx| {
-        assert!(!view.read(cx).preferences.window_maximized());
-    });
-}
-
-#[gpui_kit::test]
-fn full_screen_toggle_flips_state_and_keeps_launch_bounds(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    view.update(cx, |view, _| {
-        view.preferences.set_window_maximized(true);
-    });
-    // Enter full screen through the dispatched action: the same route the
-    // View menu item and the ctrl-cmd-f binding take in production.
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, _| {
-        assert!(window.is_fullscreen(), "ToggleFullScreen dispatch must enter full screen");
-    })
-    .unwrap();
-    // The bounds observer runs during full-screen transitions: the guard must
-    // skip persistence so leaving full screen cannot clobber the launch state.
-    cx.update_window(window, |_, window, cx| window.bounds_changed(cx)).unwrap();
-    cx.update(|cx| {
-        assert!(view.read(cx).preferences.window_maximized(), "full screen must not persist as the launch state");
-    });
-    // Leaving full screen resumes the windowed state and persistence.
-    cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(window, |_, window, _| {
-        assert!(!window.is_fullscreen(), "second ToggleFullScreen dispatch must exit full screen");
-    })
-    .unwrap();
-    cx.update_window(window, |_, window, cx| window.bounds_changed(cx)).unwrap();
-    cx.update(|cx| {
-        assert!(!view.read(cx).preferences.window_maximized(), "windowed state after full screen must persist again");
-    });
+fn full_screen_toggle_flips_state(cx: &mut TestAppContext) {
+    let (window, _view) = open_desktop(cx);
+    // The dispatched action is the route the View menu item and the ctrl-cmd-f
+    // binding take in production.
+    for expected in [true, false] {
+        cx.update_window(window, |_, window, cx| {
+            window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, _| assert_eq!(window.is_fullscreen(), expected))
+            .unwrap();
+    }
 }
 
 #[gpui_kit::test]
