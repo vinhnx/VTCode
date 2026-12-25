@@ -371,7 +371,7 @@ pub(super) fn render_step_one_inline(
             };
             let is_current = is_current_model(option.provider, &option.id, current_provider, current_model);
             let description = option.description.trim();
-            let mut row = vtcode_ui::design::list::setting(
+            let mut row = vtcode_ui::design::list::model(
                 option.display.clone(),
                 static_model_subtitle(option, current_provider, current_model),
                 (!description.is_empty()).then(|| description.to_string()),
@@ -404,7 +404,7 @@ pub(super) fn render_step_one_inline(
                         }
                         terms
                     };
-                    let mut row = vtcode_ui::design::list::setting(
+                    let mut row = vtcode_ui::design::list::model(
                         detail.model_display.clone(),
                         dynamic_model_subtitle(
                             provider,
@@ -462,7 +462,7 @@ pub(super) fn render_step_one_inline(
 
     if !custom_providers.is_empty() {
         for (index, selection) in custom_providers.iter().enumerate() {
-            let mut row = vtcode_ui::design::list::setting(
+            let mut row = vtcode_ui::design::list::model(
                 custom_provider_picker_title(selection).to_string(),
                 Some(custom_provider_picker_subtitle(selection, current_provider, current_model)),
                 None,
@@ -474,7 +474,7 @@ pub(super) fn render_step_one_inline(
     }
 
     for (index, selection) in external_presets.iter().enumerate() {
-        let mut row = vtcode_ui::design::list::setting(
+        let mut row = vtcode_ui::design::list::model(
             external_preset_picker_title(selection),
             Some(external_preset_picker_subtitle(selection)),
             None,

@@ -15,20 +15,6 @@ impl InlineListRow {
     pub(crate) fn single(line: Line<'static>, style: Style) -> Self {
         Self { lines: vec![line], style }
     }
-
-    fn apply_style(&mut self, style: Style) {
-        self.style = style;
-        for line in &mut self.lines {
-            for span in &mut line.spans {
-                // `Style::patch` only adds modifiers, so a pre-existing `DIM`
-                // — from an area background, a border, or any span that still
-                // carries one — would survive and mute the highlight's accent
-                // color. Strip it so the selected row pops with the full
-                // accent.
-                span.style = span.style.patch(style).remove_modifier(Modifier::DIM);
-            }
-        }
-    }
 }
 
 impl Widget for InlineListRow {
@@ -65,7 +51,6 @@ pub(crate) fn list_cursor(is_selected: bool) -> String {
 #[derive(Clone, Copy)]
 pub(crate) struct InlineListRenderOptions {
     pub base_style: Style,
-    pub selected_style: Option<Style>,
     pub scroll_padding: u16,
     pub infinite_scrolling: bool,
 }
@@ -82,14 +67,8 @@ pub(crate) fn render_inline_list_with_options(
     widget_state.select(selected.filter(|index| *index < item_count));
 
     let builder = ListBuilder::new(move |context| {
-        let (base_row, height) = &rows[context.index];
-        let mut row = base_row.clone();
-        if context.is_selected
-            && let Some(style) = options.selected_style
-        {
-            row.apply_style(style);
-        }
-        (row, *height)
+        let (row, height) = &rows[context.index];
+        (row.clone(), *height)
     });
 
     let widget = ListView::new(builder, item_count)

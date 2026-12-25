@@ -52,6 +52,24 @@ pub(crate) fn muted_color(theme: &InlineTheme) -> Option<AnsiColorEnum> {
     }
 }
 
+/// Grey role for rules and borders: quieter than [`muted_color`], because a
+/// rule only separates content and must not compete with the text beside it.
+///
+/// `None` without true-color theme colors, where there is nothing to blend.
+fn rule_color(theme: &InlineTheme) -> Option<AnsiColorEnum> {
+    match (theme.foreground, theme.background) {
+        (Some(foreground @ AnsiColorEnum::Rgb(_)), Some(background @ AnsiColorEnum::Rgb(_))) => {
+            Some(crate::theme::recede_toward_background(
+                foreground,
+                background,
+                ui::THEME_RULE_RECEDE_RATIO,
+                ui::THEME_RULE_MIN_CONTRAST_RATIO,
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// Styling utilities for the Session UI
 pub struct SessionStyles {
     theme: InlineTheme,
@@ -128,17 +146,17 @@ impl SessionStyles {
         ratatui_style_from_inline(&style, self.theme.foreground)
     }
 
-    /// Get the border inline style
-    fn border_inline_style(&self) -> InlineTextStyle {
-        InlineTextStyle {
-            color: muted_color(&self.theme),
-            ..InlineTextStyle::default()
-        }
-    }
-
-    /// Get the border style (dimmed)
+    /// Border and rule style, never bold.
+    ///
+    /// True-color themes recede by color; `Modifier::DIM` varies by terminal,
+    /// so it is only the fallback for themes that offer no colors to blend.
     pub(crate) fn border_style(&self) -> Style {
-        self.dimmed_border_style(true)
+        if let Some(color) = rule_color(&self.theme) {
+            return Style::default().fg(ratatui_color_from_ansi(color));
+        }
+        let color = muted_color(&self.theme);
+        ratatui_style_from_inline(&InlineTextStyle { color, ..InlineTextStyle::default() }, self.theme.foreground)
+            .add_modifier(Modifier::DIM)
     }
 
     /// Muted foreground for secondary text (context labels, subtitles, hints).
@@ -152,18 +170,6 @@ impl SessionStyles {
     pub(crate) fn muted_text_style(&self) -> Style {
         let color = muted_color(&self.theme).map(ratatui_color_from_ansi).unwrap_or(Color::Gray);
         self.default_style().fg(color)
-    }
-
-    /// Get a border style with configurable boldness.
-    /// When `suppress_bold` is true, the BOLD modifier is removed — useful for
-    /// subtle block borders that should appear dimmed.
-    pub(crate) fn dimmed_border_style(&self, suppress_bold: bool) -> Style {
-        let mut style =
-            ratatui_style_from_inline(&self.border_inline_style(), self.theme.foreground).add_modifier(Modifier::DIM);
-        if suppress_bold {
-            style = style.remove_modifier(Modifier::BOLD);
-        }
-        style
     }
 
     pub(crate) fn input_background_style(&self) -> Style {
@@ -217,11 +223,10 @@ impl SessionStyles {
     /// Get the message divider style
     ///
     /// Section dividers (`User` turn breaks and `Agent` synthesis after tool
-    /// work) share one quiet prose language: muted border hue +
-    /// `DIM`, never bold or background. Full-width shape keeps the break
+    /// work) share [`Self::border_style`], never bold or background. Full-width shape keeps the break
     /// glanceable while the muted tone avoids clutter.
     pub(crate) fn message_divider_style(&self, _kind: InlineMessageKind) -> Style {
-        self.dimmed_border_style(true)
+        self.border_style()
     }
 }
 
@@ -301,6 +306,25 @@ mod tests {
                 assert!(muted_ratio >= floor, "{id} muted on {name}: {muted_ratio:.2}");
             }
         }
+    }
+
+    #[test]
+    fn rules_are_visible_but_quieter_than_muted_text_in_every_theme() {
+        for id in crate::theme::available_themes() {
+            let styles = SessionStyles::new(inline_theme(id));
+            let canvas = rgb(styles.default_style().bg);
+            let rule = crate::theme::contrast_ratio(rgb(styles.border_style().fg), canvas);
+            let muted = crate::theme::contrast_ratio(rgb(styles.muted_text_style().fg), canvas);
+            assert!(rule >= 1.5, "{id}: rule at {rule:.2} disappears");
+            assert!(rule < muted, "{id}: rule {rule:.2} competes with muted text {muted:.2}");
+            assert_eq!(styles.border_style().add_modifier, Modifier::empty(), "{id}: recede by color, not DIM");
+        }
+    }
+
+    #[test]
+    fn rules_dim_only_when_the_theme_has_no_colors_to_blend() {
+        let style = SessionStyles::new(InlineTheme::default()).border_style();
+        assert!(style.add_modifier.contains(Modifier::DIM));
     }
 
     #[test]

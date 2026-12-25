@@ -28,7 +28,7 @@ impl PanelStyleProvider for SessionStyles {
 /// Implement `PanelStyles` for `SessionStyles`.
 impl PanelStyles for SessionStyles {
     fn muted_style(&self) -> Style {
-        self.default_style().add_modifier(Modifier::DIM)
+        self.muted_text_style()
     }
 
     fn title_style(&self) -> Style {
@@ -36,11 +36,11 @@ impl PanelStyles for SessionStyles {
     }
 
     fn border_active_style(&self) -> Style {
-        self.border_style().remove_modifier(Modifier::DIM).add_modifier(Modifier::BOLD)
+        self.muted_text_style().add_modifier(Modifier::BOLD)
     }
 
     fn divider_style(&self) -> Style {
-        self.border_style().add_modifier(Modifier::DIM)
+        self.border_style()
     }
 }
 

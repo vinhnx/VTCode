@@ -214,6 +214,7 @@ fn titled_floating_modal_renders_matching_title_and_divider_chrome() {
     show_list_modal(&mut session, "Pick one", vec!["Choose an option"], vec![make_list_item("Option A", "a")]);
 
     let terminal = render_session_to_terminal(&mut session, 30);
+    let rule = session.core.styles.border_style();
 
     let buffer = terminal.backend().buffer();
     let title_cell = buffer.cell((0, 15)).expect("title cell");
@@ -224,8 +225,12 @@ fn titled_floating_modal_renders_matching_title_and_divider_chrome() {
     assert_eq!(top_divider_cell.symbol(), ui::INLINE_BLOCK_HORIZONTAL);
     assert_eq!(bottom_divider_cell.symbol(), ui::INLINE_BLOCK_HORIZONTAL);
     assert_ne!(title_cell.style().bg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
-    assert_eq!(top_divider_cell.style().fg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
-    assert_eq!(bottom_divider_cell.style().fg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
+    // The title carries the accent; the rules around the body stay quiet.
+    assert_eq!(title_cell.style().fg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
+    for cell in [top_divider_cell, bottom_divider_cell] {
+        assert_ne!(cell.style().fg, title_cell.style().fg);
+        assert_eq!(cell.style().add_modifier, rule.add_modifier);
+    }
 }
 
 #[test]
@@ -694,7 +699,7 @@ fn modal_click_on_summary_row_keeps_selection() {
                 .map(|list| list.summary_line_rows(modal.footer_hint.as_deref(), modal.status.is_some()))
         })
         .unwrap_or(0);
-    assert_eq!(info_rows, 1, "footer hint should render one summary row above the list");
+    assert_eq!(info_rows, 1, "footer hint should render one row below the list");
 
     let _terminal = render_session_to_terminal_app(&mut session, 30);
     let area = session
@@ -709,7 +714,7 @@ fn modal_click_on_summary_row_keeps_selection() {
     let (tx, _rx) = mpsc::unbounded_channel();
     // The summary row is not an item: clicking it must neither move selection
     // nor submit (previously it submitted the already-selected first item).
-    left_click_session(&mut session, &tx, area.x + 2, area.y, KeyModifiers::NONE);
+    left_click_session(&mut session, &tx, area.x + 2, area.bottom() - 1, KeyModifiers::NONE);
 
     assert!(session.has_active_overlay(), "clicking the summary row must not submit and close the modal");
     assert_eq!(
@@ -740,12 +745,12 @@ fn modal_click_on_item_blank_row_maps_to_owning_item() {
         .modal_list_area()
         .expect("modal list area should be published after render");
 
-    // Layout is [summary, item0 title, item0 pad, item1 title, ...]: the blank
+    // Layout is [item0 title, item0 pad, item1 title, ..., hint]: the blank
     // padding row belongs to the first item, so clicking it re-clicks the
     // already-selected first item and submits it (previously it selected the
     // second item instead).
     let (tx, mut rx) = mpsc::unbounded_channel();
-    left_click_session(&mut session, &tx, area.x + 2, area.y + 2, KeyModifiers::NONE);
+    left_click_session(&mut session, &tx, area.x + 2, area.y + 1, KeyModifiers::NONE);
 
     assert!(!session.has_active_overlay(), "clicking the selected item must submit and close the modal");
     assert!(
@@ -869,7 +874,7 @@ fn app_modal_click_on_summary_row_keeps_selection() {
         .expect("modal list area should be published after render");
 
     let (tx, _rx) = mpsc::unbounded_channel();
-    left_click_app_session(&mut session, &tx, area.x + 2, area.y, KeyModifiers::NONE);
+    left_click_app_session(&mut session, &tx, area.x + 2, area.bottom() - 1, KeyModifiers::NONE);
 
     assert!(session.has_active_overlay(), "clicking the summary row must not submit and close the modal");
     let selection = session

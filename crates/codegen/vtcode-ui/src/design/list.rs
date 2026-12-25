@@ -34,8 +34,8 @@ pub fn hint(text: impl Into<String>) -> InlineListItem {
 
 /// Title + optional accent value + dimmed description.
 ///
-/// Used for settings keys and model capability rows (`value` is the live
-/// value or capability summary; `description` is help text).
+/// Used for settings keys: `value` is the live value, `description` is help
+/// text.
 #[must_use]
 pub fn setting(
     title: impl Into<String>,
@@ -51,6 +51,23 @@ pub fn setting(
         kind: InlineItemKind::Setting,
         badge_tone: InlineTone::Accent,
         ..InlineListItem::default()
+    }
+}
+
+/// Model name + muted capability summary + muted description.
+///
+/// The name is what you choose between, so the facts beside it stay quiet;
+/// a setting's value is accented because the value is what you change.
+#[must_use]
+pub fn model(
+    name: impl Into<String>,
+    capabilities: Option<String>,
+    description: Option<String>,
+    selection: Option<InlineListSelection>,
+) -> InlineListItem {
+    InlineListItem {
+        badge_tone: InlineTone::Neutral,
+        ..setting(name, capabilities, description, selection)
     }
 }
 

@@ -551,17 +551,15 @@ impl ModalListState {
         }
     }
 
-    /// Summary rows above the list: filter/keyboard hint, plus one extra row
-    /// when a status strip is shown (`has_status`).
+    /// Rows around the list: the status strip above it (`has_status`) and the
+    /// hint or match count below it.
     pub(crate) fn summary_line_rows(&self, footer_hint: Option<&str>, has_status: bool) -> usize {
-        let mut rows = 0;
-        if has_status {
-            rows += 1;
-        }
-        if self.filter_active() || self.has_non_filter_summary(footer_hint) {
-            rows += 1;
-        }
-        rows
+        usize::from(has_status) + self.footer_line_rows(footer_hint)
+    }
+
+    /// Rows below the list: the match count while filtering, else the key hint.
+    pub(crate) fn footer_line_rows(&self, footer_hint: Option<&str>) -> usize {
+        usize::from(self.filter_active() || self.has_non_filter_summary(footer_hint))
     }
 
     fn has_non_filter_summary(&self, footer_hint: Option<&str>) -> bool {

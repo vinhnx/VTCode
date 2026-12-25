@@ -22,6 +22,34 @@ fn contains_preserved_token(text: &str) -> bool {
     PRESERVED_TOKEN_PATTERN.is_match(text)
 }
 
+/// Preserved tokens, each widened to the whole ASCII word around it.
+///
+/// The pattern matches `config.key` inside `` `config.key` ``. Keeping only the
+/// match together would let a row end on the opening backtick, so the word stays
+/// whole when it fits `max_width`. Non-ASCII text ends a word: CJK prose has no
+/// spaces, and gluing a sentence to its link would break the line early.
+fn preserved_words(text: &str, max_width: usize) -> Vec<(usize, usize, &str)> {
+    let in_word = |ch: &char| ch.is_ascii_graphic();
+    let mut words: Vec<(usize, usize, &str)> = Vec::new();
+    for found in PRESERVED_TOKEN_PATTERN.find_iter(text) {
+        let floor = words.last().map_or(0, |(_, end, _)| *end);
+        if found.end() <= floor {
+            continue;
+        }
+        let start = found.start().max(floor);
+        let before: usize = text[floor..start].chars().rev().take_while(in_word).map(char::len_utf8).sum();
+        let after: usize = text[found.end()..].chars().take_while(in_word).map(char::len_utf8).sum();
+        let whole = (start - before, found.end() + after);
+        let (start, end) = if super::text_utils::display_width(&text[whole.0..whole.1]) <= max_width {
+            whole
+        } else {
+            (start, found.end())
+        };
+        words.push((start, end, &text[start..end]));
+    }
+    words
+}
+
 #[derive(Clone, Copy)]
 struct SourceSpan {
     start: usize,
@@ -114,11 +142,7 @@ pub(crate) fn wrap_line_preserving_urls(line: Line<'static>, max_width: usize) -
         _ => Cow::Owned(line.spans.iter().map(|s| s.content.as_ref()).collect()),
     };
 
-    // Find all preserved tokens in the text
-    let urls: Vec<_> = PRESERVED_TOKEN_PATTERN
-        .find_iter(&text)
-        .map(|m| (m.start(), m.end(), m.as_str()))
-        .collect();
+    let urls = preserved_words(&text, max_width);
 
     // Single URL that fits - return unwrapped for terminal link detection
     if urls.len() == 1
@@ -406,6 +430,37 @@ mod tests {
             .collect();
         assert!(all_text.contains("https://example.com"));
         assert!(all_text.contains("See"));
+    }
+
+    fn wrapped_rows(text: &'static str, width: usize) -> Vec<String> {
+        wrap_line_preserving_urls(Line::from(text), width)
+            .iter()
+            .map(Line::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn inline_code_moves_to_the_next_row_with_its_backticks() {
+        // `/settings` is what sends this text through the link-aware path.
+        assert_eq!(
+            wrapped_rows("Enable `permissions.auto.use_probe` in `/settings`.", 30),
+            ["Enable", "`permissions.auto.use_probe`", "in `/settings`."]
+        );
+    }
+
+    #[test]
+    fn a_word_too_wide_for_the_row_still_keeps_its_link_whole() {
+        // The bracketed word is 22 columns and the link inside it is 19.
+        let rows = wrapped_rows("see [x](https://example.com)", 20);
+        assert!(rows.iter().any(|row| row.contains("https://example.com")), "{rows:?}");
+        assert!(rows.iter().all(|row| super::super::text_utils::display_width(row) <= 20), "{rows:?}");
+    }
+
+    #[test]
+    fn cjk_prose_is_not_glued_to_its_link() {
+        let rows = wrapped_rows("请看这里的说明https://example.com", 24);
+        assert!(rows[0].starts_with("请看"), "{rows:?}");
+        assert_eq!(rows.last().map(String::as_str), Some("https://example.com"));
     }
 
     #[test]

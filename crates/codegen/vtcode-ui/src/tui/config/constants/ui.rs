@@ -178,6 +178,10 @@ pub const THEME_BLEND_CLAMP_MAX: f32 = 255.0;
 // WCAG contrast algorithm constants
 /// How far muted text recedes from the text color toward the background.
 pub const THEME_MUTED_TEXT_RECEDE_RATIO: f32 = 0.4;
+/// How far rules and borders recede: past muted text, so content leads.
+pub const THEME_RULE_RECEDE_RATIO: f32 = 0.7;
+/// Rules carry no information, so they only have to stay visible.
+pub const THEME_RULE_MIN_CONTRAST_RATIO: f32 = 1.6;
 
 // === Safe ANSI Color Palette ===
 // Based on terminal color portability research: <https://blog.xoria.org/terminal-colors/>

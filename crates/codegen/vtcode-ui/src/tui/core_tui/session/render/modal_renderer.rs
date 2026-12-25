@@ -449,12 +449,6 @@ pub(crate) fn modal_render_styles(session: &Session) -> ModalRenderStyles {
     let header_style = modal_heading_style(session);
     let chrome_style = modal_chrome_style(session);
     let muted_style = session.styles.muted_text_style();
-    let chrome_border_style = session
-        .styles
-        .border_style()
-        .fg(ratatui_color_from_ansi(resolve_modal_chrome_ansi_color(session)))
-        .remove_modifier(Modifier::DIM)
-        .add_modifier(Modifier::BOLD);
     // Secondary text (labels, subtitles, hints, dividers, badges) recedes via
     // an explicit muted color — never `Modifier::DIM`: ratatui's
     // `Cell::set_style` only inserts modifiers, so any DIM painted as an area
@@ -462,7 +456,7 @@ pub(crate) fn modal_render_styles(session: &Session) -> ModalRenderStyles {
     // render dimmed). Option titles stay at full foreground so every choice
     // reads; the selected row pops through `highlight` (accent + bold).
     ModalRenderStyles {
-        border: chrome_border_style,
+        border: session.styles.border_style(),
         highlight: modal_list_highlight_style(session),
         badge: muted_style.add_modifier(Modifier::BOLD),
         header: header_style,

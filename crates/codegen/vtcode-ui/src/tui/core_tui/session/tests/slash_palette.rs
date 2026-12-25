@@ -277,11 +277,41 @@ V VT Code (VERSION)
 
 
 
-↑↓ Navigate · Enter run · Tab complete · Esc dismiss
 > re
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ┃ /review  Review current diff
+
+
+
+
+
+
+
+
+
+↑↓ Navigate · Enter run · Tab complete · Esc dismiss
 "###);
+}
+
+#[test]
+fn selected_slash_row_accents_the_name_and_keeps_its_description_muted() {
+    let mut session = session_with_slash_palette_commands();
+    for key in ['/', 'r', 'e', 'v'] {
+        let _ = session.process_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
+    }
+    let mut terminal = Terminal::new(TestBackend::new(VIEW_WIDTH, 20)).expect("test terminal");
+    terminal.draw(|frame| session.render(frame)).expect("render slash palette");
+    let panel = session.core.bottom_panel_area().expect("panel area");
+    let buffer = terminal.backend().buffer();
+    let row = panel.y + 2;
+    let line: String = (0..VIEW_WIDTH).map(|x| buffer[(x, row)].symbol()).collect();
+    let column = |needle: &str| line[..line.find(needle).expect("text on the selected row")].chars().count() as u16;
+
+    let name = buffer[(column("/review"), row)].style();
+    let description = buffer[(column("Review current"), row)].style();
+    assert!(name.add_modifier.contains(Modifier::BOLD));
+    assert!(!description.add_modifier.contains(Modifier::BOLD), "{line}");
+    assert_eq!(description.fg, session.core.styles.muted_text_style().fg);
 }
 
 #[test]

@@ -24,13 +24,14 @@ pub(crate) fn agent_palette_panel_layout(session: &Session) -> Option<ListPanelL
     }
 
     let palette = session.agent_palette.as_ref()?;
-    let info_rows = if palette.has_agents() {
-        agent_palette_instructions(session, palette).len()
+    let (info_rows, footer_rows) = if palette.has_agents() {
+        let guide = agent_palette_guide(session, palette);
+        (guide.status.len(), guide.hints.len())
     } else {
-        1
+        (1, 0)
     };
     let search_rows = if palette.has_agents() { 1 } else { 0 };
-    let fixed_rows = fixed_section_rows(1, info_rows, search_rows);
+    let leading_rows = fixed_section_rows(1, info_rows, search_rows);
     let list_rows = if palette.has_agents() {
         let mut rows = palette.current_page_items().len().max(1);
         if palette.has_more_items() {
@@ -41,7 +42,7 @@ pub(crate) fn agent_palette_panel_layout(session: &Session) -> Option<ListPanelL
         1
     };
 
-    Some(ListPanelLayout::new(fixed_rows, rows_to_u16(list_rows)))
+    Some(ListPanelLayout::new(leading_rows, footer_rows, rows_to_u16(list_rows)))
 }
 
 pub fn split_inline_agent_palette_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
@@ -77,7 +78,7 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
         return;
     }
 
-    let instructions = agent_palette_instructions(session, palette);
+    let guide = agent_palette_guide(session, palette);
     let rows = build_agent_palette_rows(session, palette);
     if rows.is_empty() {
         return;
@@ -107,8 +108,7 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
                 Span::styled(row.text, name_style),
             ];
             if let Some(subtitle) = row.subtitle {
-                let sub_style = if is_selected { highlight_style } else { muted_style };
-                spans.push(Span::styled(format!("  {subtitle}"), sub_style));
+                spans.push(Span::styled(format!("  {subtitle}"), muted_style));
             }
 
             (
@@ -127,12 +127,13 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
 
     let sections = SharedListPanelSections {
         header: vec![Line::from(Span::styled("Agents".to_owned(), highlight_style))],
-        info: instructions,
+        info: guide.status,
         search: Some(SharedSearchField {
             label: String::new(),
             placeholder: Some("name or description".to_owned()),
             query: palette.filter_query().to_owned(),
         }),
+        footer: guide.hints,
     };
     let scroll_offset = palette.scroll_offset();
     let mut model = StaticRowsListPanelModel {
@@ -148,7 +149,6 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
         sections,
         SharedListPanelStyles {
             base_style,
-            selected_style: Some(highlight_style),
             text_style: base_style,
             divider_style: None,
             input_styles: input_styles_from_theme(&session.core.theme),
@@ -178,21 +178,22 @@ pub(crate) fn file_palette_panel_layout(session: &Session) -> Option<ListPanelLa
     }
 
     let palette = session.file_palette.as_ref()?;
-    let info_rows = if palette.has_files() {
-        file_palette_instructions(session, palette).len()
+    let (info_rows, footer_rows) = if palette.has_files() {
+        let guide = file_palette_guide(session, palette);
+        (guide.status.len(), guide.hints.len())
     } else {
-        1
+        (1, 0)
     };
     let has_files = palette.has_files();
     let search_rows = if has_files { 1 } else { 0 };
-    let fixed_rows = fixed_section_rows_with_divider(1, info_rows, search_rows, true);
+    let leading_rows = fixed_section_rows_with_divider(1, info_rows, search_rows, true);
     let list_rows: u16 = if has_files {
         palette.total_items().min(ui::INLINE_LIST_MAX_ROWS) as u16
     } else {
         1
     };
 
-    Some(ListPanelLayout::new(fixed_rows, list_rows))
+    Some(ListPanelLayout::new(leading_rows, footer_rows, list_rows))
 }
 
 pub fn split_inline_file_palette_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
@@ -347,14 +348,16 @@ pub fn render_file_palette(session: &mut Session, frame: &mut Frame<'_>, area: R
         vec![Line::from(spans)]
     };
 
+    let guide = file_palette_guide(session, palette);
     let sections = SharedListPanelSections {
         header,
-        info: file_palette_instructions(session, palette),
+        info: guide.status,
         search: Some(SharedSearchField {
             label: String::new(),
             placeholder: Some("filename or path".to_owned()),
             query: palette.filter_query().to_owned(),
         }),
+        footer: guide.hints,
     };
 
     let mut model = StaticRowsListPanelModel {
@@ -370,7 +373,6 @@ pub fn render_file_palette(session: &mut Session, frame: &mut Frame<'_>, area: R
         sections,
         SharedListPanelStyles {
             base_style,
-            selected_style: Some(highlight_style),
             text_style: base_style,
             divider_style: Some(session.core.styles.border_style()),
             input_styles: input_styles_from_theme(&session.core.theme),
@@ -430,42 +432,46 @@ fn build_agent_palette_rows(session: &Session, palette: &AgentPalette) -> Vec<Ag
     rows
 }
 
-fn agent_palette_instructions(session: &Session, palette: &AgentPalette) -> Vec<Line<'static>> {
-    let mut lines = vec![];
-
-    if palette.is_empty() {
-        lines.push(Line::from(Span::styled("No agents found matching filter".to_owned(), default_style(session))));
-    } else {
-        lines.push(Line::from(Span::styled(
-            "↑↓ Navigate · Enter select · Esc close".to_owned(),
-            default_style(session),
-        )));
-    }
-
-    lines
+/// The one line a palette adds around its list: a status above it when there
+/// is nothing to choose, otherwise key hints below it.
+struct PaletteGuide {
+    status: Vec<Line<'static>>,
+    hints: Vec<Line<'static>>,
 }
 
-fn file_palette_instructions(session: &Session, palette: &FilePalette) -> Vec<Line<'static>> {
-    let mut lines = vec![];
-
-    if palette.is_empty() {
-        let message = if palette.is_search_mode() && !palette.search_index_loaded() {
-            "Indexing workspace files…"
-        } else if palette.is_search_mode() {
-            "No files match — refine the filter or clear it to browse"
-        } else {
-            "Empty directory — press ← to go up"
-        };
-        lines.push(Line::from(Span::styled(message.to_owned(), default_style(session))));
-    } else {
-        let nav_hint = if palette.is_search_mode() {
-            "↑↓ Navigate · Enter select · ← up · Type to refine · Esc close"
-        } else {
-            "↑↓ Navigate · Enter open · Alt+Enter folder · ← up · Type to filter · Esc close"
-        };
-
-        lines.push(Line::from(Span::styled(nav_hint.to_owned(), default_style(session))));
+impl PaletteGuide {
+    fn new(session: &Session, status: Option<&'static str>, hints: &'static str) -> Self {
+        match status {
+            Some(status) => Self {
+                status: vec![Line::from(Span::styled(status, default_style(session)))],
+                hints: Vec::new(),
+            },
+            None => Self {
+                status: Vec::new(),
+                hints: vec![Line::from(Span::styled(hints, session.core.styles.muted_text_style()))],
+            },
+        }
     }
+}
 
-    lines
+fn agent_palette_guide(session: &Session, palette: &AgentPalette) -> PaletteGuide {
+    let status = palette.is_empty().then_some("No agents found matching filter");
+    PaletteGuide::new(session, status, "↑↓ Navigate · Enter select · Esc close")
+}
+
+fn file_palette_guide(session: &Session, palette: &FilePalette) -> PaletteGuide {
+    let search_mode = palette.is_search_mode();
+    let status = palette
+        .is_empty()
+        .then_some(match (search_mode, palette.search_index_loaded()) {
+            (true, false) => "Indexing workspace files…",
+            (true, true) => "No files match — refine the filter or clear it to browse",
+            (false, _) => "Empty directory — press ← to go up",
+        });
+    let hints = if search_mode {
+        "↑↓ Navigate · Enter select · ← up · Type to refine · Esc close"
+    } else {
+        "↑↓ Navigate · Enter open · Alt+Enter folder · ← up · Type to filter · Esc close"
+    };
+    PaletteGuide::new(session, status, hints)
 }

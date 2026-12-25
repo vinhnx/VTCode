@@ -101,6 +101,25 @@ pub(crate) fn highlight_segments(
 
     segments
 }
+
+/// Wrap a title row under its own text, past the cursor gutter and indent.
+///
+/// Rows must be wrapped here: the list reserves one row per returned line, so a
+/// line that the widget wraps later paints over the subtitle below it.
+fn wrap_primary_row(spans: Vec<Span<'static>>, width: usize, gutter: &str, indent: &str) -> Vec<Line<'static>> {
+    let line = Line::from(spans);
+    let prefix_width = text_utils::display_width(gutter) + text_utils::display_width(indent);
+    if line.width() <= width || width <= prefix_width {
+        return vec![line];
+    }
+    // Wrap to the narrower continuation width so the prefix always fits.
+    let mut rows = text_utils::wrap_line(line, width - prefix_width);
+    for row in rows.iter_mut().skip(1) {
+        row.spans.insert(0, Span::raw(format!("{gutter}{indent}")));
+    }
+    rows
+}
+
 pub fn modal_list_item_lines(
     list: &ModalListState,
     visible_index: usize,
@@ -192,6 +211,7 @@ pub fn modal_list_item_lines(
 
     // Live value for setting rows: trailing column after a dimmed separator.
     // Tone follows `badge_tone` (On → success, Off/unset → dimmed, else accent).
+    // `Current` marks the row's badge, so the facts beside it stay muted.
     if let Some(value) = &item.value {
         // Pad short titles so values line up as a column when possible.
         let title_width: usize = text_utils::display_width(&item.title);
@@ -202,9 +222,8 @@ pub fn modal_list_item_lines(
             primary_spans.push(Span::raw("  "));
         }
         primary_spans.push(Span::styled("·  ", styles.detail));
-        let value_style = if is_selected {
-            styles.highlight
-        } else if item.badge_tone == InlineTone::Neutral {
+        // Selection accents the title only, so the value keeps its own tone.
+        let value_style = if matches!(item.badge_tone, InlineTone::Neutral | InlineTone::Current) {
             styles.detail
         } else {
             tone_style(item.badge_tone, styles)
@@ -223,14 +242,12 @@ pub fn modal_list_item_lines(
     // after it so dense subtitle lists (settings, model picker, permission
     // groups) stay scannable. Dividers keep a single full-width rule.
     let mut lines = Vec::new();
-    if is_header_row {
-        if visible_index > 0 {
-            lines.push(Line::default());
-        }
-        lines.push(Line::from(primary_spans));
+    if is_header_row && visible_index > 0 {
         lines.push(Line::default());
-    } else {
-        lines.push(Line::from(primary_spans));
+    }
+    lines.extend(wrap_primary_row(primary_spans, gutter_width + content_width, &blank_gutter, &indent));
+    if is_header_row {
+        lines.push(Line::default());
     }
 
     if let Some(subtitle) = &item.subtitle {

@@ -56,9 +56,9 @@ fn clicking_selected_history_row_accepts_entry() {
         CrosstermEvent::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: panel_area.x,
-            // Header + info + search = 3 fixed rows, so the first result row
-            // (the selected entry) is at panel_area.y + 3.
-            row: panel_area.y + 3,
+            // Header + search = 2 rows above the list (hints sit below it), so
+            // the selected entry is at panel_area.y + 2.
+            row: panel_area.y + 2,
             modifiers: KeyModifiers::NONE,
         }),
         &event_tx,
@@ -244,9 +244,9 @@ fn clicking_selected_slash_row_applies_command() {
         CrosstermEvent::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: panel_area.x,
-            // Info + search + divider = 3 fixed rows, so the first result row
-            // (the selected /review entry) is at panel_area.y + 3.
-            row: panel_area.y + 3,
+            // Search + divider = 2 rows above the list (hints sit below it), so
+            // the selected /review entry is at panel_area.y + 2.
+            row: panel_area.y + 2,
             modifiers: KeyModifiers::NONE,
         }),
         &event_tx,

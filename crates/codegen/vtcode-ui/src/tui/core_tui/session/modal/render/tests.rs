@@ -898,3 +898,67 @@ fn all_subtitle_lists_keep_comfortable_spacing_between_items() {
         assert!(item.last().is_some_and(|line| line.spans.is_empty()), "last row is the blank gap: {item:?}");
     }
 }
+
+#[test]
+fn a_long_value_wraps_under_its_row_and_keeps_the_subtitle() {
+    let styles = modal_render_styles();
+    let list = ModalListState::new(
+        vec![InlineListItem {
+            title: "GPT".to_string(),
+            value: Some("1M context • Reasoning • Tools".to_string()),
+            subtitle: Some("Flagship".to_string()),
+            selection: Some(InlineListSelection::Model(0)),
+            ..Default::default()
+        }],
+        None,
+    );
+    let gutter = selection_padding_width();
+    let rows = |width| {
+        modal_list_item_lines(&list, 0, 0, &styles, width, None, true, None)
+            .iter()
+            .map(line_text)
+            .collect::<Vec<_>>()
+    };
+
+    // One returned line is one reserved row, so nothing may be wider than it.
+    let narrow = rows(45);
+    assert_eq!(narrow.len(), 4, "title, wrapped value, subtitle, gap: {narrow:?}");
+    assert!(narrow.iter().all(|row| UnicodeWidthStr::width(row.as_str()) <= 45 + gutter), "{narrow:?}");
+    assert!(narrow[1].starts_with(&" ".repeat(gutter)), "{narrow:?}");
+    assert!(narrow[1].trim_end().ends_with("Tools"), "{narrow:?}");
+    assert_eq!(narrow[2].trim(), "Flagship");
+    assert_eq!(rows(90).len(), 3, "a row that fits stays on one line");
+}
+
+#[test]
+fn model_facts_stay_muted_beside_the_name_while_setting_values_keep_their_tone() {
+    let styles = ModalRenderStyles {
+        highlight: Style::default().fg(Color::Blue),
+        detail: Style::default().fg(Color::DarkGray),
+        accent: Style::default().fg(Color::Yellow),
+        ..modal_render_styles()
+    };
+    let selection = || Some(InlineListSelection::Model(0));
+    let row = |build: fn(String, Option<String>, Option<String>, Option<InlineListSelection>) -> InlineListItem| {
+        build("name".to_owned(), Some("value".to_owned()), None, selection())
+    };
+    let model = row(crate::design::list::model);
+    let mut current = model.clone();
+    current.badge = Some("Current".to_owned());
+    current.badge_tone = InlineTone::Current;
+    let setting = row(crate::design::list::setting);
+
+    for (item, value_color) in [
+        (model, Color::DarkGray),
+        (current, Color::DarkGray),
+        (setting, Color::Yellow),
+    ] {
+        let list = ModalListState::new(vec![item], None);
+        for selected in [false, true] {
+            let lines = modal_list_item_lines(&list, 0, 0, &styles, 60, None, selected, None);
+            let color = |text: &str| lines[0].spans.iter().find(|span| span.content == text).and_then(|s| s.style.fg);
+            assert_eq!(color("value"), Some(value_color), "selected={selected}");
+            assert_eq!(color("name") == Some(Color::Blue), selected, "only the name takes the selection accent");
+        }
+    }
+}

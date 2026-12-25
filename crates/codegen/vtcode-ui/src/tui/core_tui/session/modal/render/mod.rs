@@ -188,22 +188,21 @@ pub fn render_modal_list(
     }
 
     let mut info = Vec::new();
-    // Status strip sits above the keyboard/filter hint so the last action is
-    // still readable while the user keeps navigating.
+    // The last action's status leads; the key hint or match count follows the
+    // list, so typing a filter swaps that line without moving the rows.
     if let Some(status) = status {
         let tone = tone_style(status.tone, styles);
         info.push(Line::from(vec![Span::styled("• ", tone), Span::styled(status.message.clone(), tone)]));
     }
-    info.extend(modal_list_summary_line(list, styles, footer_hint));
+    let footer = modal_list_summary_line(list, styles, footer_hint);
     let mut panel_model = ModalListPanelModel { list, styles, inline_editor, show_numbers };
-    let sections = SharedListPanelSections { header: Vec::new(), info, search: None };
+    let sections = SharedListPanelSections { info, footer, ..Default::default() };
     render_shared_list_panel(
         frame,
         area,
         sections,
         SharedListPanelStyles {
             base_style: styles.background,
-            selected_style: Some(styles.highlight),
             text_style: styles.detail,
             divider_style: Some(styles.border),
             input_styles: InputStyles::default(),

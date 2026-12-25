@@ -7,7 +7,7 @@ between the agent and the TUI).
 
 | Module                               | Role                                                                                                    |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `design::list`                       | Row factories: `group_header`, `group_divider`, `hint`, `setting`, `action`, `choice`, `current_choice` |
+| `design::list`                       | Row factories: `group_header`, `hint`, `setting`, `model`, `action`, `choice`, `current_choice`, more   |
 | `design::keys`                       | Keyboard/interaction copy (`list_hint()`, `choice_hint()`)                                              |
 | `design::constants`                  | Spacing tokens and `VALUE_COL` (value-column width)                                                     |
 | `design::layout` / `panel` / `color` | Layout modes, panel chrome, color bridging                                                              |
@@ -16,12 +16,18 @@ between the agent and the TUI).
 
 - **Group header** — `» Title` (leading anchor), bold title, blank spacing above and below. Non-selectable.
 - **Setting** — `title` + accent `value` + dimmed description. Tone via `badge_tone`.
+- **Model** — name + muted capability summary + muted description. The name is what you choose between.
 - **Action** — imperative row with explicit tone (Neutral/Accent/Success/Warning/Danger).
 - **Choice / current_choice** — list options; `current_choice` marks `Current`.
 - **Hint** — dimmed note; never a header.
 - **group_divider** — full-width rule between sections.
 - **Density** — every selectable row keeps one blank separator row after it, in core modal lists and the standalone
   `run_interactive_selection` picker alike, so dense subtitle lists stay scannable.
+
+- **Selection** — the `┃` cursor and the title take the bold accent. Values, badges, and descriptions keep their own
+  tone, so selecting a row never repaints it.
+- **Wrapping** — a row returns every line it needs, long titles included. The list reserves one screen row per returned
+  line, so a line left for the widget to wrap would cover the one below it.
 
 Do **not** assemble `InlineListItem { .. }` literals in command/UI code; call the factories and tweak with
 `with_search_value` / `with_badge` when needed.
@@ -31,9 +37,11 @@ Do **not** assemble `InlineListItem { .. }` literals in command/UI code; call th
 Every theme maps to the same few roles, so a screen reads the same way in any palette:
 
 - **Foreground**: prose, the user's own words, tool verbs, and the model name.
-- **Muted** (`session::styling::muted_color`): secondary text, borders, header chrome, and placeholders. It is the
+- **Muted** (`session::styling::muted_color`): secondary text, key hints, header chrome, and placeholders. It is the
   foreground receded toward the background, stopping at the 4.5:1 contrast floor on the composer surface.
   `InlineTheme::secondary` is an accent, not a grey; do not paint chrome with it.
+- **Rule** (`SessionStyles::border_style`): borders and dividers. It recedes further than muted text and only has to stay
+  visible, because a rule carries no information. `Modifier::DIM` is the fallback for themes without true color.
 - **Primary accent**: the brand mark, the user prompt marker, and the current selection. Nothing else.
 - **Red, amber, green**: diffs and outcomes that need attention. Ordinary success stays uncolored.
 
@@ -72,6 +80,8 @@ modifiers.
 ## Interaction contract
 
 - Filter-aware lists: printables type into the filter; Esc clears, then backs/closes.
+- Key hints are the last row of a list, picker, or question, in muted text (`SharedListPanelSections::footer`). A status
+  or an empty result stays above the list. In a short window hints give way first; the question and its field stay.
 - `↑↓ select · Enter apply · ←→ value · type to filter · Esc back` (`design::keys::list_hint`).
 - Standalone pickers: `design::keys::choice_hint` (`↑↓/jk move · … · Esc clear/cancel`).
 - Nested views: Esc = Back; root Esc = close. Empty filter result blocks Enter.

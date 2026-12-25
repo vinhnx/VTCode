@@ -80,17 +80,12 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
             let cursor = list_cursor(is_selected);
             let cursor_style = if is_selected { highlight_style } else { muted_style };
             let row_name_style = if is_selected { highlight_style } else { name_style };
-            let row_desc_style = if is_selected {
-                highlight_style
-            } else {
-                description_style
-            };
             let padding = " ".repeat(name_width.saturating_sub(display_width(&row.name)) + 2);
             let line = Line::from(vec![
                 Span::styled(cursor, cursor_style),
                 Span::styled(format!("/{}", row.name), row_name_style),
                 Span::raw(padding),
-                Span::styled(row.description, row_desc_style),
+                Span::styled(row.description, description_style),
             ]);
             (InlineListRow::single(truncate_line_with_ellipsis_if_overflow(line, row_width), muted_style), 1_u16)
         })
@@ -107,8 +102,9 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
         });
     let sections = SharedListPanelSections {
         header: Vec::new(),
-        info: slash_palette_instructions(session),
+        info: Vec::new(),
         search: search_line,
+        footer: slash_palette_hints(session),
     };
     let mut model = StaticRowsListPanelModel {
         rows: rendered_rows,
@@ -122,7 +118,6 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
         sections,
         SharedListPanelStyles {
             base_style: session.core.styles.default_style(),
-            selected_style: Some(highlight_style),
             text_style: session.core.styles.default_style(),
             divider_style: Some(session.core.styles.border_style()),
             input_styles: input_styles_from_theme(&session.core.theme),
@@ -139,10 +134,10 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
     session.slash_palette.set_scroll_offset(model.offset);
 }
 
-fn slash_palette_instructions(session: &Session) -> Vec<Line<'static>> {
+fn slash_palette_hints(session: &Session) -> Vec<Line<'static>> {
     vec![Line::from(vec![Span::styled(
         "↑↓ Navigate · Enter run · Tab complete · Esc dismiss".to_owned(),
-        session.core.styles.default_style(),
+        session.core.styles.muted_text_style(),
     )])]
 }
 
@@ -151,13 +146,12 @@ pub(crate) fn slash_panel_layout(session: &Session) -> Option<ListPanelLayout> {
         return None;
     }
 
-    let info_rows = slash_palette_instructions(session).len();
     let has_search_row =
         command_prefix(session.core.input_manager.content(), session.core.input_manager.cursor()).is_some();
     let search_rows = if has_search_row { 1 } else { 0 };
-    let fixed_rows = fixed_section_rows_with_divider(0, info_rows, search_rows, true);
+    let leading_rows = fixed_section_rows_with_divider(0, 0, search_rows, true);
     let desired_list_rows = rows_to_u16(ui::INLINE_LIST_MAX_ROWS);
-    Some(ListPanelLayout::new(fixed_rows, desired_list_rows))
+    Some(ListPanelLayout::new(leading_rows, slash_palette_hints(session).len(), desired_list_rows))
 }
 
 fn handle_slash_palette_change(session: &mut Session) {
@@ -592,9 +586,9 @@ mod tests {
     }
 
     #[test]
-    fn slash_palette_instructions_hide_filter_hint_row() {
+    fn slash_palette_hints_hide_filter_hint_row() {
         let session = Session::new(InlineTheme::default(), None, 20);
-        let instructions = slash_palette_instructions(&session);
+        let instructions = slash_palette_hints(&session);
 
         assert_eq!(instructions.len(), 1);
         let text: String = instructions[0]

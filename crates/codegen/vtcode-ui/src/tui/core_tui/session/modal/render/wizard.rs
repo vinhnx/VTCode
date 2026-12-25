@@ -102,6 +102,9 @@ pub(crate) fn inline_editor_for_step(step: &WizardStepState) -> Option<ModalInli
         _ => None,
     }
 }
+/// Rows the option list always keeps, however short the window is.
+const WIZARD_LIST_MIN_ROWS: u16 = 3;
+
 /// Render wizard modal body including tabs, question, and list
 pub(crate) fn render_wizard_modal_body(
     frame: &mut Frame<'_>,
@@ -142,21 +145,18 @@ pub(crate) fn render_wizard_modal_body(
         .map(|step| markdown_lines_for_modal(step.question.as_str(), styles.header))
         .unwrap_or_else(|| vec![Line::default()]);
 
-    let mut info_lines = question_lines;
-
-    info_lines.extend(
-        instruction_lines
-            .into_iter()
-            .map(|line| Line::from(Span::styled(line, styles.hint))),
-    );
+    let hint_lines = instruction_lines
+        .into_iter()
+        .map(|line| Line::from(Span::styled(line, styles.hint)))
+        .collect::<Vec<_>>();
     let header_row_count = wrapping::wrap_lines_preserving_urls(header_lines.clone(), content_width)
         .len()
         .max(1);
-    let info_row_count = wrapping::wrap_lines_preserving_urls(info_lines.clone(), content_width)
+    let info_row_count = wrapping::wrap_lines_preserving_urls(question_lines.clone(), content_width)
         .len()
         .max(1);
 
-    // Layout: [Header] [Info] [Input?] [Search?] [Divider?] [List]
+    // Layout: [Header] [Question] [Input?] [Search?] [Divider?] [List] [Hints?]
     let mut constraints = Vec::new();
     if is_multistep {
         constraints.push(Constraint::Length(header_row_count.min(u16::MAX as usize) as u16));
@@ -174,7 +174,21 @@ pub(crate) fn render_wizard_modal_body(
     if show_list_divider {
         constraints.push(Constraint::Length(1));
     }
-    constraints.push(Constraint::Min(3));
+    // Hints take only the rows nothing else needs: in a short window the
+    // question (which can hold a sign-in link) and the note field win.
+    let content_rows = constraints
+        .iter()
+        .fold(WIZARD_LIST_MIN_ROWS, |rows, constraint| match constraint {
+            Constraint::Length(length) => rows.saturating_add(*length),
+            _ => rows,
+        });
+    let hint_row_count = wrapping::wrap_lines_preserving_urls(hint_lines.clone(), content_width)
+        .len()
+        .min(usize::from(area.height.saturating_sub(content_rows))) as u16;
+    constraints.push(Constraint::Min(WIZARD_LIST_MIN_ROWS));
+    if hint_row_count > 0 {
+        constraints.push(Constraint::Length(hint_row_count));
+    }
 
     let chunks = Layout::vertical(constraints).split(area);
 
@@ -201,7 +215,7 @@ pub(crate) fn render_wizard_modal_body(
     render_modal_text_lines(
         frame,
         text_alignment_fn(chunks[idx]),
-        info_lines,
+        question_lines,
         workspace_root,
         last_mouse_position,
         link_style,
@@ -292,6 +306,22 @@ pub(crate) fn render_wizard_modal_body(
             wizard_numbers,
             None,
         ));
+        idx += 1;
+    }
+
+    if hint_row_count > 0
+        && let Some(hint_area) = chunks.get(idx)
+    {
+        render_modal_text_lines(
+            frame,
+            text_alignment_fn(*hint_area),
+            hint_lines,
+            workspace_root,
+            last_mouse_position,
+            link_style,
+            hovered_link_style,
+            &mut outcome,
+        );
     }
 
     outcome

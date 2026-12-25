@@ -104,14 +104,14 @@ pub(crate) fn history_picker_panel_layout(session: &Session) -> Option<ListPanel
         return None;
     }
 
-    let fixed_rows = fixed_section_rows(1, 1, 1);
+    let leading_rows = fixed_section_rows(1, 0, 1);
     let list_rows = if session.history_picker_state.matches.is_empty() {
         1_u16
     } else {
         rows_to_u16(session.history_picker_state.matches.len().min(ui::INLINE_LIST_MAX_ROWS))
     };
 
-    Some(ListPanelLayout::new(fixed_rows, list_rows))
+    Some(ListPanelLayout::new(leading_rows, 1, list_rows))
 }
 
 pub fn split_inline_history_picker_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
@@ -158,15 +158,16 @@ pub fn render_history_picker(session: &mut Session, frame: &mut Frame<'_>, area:
             format!("Search prompts · {scope_label}"),
             highlight_style,
         ))],
-        info: vec![Line::from(Span::styled(
-            "↑/↓ to nav · Enter to use · Esc to cancel · Ctrl+S to scope".to_owned(),
-            default_style,
-        ))],
+        info: Vec::new(),
         search: Some(SharedSearchField {
             label: String::new(),
             placeholder: Some("Filter history…".to_owned()),
             query,
         }),
+        footer: vec![Line::from(Span::styled(
+            "↑↓ Navigate · Enter use · Ctrl+S scope · Esc close".to_owned(),
+            muted_style,
+        ))],
     };
 
     let entries = matches
@@ -188,7 +189,6 @@ pub fn render_history_picker(session: &mut Session, frame: &mut Frame<'_>, area:
         sections,
         SharedListPanelStyles {
             base_style: default_style,
-            selected_style: Some(highlight_style),
             text_style: default_style,
             divider_style: None,
             input_styles: input_styles_from_theme(&session.core.theme),

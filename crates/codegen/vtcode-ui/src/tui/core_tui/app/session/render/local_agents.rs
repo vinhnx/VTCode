@@ -242,7 +242,6 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
         SharedListPanelSections::default(),
         SharedListPanelStyles {
             base_style: default_style,
-            selected_style: Some(highlight_style),
             text_style: default_style,
             divider_style: None,
             input_styles: input_styles_from_theme(&session.core.theme),

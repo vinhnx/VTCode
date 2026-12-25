@@ -1,8 +1,8 @@
 //! Pure hit-testing for modal lists: maps a terminal row to a visible item index.
 //!
 //! This mirrors the render geometry so the two cannot drift:
-//! - `render_shared_list_panel` reserves summary/info rows above the items
-//!   inside the same area, so those rows must not map to an item.
+//! - `render_shared_list_panel` reserves a status row above the items and a
+//!   hint row below them inside the same area, so neither may map to an item.
 //! - `modal_list_item_lines` row heights include the inline custom-note editor
 //!   row, so hit-testing must measure with the same editor input.
 //!
@@ -40,13 +40,16 @@ pub(crate) fn visible_index_at_row(
         return None;
     }
     let content_width = area.width.saturating_sub(inline_list::selection_padding_width() as u16) as usize;
-    let info_rows = list.summary_line_rows(footer_hint, has_status);
+    let status_rows = usize::from(has_status);
+    let list_height = usize::from(area.height).saturating_sub(list.summary_line_rows(footer_hint, has_status));
     let relative_row = usize::from(row.saturating_sub(area.y));
-    if relative_row < info_rows {
+    if relative_row < status_rows {
         return None;
     }
-    let relative_row = relative_row.saturating_sub(info_rows);
-    let list_height = usize::from(area.height).saturating_sub(info_rows);
+    let relative_row = relative_row - status_rows;
+    if relative_row >= list_height {
+        return None;
+    }
     let offset = list.list_state.offset();
     let mut consumed_rows = 0usize;
     // Same one-shot gate as the render path: crowded lists measure without
@@ -110,17 +113,21 @@ mod tests {
     }
 
     #[test]
-    fn summary_row_maps_to_none_and_items_shift_down() {
+    fn hint_row_below_and_status_row_above_map_to_none() {
         let styles = test_styles();
         let list = ModalListState::new(vec![selectable_item("a"), selectable_item("b")], None);
-        // Adjustable density + footer hint renders one summary row above the items.
-        let area = Rect::new(0, 10, 40, 6);
+        // Two items of two rows each: 10-11 and 12-13. Three rows of list plus
+        // the hint leave the second item's title visible, then the hint at 13.
+        let area = Rect::new(0, 10, 40, 4);
+        let at = |hint, row, has_status| visible_index_at_row(&list, hint, None, &styles, area, row, false, has_status);
 
-        assert_eq!(visible_index_at_row(&list, Some("hint"), None, &styles, area, 10, false, false), None);
-        assert_eq!(visible_index_at_row(&list, Some("hint"), None, &styles, area, 11, false, false), Some(0));
-        assert_eq!(visible_index_at_row(&list, Some("hint"), None, &styles, area, 13, false, false), Some(1));
-        // Without the hint there is no summary row, so the first item is at the top.
-        assert_eq!(visible_index_at_row(&list, None, None, &styles, area, 10, false, false), Some(0));
+        assert_eq!(at(Some("hint"), 10, false), Some(0));
+        assert_eq!(at(Some("hint"), 12, false), Some(1));
+        assert_eq!(at(Some("hint"), 13, false), None, "the hint row is not an item");
+        assert_eq!(at(None, 13, false), Some(1), "without a hint the row belongs to the list");
+        // A status strip pushes the items down by one row.
+        assert_eq!(at(Some("hint"), 10, true), None);
+        assert_eq!(at(Some("hint"), 11, true), Some(0));
     }
 
     #[test]

@@ -82,7 +82,7 @@ fn modal_title_style_uses_explicit_chrome_color() {
 
     assert_eq!(styles.title.fg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
     assert!(styles.title.bg.is_none());
-    assert_eq!(styles.border.fg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
+    assert_eq!(styles.border, session.styles.border_style(), "modal rules stay quieter than the title");
     assert!(styles.title.add_modifier.contains(Modifier::BOLD));
 }
 
