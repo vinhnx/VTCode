@@ -455,6 +455,12 @@ fn an_open_viewer_follows_a_running_command_and_offers_the_rest_at_its_end(cx: &
         view.update(cx, |view, cx| view.open_output_viewer_for("run".into(), window, cx));
     })
     .unwrap();
+    let _ = body(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("output-viewer-title").label(), Some("$ make"));
+    })
+    .unwrap();
     // This one lands while the first page is still being built.
     publish("in progress", "one\ntwo\n", cx);
     assert_eq!(body(cx).trim(), "one\ntwo");

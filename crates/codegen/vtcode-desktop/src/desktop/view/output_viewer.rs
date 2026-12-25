@@ -83,7 +83,7 @@ impl DesktopView {
                         .cloned()
                         .unwrap_or_else(|| row_id.clone()),
                     row_id: row_id.clone(),
-                    title: row.title.clone(),
+                    title: output_title(row),
                     text: "".into(),
                     running: row.is_running_tool(),
                     truncated: true,
@@ -524,7 +524,15 @@ impl DesktopView {
                             .tooltip(back)
                             .on_click(cx.listener(|view, _, window, cx| view.close_output_viewer(window, cx))),
                     )
-                    .child(div().flex_1().min_w_0().truncate().font_medium().child(viewer.title.clone())),
+                    .child(
+                        div()
+                            .id("output-viewer-title")
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_medium()
+                            .child(viewer.title.clone()),
+                    ),
             )
             .child(
                 div()
@@ -667,7 +675,7 @@ pub(super) fn output_for(
             item.has_archived_output().then(|| OutputView {
                 id: item.id.clone(),
                 row_id: item.id.clone(),
-                title: item.title.clone(),
+                title: output_title(item),
                 text: human_output_text(&item.text).into(),
                 truncated: false,
                 running: false,
@@ -684,7 +692,7 @@ fn output_view(item: &TranscriptItem) -> Option<OutputView> {
     Some(OutputView {
         id: item.output_item_id.clone().unwrap_or_else(|| item.id.clone()),
         row_id: item.id.clone(),
-        title: item.title.clone(),
+        title: output_title(item),
         text: item.output.as_ref()?.clone(),
         truncated: item.output_truncated,
         running: item
@@ -693,4 +701,11 @@ fn output_view(item: &TranscriptItem) -> Option<OutputView> {
             .next()
             .is_some_and(|status| ActivityState::from_status(status) == ActivityState::Running),
     })
+}
+
+fn output_title(item: &TranscriptItem) -> gpui_kit::SharedString {
+    item.command
+        .as_ref()
+        .map(|command| format!("$ {command}").into())
+        .unwrap_or_else(|| item.title.clone())
 }
