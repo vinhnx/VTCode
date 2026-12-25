@@ -340,23 +340,21 @@ fn status_bar_long_labels_shrink_instead_of_pushing_siblings_out(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn every_route_page_keeps_the_same_gap_on_all_sides(cx: &mut TestAppContext) {
-    // Wide enough that the centered browser reaches its 1500px cap.
+fn route_pages_fill_the_slot_and_the_browser_caps_its_width(cx: &mut TestAppContext) {
     for (width, browser_fills) in [(1280., true), (1900., false)] {
         let (window, view) = open_desktop_sized(cx, width, 900.);
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| view.open_settings(window, cx));
             window.render_frame(cx);
-            let gutter = window.find("route-page-gutter").bounds();
-            assert_eq!(gutter, window.find("settings-panel").bounds().dilate(px(8.)), "{width}px");
+            let slot = window.find("pane-root").bounds();
+            assert_eq!(window.find("settings-panel").bounds(), slot, "{width}px");
 
             view.update(cx, |view, cx| view.open_thread_browser(window, cx));
             window.render_frame(cx);
             let browser = window.find("thread-browser").bounds();
-            assert_eq!(browser.top() - gutter.top(), px(8.), "{width}px");
-            assert_eq!(gutter.bottom() - browser.bottom(), px(8.), "{width}px");
-            assert_eq!(browser.left() - gutter.left(), gutter.right() - browser.right(), "{width}px: centered");
-            assert_eq!(browser.left() - gutter.left() == px(8.), browser_fills, "{width}px");
+            assert_eq!((browser.top(), browser.bottom()), (slot.top(), slot.bottom()), "{width}px");
+            assert_eq!(browser.left() - slot.left(), slot.right() - browser.right(), "{width}px: centered");
+            assert_eq!(browser.left() == slot.left(), browser_fills, "{width}px");
         })
         .unwrap();
     }

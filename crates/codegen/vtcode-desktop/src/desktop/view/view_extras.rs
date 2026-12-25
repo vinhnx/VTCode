@@ -30,7 +30,3 @@ pub(in crate::desktop) fn workspace_picker_options() -> PathPromptOptions {
         prompt: Some(rust_i18n::t!(i18n::WORKSPACE_CHOOSE).to_string().into()),
     }
 }
-
-pub(in crate::desktop) fn chrome_background(colors: &gpui_kit::component::theme::ThemeColor) -> gpui_kit::Hsla {
-    themes::navigation_surfaces(colors.background, colors.secondary, colors.foreground).rail
-}

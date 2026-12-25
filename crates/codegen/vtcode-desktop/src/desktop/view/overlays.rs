@@ -169,7 +169,7 @@ impl DesktopView {
         self.shortcut_editor.shortcuts_editing || self.custom_theme_editor_open()
     }
 
-    /// One dismiss step for pointer gestures (dismiss buttons, gutter press,
+    /// One dismiss step for pointer gestures (dismiss buttons,
     /// session rows): unwind one interior layer when one is open, else close
     /// the route — prompting first when staged state would be lost. A config
     /// write in flight pins everything, like [`Self::go_route_back`].
@@ -621,32 +621,6 @@ fn discard_prompt_text(intent: &DiscardIntent) -> (String, String) {
             rust_i18n::t!("app.configuration.discard_detail", path = path).to_string(),
         ),
     }
-}
-
-/// Route container with gutter dismissal: presses on the padded area around
-/// the centered panel dismiss through [`DesktopView::request_panel_dismiss`].
-/// Each page stops its own presses, so only true background presses arrive
-/// here — toolbar and sidebar chrome never does.
-pub(super) fn dismissable_route_page(panel: impl IntoElement, cx: &mut Context<DesktopView>) -> impl IntoElement {
-    dismissable_route_page_with_layout(panel, cx, RoutePageLayout::Centered)
-}
-
-/// Same gutter dismissal as [`dismissable_route_page`] with an explicit page
-/// width.
-pub(super) fn dismissable_route_page_with_layout(
-    panel: impl IntoElement,
-    cx: &mut Context<DesktopView>,
-    layout: RoutePageLayout,
-) -> impl IntoElement {
-    div()
-        .id("route-page-gutter")
-        .test_support()
-        .flex_1()
-        .min_w_0()
-        .h_full()
-        .flex()
-        .on_mouse_down(MouseButton::Left, cx.listener(|view, _, window, cx| view.request_panel_dismiss(window, cx)))
-        .child(route_page_with_layout(panel, layout))
 }
 
 /// Where a notification click lands. Stale targets degrade to the workspace.

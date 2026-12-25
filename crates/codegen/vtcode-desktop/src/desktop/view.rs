@@ -99,10 +99,7 @@ use custom_section_dialog::{CustomSectionDraft, SidebarRemoveSection};
 use full_access_confirm::FullAccessConfirmState;
 use ids::{opaque_path_element_id, uuid_like_id};
 use navigation_history::{NavigationHistory, NavigationLocation, PendingNavigation};
-use overlays::{
-    DiscardIntent, NotificationTarget, Route, RouteHistory, dismissable_route_page, dismissable_route_page_with_layout,
-    notification_click_handler,
-};
+use overlays::{DiscardIntent, NotificationTarget, Route, RouteHistory, notification_click_handler};
 
 mod about;
 mod app_icon_settings;

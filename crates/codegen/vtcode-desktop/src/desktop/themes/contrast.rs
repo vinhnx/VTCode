@@ -1,6 +1,5 @@
 //! WCAG contrast and glass-alpha color math shared by all derived tokens.
 
-use super::fills::{LAYER_GAP, SEPARATION_FLOOR};
 use gpui_kit::Hsla;
 
 use super::*;
@@ -87,43 +86,6 @@ pub(crate) fn mix(lower: Hsla, upper: Hsla, amount: f32) -> Hsla {
     .into()
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct NavigationSurfaces {
-    pub(crate) rail: Hsla,
-    pub(crate) panel: Hsla,
-}
-
-/// Keep the navigation shell visually distinct from the inset workspace.
-/// Dark palettes recess the shell and sidebar; light palettes use the shared
-/// secondary surface without changing component colors.
-pub(crate) fn navigation_surfaces(background: Hsla, secondary: Hsla, foreground: Hsla) -> NavigationSurfaces {
-    let surfaces = if relative_luminance(background) < 0.179 {
-        let recessed = filled_button_foreground(foreground);
-        NavigationSurfaces {
-            rail: mix(background, recessed, 0.35),
-            panel: mix(background, recessed, 0.55),
-        }
-    } else {
-        NavigationSurfaces {
-            rail: secondary,
-            panel: mix(background, secondary, 0.55),
-        }
-    };
-    let rail = if contrast_ratio(background, surfaces.rail) < SEPARATION_FLOOR {
-        filled_surface(background, foreground, RESTING_FILL_MAX_STEP, None)
-    } else {
-        surfaces.rail
-    };
-    let panel = if contrast_ratio(rail, surfaces.panel) < LAYER_GAP
-        || contrast_ratio(background, surfaces.panel) < SEPARATION_FLOOR
-    {
-        filled_surface(background, foreground, RAISED_FILL_MAX_STEP, Some(rail))
-    } else {
-        surfaces.panel
-    };
-    NavigationSurfaces { rail, panel }
-}
-
 /// Mid-tone backdrop of each appearance (dark glass 0.25, light glass 0.75).
 /// GPUI keeps only the blur of the macOS material and strips its tint, so the
 /// real backdrop is whatever window sits behind the app. This models the
@@ -179,8 +141,7 @@ fn readable_glass(colors: &ThemeColor, tint: Hsla, typical: Hsla, hostile: Hsla)
 /// body paints it once, so no seam shows between the chrome regions.
 pub(crate) fn translucent_chrome_surface(colors: &ThemeColor) -> Hsla {
     let dark = relative_luminance(colors.background) < 0.179;
-    let rail = navigation_surfaces(colors.background, colors.secondary, colors.foreground).rail;
-    readable_glass(colors, rail, vibrancy_backdrop(dark), hostile_backdrop(dark))
+    readable_glass(colors, colors.background, vibrancy_backdrop(dark), hostile_backdrop(dark))
 }
 
 /// The chrome glass as it looks over the hostile backdrop, for calibrating a
@@ -189,15 +150,6 @@ pub(super) fn chrome_over_hostile_backdrop(colors: &ThemeColor) -> Hsla {
     let dark = relative_luminance(colors.background) < 0.179;
     let chrome = translucent_chrome_surface(colors);
     composite_status_surface(hostile_backdrop(dark), chrome, chrome.a)
-}
-
-/// The sidebar panel's own fill, laid over [`translucent_chrome_surface`].
-pub(crate) fn translucent_sidebar_surface(colors: &ThemeColor) -> Hsla {
-    let dark = relative_luminance(colors.background) < 0.179;
-    let chrome = translucent_chrome_surface(colors);
-    let panel = navigation_surfaces(colors.background, colors.secondary, colors.foreground).panel;
-    let typical = composite_status_surface(vibrancy_backdrop(dark), chrome, chrome.a);
-    readable_glass(colors, panel, typical, chrome_over_hostile_backdrop(colors))
 }
 
 /// WCAG contrast ratio between two colors.

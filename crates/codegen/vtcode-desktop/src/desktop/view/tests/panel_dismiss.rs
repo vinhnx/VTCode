@@ -1,29 +1,23 @@
 use super::*;
 
+/// Settings shares the canvas with no edge around it, so a press on its blank
+/// background, right up to the slot's corners, never closes the page.
 #[gpui_kit::test]
-fn gutter_press_dismisses_a_clean_settings_page(cx: &mut TestAppContext) {
+fn a_background_press_keeps_the_settings_page(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Settings);
-        // Inner press stays: the panel stops the press before the gutter.
-        window.click("settings-title", cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Settings, "inner press keeps the page");
-        // The gap around the panel is the pointer-dismiss area, and it is the
-        // same on every side. Press 4px below the panel.
-        let panel = window.find("settings-panel").bounds();
-        let root = window.find("pane-root").bounds();
-        let gap = crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size();
-        assert_eq!(root, panel.dilate(gap), "one gap on all four sides");
-        let gutter = point(
-            panel.origin.x - root.origin.x + panel.size.width / 2.,
-            panel.origin.y - root.origin.y + panel.size.height + px(4.),
-        );
-        window.click_at("pane-root", gutter, cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Workspace, "gutter press dismisses a clean page");
+        let slot = window.find("pane-root").bounds();
+        assert_eq!(window.find("settings-panel").bounds(), slot);
+        for corner in [
+            point(px(1.), px(1.)),
+            point(slot.size.width - px(2.), slot.size.height - px(2.)),
+        ] {
+            window.click_at("pane-root", corner, cx);
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).current_route(), Route::Settings, "{corner:?}");
+        }
     })
     .unwrap();
 }
@@ -58,8 +52,8 @@ fn dismiss_requests_hold_dirty_settings_for_the_prompt(cx: &mut TestAppContext) 
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         // A dismiss request holds for the prompt: headless it never answers.
-        // This is the shared entry point used by the header close button,
-        // the bottom gutter, and the remaining dismiss affordances.
+        // This is the shared entry point used by the header close button
+        // and the remaining dismiss affordances.
         view.update(cx, |view, cx| view.request_panel_dismiss(window, cx));
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings, "dirty dismiss waits for the prompt");
@@ -67,16 +61,6 @@ fn dismiss_requests_hold_dirty_settings_for_the_prompt(cx: &mut TestAppContext) 
         window.click("settings-dismiss", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings, "dirty header close waits for the prompt");
-        // The gutter holds the same way.
-        let panel = window.find("settings-panel").bounds();
-        let root = window.find("pane-root").bounds();
-        let gutter = point(
-            panel.origin.x - root.origin.x + panel.size.width / 2.,
-            panel.origin.y - root.origin.y + panel.size.height + px(4.),
-        );
-        window.click_at("pane-root", gutter, cx);
-        window.render_frame(cx);
-        assert!(view.read(cx).current_route() == Route::Settings, "dirty gutter press waits for the prompt");
         // A stale confirm is a no-op; the matched one closes.
         view.update(cx, |view, cx| {
             view.discard_after_confirm(DiscardIntent::CloseRoute(Route::Browser), window, cx);
@@ -94,7 +78,7 @@ fn dismiss_requests_hold_dirty_settings_for_the_prompt(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn gutter_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut TestAppContext) {
+fn close_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
     view.update(cx, |view, _| {
@@ -142,21 +126,15 @@ fn gutter_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut 
         view.update(cx, |view, _| {
             view.shortcut_editor.shortcut_capture = Some(super::super::shortcuts::CommandId::ZenMode);
         });
-        let panel = window.find("settings-panel").bounds();
-        let root = window.find("pane-root").bounds();
-        let gutter = point(
-            panel.origin.x - root.origin.x + panel.size.width / 2.,
-            panel.origin.y - root.origin.y + panel.size.height + px(4.),
-        );
-        window.click_at("pane-root", gutter, cx);
+        window.click("settings-dismiss", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_none(), "gutter cancels the capture");
+        assert!(view.read(cx).shortcut_editor.shortcut_capture.is_none(), "the close button cancels the capture");
         assert!(view.read(cx).current_route() == Route::Settings);
         // A staged theme holds the route for the prompt instead.
         view.update(cx, |view, cx| view.open_custom_theme_editor(window, cx));
         window.render_frame(cx);
         assert!(view.read(cx).custom_theme_editor_open());
-        window.click_at("pane-root", gutter, cx);
+        window.click("settings-dismiss", cx);
         window.render_frame(cx);
         assert!(view.read(cx).current_route() == Route::Settings, "staged theme waits for the prompt");
         view.update(cx, |view, cx| {

@@ -148,15 +148,14 @@ impl DesktopView {
             .id("settings-title")
             .test_support()
             .child(panel_title(title.clone(), &colors));
-        // The X joins Escape, the bottom gutter, and toolbar Back as pointer
-        // dismissal. All four share the same guard, so a staged edit still
+        // The X joins Escape and toolbar Back. All three share the same guard, so a staged edit still
         // prompts before close.
         let dismiss = desktop_dismiss_button("settings-dismiss", rust_i18n::t!("app.settings.close").to_string())
             .small()
             .on_click(cx.listener(|view, _, window, cx| {
                 view.request_panel_dismiss(window, cx);
             }));
-        dismissable_route_page_with_layout(
+        route_page(
             div()
                 .id("settings-panel")
                 .test_support()
@@ -172,13 +171,11 @@ impl DesktopView {
                 .size_full()
                 .flex()
                 .flex_col()
-                .bg(colors.secondary)
+                .bg(colors.background)
                 .text_sm()
                 // The embedded search has no scrim: any other press inside
                 // the panel dismisses it. The palette and its toggle button
                 // keep their own mouse-downs, so neither ever dismisses it.
-                // Inner presses stop here so the gutter only sees true
-                // background presses.
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|view, _, window, cx| {
@@ -229,7 +226,6 @@ impl DesktopView {
                                 .w_full()
                                 .flex()
                                 .child(self.render_settings_navigation(Some(heading.into_any_element()), window, cx))
-                                .child(pane_divider("settings-pane-divider", true, &colors))
                                 .child(
                                     div()
                                         .relative()
@@ -247,10 +243,7 @@ impl DesktopView {
                                 ),
                         )
                     }
-                })
-                .map(|panel| root_render::canvas::canvas_frame(panel, cx))
-                .when(self.config_page.config_editor.is_some(), |panel| panel.child(self.render_cli_config_editor(cx))),
-            cx,
+                }),
             RoutePageLayout::FullWidth,
         )
         .into_any_element()

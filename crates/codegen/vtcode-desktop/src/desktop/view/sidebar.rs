@@ -67,12 +67,7 @@ impl DesktopView {
             current.clone(),
             picker_disabled,
         );
-        let sidebar_fill = if self.effective_translucent_sidebar() && !self.pane_layout.peeking() {
-            themes::translucent_sidebar_surface(&theme.colors)
-        } else {
-            themes::navigation_surfaces(theme.colors.background, theme.colors.secondary, theme.colors.foreground).panel
-        };
-        let mut sidebar = workspace_surface("project-thread-sidebar", sidebar_fill)
+        let mut sidebar = workspace_surface("project-thread-sidebar", gpui_kit::transparent_black())
             .test_support()
             // Clicking anywhere in a hover peek pins it before the row's own
             // action runs. Kit buttons bubble clicks, so this also covers rows.

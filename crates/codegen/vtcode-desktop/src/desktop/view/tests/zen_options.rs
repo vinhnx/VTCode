@@ -206,9 +206,8 @@ fn zen_surface_spans_the_window_edge_to_edge(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let title_bar = window.find("title-bar").bounds();
         let windowed = window.find("workspace-surface").bounds();
-        let gap = crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size();
-        assert_eq!(windowed.origin.y, title_bar.bottom() + gap, "one gap under the title bar");
-        assert_eq!(windowed.origin.x, title_bar.origin.x + gap, "the same gap at the side");
+        assert_eq!(windowed.origin.y, title_bar.bottom(), "the canvas starts right under the title bar");
+        assert_eq!(windowed.origin.x, title_bar.origin.x, "the canvas has no side gap");
     })
     .unwrap();
     cx.update(|cx| {
@@ -245,8 +244,7 @@ fn zen_drag_strip_restores_window_dragging_in_windowed_zen(cx: &mut TestAppConte
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         let panel = window.find("settings-panel").bounds();
-        let gap = crate::desktop::themes::layout::canvas::GAP.0 * window.rem_size();
-        assert_eq!(panel.origin.y, strip.bottom() + gap, "settings starts below the strip: {panel:?}");
+        assert_eq!(panel.origin.y, strip.bottom(), "settings starts below the strip: {panel:?}");
         // A click arms on press and disarms on release without starting a
         // native drag (headless `start_window_move` would panic): the strip
         // is a safe no-op for clicks, drags only.

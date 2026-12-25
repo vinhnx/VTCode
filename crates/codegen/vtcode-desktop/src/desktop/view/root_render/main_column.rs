@@ -29,9 +29,6 @@ impl DesktopView {
             SidePanePlacement::Beside(width) => Some(self.render_docked_side_pane(width, window, cx)),
             SidePanePlacement::Hidden | SidePanePlacement::Full => None,
         };
-        // A framed canvas draws its own top edge, and a route page floats on the
-        // chrome, so only a square canvas needs a line under the title bar.
-        let toolbar_line = !zen_mode && self.current_route() == Route::Workspace && !self.canvas_framed();
         let conversation = div()
             .relative()
             .flex_1()
@@ -40,7 +37,6 @@ impl DesktopView {
             .flex()
             .flex_col()
             .children(top_chrome)
-            .when(toolbar_line, |main| main.child(pane_divider("toolbar-divider", false, &cx.theme().colors)))
             .child(div().flex_1().min_w_0().min_h_0().flex().child(content))
             .when(zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)))
             .children(self.render_web_float(window, cx));

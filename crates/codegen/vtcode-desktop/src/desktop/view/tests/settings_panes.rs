@@ -150,13 +150,9 @@ fn settings_sidebar_sits_beside_content_when_wide_and_stacks_when_narrow(cx: &mu
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         let navigation = window.find("settings-navigation").bounds();
-        let divider = window.find("settings-pane-divider").bounds();
         let content = window.find("settings-content").bounds();
-        assert_eq!(divider.size.width, px(1.), "the divider is a 1px vertical line: {divider:?}");
-        assert!(
-            navigation.right() <= divider.left() + px(1.) && divider.right() <= content.left() + px(1.),
-            "navigation, divider, page: navigation={navigation:?} divider={divider:?} content={content:?}"
-        );
+        assert!(window.try_find("settings-pane-divider").is_none(), "space parts the columns, not a line");
+        assert!(navigation.right() < content.left(), "navigation={navigation:?} content={content:?}");
         assert_eq!(navigation.size.width, px(288.), "the navigation is 18rem at the default size");
         // Title, search, headings, and rows share one leading edge.
         let glyph = window.find("settings-nav-icon-vtcode").bounds();
@@ -275,7 +271,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
     })
     .unwrap();
     // Windowed zen: the 40px drag strip owns the light zone, and every route
-    // page keeps its 8px gap below that.
+    // page starts right below it.
     view.update(cx, |view, cx| {
         view.pane_layout.zen_mode = true;
         cx.notify();
@@ -286,7 +282,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         let viewport = window.viewport_size();
         assert_eq!(
             panel.origin.y,
-            px(48.),
+            px(40.),
             "windowed-zen settings starts below the traffic lights (lights end at y = 29): panel={panel:?}"
         );
         assert!(
@@ -298,7 +294,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         let browser = window.find("thread-browser").bounds();
         assert_eq!(
             browser.origin.y,
-            px(48.),
+            px(40.),
             "windowed-zen browser starts below the traffic lights: browser={browser:?}"
         );
     })
@@ -311,7 +307,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         window.render_frame(cx);
         let panel = window.find("settings-panel").bounds();
         let viewport = window.viewport_size();
-        assert_eq!(panel.origin.y, px(48.), "narrow windowed-zen settings keeps the light clearance: panel={panel:?}");
+        assert_eq!(panel.origin.y, px(40.), "narrow windowed-zen settings keeps the light clearance: panel={panel:?}");
         assert!(
             panel.origin.x + panel.size.width <= viewport.width
                 && panel.origin.y + panel.size.height <= viewport.height,
@@ -320,7 +316,7 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
     })
     .unwrap();
     cx.simulate_window_resize(window, size(px(1280.), px(900.)));
-    // Fullscreen hides the lights: only the 8px gap is left on every
+    // Fullscreen hides the lights: the clearance collapses to zero on every
     // route, not just the current one.
     cx.update_window(window, |_, window, cx| {
         window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
@@ -333,16 +329,16 @@ fn windowed_zen_route_pages_start_below_the_traffic_lights(cx: &mut TestAppConte
         let settings = window.find("settings-panel").bounds();
         assert_eq!(
             settings.origin.y,
-            px(8.),
-            "fullscreen hides the lights, so settings keeps only its gap: settings={settings:?}"
+            px(0.),
+            "fullscreen hides the lights, so settings reserves nothing: settings={settings:?}"
         );
         view.update(cx, |view, cx| view.open_thread_browser(window, cx));
         window.render_frame(cx);
         let browser = window.find("thread-browser").bounds();
         assert_eq!(
             browser.origin.y,
-            px(8.),
-            "fullscreen hides the lights, so the browser keeps only its gap: browser={browser:?}"
+            px(0.),
+            "fullscreen hides the lights, so the browser reserves nothing: browser={browser:?}"
         );
     })
     .unwrap();

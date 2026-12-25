@@ -147,10 +147,6 @@ impl DesktopView {
             .gap_2()
             .py_2()
             .when(!navigation_on_right, |rail| rail.pt(px(TOOLBAR_HEIGHT + LEFT_NAVIGATION_TOP_INSET)))
-            // The rail is part of the navigation panel the translucent
-            // sidebar setting makes glassy: leave it unpainted so the root
-            // body's chrome glass shows through, matching the container below.
-            .when(!self.effective_translucent_sidebar(), |rail| rail.bg(chrome_background(&colors)))
             .child(
                 div()
                     .id("nav-home-hover")
@@ -213,15 +209,15 @@ impl DesktopView {
                     cx.notify();
                 }
             }));
-        // A preview covers the conversation, so it needs an opaque backing even
-        // when the pinned sidebar is translucent.
+        // The pinned sidebar is unpainted over the root body. A preview covers
+        // the conversation, so it takes the raised popover fill.
         let sidebar = expanded.then(|| {
             div()
                 .h_full()
                 // On the left the title-bar band runs above the panel, so its fill
                 // never ends behind the macOS window buttons.
                 .when(!navigation_on_right, |panel| panel.pt(px(TOOLBAR_HEIGHT)))
-                .when(peeking, |panel| panel.bg(chrome_background(&colors)).shadow_lg())
+                .when(peeking, |panel| panel.bg(colors.popover).shadow_lg())
                 .child(self.render_sidebar(sidebar_width, cx))
         });
         let navigation = if navigation_on_right {
@@ -229,10 +225,7 @@ impl DesktopView {
         } else {
             navigation.child(rail).children(sidebar)
         };
-        navigation
-            .when(!self.effective_translucent_sidebar(), |navigation| navigation.bg(chrome_background(&colors)))
-            .fade_in("navigation-fade", cx.theme())
-            .into_any_element()
+        navigation.fade_in("navigation-fade", cx.theme()).into_any_element()
     }
     pub(super) fn render_chrome_menu(&self, id: &'static str, label: String) -> AnyElement {
         self.render_nav_overflow(

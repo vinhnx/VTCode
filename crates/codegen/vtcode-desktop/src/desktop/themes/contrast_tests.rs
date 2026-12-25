@@ -440,7 +440,7 @@ fn shimmer_resting_leaves_a_sub_floor_tone_alone() {
 }
 
 /// sRGB-channel composite of `fg` at `alpha` over an opaque `bg`, mirroring
-/// `translucent_sidebar_surface`'s convention.
+/// `translucent_chrome_surface`'s convention.
 fn composite_over(fg: Hsla, alpha: f32, bg: Hsla) -> Hsla {
     let top = gpui_kit::Rgba::from(fg);
     let bottom = gpui_kit::Rgba::from(bg);

@@ -66,10 +66,8 @@ impl DesktopView {
         let handle = resize_handle::<ResizeEdge, ResizeDragPreview>(id, axis);
         handle
             .inside(placement)
-            .when(edge == ResizeEdge::Sidebar || self.canvas_framed(), |handle| {
-                // The canvas draws this edge (see `root_render::canvas`).
-                handle.with_appearance(resize_handle_pill_appearance())
-            })
+            // No line at rest: the pill shows on hover, drag, and focus.
+            .with_appearance(resize_handle_pill_appearance())
             .on_drag(edge, |_, _, _, cx| cx.new(|_| ResizeDragPreview))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ResizeEdge>, _, cx| {
                 let edge = *event.drag(cx);

@@ -48,6 +48,9 @@ impl DesktopView {
         } else {
             body = body.child(main);
         }
+        if self.current_route() == Route::Settings && self.config_page.config_editor.is_some() {
+            body = body.child(self.render_cli_config_editor(cx));
+        }
         if self.about_panel.license_viewer.is_some() {
             body = body.child(self.render_license_viewer(cx));
         }

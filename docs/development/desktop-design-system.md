@@ -31,10 +31,10 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 
 - The sidebar sections above the threads scroll on a short window, so three thread rows and the status line stay visible
   down to the 560px minimum height.
-- The title bar and the navigation are one sheet of chrome. The conversation, the side pane, and the route pages are
-  panels on it, each with the same `layout::canvas::GAP`, hairline, and `radius_lg` corner on all four sides.
-  `canvas_frame` draws the hairline as an overlay that takes no width. Do not add a divider to the rail or the title
-  bar: a line there runs through the macOS window buttons.
+- The window is one blended surface. The root body paints the canvas fill, and the title bar, navigation, conversation,
+  side pane, and route pages meet on it with no gap, line, or corner. Space and type separate them. Do not add a divider
+  or a second fill between them. A splitter shows its pill only on hover, drag, or focus.
+- What floats is raised: the sidebar preview takes the popover fill, and a modal's scrim covers the whole window.
 - A sidebar on the left starts below the title bar, and `LEFT_NAVIGATION_TOP_INSET` keeps Home and New thread on a line.
 - Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.
@@ -75,7 +75,7 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 `themes/fills.rs` derives every fill from the palette's background and foreground. Each layer takes the weakest step that
 meets its floor, so palettes stay quiet but the planes never merge:
 
-- `SEPARATION_FLOOR` (1.10): a panel against the canvas.
+- `SEPARATION_FLOOR` (1.10): a filled panel, such as the composer, against the canvas.
 - `LAYER_GAP` (1.08): a popover or menu against the panel below it.
 - `STATE_GAP` (1.04): hover past the raised layer it sits on, and press past hover.
 

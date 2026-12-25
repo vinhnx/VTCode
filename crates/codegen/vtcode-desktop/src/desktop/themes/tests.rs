@@ -352,12 +352,12 @@ fn toolbar_icon_tone_meets_non_text_contrast_in_both_modes(cx: &mut gpui_kit::Te
         for theme in all_themes() {
             let _mode = apply_by_id(theme.id, None, cx);
             let colors = cx.theme().colors;
-            let rail = navigation_surfaces(colors.background, colors.secondary, colors.foreground).rail;
+            let rail = colors.background;
 
             let opaque = toolbar_chrome(false, &colors);
             let translucent = toolbar_chrome(true, &colors);
 
-            assert_eq!(opaque.band, rail, "{}: opaque band paints the rail", theme.id);
+            assert_eq!(opaque.band, rail, "{}: opaque band blends with the canvas", theme.id);
             assert_eq!(translucent.band.a, 0., "{}: the band shows the shared chrome glass", theme.id);
             let ratio = contrast_ratio(opaque.icon_tone, rail);
             assert!(ratio >= 3.0, "{}: toolbar icon tone on the rail is {ratio:.2} (below 3:1)", theme.id);
@@ -514,16 +514,11 @@ fn label_grade_text_stays_crisp_on_every_surface(cx: &mut gpui_kit::TestAppConte
         for id in ids {
             let _mode = apply_by_id(id, None, cx);
             let colors = cx.theme().colors;
-            let sidebar = navigation_surfaces(colors.background, colors.secondary, colors.foreground).panel;
             // Label-grade text is full foreground on every fill: headings must
             // never render dimmer than the body copy they introduce.
             // Resting tab labels are AA-grade instead (see the tab-state test):
             // dimming them leaves room for a visible hover/selected shift.
-            assert_eq!(
-                label_foreground(&colors),
-                colors.foreground,
-                "{id}: section labels stay at full foreground (sidebar fill {sidebar:?})"
-            );
+            assert_eq!(label_foreground(&colors), colors.foreground, "{id}: section labels stay at full foreground");
         }
     });
 }
@@ -553,38 +548,9 @@ fn hairlines_stay_visible_on_every_fill(cx: &mut gpui_kit::TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
-fn navigation_surfaces_are_distinct_and_readable(cx: &mut gpui_kit::TestAppContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        let ids = [SYSTEM_LIGHT_ID, SYSTEM_DARK_ID]
-            .into_iter()
-            .chain(all_themes().iter().map(|theme| theme.id));
-        for id in ids {
-            let _mode = apply_by_id(id, None, cx);
-            let colors = cx.theme().colors;
-            let surfaces = navigation_surfaces(colors.background, colors.secondary, colors.foreground);
-            assert!(
-                contrast_ratio(colors.background, surfaces.rail) >= 1.02,
-                "{id}: shell must contrast with the workspace top and left edges"
-            );
-            assert!(
-                contrast_ratio(colors.background, surfaces.panel) >= 1.02,
-                "{id}: sidebar must contrast with its surrounding workspace"
-            );
-            assert!(
-                contrast_ratio(surfaces.panel, surfaces.rail) >= 1.02,
-                "{id}: sidebar must remain distinct from the navigation rail"
-            );
-            assert!(contrast_ratio(colors.foreground, surfaces.panel) >= 4.5, "{id}: sidebar text must meet WCAG AA");
-            assert!(contrast_ratio(colors.foreground, surfaces.rail) >= 4.5, "{id}: shell text must meet WCAG AA");
-        }
-    });
-}
-
 /// The blur keeps no system tint, so whatever window sits behind the app shows
-/// through. Text must survive the worst one, on the bare chrome (rail and
-/// toolbar) and on the sidebar panel laid over it.
+/// through. Text must survive the worst one on the rail, toolbar, and
+/// sidebar, which all sit on this one sheet.
 #[gpui_kit::test]
 fn translucent_chrome_stays_readable_over_any_window(cx: &mut gpui_kit::TestAppContext) {
     cx.update(|cx| {
@@ -597,9 +563,8 @@ fn translucent_chrome_stays_readable_over_any_window(cx: &mut gpui_kit::TestAppC
             let colors = cx.theme().colors;
             let dark = relative_luminance(colors.background) < 0.179;
             let chrome = translucent_chrome_surface(&colors);
-            let panel = translucent_sidebar_surface(&colors);
-            assert!(chrome.a < 1.0 && panel.a < 1.0, "{id}: both layers must stay see-through");
-            assert!(chrome.a >= GLASS_ALPHA_FLOOR && panel.a >= GLASS_ALPHA_FLOOR, "{id}: glass left its band");
+            assert!(chrome.a < 1.0, "{id}: the glass must stay see-through");
+            assert!(chrome.a >= GLASS_ALPHA_FLOOR, "{id}: glass left its band");
             if id == DEFAULT_THEME_ID {
                 assert!(chrome.a < 0.85, "default chrome must be visibly translucent, not {}", chrome.a);
             }
@@ -608,14 +573,11 @@ fn translucent_chrome_stays_readable_over_any_window(cx: &mut gpui_kit::TestAppC
                 [(vibrancy_backdrop(dark), 4.5, 3.0), (hostile_backdrop(dark), 3.0, 1.0)]
             {
                 let bare = composite_status_surface(backdrop, chrome, chrome.a);
-                let sidebar = composite_status_surface(bare, panel, panel.a);
-                for (name, surface) in [("chrome", bare), ("sidebar", sidebar)] {
-                    let ratio = |color| contrast_ratio(color, surface);
-                    assert!(ratio(colors.foreground) >= 4.5, "{id}: {name} text {}", ratio(colors.foreground));
-                    let muted = ratio(colors.muted_foreground);
-                    assert!(muted >= secondary_floor, "{id}: {name} muted text {muted}");
-                    assert!(ratio(colors.primary) >= accent_floor, "{id}: {name} accent icon");
-                }
+                let ratio = |color| contrast_ratio(color, bare);
+                assert!(ratio(colors.foreground) >= 4.5, "{id}: text {}", ratio(colors.foreground));
+                let muted = ratio(colors.muted_foreground);
+                assert!(muted >= secondary_floor, "{id}: muted text {muted}");
+                assert!(ratio(colors.primary) >= accent_floor, "{id}: accent icon");
                 let tone = toolbar_chrome(true, &colors).icon_tone;
                 assert!(contrast_ratio(tone, bare) >= 3.0, "{id}: quiet toolbar icon");
             }

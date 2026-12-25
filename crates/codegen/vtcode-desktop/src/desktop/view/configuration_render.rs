@@ -769,11 +769,10 @@ impl DesktopView {
             .items_center()
             .justify_center()
             .p_6()
-            // The scrim covers the settings panel, so it takes its corners.
-            .rounded_xl()
             .bg(modal_scrim(&colors))
-            // Scrim dismissal, guarded for edited values; the press stops
-            // here so the settings gutter never sees it.
+            // The scrim covers the whole window and blocks what is under it.
+            .occlude()
+            // Scrim dismissal, guarded for edited values.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, _, window, cx| {

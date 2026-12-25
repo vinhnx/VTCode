@@ -479,7 +479,7 @@ impl DesktopView {
                 .child(Scrollbar::vertical(&self.session_list.browser_scroll))
                 .into_any_element()
         };
-        dismissable_route_page(
+        route_page(
             div()
                 .id("thread-browser")
                 .test_support()
@@ -490,13 +490,9 @@ impl DesktopView {
                 .size_full()
                 .flex()
                 .flex_col()
-                .bg(colors.secondary)
-                .map(|panel| root_render::canvas::canvas_frame(panel, cx))
+                .bg(colors.background)
                 // Fullscreen Zen has no drag strip above the floating chrome.
                 .when(self.pane_layout.zen_mode && window.is_fullscreen(), |panel| panel.pt_10())
-                // Inner presses stop here so the gutter only sees true
-                // background presses.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(panel_header(
                     panel_title(title, &colors),
                     div()
@@ -551,7 +547,7 @@ impl DesktopView {
                             panel.child(self.render_session_list_more("browser-list-more", cx))
                         }),
                 ),
-            cx,
+            RoutePageLayout::Centered,
         )
         .into_any_element()
     }

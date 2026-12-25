@@ -61,14 +61,6 @@ pub(in crate::desktop) mod padding {
     pub(in crate::desktop) const TITLE_SPINE: Rems = rems(2.);
 }
 
-/// The panels that sit on the window chrome.
-pub(in crate::desktop) mod canvas {
-    use super::*;
-
-    /// 8px: the gap on every side of a panel, and between two panels.
-    pub(in crate::desktop) const GAP: Rems = rems(0.5);
-}
-
 /// Conversation column insets. The layout and the width arithmetic in
 /// `root_render` both read these, so the pixel width reported to fixed-width
 /// popups cannot drift from the column the user sees.
