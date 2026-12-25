@@ -1,5 +1,8 @@
 //! Installed-font selection reuses the retained Kit command palette.
 
+#[cfg(test)]
+use std::cell::{Cell, RefCell};
+
 use super::{DesktopView, PaletteAction, PaletteKind, command, desktop_ghost_button, settings_row};
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::prelude::*;
@@ -11,7 +14,36 @@ pub(super) enum FontTarget {
     Code,
 }
 
+// Test-only font catalog hooks. Every scan makes the platform enumerate each
+// installed font descriptor, so tests count scans to prove a render path
+// reuses the family `apply_typography` resolved. Headless tests enumerate no
+// system fonts, so a test supplies the catalog a saved family resolves against.
+#[cfg(test)]
+std::thread_local! {
+    static FONT_SCANS: Cell<usize> = const { Cell::new(0) };
+    static TEST_INSTALLED_FONTS: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(in crate::desktop::view) fn font_scans() -> usize {
+    FONT_SCANS.get()
+}
+
+#[cfg(test)]
+pub(in crate::desktop::view) fn set_test_installed_fonts(fonts: Option<Vec<String>>) {
+    TEST_INSTALLED_FONTS.with(|catalog| *catalog.borrow_mut() = fonts);
+}
+
+/// One scan of the installed families. Too costly for a render path: resolve
+/// through `apply_typography` and read the stored family instead.
 pub(super) fn installed_fonts(cx: &App) -> Vec<String> {
+    #[cfg(test)]
+    {
+        FONT_SCANS.set(FONT_SCANS.get() + 1);
+        if let Some(fonts) = TEST_INSTALLED_FONTS.with(|catalog| catalog.borrow().clone()) {
+            return fonts;
+        }
+    }
     normalize_font_names(cx.text_system().all_font_names())
 }
 

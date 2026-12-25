@@ -527,6 +527,8 @@ struct DesktopView {
     login_item_status: Option<login_items::LoginItemStatus>,
     system_motion_baseline: bool,
     default_code_font: gpui_kit::SharedString,
+    /// UI family that `apply_typography` last resolved, for the Appearance row.
+    applied_ui_font: gpui_kit::SharedString,
 }
 
 #[cfg(test)]

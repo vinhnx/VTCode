@@ -17,6 +17,7 @@ pub(super) use serde_json::json;
 
 pub(super) use super::login_items::LoginItemStatus;
 pub(super) use super::navigation_history::{NavigationLocation, PendingNavigation};
+pub(super) use super::typography;
 pub(super) use super::{
     ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, FixedRowSizeCache, MAX_UI_EVENTS_PER_TICK, Route,
     SESSION_LIST_PAGE_SIZE, SidePaneTab, ThemeMode, WorkspacePickerSurface, append_restored_output_page,
@@ -731,6 +732,7 @@ mod accessibility_controls;
 mod activity_labels;
 mod activity_pane;
 mod agent_view;
+mod appearance_font_row;
 mod backend_drain_notify;
 mod browser_navigation;
 mod change_card_alignment;

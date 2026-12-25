@@ -16,7 +16,7 @@ pub(super) struct AppearanceSettingsProps {
     pub(super) theme_grid_light: Entity<appearance_theme_picker::ThemeGrid>,
     pub(super) theme_grid_dark: Entity<appearance_theme_picker::ThemeGrid>,
     pub(super) ui_font_size: u8,
-    pub(super) ui_font_family: Option<gpui_kit::SharedString>,
+    pub(super) ui_font_family: gpui_kit::SharedString,
     pub(super) code_font_size: u8,
     pub(super) ui_language_select: Entity<UiLanguageSelectState>,
     pub(super) chat_width_select: Entity<preferences::ChatWidthSelectState>,
@@ -42,7 +42,7 @@ impl AppearanceSettingsProps {
             theme_grid_light: view.theme_picker.theme_grid_light.clone(),
             theme_grid_dark: view.theme_picker.theme_grid_dark.clone(),
             ui_font_size: typography.ui_font_size,
-            ui_font_family: typography.ui_font_family.map(Into::into),
+            ui_font_family: view.applied_ui_font.clone(),
             code_font_size: typography.code_font_size,
             ui_language_select: view.settings_selects.ui_language_select.clone(),
             chat_width_select: view.settings_selects.chat_width_select.clone(),
@@ -62,6 +62,7 @@ impl AppearanceSettingsProps {
 /// this BEFORE constructing its view: child editors, textareas, and sliders
 /// cache rem-derived geometry when they are built, and a later write makes
 /// the first painted frame jump from the default scale to the saved one.
+/// Returns the UI family, which Kit's font probe may rename on the theme.
 pub(super) fn apply_typography_to_theme(
     preferences: &preferences::Preferences,
     mode: ThemeMode,
@@ -77,8 +78,8 @@ pub(super) fn apply_typography_to_theme(
     let ui_family = typography::resolve_font(typography.ui_font_family, ".SystemUIFont", &installed);
     let code_family = typography::resolve_font(typography.code_font_family, default_code_font, &installed);
     Theme::update(cx, |theme| {
-        theme.font_family = ui_family.into();
-        theme.mono_font_family = code_family.clone().into();
+        theme.font_family = ui_family.clone().into();
+        theme.mono_font_family = code_family.into();
         theme.font_size = px(f32::from(typography.ui_font_size));
         theme.mono_font_size = px(f32::from(typography.code_font_size));
         // Kit derives the window rem from `font_size`; the shared radius
@@ -86,7 +87,7 @@ pub(super) fn apply_typography_to_theme(
         // pixel radii while every named `.rounded_*()` helper zooms.
         themes::apply_desktop_radii(theme);
     });
-    code_family
+    ui_family
 }
 
 impl DesktopView {
@@ -440,7 +441,8 @@ impl DesktopView {
     }
 
     pub(super) fn apply_typography(&mut self, cx: &mut Context<Self>) {
-        let _ = apply_typography_to_theme(&self.preferences, self.theme_mode, self.default_code_font.as_str(), cx);
+        self.applied_ui_font =
+            apply_typography_to_theme(&self.preferences, self.theme_mode, self.default_code_font.as_str(), cx).into();
         self.transcript.remeasure();
         cx.notify();
     }
@@ -726,7 +728,7 @@ impl DesktopView {
                 settings_group_box(typography, colors)
                     .child(Self::render_font_family_content(
                         FontTarget::Ui,
-                        typography::display_ui_font_family(props.ui_font_family.as_deref(), cx),
+                        props.ui_font_family.clone(),
                         view.clone(),
                         cx,
                     ))

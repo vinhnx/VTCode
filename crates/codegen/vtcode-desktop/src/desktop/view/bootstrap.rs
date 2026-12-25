@@ -348,6 +348,10 @@ impl DesktopView {
                 shortcut_capture_focus,
             ),
             default_code_font: typography::default_code_font(cx),
+            applied_ui_font: typography::display_ui_font_family(
+                preferences.typography_for(theme_mode).ui_font_family,
+                cx,
+            ),
             focus_handle,
             _focus_lost_subscription: focus_lost_subscription,
             _home_focus_in_subscription: home_focus_in_subscription,
