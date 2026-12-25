@@ -20,10 +20,20 @@ use gpui_kit::{BoxShadow, Hsla, black, px, white};
 /// backwards; it also degrades to the hover step on palettes without headroom.
 /// Primary states scan the accent toward its contrast pole under the same
 /// strongest-readable rule, with a small hover step and a clearer press.
-pub(super) const RESTING_FILL_MAX_STEP: u8 = 10;
-pub(super) const RAISED_FILL_MAX_STEP: u8 = 24;
+pub(super) const RESTING_FILL_MAX_STEP: u8 = 18;
+pub(super) const RAISED_FILL_MAX_STEP: u8 = 34;
+/// Contrast a panel holds against the canvas. Below about 1.1 the two read as
+/// one plane on a dark display.
+pub(super) const SEPARATION_FLOOR: f32 = 1.10;
+/// Contrast a raised layer holds against the panel it sits on.
+pub(super) const LAYER_GAP: f32 = 1.08;
+/// Contrast an interaction state gains over the layer it must read past: hover
+/// over a raised surface, press over hover.
+pub(super) const STATE_GAP: f32 = 1.04;
 const HOVER_FILL_MAX_STEP: u8 = 14;
 const ACTIVE_FILL_MAX_STEP: u8 = 24;
+/// Ceiling for a state that has to leave its cap to get past a deep layer.
+const STATE_FILL_MAX_STEP: u8 = 60;
 pub(super) const PRIMARY_HOVER_MAX_STEP: u8 = 8;
 pub(super) const PRIMARY_ACTIVE_MAX_STEP: u8 = 30;
 
@@ -70,7 +80,14 @@ pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
     // across states, so the fill carries the whole signal. `button_active`
     // doubles as the Ghost pressed/selected seat (transparent rest), so it
     // measures from the canvas; the Secondary press owns the button seat.
-    let press = active_surface(colors.background, colors.foreground);
+    let hover = layered_hover_surface(colors.background, colors.foreground, raised_surface);
+    let press = state_surface_past(
+        colors.background,
+        colors.foreground,
+        active_surface(colors.background, colors.foreground),
+        hover,
+        STATE_GAP,
+    );
     colors.button_active = press;
     colors.button_secondary = button_surface;
     colors.button_secondary_foreground = colors.foreground;
@@ -97,7 +114,7 @@ pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
     colors.popover_foreground = colors.foreground;
     // Kit's default segmented TabBar paints its track from `tab_bar_segmented`
     // and the selected pill in the canvas color, so the track needs separation
-    // from the canvas: the resting panel fill only guarantees 1.04, which
+    // from the canvas: the resting panel fill only guarantees 1.10, which
     // renders selection nearly invisible. Rest labels dim toward the track so
     // the hover/selected shift to the full foreground reads as a highlight
     // instead of a rounding error. Desktop's capsule opt-in uses this same
@@ -112,7 +129,8 @@ pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
     // needs a fill of its own, the same readable one as the segmented track.
     // Both reconcile into the legacy `tokens` Kit reads at render time.
     colors.tab_bar = gpui_kit::transparent_black();
-    colors.tab_active = track;
+    // It also has to clear the toolbar band, which carries the panel fill.
+    colors.tab_active = state_surface_past(colors.background, colors.foreground, track, surface, SEPARATION_FLOOR);
 }
 
 /// Paint the face highlight first, then mask its outer edge with a recessed
@@ -194,25 +212,27 @@ fn strongest_track_step(background: Hsla, foreground: Hsla, minimum_text: f32) -
 /// Weakest fill that still separates from the canvas while keeping text at
 /// WCAG AA. Raised layers additionally pass their lower seat so the stack
 /// keeps a visible order instead of collapsing onto one fill.
+/// A low-contrast palette that cannot reach the floors keeps its strongest
+/// readable step.
 pub(super) fn filled_surface(
     background: Hsla,
     foreground: Hsla,
     maximum_step: u8,
     distinct_from: Option<Hsla>,
 ) -> Hsla {
-    const SEPARATION_FLOOR: f32 = 1.04;
-    const LAYER_GAP: f32 = 1.02;
+    let mut strongest_readable = background;
     for step in 4_u8..=maximum_step {
         let candidate = mix(background, foreground, f32::from(step) / 100.0);
+        if contrast_ratio(foreground, candidate) < 4.5 {
+            continue;
+        }
         let layered = distinct_from.is_none_or(|seat| contrast_ratio(seat, candidate) >= LAYER_GAP);
-        if contrast_ratio(foreground, candidate) >= 4.5
-            && contrast_ratio(background, candidate) >= SEPARATION_FLOOR
-            && layered
-        {
+        if contrast_ratio(background, candidate) >= SEPARATION_FLOOR && layered {
             return candidate;
         }
+        strongest_readable = candidate;
     }
-    background
+    strongest_readable
 }
 
 /// Strongest readable hover step: unlike resting fills, a state change must
@@ -225,6 +245,37 @@ pub(super) fn hover_surface(background: Hsla, foreground: Hsla) -> Hsla {
         }
     }
     background
+}
+
+/// The shared hover tone for lists, menus, and chrome. It keeps the canvas
+/// hover unless `raised` sits as deep, as on cream canvases whose layers need
+/// large lightness moves; there it steps past `raised` so a hovered menu row
+/// still shows.
+pub(super) fn layered_hover_surface(background: Hsla, foreground: Hsla, raised: Hsla) -> Hsla {
+    state_surface_past(background, foreground, hover_surface(background, foreground), raised, STATE_GAP)
+}
+
+/// `state` when it already reads past `layer` by `gap`, else the weakest readable step
+/// that does. A palette without headroom keeps its strongest readable step.
+fn state_surface_past(background: Hsla, foreground: Hsla, state: Hsla, layer: Hsla, gap: f32) -> Hsla {
+    let floor = contrast_ratio(background, layer) * gap;
+    if contrast_ratio(background, state) >= floor {
+        return state;
+    }
+    let mut strongest_readable = state;
+    for step in HOVER_FILL_MAX_STEP..=STATE_FILL_MAX_STEP {
+        let candidate = mix(background, foreground, f32::from(step) / 100.0);
+        if contrast_ratio(foreground, candidate) < 4.5 {
+            break;
+        }
+        if contrast_ratio(background, candidate) >= floor {
+            return candidate;
+        }
+        if contrast_ratio(background, candidate) > contrast_ratio(background, strongest_readable) {
+            strongest_readable = candidate;
+        }
+    }
+    strongest_readable
 }
 
 /// Strongest accent step toward `toward` that keeps `text` at WCAG AA, so a
@@ -256,7 +307,8 @@ fn active_surface(background: Hsla, foreground: Hsla) -> Hsla {
     background
 }
 
-pub(super) fn apply_unified_hover_surface(colors: &mut ThemeColor, surface: Hsla) {
+pub(super) fn apply_unified_hover_surface(colors: &mut ThemeColor) {
+    let surface = layered_hover_surface(colors.background, colors.foreground, colors.popover);
     // Keep the same soft neutral hover across buttons, list rows, and selected
     // command items; the brand accent remains reserved for primary actions.
     colors.accent = surface;

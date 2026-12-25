@@ -16,6 +16,7 @@
 //! same id and starts a fresh playback only when the id changes or the wrapper
 //! remounts. Callers must therefore give each surface a stable id and include
 //! an application-owned generation only when a fresh appearance should replay.
+use super::composer_render::COMPOSER_COMPACT_MAX_LINES;
 use std::cell::Cell;
 
 use super::*;
@@ -216,6 +217,14 @@ impl ComposerHeightMotion {
         }
         let now = cx.background_executor().now();
         if (self.destination.get() - target).abs() > f32::EPSILON {
+            // Compact growth follows the draft at once: easing it would clip
+            // the row being typed. Only a surface switch eases.
+            let compact = COMPOSER_COMPACT_MAX_LINES as f32;
+            if self.started_at.get().is_none() && self.destination.get() <= compact && target <= compact {
+                self.destination.set(target);
+                self.sampled.set(target);
+                return target;
+            }
             self.from.set(self.sampled.get());
             self.destination.set(target);
             self.started_at.set(Some(now));

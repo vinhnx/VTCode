@@ -10,7 +10,7 @@
 
 use fills::{
     PRIMARY_ACTIVE_MAX_STEP, PRIMARY_HOVER_MAX_STEP, RAISED_FILL_MAX_STEP, RESTING_FILL_MAX_STEP,
-    apply_filled_surfaces, apply_unified_hover_surface, filled_surface, hover_surface, primary_state_surface,
+    apply_filled_surfaces, apply_unified_hover_surface, filled_surface, primary_state_surface,
 };
 use gpui_kit::component::theme::{Theme, ThemeColor, ThemeMode};
 use gpui_kit::{App, Hsla, Window, rems, rgb};
@@ -374,7 +374,7 @@ pub(super) fn apply_selection_with_contrast(
         colors.success_foreground = filled_button_foreground(colors.success);
         colors.danger_foreground = filled_button_foreground(colors.danger);
         apply_surface_borders(colors);
-        apply_unified_hover_surface(colors, hover_surface(colors.background, colors.foreground));
+        apply_unified_hover_surface(colors);
         // Focus policy: the app draws no focus-ring border highlight anywhere,
         // so the ring token stays fully transparent (kit inputs, buttons, and
         // sliders all read it). Keyboard focus stays legible through the text
@@ -450,7 +450,7 @@ fn apply_palette(seeds: PaletteSeeds, window: Option<&mut Window>, cx: &mut App)
         colors.button_primary_foreground = colors.primary_foreground;
         colors.button_primary_hover = colors.primary_hover;
         colors.button_primary_active = colors.primary_active;
-        apply_unified_hover_surface(colors, hover_surface(seeds.background, seeds.foreground));
+        apply_unified_hover_surface(colors);
         // Focus policy (see `apply_selection_with_contrast`): no focus-ring
         // border highlight anywhere; the caret keeps its visibility rule.
         colors.ring = colors.ring.opacity(0.);
@@ -478,8 +478,7 @@ fn normalize_system_interaction_colors(cx: &mut App) {
         let colors = &mut kit_theme.colors;
         apply_filled_surfaces(colors);
         apply_surface_borders(colors);
-        let surface = hover_surface(colors.background, colors.foreground);
-        apply_unified_hover_surface(colors, surface);
+        apply_unified_hover_surface(colors);
         colors.success = readable_semantic_color(colors.background, colors.foreground, colors.success);
         colors.danger = readable_semantic_color(colors.background, colors.foreground, colors.danger);
         colors.warning = readable_semantic_color(colors.background, colors.foreground, colors.warning);

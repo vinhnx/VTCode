@@ -2,13 +2,23 @@
 use super::composer_controls::{
     ComposerTriggerKind, DesktopSlashAction, composer_trigger, effort_at, effort_slider_value_changed, position_at,
 };
-use super::composer_render::COMPOSER_MIN_LINES;
+use super::composer_render::{COMPOSER_COMPACT_MAX_LINES, COMPOSER_MIN_LINES};
 use super::*;
 
 impl DesktopView {
     /// True when the draft needs more than the compact row budget.
     pub(super) fn composer_over_row_limit(&self, cx: &App) -> bool {
-        self.composer_panel.composer.read(cx).display_map().wrap_row_count() > COMPOSER_MIN_LINES
+        self.composer_draft_rows(cx) > COMPOSER_COMPACT_MAX_LINES
+    }
+
+    /// Rows of the compact surface: the draft's own, within the compact range.
+    pub(super) fn composer_compact_rows(&self, cx: &App) -> usize {
+        self.composer_draft_rows(cx)
+            .clamp(COMPOSER_MIN_LINES, COMPOSER_COMPACT_MAX_LINES)
+    }
+
+    fn composer_draft_rows(&self, cx: &App) -> usize {
+        self.composer_panel.composer.read(cx).display_map().wrap_row_count()
     }
 
     /// Resolve the composer surface each render: `(expanded, auto_expanded)`.

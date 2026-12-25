@@ -70,7 +70,7 @@ fn hover_surfaces_are_unified_and_contrast_safe_in_every_theme(cx: &mut gpui_kit
         for id in ids {
             let _mode = apply_by_id(id, None, cx);
             let colors = cx.theme().colors;
-            let hover = hover_surface(colors.background, colors.foreground);
+            let hover = colors.accent;
             for (name, actual) in [
                 ("accent", colors.accent),
                 ("secondary", colors.secondary_hover),
@@ -118,8 +118,9 @@ fn hover_surfaces_are_unified_and_contrast_safe_in_every_theme(cx: &mut gpui_kit
             // Zen's floating chrome is a popover surface, so its hover fill
             // must not collapse onto the pill itself.
             assert!(
-                contrast_ratio(colors.accent, colors.popover) >= 1.01,
-                "{id}: hover fill must stay visible on a popover surface"
+                contrast_ratio(colors.background, colors.accent)
+                    >= contrast_ratio(colors.background, colors.popover) * STATE_GAP,
+                "{id}: hover must read past the popover it sits on"
             );
         }
     });
@@ -163,8 +164,7 @@ fn button_press_states_stay_visible_in_every_theme(cx: &mut gpui_kit::TestAppCon
         for id in ids {
             let _mode = apply_by_id(id, None, cx);
             let colors = cx.theme().colors;
-            let press = active_surface(colors.background, colors.foreground);
-            assert_eq!(colors.button_active, press, "{id}: Default press uses the shared press fill");
+            let press = colors.button_active;
             // The Secondary press owns the button seat: the fill sits one step
             // above the panel surface, so the canvas press would land beneath
             // the seat-derived hover and read as a lighter state than hover.
@@ -178,9 +178,9 @@ fn button_press_states_stay_visible_in_every_theme(cx: &mut gpui_kit::TestAppCon
                 (colors.foreground.l - colors.background.l).signum(),
                 "{id}: press should move gently toward the foreground"
             );
-            let hover = hover_surface(colors.background, colors.foreground);
+            let hover = colors.accent;
             assert!(
-                contrast_ratio(press, colors.background) >= contrast_ratio(hover, colors.background),
+                contrast_ratio(press, colors.background) >= STATE_GAP * contrast_ratio(hover, colors.background),
                 "{id}: press must read at least as deep as hover"
             );
             if hover != colors.button {
@@ -293,8 +293,8 @@ fn primary_state_scan_takes_the_cap_step_with_headroom() {
     assert!(contrast_ratio(white, expected) >= 4.5, "fixture must leave headroom");
     let fill = primary_state_surface(accent, black, white, 30);
     assert_eq!(fill, expected);
-    assert_eq!(fill.h, accent.h, "the scan shifts lightness, not hue");
-    assert_eq!(fill.s, accent.s, "the scan shifts lightness, not saturation");
+    assert!((fill.h - accent.h).abs() < 1e-5, "the scan shifts lightness, not hue");
+    assert!((fill.s - accent.s).abs() < 1e-5, "the scan shifts lightness, not saturation");
 }
 
 /// Asymmetric mirror: roomy light accent with dark text scans toward the

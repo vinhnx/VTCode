@@ -1,5 +1,5 @@
 use super::contrast::{GLASS_ALPHA_FLOOR, hostile_backdrop, vibrancy_backdrop};
-use super::fills::{RAISED_FILL_MAX_STEP, RESTING_FILL_MAX_STEP, filled_surface};
+use super::fills::{LAYER_GAP, RAISED_FILL_MAX_STEP, RESTING_FILL_MAX_STEP, SEPARATION_FLOOR, filled_surface};
 use super::*;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::px;
@@ -831,7 +831,7 @@ fn fills_take_weakest_separating_step_in_every_theme(cx: &mut gpui_kit::TestAppC
             for step in 4_u8..=RESTING_FILL_MAX_STEP {
                 let candidate = mix(colors.background, colors.foreground, f32::from(step) / 100.0);
                 if contrast_ratio(colors.foreground, candidate) >= 4.5
-                    && contrast_ratio(colors.background, candidate) >= 1.04
+                    && contrast_ratio(colors.background, candidate) >= SEPARATION_FLOOR
                 {
                     assert!(
                         resting <= contrast_ratio(colors.background, candidate) + 0.001,
@@ -844,8 +844,8 @@ fn fills_take_weakest_separating_step_in_every_theme(cx: &mut gpui_kit::TestAppC
             for step in 4_u8..=RAISED_FILL_MAX_STEP {
                 let candidate = mix(colors.background, colors.foreground, f32::from(step) / 100.0);
                 if contrast_ratio(colors.foreground, candidate) >= 4.5
-                    && contrast_ratio(colors.background, candidate) >= 1.04
-                    && contrast_ratio(colors.secondary, candidate) >= 1.02
+                    && contrast_ratio(colors.background, candidate) >= SEPARATION_FLOOR
+                    && contrast_ratio(colors.secondary, candidate) >= LAYER_GAP
                 {
                     assert!(
                         raised <= contrast_ratio(colors.background, candidate) + 0.001,
@@ -921,4 +921,65 @@ fn picker_swatches_group_every_entry_by_mode() {
         .expect("dark themes exist");
     assert!(modes[..first_dark].iter().all(|mode| *mode == ThemeMode::Light));
     assert!(modes[first_dark..].iter().all(|mode| *mode == ThemeMode::Dark));
+}
+
+/// The layers must read as separate planes. Only a palette whose text would
+/// drop below AA may stop short, and then no stronger step may be readable.
+#[gpui_kit::test]
+fn layers_hold_their_separation_floors_in_every_theme(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        let ids = [SYSTEM_LIGHT_ID, SYSTEM_DARK_ID]
+            .into_iter()
+            .chain(all_themes().iter().map(|theme| theme.id));
+        for id in ids {
+            let _mode = apply_by_id(id, None, cx);
+            let colors = cx.theme().colors;
+            for (layer, fill, seat, floor, cap) in [
+                ("panel", colors.secondary, colors.background, SEPARATION_FLOOR, RESTING_FILL_MAX_STEP),
+                ("raised", colors.popover, colors.secondary, LAYER_GAP, RAISED_FILL_MAX_STEP),
+            ] {
+                let capped = mix(colors.background, colors.foreground, f32::from(cap) / 100.0);
+                let text_limited = contrast_ratio(colors.foreground, capped) < 4.5;
+                assert!(
+                    contrast_ratio(seat, fill) >= floor || text_limited,
+                    "{id}: {layer} is only {:.3} above its seat",
+                    contrast_ratio(seat, fill)
+                );
+            }
+        }
+        let _mode = apply_by_id(ThemeId::NOIR, None, cx);
+        let colors = cx.theme().colors;
+        assert!(contrast_ratio(colors.background, colors.secondary) >= 1.10, "Noir panels stand off the canvas");
+        assert!(contrast_ratio(colors.secondary, colors.popover) >= 1.08, "Noir menus stand off panels");
+    });
+}
+
+/// A cream canvas has high HSL saturation but almost no visible color. Its
+/// panels must stay as quiet as the canvas rather than turn vivid.
+#[gpui_kit::test]
+fn panels_keep_a_cream_canvas_quiet(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        let chroma = |color: Hsla| {
+            let color = gpui_kit::Rgba::from(color);
+            color.r.max(color.g).max(color.b) - color.r.min(color.g).min(color.b)
+        };
+        for id in ["everforest-light", "vitesse-light", "gruvbox-light", "flexoki-light"] {
+            let _mode = apply_by_id(id, None, cx);
+            let colors = cx.theme().colors;
+            for (name, fill) in [
+                ("panel", colors.secondary),
+                ("menu", colors.popover),
+                ("hover", colors.accent),
+            ] {
+                assert!(
+                    chroma(fill) <= chroma(colors.background) + 0.02,
+                    "{id}: {name} is more colorful ({:.2}) than its canvas ({:.2})",
+                    chroma(fill),
+                    chroma(colors.background)
+                );
+            }
+        }
+    });
 }

@@ -39,6 +39,30 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 - The thread list keeps room for `MIN_VISIBLE_THREAD_ROWS`; projects beyond `MAX_INLINE_PROJECT_ROWS` move to the picker.
 - Settings pages cap their content at `settings::PAGE_MAX_WIDTH`. The Configuration index is exempt because it is a table.
 
+## Layers and labels
+
+`themes/fills.rs` derives every fill from the palette's background and foreground. Each layer takes the weakest step that
+meets its floor, so palettes stay quiet but the planes never merge:
+
+- `SEPARATION_FLOOR` (1.10): a panel against the canvas.
+- `LAYER_GAP` (1.08): a popover or menu against the panel below it.
+- `STATE_GAP` (1.04): hover past the raised layer it sits on, and press past hover.
+
+Text on every fill keeps 4.5:1. `layers_hold_their_separation_floors_in_every_theme` checks the floors in each theme.
+
+Section labels use `eyebrow_label`: sentence case, medium weight, muted color. A label must read quieter than the rows it
+names, so never set it in capitals or at full foreground.
+
+## Composer box
+
+`message-composer-frame` is one raised box in every state: panel fill, 1px border, `radius_lg`, and a 12px inset. Its edge
+meets the conversation column; the draft and both button rows start on the inset. Focus brightens the border, and the
+accent border is reserved for computer use and an auto-expanded draft. The border width never changes, so nothing moves
+on focus. The Zen context row above it is a second box with the same inset.
+
+The draft rests at two rows and grows with the text to five, one row at a time and without easing, so the row being typed
+is never clipped. A longer draft moves to the sixteen-row surface, and only that switch eases.
+
 ## Transcript disclosure rows
 
 Tool, activity, notice, and turn headers share this structure:

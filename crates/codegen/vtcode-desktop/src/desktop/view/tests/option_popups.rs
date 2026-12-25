@@ -260,7 +260,7 @@ fn enlarged_model_popup_stays_inside_a_narrow_window(cx: &mut TestAppContext) {
         let popup = window.find("command-palette").bounds();
         let viewport = window.viewport_size();
         assert!(popup.left() >= px(12.), "popup left={:?}", popup.left());
-        assert!(popup.right() <= viewport.width - px(12.), "popup right={:?}, viewport={viewport:?}", popup.right());
+        assert!(popup.right() <= viewport.width - px(12.), "popup={popup:?}, viewport={viewport:?}");
     })
     .unwrap();
 }

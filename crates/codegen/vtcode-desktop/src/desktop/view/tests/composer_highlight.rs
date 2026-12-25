@@ -52,31 +52,56 @@ fn composer_token_colors_follow_saved_theme_on_startup(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn composer_holds_a_five_row_minimum_with_a_tight_bottom_inset(cx: &mut TestAppContext) {
+fn composer_rests_compact_and_grows_with_the_draft(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let frame = window.find("message-composer-frame").bounds();
+        let rest = window.find("message-composer-frame").bounds();
         let send = window.find("send-prompt").bounds();
-        let line_height = view.read(cx).composer_panel.composer.read(cx).line_height().unwrap_or(px(20.));
+        let row = view.read(cx).composer_panel.composer.read(cx).line_height().unwrap_or(px(20.));
+        // 0.5rem of padding plus the box border.
+        let bottom_gap = rest.bottom() - send.bottom();
         assert!(
-            frame.size.height >= px(line_height.as_f32() * 5.),
-            "the draft area must reserve five rows even when empty: {frame:?}"
+            bottom_gap <= px(9.),
+            "no dead band under the button row: {bottom_gap:?} frame={rest:?} send={send:?}"
         );
-        let bottom_gap = frame.origin.y + frame.size.height - (send.origin.y + send.size.height);
         assert!(
-            bottom_gap <= px(8.),
-            "no dead band under the button row: {bottom_gap:?} frame={frame:?} send={send:?}"
+            window.find("input-state").bounds().size.height <= px(row.as_f32() * 2. + 17.),
+            "an empty draft takes two rows plus the editor padding"
         );
 
-        // Three painted rows must not clip inside the five-row surface.
+        // Growth is immediate, one row each, and stops at five.
+        for (rows, extra) in [(1_usize, 0.), (2, 0.), (3, 1.), (4, 2.), (5, 3.)] {
+            let draft = vec!["line"; rows].join("\n");
+            view.update(cx, |view, cx| {
+                view.composer_panel
+                    .composer
+                    .update(cx, |input, cx| input.set_value(draft.as_str(), window, cx));
+            });
+            window.render_frame(cx);
+            let frame = window.find("message-composer-frame").bounds();
+            let grown = frame.size.height - rest.size.height;
+            assert!(
+                (grown - px(row.as_f32() * extra)).abs() <= px(1.),
+                "{rows} rows grow the box by {extra} rows, not {grown:?}"
+            );
+            assert_eq!(frame.bottom(), rest.bottom(), "the box grows upward");
+            // The editor, padding included, ends above the button row.
+            let editor = window.find("input-state").bounds();
+            let send = window.find("send-prompt").bounds();
+            assert!(editor.bottom() <= send.top(), "{rows} rows run under the buttons: {editor:?} {send:?}");
+            let (expanded, _) = view.read(cx).composer_expansion(cx);
+            assert!(!expanded, "{rows} rows stay on the compact surface");
+        }
+
+        // Clearing the draft returns to rest in the same frame.
         view.update(cx, |view, cx| {
             view.composer_panel
                 .composer
-                .update(cx, |input, cx| input.set_value("one\ntwo\nthree", window, cx));
+                .update(cx, |input, cx| input.set_value("", window, cx));
         });
         window.render_frame(cx);
-        assert_eq!(window.find("message-composer-frame").bounds().size.height, frame.size.height);
+        assert_eq!(window.find("message-composer-frame").bounds().size.height, rest.size.height);
     })
     .unwrap();
 }
@@ -160,7 +185,7 @@ fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
             view.read(cx).composer_panel.composer_height_motion.sampled()
         })
         .unwrap();
-    assert!(reversing < expanded_rows && reversing > 5.0, "reversal must resume mid-surface: {reversing}");
+    assert!(reversing < expanded_rows && reversing > compact, "reversal must resume mid-surface: {reversing}");
 }
 
 #[gpui_kit::test]

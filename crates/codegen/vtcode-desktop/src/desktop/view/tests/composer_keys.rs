@@ -482,12 +482,12 @@ fn recall_refreshes_trigger_suggestions(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn composer_stays_true_borderless_in_both_focus_states(cx: &mut TestAppContext) {
+fn composer_box_insets_its_content_and_holds_still_on_focus(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         let assert_composer_geometry = |window: &gpui_kit::Window| {
             // No separator element: spacing alone separates the text row from
-            // the controls in the true-borderless design.
+            // the controls inside the box.
             assert!(window.try_find("composer-controls-divider").is_none());
             let frame = window.find("message-composer-frame").bounds();
             let actions = window.find("composer-actions").bounds();
@@ -503,6 +503,10 @@ fn composer_stays_true_borderless_in_both_focus_states(cx: &mut TestAppContext) 
             let mode = window.find("composer-mode").bounds();
             assert_eq!(attach.top(), policy.top(), "option cluster shares one row");
             assert_eq!(policy.top(), mode.top(), "option cluster shares one row");
+            // The box edge needs air on both sides: content that touches it
+            // means the frame lost its inset.
+            assert!(attach.left() - frame.left() >= px(8.), "leading controls clear the box edge");
+            assert!(frame.right() - send.right() >= px(8.), "send clears the box edge");
             assert!(attach.right() <= policy.left(), "attach precedes policy");
             assert!(policy.right() <= mode.left(), "policy precedes mode");
         };

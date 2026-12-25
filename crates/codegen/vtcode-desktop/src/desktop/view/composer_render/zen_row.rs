@@ -28,6 +28,7 @@ impl DesktopView {
                         .flex_wrap()
                         .items_center()
                         .gap_2()
+                        .px_3()
                         .py_2()
                         .bg(colors.group_box)
                         .border_1()

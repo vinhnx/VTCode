@@ -1,5 +1,6 @@
 //! WCAG contrast and glass-alpha color math shared by all derived tokens.
 
+use super::fills::{LAYER_GAP, SEPARATION_FLOOR};
 use gpui_kit::Hsla;
 
 use super::*;
@@ -71,14 +72,19 @@ pub(crate) fn text_at_contrast(background: Hsla, foreground: Hsla, minimum: f32)
     mix(foreground, background, low)
 }
 
-/// Linear blend of two colors; `amount` is the share of `upper`.
+/// Linear blend of two colors; `amount` is the share of `upper`, taken in
+/// RGB. Blending HSL lightness alone keeps the lower color's saturation, which
+/// turns a near-white cream vivid yellow as soon as it darkens.
 pub(crate) fn mix(lower: Hsla, upper: Hsla, amount: f32) -> Hsla {
-    Hsla {
-        h: lower.h,
-        s: lower.s,
-        l: lower.l + (upper.l - lower.l) * amount,
-        a: lower.a + (upper.a - lower.a) * amount,
+    let (from, to) = (gpui_kit::Rgba::from(lower), gpui_kit::Rgba::from(upper));
+    let channel = |from: f32, to: f32| from + (to - from) * amount;
+    gpui_kit::Rgba {
+        r: channel(from.r, to.r),
+        g: channel(from.g, to.g),
+        b: channel(from.b, to.b),
+        a: channel(from.a, to.a),
     }
+    .into()
 }
 
 #[derive(Clone, Copy)]
@@ -103,12 +109,14 @@ pub(crate) fn navigation_surfaces(background: Hsla, secondary: Hsla, foreground:
             panel: mix(background, secondary, 0.55),
         }
     };
-    let rail = if contrast_ratio(background, surfaces.rail) < 1.02 {
+    let rail = if contrast_ratio(background, surfaces.rail) < SEPARATION_FLOOR {
         filled_surface(background, foreground, RESTING_FILL_MAX_STEP, None)
     } else {
         surfaces.rail
     };
-    let panel = if contrast_ratio(rail, surfaces.panel) < 1.02 || contrast_ratio(background, surfaces.panel) < 1.02 {
+    let panel = if contrast_ratio(rail, surfaces.panel) < LAYER_GAP
+        || contrast_ratio(background, surfaces.panel) < SEPARATION_FLOOR
+    {
         filled_surface(background, foreground, RAISED_FILL_MAX_STEP, Some(rail))
     } else {
         surfaces.panel

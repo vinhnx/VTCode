@@ -239,7 +239,7 @@ below based on the topic area.
 
 - **File**: `docs/development/desktop-design-system.md`
   - **Content**: Desktop Design System
-  - **Topics**: Start from the spine, Window shell widths, Transcript disclosure rows, Changed-files card, Typography
+  - **Topics**: Start from the spine, Window shell widths, Layers and labels, Composer box, Transcript disclosure rows
   - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
     does Window shell widths work?"
 

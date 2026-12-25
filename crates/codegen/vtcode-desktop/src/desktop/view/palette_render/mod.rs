@@ -158,18 +158,19 @@ impl DesktopView {
                 .into_any_element();
         }
 
+        let popup_rems = if quick_model {
+            22.
+        } else if models {
+            24.5
+        } else {
+            35.
+        };
         let panel = div()
             .id(COMMAND_PALETTE_ELEMENT_ID)
             .test_support()
             .role(gpui_kit::Role::Dialog)
             .aria_label(title)
-            .w(gpui_kit::rems(if quick_model {
-                22.
-            } else if models {
-                24.5
-            } else {
-                35.
-            }))
+            .w(gpui_kit::rems(popup_rems))
             .max_w(max_popup_width)
             .when(models || quick_model || inline_completion, |panel| {
                 panel.rounded_xl().bg(colors.popover).overflow_hidden()
@@ -214,7 +215,12 @@ impl DesktopView {
                 .composer_pill_bounds
                 .for_kind(&self.palette_panel.palette_kind)
             {
-                anchor.attach(pill_bounds, Anchor::TopLeft).anchor(Anchor::BottomLeft)
+                // Snapping keeps its margin only once the popup already
+                // overflows the window, so hold the trailing margin here.
+                let popup_width = gpui_kit::rems(popup_rems).to_pixels(window.rem_size()).min(max_popup_width);
+                let mut target = pill_bounds;
+                target.origin.x = target.origin.x.min(viewport_width - popup_margin - popup_width);
+                anchor.attach(target, Anchor::TopLeft).anchor(Anchor::BottomLeft)
             } else {
                 anchor.anchor(Anchor::BottomLeft)
             };

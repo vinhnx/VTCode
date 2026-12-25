@@ -3,9 +3,8 @@ use crate::desktop::preferences::ChatWidth;
 use gpui_kit::component::theme::Theme;
 
 /// Zen without a workspace (the reported screenshot): the context row above
-/// the input and the button row below it must share one leading spine with
-/// the input text, which itself sits on the transcript spine. Button frames
-/// sit on the spine; same-size ghost buttons carry identical internal
+/// the input and the button row below it must share one leading spine. Both
+/// boxes carry the same inset, so their button frames sit on one line; same-size ghost buttons carry identical internal
 /// padding, so their labels follow.
 #[gpui_kit::test]
 fn composer_rows_share_one_leading_spine_in_zen_without_workspace(cx: &mut TestAppContext) {
@@ -46,9 +45,8 @@ fn composer_rows_share_one_leading_spine_in_zen_without_workspace(cx: &mut TestA
             let send = window.find("send-prompt").bounds();
             assert_eq!(send.size.width, send.size.height, "Send stays circular at {base_size}px");
 
-            // The frame carries no horizontal inset, so the context row
-            // starts on the frame edge and its buttons land on the input
-            // spine directly.
+            // Both boxes start on the conversation column and carry the same
+            // inset, so their buttons land on one spine.
             assert!(
                 (context.origin.x - frame.origin.x).abs() <= px(1.),
                 "context row starts on the frame edge at {base_size}px: context={context:?} frame={frame:?}"
@@ -106,9 +104,9 @@ fn composer_rows_share_one_leading_spine_in_zen_without_workspace(cx: &mut TestA
 }
 
 /// The reported screenshot: the pending `Running` label and the composer
-/// input sat right of the transcript body. Borderless text across the
-/// transcript body, pending row, thread header, and composer frame must
-/// share one leading spine in both modes. The assistant body is Kit-owned
+/// input sat right of the transcript body. The transcript body, pending
+/// row, thread header, and composer box edge must share one leading spine
+/// in both modes, with the draft and its controls inset inside the box. The assistant body is Kit-owned
 /// geometry this change does not touch, so it is the independent
 /// reference; ghost button labels intentionally stay inset by button
 /// padding (matching transcript tool rows), only frames join the spine.
@@ -161,16 +159,19 @@ fn transcript_text_and_chrome_hold_their_spines(cx: &mut TestAppContext) {
             let attach = window.find("attach-files").bounds();
             let policy = window.find("composer-policy").bounds();
             let policy_label = window.find("composer-policy-label").bounds();
-            // Chrome shares one leading edge; transcript text insets to the
-            // header title spine. Only the row-leading button joins the
-            // chrome spine; siblings follow after it with row gaps (center
-            // line pinned below by the button-row test).
-            for (name, other) in [("pending", pending), ("attach", attach)] {
-                assert!(
-                    (other.origin.x - frame.origin.x).abs() <= px(1.),
-                    "{name} starts on the chrome spine at {base_size}px: frame={frame:?} other={other:?}"
-                );
-            }
+            // Chrome shares the box's leading edge; transcript text insets to
+            // the header title spine. The row-leading button starts one box
+            // inset (0.75rem plus the border) inside it, and its siblings
+            // follow with row gaps (center line pinned by the button-row test).
+            assert!(
+                (pending.origin.x - frame.origin.x).abs() <= px(1.),
+                "pending starts on the chrome spine at {base_size}px: frame={frame:?} pending={pending:?}"
+            );
+            let inset = px(base_size * 0.75 + 1.);
+            assert!(
+                (attach.origin.x - frame.origin.x - inset).abs() <= px(1.),
+                "attach starts one inset inside the box at {base_size}px: frame={frame:?} attach={attach:?}"
+            );
             assert!(
                 (body.origin.x - tool_title.origin.x).abs() <= px(1.),
                 "assistant text starts on the header title spine at {base_size}px: body={body:?} title={tool_title:?}"
@@ -337,8 +338,8 @@ fn model_button_shrink_wraps_in_a_wide_column(cx: &mut TestAppContext) {
             "effort packs against the model pill with the row gap: gap={effort_gap:?} model={model:?} effort={effort:?}"
         );
         assert!(
-            (send.right() - frame.right()).abs() <= px(1.),
-            "send still owns the trailing edge: send={send:?} frame={frame:?}"
+            (frame.right() - send.right() - px(window.rem_size().as_f32() * 0.75 + 1.)).abs() <= px(1.),
+            "send still owns the inset trailing edge: send={send:?} frame={frame:?}"
         );
         assert!(
             (model.center().y - effort.center().y).abs() <= px(1.),
@@ -348,11 +349,10 @@ fn model_button_shrink_wraps_in_a_wide_column(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-/// The accent ring is a real edge. While it is painted the draft group and
-/// its action row inset from the ring instead of hugging the border (the
-/// reported screenshot had text ~4px and the send button ~2px from it). The
-/// borderless idle composer keeps the transcript spine, so the inset is
-/// conditional and scales with the UI font.
+/// The box edge is real in every state. The draft group and its action row
+/// inset from it instead of hugging the border (the reported screenshot had
+/// text ~4px and the send button ~2px from it), and the inset scales with the
+/// UI font.
 #[gpui_kit::test]
 fn composer_highlight_insets_content_from_the_ring(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
@@ -370,7 +370,7 @@ fn composer_highlight_insets_content_from_the_ring(cx: &mut TestAppContext) {
             });
         });
         cx.update_window(window, |_, window, cx| {
-            // Reset to the borderless surface before each zoom pass.
+            // Reset to the resting box before each zoom pass.
             view.update(cx, |view, cx| {
                 view.composer_panel
                     .composer

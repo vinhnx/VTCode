@@ -1,26 +1,25 @@
 //! Composer draft editor construction: geometry motion and the
-//! borderless editor element.
+//! editor element inside the composer box.
 
 use super::*;
 
 impl DesktopView {
     pub(super) fn composer_input(&self, window: &mut Window, cx: &mut Context<Self>, composer_expanded: bool) -> Input {
         let weak_view = cx.entity().downgrade();
-        // One size owns the composer geometry. The borderless input carries
-        // no horizontal inset: the draft starts on the transcript spine,
-        // while the button frames below start on it too and their ghost
-        // labels inset by button padding (matching transcript tool rows).
+        // One size owns the composer geometry. The box insets its content, so
+        // the input adds none: the draft and the button frames below start on
+        // one line, and ghost labels inset by button padding (matching
+        // transcript tool rows).
         let composer_size = gpui_kit::component::Size::default();
-        // Two fixed surfaces: five rows while compact, sixteen while tall.
-        // Deriving the height from the wrapped row count clipped drafts whose
-        // measured rows lagged the painted text, and made the toggle appear to
-        // do nothing whenever the draft was shorter than the cap. Long drafts
-        // switch surfaces instead of fighting for more rows; the sampled
-        // motion interpolates between the two heights on every toggle.
+        // The compact surface rests at two rows and follows the draft up to
+        // five, one row at a time without easing, so the row being typed is
+        // never clipped. The tall surface is a fixed sixteen rows, so the
+        // toggle always shows. Long drafts switch surfaces instead of fighting
+        // for more rows; the sampled motion eases only that switch.
         let target_lines = if composer_expanded {
             COMPOSER_EXPANDED_LINES
         } else {
-            COMPOSER_MIN_LINES
+            self.composer_compact_rows(cx)
         } as f32;
         let lines = self
             .composer_panel
@@ -35,7 +34,9 @@ impl DesktopView {
             // Before first layout, match the `rems(1.25)` line height set on the
             // element instead of guessing from the UI font size.
             .unwrap_or(gpui_kit::rems(1.25).to_pixels(window.rem_size()));
-        let composer_height = px(line_height.as_f32() * lines);
+        // Kit pads the text inside the editor, so the slot carries that padding
+        // on top of the rows; without it the last row is clipped.
+        let composer_height = px(line_height.as_f32() * lines) + composer_size.input_py() * 2.;
         // Strip the editor's code-editor chrome (border, background, mono font,
         // taller leading) so it renders like the Textarea it replaced.
         Editor::new(&self.composer_panel.composer)

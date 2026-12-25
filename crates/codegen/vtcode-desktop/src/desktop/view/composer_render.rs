@@ -3,14 +3,18 @@
 use super::*;
 use gpui_kit::base::ElementExt as _;
 
-/// Minimum rows the composer always gives the draft. A draft that needs more
-/// engages the tall surface instead of squeezing the text.
-pub(super) const COMPOSER_MIN_LINES: usize = 5;
+/// Rows the composer gives an empty or short draft. Kit's `Editor` never lays
+/// out fewer than two, so a lower value would clip it.
+pub(super) const COMPOSER_MIN_LINES: usize = 2;
+/// Rows the compact composer grows to. A draft that needs more engages the
+/// tall surface instead of squeezing the text.
+pub(super) const COMPOSER_COMPACT_MAX_LINES: usize = 5;
 /// Row count of the tall editing surface, regardless of draft length.
 pub(super) const COMPOSER_EXPANDED_LINES: usize = 16;
 /// Conversation-column width at which all composer action labels fit on one
-/// row. Below this rem-scaled budget the footer keeps its wrapped fallback.
-const SINGLE_ROW_FOOTER_MIN_REMS: f32 = 40.;
+/// row, including the box's 1.5rem of horizontal inset. Below this rem-scaled
+/// budget the footer keeps its wrapped fallback.
+const SINGLE_ROW_FOOTER_MIN_REMS: f32 = 41.5;
 /// Minimum trailing cluster width: model label, effort, and send/cancel.
 const FOOTER_TRAILING_MIN_REMS: f32 = 15.;
 /// Cap for the shrink-wrapped model button: long labels truncate at this
@@ -71,14 +75,19 @@ impl DesktopView {
         // Expansion is derived from the live draft, not from an edit event:
         // programmatic drafts and width changes take the same path as typing.
         let (composer_expanded, composer_auto_expanded) = self.composer_expansion(cx);
-        // The accent ring turns the otherwise borderless composer into a
-        // contained surface. Its content must then inset from the ring so the
-        // draft and the action row clear the border and its rounded corners.
         let composer_highlighted = self.computer_use_running() || composer_auto_expanded;
-        // Borderless on the transcript spine: the panel carries no horizontal
-        // pad of its own, so the draft starts exactly where assistant body
-        // text starts. The outer centering wrapper below owns the narrow-
-        // window edge inset (mirroring the scroller's row wrapper).
+        // One border width in every state, so focus and highlight change the
+        // tone and never the geometry.
+        let composer_edge = if composer_highlighted {
+            colors.primary
+        } else if self.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window) {
+            themes::hairline(colors.secondary, colors.foreground)
+        } else {
+            themes::soft_edge_color(&colors)
+        };
+        // The composer box spans the conversation column. The outer centering
+        // wrapper below owns the narrow-window edge inset (mirroring the
+        // scroller's row wrapper).
         let mut panel = div()
             .flex()
             .flex_col()
@@ -150,9 +159,8 @@ impl DesktopView {
         // Normal mode folds workspace, connection, and mode controls into the
         // sidebar, Settings, and the button row; only the zen no-workspace
         // state keeps this row, where the picker is the only visible path to
-        // choose one (the zen empty state has no workspace link). The frame
-        // carries no horizontal inset, so the row needs none either: its
-        // button frames start on the input spine directly.
+        // choose one (the zen empty state has no workspace link). The row is
+        // its own box with the frame's inset, so both button rows share a spine.
         if let Some(row) = self.composer_zen_context_row(colors, cx) {
             panel = panel.child(row);
         }
@@ -262,8 +270,8 @@ impl DesktopView {
                         }),
                     )
                     .child({
-                        // Borderless while idle; computer use layers its badge and
-                        // accent ring on top only while armed.
+                        // A raised box at rest; computer use layers its badge
+                        // and accent edge on top only while armed.
                         div()
                             .id("message-composer-frame")
                             .test_support()
@@ -272,21 +280,19 @@ impl DesktopView {
                             .when(self.computer_use_enabled(), |frame| {
                                 frame.child(self.computer_use_composer_badges(cx))
                             })
-                            // The accent marks both the computer-use armed
-                            // state and an auto-expanded draft: the tall
+                            // The accent edge marks both the computer-use
+                            // armed state and an auto-expanded draft: the tall
                             // surface must announce itself without relying on
                             // the tiny toggle glyph alone.
-                            .when(composer_highlighted, |frame| {
-                                frame
-                                    .border_1()
-                                    .border_color(cx.theme().colors.primary)
-                                    .rounded(cx.theme().radius_lg)
-                                    // One inset for every framed child: the
-                                    // draft group and the computer-use badge
-                                    // row above it both clear the ring.
-                                    .px_3()
-                                    .pb_1()
-                            })
+                            .border_1()
+                            .border_color(composer_edge)
+                            .bg(colors.secondary)
+                            .rounded(cx.theme().radius_lg)
+                            // One inset for every framed child: the draft
+                            // group and the computer-use badge row above it
+                            // both clear the edge and its rounded corners.
+                            .px_3()
+                            .pb_1()
                             .child({
                                 let group = InputGroup::new("message-composer")
                                     .with_size(composer_size)
@@ -295,13 +301,15 @@ impl DesktopView {
                                     .border_0()
                                     .bg(cx.theme().transparent)
                                     .focus_ring(false)
-                                    .py_2()
+                                    // No top padding: the editor already pads
+                                    // its first row by the same amount.
+                                    .pt_0()
                                     // Kit's block-end addon carries 8px of its
                                     // own bottom padding; trim the group's
                                     // share so the gap below the buttons stays
                                     // a few pixels instead of a visible band.
                                     .pb_1()
-                                    .when(self.pane_layout.zen_mode, |group| group.py_3().pb_1())
+                                    .when(self.pane_layout.zen_mode, |group| group.pt_1())
                                     .input(input)
                                     .addon(
                                         InputGroupAddon::new("composer-actions")

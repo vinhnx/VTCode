@@ -85,7 +85,7 @@ impl DesktopView {
                     .text_color(colors.foreground)
                     .child(title),
             );
-        let prelude = div().flex().flex_col().items_start().gap_3().pb_6().child(signature).when(
+        let prelude = div().flex().flex_col().items_start().gap_2().pb_3().child(signature).when(
             workspace_context.is_some() || self.workspace_selection.workspace_selection_pending,
             |prelude| {
                 // Keep the heading steady as folder validation gives way to

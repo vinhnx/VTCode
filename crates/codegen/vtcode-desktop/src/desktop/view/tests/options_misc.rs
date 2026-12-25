@@ -876,14 +876,13 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn borderless_composer_keeps_input_and_layout(cx: &mut TestAppContext) {
+fn composer_box_keeps_input_and_layout(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.activate_composer(window, cx));
         window.render_frame(cx);
-        // CLI-minimal contract: the card chrome and the prompt marker are
-        // gone, so the placeholder and caret carry the input affordance and
-        // the frame must still lay out with height.
+        // The box, placeholder, and caret carry the input affordance; there is
+        // no prompt marker.
         assert!(window.try_find("composer-prompt-marker").is_none());
         let frame = window.find("message-composer-frame").bounds();
         assert!(frame.size.height > px(0.));

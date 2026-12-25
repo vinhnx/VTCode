@@ -223,19 +223,18 @@ pub(super) fn panel_title(
     div().text_lg().font_semibold().text_color(colors.foreground).child(text.into())
 }
 
-/// Eyebrow section label: owns the ALL-CAPS style for short sidebar,
-/// utilities, and popover headers. Callers pass natural case; casing is applied
-/// once here. Uppercasing is opaque to most scripts, so localized text keeps
-/// its own casing; eyebrows share the micro tier with help text.
+/// Eyebrow section label for short sidebar, utility, and popover headers. It
+/// names the rows below it, so it stays muted and in the caller's own casing
+/// rather than competing with them. Eyebrows share the micro tier with help text.
 pub(super) fn eyebrow_label(
     text: impl AsRef<str>,
     colors: &gpui_kit::component::theme::ThemeColor,
 ) -> impl IntoElement {
     div()
         .text_xs()
-        .font_semibold()
-        .text_color(themes::label_foreground(colors))
-        .child(gpui_kit::SharedString::from(text.as_ref().to_uppercase()))
+        .font_medium()
+        .text_color(colors.muted_foreground)
+        .child(gpui_kit::SharedString::from(text.as_ref().to_owned()))
 }
 
 /// One panel toolbar row: leading content pinned left, trailing actions
@@ -785,15 +784,28 @@ fn status_alert(
         .role(gpui_kit::Role::Alert)
         .aria_label(message.clone())
         .w_full()
+        .flex()
+        .items_start()
+        .gap_2()
         .px_3()
         .py_2()
         .rounded_md()
         .border_1()
-        .border_color(accent)
+        .border_color(themes::soft_edge_color(colors))
         .bg(colors.secondary)
         .text_sm()
         .text_color(colors.secondary_foreground)
-        .child(message)
+        // The marker alone carries the severity tone, centered on the first
+        // text line, so a long-lived notice does not outline the whole row.
+        .child(
+            div()
+                .h(gpui_kit::rems(1.25))
+                .flex()
+                .items_center()
+                .flex_shrink_0()
+                .child(div().size_1p5().rounded_full().bg(accent)),
+        )
+        .child(div().flex_1().min_w_0().child(message))
         .into_any_element()
 }
 

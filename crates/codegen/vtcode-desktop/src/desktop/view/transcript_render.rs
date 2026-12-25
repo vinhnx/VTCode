@@ -259,18 +259,18 @@ impl DesktopView {
             .flex()
             .flex_col()
             .when(self.restored_history.restored_activity_history_incomplete, |wrap| {
-                wrap.child(div().pt_2().px(themes::layout::conversation::GUTTER).child(warning_alert(
+                wrap.child(self.conversation_content_column(div().pt_2().child(warning_alert(
                     "activity-history-warning",
                     rust_i18n::t!("app.inspector.partial_activity_history").to_string(),
                     &wrap_colors,
-                )))
+                ))))
             })
             .when(self.restored_history.restored_review_history_incomplete, |wrap| {
-                wrap.child(div().pt_2().px(themes::layout::conversation::GUTTER).child(warning_alert(
+                wrap.child(self.conversation_content_column(div().pt_2().child(warning_alert(
                     "review-history-warning",
                     rust_i18n::t!("app.inspector.partial_review_history").to_string(),
                     &wrap_colors,
-                )))
+                ))))
             })
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element();
