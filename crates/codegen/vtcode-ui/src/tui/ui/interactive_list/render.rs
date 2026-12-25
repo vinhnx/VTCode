@@ -7,6 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, List, ListDirection, ListItem, ListState, Paragraph, Wrap};
 
 use super::{SelectionEntry, SelectionListState};
+use crate::tui::core_tui::session::styling::SessionStyles;
 use crate::tui::ui::search::ListSearchFilter;
 
 fn controls_hint() -> String {
@@ -26,15 +27,26 @@ fn selection_border_set() -> ratatui::symbols::border::Set<'static> {
     )
 }
 
-mod styles {
-    use ratatui::style::{Color, Modifier, Style};
+/// Theme-derived styles for the standalone selector.
+///
+/// The selector owns the whole screen, so it paints the theme background too:
+/// a theme's text is only guaranteed readable on its own surface.
+struct SelectionStyles {
+    base: Style,
+    muted: Style,
+    highlight: Style,
+}
 
-    pub const ITEM_NUMBER: Style = Style::new().fg(Color::DarkGray).add_modifier(Modifier::DIM);
-    pub const DESCRIPTION: Style = Style::new().fg(Color::DarkGray);
-    pub const DEFAULT_TEXT: Style = Style::new().fg(Color::Gray).add_modifier(Modifier::DIM);
-    pub const HIGHLIGHT: Style = Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-    pub const SEARCH_LABEL: Style = Style::new().fg(Color::Gray).add_modifier(Modifier::DIM);
-    pub const SEARCH_QUERY: Style = Style::new().fg(Color::White);
+impl SelectionStyles {
+    fn from_active_theme() -> Self {
+        let theme = crate::tui::core_tui::style::theme_from_styles(&crate::theme::active_styles());
+        let styles = SessionStyles::new(theme);
+        Self {
+            base: styles.default_style(),
+            muted: styles.muted_text_style(),
+            highlight: styles.modal_list_highlight_style(),
+        }
+    }
 }
 
 /// Split the selector chrome into instruction / search / list / footer rows.
@@ -84,6 +96,7 @@ pub(super) fn draw_selection_ui(
     state: &SelectionListState,
     list_state: &mut ListState,
 ) -> Result<()> {
+    let styles = SelectionStyles::from_active_theme();
     let selected_index = state.selected_visible_index();
     list_state.select(selected_index);
     terminal
@@ -96,6 +109,7 @@ pub(super) fn draw_selection_ui(
             if area.width == 0 || area.height == 0 {
                 return;
             }
+            frame.buffer_mut().set_style(area, styles.base);
             let instruction_lines = instructions.lines().count().max(1) as u16;
             let instruction_height = instruction_lines.saturating_add(2);
             let (instructions_area, search_area, list_area, footer_area) =
@@ -110,9 +124,9 @@ pub(super) fn draw_selection_ui(
                 let query = state.query();
                 let cursor = if query.is_empty() { "" } else { "▌" };
                 let line = Line::from(vec![
-                    Span::styled("Filter: ", styles::SEARCH_LABEL),
-                    Span::styled(query.to_string(), styles::SEARCH_QUERY),
-                    Span::styled(cursor.to_string(), styles::HIGHLIGHT),
+                    Span::styled("Filter: ", styles.muted),
+                    Span::styled(query.to_string(), styles.base),
+                    Span::styled(cursor.to_string(), styles.highlight),
                 ]);
                 frame.render_widget(Paragraph::new(line), search_area);
             }
@@ -120,7 +134,7 @@ pub(super) fn draw_selection_ui(
             let visible = state.visible_indices();
             let mut items: Vec<ListItem> = Vec::with_capacity(visible.len().max(1));
             if visible.is_empty() {
-                items.push(ListItem::new(Line::from(Span::styled(NO_MATCHES.to_string(), styles::DESCRIPTION))));
+                items.push(ListItem::new(Line::from(Span::styled(NO_MATCHES.to_string(), styles.muted))));
             } else {
                 for &original_index in visible.iter() {
                     let Some(entry) = entries.get(original_index) else {
@@ -129,14 +143,14 @@ pub(super) fn draw_selection_ui(
                     // Show the original 1-based number so digit jumps and
                     // long lists stay anchored to the unfiltered catalog.
                     let mut lines = vec![Line::from(vec![
-                        Span::styled(format!("{:2}. ", original_index + 1), styles::ITEM_NUMBER),
+                        Span::styled(format!("{:2}. ", original_index + 1), styles.muted),
                         Span::raw(entry.title.as_str()),
                     ])];
                     if let Some(description) = entry.description.as_ref()
                         && !description.is_empty()
                         && description != &entry.title
                     {
-                        lines.push(Line::from(Span::styled(format!("    {description}"), styles::DESCRIPTION)));
+                        lines.push(Line::from(Span::styled(format!("    {description}"), styles.muted)));
                     }
                     // Shared rhythm: one blank separator row between entries so
                     // dense standalone pickers match the core modal lists.
@@ -155,8 +169,8 @@ pub(super) fn draw_selection_ui(
                         })
                         .border_set(selection_border_set()),
                 )
-                .style(styles::DEFAULT_TEXT)
-                .highlight_style(styles::HIGHLIGHT)
+                .style(styles.base)
+                .highlight_style(styles.highlight)
                 .highlight_symbol("→ ")
                 .direction(ListDirection::TopToBottom)
                 .scroll_padding(1);
@@ -174,11 +188,11 @@ pub(super) fn draw_selection_ui(
                         && !description.is_empty()
                         && description != &entry.title
                     {
-                        summary_lines.push(Line::from(Span::styled(format!("  {description}"), styles::DESCRIPTION)));
+                        summary_lines.push(Line::from(Span::styled(format!("  {description}"), styles.muted)));
                     }
                 }
                 None => {
-                    summary_lines.push(Line::from(Span::styled(NO_MATCHES, styles::DESCRIPTION)));
+                    summary_lines.push(Line::from(Span::styled(NO_MATCHES, styles.muted)));
                 }
             }
 
@@ -190,7 +204,7 @@ pub(super) fn draw_selection_ui(
                 } else {
                     NUMBER_JUMP_HINT
                 },
-                styles::DESCRIPTION,
+                styles.muted,
             )));
 
             let footer = Paragraph::new(summary_lines)

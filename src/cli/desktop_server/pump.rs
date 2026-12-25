@@ -20,6 +20,12 @@ pub(super) fn spawn_session_pump(
         let mut command_output = command_output::CommandOutput::default();
         let mut text_stream = protocol::TextStreamCursor::default();
         let mut published_subagents: Option<protocol::SubagentsChanged> = None;
+        // An older client knows only whole snapshots, so it gets every one.
+        let client_reads_deltas = state
+            .lock()
+            .await
+            .client_protocol
+            .is_none_or(|version| version >= protocol::TEXT_DELTA_PROTOCOL_VERSION);
         while commands_open || events_open {
             tokio::select! {
                 command = commands.recv(), if commands_open => match command {
@@ -136,7 +142,8 @@ pub(super) fn spawn_session_pump(
                     report_dropped_events(&events);
                     match event {
                         Some(protocol::LiveEvent::TextDelta { item_id, offset, delta }) => {
-                            if let Some((offset, delta)) = text_stream.extend(&item_id, offset, &delta)
+                            if client_reads_deltas
+                                && let Some((offset, delta)) = text_stream.extend(&item_id, offset, &delta)
                                 && let Err(error) = publish_text_delta_for_runtime(
                                     &session_id,
                                     (&item_id, offset, delta),
@@ -149,7 +156,12 @@ pub(super) fn spawn_session_pump(
                             }
                         }
                         Some(protocol::LiveEvent::Thread(event)) => {
-                            let audience = match text_stream.observe(event.event()) {
+                            let delivery = if client_reads_deltas {
+                                text_stream.observe(event.event())
+                            } else {
+                                protocol::TextDelivery::Event
+                            };
+                            let audience = match delivery {
                                 protocol::TextDelivery::Event => EventAudience::All,
                                 protocol::TextDelivery::Suffix { item_id, offset, text } => {
                                     if !text.is_empty()

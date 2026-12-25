@@ -20,7 +20,7 @@ impl Session {
         }));
     }
 
-    /// Show a help modal using the ratatui-cheese Help widget.
+    /// Show the keyboard help table.
     ///
     /// The help flag travels on the request so a queued help modal still
     /// renders as help when it activates instead of clobbering the overlay
@@ -132,6 +132,7 @@ impl Session {
             search: None,
             secure_prompt: request.secure_prompt,
             is_help_modal: request.is_help_modal,
+            help_scroll: 0,
             restore_input: true,
             restore_cursor: true,
             status: None,
@@ -166,6 +167,7 @@ impl Session {
             restore_input: true,
             restore_cursor: true,
             is_help_modal: false,
+            help_scroll: 0,
             status: request.status,
         };
         self.input_enabled = false;

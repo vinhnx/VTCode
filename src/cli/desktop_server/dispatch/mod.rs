@@ -29,7 +29,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
 
     if request.method == method::INITIALIZE {
         let params: protocol::InitializeParams = parse_params(&request.params)?;
-        let selected = params.protocol.negotiate(protocol::PROTOCOL_VERSION)?;
+        let selected = params.protocol.negotiate_range(protocol::SUPPORTED_PROTOCOLS)?;
         let result = protocol::InitializeResult {
             protocol: selected,
             workspace: context.workspace.to_string_lossy().into_owned(),
@@ -47,7 +47,10 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                 .browser
                 .then(|| browser_link::spawn_browser_link(&context.state, context.notifications.clone())),
         );
-        context.state.lock().await.initialized = true;
+        let mut state = context.state.lock().await;
+        state.initialized = true;
+        state.client_protocol = Some(selected);
+        drop(state);
         return Ok((serde_json::to_value(result)?, false));
     }
 

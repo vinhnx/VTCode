@@ -581,3 +581,20 @@ async fn plan_approval_waits_for_an_open_quit_dialog() {
         .expect("approval result");
     assert_eq!(outcome, PlanConfirmationOutcome::Execute);
 }
+
+#[test]
+fn plan_code_rows_stay_preformatted_and_prose_does_not() {
+    let (command_tx, mut command_rx) = mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(command_tx);
+    let plan = "Run the check.\n\n```\ncargo check\n```\n";
+    assert!(super::append_markdown_message(&handle, InlineMessageKind::Agent, plan));
+
+    let mut flags = Vec::new();
+    while let Ok(command) = command_rx.try_recv() {
+        if let InlineCommand::AppendLine { segments, .. } = command {
+            flags.extend(segments.into_iter().map(|segment| (segment.text, segment.style.preformatted)));
+        }
+    }
+    let flag = |needle: &str| flags.iter().find(|(text, _)| text.contains(needle)).map(|(_, flag)| *flag);
+    assert_eq!((flag("Run the check"), flag("cargo check")), (Some(false), Some(true)), "{flags:?}");
+}

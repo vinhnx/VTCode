@@ -10,8 +10,8 @@ use crate::cli::messages;
 pub async fn handle_skills_create(skill_path: &Path) -> Result<()> {
     if skill_path.exists() {
         bail!(
-            "{}\n{}",
-            messages::error(&format!("Skill path already exists: {}", skill_path.display())),
+            "Skill path already exists: {}\n{}",
+            skill_path.display(),
             messages::hint("Choose a different name or remove the existing skill first.")
         );
     }

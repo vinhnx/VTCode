@@ -154,8 +154,8 @@ desktop client, so the same theme id renders the same palette in the terminal an
 
 | Theme | Mode | Description |
 | --- | --- | --- |
-| noir | Dark | Near-black canvas, neutral white text, Ciapre accents |
-| ciapre | Dark | Default warm amber theme |
+| noir | Dark | Default: near-black canvas, neutral white text, Ciapre accents |
+| ciapre | Dark | Warm amber theme |
 | ciapre-dark | Dark | Alternative warm amber theme |
 | ciapre-blue | Dark | Blue variant of Ciapre |
 | ansi-classic | Dark | Classic ANSI palette |

@@ -13,6 +13,7 @@ mod jump_to_last_change;
 mod large_input;
 mod local_agents;
 mod misc;
+mod noir_layout;
 mod overlay_list;
 mod queue_inputs;
 mod raw_paste;

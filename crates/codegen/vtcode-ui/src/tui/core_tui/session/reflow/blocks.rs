@@ -1,12 +1,9 @@
 use ratatui::prelude::*;
 use vtcode_commons::diff_paths::{is_diff_addition_line, is_diff_deletion_line};
 
-use super::super::super::style::{
-    ratatui_color_from_ansi, ratatui_pty_style_from_inline, ratatui_style_from_ansi, ratatui_style_from_inline,
-};
+use super::super::super::style::{ratatui_color_from_ansi, ratatui_pty_style_from_inline, ratatui_style_from_inline};
 use super::super::super::types::{InlineLinkRange, InlineMessageKind, InlineTextStyle};
 use super::super::message::RenderedTranscriptLink;
-use super::super::styling::tool_inline_style_for;
 use super::super::{Session, TranscriptLine, render, text_utils};
 use super::helpers::{
     diff_row_bg, has_summary_prefix, is_diff_row_spans, is_tree_detail_text, parse_tool_call_prefix,
@@ -50,19 +47,10 @@ impl Session {
         style
     }
 
-    fn tool_header_action_style(&self, action: &str) -> Style {
-        if action == "Ran" {
-            let style = InlineTextStyle {
-                color: self.theme.primary.or(self.theme.foreground),
-                ..InlineTextStyle::default()
-            }
-            .bold();
-            return ratatui_style_from_inline(&style, self.theme.foreground).remove_modifier(Modifier::DIM);
-        }
-
-        let tool_style = tool_inline_style_for(action, &self.theme);
-        let fallback = self.theme.tool_accent.or(self.theme.primary).or(self.theme.foreground);
-        ratatui_style_from_ansi(tool_style.to_ansi_style(fallback)).remove_modifier(Modifier::DIM)
+    /// Tool verbs lead by weight, not color: accents are reserved for the
+    /// brand, the prompt and the selection, and red for failures.
+    fn tool_header_action_style(&self) -> Style {
+        self.tool_header_body_style().add_modifier(Modifier::BOLD)
     }
 
     fn tool_header_body_style(&self) -> Style {
@@ -339,7 +327,7 @@ impl Session {
                             }
                             let action_start = prefix.len() - action.len();
                             styled_spans.push(Span::styled(prefix[..action_start].to_owned(), bullet_style));
-                            styled_spans.push(Span::styled(action.to_owned(), self.tool_header_action_style(action)));
+                            styled_spans.push(Span::styled(action.to_owned(), self.tool_header_action_style()));
                             let rest = &text[prefix.len()..];
                             if !rest.is_empty() {
                                 styled_spans.push(Span::styled(rest.to_owned(), self.tool_header_body_style()));
@@ -605,7 +593,7 @@ impl Session {
                 let bullet = &prefix[..prefix.len() - action.len()];
                 body_spans.push(Span::styled(bullet.to_owned(), bullet_style));
 
-                body_spans.push(Span::styled(action.to_owned(), self.tool_header_action_style(action)));
+                body_spans.push(Span::styled(action.to_owned(), self.tool_header_action_style()));
 
                 let rest = &header_text[prefix.len()..];
                 if !rest.is_empty() {

@@ -5,18 +5,11 @@ use super::*;
 
 impl DesktopView {
     /// The band behind the toolbar and the side pane's header, which form one
-    /// row. It is chrome, not content: in translucent mode it floats fully
-    /// transparent on the window vibrancy instead of painting a band over it
+    /// row. It is chrome, not content: in translucent mode it stays empty
+    /// over the root body's chrome glass instead of painting a second band
     /// (see `toolbar_chrome`).
     pub(super) fn toolbar_surface(&self, cx: &App) -> gpui_kit::Hsla {
-        let colors = &cx.theme().colors;
-        themes::toolbar_chrome(
-            self.effective_translucent_sidebar(),
-            colors.background,
-            colors.secondary,
-            colors.foreground,
-        )
-        .band
+        themes::toolbar_chrome(self.effective_translucent_sidebar(), &cx.theme().colors).band
     }
 
     /// Thread identity inside the title bar, shown while
@@ -381,13 +374,7 @@ impl DesktopView {
         // Share the toolbar's surface derivation with the band fill so the
         // quiet entry icon is always calibrated to the surface it paints on,
         // including the translucent window-vibrancy case modeled by the rail.
-        let faded = themes::toolbar_chrome(
-            self.effective_translucent_sidebar(),
-            theme.colors.background,
-            theme.colors.secondary,
-            theme.colors.foreground,
-        )
-        .icon_tone;
+        let faded = themes::toolbar_chrome(self.effective_translucent_sidebar(), &theme.colors).icon_tone;
         // The toolbar only renders outside zen mode; the toggle always offers entry here.
         group = group.child(zen_mode_toggle(false, Some(faded), &self.focus_handle));
         Toolbar::new("header-toolbar").small().child(group)

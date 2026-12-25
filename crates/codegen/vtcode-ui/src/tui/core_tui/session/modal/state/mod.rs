@@ -23,6 +23,8 @@ pub struct ModalState {
     pub(crate) restore_cursor: bool,
     pub(crate) search: Option<ModalSearchState>,
     pub(crate) is_help_modal: bool,
+    /// First visible row of the help table; the renderer clamps it.
+    pub(crate) help_scroll: usize,
 }
 
 /// State for a multi-step wizard modal with tabs for navigation
@@ -447,7 +449,28 @@ impl ModalState {
         }
     }
 
+    /// Scroll the help table. Returns whether the key was a scroll key.
+    pub(crate) fn scroll_help_with_key(&mut self, code: KeyCode) -> bool {
+        const PAGE_ROWS: usize = 8;
+        if !self.is_help_modal {
+            return false;
+        }
+        self.help_scroll = match code {
+            KeyCode::Up => self.help_scroll.saturating_sub(1),
+            KeyCode::Down => self.help_scroll.saturating_add(1),
+            KeyCode::PageUp => self.help_scroll.saturating_sub(PAGE_ROWS),
+            KeyCode::PageDown => self.help_scroll.saturating_add(PAGE_ROWS),
+            KeyCode::Home => 0,
+            KeyCode::End => usize::MAX,
+            _ => return false,
+        };
+        true
+    }
+
     pub(crate) fn handle_list_mouse_scroll(&mut self, down: bool) -> ModalListKeyResult {
+        if self.scroll_help_with_key(if down { KeyCode::Down } else { KeyCode::Up }) {
+            return ModalListKeyResult::Redraw;
+        }
         let Some(list) = self.list.as_mut() else {
             return ModalListKeyResult::NotHandled;
         };

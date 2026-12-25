@@ -27,6 +27,7 @@ pub(crate) use desktop_notice::{DesktopSuggestNotice, take_desktop_suggest_notic
 pub(crate) use first_run::run_setup_wizard;
 use resume::{resolve_session_resume, validate_resume_all_usage};
 use theme::determine_theme;
+pub(crate) use theme::explicitly_recorded;
 pub(crate) use validation::validate_runtime_provider;
 use validation::{apply_cli_permission_overrides, validate_full_auto_configuration, validate_startup_configuration};
 use vtcode_config::PromptCacheRetention;
@@ -367,7 +368,14 @@ impl StartupContext {
             // the client's first request.
             let defer_prompt_size_check =
                 uses_interactive_ui || matches!(args.command.as_ref(), Some(Commands::DesktopServer));
-            validate_startup_configuration(&config, &loaded.workspace, args.quiet, defer_prompt_size_check).await?;
+            validate_startup_configuration(
+                &config,
+                &loaded.workspace,
+                args.quiet,
+                startup_policy.resolve_provider_auth() && !startup_policy.allow_missing_provider_auth(),
+                defer_prompt_size_check,
+            )
+            .await?;
         }
 
         let (custom_session_id, session_resume) = resolve_session_resume(args)?;
@@ -418,7 +426,8 @@ impl StartupContext {
         let skip_auth = !startup_policy.resolve_provider_auth();
         let skip_runtime_init = !startup_policy.initialize_runtime();
 
-        let theme_fut = determine_theme(args, &config, startup_policy.read_theme_preference());
+        let fit_terminal = startup_policy.run_terminal_probe() && !loaded.theme_chosen;
+        let theme_fut = determine_theme(args, &config, fit_terminal, startup_policy.read_theme_preference());
         let dot_folder_fut = async {
             if startup_policy.initialize_dot_folder() {
                 initialize_dot_folder().await.ok();

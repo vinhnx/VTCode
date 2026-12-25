@@ -220,6 +220,12 @@ impl TranscriptItem {
         self.has_role(TranscriptRole::Assistant)
     }
 
+    /// An assistant row with nothing to read, such as a restored message that
+    /// only carried tool calls. It keeps its identity but takes no space.
+    pub(crate) fn is_blank_assistant(&self) -> bool {
+        self.is_assistant() && self.text.trim().is_empty()
+    }
+
     pub(crate) fn is_reasoning(&self) -> bool {
         self.has_role(TranscriptRole::Reasoning)
     }

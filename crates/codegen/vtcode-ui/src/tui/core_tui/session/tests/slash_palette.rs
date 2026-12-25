@@ -270,7 +270,7 @@ fn slash_panel_renders_search_field_above_results() {
     assert!(search_index < item_index);
     // Layout oracle: the exact frame text, not just field-above-result order.
     assert_frame_snapshot!(&lines.join("\n"), @r###"
-> VT Code (VERSION)
+V VT Code (VERSION)
 
 
 
@@ -280,7 +280,7 @@ fn slash_panel_renders_search_field_above_results() {
 ↑↓ Navigate · Enter run · Tab complete · Esc dismiss
 > re
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-┃ /review Review current diff
+┃ /review  Review current diff
 "###);
 }
 

@@ -53,6 +53,37 @@ fn edit_startup_mode_keeps_permissions_config_shape() {
 }
 
 #[test]
+#[serial_test::serial]
+fn setup_picks_a_theme_that_fits_the_terminal_and_keeps_a_recorded_one() {
+    use vtcode_commons::ansi_capabilities::{ColorScheme, set_color_scheme_override};
+    use vtcode_config::root::ColorSchemeMode;
+
+    let theme_after_setup = |scheme, mode, recorded: Option<&str>| {
+        let mut theme = String::new();
+        let file = recorded.map(|theme| format!("agent.theme = '{theme}'\n"));
+        with_hermetic_workspace(file.as_deref(), None, |workspace| {
+            let mut config = base_config();
+            config.ui.color_scheme_mode = mode;
+            if let Some(recorded) = recorded {
+                config.agent.theme = recorded.to_owned();
+            }
+            set_color_scheme_override(Some(scheme));
+            apply_default_theme(workspace, &mut config);
+            set_color_scheme_override(None);
+            theme = config.agent.theme;
+        });
+        theme
+    };
+
+    use ColorScheme::{Dark, Light};
+    assert_eq!(theme_after_setup(Light, ColorSchemeMode::Auto, None), "vitesse-light");
+    assert_eq!(theme_after_setup(Dark, ColorSchemeMode::Auto, None), "noir");
+    assert_eq!(theme_after_setup(Light, ColorSchemeMode::Dark, None), "noir");
+    assert_eq!(theme_after_setup(Dark, ColorSchemeMode::Light, None), "vitesse-light");
+    assert_eq!(theme_after_setup(Light, ColorSchemeMode::Auto, Some("noir")), "noir");
+}
+
+#[test]
 fn first_run_selection_does_not_write_old_mode_fields() {
     let mut config = base_config();
 

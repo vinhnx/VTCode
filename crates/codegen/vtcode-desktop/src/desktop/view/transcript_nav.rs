@@ -38,6 +38,7 @@ impl DesktopView {
         item.turn_group_head
             || (!(item.turn_grouped && !item.turn_group_expanded)
                 && !item.is_hidden_change()
+                && (!item.is_blank_assistant() || item.shows_summary_card())
                 && !(item.activity_grouped && !item.activity_group_head && !item.activity_expanded))
     }
 

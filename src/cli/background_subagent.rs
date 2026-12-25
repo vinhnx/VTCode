@@ -21,7 +21,7 @@ pub(crate) async fn handle_background_subagent_command(
     if args.prompt.trim().is_empty() {
         bail!(
             "{}\n{}",
-            messages::error("Background subagent prompt cannot be empty."),
+            "Background subagent prompt cannot be empty.",
             messages::hint("Pass instructions after the agent name.")
         );
     }

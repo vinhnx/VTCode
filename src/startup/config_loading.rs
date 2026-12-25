@@ -18,6 +18,8 @@ pub(super) struct LoadedStartupConfig {
     pub(super) full_auto_requested: bool,
     pub(super) automation_prompt: Option<String>,
     pub(super) primary_agent_explicitly_configured: bool,
+    /// Whether a config layer or this run's setup settled `agent.theme`.
+    pub(super) theme_chosen: bool,
 }
 
 pub(super) async fn load_startup_config(args: &Cli) -> Result<LoadedStartupConfig> {
@@ -77,6 +79,7 @@ pub(super) async fn load_startup_config(args: &Cli) -> Result<LoadedStartupConfi
                 full_auto_requested: false,
                 automation_prompt: None,
                 primary_agent_explicitly_configured: false,
+                theme_chosen: false,
             });
         }
         Err(error) => return Err(error).context("Failed to load configuration"),
@@ -106,6 +109,7 @@ pub(super) async fn load_startup_config(args: &Cli) -> Result<LoadedStartupConfi
     // (`effective_config()`) on every launch; `manager.config()` below is the
     // single owned clone for this startup.
     let primary_agent_explicitly_configured = manager.has_explicit_top_level_key("default_primary_agent");
+    let theme_recorded = manager.has_explicit_dotted_key("agent.theme");
     let mut config = manager.config().clone();
     apply_cli_provider_selection(&mut config, args);
     migrate_aux_provider_preferences(&mut config, &manager, &workspace, args.provider.is_some()).await;
@@ -136,6 +140,7 @@ pub(super) async fn load_startup_config(args: &Cli) -> Result<LoadedStartupConfi
         full_auto_requested,
         automation_prompt,
         primary_agent_explicitly_configured,
+        theme_chosen: theme_recorded || first_run_occurred,
     })
 }
 

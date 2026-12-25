@@ -26,6 +26,34 @@ between the agent and the TUI).
 Do **not** assemble `InlineListItem { .. }` literals in command/UI code; call the factories and tweak with
 `with_search_value` / `with_badge` when needed.
 
+## Color roles
+
+Every theme maps to the same few roles, so a screen reads the same way in any palette:
+
+- **Foreground**: prose, the user's own words, tool verbs, and the model name.
+- **Muted** (`session::styling::muted_color`): secondary text, borders, header chrome, and placeholders. It is the
+  foreground receded toward the background, stopping at the 4.5:1 contrast floor on the composer surface.
+  `InlineTheme::secondary` is an accent, not a grey; do not paint chrome with it.
+- **Primary accent**: the brand mark, the user prompt marker, and the current selection. Nothing else.
+- **Red, amber, green**: diffs and outcomes that need attention. Ordinary success stays uncolored.
+
+The default theme is `noir`, or `vitesse-light` in a light terminal (or when `ui.color_scheme_mode` is `light`). Setup
+and startup both pick it this way. A saved `agent.theme` always wins, including a saved `noir`.
+
+## Compact header
+
+The one-line header shows brand, version, and workspace on the left, and model, reasoning, and state badges on the
+right. Badges appear only for exceptional states (full-auto, subagents, background work, blocked). As the terminal
+narrows, the header drops the version, then the workspace, then the brand. The model shortens next; the badges go last.
+
+## Transcript gutters and labels
+
+- A user message opens with `>` in the primary accent and hangs its other rows under the text. The gutter uses a
+  no-break space, which is how a copy tells it from a typed `>` quote.
+- An error or warning group opens with `Error:` or `Warning:` unless its text already does.
+- Assistant prose wraps at `ui::PROSE_MAX_WIDTH` (120 columns). Code, tables, diffs, and tool output use the full width.
+  The markdown renderer marks those rows as `InlineTextStyle::preformatted`; nothing guesses it from the text.
+
 ## Code surface
 
 Fenced code is a first-class surface, not prose:
@@ -53,6 +81,11 @@ modifiers.
 - Status and badges always include text (not color alone).
 - Headers and hints are non-selectable so screen readers and keyboard users are not trapped on chrome rows.
 - Value column uses `constants::VALUE_COL` so scanning stays consistent.
+
+## Keyboard help
+
+`session/render/help.rs` holds the one table of shortcuts behind `?` and `/help`. It lays out in as many columns as fit
+and scrolls with the arrow keys, Page Up/Down, Home/End, or the wheel. Add a binding there when you add a shortcut.
 
 ## When adding a modal
 
@@ -92,6 +125,8 @@ Chrome is not content. A copy carries the user's text, never the TUI's markers:
 - The modal list's selection cursor `┃` is chrome. It is the only glyph VT Code paints as a selection indicator, so
   `MouseSelectionState::extract_text` drops the gutter column that carries it (and the blank cells aligned with it) for
   overlay selections.
+- The `>` gutter of a user message is chrome and is dropped (`strip_user_gutter`); a typed `>` quote is kept.
+  Transcript review shows it too, but its copies, exports, and raw view omit it.
 - The transcript's `│` hierarchy markers are content and stay. They are indistinguishable from a panel frame by glyph
   alone, so VT Code never guesses; a terminal-side cell-border protocol would remove that ambiguity, but no shipping
   terminal implements one.

@@ -48,8 +48,7 @@ static POLICY_ENABLED: AtomicBool = AtomicBool::new(true);
 static POLICY_SOURCE: AtomicU8 = AtomicU8::new(SOURCE_DEFAULT_AUTO);
 
 static INIT_FROM_ENV: LazyLock<()> = LazyLock::new(|| {
-    let default_policy = detect_policy_from_env();
-    set_color_output_policy(default_policy);
+    store_policy(detect_policy_from_env());
 });
 
 fn detect_policy_from_env() -> ColorOutputPolicy {
@@ -109,6 +108,13 @@ pub fn current_color_output_policy() -> ColorOutputPolicy {
 
 /// Replace the current runtime color policy.
 pub fn set_color_output_policy(policy: ColorOutputPolicy) {
+    // Settle the environment default first: left for the first read, it would
+    // overwrite the explicit choice stored here.
+    LazyLock::force(&INIT_FROM_ENV);
+    store_policy(policy);
+}
+
+fn store_policy(policy: ColorOutputPolicy) {
     POLICY_ENABLED.store(policy.enabled, Ordering::Relaxed);
     POLICY_SOURCE.store(encode_source(policy.source), Ordering::Relaxed);
 }
@@ -121,8 +127,21 @@ pub fn color_output_enabled() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::no_color_env_active_from;
+    use super::{
+        ColorOutputPolicy, ColorOutputPolicySource, current_color_output_policy, no_color_env_active_from,
+        set_color_output_policy,
+    };
     use std::ffi::OsString;
+
+    #[test]
+    fn an_explicit_policy_set_before_the_first_read_survives_it() {
+        let explicit = ColorOutputPolicy {
+            enabled: false,
+            source: ColorOutputPolicySource::CliColorNever,
+        };
+        set_color_output_policy(explicit);
+        assert_eq!(current_color_output_policy(), explicit);
+    }
 
     #[test]
     fn no_color_requires_non_empty_value() {

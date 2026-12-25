@@ -574,7 +574,8 @@ after exit — the diagnosis-heavy plan maps onto the template section by sectio
 Research effort should scale with the request. The runtime gives planning a minimum loop budget of 60 when the
 configured nonzero limit is lower; this floor is planning-specific and does not
 change the conversation-turn retention limit. For a narrow or simple ask, roughly 5-10 targeted reads/searches
-usually closes the scope/decomposition/verification decisions; draft `<proposed_plan>` then instead of exhaustively enumerating the whole repository for a simple
+usually closes the scope/decomposition/verification decisions; draft `<proposed_plan>` then instead of exhaustively
+enumerating the whole repository for a simple
 request wastes the turn's loop and wall-clock budget and can exhaust it before a plan is produced. For a broad or
 ambiguous ask, research proportionally more, but stop and draft as soon as the scope/decomposition/verification
 decisions are closed.

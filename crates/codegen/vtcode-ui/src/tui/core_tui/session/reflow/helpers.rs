@@ -1,4 +1,3 @@
-use anstyle::Effects;
 use ratatui::prelude::*;
 
 use super::super::message::{MessageLine, TranscriptLine};
@@ -106,7 +105,7 @@ pub(super) fn trim_trailing_blank_transcript_lines(lines: &mut Vec<TranscriptLin
 
 pub(super) fn agent_code_continuation_prefix(message: &MessageLine) -> Option<String> {
     let first_segment = message.segments.iter().find(|segment| !segment.text.is_empty())?;
-    if !first_segment.style.effects.contains(Effects::DIMMED) {
+    if !first_segment.style.preformatted {
         return None;
     }
 

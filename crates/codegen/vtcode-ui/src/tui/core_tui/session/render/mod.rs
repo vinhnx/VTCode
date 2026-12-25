@@ -3,6 +3,7 @@ use std::borrow::Cow;
 
 use super::{Session, message::MessageLine, message_renderer, text_utils};
 
+mod help;
 mod modal_renderer;
 
 pub(crate) use modal_renderer::modal_render_styles;

@@ -17,7 +17,8 @@ cannot push out the mode or move the right-side content. When the transcript row
 24-column optional footer slot after context. Copy notifications and shell hints retain
 their footer presentation when space permits. Background activity stays out of the bottom line while anything is
 busy (transcript loading row, foreground command, or in-flight turn): the transcript loading row carries a static
-`· N background(s)` suffix — plus a static `· Ctrl+B background` suffix (rebound-aware) while a foreground command runs, so the
+`· N background(s)` suffix — plus a static `· Ctrl+B background` suffix (rebound-aware) while a foreground command
+runs, so the
 one-click entry point stays visible inline — and the header carries a short `• N background(s)` / `✓ N done` badge, so the
 composer line never hides/shows
 as turn status, the fallback budget, or the foreground-command counter toggles. The `Running N background tasks...`
@@ -52,7 +53,8 @@ Progress is presentation state. It does not grant permissions, set `ActivityStat
 conversation history, exports, canonical events, or provider requests. The transcript widget reserves one row outside
 the scroll, link, and selection body. Modals and other overlays clip it through the existing render order. When progress
 consumes the entire transcript allocation, transcript selection uses an empty area; overlay selections retain their
-own viewport. Elapsed time renders through the canonical two-tier label (`42s`, `16m 38s`, `1h 5m`, `1d 1h` — never a raw second count) and updates on shared ticks; approval waits stay static. Animated phases reuse `ShimmerState`
+own viewport. Elapsed time renders through the canonical two-tier label (`42s`, `16m 38s`, `1h 5m`, `1d 1h` — never a
+raw second count) and updates on shared ticks; approval waits stay static. Animated phases reuse `ShimmerState`
 and `tui-shimmer`
 with the existing 33 ms frame interval and two-second sweep. Reduced motion and screen-reader policy retain static
 labels. Animation requests a redraw without invalidating transcript reflow.

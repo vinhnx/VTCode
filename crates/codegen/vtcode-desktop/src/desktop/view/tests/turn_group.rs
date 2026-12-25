@@ -897,3 +897,70 @@ fn hidden_history_marker_does_not_suppress_user_messages() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].text.as_str(), "keep my message");
 }
+
+/// A restored tool-call message has no text. It must not leave a blank row
+/// between two steps, and the answer needs more room than the steps do.
+#[gpui_kit::test]
+fn an_opened_work_log_has_even_steps_and_sets_the_answer_apart(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            for (id, role, text) in [
+                ("ask", "user", "Check it"),
+                ("step-1", "tool", "one"),
+                ("blank", "assistant", ""),
+                ("step-2", "tool", "two"),
+                ("answer", "assistant", "Done"),
+            ] {
+                let mut row = TranscriptItem::new(id.into(), role.into(), id.into(), text.into());
+                row.turn_id = Some("turn".into());
+                view.transcript.push(row);
+            }
+            view.transcript.complete_turn_group("turn", "answer");
+            view.transcript.set_turn_group_expanded("turn", true);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("transcript-row-blank").is_none(), "a blank message takes no row");
+        let content = |id: &str| window.find(format!("transcript-content-{id}")).bounds();
+        let between_steps = content("step-2").top() - content("step-1").bottom();
+        let before_answer = content("answer").top() - content("step-2").bottom();
+        assert!(before_answer > between_steps, "{before_answer:?} vs {between_steps:?}");
+    })
+    .unwrap();
+}
+
+/// Two adjacent steps fold into one group. The answer keeps its distance from
+/// that group whether it is folded or open.
+#[gpui_kit::test]
+fn a_folded_step_group_keeps_its_distance_from_the_answer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            for (id, role) in [
+                ("ask", "user"),
+                ("note", "assistant"),
+                ("step-1", "tool"),
+                ("step-2", "tool"),
+                ("answer", "assistant"),
+            ] {
+                let mut row = TranscriptItem::new(id.into(), role.into(), id.into(), id.into());
+                row.turn_id = Some("turn".into());
+                view.transcript.push(row);
+            }
+            view.transcript.complete_turn_group("turn", "answer");
+            view.transcript.set_turn_group_expanded("turn", true);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("tool-step-2").is_none(), "the group starts folded");
+        let gap_below = |window: &gpui_kit::Window, id: &str| {
+            window.find("transcript-content-answer").bounds().top()
+                - window.find(format!("transcript-content-{id}")).bounds().bottom()
+        };
+        let folded = gap_below(window, "step-1");
+        window.click("activity-group-step-1", cx);
+        window.render_frame(cx);
+        assert_eq!(gap_below(window, "step-2"), folded);
+        assert!(folded >= px(24.), "{folded:?}");
+    })
+    .unwrap();
+}

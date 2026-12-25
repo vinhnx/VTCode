@@ -82,13 +82,24 @@ impl DesktopView {
         (self.conversation_width(window) - gutters).min(self.content_width())
     }
 
-    /// Window width left for the main column beside the navigation.
+    /// The saved sidebar width, narrowed so the conversation keeps its floor.
+    /// The preference is untouched, so widening the window restores it.
+    pub(super) fn effective_sidebar_width(&self, window: &Window) -> f32 {
+        let room = window.viewport_size().width.as_f32()
+            - NAVIGATION_RAIL_WIDTH
+            - SIDEBAR_RESIZE_SLOP
+            - side_pane_state::CONVERSATION_MIN_WIDTH;
+        self.pane_layout.sidebar_width.min(room).max(MIN_PANE_WIDTH)
+    }
+
+    /// Window width left for the main column beside the navigation. A hover
+    /// peek floats over the conversation, so it never counts here.
     pub(super) fn main_column_width(&self, window: &Window) -> f32 {
         let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
         let navigation_footprint = if !navigation_visible {
             0.
-        } else if (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek) && !compact_viewport(window) {
-            self.pane_layout.sidebar_width + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
+        } else if self.pane_layout.sidebar_open && !compact_viewport(window) {
+            self.effective_sidebar_width(window) + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
         } else {
             NAVIGATION_RAIL_WIDTH
         };

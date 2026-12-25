@@ -249,9 +249,12 @@ fn bootstrap_main() -> Result<BootstrapOutcome> {
                 vtcode_commons::startup_trace::record_milestone("short_lived_command_ready");
                 vtcode_commons::startup_trace::emit_summary();
             }
-            let err_text = err.to_string();
+            // Redact before styling: redaction afterwards would strip the color.
+            let err_text = vtcode_commons::sanitizer::redact_secrets(err.to_string());
             if let Some(enhanced) = try_enhance_clap_error(&err_text) {
-                vtcode_commons::diagnostics::stderr(format_args!("{enhanced}"));
+                // The process is exiting; a closed stderr leaves nothing to report to.
+                let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("{enhanced}\n"));
+                // Scripts already rely on 1 for a mistyped command.
                 std::process::exit(1);
             }
             err.exit();

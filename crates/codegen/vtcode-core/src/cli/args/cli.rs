@@ -97,7 +97,7 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub no_color: bool,
 
-    /// Select UI theme (e.g., ciapre-dark, ciapre-blue)
+    /// Select UI theme (e.g., noir, vitesse-light)
     #[arg(long, global = true, value_name = "THEME")]
     pub theme: Option<String>,
 

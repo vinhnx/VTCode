@@ -504,6 +504,7 @@ impl DesktopView {
         self.pending_workspace = None;
         self.session_list.sessions.clear();
         self.session_list.session_list_received = false;
+        self.session_list.session_list_failed = false;
         self.session_list.session_list_has_older = false;
         self.selected_session_id = None;
         if same_workspace {
@@ -561,10 +562,7 @@ impl DesktopView {
 
     pub(super) fn initialize_backend(&mut self, backend: BackendHandle) {
         let initialize = protocol::InitializeParams {
-            protocol: protocol::ProtocolRange {
-                minimum: protocol::PROTOCOL_VERSION,
-                maximum: protocol::PROTOCOL_VERSION,
-            },
+            protocol: protocol::SUPPORTED_PROTOCOLS,
             client_name: "VT Code Desktop".to_string(),
             client_version: env!("CARGO_PKG_VERSION").to_string(),
             browser: true,

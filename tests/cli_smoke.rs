@@ -64,3 +64,12 @@ fn vtcode_invalid_option_shows_usage_help() {
     let _argument = cmd.arg("--definitely-invalid-option");
     let _assertion = cmd.assert().failure().stderr(contains("Usage: vtcode"));
 }
+
+#[test]
+fn mistyped_commands_exit_with_1_and_bad_flags_with_2() {
+    for (argument, code) in [("modles", 1), ("--modles", 2)] {
+        let (_home, mut cmd) = isolated_vtcode_command();
+        let _argument = cmd.arg(argument);
+        let _assertion = cmd.assert().code(code);
+    }
+}

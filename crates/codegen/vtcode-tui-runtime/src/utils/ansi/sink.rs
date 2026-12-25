@@ -204,6 +204,7 @@ impl InlineSink {
                     inline_style.bg_color = Some(bg);
                 }
                 inline_style.effects = converted.effects | fallback.effects;
+                inline_style.preformatted = line.preformatted;
                 plain_line.push_str(&segment.text);
                 segments.push(InlineSegment {
                     text: segment.text.clone(),

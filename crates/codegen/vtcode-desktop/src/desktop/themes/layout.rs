@@ -75,6 +75,15 @@ pub(in crate::desktop) mod conversation {
     pub(in crate::desktop) const BOTTOM_INSET: Rems = rems(1.);
 }
 
+/// Settings page geometry.
+pub(in crate::desktop) mod settings {
+    use super::*;
+
+    /// 832px: the widest a page of settings rows may grow, so a label and its
+    /// control stay within one glance of each other on a wide display.
+    pub(in crate::desktop) const PAGE_MAX_WIDTH: Rems = rems(52.);
+}
+
 /// Fixed 16px lane that holds a tool indicator, a chevron, or a notice marker.
 /// Kept beside the spacing tokens because every title spine is measured from
 /// it and an accidental tier change would move all rows at once.

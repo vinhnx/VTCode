@@ -449,8 +449,20 @@ impl DesktopView {
             .flatten()
             .map(|range| self.render_activity_group(range, cx));
         let show_turn_item = !item.turn_grouped || item.turn_group_expanded;
-        let show_item =
-            show_turn_item && !item.is_hidden_change() && (!item.activity_grouped || item.activity_expanded);
+        let show_item = show_turn_item
+            && !item.is_hidden_change()
+            && !item.is_blank_assistant()
+            && (!item.activity_grouped || item.activity_expanded);
+        // The answer below an opened work log starts a new section. Rows that
+        // draw nothing, such as collapsed steps, do not count as the next row.
+        let ends_work_log = item.turn_grouped
+            && item.turn_group_expanded
+            && self
+                .transcript
+                .items()
+                .skip(index + 1)
+                .find(|next| Self::transcript_row_visible(next))
+                .is_some_and(|next| !next.turn_grouped);
         let turn_header = if item.turn_group_head {
             item.turn_id.as_ref().map(|turn_id| {
                 self.render_turn_work_header(turn_id, item.turn_group_expanded, item.turn_work.as_ref(), cx)
@@ -496,10 +508,8 @@ impl DesktopView {
             .justify_center()
             // Clicking a row anchors the keyboard highlight as position
             // memory (and reveals its actions); the row is already visible,
-            // so no scroll is needed. Child buttons keep their own cursors and
-            // selectable prose keeps the text cursor, so the remaining
-            // control-free area advertises the pointing hand.
-            .cursor_pointer()
+            // so no scroll is needed. The blank area keeps the default cursor:
+            // nothing opens there, and only real controls advertise a click.
             .on_click(cx.listener(move |view, _, window, cx| {
                 // Releasing a text-selection drag or double-clicking a word also
                 // produces a click on this row. The prose is selectable, so
@@ -545,7 +555,8 @@ impl DesktopView {
             // tiers encode the relationship: conversation turns (user +
             // assistant) breathe at the section tier while metadata clusters
             // (tools tight, diffs/notices grouped) stay tucked beneath them.
-            .when(item.is_tool(), |row| row.pb_1())
+            .when(item.is_tool() && !ends_work_log, |row| row.pb_1())
+            .when(item.is_tool() && ends_work_log, |row| row.pb_6())
             .when(item.is_user() || item.is_assistant(), |row| row.pb_6())
             // Thought summaries tuck at the metadata tier, not the prose tier.
             .when(item.is_reasoning(), |row| row.pb_3())

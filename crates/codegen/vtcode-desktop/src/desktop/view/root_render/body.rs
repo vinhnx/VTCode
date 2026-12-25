@@ -15,7 +15,13 @@ impl DesktopView {
         div()
             .size_full()
             .flex()
-            .when(!self.effective_translucent_sidebar() || !navigation_visible, |body| body.bg(colors.background))
+            // One tinted sheet for the rail, toolbar, and gutters: each of them
+            // stays unpainted over it, so the chrome has no seams.
+            .bg(if self.effective_translucent_sidebar() && navigation_visible {
+                themes::translucent_chrome_surface(&colors)
+            } else {
+                colors.background
+            })
             // The resize drag ends on the body to catch releases outside
             // the sidebar.
             .on_mouse_up(

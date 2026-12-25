@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn only_layout_bearing_blocks_are_preformatted() {
+    let markdown = "Some prose.\n\n```rust\nlet a = 1;\n```\n\n```\nplain b\n```\n\n```diff\n+added c\n```\n\n| d | e |\n|---|---|\n| f | g |\n\n- item\n";
+    let lines = render_markdown(markdown);
+    let flag = |needle: &str| {
+        let row = lines_to_text(&lines).iter().position(|text| text.contains(needle));
+        lines[row.unwrap_or_else(|| panic!("{needle} is not rendered"))].preformatted
+    };
+    for code in ["let a", "plain b", "added c", "f"] {
+        assert!(flag(code), "{code}");
+    }
+    for prose in ["Some prose", "item"] {
+        assert!(!flag(prose), "{prose}");
+    }
+}
+
+#[test]
 fn test_markdown_code_block_with_language_renders_line_numbers() {
     let markdown = "```rust\nfn main() {}\n```\n";
     let lines = render_markdown(markdown);

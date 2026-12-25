@@ -86,7 +86,18 @@ pub const MODAL_LIST_SUMMARY_SEPARATOR: &str = vtcode_config::constants::ui::MET
 pub const MODAL_LIST_SUMMARY_NO_MATCHES: &str = "No matches";
 pub const MODAL_LIST_SUMMARY_RESET_HINT: &str = "Press Esc to reset";
 pub const MODAL_LIST_NO_RESULTS_MESSAGE: &str = "No matching options";
-pub const HEADER_VERSION_PROMPT: &str = "> ";
+/// Brand mark before the product name. Not `>`: that marker belongs to the
+/// user's own messages.
+pub const HEADER_VERSION_PROMPT: &str = "V ";
+/// Opens a user message in the transcript. The no-break space sets this gutter
+/// apart from typed text, so copying can drop it without touching a real `> `.
+pub const USER_MESSAGE_MARKER: &str = ">\u{a0}";
+/// Gutter under [`USER_MESSAGE_MARKER`] for the rest of the message.
+pub const USER_MESSAGE_CONTINUATION: &str = "\u{a0}\u{a0}";
+/// Longest assistant prose row, in columns; code and tables are exempt.
+pub const PROSE_MAX_WIDTH: usize = 120;
+/// Between the parts of the one-line header.
+pub const HEADER_COMPACT_SEPARATOR: &str = " · ";
 pub const HEADER_VERSION_PREFIX: &str = vtcode_config::constants::ui::HEADER_VERSION_PREFIX;
 pub const HEADER_VERSION_LEFT_DELIMITER: &str = "(";
 pub const HEADER_VERSION_RIGHT_DELIMITER: &str = ")";
@@ -165,10 +176,8 @@ pub const THEME_BLEND_CLAMP_MIN: f32 = 0.0;
 pub const THEME_BLEND_CLAMP_MAX: f32 = 255.0;
 
 // WCAG contrast algorithm constants
-/// Medium gray for input placeholder text
-pub const PLACEHOLDER_R: u8 = 0x88;
-pub const PLACEHOLDER_G: u8 = 0x88;
-pub const PLACEHOLDER_B: u8 = 0x88;
+/// How far muted text recedes from the text color toward the background.
+pub const THEME_MUTED_TEXT_RECEDE_RATIO: f32 = 0.4;
 
 // === Safe ANSI Color Palette ===
 // Based on terminal color portability research: <https://blog.xoria.org/terminal-colors/>

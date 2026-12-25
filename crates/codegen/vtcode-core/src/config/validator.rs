@@ -115,7 +115,17 @@ impl ConfigValidator {
     /// Validate entire configuration
     #[must_use = "validation errors go unnoticed"]
     pub fn validate(&self, config: &VTCodeConfig) -> Result<ValidationResult> {
+        let ConfigReport { mut result, missing_api_key } = self.report(config)?;
+        result.errors.extend(missing_api_key);
+        Ok(result)
+    }
+
+    /// Validate like [`Self::validate`], but keep a missing API key apart so a
+    /// caller that resolves credentials itself reports it once.
+    #[must_use = "validation errors go unnoticed"]
+    pub fn report(&self, config: &VTCodeConfig) -> Result<ConfigReport> {
         let mut result = ValidationResult::default();
+        let mut missing_api_key = None;
         let managed_auth_provider = configured_managed_auth_provider(config);
         let custom_provider = config.custom_provider(&config.agent.provider);
         let is_custom_provider = custom_provider.is_some();
@@ -167,12 +177,7 @@ impl ConfigValidator {
                 config.agent.credential_storage_mode,
             )
         {
-            result.errors.push(format!(
-                "API key not found for provider '{}': {}. Set {} environment variable.",
-                config.agent.provider,
-                e,
-                config.agent.provider.to_uppercase()
-            ));
+            missing_api_key = Some(format!("API key not found for provider '{}': {e}", config.agent.provider));
         }
 
         // Check context window configuration
@@ -222,7 +227,7 @@ impl ConfigValidator {
             }
         }
 
-        Ok(result)
+        Ok(ConfigReport { result, missing_api_key })
     }
 
     /// Quick validation - only critical checks
@@ -258,13 +263,7 @@ impl ConfigValidator {
                 &ApiKeySources::default(),
                 config.agent.credential_storage_mode,
             )
-            .with_context(|| {
-                format!(
-                    "API key not found for provider '{}'. Set {} environment variable.",
-                    config.agent.provider,
-                    config.agent.provider.to_uppercase()
-                )
-            })?;
+            .with_context(|| format!("API key not found for provider '{}'", config.agent.provider))?;
         }
 
         Ok(())
@@ -282,6 +281,16 @@ fn configured_managed_auth_provider(config: &VTCodeConfig) -> Option<Provider> {
 
 fn is_managed_auth_model(provider: Option<Provider>, model: &str) -> bool {
     matches!(provider, Some(Provider::Copilot)) && !model.trim().is_empty()
+}
+
+/// Validation results with the missing-credential message kept apart.
+#[derive(Debug, Default, Clone)]
+#[non_exhaustive]
+pub struct ConfigReport {
+    /// Everything except a missing API key.
+    pub result: ValidationResult,
+    /// Set when the configured provider has no usable API key.
+    pub missing_api_key: Option<String>,
 }
 
 /// Results from configuration validation
@@ -701,14 +710,11 @@ mod tests {
         config.agent.provider = "openai".to_owned();
         config.agent.default_model = "gpt-5".to_owned();
 
-        let result = validator.validate(&config).unwrap();
+        let result = validator.report(&config).unwrap();
         assert!(
-            !result
-                .errors
-                .iter()
-                .any(|e| e.contains("API key not found for provider 'openai'")),
-            "OpenAI should not emit a static API-key warning: errors={:?}",
-            result.errors
+            result.missing_api_key.is_none(),
+            "OpenAI should not emit a static API-key warning: {:?}",
+            result.missing_api_key
         );
     }
 
@@ -749,16 +755,26 @@ mod tests {
         let prev = std::env::var("ZTESTPROV_API_KEY").ok();
         vtcode_commons::env_lock::set_var("ZTESTPROV_API_KEY", "");
 
-        let result = validator.validate(&config).unwrap();
+        let result = validator.report(&config).unwrap();
         vtcode_commons::env_lock::lock().restore_var("ZTESTPROV_API_KEY", prev.as_deref());
 
         assert!(
             result
+                .missing_api_key
+                .as_deref()
+                .is_some_and(|e| e.contains("API key not found for provider 'ztestprov'")),
+            "non-OpenAI provider should still require an API key: {:?}",
+            result.missing_api_key
+        );
+        assert!(result.result.errors.iter().all(|e| !e.contains("API key not found")));
+        let combined = validator.validate(&config).unwrap();
+        assert!(
+            combined
                 .errors
                 .iter()
                 .any(|e| e.contains("API key not found for provider 'ztestprov'")),
-            "non-OpenAI provider should still require an API key: errors={:?}",
-            result.errors
+            "`validate` keeps reporting a missing key as an error: {:?}",
+            combined.errors
         );
     }
 

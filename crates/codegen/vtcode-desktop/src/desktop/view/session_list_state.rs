@@ -41,6 +41,10 @@ pub(crate) struct SessionListState {
     /// Pending navigation must not judge session membership before this is
     /// set; reset beside `sessions` in `prepare_workspace`.
     pub(super) session_list_received: bool,
+    /// Whether the last `session/list` request failed. Kept apart from
+    /// [`Self::session_list_received`]: membership is still unknown, but
+    /// nothing is in flight any more.
+    pub(super) session_list_failed: bool,
     /// Open-thread tabs in first-open order; selection stays in
     /// `selected_session_id`. Tabs are window-local shortcuts — closing one
     /// never touches server-side session state.
@@ -74,6 +78,7 @@ impl SessionListState {
             session_list_limit: SESSION_LIST_PAGE_SIZE,
             session_list_has_older: false,
             session_list_received: false,
+            session_list_failed: false,
             open_tabs: Vec::new(),
             tab_strip_focus: cx.focus_handle().tab_stop(true),
             tab_strip_scroll: ScrollHandle::default(),

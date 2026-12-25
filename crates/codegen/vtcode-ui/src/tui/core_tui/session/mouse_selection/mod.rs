@@ -273,7 +273,8 @@ impl MouseSelectionState {
         let rows = if self.surface == SelectionSurface::Transcript {
             rows.into_iter().filter_map(strip_transcript_chrome).collect::<Vec<_>>()
         } else {
-            rows
+            // Transcript review draws the prompt gutter on an overlay surface.
+            rows.into_iter().map(strip_user_gutter).collect()
         };
 
         // The list gutter is the marker plus its trailing padding
@@ -640,6 +641,17 @@ pub(crate) fn clipboard_command_override() -> Option<PathBuf> {
     }
 }
 
+/// Drop the prompt gutter of a user message (`>` and its no-break spaces).
+/// The no-break space is what tells it from a typed `> ` quote.
+fn strip_user_gutter(mut cells: Vec<(u16, &str)>) -> Vec<(u16, &str)> {
+    const GUTTER_BLANK: &str = "\u{a0}";
+    let is_blank = |cell: Option<&(u16, &str)>| cell.is_some_and(|(_, symbol)| *symbol == GUTTER_BLANK);
+    let marker = usize::from(cells.first().is_some_and(|(_, symbol)| *symbol == ">") && is_blank(cells.get(1)));
+    let blanks = cells[marker..].iter().take(2).take_while(|cell| is_blank(Some(cell))).count();
+    cells.drain(..marker + blanks);
+    cells
+}
+
 /// One copied transcript row after chrome removal, or `None` when the row is
 /// pure chrome and disappears from the copy.
 ///
@@ -652,6 +664,7 @@ pub(crate) fn clipboard_command_override() -> Option<PathBuf> {
 /// starts on — the overlay gutter already works this way (selecting from
 /// chrome drops chrome), and it collapses diff dividers to their content.
 fn strip_transcript_chrome(cells: Vec<(u16, &str)>) -> Option<Vec<(u16, &str)>> {
+    let cells = strip_user_gutter(cells);
     let leading_spaces = cells.iter().take_while(|(_, symbol)| *symbol == " ").count();
     let chrome_indented = leading_spaces <= 2;
 

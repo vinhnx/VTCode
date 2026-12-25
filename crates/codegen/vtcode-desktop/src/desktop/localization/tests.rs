@@ -22,6 +22,22 @@ fn menu_bar_copy_is_localized_for_every_language() {
 }
 
 #[test]
+fn sidebar_list_copy_is_localized_for_every_language() {
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for key in ["app.workspace.threads_empty", "app.workspace.threads_loading"] {
+            let text = rust_i18n::t!(key, locale = locale).to_string();
+            assert!(!text.is_empty(), "{locale}/{key}");
+            if language != UiLanguage::English {
+                assert_ne!(text, rust_i18n::t!(key, locale = "en").to_string(), "{locale}/{key}");
+            }
+        }
+        let more = rust_i18n::t!("app.workspace.more_projects", locale = locale, count = 5).to_string();
+        assert!(more.contains('5') && !more.contains("%{"), "{locale}: {more}");
+    }
+}
+
+#[test]
 fn storage_copy_is_localized_for_every_language() {
     const KEYS: [&str; 31] = [
         "app.settings.tab.storage",

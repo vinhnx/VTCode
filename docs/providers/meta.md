@@ -63,8 +63,8 @@ See the [Meta model catalog](https://developer.meta.com/ai/models), [Muse Wonder
 
 ## Troubleshooting
 
-| Symptom                 | Resolution                                                                                                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Missing credentials     | Set `META_API_KEY` or the documented `MODEL_API_KEY` variable.                                                                                                              |
+| Symptom                 | Resolution                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing credentials     | Set `META_API_KEY` or the documented `MODEL_API_KEY` variable.                                                                                |
 | Model rejected          | Use one of `muse-wonder-1.0`, `muse-wonder-full-1.0`, `muse-spark-1.3`, `muse-ember-1.1`, or `muse-ember-1.0` for the official Meta provider. |
-| Custom endpoint failure | Confirm the endpoint implements Meta's `/v1/chat/completions` protocol and set `META_BASE_URL`.                                                                             |
+| Custom endpoint failure | Confirm the endpoint implements Meta's `/v1/chat/completions` protocol and set `META_BASE_URL`.                                               |

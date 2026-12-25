@@ -53,25 +53,34 @@ impl DesktopView {
                 .flex()
                 .items_center()
                 .min_w_0()
-                .gap(themes::layout::gap::COMPACT)
                 .child(
+                    // The verb and the filename are separate targets. Each
+                    // gives half of `gap::TITLE` as padding, so the pair reads
+                    // with the same gap as a single-button tool title.
                     desktop_ghost_button(format!("tool-{}", item.id))
                         .accessibility_label(details_label())
                         .aria_expanded(item.expanded)
                         .small()
+                        .pr(themes::layout::gap::COMPACT)
                         .text_color(themes::muted_text(&colors))
                         .child(
-                            transcript_icon_slot(Self::render_transcript_tool_indicator(
-                                "tool-indicator",
-                                &item.id,
-                                state,
-                                icon_color,
-                                kind_icon,
-                            ))
-                            .id(format!("tool-kind-slot-{}", item.id))
-                            .test_support(),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(themes::layout::gap::TITLE)
+                                .child(
+                                    transcript_icon_slot(Self::render_transcript_tool_indicator(
+                                        "tool-indicator",
+                                        &item.id,
+                                        state,
+                                        icon_color,
+                                        kind_icon,
+                                    ))
+                                    .id(format!("tool-kind-slot-{}", item.id))
+                                    .test_support(),
+                                )
+                                .child(div().id(format!("tool-title-verb-{}", item.id)).test_support().child("Edited")),
                         )
-                        .child("Edited")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool(&toggle_id);
                             cx.notify();
@@ -83,11 +92,15 @@ impl DesktopView {
                         .small()
                         .text_color(themes::muted_text(&colors))
                         .min_w_0()
+                        .px(themes::layout::gap::COMPACT)
                         .child(
                             div()
+                                .id(format!("tool-title-rest-{}", item.id))
+                                .test_support()
                                 .relative()
                                 .min_w_0()
                                 .truncate()
+                                .font_family(cx.theme().mono_font_family.clone())
                                 .child(name)
                                 .child(Self::filename_dotted_underline(themes::muted_text(&colors))),
                         ),
@@ -99,7 +112,8 @@ impl DesktopView {
                     div()
                         .text_size(themes::layout::typography::ROW)
                         .text_color(themes::muted_text(&colors))
-                        .child(suffix),
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .child(suffix.trim_start().to_string()),
                 )
                 .child(div().flex_1())
                 .when(state != ActivityState::Completed, |row| {
@@ -418,7 +432,14 @@ impl DesktopView {
                     .bg(colors.popover)
                     .p_3()
                     .child(details);
-                panel = panel.child(div().id(format!("tool-command-card-{}", item.id)).test_support().child(card));
+                // The card starts on the title spine, like prose and the
+                // cardless output below other tool titles.
+                panel = panel.child(
+                    div()
+                        .w_full()
+                        .pl(themes::layout::padding::TITLE_SPINE)
+                        .child(div().id(format!("tool-command-card-{}", item.id)).test_support().child(card)),
+                );
             } else {
                 panel = panel.child(details);
             }

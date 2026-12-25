@@ -4,7 +4,7 @@
 use super::*;
 
 impl AppSession {
-    /// Show a help modal using the ratatui-cheese Help widget.
+    /// Show the grouped keyboard help modal.
     ///
     /// The help flag travels on the request so a queued help modal still
     /// renders as help when it activates instead of clobbering the overlay

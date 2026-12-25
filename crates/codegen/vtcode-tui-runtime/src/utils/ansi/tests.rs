@@ -61,6 +61,7 @@ fn convert_plain_lines_preserves_ansi_styles() {
         color: Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
         bg_color: None,
         effects: Effects::new(),
+        ..InlineTextStyle::default()
     };
 
     let (converted, plain) = sink.convert_plain_lines("\u{1b}[31mred\u{1b}[0m plain", &fallback);
@@ -83,6 +84,7 @@ fn convert_plain_lines_maps_underline_and_dim_effects() {
         color: None,
         bg_color: None,
         effects: Effects::DIMMED,
+        ..InlineTextStyle::default()
     };
 
     // Expand notices underline their click target with SGR 4; the effect
@@ -114,6 +116,7 @@ fn convert_plain_lines_preserves_explicit_backgrounds() {
         color: Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
         bg_color: None,
         effects: Effects::new(),
+        ..InlineTextStyle::default()
     };
 
     // Diff rows arrive as ANSI with an explicit tinted bg (e.g. 48;2;…).
@@ -188,6 +191,18 @@ fn prepare_markdown_lines_uses_syntax_highlighting_config() {
         .expect("code line exists");
 
     assert!(segments.len() > 2, "expected highlighted segments, got {}, line: {}", segments.len(), plain_line);
+}
+
+#[test]
+fn code_rows_reach_the_transcript_as_preformatted() {
+    let rows = render_normal_markdown_fixture("Some prose.\n\n```\nplain code\n```\n", 80);
+    let flag = |needle: &str| {
+        rows.iter()
+            .flatten()
+            .find(|segment| segment.text.contains(needle))
+            .map(|segment| segment.style.preformatted)
+    };
+    assert_eq!((flag("Some prose"), flag("plain code")), (Some(false), Some(true)));
 }
 
 #[test]

@@ -3,8 +3,11 @@ use anstyle::{AnsiColor, Color as AnsiColorEnum, Effects, Reset, Style as AnsiSt
 use anyhow::{Context, Result};
 use std::path::Path;
 use vtcode_core::command_safety::shell_parser::parse_shell_commands_tree_sitter;
+use vtcode_core::config::constants::defaults;
+use vtcode_core::config::loader::layers::ConfigLayerSource;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
+use vtcode_core::config::{ConfigService, ConfigWriteRequest, ConfigWriteStrategy, ConfigWriteTarget};
 use vtcode_core::utils::dot_config::update_theme_preference;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
@@ -53,6 +56,33 @@ pub(crate) fn sync_runtime_theme_selection(
 fn persist_theme_config(workspace: &Path, theme_id: &str) -> Result<()> {
     let mut manager =
         ConfigManager::load_from_workspace(workspace).context("Failed to load configuration for theme update")?;
+    if theme_id == defaults::DEFAULT_THEME {
+        // A sparse save drops default values, and an unset theme follows the
+        // terminal, so the default has to be written out to count as a choice.
+        let in_layer = |accept: fn(&ConfigLayerSource) -> bool| {
+            manager
+                .layer_stack()
+                .layers()
+                .iter()
+                .any(|layer| layer.is_enabled() && accept(&layer.source))
+        };
+        let only_user_file = in_layer(|source| matches!(source, ConfigLayerSource::User { .. }))
+            && !in_layer(|source| matches!(source, ConfigLayerSource::Workspace { .. }));
+        ConfigService::write(ConfigWriteRequest {
+            workspace: workspace.to_path_buf(),
+            target: if only_user_file {
+                ConfigWriteTarget::User
+            } else {
+                ConfigWriteTarget::Workspace
+            },
+            path: "agent.theme".to_owned(),
+            value: toml::Value::String(theme_id.to_owned()),
+            strategy: ConfigWriteStrategy::Replace,
+            expected_layer_version: None,
+        })
+        .context("Failed to save theme to configuration")?;
+        return Ok(());
+    }
     let mut config = manager.config().clone();
     if config.agent.theme != theme_id {
         config.agent.theme = theme_id.to_string();

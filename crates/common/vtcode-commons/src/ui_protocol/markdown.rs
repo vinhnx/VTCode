@@ -24,6 +24,8 @@ pub struct MarkdownSegment {
 pub struct MarkdownLine {
     pub segments: Vec<MarkdownSegment>,
     pub line_background: Option<Color>,
+    /// Code, diff, or table row: its layout lives in its columns.
+    pub preformatted: bool,
 }
 
 /// Visual weight for fenced code blocks.

@@ -54,6 +54,7 @@ fn sample_list_modal() -> ModalState {
         restore_cursor: true,
         search: Some(search_state),
         is_help_modal: false,
+        help_scroll: 0,
         status: None,
     };
 
@@ -121,6 +122,7 @@ fn sample_list_modal_with_count(count: usize) -> ModalState {
         restore_cursor: true,
         search: None,
         is_help_modal: false,
+        help_scroll: 0,
         status: None,
     }
 }
@@ -165,6 +167,7 @@ fn searchless_approval_modal() -> ModalState {
         search: None,
         status: None,
         is_help_modal: false,
+        help_scroll: 0,
     }
 }
 

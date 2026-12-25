@@ -73,7 +73,39 @@ pub(crate) fn build_augmented_cli_command() -> clap::Command {
     cmd = cmd.long_version(version_leak);
 
     let after_help = "\nSlash commands (type / in chat):\n  /init     - Guided AGENTS.md + workspace setup\n  /config   - Browse settings sections and workspace panels (memory, model, checkup, tasks, jobs, log, ...)\n  /doctor   - Run the setup checkup or audit instruction files (`/doctor prompt-audit`)\n  /status   - Show current configuration\n  /model    - Switch model and reasoning effort\n  /update   - Check for VT Code updates, or run `vtcode update` from the CLI (use --list, --pin, --channel)\n  /plan     - Start or finish the Planning workflow\n  /theme    - Switch UI theme\n  /history  - Open command history picker\n  /help     - Show all slash commands\n\nTips:\n  Mistyped commands show suggestions (e.g., vtcode ch -> chat).\n  Use --continue to resume the most recent session.\n  Use --resume to pick a session interactively.\n  Prefer a GUI? Run `vtcode desktop` to open VT Code Desktop (macOS).";
-    cmd.after_help(after_help)
+    order_subcommands(cmd.after_help(after_help))
+}
+
+/// Commands most sessions start from, in the order `--help` lists them first.
+const EVERYDAY_COMMANDS: &[&str] = &[
+    "chat", "continue", "ask", "exec", "review", "setup", "init", "login", "config", "models", "skills", "update",
+];
+
+/// Measurement and internals tooling, listed after everything else.
+const MAINTENANCE_COMMANDS: &[&str] = &[
+    "analyze",
+    "trajectory",
+    "debug",
+    "schema",
+    "eval",
+    "benchmark",
+    "bench-allocator",
+];
+
+/// Order the help listing by how often a command is needed. Commands outside
+/// both tables keep their declaration order in the middle, so a new command
+/// needs no entry here to stay visible.
+fn order_subcommands(mut cmd: clap::Command) -> clap::Command {
+    let middle_start = EVERYDAY_COMMANDS.len();
+    let tail_start = middle_start + cmd.get_subcommands().count();
+    for (index, subcommand) in cmd.get_subcommands_mut().enumerate() {
+        let position = |names: &[&str]| names.iter().position(|name| *name == subcommand.get_name());
+        let order = position(EVERYDAY_COMMANDS)
+            .or_else(|| position(MAINTENANCE_COMMANDS).map(|rank| tail_start + rank))
+            .unwrap_or(middle_start + index);
+        *subcommand = std::mem::take(subcommand).display_order(order);
+    }
+    cmd
 }
 
 fn clap_help_styles() -> Styles {
@@ -250,6 +282,15 @@ fn style_header(text: &str) -> String {
     )
 }
 
+fn style_error(text: &str) -> String {
+    styled(
+        text,
+        anstyle::Style::new()
+            .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Red)))
+            .effects(Effects::BOLD),
+    )
+}
+
 fn style_literal(text: &str) -> String {
     styled(
         text,
@@ -263,11 +304,10 @@ fn style_placeholder(text: &str) -> String {
     styled(text, anstyle::Style::new().fg_color(Some(anstyle::Color::Ansi(AnsiColor::BrightCyan))))
 }
 
-/// Score how similar `candidate` is to `input` (0.0 ..= 1.0, exclusive).
+/// Score how similar `candidate` is to `input` (0.0 ..= 1.0).
 ///
-/// Uses prefix matching, substring containment, and character bigram overlap.
-/// Returns values strictly below 1.0 for non-exact matches so that
-/// `suggest_similar_commands` never filters out a valid prefix match.
+/// Uses prefix matching, substring containment, and Jaro-Winkler typo distance.
+/// A flag typed without its dashes scores 1.0, so it ranks first.
 fn similarity_score(input: &str, candidate: &str) -> f64 {
     if input == candidate {
         return 1.0;
@@ -300,25 +340,11 @@ fn similarity_score(input: &str, candidate: &str) -> f64 {
         return 0.55;
     }
 
-    // Character bigram overlap (fuzzy matching)
-    bigram_overlap(&input_lower, &cand_lower)
-}
-
-fn bigram_overlap(a: &str, b: &str) -> f64 {
-    if a.len() < 2 || b.len() < 2 {
-        return 0.0;
-    }
-
-    let a_bigrams: HashSet<[u8; 2]> = a.as_bytes().windows(2).map(|w| [w[0], w[1]]).collect();
-    let b_bigrams: Vec<[u8; 2]> = b.as_bytes().windows(2).map(|w| [w[0], w[1]]).collect();
-
-    let matches = b_bigrams.iter().filter(|bg| a_bigrams.contains(&**bg)).count();
-    let total = a_bigrams.len().max(b_bigrams.len()) as f64;
-    if total == 0.0 {
-        return 0.0;
-    }
-
-    matches as f64 / total
+    // Typos, including swapped letters such as `modles`. Weaker matches share
+    // letters only by chance.
+    const TYPO_FLOOR: f32 = 0.85;
+    let typo = vtcode_core::tools::improvement_algorithms::jaro_winkler_similarity(&input_lower, &cand_lower);
+    if typo >= TYPO_FLOOR { f64::from(typo) * 0.9 } else { 0.0 }
 }
 
 /// Return up to `n` suggestions for `input` from `candidates`, scored above
@@ -329,7 +355,7 @@ fn suggest_similar_commands(input: &str, candidates: &[String], n: usize) -> Vec
     let mut scored: Vec<(f64, &String)> = candidates
         .iter()
         .map(|c| (similarity_score(input, c), c))
-        .filter(|(score, _)| *score >= THRESHOLD && *score < 1.0)
+        .filter(|(score, c)| *score >= THRESHOLD && c.as_str() != input)
         .collect();
 
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -350,7 +376,7 @@ fn suggest_similar_commands(input: &str, candidates: &[String], n: usize) -> Vec
 /// match the expected pattern or no good suggestions were found.
 #[must_use]
 pub(crate) fn try_enhance_clap_error(err_text: &str) -> Option<String> {
-    let value = extract_workspace_invalid_value(err_text)?;
+    let value = extract_workspace_invalid_value(err_text).or_else(|| extract_unknown_command(err_text))?;
     let candidates = cached_candidates();
     let suggestions = suggest_similar_commands(&value, candidates, 3);
 
@@ -364,12 +390,21 @@ pub(crate) fn try_enhance_clap_error(err_text: &str) -> Option<String> {
         .collect::<Vec<_>>()
         .join("\n");
 
+    // Clap closes with its own pointer to `--help`; ours replaces it below.
+    let err_text = err_text
+        .split_once("\n\nFor more information")
+        .map_or(err_text, |(message, _)| message)
+        .trim_end();
+    let (error, err_text) = err_text
+        .strip_prefix("error:")
+        .map_or_else(|| (String::new(), err_text), |message| (style_error("error:"), message));
+
     Some(format!(
-        "{err_text}\n\n\
-         {} `{}` is not a workspace path. Did you mean one of these?\n\
+        "{error}{err_text}\n\n\
+         {} `{}` is not a command. Did you mean one of these?\n\
          {suggestion_lines}\n\n\
          For more information, try `vtcode --help`.",
-        style_header("help"),
+        style_header("help:"),
         style_placeholder(&value),
     ))
 }
@@ -387,11 +422,29 @@ fn extract_workspace_invalid_value(err_text: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
+/// Extract a mistyped command such as `modles` from clap's text.
+///
+/// The workspace is only read after `--`, so clap reports a bare unknown word
+/// as an unexpected argument. Only the root usage line qualifies, where options
+/// directly follow the binary name: under a subcommand the same wording is
+/// about that subcommand's own arguments.
+fn extract_unknown_command(err_text: &str) -> Option<String> {
+    let (_, usage) = err_text.split_once("Usage: ")?;
+    let usage = usage.lines().next()?;
+    if usage.split_whitespace().nth(1) != Some("[OPTIONS]") || !usage.trim_end().ends_with("[COMMAND]") {
+        return None;
+    }
+    let (_, rest) = err_text.split_once("unexpected argument '")?;
+    let (word, _) = rest.split_once("' found")?;
+    (!word.starts_with('-')).then(|| word.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        args_request_version, build_augmented_cli_command, cached_candidates, enhanced_error_color_enabled,
-        extract_workspace_invalid_value, similarity_score, suggest_similar_commands, try_enhance_clap_error,
+        EVERYDAY_COMMANDS, MAINTENANCE_COMMANDS, args_request_version, build_augmented_cli_command, cached_candidates,
+        enhanced_error_color_enabled, extract_workspace_invalid_value, similarity_score, suggest_similar_commands,
+        try_enhance_clap_error,
     };
     use clap::Parser;
     use vtcode_core::cli::args::Cli;
@@ -491,6 +544,60 @@ mod tests {
         let text = enhanced.unwrap();
         assert!(text.contains("Did you mean one of these?"), "should contain suggestion header: {text}");
         assert!(text.contains("chat"), "should suggest 'chat': {text}");
+    }
+
+    #[test]
+    fn enhanced_clap_error_points_to_help_once() {
+        let mut command = build_augmented_cli_command();
+        let err = command
+            .try_get_matches_from_mut(["vtcode", "--", "ch"])
+            .expect_err("'ch' is not a workspace");
+        let enhanced = try_enhance_clap_error(&err.to_string()).expect("should enhance 'ch'");
+        assert_eq!(enhanced.matches("For more information").count(), 1, "{enhanced}");
+    }
+
+    #[test]
+    fn a_mistyped_command_gets_suggestions_without_the_workspace_separator() {
+        let error_for = |args: &[&str]| {
+            build_augmented_cli_command()
+                .try_get_matches_from_mut(args)
+                .expect_err("the word is not a command")
+                .to_string()
+        };
+        let enhanced = try_enhance_clap_error(&error_for(&["vtcode", "modles"])).expect("should enhance 'modles'");
+        assert!(enhanced.contains("`modles` is not a command"), "{enhanced}");
+        assert!(enhanced.lines().any(|line| line.trim() == "models"), "{enhanced}");
+
+        let flag = try_enhance_clap_error(&error_for(&["vtcode", "resume"])).expect("should enhance 'resume'");
+        assert!(flag.lines().any(|line| line.trim() == "--resume"), "{flag}");
+
+        assert_eq!(try_enhance_clap_error(&error_for(&["vtcode", "--modles"])), None, "clap handles flags itself");
+        // `exec` and `config` take optional subcommands, so their usage also ends in `[COMMAND]`.
+        for args in [
+            &["skills", "list", "modles"][..],
+            &["exec", "fix", "models"],
+            &["config", "modles"],
+        ] {
+            let args = [&["vtcode"], args].concat();
+            assert_eq!(try_enhance_clap_error(&error_for(&args)), None, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn help_lists_everyday_commands_first_and_benchmarks_last() {
+        let mut command = build_augmented_cli_command();
+        for name in EVERYDAY_COMMANDS.iter().chain(MAINTENANCE_COMMANDS) {
+            assert!(command.find_subcommand(name).is_some(), "'{name}' is not a real command");
+        }
+        let help = command.render_help().to_string();
+        let row = |name: &str| {
+            help.lines()
+                .position(|line| line.split_whitespace().next() == Some(name) && line.starts_with("  "))
+                .unwrap_or_else(|| panic!("'{name}' missing from help:\n{help}"))
+        };
+        assert!(row("chat") < row("exec") && row("exec") < row("companion"), "everyday commands lead");
+        assert!(row("companion") < row("notify"), "other commands keep their declaration order");
+        assert!(row("notify") < row("eval") && row("benchmark") < row("bench-allocator"), "benchmarks close");
     }
 
     #[test]

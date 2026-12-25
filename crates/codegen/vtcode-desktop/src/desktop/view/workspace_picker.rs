@@ -14,8 +14,29 @@ use gpui_kit::component::popover::PopoverState;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum WorkspacePickerSurface {
     Sidebar,
+    /// The "more projects" control under the capped inline project list.
+    SidebarProjects,
     Welcome,
     Composer,
+}
+
+/// Projects listed inline in the sidebar. The rest stay one click away in the
+/// picker, so the thread list below keeps its room.
+pub(super) const MAX_INLINE_PROJECT_ROWS: usize = 3;
+
+/// The projects shown inline: the head of `recent`, with the open project
+/// taking the last slot when it ranks lower, so the current one never hides.
+pub(super) fn inline_projects(recent: &[String], current: Option<&str>) -> Vec<String> {
+    let mut inline = recent.iter().take(MAX_INLINE_PROJECT_ROWS).cloned().collect::<Vec<_>>();
+    if let Some(hidden) = recent
+        .iter()
+        .skip(MAX_INLINE_PROJECT_ROWS)
+        .find(|path| current == Some(path.as_str()))
+        && let Some(last) = inline.last_mut()
+    {
+        last.clone_from(hidden);
+    }
+    inline
 }
 
 /// Click behavior for one recent-project row. The owner supplies it because
@@ -185,7 +206,9 @@ pub(super) fn workspace_picker_popover(
     // those triggers instead.
     let anchor = match surface {
         WorkspacePickerSurface::Composer => Anchor::BottomLeft,
-        WorkspacePickerSurface::Sidebar | WorkspacePickerSurface::Welcome => Anchor::TopLeft,
+        WorkspacePickerSurface::Sidebar | WorkspacePickerSurface::SidebarProjects | WorkspacePickerSurface::Welcome => {
+            Anchor::TopLeft
+        }
     };
     Popover::new(id)
         .anchor(anchor)

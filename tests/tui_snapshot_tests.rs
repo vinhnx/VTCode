@@ -34,7 +34,7 @@ fn test_inline_segment_snapshot() {
     };
     assert_snapshot!(
         &format!("{segment:?}"),
-        @"InlineSegment { text: \"Hello, world!\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD) } }"
+        @"InlineSegment { text: \"Hello, world!\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD), preformatted: false } }"
     );
 }
 
@@ -84,7 +84,7 @@ fn test_inline_command_debug() {
     let segment_debug = format!("{segment:?}");
     assert_snapshot!(
         &segment_debug,
-        @"InlineSegment { text: \"Hello! I'm your AI assistant.\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD) } }"
+        @"InlineSegment { text: \"Hello! I'm your AI assistant.\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD), preformatted: false } }"
     );
 }
 
@@ -109,7 +109,7 @@ fn test_ui_component_combinations() {
     assert_snapshot!(
         &combined_repr,
         @r###"
-    Message: InlineSegment { text: "This is a test message with styling", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD | ITALIC) } }
+    Message: InlineSegment { text: "This is a test message with styling", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD | ITALIC), preformatted: false } }
     Context: InlineHeaderContext { app_name: "VT Code", provider: "anthropic", model: "claude-3", context_window_size: None, version: "test-version", search_tools: None, persistent_memory: None, pr_review: None, git: "git: unavailable", reasoning: "unavailable", reasoning_stage: None, service_tier: None, computer_use: None, workspace_trust: "Trust: unavailable", tools: "Tools: unavailable", mcp: "MCP: unavailable", primary_agent: None, primary_agent_color: None, highlights: [], subagent_badges: [] }
     "###
     );

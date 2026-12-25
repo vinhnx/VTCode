@@ -207,7 +207,7 @@ impl Session {
                         text: affordance.to_string(),
                         link_target: None,
                     }],
-                    line_background: None,
+                    ..MarkdownLine::default()
                 });
                 if expanded {
                     push_markdown_separator(&mut rendered);

@@ -101,7 +101,7 @@ fn build_exit_postamble(data: &ExitData<'_>, color_enabled: bool) -> String {
     }
 
     out.push_str("\r\n");
-    push_row(&mut out, styles.banner(&format!("> {} ({})", data.app_name, data.version)));
+    push_row(&mut out, styles.banner(&format!("V {} ({})", data.app_name, data.version)));
 
     let trust = build_trust_label(data.trust_label);
     if !trust.is_empty() {
@@ -144,7 +144,7 @@ fn build_exit_postamble(data: &ExitData<'_>, color_enabled: bool) -> String {
 /// terminals render it by dimming the foreground, which pushes normal-size
 /// text under the same minimum. See `docs/guides/color_guidelines.md`.
 struct PostambleStyles {
-    /// Bold theme banner color for the `> VT Code (version)` row.
+    /// Bold theme banner color for the `V VT Code (version)` row.
     banner: AnsiStyle,
     /// Bold + underlined warning amber for the interrupt notice — the row
     /// that must be seen. Uses the dedicated `warning` token (scheme-picked
@@ -551,7 +551,7 @@ mod tests {
         };
         let postamble = colored_postamble(&data);
 
-        assert!(postamble.contains("> VT Code (0.0.0)"), "title row missing: {postamble:?}");
+        assert!(postamble.contains("V VT Code (0.0.0)"), "title row missing: {postamble:?}");
         assert!(postamble.contains("Session 30s"), "stats row missing: {postamble:?}");
         assert!(
             !postamble.contains("Interrupted — session exited"),
@@ -576,7 +576,7 @@ mod tests {
             .iter()
             .position(|row| row.contains("Interrupted — session exited"))
             .expect("interrupt notice row");
-        let title_row = rows.iter().position(|row| row.contains("> VT Code")).expect("title row");
+        let title_row = rows.iter().position(|row| row.contains("V VT Code")).expect("title row");
         let stats_row = rows.iter().position(|row| row.contains("Session 1m 35s")).expect("stats row");
         let resume_row = rows
             .iter()
@@ -780,7 +780,7 @@ mod tests {
         assert!(!postamble.contains("\x1b[r"), "scroll-region reset must not ship: {postamble:?}");
         assert!(!postamble.contains(";1H"), "viewport-bottom CUP must not ship: {postamble:?}");
         assert!(postamble.contains("Interrupted — session exited"), "notice row: {postamble:?}");
-        assert!(postamble.contains("> VT Code (0.0.0)"), "title row: {postamble:?}");
+        assert!(postamble.contains("V VT Code (0.0.0)"), "title row: {postamble:?}");
         assert!(postamble.contains("Session 30s"), "stats row: {postamble:?}");
     }
 

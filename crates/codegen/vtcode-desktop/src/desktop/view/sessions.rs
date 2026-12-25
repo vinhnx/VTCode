@@ -624,6 +624,7 @@ impl DesktopView {
     pub(super) fn request_session_list(&mut self, limit: usize) -> bool {
         if self.request(protocol::method::SESSION_LIST, json!({ keys::LIMIT: limit })) {
             self.session_list.session_list_limit = limit;
+            self.session_list.session_list_failed = false;
             true
         } else {
             false
@@ -648,15 +649,16 @@ impl DesktopView {
     pub(super) fn apply_session_list(&mut self, result: Value, cx: &mut Context<Self>) {
         match serde_json::from_value::<Vec<SessionSummary>>(result) {
             Ok(mut refreshed) => {
-                self.session_list.session_list_received = true;
                 let mut session_ids = HashSet::with_capacity(refreshed.len());
                 let has_invalid_session_id = refreshed.iter().any(|session| {
                     session.session_id.trim().is_empty() || !session_ids.insert(session.session_id.as_str())
                 });
                 if has_invalid_session_id {
+                    self.session_list.session_list_failed = true;
                     self.fail_pending_navigation();
                     self.error = Some(rust_i18n::t!("app.service.invalid_session_list").to_string());
                 } else {
+                    self.session_list.session_list_received = true;
                     // Keep a locally derived title when the archive has
                     // not persisted its own preview yet.
                     for session in &mut refreshed {
@@ -682,6 +684,7 @@ impl DesktopView {
                 }
             }
             Err(_) => {
+                self.session_list.session_list_failed = true;
                 self.fail_pending_navigation();
                 self.error = Some(rust_i18n::t!("app.service.invalid_session_list").to_string());
             }

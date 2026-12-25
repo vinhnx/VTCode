@@ -19,7 +19,8 @@ tool_display_mode = "compact"
 Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A single command
 shows its executed command including arguments, for example `• Ran cargo check --locked · +12 lines`; consecutive
 calls collapse to `• Ran 2 commands`. The review suffix is the configured shortcut alone, underlined so it reads —
-and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. Expanded running PTY blocks show a bounded live tail that is replaced in place as output arrives.
+and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. Expanded running
+PTY blocks show a bounded live tail that is replaced in place as output arrives.
 Compact running blocks suppress output rows and show only the one-line headline (capped to the
 terminal width), so the block is one row high from birth to completion and never changes height;
 completion only swaps the headline for the count row. After completion, successful bodies collapse
@@ -194,7 +195,8 @@ lose its failure signal on the header.
 
 `• Ran` headers show the executed command with its arguments via the shared `command_headline_with_args` formatter.
 CLI expanded headers wrap at shell-aware continuation points with no length cap; single-line desktop titles, compact activity
-rows, and compact running PTY headers use `command_headline_single_line`, which keeps both ends of an overly long command. The complete command stays in
+rows, and compact running PTY headers use `command_headline_single_line`, which keeps both ends of an overly long
+command. The complete command stays in
 the tool-output viewer header and Transcript Review.
 
 Command launches (`exec_command`, `unified_exec` action `run`, `run_pty_cmd`) are unaffected: they keep the `• Ran …`

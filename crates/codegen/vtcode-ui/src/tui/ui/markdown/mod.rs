@@ -56,6 +56,8 @@ impl MarkdownSegment {
 pub struct MarkdownLine {
     pub segments: Vec<MarkdownSegment>,
     pub line_background: Option<anstyle::Color>,
+    /// Code, diff, or table row: its layout lives in its columns.
+    pub preformatted: bool,
 }
 
 impl MarkdownLine {

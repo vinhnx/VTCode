@@ -304,6 +304,7 @@ fn test_ui_styling_variations() {
                     color: None,
                     bg_color: None,
                     effects: Effects::new(),
+                    ..InlineTextStyle::default()
                 }
                 .into(),
             },
@@ -316,6 +317,7 @@ fn test_ui_styling_variations() {
                     color: None,
                     bg_color: None,
                     effects: Effects::BOLD,
+                    ..InlineTextStyle::default()
                 }
                 .into(),
             },
@@ -328,6 +330,7 @@ fn test_ui_styling_variations() {
                     color: None,
                     bg_color: None,
                     effects: Effects::ITALIC,
+                    ..InlineTextStyle::default()
                 }
                 .into(),
             },
@@ -340,6 +343,7 @@ fn test_ui_styling_variations() {
                     color: None,
                     bg_color: None,
                     effects: Effects::BOLD | Effects::ITALIC,
+                    ..InlineTextStyle::default()
                 }
                 .into(),
             },
@@ -349,16 +353,16 @@ fn test_ui_styling_variations() {
     for (name, segment) in styled_segments {
         let expected = match name {
             "plain_text" => {
-                r#"InlineSegment { text: "This is plain text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects() } }"#
+                r#"InlineSegment { text: "This is plain text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(), preformatted: false } }"#
             }
             "bold_text" => {
-                r#"InlineSegment { text: "This is bold text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD) } }"#
+                r#"InlineSegment { text: "This is bold text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD), preformatted: false } }"#
             }
             "italic_text" => {
-                r#"InlineSegment { text: "This is italic text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(ITALIC) } }"#
+                r#"InlineSegment { text: "This is italic text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(ITALIC), preformatted: false } }"#
             }
             "bold_italic_text" => {
-                r#"InlineSegment { text: "This is bold and italic text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD | ITALIC) } }"#
+                r#"InlineSegment { text: "This is bold and italic text", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD | ITALIC), preformatted: false } }"#
             }
             _ => panic!("unexpected style fixture"),
         };

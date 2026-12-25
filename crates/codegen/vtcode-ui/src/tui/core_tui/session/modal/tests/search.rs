@@ -369,6 +369,7 @@ fn list_modal_space_no_longer_submits_config_action() {
         restore_cursor: true,
         search: None,
         is_help_modal: false,
+        help_scroll: 0,
         status: None,
     };
 
@@ -401,6 +402,7 @@ fn list_modal_alt_d_is_swallowed() {
         restore_cursor: true,
         search: None,
         is_help_modal: false,
+        help_scroll: 0,
         status: None,
     };
 

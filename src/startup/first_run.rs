@@ -7,7 +7,7 @@ use vtcode_config::api_keys::{
 };
 use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_core::cli::args::{Cli, Commands};
-use vtcode_core::config::constants::{defaults, llm_generation, tool_limits};
+use vtcode_core::config::constants::{llm_generation, tool_limits};
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::ReasoningEffortLevel;
@@ -23,6 +23,7 @@ use super::first_run_prompts::{
     prompt_persistent_memory, prompt_provider, prompt_reasoning_effort, prompt_trust, resolve_bundled_skills_answer,
     resolve_initial_persistent_memory_enabled, resolve_initial_provider,
 };
+use super::theme::{explicitly_recorded, theme_for_scheme_mode};
 use vtcode_config::consent::BUNDLED_SKILLS_SETTING_PATH;
 use vtcode_config::core::permissions::DefaultPermissionMode;
 
@@ -115,15 +116,6 @@ fn step_header(current: u8, title: &str) -> String {
     format!("Step {current} of {} — {title}", SETUP_STEP_TITLES.len())
 }
 
-/// Whether any enabled layer explicitly records `agent.default_model`.
-/// The effective value always carries a struct-default model, so only the
-/// explicit key distinguishes a recorded route from the compiled default.
-fn explicit_model_recorded(workspace: &Path) -> bool {
-    ConfigManager::load_from_workspace(workspace)
-        .map(|manager| manager.has_explicit_dotted_key("agent.default_model"))
-        .unwrap_or(false)
-}
-
 /// The model the wizard suggests for `provider`. A route the user already
 /// recorded (explicit model key for the same provider, or a kept custom
 /// provider) is suggested verbatim so completing the wizard in a fresh
@@ -131,7 +123,9 @@ fn explicit_model_recorded(workspace: &Path) -> bool {
 /// anything else gets the provider's current flagship.
 fn suggested_model(workspace: &Path, config: &VTCodeConfig, provider: Provider, keep_custom: bool) -> String {
     let recorded_provider = config.agent.provider.trim();
-    if keep_custom || (provider.as_ref().eq_ignore_ascii_case(recorded_provider) && explicit_model_recorded(workspace))
+    if keep_custom
+        || (provider.as_ref().eq_ignore_ascii_case(recorded_provider)
+            && explicitly_recorded(workspace, "agent.default_model"))
     {
         return config.agent.default_model.clone();
     }
@@ -434,6 +428,7 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
     if keep_custom_provider {
         config.agent.provider = original_provider;
     }
+    apply_default_theme(workspace, config);
 
     // Commit order is load-bearing: home-scoped writes land BEFORE the
     // workspace file. A failure in the workspace save then leaves the
@@ -528,9 +523,16 @@ fn apply_selection(
     config.permissions.default_mode = permission_mode;
     config.features.memories = persistent_memory_enabled;
     config.agent.persistent_memory.enabled = persistent_memory_enabled;
-    config.agent.theme = defaults::DEFAULT_THEME.to_owned();
     config.agent.max_conversation_turns = tool_limits::DEFAULT_MAX_CONVERSATION_TURNS;
     config.agent.temperature = llm_generation::DEFAULT_TEMPERATURE;
+}
+
+/// Setup writes the theme out, which then counts as the user's choice, so an
+/// unset theme must already fit the terminal. A recorded theme is kept.
+fn apply_default_theme(workspace: &Path, config: &mut VTCodeConfig) {
+    if !explicitly_recorded(workspace, "agent.theme") {
+        config.agent.theme = theme_for_scheme_mode(config.ui.color_scheme_mode).to_owned();
+    }
 }
 
 /// Inputs for the setup completion summary, bundled to keep the render
@@ -722,6 +724,9 @@ fn permission_mode_label(mode: DefaultPermissionMode) -> &'static str {
 
 /// Explicit re-run entry for `vtcode setup`: same wizard, no freshness gate.
 pub(crate) async fn run_setup_wizard(workspace: &Path, config: &mut VTCodeConfig) -> Result<()> {
+    // Startup probes the terminal only for chat, so ask it here: setup needs to
+    // know whether the background is light before it picks a theme.
+    crate::agent::probe::await_terminal_palette_probe().await;
     let _outcome = run_first_run_setup(workspace, config, SetupMode::Interactive).await?;
     Ok(())
 }

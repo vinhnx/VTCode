@@ -34,6 +34,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn choosing_the_default_theme_records_it() {
+        let _user = super::super::tests::IsolatedUserConfig::new();
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let default = vtcode_ui::theme::DEFAULT_THEME_ID;
+        persist(directory.path().to_path_buf(), default.into())
+            .await
+            .expect("save the default theme");
+        let reloaded = ConfigManager::load_from_workspace(directory.path()).expect("reload workspace config");
+        assert!(reloaded.has_explicit_dotted_key("agent.theme"), "an unset theme would follow the terminal");
+        assert_eq!(reloaded.config().agent.theme, default);
+    }
+
+    #[tokio::test]
     async fn desktop_theme_sync_uses_the_cli_config_writer_without_discarding_comments() {
         let _user = super::super::tests::IsolatedUserConfig::new();
         let directory = tempfile::tempdir().expect("temporary directory");

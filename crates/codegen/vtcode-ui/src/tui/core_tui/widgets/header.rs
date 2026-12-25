@@ -1,7 +1,7 @@
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
-    style::{Modifier, Style},
+    style::Style,
     text::Line,
     widgets::{Clear, Widget},
 };
@@ -56,7 +56,7 @@ impl<'a> Widget for HeaderWidget<'a> {
         // Paint header rows via set_span — avoids Paragraph wrap + title
         // rebuild every frame (hotpath: header::render was ~22KB/frame).
         let hide_header = self.session.appearance.hide_header;
-        let text_style = self.session.header_primary_style().add_modifier(Modifier::DIM);
+        let text_style = self.session.header_primary_style();
 
         if hide_header {
             // Paragraph used text_style as the base for the whole area.

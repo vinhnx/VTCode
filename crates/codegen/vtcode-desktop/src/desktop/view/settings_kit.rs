@@ -71,9 +71,24 @@ impl DesktopView {
             .settings_page
             .settings_motion
             .update(page_ix, false, false, cx.background_executor().now());
+        // Configuration lays out its own master-detail columns and needs the
+        // full panel; every other page is prose and rows that get hard to
+        // scan when a label and its control drift apart.
+        let fills_panel = page_ix == SettingsPage::CONFIG_INDEX;
+        let column = div()
+            .id("settings-page-column")
+            .test_support()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .w_full()
+            .when(!fills_panel, |column| column.max_w(themes::layout::settings::PAGE_MAX_WIDTH))
+            .flex()
+            .flex_col()
+            .child(content);
         self.settings_page
             .settings_motion
-            .fade(div().flex_1().min_h_0().min_w_0().flex().flex_col().child(content), true, window, cx)
+            .fade(div().flex_1().min_h_0().min_w_0().flex().flex_col().child(column), true, window, cx)
             .into_any_element()
     }
 

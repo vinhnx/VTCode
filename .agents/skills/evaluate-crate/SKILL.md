@@ -5,12 +5,17 @@ description: Evaluate whether a Rust crate, library, or external resource is use
 
 # Evaluate Crate / Dependency
 
-Use this skill when the user shares a URL to a Rust crate (crates.io, lib.rs, GitHub) or a technical article and asks whether it could benefit the vtcode project.
+Use this skill when the user shares a URL to a Rust crate (crates.io, lib.rs, GitHub) or a technical article and asks
+whether it could benefit the vtcode project.
 
 ## Procedure
 
-1. **Fetch the resource.** Use `web_fetch` on the provided URL to read the crate docs, README, or article content. For version lists, fetch the sparse index (`https://index.crates.io/<prefix>/<crate>`) instead of the crates.io API: from 2027-02-01 `GET /api/v1/crates/{name}` no longer embeds versions/keywords/categories (they return `null`) and `GET /crates/{name}/versions` paginates at 10 per page unless the client follows `meta.next_page`.
-2. **Scan the vtcode codebase.** Use `code_search` and `read_file` to check if vtcode already uses the crate, has similar functionality, or has a pain point the crate addresses.
+1. **Fetch the resource.** Use `web_fetch` on the provided URL to read the crate docs, README, or article content. For
+   version lists, fetch the sparse index (`https://index.crates.io/<prefix>/<crate>`) instead of the crates.io API:
+   from 2027-02-01 `GET /api/v1/crates/{name}` no longer embeds versions/keywords/categories (they return `null`) and
+   `GET /crates/{name}/versions` paginates at 10 per page unless the client follows `meta.next_page`.
+2. **Scan the vtcode codebase.** Use `code_search` and `read_file` to check if vtcode already uses the crate, has
+   similar functionality, or has a pain point the crate addresses.
 3. **Evaluate relevance.** For each potential benefit, check:
    - Does vtcode already solve this? (Avoid redundant deps)
    - Is the crate maintained and well-adopted? (Check stars, last update, MSRV)
@@ -20,7 +25,7 @@ Use this skill when the user shares a URL to a Rust crate (crates.io, lib.rs, Gi
 
 ## Output Format
 
-```
+```markdown
 ### <Crate Name> Evaluation
 
 **Verdict**: YES / NO / CONDITIONAL

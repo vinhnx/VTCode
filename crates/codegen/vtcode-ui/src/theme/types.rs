@@ -150,19 +150,7 @@ impl ColorContext {
         )
     }
 
-    /// 8. User input text color.
-    fn compute_user_color(&self, secondary: RgbColor, info_color: RgbColor, text_color: RgbColor) -> RgbColor {
-        self.guaranteed_text_color(
-            lighten(secondary, ui::THEME_USER_COLOR_LIGHTEN_RATIO),
-            &[
-                lighten(secondary, ui::THEME_SECONDARY_USER_COLOR_LIGHTEN_RATIO),
-                info_color,
-                text_color,
-            ],
-        )
-    }
-
-    /// 9. Alert/error color.
+    /// 8. Alert/error color.
     fn compute_alert_color(&self, alert: RgbColor, text_color: RgbColor) -> RgbColor {
         self.guaranteed_text_color(
             alert,
@@ -199,7 +187,7 @@ impl ColorContext {
         )
     }
 
-    /// 10. Primary accent (for UI chrome, not body text).
+    /// 9. Primary accent (for UI chrome, not body text).
     fn compute_primary_color(&self, primary: RgbColor, text_color: RgbColor) -> RgbColor {
         self.guaranteed_text_color(
             ensure_contrast(primary, self.background, self.min_contrast, &[text_color]),
@@ -207,7 +195,7 @@ impl ColorContext {
         )
     }
 
-    /// 11. Secondary accent (for UI chrome).
+    /// 10. Secondary accent (for UI chrome).
     fn compute_secondary_color(&self, secondary: RgbColor, info_color: RgbColor, text_color: RgbColor) -> RgbColor {
         self.guaranteed_text_color(
             ensure_contrast(secondary, self.background, self.min_contrast, &[info_color, text_color]),
@@ -215,7 +203,7 @@ impl ColorContext {
         )
     }
 
-    /// 12. Logo accent color.
+    /// 11. Logo accent color.
     fn compute_logo_color(&self, logo_accent: RgbColor, secondary_color: RgbColor, text_color: RgbColor) -> RgbColor {
         self.guaranteed_text_color(
             ensure_contrast(logo_accent, self.background, self.min_contrast, &[secondary_color, text_color]),
@@ -223,7 +211,7 @@ impl ColorContext {
         )
     }
 
-    /// 13. Status banner color (lightened primary).
+    /// 12. Status banner color (lightened primary).
     fn compute_status_color(&self, primary_color: RgbColor, info_color: RgbColor, text_color: RgbColor) -> RgbColor {
         self.guaranteed_accent_color(
             lighten(primary_color, ui::THEME_PRIMARY_STATUS_LIGHTEN_RATIO),
@@ -235,7 +223,7 @@ impl ColorContext {
         )
     }
 
-    /// 14. MCP badge color (lightened logo accent).
+    /// 13. MCP badge color (lightened logo accent).
     fn compute_mcp_color(&self, logo_color: RgbColor, info_color: RgbColor) -> RgbColor {
         self.guaranteed_accent_color(
             lighten(logo_color, ui::THEME_SECONDARY_LIGHTEN_RATIO),
@@ -283,7 +271,8 @@ impl ThemePalette {
             pty_output: Style::new().fg_color(Some(Color::Rgb(pty))),
             status: Self::style_from(ctx.compute_status_color(primary, info, text), true, bold_is_bright),
             mcp: Self::style_from(ctx.compute_mcp_color(logo, info), true, bold_is_bright),
-            user: Self::style_from(ctx.compute_user_color(self.secondary_accent, info, text), false, bold_is_bright),
+            // The prompt marker carries the accent; the words read like the rest.
+            user: Self::style_from(text, false, bold_is_bright),
             primary: Self::style_from(primary, false, bold_is_bright),
             secondary: Self::style_from(secondary, false, bold_is_bright),
             background: Color::Rgb(self.background),

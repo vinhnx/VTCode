@@ -16,8 +16,13 @@ pub(crate) struct PaneLayoutState {
     pub(super) zen_mode: bool,
     /// Left button is down on the Zen drag strip (Zen owns window dragging).
     pub(super) zen_drag_armed: bool,
-    /// Current sidebar width in logical pixels.
+    /// Preferred sidebar width in logical pixels. A narrow window lays out
+    /// less than this, see [`DesktopView::effective_sidebar_width`].
     pub(super) sidebar_width: f32,
+    /// The width the pinned sidebar was last laid out at. A drag starts here,
+    /// so the divider follows the pointer even when the window is narrower
+    /// than the preference allows.
+    pub(super) sidebar_docked_width: Option<f32>,
     /// Splitter drag in progress, if any.
     pub(super) resizing: Option<PaneResize>,
     /// Splitter arrow-key resizes defer the write to key release: key repeat
@@ -48,6 +53,12 @@ impl PaneLayoutState {
         true
     }
 
+    /// Whether the sidebar shows as a transient preview floating over the
+    /// conversation. A pinned sidebar takes room in the layout instead.
+    pub(super) fn peeking(&self) -> bool {
+        self.navigation_peek && !self.sidebar_open
+    }
+
     /// Pin an open peek without affecting an already pinned sidebar.
     pub(super) fn pin_peek(&mut self) -> bool {
         if !self.navigation_peek || self.sidebar_open {
@@ -65,6 +76,7 @@ impl PaneLayoutState {
             zen_mode,
             zen_drag_armed: false,
             sidebar_width: 270.0,
+            sidebar_docked_width: None,
             resizing: None,
             layout_save_pending: false,
             sidebar_resize_focus: cx.focus_handle().tab_stop(true),

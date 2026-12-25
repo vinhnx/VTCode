@@ -247,7 +247,6 @@ pub(super) fn missing_api_key_message_body(
 
     let env_var = selection.api_key_env.clone();
 
-    let env_hint = format!("Set {env_var} environment variable,");
     let config_hint = "configure it in vtcode.toml";
 
     let in_env = read_workspace_env_value(workspace, &env_var)
@@ -277,16 +276,15 @@ pub(super) fn missing_api_key_message_body(
 
     if let Some(custom_provider) = config.custom_provider(&selection.provider) {
         let custom_env_var = custom_provider.resolved_api_key_env();
-        let custom_env_hint = format!("Set {custom_env_var} environment variable,");
         let custom_config_hint = "configure it in vtcode.toml under [[custom_providers]]";
         let base = if first_run_occurred {
             format!(
-                "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. {custom_env_hint} or\n  3. {custom_config_hint}\n\n{}",
+                "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. Set {custom_env_var} in your environment, or\n  3. {custom_config_hint}\n\n{}",
                 SETUP_RERUN_HINT
             )
         } else {
             format!(
-                "API key not found for custom provider '{provider_name}'. {tui_hint} Or {custom_env_hint} {custom_config_hint}."
+                "API key not found for custom provider '{provider_name}'. {tui_hint} Or set {custom_env_var}, or {custom_config_hint}."
             )
         };
         let msg = if migrate_hint.is_empty() {
@@ -299,7 +297,7 @@ pub(super) fn missing_api_key_message_body(
 
     if selection.provider.eq_ignore_ascii_case("openai") {
         let base = format!(
-            "Authentication not found for OpenAI. {tui_hint} Or {env_hint} {config_hint}. To use a ChatGPT plan instead, run `vtcode login openai` (official Codex sidecar)."
+            "Authentication not found for OpenAI. {tui_hint} Or set {env_var}, or {config_hint}. To use a ChatGPT plan instead, run `vtcode login openai` (official Codex sidecar)."
         );
         if migrate_hint.is_empty() {
             return base;
@@ -310,7 +308,7 @@ pub(super) fn missing_api_key_message_body(
 
     if first_run_occurred {
         let base = format!(
-            "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. {env_hint} or\n  3. {config_hint}\n\n{}",
+            "API key not found for {provider_name}. To fix:\n  1. {tui_hint}\n  2. Set {env_var} in your environment, or\n  3. {config_hint}\n\n{}",
             SETUP_RERUN_HINT
         );
         if migrate_hint.is_empty() {
@@ -319,8 +317,10 @@ pub(super) fn missing_api_key_message_body(
             format!("{}\n{}", base, migrate_hint)
         }
     } else {
-        let base =
-            format!("API key not found for provider '{}'. {tui_hint} Or {env_hint} {config_hint}", selection.provider,);
+        let base = format!(
+            "API key not found for provider '{}'. {tui_hint} Or set {env_var}, or {config_hint}.",
+            selection.provider
+        );
         if migrate_hint.is_empty() {
             base
         } else {

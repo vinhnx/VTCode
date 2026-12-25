@@ -2,7 +2,7 @@
 source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/wizard.rs
 expression: rendered
 ---
-> VT Code (VERSION)
+V VT Code (VERSION)
 
 
 

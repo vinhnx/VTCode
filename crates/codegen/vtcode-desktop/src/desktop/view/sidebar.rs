@@ -5,8 +5,11 @@ use super::sidebar_organization_ui::SectionMenuKind;
 use super::*;
 use gpui_kit::component::menu::ContextMenuExt;
 
+/// Thread rows that stay visible however much the sections above them grow.
+const MIN_VISIBLE_THREAD_ROWS: f32 = 3.;
+
 impl DesktopView {
-    pub(super) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_sidebar(&mut self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let tag_filter = self.render_tag_filter(cx);
         let tag_section = self.render_tag_section(cx);
         let pinned_menu = self.render_section_menu("sidebar-menu-pinned", SectionMenuKind::Pinned);
@@ -47,7 +50,7 @@ impl DesktopView {
             current.clone(),
             picker_disabled,
         );
-        let sidebar_fill = if self.effective_translucent_sidebar() {
+        let sidebar_fill = if self.effective_translucent_sidebar() && !self.pane_layout.peeking() {
             themes::translucent_sidebar_surface(&theme.colors)
         } else {
             themes::navigation_surfaces(theme.colors.background, theme.colors.secondary, theme.colors.foreground).panel
@@ -63,7 +66,7 @@ impl DesktopView {
             }))
             .role(gpui_kit::Role::Group)
             .aria_label(rust_i18n::t!("app.navigation.sidebar_label").to_string())
-            .w(px(self.pane_layout.sidebar_width))
+            .w(px(width))
             .min_w(px(MIN_PANE_WIDTH))
             .flex_col()
             .when(!self.preferences.navigation_on_right(), |sidebar| sidebar.pt(px(TOOLBAR_HEIGHT)))
@@ -113,9 +116,16 @@ impl DesktopView {
                             &NewSession,
                             Some(key_context::DESKTOP),
                         )
-                        .label(rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string())
-                        .icon(IconName::Plus)
+                        .accessibility_label(rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string())
+                        // The rows' own label, so its icon and text share their spine.
+                        .child(navigation_label(
+                            rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string(),
+                            IconName::Plus,
+                            false,
+                            theme.colors.primary,
+                        ))
                         .flex_1()
+                        .justify_start()
                         .desktop_disabled(!self.new_thread_available())
                         .dispatches_desktop_action(NewSession, self.focus_handle.clone()),
                 )
@@ -133,10 +143,21 @@ impl DesktopView {
                 ),
         );
 
+        // On a short window these sections scroll, so the threads and the
+        // status line below them stay on screen.
+        let mut sections = div()
+            .id("sidebar-sections")
+            .flex()
+            .flex_col()
+            .w_full()
+            .min_h_0()
+            .flex_shrink_1()
+            .gap_3()
+            .overflow_y_scroll();
         if let Some(filter_chips) = self.render_sidebar_filter_chips(cx) {
-            sidebar = sidebar.child(filter_chips);
+            sections = sections.child(filter_chips);
         }
-        sidebar = sidebar.child(pinned_section);
+        sections = sections.child(pinned_section);
         let projects_menu = self.render_section_menu("sidebar-menu-projects", SectionMenuKind::Projects);
         let projects_header = sidebar_section_header(
             "projects-section-header",
@@ -152,7 +173,7 @@ impl DesktopView {
             ),
             &theme.colors,
         );
-        sidebar = sidebar.child(projects_header);
+        sections = sections.child(projects_header);
         if !recent.is_empty() {
             let rows_disabled = !self.workspace_switch_idle() || self.submissions.retained_submission.is_some();
             // The inline rows render under `DesktopView`, so mutate the
@@ -163,19 +184,44 @@ impl DesktopView {
                 Rc::new(|view, path, _window, cx| view.toggle_pin_workspace(&path, cx));
             let pinned_paths = self.preferences.pinned.workspaces.clone();
             let is_pinned = |path: &str| pinned_paths.iter().any(|candidate| candidate == path);
-            sidebar = sidebar.child(div().w_full().child(recent_workspace_list(
+            sections = sections.child(div().w_full().child(recent_workspace_list(
                 &click,
                 &pin,
                 &is_pinned,
                 "workspace",
-                &recent,
+                &inline_projects(&recent, current.as_deref()),
                 current.as_deref(),
                 rows_disabled,
                 cx,
             )));
+            let hidden = recent.len().saturating_sub(MAX_INLINE_PROJECT_ROWS);
+            if hidden > 0 {
+                let more_projects = rust_i18n::t!("app.workspace.more_projects", count = hidden).to_string();
+                sections = sections.child(
+                    div().w_full().flex().child(workspace_picker_popover(
+                        "sidebar-projects-popover",
+                        WorkspacePickerSurface::SidebarProjects,
+                        self.workspace_selection.workspace_picker_popover
+                            == Some(WorkspacePickerSurface::SidebarProjects),
+                        desktop_ghost_button("more-projects")
+                            .label(more_projects.clone())
+                            // The label alone reads "5 more…"; say what of.
+                            .accessibility_label(format!(
+                                "{}: {more_projects}",
+                                rust_i18n::t!("app.workspace.projects")
+                            ))
+                            .text_color(theme.colors.muted_foreground)
+                            .desktop_disabled(picker_disabled),
+                        view.clone(),
+                        recent.clone(),
+                        current.clone(),
+                        picker_disabled,
+                    )),
+                );
+            }
         }
 
-        sidebar = sidebar.child(tag_section);
+        sidebar = sidebar.child(sections.child(tag_section));
 
         // Derive the thread order once per frame. With an active filter or a
         // pin the projection allocates, and the virtual list below would
@@ -248,7 +294,7 @@ impl DesktopView {
                     .aria_label(rust_i18n::t!("app.workspace.recent_threads").to_string())
                     .relative()
                     .flex_1()
-                    .min_h_0()
+                    .min_h(px(MIN_VISIBLE_THREAD_ROWS * session_row_height))
                     .w_full()
                     .overflow_hidden()
                     .child(
@@ -406,6 +452,9 @@ impl DesktopView {
                             .into_any_element(),
                         )
                     })
+                    .when(session_count == 0 && !filtered_empty, |element| {
+                        element.children(self.render_thread_list_placeholder(cx))
+                    })
                     .child(Scrollbar::vertical(&self.session_list.session_scroll)),
             )
             .when(self.session_list.session_list_has_older, |bar| {
@@ -437,6 +486,40 @@ impl DesktopView {
                         })
                         .when(!self.global_loading_active(), |row| row.child(status.clone())),
                 ),
+        )
+    }
+}
+
+impl DesktopView {
+    /// One quiet line where the threads would be, so an empty list is never
+    /// mistaken for one that is still loading. A failed list says neither: the
+    /// error banner already names the failure.
+    fn render_thread_list_placeholder(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let list = &self.session_list;
+        let tone = cx.theme().colors.muted_foreground;
+        let line = if self.workspace.is_none() || list.session_list_received {
+            div()
+                .id("thread-list-empty")
+                .test_support()
+                .child(rust_i18n::t!("app.workspace.threads_empty").to_string())
+                .into_any_element()
+        } else if list.session_list_failed || self.backend.is_none() {
+            return None;
+        } else {
+            shimmer_label("thread-list-loading", rust_i18n::t!("app.workspace.threads_loading").to_string(), tone, cx)
+        };
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .px(themes::layout::padding::ROW_INSET)
+                .py_2()
+                .text_sm()
+                .text_color(tone)
+                .child(line)
+                .into_any_element(),
         )
     }
 }

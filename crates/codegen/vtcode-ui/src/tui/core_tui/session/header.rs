@@ -11,6 +11,7 @@ use crate::tui::core_tui::blocked_status;
 use crate::tui::core_tui::style::convert_style;
 
 use super::super::types::{InlineHeaderContext, InlineHeaderHighlight};
+use super::styling::muted_color;
 use super::terminal_capabilities;
 use super::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use super::{Session, ratatui_color_from_ansi, ratatui_style_from_inline};
@@ -120,7 +121,7 @@ impl Session {
     }
 
     pub(crate) fn build_header_paragraph(&self, lines: &[Line<'static>]) -> Paragraph<'static> {
-        let text_style = self.header_primary_style().add_modifier(Modifier::DIM);
+        let text_style = self.header_primary_style();
 
         if self.appearance.hide_header {
             return Paragraph::new(lines.to_vec()).style(text_style).wrap(Wrap { trim: true });
@@ -130,7 +131,7 @@ impl Session {
         if let Some(accent) = self.theme.tool_accent.or(self.theme.primary).or(self.theme.foreground) {
             border_style = border_style.fg(ratatui_color_from_ansi(accent));
         }
-        let text_style = self.header_primary_style().add_modifier(Modifier::DIM);
+        let text_style = self.header_primary_style();
         let block = Block::bordered()
             .title(self.header_block_title())
             .border_set(terminal_capabilities::get_border_set())
@@ -171,33 +172,72 @@ impl Session {
             format!(" {}{}{}", ui::HEADER_VERSION_LEFT_DELIMITER, version.trim(), ui::HEADER_VERSION_RIGHT_DELIMITER);
 
         let prompt_style = self.section_title_style();
-        let version_style = self.header_secondary_style().add_modifier(Modifier::DIM);
-
-        let mut spans = vec![
-            Span::styled(prompt, prompt_style),
-            Span::styled(version_text, version_style),
-        ];
-
+        let brand = Span::styled(prompt, prompt_style);
+        let version = Span::styled(version_text, self.header_secondary_style());
         if self.appearance.hide_header && width > 0 {
-            let right_spans = self.header_compact_right_spans();
-            if right_spans.is_empty() {
-                return Line::from(spans);
-            }
-
-            let left_width = spans.iter().map(Span::width).sum::<usize>();
-            let summary_width = right_spans.iter().map(Span::width).sum::<usize>();
-            let available_width = usize::from(width);
-            let spacer_width = available_width.saturating_sub(left_width.saturating_add(summary_width)).max(1);
-            spans.push(Span::raw(" ".repeat(spacer_width)));
-            spans.extend(right_spans);
-        }
-
-        let line = Line::from(spans);
-        if width > 0 {
-            truncate_line_with_ellipsis_if_overflow(line, usize::from(width))
+            self.header_compact_title(brand, version, usize::from(width))
         } else {
-            line
+            Line::from(vec![brand, version])
         }
+    }
+
+    /// One header row that gives up its least important parts first: version,
+    /// then workspace, then brand. The model may shorten, but the state badges
+    /// (full-auto, blocked, background work) stay whole for as long as the row
+    /// can hold them, because nothing else on screen repeats them all.
+    fn header_compact_title(&self, brand: Span<'static>, version: Span<'static>, width: usize) -> Line<'static> {
+        let span_width = |spans: &[Span<'static>]| spans.iter().map(Span::width).sum::<usize>();
+        let separator = Span::styled(ui::HEADER_COMPACT_SEPARATOR, self.header_secondary_style());
+        let summary = self.header_compact_right_spans();
+        let state = self.header_state_badges(&separator);
+
+        let mut right = summary.clone();
+        if !right.is_empty() && !state.is_empty() {
+            right.push(separator.clone());
+        }
+        right.extend(state.iter().cloned());
+
+        let workspace = self
+            .header_workspace_name()
+            .map(|name| Span::styled(format!("  {name}"), self.header_secondary_style()));
+        let mut left = vec![brand.clone(), version];
+        left.extend(workspace.clone());
+        let mut brand_and_workspace = vec![brand.clone()];
+        brand_and_workspace.extend(workspace);
+
+        // At least two columns keep the groups apart.
+        let gap = if right.is_empty() { 0 } else { 2 };
+        for mut left in [left, brand_and_workspace, vec![brand]] {
+            let used = span_width(&left) + span_width(&right);
+            if used + gap <= width {
+                if !right.is_empty() {
+                    left.push(Span::raw(" ".repeat(width - used)));
+                    left.extend(right);
+                }
+                return Line::from(left);
+            }
+        }
+
+        if span_width(&right) <= width {
+            return Line::from(right);
+        }
+        let state_width = span_width(&state) + separator.width();
+        if state.is_empty() || summary.is_empty() || state_width >= width {
+            let only = if state.is_empty() { summary } else { state };
+            return truncate_line_with_ellipsis_if_overflow(Line::from(only), width);
+        }
+        let mut line = truncate_line_with_ellipsis_if_overflow(Line::from(summary), width - state_width);
+        line.spans.push(separator);
+        line.spans.extend(state);
+        line
+    }
+
+    /// Folder name of the workspace, the shortest label that tells two
+    /// terminals apart.
+    fn header_workspace_name(&self) -> Option<String> {
+        let name = self.workspace_root.as_ref()?.file_name()?.to_string_lossy();
+        let name = name.chars().filter(|character| !character.is_control()).collect::<String>();
+        (!name.trim().is_empty()).then_some(name)
     }
 
     fn header_compact_right_spans(&self) -> Vec<Span<'static>> {
@@ -218,7 +258,7 @@ impl Session {
         }
 
         if !spans.is_empty() && !model_summary_spans.is_empty() {
-            spans.push(Span::styled(" · ".to_owned(), self.header_secondary_style()));
+            spans.push(Span::styled(ui::HEADER_COMPACT_SEPARATOR, self.header_secondary_style()));
         }
         spans.extend(model_summary_spans);
 
@@ -247,12 +287,16 @@ impl Session {
         }
 
         if let Some(summary) = (!provider_model_parts.is_empty()).then(|| provider_model_parts.join(" ")) {
-            spans.push(Span::styled(summary, self.header_secondary_style().add_modifier(Modifier::DIM)));
+            let mut model_style = self.styles.default_style();
+            if let Some(foreground) = self.theme.foreground {
+                model_style = model_style.fg(ratatui_color_from_ansi(foreground));
+            }
+            spans.push(Span::styled(summary, model_style));
         }
 
         if !reasoning.is_empty() && !reasoning.eq_ignore_ascii_case(ui::HEADER_UNKNOWN_PLACEHOLDER) {
             if !spans.is_empty() {
-                spans.push(Span::styled(" · ".to_owned(), self.header_secondary_style()));
+                spans.push(Span::styled(ui::HEADER_COMPACT_SEPARATOR, self.header_secondary_style()));
             }
             let value_style = self.header_secondary_style().add_modifier(Modifier::ITALIC);
             spans.push(Span::styled(reasoning, value_style));
@@ -260,14 +304,14 @@ impl Session {
 
         if let Some(tier) = self.header_service_tier_short_value() {
             if !spans.is_empty() {
-                spans.push(Span::styled(" · ".to_owned(), self.header_secondary_style()));
+                spans.push(Span::styled(ui::HEADER_COMPACT_SEPARATOR, self.header_secondary_style()));
             }
             spans.push(self.header_service_tier_span(&tier));
         }
 
         if self.header_computer_use_short_value().is_some() {
             if !spans.is_empty() {
-                spans.push(Span::styled(" · ".to_owned(), self.header_secondary_style()));
+                spans.push(Span::styled(ui::HEADER_COMPACT_SEPARATOR, self.header_secondary_style()));
             }
             spans.push(self.header_computer_use_span());
         }
@@ -304,11 +348,11 @@ impl Session {
                 spans.push(Span::raw(" "));
             }
             let mut style = self.header_secondary_style();
-            style = style.add_modifier(Modifier::ITALIC | Modifier::DIM);
+            style = style.add_modifier(Modifier::ITALIC);
 
             if let Some(stage) = &self.header_context.reasoning_stage {
                 let mut stage_style = style;
-                stage_style = stage_style.remove_modifier(Modifier::DIM).add_modifier(Modifier::BOLD);
+                stage_style = stage_style.add_modifier(Modifier::BOLD);
                 spans.push(Span::styled(format!("[{stage}]"), stage_style));
                 spans.push(Span::raw(" "));
             }
@@ -512,6 +556,40 @@ impl Session {
             );
         }
 
+        // The restricted mode is the normal case, so only the roomy header names
+        // it; both headers share the exceptional states below.
+        let trust_value = self.header_context.workspace_trust.to_lowercase();
+        let full_auto = trust_value.contains("full auto") || trust_value.contains("full_auto");
+        if !full_auto && (trust_value.contains("tools policy") || trust_value.contains("tools_policy")) {
+            let safe_badge_color = self
+                .theme
+                .primary
+                .or(self.theme.foreground)
+                .map(ratatui_color_from_ansi)
+                .unwrap_or(Color::LightGreen);
+            let badge_style = Style::default().fg(safe_badge_color).add_modifier(Modifier::BOLD);
+            push_badge(&mut spans, "Safe".to_string(), badge_style, &mut first_section);
+        }
+
+        let separator = Span::styled(ui::HEADER_SECONDARY_SEPARATOR, separator_style);
+        let state = self.header_state_badges(&separator);
+        if !first_section && !state.is_empty() {
+            spans.push(separator);
+        }
+        spans.extend(state);
+
+        if spans.is_empty() {
+            spans.push(Span::raw(String::new()));
+        }
+
+        Line::from(spans)
+    }
+
+    /// Badges for states that need attention, most durable first. Empty while
+    /// nothing is exceptional, so an ordinary session shows no badge at all.
+    fn header_state_badges(&self, separator: &Span<'static>) -> Vec<Span<'static>> {
+        let mut badges = Vec::new();
+
         // Show trust level badge
         let trust_value = self.header_context.workspace_trust.to_lowercase();
         if trust_value.contains("full auto") || trust_value.contains("full_auto") {
@@ -523,16 +601,7 @@ impl Session {
                 .map(ratatui_color_from_ansi)
                 .unwrap_or(Color::LightCyan);
             let badge_style = Style::default().fg(auto_badge_color).add_modifier(Modifier::BOLD);
-            push_badge(&mut spans, "Full-auto".to_string(), badge_style, &mut first_section);
-        } else if trust_value.contains("tools policy") || trust_value.contains("tools_policy") {
-            let safe_badge_color = self
-                .theme
-                .primary
-                .or(self.theme.foreground)
-                .map(ratatui_color_from_ansi)
-                .unwrap_or(Color::LightGreen);
-            let badge_style = Style::default().fg(safe_badge_color).add_modifier(Modifier::BOLD);
-            push_badge(&mut spans, "Safe".to_string(), badge_style, &mut first_section);
+            badges.push(Span::styled("Full-auto".to_string(), badge_style));
         }
 
         // Show active subagent badge (first one, matching input block behavior)
@@ -547,7 +616,7 @@ impl Session {
             } else {
                 format!("{} +{}", badge.text, hidden)
             };
-            push_badge(&mut spans, format!(" {label} "), badge_style, &mut first_section);
+            badges.push(Span::styled(format!(" {label} "), badge_style));
         }
 
         // Persistent background-work badge. The bottom-line background copy is
@@ -556,15 +625,13 @@ impl Session {
         // never shimmers or changes width per-second.
         if let Some(badge) = self.background_header_badge_text() {
             let style = if self.has_background_activity() {
-                // Live work stays prominent: undimmed primary bold, unlike the
-                // dimmed secondary used for retained history below.
-                self.header_primary_style()
-                    .remove_modifier(Modifier::DIM)
-                    .add_modifier(Modifier::BOLD)
+                // Live work stays prominent: primary bold, unlike the muted
+                // tone used for retained history below.
+                self.header_primary_style().add_modifier(Modifier::BOLD)
             } else {
-                self.header_secondary_style().add_modifier(Modifier::DIM)
+                self.header_secondary_style()
             };
-            push_badge(&mut spans, badge, style, &mut first_section);
+            badges.push(Span::styled(badge, style));
         }
 
         // Show blocked/recovery badge so a stalled turn is visible in the header,
@@ -589,14 +656,17 @@ impl Session {
             // suppresses it.
             let blocked_inline = convert_style(crate::theme::active_styles().error);
             let blocked_style = ratatui_style_from_inline(&blocked_inline, self.theme.foreground);
-            push_badge(&mut spans, "Blocked".to_string(), blocked_style, &mut first_section);
+            badges.push(Span::styled("Blocked".to_string(), blocked_style));
         }
 
-        if spans.is_empty() {
-            spans.push(Span::raw(String::new()));
+        let mut spans = Vec::with_capacity(badges.len() * 2);
+        for badge in badges {
+            if !spans.is_empty() {
+                spans.push(separator.clone());
+            }
+            spans.push(badge);
         }
-
-        Line::from(spans)
+        spans
     }
 
     /// Determine if suggestions should be shown in the header
@@ -607,7 +677,7 @@ impl Session {
 
     /// Generate header line with slash command and keyboard shortcut suggestions
     pub(crate) fn header_suggestions_line(&self) -> Option<Line<'static>> {
-        let dim = self.header_secondary_style().add_modifier(Modifier::DIM);
+        let dim = self.header_secondary_style();
         let key = self.header_primary_style().add_modifier(Modifier::BOLD);
         let label = self.header_secondary_style();
         let dot = Span::styled(" · ", dim);
@@ -647,7 +717,7 @@ impl Session {
     }
 
     pub(crate) fn section_title_style(&self) -> Style {
-        let mut style = self.styles.default_style().add_modifier(Modifier::BOLD | Modifier::DIM);
+        let mut style = self.styles.default_style().add_modifier(Modifier::BOLD);
         if let Some(primary) = self.theme.primary.or(self.theme.foreground) {
             style = style.fg(ratatui_color_from_ansi(primary));
         }
@@ -655,7 +725,7 @@ impl Session {
     }
 
     pub(crate) fn header_primary_style(&self) -> Style {
-        let mut style = self.styles.default_style().add_modifier(Modifier::DIM);
+        let mut style = self.styles.default_style();
         if let Some(primary) = self.theme.primary.or(self.theme.foreground) {
             style = style.fg(ratatui_color_from_ansi(primary));
         }
@@ -663,9 +733,9 @@ impl Session {
     }
 
     pub(crate) fn header_secondary_style(&self) -> Style {
-        let mut style = self.styles.default_style().add_modifier(Modifier::DIM);
-        if let Some(secondary) = self.theme.secondary.or(self.theme.foreground) {
-            style = style.fg(ratatui_color_from_ansi(secondary));
+        let mut style = self.styles.default_style();
+        if let Some(muted) = muted_color(&self.theme) {
+            style = style.fg(ratatui_color_from_ansi(muted));
         }
         style
     }

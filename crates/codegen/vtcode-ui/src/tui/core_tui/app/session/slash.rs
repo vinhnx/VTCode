@@ -9,6 +9,8 @@ use crate::tui::core_tui::session::list_panel::{
     ListPanelLayout, SharedListPanelSections, SharedListPanelStyles, SharedSearchField, StaticRowsListPanelModel,
     fixed_section_rows_with_divider, input_styles_from_theme, render_shared_list_panel, rows_to_u16,
 };
+use crate::tui::core_tui::session::text_utils::display_width;
+use crate::tui::core_tui::session::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use crate::tui::core_tui::style::{ratatui_color_from_ansi, ratatui_style_from_inline};
 
 use super::super::types::InlineTextStyle;
@@ -16,6 +18,9 @@ use super::{
     Session,
     slash_palette::{self, SlashPaletteUpdate, command_prefix, command_range},
 };
+
+/// A longer command name pushes only its own description out of the column.
+const SLASH_NAME_COLUMN_MAX_WIDTH: usize = 24;
 
 pub(crate) fn split_inline_slash_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
     if area.height == 0 || area.width == 0 {
@@ -57,6 +62,16 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
 
     let selected = session.slash_palette.selected_index().filter(|index| *index < item_count);
 
+    // Measured over every match, not the visible page, so the column holds
+    // still while the list scrolls.
+    let name_width = rows
+        .iter()
+        .map(|row| display_width(&row.name))
+        .max()
+        .unwrap_or(0)
+        .min(SLASH_NAME_COLUMN_MAX_WIDTH);
+    let row_width = usize::from(area.width);
+
     let rendered_rows = rows
         .into_iter()
         .enumerate()
@@ -70,18 +85,14 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
             } else {
                 description_style
             };
-            (
-                InlineListRow::single(
-                    Line::from(vec![
-                        Span::styled(cursor, cursor_style),
-                        Span::styled(format!("/{}", row.name), row_name_style),
-                        Span::raw(" "),
-                        Span::styled(row.description, row_desc_style),
-                    ]),
-                    muted_style,
-                ),
-                1_u16,
-            )
+            let padding = " ".repeat(name_width.saturating_sub(display_width(&row.name)) + 2);
+            let line = Line::from(vec![
+                Span::styled(cursor, cursor_style),
+                Span::styled(format!("/{}", row.name), row_name_style),
+                Span::raw(padding),
+                Span::styled(row.description, row_desc_style),
+            ]);
+            (InlineListRow::single(truncate_line_with_ellipsis_if_overflow(line, row_width), muted_style), 1_u16)
         })
         .collect::<Vec<_>>();
     let offset = session.slash_palette.scroll_offset();
@@ -499,12 +510,10 @@ fn slash_highlight_style(session: &Session) -> Style {
 
 fn slash_name_style(session: &Session) -> Style {
     // Unselected command names stay bright (bold for hierarchy against the
-    // muted description) in the theme accent. No `Modifier::DIM`: SGR 2
-    // attenuation is terminal-dependent and made unselected rows hard to
-    // read; the selected row already pops via `slash_highlight_style`.
-    let style = InlineTextStyle::default()
-        .bold()
-        .with_color(session.core.theme.primary.or(session.core.theme.foreground));
+    // muted description) in the text color: only the selected row takes the
+    // accent. No `Modifier::DIM`: SGR 2 attenuation is terminal-dependent and
+    // made unselected rows hard to read.
+    let style = InlineTextStyle::default().bold().with_color(session.core.theme.foreground);
     ratatui_style_from_inline(&style, session.core.theme.foreground)
 }
 

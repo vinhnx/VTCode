@@ -16,6 +16,7 @@ Keep this file concise and under 150 lines. Root guidance belongs here; detailed
 - Orient: start with repository instructions, relevant local source/tests, and `.vtcode/memory/` (`gotchas.md`, `issues.md`, `library.md`, `decisions.md`). Search for task-relevant entries and read matching sections; avoid concatenating the full memory corpus. Routine or self-contained tasks need only this local grounding. For self-bugs inspect relevant events in `.vtcode/logs/trajectory.jsonl`, `.vtcode/checkpoints`, and `.vtcode/sessions`.
 
 ## Rules
+
 - `CompactStr` is the `vtcode_core::types` alias for `compact_str::CompactString` (dropped from root AGENTS.md for the 16 KiB instruction budget; see [string conventions](../../development/string-conventions.md)).
 
 - **Shape-suffix naming**: encode the dimensional structure of data in variable/type names. For feature vectors, document a **dimension key** (table of index → name → meaning). For bare tuples holding structured data, promote to named structs so the shape is explicit in the type system (inspired by Noam Shazeer's shape-suffix convention).

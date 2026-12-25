@@ -15,9 +15,12 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if navigation_visible {
-            let navigation = self.render_navigation(narrow_panel, cx);
-            let sidebar = div().relative().h_full().flex_shrink_0();
+            let sidebar_width = self.effective_sidebar_width(window);
             let resizable = self.pane_layout.sidebar_open && !narrow_panel;
+            self.pane_layout.sidebar_docked_width = resizable.then_some(sidebar_width);
+            let peeking = self.pane_layout.peeking() && !narrow_panel;
+            let navigation = self.render_navigation(narrow_panel, sidebar_width, cx);
+            let sidebar = div().relative().h_full().flex_shrink_0();
             let sidebar = if navigation_on_right {
                 sidebar
                     .when(resizable, |sidebar| sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx)))
@@ -46,7 +49,17 @@ impl DesktopView {
                         .child(pane_divider("navigation-divider", true, &cx.theme().colors)),
                 )
             });
-            if navigation_on_right {
+            if peeking {
+                // The preview floats above the conversation while the rail's
+                // lane stays reserved, so hovering never reflows the text.
+                let rail_lane = div().h_full().flex_shrink_0().w(px(NAVIGATION_RAIL_WIDTH));
+                let floating = sidebar.absolute().top_0().bottom_0().occlude();
+                body = if navigation_on_right {
+                    body.child(main).child(rail_lane).child(floating.right_0())
+                } else {
+                    body.child(rail_lane).child(main).child(floating.left_0())
+                };
+            } else if navigation_on_right {
                 body = body.child(main).child(sidebar);
             } else {
                 body = body.child(sidebar).child(main);

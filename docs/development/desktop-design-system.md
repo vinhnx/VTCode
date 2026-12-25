@@ -27,6 +27,18 @@ Transcript tokens live in `crates/codegen/vtcode-desktop/src/desktop/themes/layo
 
 Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not restate the arithmetic in feature code.
 
+## Window shell widths
+
+- The sidebar sections above the threads scroll on a short window, so three thread rows and the status line stay visible
+  down to the 560px minimum height.
+- Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
+  unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.
+- `effective_sidebar_width` is the only sidebar width that layout may use. It clamps the saved width so the conversation
+  keeps `CONVERSATION_MIN_WIDTH`; the saved preference does not change.
+- A hover peek floats over the conversation as an opaque, occluding overlay. It never changes the main column width.
+- The thread list keeps room for `MIN_VISIBLE_THREAD_ROWS`; projects beyond `MAX_INLINE_PROJECT_ROWS` move to the picker.
+- Settings pages cap their content at `settings::PAGE_MAX_WIDTH`. The Configuration index is exempt because it is a table.
+
 ## Transcript disclosure rows
 
 Tool, activity, notice, and turn headers share this structure:
@@ -39,6 +51,10 @@ Tool, activity, notice, and turn headers share this structure:
 Shrinking a glyph does not mean shrinking the button. Tool indicators, disclosure chevrons, and running spinners use Kit
 `xsmall` (12px) glyphs inside the unchanged 16px slot. Do not change a row to `.xsmall()` to make its icon smaller: that
 changes the button height, moves the title, and breaks the shared spine.
+
+Completed tool rows use the muted color for their icon; the accessibility label still announces completion. Running,
+failed, and interrupted rows keep their semantic colors. Command cards are inset by `padding::TITLE_SPINE`, so the card
+edge meets the title text. "Edited" rows use the same `gap::TITLE` rhythm and mono file name as other tool rows.
 
 ## Changed-files card
 

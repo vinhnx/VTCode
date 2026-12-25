@@ -11,7 +11,7 @@ use std::path::Path;
 use ratatui::prelude::*;
 
 use super::super::style::ratatui_style_from_inline;
-use super::super::types::InlineMessageKind;
+use super::super::types::{InlineMessageKind, InlineTextStyle};
 use super::wrapping;
 use super::{
     Session,
@@ -35,6 +35,25 @@ pub(super) fn is_info_box_line(message: &MessageLine) -> bool {
     message.diagnostic.is_none()
         && (matches!(message.kind, InlineMessageKind::Error | InlineMessageKind::Warning)
             || (message.kind == InlineMessageKind::Info && !is_tool_summary_line(message)))
+}
+
+/// The label an error or warning needs, or `None` when its own text already
+/// opens with that word (`error: …`, `✗ Error …`, `Warning — …`).
+fn severity_label(kind: InlineMessageKind, text: &str) -> Option<&'static str> {
+    let (word, label) = match kind {
+        InlineMessageKind::Error => ("error", "Error: "),
+        InlineMessageKind::Warning => ("warning", "Warning: "),
+        _ => return None,
+    };
+    let opening = text.trim_start_matches(|character: char| !character.is_alphanumeric());
+    let already_labeled = opening.get(..word.len()).is_some_and(|start| start.eq_ignore_ascii_case(word));
+    (!already_labeled).then_some(label)
+}
+
+/// Whether an assistant line reads as prose rather than code, a diff, or a
+/// table, which the markdown renderer marks as preformatted.
+fn is_prose_line(message: &MessageLine) -> bool {
+    !message.segments.iter().any(|segment| segment.style.preformatted)
 }
 
 impl Session {
@@ -211,7 +230,11 @@ impl Session {
         } else {
             let spans = render::render_message_spans(self, index);
             let base_line = Line::from(spans);
-            let mut lines = self.wrap_line(base_line, max_width);
+            let mut lines = if message.kind == InlineMessageKind::User {
+                self.wrap_user_line(base_line, max_width, is_new_turn)
+            } else {
+                self.wrap_line(base_line, max_width)
+            };
             if !lines.is_empty() {
                 // Links on this path are detected after justification (see
                 // `into_transcript_lines`), so no row carries links yet.
@@ -329,7 +352,7 @@ impl Session {
         let mut expanded = line.clone();
         expanded.segments = vec![crate::tui::core_tui::types::InlineSegment {
             text: collapsed.full_text.clone(),
-            style: std::sync::Arc::new(crate::tui::core_tui::types::InlineTextStyle::default()),
+            style: std::sync::Arc::new(InlineTextStyle::default()),
         }];
         expanded.link_ranges.clear();
 
@@ -341,19 +364,59 @@ impl Session {
             )];
         }
 
-        let mut wrapped = self.wrap_line(rendered, width as usize);
+        let mut wrapped = if line.kind == InlineMessageKind::User {
+            let opens_prompt = index
+                .checked_sub(1)
+                .and_then(|previous| self.lines.get(previous))
+                .is_none_or(|previous| previous.kind != InlineMessageKind::User);
+            self.wrap_user_line(rendered, width as usize, opens_prompt)
+        } else {
+            self.wrap_line(rendered, width as usize)
+        };
         if wrapped.is_empty() {
             wrapped.push(Line::default());
         }
         into_transcript_lines(wrapped, self.workspace_root.as_deref())
     }
 
+    /// Wrap one line of a user prompt behind the prompt marker. The marker
+    /// opens the prompt once; every other row hangs under its text.
+    fn wrap_user_line(&self, line: Line<'static>, max_width: usize, opens_prompt: bool) -> Vec<Line<'static>> {
+        let marker_width = text_utils::display_width(ui::USER_MESSAGE_MARKER);
+        // A configured label already marks the prompt, and a sliver of a
+        // terminal needs its columns for the text.
+        let has_label = self.labels.user.as_ref().is_some_and(|label| !label.is_empty());
+        if has_label || max_width <= marker_width * 4 {
+            return self.wrap_line(line, max_width);
+        }
+
+        let marker_style = ratatui_style_from_inline(
+            &InlineTextStyle {
+                color: self.theme.primary.or(self.theme.foreground),
+                ..InlineTextStyle::default()
+            }
+            .bold(),
+            self.theme.foreground,
+        );
+        let mut rows = self.wrap_line(line, max_width - marker_width);
+        for (index, row) in rows.iter_mut().enumerate() {
+            let gutter = if opens_prompt && index == 0 {
+                Span::styled(ui::USER_MESSAGE_MARKER, marker_style)
+            } else {
+                Span::raw(ui::USER_MESSAGE_CONTINUATION)
+            };
+            row.spans.insert(0, gutter);
+        }
+        rows
+    }
+
     /// Reflow error, warning, and info messages as plain colored lines.
     ///
     /// Consecutive same-kind lines stay grouped (head owns the reflow so
     /// transcript caches invalidate from the first line), but render without
-    /// borders or labels: semantic text color only (Error red, Warning amber,
-    /// Info dimmed foreground), normal wrapping, single trailing gap.
+    /// borders: semantic text color (Error red, Warning amber, Info dimmed
+    /// foreground), normal wrapping, single trailing gap. An error or warning
+    /// group opens with its label so severity never depends on color alone.
     fn reflow_error_warning_lines(&self, index: usize, width: u16) -> Vec<TranscriptLine> {
         let Some(line) = self.lines.get(index) else {
             return vec![TranscriptLine::default()];
@@ -377,6 +440,12 @@ impl Session {
             }
             let line_text: String = spans.iter().map(|span| &*span.content).collect();
             if !line_text.trim().is_empty() {
+                if grouped_lines.is_empty()
+                    && let Some(label) = severity_label(kind, &line_text)
+                {
+                    let style = spans.first().map(|span| span.style).unwrap_or_default();
+                    spans.insert(0, Span::styled(label, style.add_modifier(Modifier::BOLD)));
+                }
                 grouped_lines.push(Line::from(spans));
             }
             cursor = cursor.saturating_add(1);
@@ -442,7 +511,11 @@ impl Session {
         let prefix_width =
             prefix_spans.iter().map(|span| span.width()).sum::<usize>() + text_utils::display_width(left_padding);
 
-        let content_width = max_width.saturating_sub(prefix_width);
+        let code_continuation_prefix = agent_code_continuation_prefix(message);
+        let mut content_width = max_width.saturating_sub(prefix_width);
+        if is_prose_line(message) {
+            content_width = content_width.min(ui::PROSE_MAX_WIDTH);
+        }
         let fallback = self.text_fallback(message.kind).or(self.theme.foreground);
         // Only materialize joined text when a segment might contain a link.
         let content_may_link = message
@@ -460,8 +533,6 @@ impl Session {
             content_spans.push(Span::styled(segment.text.clone(), style));
         }
         let content_line = Line::from(content_spans);
-
-        let code_continuation_prefix = agent_code_continuation_prefix(message);
 
         let (mut wrapped, mut explicit_links) = if content_width == 0 {
             (vec![Line::default()], vec![Vec::new()])

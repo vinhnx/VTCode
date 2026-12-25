@@ -72,6 +72,25 @@ fn unanchored_capture_stays_at_its_recorded_transcript_position() {
 }
 
 #[test]
+fn prompt_gutter_shows_in_review_but_never_in_its_export() {
+    let mut session = test_session();
+    let prompt = text_segment("cargo nextest run --locked with every feature enabled");
+    session.core.push_line(InlineMessageKind::User, vec![prompt]);
+
+    let mut viewer = ToolOutputViewerState::open(&session, 30, 8);
+    let shown = viewer.messages[0]
+        .rich_lines
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    assert!(shown.iter().any(|row| row.starts_with(">\u{a0}cargo")), "{shown:?}");
+    assert!(shown.iter().any(|row| row.starts_with("\u{a0}\u{a0}with")), "{shown:?}");
+    let export = viewer.export_text();
+    assert!(!export.contains(['>', '\u{a0}']), "{export:?}");
+    assert!(export.contains("cargo nextest run --locked\nwith every feature enabled"), "{export:?}");
+}
+
+#[test]
 fn refresh_appends_without_rebuilding_unchanged_blocks() {
     let mut session = test_session();
     add_block(&mut session, &["• Ran first", "  └ alpha"]);

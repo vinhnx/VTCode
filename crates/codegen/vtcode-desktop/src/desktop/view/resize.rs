@@ -190,7 +190,7 @@ impl DesktopView {
 
     fn pane_size(&self, edge: ResizeEdge) -> f32 {
         match edge {
-            ResizeEdge::Sidebar => self.pane_layout.sidebar_width,
+            ResizeEdge::Sidebar => self.pane_layout.sidebar_docked_width.unwrap_or(self.pane_layout.sidebar_width),
             ResizeEdge::SidePane => self.side_pane.docked_width.unwrap_or(self.side_pane.width),
         }
     }
@@ -210,16 +210,22 @@ impl DesktopView {
         }
         let (min, max) = edge.bounds();
         let size = size.clamp(min, max);
-        let current = match edge {
-            ResizeEdge::Sidebar => &mut self.pane_layout.sidebar_width,
-            ResizeEdge::SidePane => &mut self.side_pane.width,
+        let (current, docked) = match edge {
+            ResizeEdge::Sidebar => (&mut self.pane_layout.sidebar_width, self.pane_layout.sidebar_docked_width),
+            ResizeEdge::SidePane => (&mut self.side_pane.width, self.side_pane.docked_width),
         };
+        // The window already shows less than the saved width, so growing moves
+        // nothing on screen and would only shrink what a wider window restores.
+        if docked.is_some_and(|docked| docked < *current && size >= docked) {
+            return false;
+        }
         if (*current - size).abs() < f32::EPSILON {
             return false;
         }
         *current = size;
-        if edge == ResizeEdge::SidePane {
-            self.side_pane.docked_width = None;
+        match edge {
+            ResizeEdge::Sidebar => self.pane_layout.sidebar_docked_width = None,
+            ResizeEdge::SidePane => self.side_pane.docked_width = None,
         }
         true
     }

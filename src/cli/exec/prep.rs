@@ -268,7 +268,12 @@ fn read_prompt_from_stdin(behavior: StdinPromptBehavior, quiet: bool) -> Result<
         }
         StdinPromptBehavior::Forced => {}
         StdinPromptBehavior::OptionalAppend if stdin_is_tty => return Ok(None),
-        StdinPromptBehavior::OptionalAppend => {}
+        // An inherited pipe that never closes would otherwise hang in silence.
+        StdinPromptBehavior::OptionalAppend => {
+            if !quiet {
+                eprintln!("Reading additional input from stdin until it closes...");
+            }
+        }
     }
 
     let mut buffer = String::with_capacity(1024);

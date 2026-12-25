@@ -40,6 +40,9 @@ app:
     manual_order: {en: "Manual order"}
     clear_filters: {en: "Clear filters"}
     section_all_threads: {en: "All threads"}
+    more_projects: {en: "%{count} more…", sv: "%{count} till…", uk: "Ще %{count}…", hi: "%{count} और…", pl: "Jeszcze %{count}…", tr: "%{count} tane daha…", vi: "Thêm %{count}…", es: "%{count} más…", fr: "%{count} de plus…", ja: "他 %{count} 件…", de: "%{count} weitere…", it: "Altri %{count}…", zh-CN: "另外 %{count} 个…", zh-TW: "另外 %{count} 個…", zh-HK: "另外 %{count} 個…", pt-BR: "Mais %{count}…", ko: "%{count}개 더…", nl: "Nog %{count}…", ru: "Ещё %{count}…", id: "%{count} lainnya…"}
+    threads_empty: {en: "No threads yet", sv: "Inga trådar ännu", uk: "Ще немає розмов", hi: "अभी कोई थ्रेड नहीं", pl: "Brak wątków", tr: "Henüz sohbet yok", vi: "Chưa có cuộc hội thoại nào", es: "Aún no hay conversaciones", fr: "Aucune conversation pour l’instant", ja: "スレッドはまだありません", de: "Noch keine Unterhaltungen", it: "Ancora nessuna conversazione", zh-CN: "暂无对话", zh-TW: "尚無對話", zh-HK: "尚無對話", pt-BR: "Nenhuma conversa ainda", ko: "아직 대화가 없습니다", nl: "Nog geen gesprekken", ru: "Диалогов пока нет", id: "Belum ada percakapan"}
+    threads_loading: {en: "Loading threads…", sv: "Läser in trådar…", uk: "Завантаження розмов…", hi: "थ्रेड लोड हो रहे हैं…", pl: "Wczytywanie wątków…", tr: "Sohbetler yükleniyor…", vi: "Đang tải các cuộc hội thoại…", es: "Cargando conversaciones…", fr: "Chargement des conversations…", ja: "スレッドを読み込み中…", de: "Unterhaltungen werden geladen…", it: "Caricamento delle conversazioni…", zh-CN: "正在加载对话…", zh-TW: "正在載入對話…", zh-HK: "正在載入對話…", pt-BR: "Carregando conversas…", ko: "대화 불러오는 중…", nl: "Gesprekken laden…", ru: "Загрузка диалогов…", id: "Memuat percakapan…"}
     no_threads_match: {en: "No threads match these filters."}
     no_threads_match_description: {en: "Clear a filter or start a new thread."}
     pin_sidebar: {en: "Pin sidebar"}

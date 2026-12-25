@@ -2,7 +2,7 @@
 source: crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/helpers.rs
 expression: "lines.join(\"\\n\")"
 ---
-> VT Code (VERSION)
+V VT Code (VERSION)
 
 
 

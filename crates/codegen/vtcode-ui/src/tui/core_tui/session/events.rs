@@ -169,7 +169,10 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
                     session.mark_dirty();
                     return Some(InlineEvent::Overlay(OverlayEvent::Cancelled));
                 }
-                _ => {
+                code => {
+                    if modal.scroll_help_with_key(code) {
+                        session.mark_dirty();
+                    }
                     // Consume all other key events so they don't reach the input handler
                     return None;
                 }

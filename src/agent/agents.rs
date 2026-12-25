@@ -1,6 +1,7 @@
 use crate::agent::resume_route::{ResumeRoute, SessionRuntimeKind, restore_resume_route};
 use anyhow::{Context, Result};
 use std::path::PathBuf;
+use vtcode_core::config::constants::defaults;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::interfaces::session::PlanningEntrySource;
@@ -255,6 +256,15 @@ pub(crate) fn apply_live_reload_overrides(vt_cfg: Option<&mut VTCodeConfig>, run
         if runtime_cfg.model_source.overrides_workspace_config() {
             cfg.agent.default_model = runtime_cfg.model.clone();
         }
+        // An unset theme reads as the compiled default, which must not replace
+        // the one startup fitted to the terminal.
+        if cfg.agent.theme == defaults::DEFAULT_THEME
+            && !runtime_cfg.theme.is_empty()
+            && runtime_cfg.theme != cfg.agent.theme
+            && !crate::startup::explicitly_recorded(&runtime_cfg.workspace, "agent.theme")
+        {
+            cfg.agent.theme.clone_from(&runtime_cfg.theme);
+        }
     }
 }
 
@@ -343,6 +353,49 @@ mod tests {
         assert_eq!(vt_cfg.agent.default_model, "session-model");
         assert_eq!(vt_cfg.agent.theme, "file-theme");
         assert_eq!(vt_cfg.agent.reasoning_effort, ReasoningEffortLevel::High);
+    }
+
+    #[test]
+    fn live_reload_keeps_the_fitted_theme_until_one_is_recorded() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let user = tempfile::tempdir().expect("user config");
+        let env = vtcode_commons::env_lock::lock();
+        let previous = std::env::var_os("VTCODE_CONFIG");
+        env.set_var("VTCODE_CONFIG", user.path());
+        let theme_after_reload = || {
+            let runtime_cfg = CoreAgentConfig {
+                model: "session-model".to_string(),
+                api_key: String::new(),
+                provider: "session-provider".to_string(),
+                api_key_env: Provider::Gemini.default_api_key_env().to_string(),
+                workspace: workspace.path().to_path_buf(),
+                verbose: false,
+                quiet: false,
+                theme: "vitesse-light".to_string(),
+                reasoning_effort: ReasoningEffortLevel::default(),
+                ui_surface: UiSurfacePreference::default(),
+                prompt_cache: PromptCachingConfig::default(),
+                model_source: ModelSelectionSource::WorkspaceConfig,
+                custom_api_keys: BTreeMap::new(),
+                checkpointing_enabled: DEFAULT_CHECKPOINTS_ENABLED,
+                checkpointing_storage_dir: None,
+                checkpointing_max_snapshots: DEFAULT_MAX_SNAPSHOTS,
+                checkpointing_max_age_days: Some(DEFAULT_MAX_AGE_DAYS),
+                max_conversation_turns: 1000,
+                model_behavior: None,
+            };
+            let mut reloaded = VTCodeConfig::default();
+            apply_live_reload_overrides(Some(&mut reloaded), &runtime_cfg);
+            reloaded.agent.theme
+        };
+        let unset = theme_after_reload();
+        std::fs::write(workspace.path().join("vtcode.toml"), "[agent]\ntheme = \"noir\"\n").expect("config");
+        ConfigManager::invalidate_workspace_cache(workspace.path());
+        let recorded = theme_after_reload();
+        env.restore_var("VTCODE_CONFIG", previous);
+
+        assert_eq!(unset, "vitesse-light");
+        assert_eq!(recorded, "noir");
     }
 
     #[test]

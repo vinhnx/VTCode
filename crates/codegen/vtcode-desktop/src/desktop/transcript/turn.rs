@@ -22,7 +22,7 @@ pub(in crate::desktop) struct TurnWorkSummary {
 /// restores as a blank row: it says nothing about the turn's final phase, so
 /// it must not make archived grouping ambiguous.
 fn is_answer_row(item: &TranscriptItem) -> bool {
-    item.is_assistant() && !item.text.trim().is_empty()
+    item.is_assistant() && !item.is_blank_assistant()
 }
 
 impl Transcript {

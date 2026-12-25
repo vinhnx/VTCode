@@ -714,7 +714,7 @@ pub(super) fn label_foreground(colors: &ThemeColor) -> Hsla {
 mod contrast;
 pub(super) use contrast::{
     aa_muted, contrast_ratio, contrast_ratio_luminance, faded_chrome, mix, navigation_surfaces, relative_luminance,
-    shimmer_resting, text_at_contrast, translucent_sidebar_surface,
+    shimmer_resting, text_at_contrast, translucent_chrome_surface, translucent_sidebar_surface,
 };
 
 #[cfg(test)]

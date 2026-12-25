@@ -578,9 +578,8 @@ impl DesktopView {
             }
             section = section.child(body);
             let all_trigger = desktop_ghost_button("tag-section-all")
-                .icon(IconName::Layers2)
-                .label("All Tags…")
                 .accessibility_label("All Tags…")
+                .child(navigation_label("All Tags…".to_owned(), IconName::Layers2, false, colors.primary))
                 .tooltip(format!("{total_tags} tags"))
                 .w_full()
                 .justify_start()

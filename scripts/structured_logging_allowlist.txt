@@ -10,6 +10,6 @@ crates/codegen/vtcode-ui/src/tui/core_tui/mod.rs | TUI startup errors are report
 crates/codegen/vtcode-ui/src/tui/session_options.rs | TUI startup errors are reported via eprintln! before the UI loop is available.
 crates/codegen/vtcode-ui/src/tui/core_tui/runner/signal.rs | Emergency SIGTERM cleanup notice must reach the terminal after restore_tui(), outside the TUI render loop.
 crates/common/vtcode-commons/src/startup_trace.rs | Pre-tracing startup phase recorder; tracing is not initialized at this point, so phases are reported via eprintln!.
-crates/common/vtcode-commons/src/diagnostics.rs:71 | stderr_diagnostic intentionally renders redacted pre-UI diagnostics to stderr by contract.
+crates/common/vtcode-commons/src/diagnostics.rs:79 | print_redacted intentionally renders redacted pre-UI diagnostics to stderr by contract.
 patches/gpui-component/src/table/state.rs:3325 | Vendored upstream GPUI fork; not modified in-repo.
 crates/codegen/vtcode-desktop/src/desktop/frame_metrics.rs | Opt-in `frame-metrics` profiler emits `desktop frame metrics window` snapshots on stderr, which scripts/perf/responsiveness.py parses; the GUI binary has no logging pipeline.

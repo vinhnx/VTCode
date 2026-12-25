@@ -174,7 +174,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.system_prompt_mode` | `string` | no | `"minimal"` | System prompt mode controlling prompt verbosity and token overhead. Options target lean base prompts: minimal (~500 tokens), lightweight (~750 tokens), default and specialized (~900 tokens) before dynamic runtime addenda. |
 | `agent.temperature` | `number` | no | `0.7` | Sampling temperature (0.0 precise to 1.0 creative). |
 | `agent.temporal_context_use_utc` | `boolean` | no | `false` | Use UTC instead of local time for temporal context in system prompts |
-| `agent.theme` | `string` | no | `"ciapre"` | UI theme identifier controlling ANSI styling |
+| `agent.theme` | `string` | no | `"noir"` | UI theme identifier controlling ANSI styling. When no config sets it, a light terminal uses `vitesse-light`. |
 | `agent.todo_planning_mode` | `boolean` | no | `true` | Enable TODO planning helper mode for structured task management |
 | `agent.tool_documentation_mode` | `string` | no | `"progressive"` | Tool documentation mode controlling token overhead for tool definitions Options: minimal, progressive (default, ~1.8k tokens for the builtin catalog), full Progressive: complete tool and parameter descriptions; only unusually long tails are trimmed at a sentence boundary (recommended) Minimal: first sentence of each tool description and no parameter descriptions (power users) Full: every tool and parameter description sent unmodified |
 | `agent.trim_system_prompt` | `boolean` | no | `true` | Trim low-priority advisory system prompt sections when over budget. Base, shell-safety, and active-tool contracts are never trimmed. |

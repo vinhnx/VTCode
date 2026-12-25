@@ -97,3 +97,250 @@ fn the_reported_column_width_matches_the_layout(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// A wide saved sidebar yields to the conversation, and comes back untouched
+/// once the window has room again.
+#[gpui_kit::test]
+fn a_wide_sidebar_leaves_the_conversation_its_floor(cx: &mut TestAppContext) {
+    let floor = super::super::side_pane_state::CONVERSATION_MIN_WIDTH;
+    for (window_width, expected) in [(900., 460.), (1000., 560.), (1400., 560.)] {
+        let (window, view) = open_desktop_sized(cx, window_width, 800.);
+        seed_titled_thread(&view, cx);
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = true;
+            view.pane_layout.sidebar_width = 560.;
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let sidebar = window.find("project-thread-sidebar").bounds().size.width.as_f32();
+            let conversation = window.find("conversation-column").bounds().size.width.as_f32();
+            assert!((sidebar - expected).abs() < 1., "{window_width}px: sidebar {sidebar}, expected {expected}");
+            assert!(conversation >= floor, "{window_width}px: conversation only {conversation}");
+            assert_eq!(view.read(cx).pane_layout.sidebar_width, 560., "the preference is untouched");
+        })
+        .unwrap();
+    }
+}
+
+/// A splitter step moves the divider the user sees, not a saved width the
+/// window cannot show.
+#[gpui_kit::test]
+fn a_splitter_step_starts_from_the_visible_width(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 900., 800.);
+    view.update(cx, |view, _| {
+        view.pane_layout.sidebar_open = true;
+        view.pane_layout.sidebar_width = 560.;
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let edge = super::super::ResizeEdge::Sidebar;
+        view.update(cx, |view, _| assert!(view.step_pane_size(edge, -10., false)));
+        window.render_frame(cx);
+        assert_eq!(window.find("project-thread-sidebar").bounds().size.width.as_f32(), 450.);
+    })
+    .unwrap();
+}
+
+/// Growing a sidebar the window already limits keeps the saved width for a
+/// wider window.
+#[gpui_kit::test]
+fn growing_a_limited_sidebar_keeps_the_saved_width(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 900., 800.);
+    view.update(cx, |view, _| {
+        view.pane_layout.sidebar_open = true;
+        view.pane_layout.sidebar_width = 560.;
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let edge = super::super::ResizeEdge::Sidebar;
+        view.update(cx, |view, _| {
+            assert!(!view.step_pane_size(edge, 10., false));
+            assert_eq!(view.pane_layout.sidebar_width, 560.);
+        });
+    })
+    .unwrap();
+}
+
+/// The shortest window still shows the status line under a full sidebar.
+#[gpui_kit::test]
+fn a_short_window_keeps_the_sidebar_status_on_screen(cx: &mut TestAppContext) {
+    for font_size in [16., 24.] {
+        let (window, view) = open_desktop_sized(cx, 900., 560.);
+        cx.update(|cx| Theme::update(cx, |theme| theme.font_size = px(font_size)));
+        view.update(cx, |view, cx| {
+            view.preferences.recent_workspaces = (0..8).map(|index| format!("/ws/{index}")).collect();
+            view.preferences.pinned.workspaces = (0..3).map(|index| format!("/ws/{index}")).collect();
+            view.workspace = Some("/ws/6".into());
+            view.pane_layout.sidebar_open = true;
+            cx.notify();
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let status = window.find("sidebar-status").bounds();
+            assert!(status.bottom() <= window.viewport_size().height, "{font_size}px font: {status:?}");
+        })
+        .unwrap();
+    }
+}
+
+/// Hovering Home previews the sidebar without moving the conversation, on
+/// either side of the window.
+#[gpui_kit::test]
+fn a_hover_peek_floats_over_a_still_conversation(cx: &mut TestAppContext) {
+    for on_right in [false, true] {
+        let (window, view) = open_desktop(cx);
+        seed_titled_thread(&view, cx);
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = false;
+            view.preferences.navigation_on_right = Some(on_right);
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let conversation = window.find("conversation-column").bounds();
+            let reported = view.read(cx).main_column_width(window);
+            window.hover("nav-home", cx);
+            window.render_frame(cx);
+            let sidebar = window.find("project-thread-sidebar").bounds();
+            assert_eq!(window.find("conversation-column").bounds(), conversation, "the peek must not reflow text");
+            assert_eq!(view.read(cx).main_column_width(window), reported);
+            assert!(sidebar.intersects(&conversation), "the preview floats over the conversation");
+
+            window.hover("new-session", cx);
+            window.render_frame(cx);
+            assert!(view.read(cx).pane_layout.navigation_peek, "moving into the preview keeps it open");
+            window.hover("message-composer-frame", cx);
+            window.render_frame(cx);
+            assert!(!view.read(cx).pane_layout.navigation_peek, "leaving the preview retires it");
+        })
+        .unwrap();
+    }
+}
+
+/// Many projects never push the threads out of the sidebar, and the open
+/// project stays listed even when it ranks low.
+#[gpui_kit::test]
+fn threads_keep_their_room_beside_many_projects(cx: &mut TestAppContext) {
+    for font_size in [16., 24.] {
+        let (window, view) = open_desktop_sized(cx, 1280., 900.);
+        cx.update(|cx| Theme::update(cx, |theme| theme.font_size = px(font_size)));
+        view.update(cx, |view, cx| {
+            view.preferences.recent_workspaces = (0..8).map(|index| format!("/ws/{index}")).collect();
+            view.workspace = Some("/ws/6".into());
+            view.session_list.sessions = (0..5)
+                .map(|index| vtcode_desktop_protocol::SessionSummary {
+                    session_id: format!("thread-{index}"),
+                    title: Some(format!("Thread {index}")),
+                    workspace: "/ws/6".into(),
+                    completed: false,
+                    resumable: true,
+                    size_bytes: 0,
+                    updated_at: None,
+                    needs_attention: None,
+                })
+                .collect();
+            cx.notify();
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let listed = |window: &gpui_kit::Window, index: usize| {
+                window
+                    .try_find(opaque_path_element_id("workspace", &format!("/ws/{index}")))
+                    .is_some()
+            };
+            assert!(listed(window, 0) && listed(window, 1), "the most recent projects lead");
+            assert!(listed(window, 6), "the open project is always listed");
+            assert!(!listed(window, 2) && !listed(window, 7), "the rest wait behind the more control");
+            let list = window.find("session-list").bounds();
+            let row = window.find("session-row-thread-0").bounds();
+            assert!(list.size.height >= row.size.height * 3., "{font_size}px font: list {list:?}, row {row:?}");
+
+            window.click("more-projects", cx);
+            window.render_frame(cx);
+            assert_eq!(
+                view.read(cx).workspace_selection.workspace_picker_popover,
+                Some(WorkspacePickerSurface::SidebarProjects)
+            );
+            let hidden = opaque_path_element_id("recent-workspace-popover", "/ws/7");
+            assert!(window.try_find(hidden).is_some(), "the picker lists every project");
+            window.press("escape", cx);
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, None);
+        })
+        .unwrap();
+    }
+}
+
+/// An empty thread list says so, and says something else while it loads.
+#[gpui_kit::test]
+fn an_empty_thread_list_explains_itself(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, cx| {
+        view.workspace = Some(std::env::temp_dir());
+        view.backend = Some(BackendHandle { commands });
+        view.session_list.sessions.clear();
+        view.session_list.session_list_received = false;
+        cx.notify();
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("thread-list-loading").is_some());
+        assert!(window.try_find("thread-list-empty").is_none());
+
+        view.update(cx, |view, _| view.session_list.session_list_received = true);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-list-loading").is_none());
+        assert!(window.try_find("thread-list-empty").is_some());
+
+        // A failed or rejected list is neither loading nor known to be empty.
+        let invalid =
+            serde_json::json!([{"session_id": " ", "workspace": "/ws", "completed": false, "resumable": true}]);
+        for (result, error) in [(None, Some("service error".to_owned())), (Some(invalid), None)] {
+            view.update(cx, |view, cx| {
+                view.session_list.session_list_received = false;
+                view.session_list.session_list_failed = false;
+                view.handle_backend_event(
+                    BackendEvent::Response {
+                        method: vtcode_desktop_protocol::method::SESSION_LIST.into(),
+                        result,
+                        error,
+                    },
+                    cx,
+                );
+                assert!(view.error.is_some());
+            });
+            window.render_frame(cx);
+            assert!(window.try_find("thread-list-loading").is_none());
+            assert!(window.try_find("thread-list-empty").is_none());
+        }
+    })
+    .unwrap();
+}
+
+/// Settings rows stay readable on a wide display; Configuration keeps the full
+/// panel for its own columns.
+#[gpui_kit::test]
+fn settings_pages_stop_growing_except_configuration(cx: &mut TestAppContext) {
+    use super::super::settings::SettingsTab;
+    let (window, view) = open_desktop_sized(cx, 1800., 900.);
+    cx.update_window(window, |_, window, cx| {
+        let cap = crate::desktop::themes::layout::settings::PAGE_MAX_WIDTH.0 * window.rem_size().as_f32();
+        view.update(cx, |view, cx| {
+            view.open_settings(window, cx);
+            view.select_settings_tab(SettingsTab::Appearance);
+        });
+        window.render_frame(cx);
+        let width = window.find("settings-page-column").bounds().size.width.as_f32();
+        assert!((width - cap).abs() < 1., "capped page is {width}px, cap {cap}px");
+        assert!(window.find("settings-panel").bounds().size.width.as_f32() > cap, "the panel stays full width");
+
+        view.update(cx, |view, cx| {
+            view.config_page.config_page_open = true;
+            cx.notify();
+        });
+        window.render_frame(cx);
+        let width = window.find("settings-page-column").bounds().size.width.as_f32();
+        assert!(width > cap, "Configuration keeps the panel: {width}px, cap {cap}px");
+    })
+    .unwrap();
+}

@@ -150,7 +150,7 @@ impl DesktopView {
             }
             // The reason is for a developer; the user can only try again.
             Err(error) => {
-                eprintln!("vtcode-desktop: the browser could not start: {error:#}");
+                vtcode_commons::diagnostics::stderr(format_args!("the browser could not start: {error:#}"));
                 self.web_pane.notice = Some(WebNotice::Setup);
             }
         }
@@ -353,7 +353,9 @@ impl DesktopView {
                 let pause = async || cx.background_executor().timer(DELETE_PAUSE).await;
                 let delete = async || CookieStore::delete(&name, mtm).await.unwrap_or(false);
                 if !until_deleted(delete, pause).await {
-                    eprintln!("vtcode-desktop: the cookies of a deleted session could not be deleted");
+                    vtcode_commons::diagnostics::stderr(format_args!(
+                        "the cookies of a deleted session could not be deleted"
+                    ));
                 }
             })
             .detach();

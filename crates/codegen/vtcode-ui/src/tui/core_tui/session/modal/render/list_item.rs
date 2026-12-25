@@ -5,44 +5,23 @@ use super::super::state::ModalListState;
 use super::ModalInlineEditor;
 use crate::design::constants::GROUP_HEADER_ANCHOR;
 use crate::tui::config::constants::ui;
+use crate::tui::core_tui::session::text_utils;
 use crate::tui::ui::tui::session::inline_list::{list_cursor, selection_padding, selection_padding_width};
 use crate::tui::ui::tui::types::InlineTone;
 use ratatui::prelude::*;
 use std::mem;
 
+/// Wrap on word boundaries; only a word wider than the row is split.
 fn wrap_line_to_width(line: &str, width: usize) -> Vec<String> {
     if width == 0 {
         return vec![line.to_owned()];
     }
-
-    if line.is_empty() {
-        return vec![String::new()];
-    }
-
-    let mut rows = Vec::new();
-    let mut current = String::new();
-    let mut current_width = 0usize;
-
-    for ch in line.chars() {
-        let ch_width = crate::tui::core_tui::session::text_utils::char_display_width(ch).max(1);
-        if current_width + ch_width > width && !current.is_empty() {
-            rows.push(mem::take(&mut current));
-            current_width = 0;
-            if ch.is_whitespace() {
-                continue;
-            }
-        }
-
-        current.push(ch);
-        current_width += ch_width;
-    }
-
-    if !current.is_empty() {
-        rows.push(current);
-    }
-
-    if rows.is_empty() { vec![String::new()] } else { rows }
+    text_utils::wrap_line(Line::from(line.to_owned()), width)
+        .iter()
+        .map(|row| row.to_string().trim_end().to_owned())
+        .collect()
 }
+
 pub(crate) fn highlight_segments(
     text: &str,
     normal_style: Style,
@@ -215,7 +194,7 @@ pub fn modal_list_item_lines(
     // Tone follows `badge_tone` (On → success, Off/unset → dimmed, else accent).
     if let Some(value) = &item.value {
         // Pad short titles so values line up as a column when possible.
-        let title_width: usize = item.title.chars().count();
+        let title_width: usize = text_utils::display_width(&item.title);
         let target = crate::design::constants::VALUE_COL;
         if title_width < target {
             primary_spans.push(Span::raw(" ".repeat(target - title_width)));

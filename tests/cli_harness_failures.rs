@@ -102,7 +102,31 @@ fn unknown_positional_token_fails_without_forwarding_prompt_to_llm() {
     let _assertion = cmd.assert().failure().stderr(
         predicate::str::contains("invalid value")
             .and(predicate::str::contains("is not a valid workspace path or subcommand"))
-            .and(predicate::str::contains("try '--help'"))
+            .and(predicate::str::contains("try `vtcode --help`"))
             .and(predicate::str::contains("Sending prompt to").not()),
     );
+}
+
+#[test]
+fn missing_api_key_is_reported_once() {
+    let harness = TestHarness::new().expect("failed to init harness workspace");
+    let _config = harness
+        .write_file("vtcode.toml", "[agent]\nprovider = \"deepseek\"\ncredential_storage_mode = \"file\"\n")
+        .expect("failed to write workspace config");
+    let home = IsolatedHome(TempDir::new().expect("failed to create isolated home"));
+    let output = Command::new(assert_cmd::cargo::cargo_bin!("vtcode"))
+        .args(["--provider", "deepseek", "exec", "hi"])
+        .env("NO_COLOR", "1")
+        .env("HOME", home.0.path())
+        .env("VTCODE_CONFIG", home.0.path())
+        .env_remove("VTCODE_CONFIG_PATH")
+        .env_remove("DEEPSEEK_API_KEY")
+        .current_dir(harness.workspace())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("vtcode should run");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr.matches("API key not found").count(), 1, "{stderr}");
 }

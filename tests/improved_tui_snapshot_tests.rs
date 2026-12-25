@@ -81,12 +81,13 @@ fn test_ui_component_serialization() {
             color: None,
             bg_color: None,
             effects: Effects::new(),
+            ..InlineTextStyle::default()
         }
         .into(),
     };
     assert_snapshot!(
         &format!("{normal_segment:?}"),
-        @"InlineSegment { text: \"Normal text\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects() } }"
+        @"InlineSegment { text: \"Normal text\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(), preformatted: false } }"
     );
 
     let bold_segment = InlineSegment {
@@ -95,12 +96,13 @@ fn test_ui_component_serialization() {
             color: None,
             bg_color: None,
             effects: Effects::BOLD,
+            ..InlineTextStyle::default()
         }
         .into(),
     };
     assert_snapshot!(
         &format!("{bold_segment:?}"),
-        @"InlineSegment { text: \"Bold text\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD) } }"
+        @"InlineSegment { text: \"Bold text\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(BOLD), preformatted: false } }"
     );
 
     let italic_segment = InlineSegment {
@@ -109,12 +111,13 @@ fn test_ui_component_serialization() {
             color: None,
             bg_color: None,
             effects: Effects::ITALIC,
+            ..InlineTextStyle::default()
         }
         .into(),
     };
     assert_snapshot!(
         &format!("{italic_segment:?}"),
-        @"InlineSegment { text: \"Italic text\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(ITALIC) } }"
+        @"InlineSegment { text: \"Italic text\", style: InlineTextStyle { color: None, bg_color: None, effects: Effects(ITALIC), preformatted: false } }"
     );
 }
 

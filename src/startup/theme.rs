@@ -1,6 +1,9 @@
+use std::path::Path;
+
 use anyhow::{Context, Result};
+use vtcode_config::root::ColorSchemeMode;
 use vtcode_core::cli::args::Cli;
-use vtcode_core::config::loader::VTCodeConfig;
+use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::load_user_config;
 use vtcode_core::utils::dot_config::DotConfig;
 use vtcode_tui_runtime::ui::theme::{self as ui_theme, DEFAULT_THEME_ID};
@@ -14,9 +17,31 @@ pub(super) struct ThemeResolution {
     pub loaded_dot_config: Option<DotConfig>,
 }
 
+/// Whether any enabled layer explicitly records `key`. The effective value
+/// always carries a struct default, so only the explicit key distinguishes a
+/// recorded choice from the compiled default.
+pub(crate) fn explicitly_recorded(workspace: &Path, key: &str) -> bool {
+    ConfigManager::load_from_workspace(workspace)
+        .map(|manager| manager.has_explicit_dotted_key(key))
+        .unwrap_or(false)
+}
+
+/// The built-in theme for a user who has not chosen one.
+pub(super) fn theme_for_scheme_mode(mode: ColorSchemeMode) -> &'static str {
+    match mode {
+        ColorSchemeMode::Auto | ColorSchemeMode::Unknown => ui_theme::suggest_theme_for_terminal(),
+        ColorSchemeMode::Light => "vitesse-light",
+        ColorSchemeMode::Dark => DEFAULT_THEME_ID,
+    }
+}
+
+/// Resolve and activate the theme. `fit_terminal` says that nobody chose one,
+/// so the configured value is only the compiled default and the theme follows
+/// the terminal background instead.
 pub(super) async fn determine_theme(
     args: &Cli,
     config: &VTCodeConfig,
+    fit_terminal: bool,
     read_user_preference: bool,
 ) -> Result<ThemeResolution> {
     let color_config = ui_theme::ColorAccessibilityConfig {
@@ -40,22 +65,19 @@ pub(super) async fn determine_theme(
         }
     });
 
-    let config_theme = config.agent.theme.trim();
-    let auto_theme = match config.ui.color_scheme_mode {
-        vtcode_config::root::ColorSchemeMode::Auto | vtcode_config::root::ColorSchemeMode::Unknown => {
-            Some(ui_theme::suggest_theme_for_terminal().to_owned())
-        }
-        vtcode_config::root::ColorSchemeMode::Light => Some("vitesse-light".to_owned()),
-        vtcode_config::root::ColorSchemeMode::Dark => None,
+    let config_theme = if fit_terminal && args.theme.is_none() {
+        // The terminal's background is known only once the probe is done.
+        crate::agent::probe::finish_terminal_palette_probe().await;
+        theme_for_scheme_mode(config.ui.color_scheme_mode)
+    } else {
+        config.agent.theme.trim()
     };
-
     let mut theme_selection = args
         .theme
         .clone()
         .or_else(|| (!config_theme.is_empty()).then(|| config_theme.to_string()))
         .or(user_theme_pref)
-        .or(auto_theme)
-        .unwrap_or_else(|| DEFAULT_THEME_ID.to_owned());
+        .unwrap_or_else(|| theme_for_scheme_mode(config.ui.color_scheme_mode).to_owned());
 
     if let Err(err) = ui_theme::set_active_theme(&theme_selection) {
         if args.theme.is_some() {
@@ -93,4 +115,37 @@ pub(super) async fn determine_theme(
         theme: theme_selection,
         loaded_dot_config: loaded_dot,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+    use vtcode_commons::ansi_capabilities::{ColorScheme, set_color_scheme_override};
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn an_unchosen_theme_follows_the_terminal_background() {
+        let previous = ui_theme::active_theme_id();
+        let resolve = async |flags: &[&str], scheme, configured: &str, fit_terminal| {
+            let args = Cli::parse_from(["vtcode"].iter().chain(flags));
+            let mut config = VTCodeConfig::default();
+            config.agent.theme = configured.to_owned();
+            set_color_scheme_override(Some(scheme));
+            let resolved = determine_theme(&args, &config, fit_terminal, false).await;
+            set_color_scheme_override(None);
+            resolved.expect("a built-in theme").theme
+        };
+
+        let light = resolve(&[], ColorScheme::Light, DEFAULT_THEME_ID, true).await;
+        let dark = resolve(&[], ColorScheme::Dark, DEFAULT_THEME_ID, true).await;
+        let chosen = resolve(&[], ColorScheme::Light, DEFAULT_THEME_ID, false).await;
+        let flag = resolve(&["--theme", "mono"], ColorScheme::Light, DEFAULT_THEME_ID, true).await;
+        ui_theme::set_active_theme(&previous).expect("restore the active theme");
+
+        assert_eq!(light, "vitesse-light");
+        assert_eq!(dark, DEFAULT_THEME_ID);
+        assert_eq!(chosen, DEFAULT_THEME_ID, "a recorded theme wins over the terminal");
+        assert_eq!(flag, "mono");
+    }
 }

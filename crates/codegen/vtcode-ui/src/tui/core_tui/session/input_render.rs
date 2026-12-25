@@ -1,6 +1,6 @@
 use super::text_utils::display_width;
 use super::*;
-use anstyle::{Color as AnsiColorEnum, Effects};
+use anstyle::{AnsiColor, Color as AnsiColorEnum, Effects};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use tui_shimmer::shimmer_spans_with_style_at_phase;
@@ -8,6 +8,7 @@ use tui_shimmer::shimmer_spans_with_style_at_phase;
 use super::input::{
     CompactInputPreview, InputRender, InputStatusLine, InputTokenKind, compact_paste_display_text, tokenize_input,
 };
+use super::styling::muted_color;
 use super::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
 
 /// Resolve a composer token's style from the active theme.
@@ -30,6 +31,20 @@ fn prompt_token_style(kind: InputTokenKind, base: Style, theme: &InlineTheme) ->
         style = style.fg(ratatui_color_from_ansi(color));
     }
     style.add_modifier(modifier)
+}
+
+/// Shorten a composer placeholder to `width` by dropping whole hints from the
+/// end, then whole words, so no key or command is ever shown half cut.
+fn fit_placeholder(text: &str, width: usize) -> &str {
+    let mut fitted = text;
+    while display_width(fitted) > width {
+        let cut = fitted
+            .rfind(vtcode_config::constants::ui::META_BULLET_SEPARATOR)
+            .or_else(|| fitted.rfind(char::is_whitespace))
+            .unwrap_or(0);
+        fitted = fitted[..cut].trim_end();
+    }
+    fitted
 }
 
 impl Session {
@@ -80,6 +95,11 @@ impl Session {
         render
     }
 
+    /// Grey for text the user has not typed: hints and ghost suggestions.
+    fn placeholder_color(&self) -> Option<AnsiColorEnum> {
+        muted_color(&self.theme).or(Some(AnsiColor::White.into()))
+    }
+
     #[cfg_attr(feature = "profiling", hotpath::measure)]
     pub(super) fn build_input_render_uncached(&self, width: u16, height: u16) -> InputRender {
         if width == 0 || height == 0 {
@@ -122,11 +142,12 @@ impl Session {
             })
         {
             let placeholder_style = InlineTextStyle {
-                color: Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)),
+                color: self.placeholder_color(),
                 bg_color: None,
-                effects: Effects::DIMMED,
+                effects: Effects::new(),
+                ..InlineTextStyle::default()
             };
-            let style = ratatui_style_from_inline(&placeholder_style, Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)));
+            let style = ratatui_style_from_inline(&placeholder_style, self.placeholder_color());
             let mut spans = Vec::new();
             spans.push(Span::styled(self.prompt_prefix.clone(), prompt_style));
             if !preview.before.is_empty() {
@@ -176,21 +197,24 @@ impl Session {
             if let Some(suffix) = self.visible_inline_prompt_suggestion_suffix() {
                 let ghost_style = ratatui_style_from_inline(
                     &InlineTextStyle {
-                        color: Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)),
+                        color: self.placeholder_color(),
                         bg_color: None,
-                        effects: Effects::DIMMED | Effects::ITALIC,
+                        effects: Effects::ITALIC,
+                        ..InlineTextStyle::default()
                     },
-                    Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)),
+                    self.placeholder_color(),
                 );
                 spans.push(Span::styled(suffix, ghost_style));
             } else if let Some(placeholder) = &self.placeholder {
                 let placeholder_style = self.placeholder_style.clone().unwrap_or(InlineTextStyle {
-                    color: Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)),
+                    color: self.placeholder_color(),
                     bg_color: None,
                     effects: Effects::ITALIC,
+                    ..InlineTextStyle::default()
                 });
-                let style = ratatui_style_from_inline(&placeholder_style, Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)));
-                spans.push(Span::styled(placeholder.clone(), style));
+                let style = ratatui_style_from_inline(&placeholder_style, self.placeholder_color());
+                let room = usize::from(width.saturating_sub(prompt_display_width));
+                spans.push(Span::styled(fit_placeholder(placeholder, room).to_owned(), style));
             }
 
             return InputRender {
@@ -319,11 +343,12 @@ impl Session {
         if let Some(suffix) = self.visible_inline_prompt_suggestion_suffix() {
             let ghost_style = ratatui_style_from_inline(
                 &InlineTextStyle {
-                    color: Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)),
+                    color: self.placeholder_color(),
                     bg_color: None,
-                    effects: Effects::DIMMED | Effects::ITALIC,
+                    effects: Effects::ITALIC,
+                    ..InlineTextStyle::default()
                 },
-                Some(AnsiColorEnum::Rgb(PLACEHOLDER_COLOR)),
+                self.placeholder_color(),
             );
             if let Some(line) = lines.get_mut(cursor_y as usize) {
                 line.spans.push(Span::styled(suffix, ghost_style));
@@ -448,8 +473,8 @@ impl Session {
         };
         let dim_style = {
             let mut style = self.styles.default_style().add_modifier(Modifier::DIM);
-            if let Some(secondary) = self.theme.secondary.or(self.theme.foreground) {
-                style = style.fg(ratatui_color_from_ansi(secondary));
+            if let Some(muted) = muted_color(&self.theme) {
+                style = style.fg(ratatui_color_from_ansi(muted));
             }
             style
         };
@@ -462,8 +487,8 @@ impl Session {
         };
         let label_style = {
             let mut style = self.styles.default_style();
-            if let Some(secondary) = self.theme.secondary.or(self.theme.foreground) {
-                style = style.fg(ratatui_color_from_ansi(secondary));
+            if let Some(muted) = muted_color(&self.theme) {
+                style = style.fg(ratatui_color_from_ansi(muted));
             }
             style
         };

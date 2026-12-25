@@ -201,6 +201,7 @@ fn append_markdown_message(handle: &InlineHandle, kind: InlineMessageKind, markd
                 inline_style.bg_color = Some(bg);
             }
             inline_style.effects = converted.effects | fallback.effects;
+            inline_style.preformatted = line.preformatted;
             segments.push(InlineSegment { text: seg.text, style: Arc::new(inline_style) });
         }
         lines.push(segments);

@@ -14,7 +14,7 @@ impl DesktopView {
             protocol::method::INITIALIZE => {
                 let initialized = serde_json::from_value::<protocol::InitializeResult>(result.clone());
                 match initialized {
-                    Ok(info) if info.protocol == protocol::PROTOCOL_VERSION => {
+                    Ok(info) if protocol::SUPPORTED_PROTOCOLS.contains(info.protocol) => {
                         if valid_slash_command_catalog(&info.slash_commands) {
                             self.composer_panel.slash_commands = info.slash_commands.clone();
                         } else {
@@ -47,6 +47,8 @@ impl DesktopView {
                         }
                         if discovery_queued {
                             self.request_update_status();
+                        } else {
+                            self.session_list.session_list_failed = true;
                         }
                     }
                     _ => {

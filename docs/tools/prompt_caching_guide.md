@@ -293,14 +293,14 @@ and HTTP header `X-Session-Id`, both equal to the session lineage id (the cache 
 
 ### Provider cache affinity (session keys)
 
-| Provider path                                          | Session / cache identity                             | Notes                                                                                                                       |
-| ------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Provider path                                          | Session / cache identity                             | Notes                                                                                                                                                                                                  |
+| ------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | OpenAI native / OpenResponses                          | `prompt_cache_key` = `vtcode:openai:{lineage}`       | Routing hint on earlier models; optional separate cache accounting on GPT-5.6+; usage and cache counters are parsed on both routes (streaming and non-streaming) via the shared Responses usage parser |
-| Merge Gateway native                                   | `session_id` + `X-Session-Id` (+ `prompt_cache_key`) | Automatic caching on many upstream routes; no explicit `prompt_cache_breakpoint` markers (Merge rejects the field with 400) |
-| OpenRouter                                             | body `session_id` + header `x-session-id`            | Sticky provider routing; body wins over header; **requires global `[prompt_cache] enabled=true`**                           |
-| xAI native Chat Completions                            | header `x-grok-conv-id` + body `prompt_cache_key`    | Per-server cache affinity; **requires global `[prompt_cache] enabled=true`**                                                |
-| OpenCode Go                                            | header `x-opencode-session`                          | Required on every request; lineage value, else an instance-stable fallback id                                               |
-| Anthropic / Gemini / DeepSeek / Moonshot / Z.AI native | automatic or `cache_control`                         | No client session key                                                                                                       |
+| Merge Gateway native                                   | `session_id` + `X-Session-Id` (+ `prompt_cache_key`) | Automatic caching on many upstream routes; no explicit `prompt_cache_breakpoint` markers (Merge rejects the field with 400)                                                                            |
+| OpenRouter                                             | body `session_id` + header `x-session-id`            | Sticky provider routing; body wins over header; **requires global `[prompt_cache] enabled=true`**                                                                                                      |
+| xAI native Chat Completions                            | header `x-grok-conv-id` + body `prompt_cache_key`    | Per-server cache affinity; **requires global `[prompt_cache] enabled=true`**                                                                                                                           |
+| OpenCode Go                                            | header `x-opencode-session`                          | Required on every request; lineage value, else an instance-stable fallback id                                                                                                                          |
+| Anthropic / Gemini / DeepSeek / Moonshot / Z.AI native | automatic or `cache_control`                         | No client session key                                                                                                                                                                                  |
 
 Usage telemetry: OpenAI-style hosts report cache reads as `prompt_tokens_details.cached_tokens` /
 `prompt_cache_hit_tokens`; Anthropic-style as `cache_read_input_tokens`. VT Code maps these into both
@@ -319,7 +319,8 @@ Merge Gateway first-progress timeout is floored at **120s on planning and non-pl
 fallback is available. Other remote providers with non-streaming fallback get a once-per-session advisory when a stream
 first-token timeout triggers the full-prompt retry (local providers excluded).
 
-Blocked-session forensics: a blocked handoff copies `events.jsonl` and `derived/atif-trajectory.jsonl` (plus any legacy `derived/atif-trajectory.json`) into
+Blocked-session forensics: a blocked handoff copies `events.jsonl` and `derived/atif-trajectory.jsonl` (plus any
+legacy `derived/atif-trajectory.json`) into
 `{archive}-forensics/` beside the blocker archive when present, and writes `.vtcode/sessions/<id>/retention-pin.json` so
 ordinary session retention does not evict the session while the blocker is unresolved. Resolving the archive unpins when
 no other unresolved archive references the session.

@@ -33,7 +33,8 @@
 - `session_lock` owns the session-busy text: the service builds it, the app detects it; never retype the marker.
 - `browser/request` goes from the service to the app and `browser/respond` answers it; an answer names session, turn, and
   request. Page pixels and typed text travel only here, and every `Debug` omits them.
-- Bump `PROTOCOL_VERSION` minor for additive methods/fields (range-negotiated); major only for breaking changes.
+- Bump `PROTOCOL_VERSION` minor for additive methods/fields (range-negotiated); major only for breaking changes. Keep the
+  previous release inside `SUPPORTED_PROTOCOLS`, and gate a new notification on the client's negotiated version.
 - `goal/execute` carries `overrideConfirmed` bound to `overrideGoalId`; the service rechecks both at commit.
 - `session/recent_prompts` returns newest-first prompts bounded by `MAX_RECENT_PROMPTS`,
   echoing the scope so clients discard stale responses.

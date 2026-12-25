@@ -52,7 +52,7 @@ fn append_lines_appends_every_line_and_stays_at_bottom() {
         .map(String::as_str)
         .expect("transcript must render content");
     assert_eq!(last, "batched-agent");
-    assert!(transcript.iter().any(|line| line == "batched-user"));
+    assert!(transcript.iter().any(|line| line == ">\u{a0}batched-user"));
 }
 
 #[test]

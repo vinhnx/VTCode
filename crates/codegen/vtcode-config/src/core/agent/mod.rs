@@ -55,7 +55,8 @@ pub struct AgentConfig {
     #[serde(default = "default_model")]
     pub default_model: String,
 
-    /// UI theme identifier controlling ANSI styling
+    /// UI theme identifier controlling ANSI styling. When no config sets it, a light terminal
+    /// uses `vitesse-light`.
     #[serde(default = "default_theme")]
     pub theme: String,
 

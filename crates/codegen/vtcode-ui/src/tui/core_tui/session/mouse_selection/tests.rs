@@ -65,6 +65,17 @@ fn overlay_copy_drops_the_gutter_when_the_selection_starts_inside_it() {
 }
 
 #[test]
+fn overlay_copy_drops_the_prompt_gutter_but_keeps_a_typed_quote() {
+    let buf = buffer_with_rows(&[">\u{a0}first line", "\u{a0}\u{a0}second line", "> quoted"], 20);
+
+    let mut selection = MouseSelectionState::new();
+    selection.start_overlay_selection(0, 0);
+    selection.finish_selection(19, 2);
+
+    assert_eq!(selection.extract_text(&buf, buf.area), "first line\nsecond line\n> quoted");
+}
+
+#[test]
 fn transcript_copy_strips_framing_pipe_prefix() {
     // Block framing `│` is chrome: the copy keeps the content and the
     // block indent, not the pipe.
@@ -317,4 +328,16 @@ fn build_osc52_payload_wraps_in_tmux_passthrough() {
 #[test]
 fn wrap_tmux_passthrough_doubles_every_escape() {
     assert_eq!(wrap_tmux_passthrough("\x1ba\x1bb"), "\x1bPtmux;\x1b\x1b\x1ba\x1b\x1bb\x1b\\");
+}
+
+#[test]
+fn transcript_copy_drops_the_prompt_gutter_but_keeps_typed_quotes() {
+    let rows = [">\u{a0}fix the parser", "\u{a0}\u{a0}and its tests", "> quoted by hand"];
+    let buf = buffer_with_rows(&rows, 20);
+
+    let mut selection = MouseSelectionState::new();
+    selection.start_selection(0, 0);
+    selection.finish_selection(20, 2);
+
+    assert_eq!(selection.extract_text(&buf, buf.area), "fix the parser\nand its tests\n> quoted by hand");
 }

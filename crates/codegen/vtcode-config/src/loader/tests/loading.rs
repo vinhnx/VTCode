@@ -175,6 +175,13 @@ fn scaffold_config_matches_compiled_default_route() {
 }
 
 #[test]
+fn scaffold_theme_matches_the_built_in_default() {
+    let scaffold_text = include_str!("../../../data/default_config.toml");
+    let scaffold: VTCodeConfig = toml::from_str(scaffold_text).expect("scaffold config must parse");
+    assert_eq!(scaffold.agent.theme, crate::constants::defaults::DEFAULT_THEME);
+}
+
+#[test]
 fn scaffold_config_carries_no_removed_keys() {
     let scaffold_text = include_str!("../../../data/default_config.toml");
     let scaffold: toml::Value = toml::from_str(scaffold_text).expect("scaffold config must parse");

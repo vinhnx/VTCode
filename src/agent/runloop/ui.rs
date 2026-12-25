@@ -430,12 +430,18 @@ fn build_subagent_badge_style(color_spec: Option<&str>) -> InlineTextStyle {
                 .filter(|_| parsed_bg.is_some())
                 .or_else(|| background.map(contrasting_badge_text_color))
                 .or(Some(AnsiColor::White.into()));
-            InlineTextStyle { color: foreground, bg_color: background, effects }
+            InlineTextStyle {
+                color: foreground,
+                bg_color: background,
+                effects,
+                ..InlineTextStyle::default()
+            }
         }
         None => InlineTextStyle {
             color: Some(AnsiColor::White.into()),
             bg_color: Some(AnsiColor::Blue.into()),
             effects,
+            ..InlineTextStyle::default()
         },
     }
 }

@@ -178,6 +178,7 @@ pub(super) async fn validate_startup_configuration(
     config: &VTCodeConfig,
     workspace: &Path,
     quiet: bool,
+    missing_auth_is_fatal: bool,
     defer_system_prompt_size_check: bool,
 ) -> Result<()> {
     // Ripgrep availability is checked lazily when search tools are actually
@@ -186,15 +187,18 @@ pub(super) async fn validate_startup_configuration(
     // purely informational logging — not worth the 50-200ms cost.
 
     let validator = ConfigValidator::generated();
-    match validator.validate(config) {
-        Ok(result) if !result.errors.is_empty() => {
+    match validator.report(config) {
+        Ok(report) => {
             if !quiet {
+                // Startup is about to fail on a missing key with better
+                // guidance, so a warning here would only say it twice.
+                let missing_key = report.missing_api_key.filter(|_| !missing_auth_is_fatal);
                 // Tracing is not yet initialized at this point in startup, so
                 // use eprintln to ensure the user sees deprecation advice.
                 // Wording is "warning" (not "error") because startup remains
                 // non-fatal — the runtime provider validator catches truly
                 // invalid models when a request is actually made.
-                for error in &result.errors {
+                for error in report.result.errors.iter().chain(&missing_key) {
                     vtcode_commons::diagnostics::stderr(format_args!("Configuration warning: {error}"));
                 }
             }
@@ -203,7 +207,6 @@ pub(super) async fn validate_startup_configuration(
             // setup. The runtime validation in the LLM provider will catch
             // truly invalid models when a request is made.
         }
-        Ok(_) => {}
         Err(e) if !quiet => {
             vtcode_commons::diagnostics::stderr(format_args!("could not validate configured model catalog: {e}"));
         }

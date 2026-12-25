@@ -114,6 +114,8 @@ struct StartupInteractionPending;
 #[derive(Default)]
 struct ServerState {
     initialized: bool,
+    /// Version negotiated with the client; `None` before the handshake.
+    client_protocol: Option<protocol::ProtocolVersion>,
     /// Open while the running version's release notes are being fetched.
     release_notes_warm: Option<watch::Receiver<()>>,
     session_id: Option<String>,

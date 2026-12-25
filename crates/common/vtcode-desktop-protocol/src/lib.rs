@@ -14,6 +14,19 @@ pub mod slash_command;
 /// Current protocol version supported by the desktop client and service.
 pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 57 };
 
+/// Oldest version this build still speaks. The app and the CLI update apart, so
+/// each side keeps working with the previous release of the other.
+pub const MIN_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 56 };
+
+/// First version whose clients understand `item/textDelta`.
+pub const TEXT_DELTA_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 57 };
+
+/// Every version this build speaks.
+pub const SUPPORTED_PROTOCOLS: ProtocolRange = ProtocolRange {
+    minimum: MIN_PROTOCOL_VERSION,
+    maximum: PROTOCOL_VERSION,
+};
+
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
@@ -51,6 +64,25 @@ impl ProtocolRange {
         }
 
         Ok(server)
+    }
+
+    /// Select the highest version that this client range and `server` share.
+    pub fn negotiate_range(self, server: ProtocolRange) -> Result<ProtocolVersion, ProtocolError> {
+        let selected = self.maximum.min(server.maximum);
+        if self.minimum.major != self.maximum.major
+            || selected.major != self.minimum.major
+            || selected < self.minimum
+            || selected < server.minimum
+        {
+            return Err(ProtocolError::IncompatibleVersion { client: self, server: server.maximum });
+        }
+        Ok(selected)
+    }
+
+    /// Whether `version` lies in this range.
+    #[must_use]
+    pub fn contains(self, version: ProtocolVersion) -> bool {
+        self.minimum <= version && version <= self.maximum
     }
 }
 

@@ -355,5 +355,6 @@ impl Session {
 impl Session {
     pub(crate) fn set_workspace_root(&mut self, workspace_root: Option<std::path::PathBuf>) {
         self.workspace_root = workspace_root;
+        self.invalidate_header_cache();
     }
 }

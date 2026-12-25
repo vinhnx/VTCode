@@ -397,7 +397,7 @@ fn the_selected_folder_tab_stands_out_from_a_flat_canvas(cx: &mut gpui_kit::Test
             let fill = contrast_ratio(kit.colors.tab_active, kit.colors.background);
             assert!(fill >= 1.1, "{id}: selected tab fill is {fill:.2} against the canvas");
             // The side pane's strip sits on the toolbar band instead.
-            let band = toolbar_chrome(false, kit.colors.background, kit.colors.secondary, kit.colors.foreground).band;
+            let band = toolbar_chrome(false, &kit.colors).band;
             let fill = contrast_ratio(kit.colors.tab_active, band);
             assert!(fill >= 1.1, "{id}: selected tab fill is {fill:.2} against the toolbar band");
             let rest = contrast_ratio(kit.colors.tab_foreground, band);

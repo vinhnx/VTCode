@@ -268,3 +268,27 @@ fn matrix_snapshots_drive_background_loading_until_terminal(cx: &mut TestAppCont
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn the_app_accepts_the_previous_service_release_and_refuses_older_ones(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    for (minor, accepted) in [(55, false), (56, true), (57, true), (58, false)] {
+        view.update(cx, |view, cx| {
+            view.service_info = None;
+            view.handle_backend_event(
+                BackendEvent::Response {
+                    method: protocol::method::INITIALIZE.into(),
+                    result: Some(json!(protocol::InitializeResult {
+                        protocol: protocol::ProtocolVersion { major: 1, minor },
+                        workspace: "/tmp/project".into(),
+                        server_version: "test".into(),
+                        slash_commands: Vec::new(),
+                    })),
+                    error: None,
+                },
+                cx,
+            );
+            assert_eq!(view.service_info.is_some(), accepted, "service protocol 1.{minor}");
+        });
+    }
+}

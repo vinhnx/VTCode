@@ -9,7 +9,8 @@ it only through the `computer_use` tool, on sites you approve. The command line 
 ## Browse
 
 Open the side pane's **Browser** tab and type an address. Public pages load over `https`, and servers on this Mac,
-such as `localhost:3000`, also over `http`. Addresses inside your own network, `file:` pages, and addresses that carry a password
+such as `localhost:3000`, also over `http`. Addresses inside your own network, `file:` pages, and addresses that carry
+a password
 do not. Downloads, uploads, camera, microphone, and location are off.
 
 - **Links** in a conversation open here. Turn this off in the tab's menu to use your default browser.

@@ -42,6 +42,9 @@ impl DesktopView {
         ) {
             self.fail_pending_navigation();
         }
+        if matches!(method, protocol::method::INITIALIZE | protocol::method::SESSION_LIST) {
+            self.session_list.session_list_failed = true;
+        }
         if method == protocol::method::SESSION_CLOSE {
             self.session_load.pending_new_thread = false;
         }

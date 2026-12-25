@@ -55,20 +55,28 @@ pub fn legacy_diagnostic(severity: DiagnosticSeverity, text: &str, correlation_i
 /// Early-startup/headless diagnostic boundary before a thread event sink exists.
 /// Formatting and redaction finish before stderr is touched.
 pub fn stderr(arguments: std::fmt::Arguments<'_>) {
+    print_redacted(&startup_text(arguments));
+}
+
+/// The redacted, escape-free text [`stderr`] prints, for a caller that styles
+/// it afterwards. Styling first would not survive: redaction strips escapes.
+#[must_use]
+pub fn startup_text(arguments: std::fmt::Arguments<'_>) -> String {
+    // Raw stderr has nothing to expand, so the message stays whole instead of
+    // splitting into the summary and details of a `Diagnostic`.
     let text = arguments.to_string();
-    let lower = text.to_ascii_lowercase();
-    let severity = if lower.contains("warn") || lower.contains("cancel") {
-        DiagnosticSeverity::Warning
-    } else {
-        DiagnosticSeverity::Error
-    };
-    let diagnostic = legacy_diagnostic(severity, &text, "startup".into());
-    stderr_diagnostic(&diagnostic);
+    let text = crate::sanitizer::redact_secrets(crate::ansi::strip_ansi_codes(&text).into_owned());
+    text.trim_end().to_owned()
 }
 
 /// Render a canonical diagnostic before any terminal UI is available.
 pub fn stderr_diagnostic(diagnostic: &Diagnostic) {
-    eprintln!("{}", redact_diagnostic(diagnostic).text());
+    print_redacted(&redact_diagnostic(diagnostic).text());
+}
+
+/// The one raw stderr sink of this module; callers redact first.
+fn print_redacted(text: &str) {
+    eprintln!("{text}");
 }
 
 /// Session-local observer shared by clones of one inline handle.
@@ -338,5 +346,18 @@ mod tests {
             legacy_diagnostic(DiagnosticSeverity::Warning, "Retry needs input.\nAttempts: 3", "incident-8".into());
         assert_eq!(short.summary, "Retry needs input.");
         assert_eq!(short.agent_details, "Attempts: 3");
+    }
+
+    #[test]
+    fn startup_text_keeps_a_long_multiline_message_whole_and_plain() {
+        let long = format!("Error: {}\n\nCaused by:\n    timed out", "segment/".repeat(40));
+        assert_eq!(startup_text(format_args!("\u{1b}[31m{long}\u{1b}[0m\n")), long);
+    }
+
+    #[test]
+    fn startup_text_redacts_secrets() {
+        let key = format!("sk-{}", "a1B2".repeat(12));
+        let text = startup_text(format_args!("Error: rejected key {key}"));
+        assert!(!text.contains(&key), "{text}");
     }
 }

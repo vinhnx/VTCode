@@ -224,13 +224,10 @@ async fn resolve_skill_load(
         let skill = load_skill_from_path(path)?;
         if skill.name() != requested_name {
             bail!(
-                "{}\n{}",
-                messages::error(&format!(
-                    "Skill name '{}' does not match manifest name '{}' at {}.",
-                    requested_name,
-                    skill.name(),
-                    path.display()
-                )),
+                "Skill name '{}' does not match manifest name '{}' at {}.\n{}",
+                requested_name,
+                skill.name(),
+                path.display(),
                 messages::hint("Update the skill name or path to match the manifest.")
             );
         }
@@ -241,12 +238,11 @@ async fn resolve_skill_load(
     let skill = loader
         .get_skill(requested_name)
         .await
-        .with_context(|| messages::error(&format!("Failed to load skill '{requested_name}'.")))?;
+        .with_context(|| format!("Failed to load skill '{requested_name}'."))?;
 
     if matches!(skill, EnhancedSkill::BuiltInCommand(_)) {
         bail!(
-            "{}\n{}",
-            messages::error(&format!("Skill '{requested_name}' is a built-in command skill and cannot be loaded.")),
+            "Skill '{requested_name}' is a built-in command skill and cannot be loaded.\n{}",
             messages::hint(&format!("Use `/skills use {requested_name}` in chat mode instead."))
         );
     }
@@ -265,16 +261,12 @@ fn load_skill_from_path(path: &Path) -> Result<Skill> {
 
 fn validate_skill_path(path: &Path) -> Result<()> {
     if !path.exists() {
-        bail!(
-            "{}\n{}",
-            messages::error(&format!("Skill path does not exist: {}", path.display())),
-            messages::hint("Check the path and try again.")
-        );
+        bail!("Skill path does not exist: {}\n{}", path.display(), messages::hint("Check the path and try again."));
     }
     if !path.is_dir() {
         bail!(
-            "{}\n{}",
-            messages::error(&format!("Skill path is not a directory: {}", path.display())),
+            "Skill path is not a directory: {}\n{}",
+            path.display(),
             messages::hint("Skills must be directories containing a manifest file.")
         );
     }

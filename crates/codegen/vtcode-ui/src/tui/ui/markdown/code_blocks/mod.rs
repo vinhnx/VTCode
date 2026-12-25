@@ -105,7 +105,10 @@ fn finalize_code_block(
         env.base_style,
     );
     if let Some(state) = code_block.take() {
-        let rendered = render_code_block_state(&state, env, allow_table_reparse);
+        let mut rendered = render_code_block_state(&state, env, allow_table_reparse);
+        for line in &mut rendered {
+            line.preformatted = true;
+        }
         env.lines.extend(rendered);
         if append_trailing_blank_line {
             push_blank_line(env.lines);

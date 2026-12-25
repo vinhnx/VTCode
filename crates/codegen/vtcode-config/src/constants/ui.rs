@@ -103,7 +103,9 @@ pub const THEME_MIX_RATIO: f32 = 0.35;
 pub const THEME_TOOL_BODY_MIX_RATIO: f32 = 0.35;
 pub const THEME_TOOL_BODY_LIGHTEN_RATIO: f32 = 0.2;
 pub const THEME_RESPONSE_COLOR_LIGHTEN_RATIO: f32 = 0.15;
+#[deprecated(since = "0.195.0", note = "user messages use the theme foreground")]
 pub const THEME_USER_COLOR_LIGHTEN_RATIO: f32 = 0.2;
+#[deprecated(since = "0.195.0", note = "user messages use the theme foreground")]
 pub const THEME_SECONDARY_USER_COLOR_LIGHTEN_RATIO: f32 = 0.4;
 pub const THEME_PRIMARY_STATUS_LIGHTEN_RATIO: f32 = 0.35;
 pub const THEME_PRIMARY_STATUS_SECONDARY_LIGHTEN_RATIO: f32 = 0.5;

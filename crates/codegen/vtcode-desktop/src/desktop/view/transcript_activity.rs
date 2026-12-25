@@ -239,7 +239,13 @@ impl DesktopView {
             )
             .into_any_element()
         } else {
-            transcript_icon_slot(Icon::new(IconName::Activity)).into_any_element()
+            transcript_icon_slot(
+                div()
+                    .id(format!("activity-group-glyph-{}", head.id))
+                    .test_support()
+                    .child(Icon::new(IconName::Activity).xsmall()),
+            )
+            .into_any_element()
         };
         div()
             .w_full()
@@ -355,12 +361,13 @@ impl DesktopView {
     ) -> gpui_kit::Hsla {
         match state {
             ActivityState::Running => colors.primary,
-            ActivityState::Completed => colors.success,
             ActivityState::Failed => colors.danger,
             ActivityState::Interrupted => colors.warning,
-            // Subdued rows still carry small text, so they use the brighter
-            // secondary ramp instead of the caption-grade muted floor.
-            ActivityState::Other => themes::muted_text(&colors),
+            // Success is the expected outcome, so it stays quiet and leaves
+            // color to the rows that need attention. Subdued rows still carry
+            // small text, so they use the brighter secondary ramp instead of
+            // the caption-grade muted floor.
+            ActivityState::Completed | ActivityState::Other => themes::muted_text(&colors),
         }
     }
 

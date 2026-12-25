@@ -174,7 +174,22 @@ pub(crate) fn build_cached_block(session: &Session, source: ReviewSource, width:
             if rich_lines.is_empty() {
                 rich_lines.push(Line::default());
             }
-            let lines = rich_lines.iter().map(line_text).collect::<Vec<_>>();
+            // The prompt gutter is chrome: raw text, copies, and exports omit it.
+            let is_prompt = session
+                .core
+                .lines
+                .get(index)
+                .is_some_and(|line| line.kind == InlineMessageKind::User);
+            let lines = rich_lines
+                .iter()
+                .map(|line| {
+                    if is_prompt {
+                        without_prompt_gutter(line)
+                    } else {
+                        line_text(line)
+                    }
+                })
+                .collect::<Vec<_>>();
             CachedToolOutputBlock {
                 key: source.key,
                 revision: source.revision,
@@ -202,6 +217,16 @@ pub(crate) fn build_cached_block(session: &Session, source: ReviewSource, width:
             }
         }
     }
+}
+
+/// Text of one prompt row without the gutter span reflow puts in front of it.
+fn without_prompt_gutter(line: &Line<'static>) -> String {
+    let has_gutter = line
+        .spans
+        .first()
+        .is_some_and(|span| matches!(span.content.as_ref(), ui::USER_MESSAGE_MARKER | ui::USER_MESSAGE_CONTINUATION));
+    let spans = &line.spans[usize::from(has_gutter)..];
+    spans.iter().map(|span| strip_ansi_codes(span.content.as_ref())).collect()
 }
 
 pub(crate) fn line_text(line: &Line<'static>) -> String {

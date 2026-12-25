@@ -1,3 +1,4 @@
+use super::help::{help_rows, render_help};
 use super::*;
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::session::list_panel::input_styles_from_theme;
@@ -244,6 +245,8 @@ pub fn split_inline_modal_area(session: &Session, area: Rect) -> (Rect, Option<R
         if let Some(list) = modal.list.as_ref() {
             lines = lines.saturating_add(list_desired_rows(list));
             lines = lines.saturating_add(list.summary_line_rows(modal.footer_hint.as_deref(), modal.status.is_some()));
+        } else if modal.is_help_modal {
+            lines = help_rows(area.width);
         } else {
             lines = lines.saturating_add(1);
         }
@@ -405,67 +408,9 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
     }
 
     if modal.is_help_modal {
-        use ratatui_cheese::help::{Binding, Help, HelpStyles};
-        let help = Help::default()
-            .show_all(true)
-            .styles(HelpStyles::from_palette(&ratatui_cheese::theme::Palette::dark()))
-            .bindings(vec![
-                Binding::new("?", "help"),
-                Binding::new("Enter", "submit"),
-                Binding::new("Ctrl+C", "interrupt"),
-                Binding::new("Esc Esc", "clear / open rewind"),
-                Binding::new("Tab", "queue for next turn"),
-                Binding::new("Shift+Tab", "switch agent"),
-            ])
-            .binding_groups(vec![
-                vec![
-                    Binding::new("!cmd", "shell mode"),
-                    Binding::new("@path", "file reference"),
-                    Binding::new("Enter", "run / steer busy turn"),
-                    Binding::new("Ctrl+Enter", "queue for next turn"),
-                    Binding::new("Tab", "queue for next turn"),
-                    Binding::new("Shift+Enter", "new line"),
-                    Binding::new("Esc Esc", "clear / open rewind"),
-                    Binding::new("Ctrl+C", "interrupt/copy"),
-                    Binding::new("Ctrl+D", "exit"),
-                    Binding::new("PgUp/PgDn", "scroll"),
-                    Binding::new("Alt+S", "subprocesses"),
-                ],
-                vec![
-                    Binding::new("Ctrl+A/E", "line start/end"),
-                    Binding::new("Cmd+Left/Right", "line start/end"),
-                    Binding::new("Cmd+A/Backspace", "clear line"),
-                    Binding::new("Ctrl+F/B", "char move"),
-                    Binding::new("Alt+F/B", "word move"),
-                    Binding::new("Alt+←/→", "word move"),
-                    Binding::new("Ctrl+P/N", "history"),
-                    Binding::new("Ctrl+R/S", "history search"),
-                    Binding::new("Ctrl+W", "delete prev word"),
-                    Binding::new("Alt+D", "delete next word"),
-                    Binding::new("Ctrl+U/K", "clear line/delete end"),
-                    Binding::new("Ctrl+T (unbound)", "transpose input"),
-                    Binding::new("Alt+U/L/C", "case change"),
-                ],
-                vec![
-                    Binding::new("/", "commands"),
-                    Binding::new("?", "shortcuts"),
-                    Binding::new("Shift+Tab", "switch agent"),
-                    Binding::new("Ctrl+L", "clear screen"),
-                    Binding::new("Ctrl+M", "model picker"),
-                    Binding::new("Ctrl+O", "copy response"),
-                    Binding::new("Alt+P", "prompt suggest"),
-                    Binding::new("Alt+T", "toggle tool summaries"),
-                    Binding::new("Alt+O", "review alias"),
-                    Binding::new("Ctrl+T", "open/close review"),
-                    Binding::new("r", "rich/raw review"),
-                    Binding::new("Ctrl+I", "lists"),
-                    Binding::new("Alt+I", "focus input"),
-                    Binding::new("Ctrl+G", "editor"),
-                    Binding::new("Ctrl+Z/Y", "undo/redo"),
-                ],
-            ]);
-        frame.render_widget(&help, body_area);
-        session.set_modal_list_area(None);
+        modal.help_scroll = render_help(frame, body_area, modal.help_scroll, &styles);
+        // The body owns the wheel while help is open, so it scrolls the table.
+        session.set_modal_list_area(Some(body_area));
         session.set_modal_text_areas(Vec::new());
         session.set_modal_link_targets(Vec::new());
         return;

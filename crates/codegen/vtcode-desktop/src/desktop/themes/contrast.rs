@@ -116,58 +116,80 @@ pub(crate) fn navigation_surfaces(background: Hsla, secondary: Hsla, foreground:
     NavigationSurfaces { rail, panel }
 }
 
-/// Model of the backdrop a glass surface actually sits on: the system
-/// vibrancy material tints the blurred wallpaper toward the appearance's own
-/// base, and blur plus saturation pull extreme wallpapers toward mid-tone.
-/// Checking contrast against pure black AND pure white instead would pin the
-/// fill at alpha >= 0.80 — often fully opaque — and the "translucent sidebar"
-/// toggle would render opaque. The macOS Liquid Glass answer is that the
-/// material itself adapts behind the content, so glass readability is checked
-/// against this modeled backdrop; the floor below keeps the scan honest when
-/// a palette cannot reach AA over it.
-const VIBRANCY_WALLPAPER_VARIANCE: f32 = 0.5;
-
-/// Modeled luminance of the vibrancy backdrop per appearance: half-way toward
-/// the mode's own pole from mid-gray (dark glass ≈ 0.25, light glass ≈ 0.75).
+/// Mid-tone backdrop of each appearance (dark glass 0.25, light glass 0.75).
+/// GPUI keeps only the blur of the macOS material and strips its tint, so the
+/// real backdrop is whatever window sits behind the app. This models the
+/// common case, where glass owes text full AA; [`hostile_backdrop`] models the
+/// worst one.
 pub(crate) fn vibrancy_backdrop(dark: bool) -> Hsla {
-    let l = if dark {
-        VIBRANCY_WALLPAPER_VARIANCE * 0.5
-    } else {
-        1.0 - VIBRANCY_WALLPAPER_VARIANCE * 0.5
-    };
-    Hsla { h: 0.0, s: 0.0, l, a: 1.0 }
+    Hsla {
+        h: 0.0,
+        s: 0.0,
+        l: if dark { 0.25 } else { 0.75 },
+        a: 1.0,
+    }
+}
+
+/// The backdrop that hurts a theme most: a white window behind a dark theme, a
+/// black one behind a light theme.
+pub(crate) fn hostile_backdrop(dark: bool) -> Hsla {
+    Hsla {
+        h: 0.0,
+        s: 0.0,
+        l: if dark { 1.0 } else { 0.0 },
+        a: 1.0,
+    }
 }
 
 /// Translucent floor and step for the glass scan: visibly see-through, but
-/// bounded so a palette that cannot reach AA falls back to its opaque tint.
+/// bounded so a palette that cannot stay readable falls back to its opaque tint.
 pub(super) const GLASS_ALPHA_FLOOR: f32 = 0.30;
 pub(super) const GLASS_ALPHA_STEPS: usize = 71;
 
-/// Choose the lightest-alpha glass fill of `tint` over the modeled vibrancy
-/// backdrop that keeps WCAG AA text (4.5:1) and icon (3:1) contrast. Falls
-/// back to the opaque tint when no alpha in the glass band qualifies.
-pub(crate) fn translucent_glass_surface(colors: &ThemeColor, tint: Hsla) -> Hsla {
-    let dark = relative_luminance(colors.background) < 0.179;
-    let backdrop = vibrancy_backdrop(dark);
+/// The most see-through fill of `tint` that keeps content readable over both
+/// backdrops. Text holds AA (4.5:1) everywhere. Muted text holds AA over the
+/// typical backdrop and 3:1 over the hostile one: demanding AA there too would
+/// leave almost no translucency. Falls back to the opaque tint.
+fn readable_glass(colors: &ThemeColor, tint: Hsla, typical: Hsla, hostile: Hsla) -> Hsla {
+    let readable = |backdrop: Hsla, alpha: f32, muted_floor: f32| {
+        let surface = composite_status_surface(backdrop, tint, alpha);
+        contrast_ratio(colors.foreground, surface) >= 4.5
+            && contrast_ratio(label_foreground(colors), surface) >= muted_floor
+            && contrast_ratio(colors.muted_foreground, surface) >= muted_floor
+    };
     for step in 0..GLASS_ALPHA_STEPS {
         let alpha = GLASS_ALPHA_FLOOR + step as f32 * 0.01;
-        let composite = composite_status_surface(backdrop, tint, alpha);
-        let readable = contrast_ratio(colors.foreground, composite) >= 4.5
-            && contrast_ratio(colors.muted_foreground, composite) >= 4.5
-            && contrast_ratio(label_foreground(colors), composite) >= 4.5
-            && contrast_ratio(colors.primary, composite) >= 3.0;
-        if readable {
+        let accent = contrast_ratio(colors.primary, composite_status_surface(typical, tint, alpha));
+        if accent >= 3.0 && readable(typical, alpha, 4.5) && readable(hostile, alpha, 3.0) {
             return tint.opacity(alpha);
         }
     }
     tint
 }
 
-/// Choose a translucent sidebar fill whose readability is modeled against the
-/// vibrancy backdrop (see [`vibrancy_backdrop`]), not worst-case wallpapers.
+/// The one sheet of tinted glass under the rail, toolbar, and sidebar. The root
+/// body paints it once, so no seam shows between the chrome regions.
+pub(crate) fn translucent_chrome_surface(colors: &ThemeColor) -> Hsla {
+    let dark = relative_luminance(colors.background) < 0.179;
+    let rail = navigation_surfaces(colors.background, colors.secondary, colors.foreground).rail;
+    readable_glass(colors, rail, vibrancy_backdrop(dark), hostile_backdrop(dark))
+}
+
+/// The chrome glass as it looks over the hostile backdrop, for calibrating a
+/// tone painted on it.
+pub(super) fn chrome_over_hostile_backdrop(colors: &ThemeColor) -> Hsla {
+    let dark = relative_luminance(colors.background) < 0.179;
+    let chrome = translucent_chrome_surface(colors);
+    composite_status_surface(hostile_backdrop(dark), chrome, chrome.a)
+}
+
+/// The sidebar panel's own fill, laid over [`translucent_chrome_surface`].
 pub(crate) fn translucent_sidebar_surface(colors: &ThemeColor) -> Hsla {
+    let dark = relative_luminance(colors.background) < 0.179;
+    let chrome = translucent_chrome_surface(colors);
     let panel = navigation_surfaces(colors.background, colors.secondary, colors.foreground).panel;
-    translucent_glass_surface(colors, panel)
+    let typical = composite_status_surface(vibrancy_backdrop(dark), chrome, chrome.a);
+    readable_glass(colors, panel, typical, chrome_over_hostile_backdrop(colors))
 }
 
 /// WCAG contrast ratio between two colors.

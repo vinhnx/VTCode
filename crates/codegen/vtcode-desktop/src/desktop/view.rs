@@ -276,7 +276,8 @@ mod updates;
 mod workspace;
 mod workspace_picker;
 use workspace_picker::{
-    WorkspacePickerSurface, WorkspaceRowClick, WorkspaceRowPin, recent_workspace_list, workspace_picker_popover,
+    MAX_INLINE_PROJECT_ROWS, WorkspacePickerSurface, WorkspaceRowClick, WorkspaceRowPin, inline_projects,
+    recent_workspace_list, workspace_picker_popover,
 };
 mod workspace_review;
 mod workspace_trust;

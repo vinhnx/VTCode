@@ -141,6 +141,7 @@ pub(super) fn render_tracker_line(
             color: None,
             bg_color: None,
             effects: Effects::STRIKETHROUGH | Effects::ITALIC | Effects::DIMMED,
+            ..InlineTextStyle::default()
         },
         Some(TaskItemStatus::Blocked) => warning.clone(),
         Some(TaskItemStatus::InProgress) if crate::agent::runloop::tool_output::is_tracker_current_row(&line.text) => {

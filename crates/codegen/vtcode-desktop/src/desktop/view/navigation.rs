@@ -125,8 +125,14 @@ impl DesktopView {
             }))
     }
 
-    pub(super) fn render_navigation(&mut self, narrow_panel: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_navigation(
+        &mut self,
+        narrow_panel: bool,
+        sidebar_width: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = cx.theme().colors;
+        let peeking = self.pane_layout.peeking();
         let expanded = (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek) && !narrow_panel;
         let navigation_on_right = self.preferences.navigation_on_right();
         let rail = div()
@@ -142,8 +148,8 @@ impl DesktopView {
             .py_2()
             .when(!navigation_on_right, |rail| rail.pt(px(TOOLBAR_HEIGHT)))
             // The rail is part of the navigation panel the translucent
-            // sidebar setting makes glassy: leave it unpainted so the window
-            // vibrancy shows through, matching the container gate below.
+            // sidebar setting makes glassy: leave it unpainted so the root
+            // body's chrome glass shows through, matching the container below.
             .when(!self.effective_translucent_sidebar(), |rail| rail.bg(chrome_background(&colors)))
             .child(
                 div()
@@ -194,7 +200,9 @@ impl DesktopView {
             .h_full()
             .flex_shrink_0()
             .flex()
-            .gap_1()
+            // The preview sits flush with the rail: a gap would show the
+            // conversation between them.
+            .when(!peeking, |navigation| navigation.gap_1())
             .on_hover(cx.listener(|view, hovered: &bool, window, cx| {
                 // A keyboard peek must survive the pointer leaving the rail:
                 // focus is now the reason the panel is visible.
@@ -205,12 +213,18 @@ impl DesktopView {
                     cx.notify();
                 }
             }));
-        let navigation = if expanded && navigation_on_right {
-            navigation.child(self.render_sidebar(cx)).child(rail)
+        // A preview covers the conversation, so it needs an opaque backing even
+        // when the pinned sidebar is translucent.
+        let sidebar = expanded.then(|| {
+            div()
+                .h_full()
+                .when(peeking, |panel| panel.bg(chrome_background(&colors)).shadow_lg())
+                .child(self.render_sidebar(sidebar_width, cx))
+        });
+        let navigation = if navigation_on_right {
+            navigation.children(sidebar).child(rail)
         } else {
-            navigation
-                .child(rail)
-                .when(expanded, |navigation| navigation.child(self.render_sidebar(cx)))
+            navigation.child(rail).children(sidebar)
         };
         navigation
             .when(!self.effective_translucent_sidebar(), |navigation| navigation.bg(chrome_background(&colors)))

@@ -12,6 +12,9 @@ pub struct InlineTextStyle {
     pub color: Option<AnsiColorEnum>,
     pub bg_color: Option<AnsiColorEnum>,
     pub effects: Effects,
+    /// The text carries its layout in its columns (code, diffs, tables), so a
+    /// renderer must not wrap it at a narrower reading width.
+    pub preformatted: bool,
 }
 
 impl InlineTextStyle {
@@ -304,6 +307,7 @@ pub fn convert_style(style: AnsiStyle) -> InlineTextStyle {
         color: convert_style_color(&style),
         bg_color: convert_style_bg_color(&style),
         effects: style.get_effects(),
+        preformatted: false,
     }
 }
 

@@ -21,10 +21,16 @@ use std::fs::{File, OpenOptions};
 #[cfg(unix)]
 use std::io::{Read, Write};
 #[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
 use anyhow::{Context, Result, anyhow};
+#[cfg(unix)]
+use nix::fcntl::OFlag;
 #[cfg(unix)]
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 #[cfg(unix)]
@@ -169,13 +175,29 @@ impl ProbeResult {
     }
 }
 
+/// Open the terminal behind `fd` by its own device name.
+///
+/// macOS cannot `poll` the `/dev/tty` alias: it reports `POLLNVAL`, so every
+/// reply would be missed. The alias stays as the fallback for a terminal whose
+/// device has no name here, such as one from another mount namespace.
+#[cfg(unix)]
+fn open_terminal(fd: impl AsFd) -> Result<File> {
+    let path = nix::unistd::ttyname(fd).unwrap_or_else(|_| PathBuf::from("/dev/tty"));
+    let open = |path: &Path| {
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(OFlag::O_NOCTTY.bits())
+            .open(path)
+    };
+    open(&path)
+        .or_else(|_| open(Path::new("/dev/tty")))
+        .with_context(|| format!("failed to open {} for OSC probe", path.display()))
+}
+
 #[cfg(unix)]
 fn probe_terminal_colors(timeout: Duration) -> Result<ProbeResult> {
-    let mut tty = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/tty")
-        .context("failed to open /dev/tty for OSC probe")?;
+    let mut tty = open_terminal(std::io::stdin())?;
 
     let _raw_guard = RawModeGuard::activate(&tty)?;
 
@@ -294,8 +316,11 @@ fn read_until_da1(tty: &mut File, timeout: Duration) -> Result<Vec<u8>> {
         let timeout = PollTimeout::try_from(remaining_ms).unwrap_or(PollTimeout::MAX);
         let mut pollfd = [PollFd::new(poll_tty.as_fd(), PollFlags::POLLIN)];
         let poll_result = poll(&mut pollfd, timeout).context("poll failed during OSC probe")?;
-        let ready = pollfd[0].revents().unwrap_or(PollFlags::empty()).contains(PollFlags::POLLIN);
-        if poll_result == 0 || !ready {
+        let events = pollfd[0].revents().unwrap_or(PollFlags::empty());
+        if events.contains(PollFlags::POLLNVAL) {
+            return Err(anyhow!("this terminal device cannot be polled"));
+        }
+        if poll_result == 0 || !events.contains(PollFlags::POLLIN) {
             continue;
         }
 
@@ -496,6 +521,18 @@ mod tests {
         let response = read_until_da1(&mut tty, REPLY_TIMEOUT).unwrap();
         assert_eq!(response, expected.as_bytes());
         drop(terminal.join().unwrap());
+    }
+
+    #[test]
+    fn replies_are_read_from_a_real_terminal_device() {
+        let pty = nix::pty::openpty(None, None).unwrap();
+        let mut tty = open_terminal(&pty.slave).unwrap();
+        let _raw_guard = RawModeGuard::activate(&tty).unwrap();
+        let expected = format!("{}{}", bg(), da1());
+        File::from(pty.master.try_clone().unwrap())
+            .write_all(expected.as_bytes())
+            .unwrap();
+        assert_eq!(read_until_da1(&mut tty, REPLY_TIMEOUT).unwrap(), expected.as_bytes());
     }
 
     #[test]

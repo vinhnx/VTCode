@@ -1,6 +1,5 @@
 use anstyle::{AnsiColor, Color as AnsiColorEnum, RgbColor};
 use ratatui::prelude::*;
-use vtcode_config::constants::tools;
 
 use crate::tui::config::constants::ui;
 use crate::tui::ui::tui::{
@@ -21,30 +20,36 @@ fn mix(color: RgbColor, target: RgbColor, ratio: f32) -> RgbColor {
     RgbColor(blend(color.0, target.0), blend(color.1, target.1), blend(color.2, target.2))
 }
 
-fn normalize_tool_name(tool_name: &str) -> &'static str {
-    match tool_name.to_lowercase().as_str() {
-        "grep" | "rg" | "ripgrep" | "search" | "find" | "ag" | tools::GREP_FILE => "search",
-        "list" | "ls" | "dir" | tools::LIST_FILES => "list",
-        "read" | "cat" | "file" | tools::READ_FILE => "read",
-        "write" | "edit" | "save" | "insert" | tools::EDIT_FILE => "write",
-        "git" | "version_control" => "git",
-        "run" | "command" | "bash" | "sh" | "ran" => "run",
-        _ => "other",
+/// Composer surface: the theme background tinted slightly toward its text.
+fn composer_surface(background: AnsiColorEnum, foreground: Option<AnsiColorEnum>) -> AnsiColorEnum {
+    match (background, foreground) {
+        (AnsiColorEnum::Rgb(bg), Some(AnsiColorEnum::Rgb(fg))) => {
+            AnsiColorEnum::Rgb(mix(bg, fg, ui::THEME_INPUT_BACKGROUND_MIX_RATIO))
+        }
+        (color, _) => color,
     }
 }
 
-/// Get the inline style for a tool based on its normalized name.
-/// Shared by both `SessionStyles` and standalone rendering contexts.
-pub(crate) fn tool_inline_style_for(tool_name: &str, theme: &InlineTheme) -> InlineTextStyle {
-    let normalized_name = normalize_tool_name(tool_name);
-    let mut style = InlineTextStyle::default().bold();
-
-    style.color = match normalized_name {
-        "read" | "list" | "search" | "git" => theme.primary.or(theme.tool_accent).or(theme.foreground),
-        _ => theme.tool_accent.or(theme.primary).or(theme.foreground),
-    };
-
-    style
+/// Grey role for secondary text and chrome: the theme's own text color,
+/// receded toward its background.
+///
+/// `InlineTheme::secondary` is an accent (orange in Noir), so chrome painted
+/// with it competes with content. The composer surface is the reference
+/// because it sits closer to the text than the canvas does: a tint that clears
+/// the contrast floor there clears it on the canvas too. Receding needs true-color
+/// math, so themes without both RGB colors keep the accent chain.
+pub(crate) fn muted_color(theme: &InlineTheme) -> Option<AnsiColorEnum> {
+    match (theme.foreground, theme.background) {
+        (Some(foreground @ AnsiColorEnum::Rgb(_)), Some(background @ AnsiColorEnum::Rgb(_))) => {
+            Some(crate::theme::recede_toward_background(
+                foreground,
+                composer_surface(background, Some(foreground)),
+                ui::THEME_MUTED_TEXT_RECEDE_RATIO,
+                ui::THEME_MIN_CONTRAST_RATIO,
+            ))
+        }
+        _ => theme.secondary.or(theme.foreground),
+    }
 }
 
 /// Styling utilities for the Session UI
@@ -126,7 +131,7 @@ impl SessionStyles {
     /// Get the border inline style
     fn border_inline_style(&self) -> InlineTextStyle {
         InlineTextStyle {
-            color: self.theme.secondary.or(self.theme.foreground),
+            color: muted_color(&self.theme),
             ..InlineTextStyle::default()
         }
     }
@@ -138,20 +143,14 @@ impl SessionStyles {
 
     /// Muted foreground for secondary text (context labels, subtitles, hints).
     ///
-    /// Deliberately an explicit color — theme `secondary` with a `Gray`
-    /// fallback, mirroring the `muted` slot of `input_styles_from_theme` —
-    /// instead of `Modifier::DIM`: DIM renders as SGR 2, which several
+    /// Deliberately an explicit color — [`muted_color`] with a `Gray`
+    /// fallback, shared with `input_styles_from_theme` — instead of `Modifier::DIM`: DIM renders as SGR 2, which several
     /// terminals attenuate to near-invisible, and ratatui's `Cell::set_style`
     /// only ever *inserts* modifiers, so a DIM painted as an area background
     /// sticks to every glyph drawn on top of it and mutes otherwise-bright
     /// text. Same no-DIM rule the diff gutter styles follow.
     pub(crate) fn muted_text_style(&self) -> Style {
-        let color = self
-            .theme
-            .secondary
-            .or(self.theme.foreground)
-            .map(ratatui_color_from_ansi)
-            .unwrap_or(Color::Gray);
+        let color = muted_color(&self.theme).map(ratatui_color_from_ansi).unwrap_or(Color::Gray);
         self.default_style().fg(color)
     }
 
@@ -173,14 +172,7 @@ impl SessionStyles {
             return style;
         };
 
-        let resolved = match (background, self.theme.foreground) {
-            (AnsiColorEnum::Rgb(bg), Some(AnsiColorEnum::Rgb(fg))) => {
-                AnsiColorEnum::Rgb(mix(bg, fg, ui::THEME_INPUT_BACKGROUND_MIX_RATIO))
-            }
-            (color, _) => color,
-        };
-
-        style = style.bg(ratatui_color_from_ansi(resolved));
+        style = style.bg(ratatui_color_from_ansi(composer_surface(background, self.theme.foreground)));
         style
     }
 
@@ -211,7 +203,7 @@ impl SessionStyles {
             // Assistant content should be legible and clearly distinct from subdued PTY output.
             InlineMessageKind::Agent => self.theme.foreground.or(self.theme.primary),
             InlineMessageKind::Policy => self.theme.primary.or(self.theme.foreground),
-            InlineMessageKind::User => self.theme.secondary.or(self.theme.foreground),
+            InlineMessageKind::User => self.theme.foreground,
             InlineMessageKind::Tool => self.theme.primary.or(self.theme.foreground),
             InlineMessageKind::Error => self.theme.error.or(Some(AnsiColor::Red.into())).or(self.theme.foreground),
             InlineMessageKind::Warning => {
@@ -225,7 +217,7 @@ impl SessionStyles {
     /// Get the message divider style
     ///
     /// Section dividers (`User` turn breaks and `Agent` synthesis after tool
-    /// work) share one quiet prose language: muted `secondary` border hue +
+    /// work) share one quiet prose language: muted border hue +
     /// `DIM`, never bold or background. Full-width shape keeps the break
     /// glanceable while the muted tone avoids clutter.
     pub(crate) fn message_divider_style(&self, _kind: InlineMessageKind) -> Style {
@@ -269,5 +261,50 @@ mod tests {
             Some(Color::Yellow),
             "missing warning token must fall back to amber"
         );
+    }
+
+    fn inline_theme(theme_id: &str) -> InlineTheme {
+        crate::theme::set_active_theme(theme_id).expect("built-in theme");
+        crate::tui::core_tui::style::theme_from_styles(&crate::theme::active_styles())
+    }
+
+    fn rgb(color: Option<Color>) -> RgbColor {
+        match color {
+            Some(Color::Rgb(r, g, b)) => RgbColor(r, g, b),
+            other => panic!("expected true color, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn noir_muted_text_is_grey_not_the_orange_accent() {
+        let theme = inline_theme("noir");
+        let muted = rgb(SessionStyles::new(theme).muted_text_style().fg);
+        let spread = muted.0.max(muted.1).max(muted.2) - muted.0.min(muted.1).min(muted.2);
+        assert!(spread <= 4, "muted text must be neutral in Noir, got {muted:?}");
+    }
+
+    #[test]
+    fn muted_text_reads_on_the_canvas_and_the_composer_in_every_theme() {
+        for id in crate::theme::available_themes() {
+            let styles = SessionStyles::new(inline_theme(id));
+            let muted = rgb(styles.muted_text_style().fg);
+            let text = rgb(styles.default_style().fg);
+            for (name, surface) in [
+                ("canvas", rgb(styles.default_style().bg)),
+                ("composer", rgb(styles.input_background_style().bg)),
+            ] {
+                let muted_ratio = crate::theme::contrast_ratio(muted, surface);
+                let text_ratio = crate::theme::contrast_ratio(text, surface);
+                // A theme whose own text misses the floor on the tint cannot
+                // do better by receding, so it must keep the full text color.
+                let floor = ui::THEME_MIN_CONTRAST_RATIO.min(text_ratio);
+                assert!(muted_ratio >= floor, "{id} muted on {name}: {muted_ratio:.2}");
+            }
+        }
+    }
+
+    #[test]
+    fn muted_text_falls_back_to_grey_without_theme_colors() {
+        assert_eq!(SessionStyles::new(InlineTheme::default()).muted_text_style().fg, Some(Color::Gray));
     }
 }

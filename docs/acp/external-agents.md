@@ -12,11 +12,11 @@ default; nothing changes unless you select a preset. Protocol reference: <https:
 Select a preset with `agent.provider` (or `--provider`). Preset ids never collide with native providers: `copilot-cli`
 is the Copilot CLI agent, while `copilot` stays VT Code's native Copilot provider.
 
-| Provider id   | Agent                        | Launch                   | Status                                      |
-| ------------- | ---------------------------- | ------------------------ | ------------------------------------------- |
-| `antigravity` | Google Antigravity CLI       | `agy acp`                | Supported                                        |
-| `copilot-cli` | GitHub Copilot CLI           | `copilot --acp --stdio`  | Supported                                        |
-| `codex-acp`   | Codex via adapter            | `codex-acp`              | Supported                                             |
+| Provider id   | Agent                  | Launch                  | Status    |
+| ------------- | ---------------------- | ----------------------- | --------- |
+| `antigravity` | Google Antigravity CLI | `agy acp`               | Supported |
+| `copilot-cli` | GitHub Copilot CLI     | `copilot --acp --stdio` | Supported |
+| `codex-acp`   | Codex via adapter      | `codex-acp`             | Supported |
 
 Selecting a preset that is not yet available fails with the reason before anything is launched. There is no
 `claude-code` preset: Anthropic bars Claude subscription OAuth use through third-party tools, including the

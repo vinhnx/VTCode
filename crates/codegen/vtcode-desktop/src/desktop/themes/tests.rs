@@ -1,4 +1,4 @@
-use super::contrast::{GLASS_ALPHA_FLOOR, vibrancy_backdrop};
+use super::contrast::{GLASS_ALPHA_FLOOR, hostile_backdrop, vibrancy_backdrop};
 use super::fills::{RAISED_FILL_MAX_STEP, RESTING_FILL_MAX_STEP, filled_surface};
 use super::*;
 use gpui_kit::component::theme::ActiveTheme;
@@ -354,17 +354,11 @@ fn toolbar_icon_tone_meets_non_text_contrast_in_both_modes(cx: &mut gpui_kit::Te
             let colors = cx.theme().colors;
             let rail = navigation_surfaces(colors.background, colors.secondary, colors.foreground).rail;
 
-            let opaque = toolbar_chrome(false, colors.background, colors.secondary, colors.foreground);
-            let translucent = toolbar_chrome(true, colors.background, colors.secondary, colors.foreground);
+            let opaque = toolbar_chrome(false, &colors);
+            let translucent = toolbar_chrome(true, &colors);
 
             assert_eq!(opaque.band, rail, "{}: opaque band paints the rail", theme.id);
-            assert_eq!(translucent.band.a, 0., "{}: translucent band stays empty glass", theme.id);
-            assert_eq!(
-                opaque.icon_tone, translucent.icon_tone,
-                "{}: the icon tone must not depend on translucency; glass is modeled by the rail",
-                theme.id
-            );
-
+            assert_eq!(translucent.band.a, 0., "{}: the band shows the shared chrome glass", theme.id);
             let ratio = contrast_ratio(opaque.icon_tone, rail);
             assert!(ratio >= 3.0, "{}: toolbar icon tone on the rail is {ratio:.2} (below 3:1)", theme.id);
 
@@ -588,50 +582,44 @@ fn navigation_surfaces_are_distinct_and_readable(cx: &mut gpui_kit::TestAppConte
     });
 }
 
+/// The blur keeps no system tint, so whatever window sits behind the app shows
+/// through. Text must survive the worst one, on the bare chrome (rail and
+/// toolbar) and on the sidebar panel laid over it.
 #[gpui_kit::test]
-fn translucent_glass_sidebar_holds_aa_over_the_modeled_vibrancy_backdrop(cx: &mut gpui_kit::TestAppContext) {
+fn translucent_chrome_stays_readable_over_any_window(cx: &mut gpui_kit::TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        let mut translucent_count = 0;
         for id in [SYSTEM_LIGHT_ID, SYSTEM_DARK_ID]
             .into_iter()
             .chain(all_themes().iter().map(|theme| theme.id))
         {
             let _mode = apply_by_id(id, None, cx);
             let colors = cx.theme().colors;
-            // The toolbar floats fully transparent on the vibrancy, so only
-            // the sidebar panel scans a tint (see `toolbar_band_surface`).
-            let surface = translucent_sidebar_surface(&colors);
-            if id == DEFAULT_THEME_ID {
-                assert!(surface.a < 1.0, "default theme must show the blurred backdrop");
-                assert!(
-                    surface.a < 0.80,
-                    "default theme glass must be visibly translucent, not the old near-opaque floor ({})",
-                    surface.a
-                );
-            }
-            if surface.a >= 1.0 {
-                continue;
-            }
-            assert!(surface.a >= GLASS_ALPHA_FLOOR, "{id}: sidebar glass alpha {a} left the glass band", a = surface.a);
-            translucent_count += 1;
-            // Mirror the production oracle: glass readability is modeled
-            // against the vibrancy backdrop, not worst-case wallpapers.
             let dark = relative_luminance(colors.background) < 0.179;
-            let composite = composite_status_surface(vibrancy_backdrop(dark), surface, surface.a);
-            assert!(contrast_ratio(colors.foreground, composite) >= 4.5, "{id}: sidebar foreground");
-            assert!(contrast_ratio(colors.muted_foreground, composite) >= 4.5, "{id}: sidebar muted");
-            assert!(contrast_ratio(label_foreground(&colors), composite) >= 4.5, "{id}: sidebar label");
-            assert!(contrast_ratio(colors.primary, composite) >= 3.0, "{id}: sidebar icon");
+            let chrome = translucent_chrome_surface(&colors);
+            let panel = translucent_sidebar_surface(&colors);
+            assert!(chrome.a < 1.0 && panel.a < 1.0, "{id}: both layers must stay see-through");
+            assert!(chrome.a >= GLASS_ALPHA_FLOOR && panel.a >= GLASS_ALPHA_FLOOR, "{id}: glass left its band");
+            if id == DEFAULT_THEME_ID {
+                assert!(chrome.a < 0.85, "default chrome must be visibly translucent, not {}", chrome.a);
+            }
+
+            for (backdrop, secondary_floor, accent_floor) in
+                [(vibrancy_backdrop(dark), 4.5, 3.0), (hostile_backdrop(dark), 3.0, 1.0)]
+            {
+                let bare = composite_status_surface(backdrop, chrome, chrome.a);
+                let sidebar = composite_status_surface(bare, panel, panel.a);
+                for (name, surface) in [("chrome", bare), ("sidebar", sidebar)] {
+                    let ratio = |color| contrast_ratio(color, surface);
+                    assert!(ratio(colors.foreground) >= 4.5, "{id}: {name} text {}", ratio(colors.foreground));
+                    let muted = ratio(colors.muted_foreground);
+                    assert!(muted >= secondary_floor, "{id}: {name} muted text {muted}");
+                    assert!(ratio(colors.primary) >= accent_floor, "{id}: {name} accent icon");
+                }
+                let tone = toolbar_chrome(true, &colors).icon_tone;
+                assert!(contrast_ratio(tone, bare) >= 3.0, "{id}: quiet toolbar icon");
+            }
         }
-        // Every palette scans to a glass-band alpha today; a future palette that
-        // falls back to opaque must consciously relax this, not drift into it.
-        // The sidebar counts once per theme.
-        let theme_count = all_themes().len() + 2; // + system light and dark
-        assert_eq!(
-            translucent_count, theme_count,
-            "every theme must permit visible translucency; {translucent_count}/{theme_count} did"
-        );
     });
 }
 

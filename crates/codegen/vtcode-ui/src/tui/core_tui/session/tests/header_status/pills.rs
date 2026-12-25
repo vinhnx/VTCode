@@ -225,7 +225,7 @@ fn ordinary_service_tiers_keep_their_existing_header_treatment() {
         let line = session.header_title_line();
         let span = line.spans.iter().find(|span| span.content == label).expect("ordinary tier");
         assert!(!span.style.add_modifier.contains(Modifier::REVERSED));
-        assert!(span.style.add_modifier.contains(Modifier::DIM));
+        assert!(!span.style.add_modifier.contains(Modifier::DIM));
         assert!(!line_text(&line).contains("ULTRAFAST"));
     }
 }

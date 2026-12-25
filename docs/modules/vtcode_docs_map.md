@@ -239,9 +239,9 @@ below based on the topic area.
 
 - **File**: `docs/development/desktop-design-system.md`
   - **Content**: Desktop Design System
-  - **Topics**: Start from the spine, Transcript disclosure rows, Changed-files card, Typography, Icons and actions
+  - **Topics**: Start from the spine, Window shell widths, Transcript disclosure rows, Changed-files card, Typography
   - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
-    does Transcript disclosure rows work?"
+    does Window shell widths work?"
 
 - **File**: `docs/development/desktop-browser.md`
   - **Content**: Desktop browser
@@ -557,7 +557,7 @@ below based on the topic area.
 
 - **File**: `docs/development/tui-design-system.md`
   - **Content**: TUI design system
-  - **Topics**: Modules, Row contract, Code surface, Interaction contract, Accessibility
+  - **Topics**: Modules, Row contract, Color roles, Compact header, Transcript gutters and labels
   - **User Questions**: "What can you tell me about TUI design system?", "How does Modules work?", "How does Row
     contract work?"
 

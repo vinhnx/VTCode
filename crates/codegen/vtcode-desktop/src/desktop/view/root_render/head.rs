@@ -35,10 +35,12 @@ impl DesktopView {
             let mounted = match surface {
                 // The sidebar mounts beside every route, so the picker must
                 // work there too; only a hidden sidebar retires its flag.
-                WorkspacePickerSurface::Sidebar => {
+                WorkspacePickerSurface::Sidebar | WorkspacePickerSurface::SidebarProjects => {
                     navigation_visible
                         && (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek)
                         && !narrow_panel
+                        && (surface == WorkspacePickerSurface::Sidebar
+                            || self.visible_recent_workspaces().len() > MAX_INLINE_PROJECT_ROWS)
                 }
                 WorkspacePickerSurface::Welcome => route == Route::Workspace && self.welcome_workspace_chip_visible(),
                 WorkspacePickerSurface::Composer => {

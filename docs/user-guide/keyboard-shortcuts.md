@@ -21,13 +21,13 @@ running to open the in-app shortcut overlay (mirrors this guide).
 
 ## Composer submit and queue
 
-| Shortcut                                             | Idle                                                       | Active turn / busy                                                                                                                                |
-| :--------------------------------------------------- | :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Enter`                                              | Submit draft.                                              | Steer the live turn (`Steer`). Slash commands and attachments queue for their own turn (`QueueSubmit`).                                           |
+| Shortcut                                             | Idle                                                       | Active turn / busy                                                                                                                                                    |
+| :--------------------------------------------------- | :--------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter`                                              | Submit draft.                                              | Steer the live turn (`Steer`). Slash commands and attachments queue for their own turn (`QueueSubmit`).                                                               |
 | `Ctrl+Enter` or `Tab`                                | Submit draft; empty draft processes newest queued message. | Queue draft (`QueueSubmit`) for its own turn; every queued draft dispatches alone in FIFO order (never merged). App handles `/stop`, `/pause`, `/resume` immediately. |
-| `Tab` (first)                                        | Accept visible ghost suggestion.                           | Same accept-first priority.                                                                                                                       |
-| `Shift+Enter` / `Alt+Enter` / `\`+`Enter` / `Ctrl+J` | Insert newline.                                            | Same.                                                                                                                                             |
-| `Enter` on empty draft with active jobs              | Submit `/config jobs`.                                     | Same.                                                                                                                                             |
+| `Tab` (first)                                        | Accept visible ghost suggestion.                           | Same accept-first priority.                                                                                                                                           |
+| `Shift+Enter` / `Alt+Enter` / `\`+`Enter` / `Ctrl+J` | Insert newline.                                            | Same.                                                                                                                                                                 |
+| `Enter` on empty draft with active jobs              | Submit `/config jobs`.                                     | Same.                                                                                                                                                                 |
 
 Palettes consume `Tab`/`Enter`/`Esc` first: agent/file palettes select best match on `Tab`, slash navigation
 autocompletes on `Tab`, history picker consumes navigation keys.

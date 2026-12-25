@@ -148,10 +148,7 @@ fn agent_numbered_code_lines_keep_hanging_indent_when_wrapped() {
         vec![
             InlineSegment {
                 text: " 12  ".to_string(),
-                style: Arc::new(InlineTextStyle {
-                    effects: anstyle::Effects::DIMMED,
-                    ..InlineTextStyle::default()
-                }),
+                style: Arc::new(InlineTextStyle { preformatted: true, ..InlineTextStyle::default() }),
             },
             make_segment("fn wrapped_diff_continuation_prefix(line_text: &str) -> Option<String> {"),
         ],
@@ -180,7 +177,7 @@ fn agent_omitted_code_lines_keep_hanging_indent_when_wrapped() {
         vec![InlineSegment {
             text: "21-421  … [+400 lines omitted; use read_file with offset/limit (1-indexed line numbers) for full content]".to_string(),
             style: Arc::new(InlineTextStyle {
-                effects: anstyle::Effects::DIMMED,
+                preformatted: true,
                 ..InlineTextStyle::default()
             }),
         }],
@@ -562,12 +559,13 @@ fn tool_command_header_does_not_use_accent_tool_body_as_fallback() {
     assert!(!command_span.style.add_modifier.contains(Modifier::DIM));
 }
 #[test]
-fn tool_actions_use_theme_semantic_colors_instead_of_terminal_palette_colors() {
+fn tool_actions_lead_by_weight_and_leave_accents_unused() {
+    let foreground = AnsiColorEnum::Rgb(RgbColor(0xF0, 0xF0, 0xF0));
     let primary = AnsiColorEnum::Rgb(RgbColor(0x70, 0x90, 0xB0));
     let tool_accent = AnsiColorEnum::Rgb(RgbColor(0xD0, 0x70, 0x60));
     let mut session = Session::new(
         InlineTheme {
-            foreground: Some(AnsiColorEnum::Rgb(RgbColor(0xF0, 0xF0, 0xF0))),
+            foreground: Some(foreground),
             primary: Some(primary),
             tool_accent: Some(tool_accent),
             ..InlineTheme::default()
@@ -580,14 +578,14 @@ fn tool_actions_use_theme_semantic_colors_instead_of_terminal_palette_colors() {
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• version_control status")]);
 
     let rendered = session.reflow_transcript_lines(80);
-    for (action_name, expected_color) in [("Write", tool_accent), ("git", primary), ("version_control", primary)] {
+    for action_name in ["Write", "git", "version_control"] {
         let action = rendered
             .iter()
             .flat_map(|line| line.spans.iter())
             .find(|span| span.content.as_ref() == action_name)
             .unwrap_or_else(|| panic!("tool action span {action_name:?}"));
 
-        assert_eq!(action.style.fg, Some(ratatui_color_from_ansi(expected_color)));
+        assert_eq!(action.style.fg, Some(ratatui_color_from_ansi(foreground)));
         assert!(action.style.add_modifier.contains(Modifier::BOLD));
     }
 }
