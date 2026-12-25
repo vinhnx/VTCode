@@ -65,7 +65,7 @@ mod live_output_tests;
 /// prose, which stays as written, or one JSON object, which becomes a line per
 /// field.
 fn readable_evidence(details: &str) -> String {
-    let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(details) else {
+    let Ok(Value::Object(fields)) = serde_json::from_str(details) else {
         return details.to_owned();
     };
     let lines: Vec<String> = fields

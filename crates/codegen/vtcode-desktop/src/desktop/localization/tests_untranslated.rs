@@ -222,16 +222,14 @@ fn queue_button_copy_resolves_in_every_language() {
 }
 
 #[test]
-fn welcome_context_labels_resolve_in_every_language() {
+fn welcome_context_label_resolves_in_every_language() {
     // English literals by design until full translations ship: this pins
     // resolution (no assert_ne).
     for language in UiLanguage::ALL {
         let locale = language.locale();
-        for key in ["app.composer.context_cli"] {
-            let text = rust_i18n::t!(key, locale = locale).to_string();
-            assert!(!text.is_empty(), "{locale}/{key}");
-            assert_ne!(text, key, "{locale}/{key} echoed the key instead of resolving");
-        }
+        let text = rust_i18n::t!("app.composer.context_cli", locale = locale).to_string();
+        assert!(!text.is_empty(), "{locale}");
+        assert_ne!(text, "app.composer.context_cli", "{locale} echoed the key instead of resolving");
     }
     assert_eq!(rust_i18n::t!("app.composer.context_cli", locale = "en").to_string(), "VT Code CLI");
 }

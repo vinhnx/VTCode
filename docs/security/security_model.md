@@ -43,8 +43,8 @@ and other security threats. This document describes the security architecture an
 
 
   Layer 5: Human-in-the-Loop
-  • Approve Once (no persistence)
-  • Allow for Session (memory only)
+  • Approve once (no persistence)
+  • Allow for session (memory only)
   • Always approve (saved for this workspace)
 
 

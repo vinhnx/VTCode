@@ -553,7 +553,7 @@ VT Code is designed with security as a first-class concern:
 ### Security Best Practices
 
 1. **Review Tool Approvals** - Review the generated `tool-policy.json` in the canonical user config directory regularly
-2. **Use "Approve Once"** - For unfamiliar operations, don't auto-approve
+2. **Use "Approve once"** - For unfamiliar operations, don't auto-approve
 3. **Enable Sandbox** - For network commands, configure sandbox policy
 4. **Monitor Logs** - Review `.vtcode/logs/` for suspicious activity
 5. **Be Cautious** - Don't process code from untrusted sources
