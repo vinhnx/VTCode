@@ -1,6 +1,12 @@
 
 # cargo-vet audits file
 
+[[audits.objc2-web-kit]]
+who = "vinhnx"
+criteria = "safe-to-deploy"
+version = "0.3.2"
+notes = "Reviewed the 0.3.1 -> 0.3.2 diff. Changes are generated WebKit Objective-C API bindings and feature wiring: new and newly unsafe method declarations have sender-type safety docs, WKNavigationAction::sourceFrame is corrected to nullable, and WKWebViewDataType is exposed. The crate has no handwritten runtime logic or build script; no new dependency was added."
+
 [[audits.rustls]]
 who = "vinhnx"
 criteria = "safe-to-deploy"

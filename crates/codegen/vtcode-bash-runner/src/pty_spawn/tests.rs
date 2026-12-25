@@ -4,9 +4,6 @@ use std::time::Duration;
 
 use portable_pty::{PtySize, native_pty_system};
 
-/// Whether a reproducible launch takes the native path here.
-const NATIVE: bool = cfg!(target_os = "linux");
-
 #[cfg(target_os = "linux")]
 fn is_native(child: &(dyn Child + Send + Sync)) -> bool {
     let child: &dyn Child = child;
@@ -72,16 +69,16 @@ fn child_owns_the_pty_as_controlling_terminal() {
     let mut builder = CommandBuilder::new(plain_shell.unwrap());
     builder.args(["-c", script]);
     builder.cwd(dir.path());
-    let (native, code, output) = run(builder);
-    assert_eq!(native, NATIVE);
+    // Either launcher may be selected: the native path can decline at runtime
+    // when the host libc or kernel cannot reproduce portable-pty's setup.
+    let (_, code, output) = run(builder);
     assert_eq!(code, 0);
     assert!(output.contains("ctty-ok"), "{output}");
     assert!(output.contains("foreground-leader"), "{output}");
 }
 
-/// `CommandBuilder` lists entries only as UTF-8. A non-UTF-8 value under a
-/// listed key is read per key and stays native; an entry that cannot be listed
-/// at all must fall back to `spawn_command` rather than vanish.
+/// `CommandBuilder` lists entries only as UTF-8. An entry that cannot be
+/// listed at all must fall back to `spawn_command` rather than vanish.
 #[test]
 fn non_utf8_environment_reaches_the_child() {
     use std::os::unix::ffi::OsStrExt;
@@ -101,19 +98,18 @@ fn non_utf8_environment_reaches_the_child() {
     assert_eq!(code, 0);
     assert_eq!(output.split_whitespace().collect::<Vec<_>>(), ["76", "ff"], "{output}");
 
-    // The same variable with a UTF-8 value is listed and launches natively.
+    // A listed entry has the same child-visible value through either launcher.
     let mut plain = shell(script, dir.path());
     plain.env_clear();
     plain.env("PATH", "/usr/bin:/bin");
     plain.env("VTCODE_PTY_RAW", "v");
-    let (native, code, output) = run(plain);
-    assert_eq!(native, NATIVE);
+    let (_, code, output) = run(plain);
     assert_eq!(code, 0);
     assert_eq!(output.split_whitespace().collect::<Vec<_>>(), ["76"], "{output}");
 }
 
 #[test]
-fn native_child_gets_exactly_the_builder_environment() {
+fn child_gets_exactly_the_builder_environment() {
     let dir = assert_fs::TempDir::new().unwrap();
     assert!(std::env::var_os("HOME").is_some(), "HOME must exist in the parent to prove it is not inherited");
     let mut builder = shell("printf '%s|%s|%s|%s' \"$ONLY\" \"${HOME-unset}\" \"$SHELL\" \"$(pwd -P)\"", dir.path());
@@ -121,8 +117,7 @@ fn native_child_gets_exactly_the_builder_environment() {
     builder.env("ONLY", "kept");
     let expected_shell = builder.get_shell();
 
-    let (native, _, output) = run(builder);
-    assert_eq!(native, NATIVE);
+    let (_, _, output) = run(builder);
     let cwd = vtcode_commons::canonicalize(dir.path()).unwrap();
     assert_eq!(output, format!("kept|unset|{expected_shell}|{}", cwd.display()));
 }
@@ -136,8 +131,7 @@ fn bare_program_resolves_through_the_builder_path() {
     builder.cwd(dir.path());
     builder.env("PATH", dir.path());
 
-    let (native, code, output) = run(builder);
-    assert_eq!(native, NATIVE);
+    let (_, code, output) = run(builder);
     assert_eq!(code, 0);
     assert_eq!(output, "vt-pty-sh");
 }
@@ -148,7 +142,6 @@ fn kill_follows_the_hangup_then_kill_contract() {
     let pair = pty();
     // Ignores SIGHUP, so only the SIGKILL escalation can end it.
     let mut child = spawn_in_pty(&pair, shell("trap '' HUP; sleep 30", dir.path())).expect("spawn");
-    assert_eq!(is_native(child.as_ref()), NATIVE);
     std::thread::sleep(Duration::from_millis(100));
 
     child.kill().expect("kill");
