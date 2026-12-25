@@ -373,6 +373,7 @@ pub(crate) async fn handle_pipeline_output_from_turn_ctx(
 use activity_paths::*;
 use capture_lines::*;
 use command_summary::*;
+use lookup_row::render_lookup_row;
 use pipe_streams::*;
 use render_common::*;
 pub(crate) use terminal_lines::LiveLineCounter;
@@ -384,6 +385,7 @@ pub(crate) use tracker_block::write_tracker_progress_transcript;
 mod activity_paths;
 mod capture_lines;
 mod command_summary;
+mod lookup_row;
 mod pipe_streams;
 mod render_common;
 mod terminal_lines;

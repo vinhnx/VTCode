@@ -4,12 +4,12 @@ VT Code has two independent tool-display settings:
 
 - `ui.tool_output_mode` controls how command and tool result bodies are truncated or spooled.
 - `ui.tool_display_mode` controls the transition summaries shown before those bodies. It defaults to `compact`;
-  contiguous successful command/PTY calls share a compact activity row while successful `task_tracker` updates show
-  header plus the single current-task row (`» …`, bold theme `primary` accent) in compact transcript mode and header
-  plus truncated tree (max 30 rows + `… N more`) in expanded mode (the full tree stays on the TODO panel body). Task
-  status surfaces through text styling only: done rows strike through, italicize, and dim; blocked rows use the
-  `warning` token. Each visible row is bounded to one short description (`TRACKER_ROW_DESCRIPTION_MAX_BYTES`, `…` when
-  longer) so long step bodies do not wrap; the untruncated text stays in the structured checklist payload.
+  contiguous successful commands, file reads, and searches share a compact activity row while successful `task_tracker`
+  updates show header plus the single current-task row (`» …`, bold theme `primary` accent) in compact transcript mode
+  and header plus truncated tree (max 30 rows + `… N more`) in expanded mode (the full tree stays on the TODO panel
+  body). Task status surfaces through text styling only: done rows strike through, italicize, and dim; blocked rows use
+  the `warning` token. Each visible row is bounded to one short description (`TRACKER_ROW_DESCRIPTION_MAX_BYTES`, `…`
+  when longer) so long step bodies do not wrap; the untruncated text stays in the structured checklist payload.
 
 ```toml
 [ui]
@@ -24,7 +24,15 @@ output keep the `•`.
 A failed command also keeps one row. Its notice is saved before the output is, so the transcript replaces the live row
 above that notice when the recorded output belongs to the same command.
 
-Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A running command
+Compact mode keeps one concise activity row for each contiguous run of successful commands, file reads, and searches,
+for example `Ran a command, read 2 files, searched once`. `vtcode_commons::activity_summary` counts the calls and words
+the row for the terminal and the desktop app alike. Each file counts once, and a lone read names its file. The review
+capture of a read holds its header and line count; that of a search holds its results. Either names the file that
+holds the full result when the output was too large to keep inline. A batch or partial read, a provider (MCP) tool, and
+a result with a warning or notice keep their own row. A failed test command ends with `✗ Tests failed (exit N)`, any
+other failed command with `✗ exit N`.
+
+A running command
 shows its text and arguments, for example `Running cargo check --locked · +12 lines`. When it finishes, the row reads
 `Ran a command · +12 lines`, and consecutive calls read `Ran 2 commands`. The review suffix is the configured shortcut
 alone, underlined so it reads — and clicks — as the expand affordance; repeating explanatory words on every row was
@@ -40,7 +48,7 @@ command carries no shell operators, so compound commands such as `git diff --sta
 are ordinary commands and collapse and group like any other. Complete output is available in the session-local
 Transcript Review opened with the configured review shortcut, including outside fullscreen, where it is ordered with
 user messages, assistant responses, reasoning, and other status entries. Rich review rendering is the default; `r`
-switches to ANSI-free raw text. Plan updates, non-command tools, and explicit result bodies end a command group. The
+switches to ANSI-free raw text. Plan updates, other tools, and explicit result bodies end an activity group. The
 review hint follows the configured primary review binding and is omitted when that action is unbound. Successful file
 mutations also end a command group and remain visible as a glanceable `• Edited path (+N -M)` (or created/deleted) row
 followed by the numbered diff preview; the complete tool result remains available to the agent and Transcript Review.
@@ -69,7 +77,7 @@ successful results keep their stderr and warning streams, which are ordinary out
 
 Completion uses the same final shape on the streamed PTY path and the pipe path (including non-streamed
 command aliases such as `bash`). The live PTY block is transient: on a terminal failure or warning it is
-rewritten in place — `quiet` collapses it to the single suffix row (`✗ exit N`), `balanced` adds up to three
+rewritten in place — `quiet` collapses it to the single suffix row (such as `✗ exit N`), `balanced` adds up to three
 extracted error lines (never build-progress lines), and `verbose`/headless keep the frozen block. Degraded
 captures and still-running sessions are never finalized, so no evidence is silently dropped; the complete capture
 stays in the viewer regardless. A successful result with attention-worthy metadata (distinct stderr, a critical

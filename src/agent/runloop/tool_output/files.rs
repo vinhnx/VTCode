@@ -579,13 +579,20 @@ pub(crate) fn render_read_file_output(renderer: &mut AnsiRenderer, val: &Value) 
         return Ok(());
     }
 
-    // Single file read: show summary line
+    if let Some(summary) = read_file_summary(val) {
+        render_tree_detail(renderer, &summary)?;
+    }
+    Ok(())
+}
+
+/// How much a single-file read returned ("Read 52 lines"), when it says so.
+pub(crate) fn read_file_summary(val: &Value) -> Option<String> {
     let lines_read = get_u64(val, "lines_read");
     let start_line = get_u64(val, "start_line");
     let end_line = get_u64(val, "end_line");
     let has_more = val.get("has_more").and_then(Value::as_bool).unwrap_or(false);
 
-    let summary = if let Some(n) = lines_read {
+    Some(if let Some(n) = lines_read {
         if has_more {
             format!("Read {n} lines (more available)")
         } else {
@@ -594,15 +601,9 @@ pub(crate) fn render_read_file_output(renderer: &mut AnsiRenderer, val: &Value) 
     } else if let (Some(start), Some(end)) = (start_line, end_line) {
         let count = end.saturating_sub(start) + 1;
         format!("Read lines {start}-{end} ({count} lines)")
-    } else if let Some(content) = get_string(val, "content") {
-        let count = content.lines().count();
-        format!("Read {count} lines")
     } else {
-        return Ok(());
-    };
-    render_tree_detail(renderer, &summary)?;
-
-    Ok(())
+        format!("Read {} lines", get_string(val, "content")?.lines().count())
+    })
 }
 
 const MAX_BATCH_DISPLAY_FILES: usize = 10;

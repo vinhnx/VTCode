@@ -255,6 +255,28 @@ fn capture_fifo_keeps_newest_block_even_when_viewer_pins_cap() {
     );
 }
 #[test]
+fn small_captures_do_not_evict_a_long_command_output() {
+    let mut session = build_session();
+    let output = (0..5_000).map(|row| format!("build-{row}")).collect::<Vec<_>>();
+    session.record_tool_output_block(1, output);
+    for id in 2..=200 {
+        session.record_tool_output_block(id, vec![format!("read-{id}"), "Read 2 lines".to_string()]);
+    }
+    let build = session.tool_output_blocks.iter().find(|block| block.id == 1);
+    assert_eq!(build.map(|block| block.lines.len()), Some(5_000));
+}
+#[test]
+fn long_captures_stay_within_the_total_line_budget() {
+    let mut session = build_session();
+    let row = String::new();
+    // The budget holds 64 captures of the largest size.
+    for id in 1..=66 {
+        session.record_tool_output_block(id, vec![row.clone(); ui::TUI_TOOL_OUTPUT_CAPTURE_MAX_LINES]);
+    }
+    let kept = session.tool_output_blocks.iter().map(|block| block.id).collect::<Vec<_>>();
+    assert_eq!(kept, (3..=66).collect::<Vec<_>>(), "the oldest captures leave first");
+}
+#[test]
 fn transient_activity_signal_tracks_ui_owned_surface_lifecycle() {
     let signal = Arc::new(TransientActivitySignal::default());
     let mut session = build_session();

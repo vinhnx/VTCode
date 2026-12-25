@@ -20,7 +20,8 @@ use vtcode_commons::tool_headlines::{collect_param_details, exec_session_param_d
 use vtcode_exec_events::{ThreadItemDetails, ToolInvocationItem};
 
 use super::super::output_sections::human_output_option;
-use super::activity_verbs::{ToolCategory, extra_gist_keys, session_tool_title};
+use super::activity_verbs::{extra_gist_keys, session_tool_title};
+use vtcode_commons::activity_summary::ToolCategory;
 
 /// User-facing detail lines for a tool row, joined with `\n`.
 ///

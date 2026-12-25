@@ -1,5 +1,6 @@
 //! Data exchanged by compact per-call tool summaries.
 
+use crate::activity_summary::{ActivityFacts, RAN};
 use crate::tool_types::CompactStr;
 
 /// Session-local key for a complete tool-output capture.
@@ -9,7 +10,7 @@ use crate::tool_types::CompactStr;
 /// the live terminal session.
 pub type ToolOutputId = u64;
 
-/// Presentation metadata for a compact command activity row.
+/// Presentation metadata for a compact activity row.
 ///
 /// The complete command output is sent through `RecordToolOutput` separately.
 /// Keeping this small metadata object independent means compact rendering can
@@ -17,10 +18,10 @@ pub type ToolOutputId = u64;
 /// captured stdout, stderr, PTY, or spool-backed transcript.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompactActivityMetadata {
-    /// Identifier shared by all rows in one contiguous successful-command group.
+    /// Identifier shared by all rows in one contiguous group of successful calls.
     pub group_id: u64,
-    /// Number of successful commands represented by the row.
-    pub command_count: usize,
+    /// What the calls behind the row did.
+    pub facts: ActivityFacts,
     /// First-command headline, retained for compatibility. Rows render the
     /// count form for one or many commands.
     pub command: Option<CompactStr>,
@@ -39,18 +40,18 @@ pub struct CompactActivityMetadata {
 }
 
 impl CompactActivityMetadata {
-    /// `a command`, `4 commands`.
+    /// The row's sentence: `Ran a command`, `Read 3 files, searched once`.
     #[must_use]
-    pub fn count_phrase(&self) -> String {
-        crate::activity_summary::counted(self.command_count, "command")
+    pub fn sentence(&self) -> String {
+        self.facts.sentence().unwrap_or_else(|| RAN.to_owned())
     }
 
     /// Return the compact row text without the UI-only review affordance.
     ///
-    /// One count form for single and grouped rows alike; the full command
-    /// stays in the review capture behind the row.
+    /// One count form for single and grouped rows alike; the full calls stay
+    /// in the review captures behind the row.
     pub fn display_text(&self) -> String {
-        let mut text = format!("• Ran {}", self.count_phrase());
+        let mut text = format!("• {}", self.sentence());
 
         if self.hidden_line_count > 0 {
             text.push_str(&crate::tool_headlines::line_count_suffix(self.hidden_line_count));
@@ -102,12 +103,13 @@ pub fn diff_review_notice(file_path: &str, omitted_lines: u64, safety_capped: bo
 #[cfg(test)]
 mod tests {
     use super::CompactActivityMetadata;
+    use crate::activity_summary::ActivityFacts;
 
     #[test]
     fn compact_activity_display_uses_count_form_for_single_command() {
         let activity = CompactActivityMetadata {
             group_id: 1,
-            command_count: 1,
+            facts: ActivityFacts { commands: 1, ..Default::default() },
             command: Some("cargo check".into()),
             hidden_line_count: 3,
             suffix: None,
@@ -122,7 +124,7 @@ mod tests {
     fn compact_activity_display_collapses_grouped_commands() {
         let activity = CompactActivityMetadata {
             group_id: 2,
-            command_count: 4,
+            facts: ActivityFacts { commands: 4, ..Default::default() },
             command: None,
             hidden_line_count: 12,
             suffix: Some("output retained".into()),

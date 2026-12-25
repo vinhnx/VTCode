@@ -64,8 +64,11 @@ pub const TUI_TRANSCRIPT_EVICT_CHUNK: usize = 1000;
 /// review overlay. Older capture lines are dropped from the head so a flood
 /// cannot grow without bound; the live transcript is already capped separately.
 pub const TUI_TOOL_OUTPUT_CAPTURE_MAX_LINES: usize = 20_000;
+/// Maximum capture lines retained over all blocks. This is the memory bound, so
+/// a two-line read costs little of it and cannot displace a long build log.
+pub const TUI_TOOL_OUTPUT_TOTAL_MAX_LINES: usize = 64 * TUI_TOOL_OUTPUT_CAPTURE_MAX_LINES;
 /// Maximum number of retained full tool/PTY capture blocks.
-pub const TUI_TOOL_OUTPUT_BLOCKS_MAX: usize = 64;
+pub const TUI_TOOL_OUTPUT_BLOCKS_MAX: usize = 512;
 /// Maximum compact-activity rows retained (FIFO).
 pub const TUI_COMPACT_ACTIVITY_MAX_ENTRIES: usize = 512;
 /// Maximum UTF-8 bytes retained for a collapsed paste's expand payload. Larger

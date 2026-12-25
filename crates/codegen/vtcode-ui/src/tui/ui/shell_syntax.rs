@@ -342,11 +342,13 @@ pub fn line_to_compact_segments(
         |color| Arc::new(InlineTextStyle { color: Some(color), ..InlineTextStyle::default() }),
     );
     // Must stay byte-identical with `display_text`.
+    let sentence = metadata.sentence();
+    let (lead, rest) = sentence.split_once(' ').unwrap_or((&sentence, ""));
     let mut segments = vec![
         segment("• ", &verb),
-        segment("Ran", &verb),
+        segment(lead, &verb),
         segment(" ", &styles.output),
-        segment(&metadata.count_phrase(), &styles.count),
+        segment(rest, &styles.count),
     ];
     if metadata.hidden_line_count > 0 {
         segments.push(InlineSegment {
@@ -396,7 +398,7 @@ mod tests {
         let styles = ShellLineStyles::new();
         let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("grep -rn pattern docs | grep -v node_modules".into()),
             hidden_line_count: 0,
             suffix: None,
@@ -408,7 +410,11 @@ mod tests {
         assert_eq!(text, "• Ran a command");
         assert_eq!(text, meta.display_text(), "segments must match display_text");
         // Asymmetric: the plural form keeps working.
-        let meta = vtcode_commons::ui_protocol::CompactActivityMetadata { command_count: 4, command: None, ..meta };
+        let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 4, ..Default::default() },
+            command: None,
+            ..meta
+        };
         let text: String = line_to_compact_segments(&meta, &styles)
             .iter()
             .map(|s| s.text.as_str())
@@ -422,7 +428,7 @@ mod tests {
         let styles = ShellLineStyles::new();
         let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("cargo check".into()),
             hidden_line_count: 3,
             suffix: Some("output retained".into()),
@@ -450,7 +456,7 @@ mod tests {
         ] {
             let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
                 group_id: 1,
-                command_count: 1,
+                facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
                 command: None,
                 hidden_line_count: 0,
                 suffix: suffix.map(Into::into),
@@ -468,7 +474,7 @@ mod tests {
         let styles = ShellLineStyles::new();
         let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
-            command_count: 4,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 4, ..Default::default() },
             command: None,
             hidden_line_count: 10,
             suffix: Some("output retained".into()),
@@ -534,5 +540,44 @@ mod tests {
         assert_eq!(command.style.color, styles.command.color);
         assert_eq!(option.style.color, styles.option.color);
         assert_ne!(command.style.color, option.style.color);
+    }
+
+    #[test]
+    fn a_mixed_row_draws_exactly_its_display_text() {
+        use vtcode_commons::activity_summary::{ActivityFacts, FileTally};
+        let read = |count, sole_name: Option<&str>| FileTally { count, sole_name: sole_name.map(Into::into) };
+        for (facts, lead) in [
+            (
+                ActivityFacts {
+                    commands: 2,
+                    read: read(3, None),
+                    searches: 1,
+                    ..Default::default()
+                },
+                "Ran",
+            ),
+            (
+                ActivityFacts {
+                    read: read(1, Some("lib.rs")),
+                    ..Default::default()
+                },
+                "Read",
+            ),
+            (ActivityFacts { searches: 2, ..Default::default() }, "Searched"),
+        ] {
+            let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
+                group_id: 1,
+                facts,
+                command: None,
+                hidden_line_count: 4,
+                suffix: None,
+                review_anchor: None,
+                review_anchors: Vec::new(),
+            };
+            let segments = line_to_compact_segments(&meta, &ShellLineStyles::new());
+            let text: String = segments.iter().map(|segment| segment.text.as_str()).collect();
+            assert_eq!(text, meta.display_text());
+            assert_eq!(segments[1].text, lead);
+        }
     }
 }

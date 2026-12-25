@@ -52,12 +52,16 @@ impl AppSession {
         self.core.mark_dirty();
     }
 
-    /// FIFO-bound capture blocks. Blocks shown in an open tool-output viewer
-    /// are pinned so review does not lose content mid-read; the newest block
-    /// is never dropped. Call again after the viewer closes to re-trim.
+    /// FIFO-bound capture blocks by count and by total lines. Blocks shown in
+    /// an open tool-output viewer are pinned so review does not lose content
+    /// mid-read; the newest block is never dropped. Call again after the
+    /// viewer closes to re-trim.
     fn trim_tool_output_blocks(&mut self) {
-        let max_blocks = ui::TUI_TOOL_OUTPUT_BLOCKS_MAX;
-        if self.tool_output_blocks.len() <= max_blocks {
+        let over_bounds = |blocks: usize, lines: usize| {
+            blocks > ui::TUI_TOOL_OUTPUT_BLOCKS_MAX || lines > ui::TUI_TOOL_OUTPUT_TOTAL_MAX_LINES
+        };
+        let mut total_lines = self.tool_output_blocks.iter().map(|block| block.lines.len()).sum::<usize>();
+        if !over_bounds(self.tool_output_blocks.len(), total_lines) {
             return;
         }
         let pinned = self
@@ -65,8 +69,8 @@ impl AppSession {
             .as_ref()
             .map(|viewer| viewer.retained_tool_ids())
             .unwrap_or_default();
-        while self.tool_output_blocks.len() > max_blocks {
-            let newest = self.tool_output_blocks.len() - 1;
+        while over_bounds(self.tool_output_blocks.len(), total_lines) {
+            let newest = self.tool_output_blocks.len().saturating_sub(1);
             let Some(pos) = self
                 .tool_output_blocks
                 .iter()
@@ -75,7 +79,7 @@ impl AppSession {
             else {
                 break;
             };
-            self.tool_output_blocks.remove(pos);
+            total_lines -= self.tool_output_blocks.remove(pos).lines.len();
         }
     }
 

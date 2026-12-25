@@ -1,16 +1,24 @@
-//! Compact command-group rendering.
+//! Compact activity-group rendering.
 
 use super::*;
 
 use crate::utils::transcript;
 
 use anyhow::Result;
+use vtcode_commons::activity_summary::{ActivityCollector, CallActivity, CallOutcome};
 use vtcode_commons::formatting::{RAN_COMMAND_CONTINUATION_WIDTH, RAN_COMMAND_FIRST_WIDTH};
 use vtcode_commons::tool_headlines::SessionPollKey;
 use vtcode_commons::tool_types::CompactStr;
 use vtcode_commons::ui_protocol::{CompactActivityMetadata, ToolOutputId};
 
+/// The row that later successful calls extend, and the calls behind it.
+pub(super) struct CompactGroup {
+    calls: ActivityCollector<'static>,
+    row: CompactActivityMetadata,
+}
+
 impl AnsiRenderer {
+    /// End the current activity group, so the next call starts its own row.
     ///
     /// The grouping state is intentionally kept in the renderer rather than
     /// the persisted execution event stream. Callers use this before a turn
@@ -74,13 +82,16 @@ impl AnsiRenderer {
 
     fn next_compact_activity(
         &mut self,
-        command: String,
+        call: CallActivity<'static>,
+        command: Option<String>,
         hidden_line_count: usize,
         suffix: Option<String>,
         review_anchor: Option<ToolOutputId>,
     ) -> (CompactActivityMetadata, bool) {
         if let Some(group) = &mut self.compact_command_group {
-            group.command_count = group.command_count.saturating_add(1);
+            let CompactGroup { calls, row: group } = group;
+            calls.finished(call, CallOutcome::Succeeded);
+            group.facts = calls.facts();
             group.command = None;
             group.hidden_line_count = group.hidden_line_count.saturating_add(hidden_line_count);
             group.suffix = None;
@@ -97,16 +108,19 @@ impl AnsiRenderer {
 
         let group_id = self.next_compact_group_id;
         self.next_compact_group_id = self.next_compact_group_id.wrapping_add(1);
+        // The suffix states a failure, so the sentence only says what ran.
+        let mut calls = ActivityCollector::default();
+        calls.finished(call, CallOutcome::Succeeded);
         let activity = CompactActivityMetadata {
             group_id,
-            command_count: 1,
-            command: Some(command.into()),
+            facts: calls.facts(),
+            command: command.map(CompactStr::from),
             hidden_line_count,
             suffix: suffix.map(CompactStr::from),
             review_anchor,
             review_anchors: review_anchor.into_iter().collect(),
         };
-        self.compact_command_group = Some(activity.clone());
+        self.compact_command_group = Some(CompactGroup { calls, row: activity.clone() });
         (activity, false)
     }
 
@@ -142,26 +156,51 @@ impl AnsiRenderer {
             return Ok(());
         }
 
+        let (activity, replaces_previous) = self.next_compact_activity(
+            CallActivity::Command(None),
+            Some(command),
+            hidden_line_count,
+            suffix,
+            review_anchor,
+        );
+        self.show_compact_activity(activity, replaces_previous);
+        Ok(())
+    }
+
+    /// Render one successful read or search as compact activity, coalescing it
+    /// with the activity row directly above. Inline surfaces only: plain output
+    /// has no row to extend and no capture to open.
+    pub fn render_compact_lookup_activity(
+        &mut self,
+        call: CallActivity<'static>,
+        hidden_line_count: usize,
+        review_anchor: Option<ToolOutputId>,
+    ) {
+        self.end_session_poll_run();
         let (activity, replaces_previous) =
-            self.next_compact_activity(command, hidden_line_count, suffix, review_anchor);
+            self.next_compact_activity(call, None, hidden_line_count, None, review_anchor);
+        self.show_compact_activity(activity, replaces_previous);
+    }
+
+    fn show_compact_activity(&mut self, activity: CompactActivityMetadata, replaces_previous: bool) {
         let text = activity.display_text();
-        if self.silent {
-            if replaces_previous {
-                transcript::replace_last(1, std::slice::from_ref(&text));
-            } else {
-                transcript::append(&text);
-            }
-        } else if let Some(sink) = &self.sink {
+        if !self.silent
+            && let Some(sink) = &self.sink
+        {
             if replaces_previous {
                 sink.handle.replace_compact_activity(activity);
-                transcript::replace_last(1, std::slice::from_ref(&text));
             } else {
                 sink.handle.append_compact_activity(activity);
+            }
+        }
+        if self.silent || self.sink.is_some() {
+            if replaces_previous {
+                transcript::replace_last(1, std::slice::from_ref(&text));
+            } else {
                 transcript::append(&text);
             }
         }
         self.last_line_was_empty = false;
-        Ok(())
     }
 
     /// Collapse the live PTY preview into a compact activity row after the
@@ -179,8 +218,13 @@ impl AnsiRenderer {
             return Ok(());
         }
 
-        let (activity, replaces_previous) =
-            self.next_compact_activity(command.into(), hidden_line_count, suffix, review_anchor);
+        let (activity, replaces_previous) = self.next_compact_activity(
+            CallActivity::Command(None),
+            Some(command.into()),
+            hidden_line_count,
+            suffix,
+            review_anchor,
+        );
         let text = activity.display_text();
         if self.silent {
             if replaces_previous {

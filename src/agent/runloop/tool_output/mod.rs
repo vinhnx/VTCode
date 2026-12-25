@@ -25,6 +25,7 @@ use tracker::{
 // Re-export stream utilities
 use anyhow::Result;
 use commands::render_terminal_command_panel;
+pub(crate) use files::read_file_summary;
 use files::{
     format_diff_content_lines_with_numbers, render_apply_patch_diff_preview, render_list_dir_output,
     render_read_file_output, render_write_file_preview,

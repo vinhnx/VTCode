@@ -1,17 +1,19 @@
 //! Facts behind the activity and turn headers, read from transcript rows.
 //!
-//! Groups and finished turns share this collector, and `vtcode-commons` owns
-//! the wording. Files come from the change recorded with each edit, so several
+//! Groups and finished turns share this projection; `vtcode-commons` counts the
+//! calls and owns the wording. Files come from the change recorded with each edit, so several
 //! edits of one file count once.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use vtcode_commons::activity_summary::{ActivityFacts, FileTally, is_test_command};
+use vtcode_commons::activity_summary::{
+    ActivityCollector, ActivityFacts, CallActivity, CallOutcome, FileFate, NamedEdit, ToolCategory,
+};
 use vtcode_commons::tool_headlines::strip_mcp_prefix;
 
-use super::{ActivityState, DiffCard, DiffFileKind, ToolCategory, Transcript, TranscriptItem};
+use super::{ActivityState, DiffCard, DiffFileKind, Transcript, TranscriptItem};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::desktop) struct ActivityDigest {
@@ -52,10 +54,10 @@ impl Transcript {
     }
 
     pub(super) fn digest<'a>(&'a self, rows: impl Iterator<Item = &'a TranscriptItem>) -> ActivityDigest {
-        let mut collector = Collector::default();
+        let mut calls = ActivityCollector::default();
         for row in rows {
             if row.is_tool() {
-                collector.add_tool(row, self.recorded_change(&row.id));
+                add_tool(&mut calls, row, self.recorded_change(&row.id));
             } else if let Some(diff) = row.diff.as_ref() {
                 // The call that made the change reports it.
                 let has_call = row
@@ -64,13 +66,16 @@ impl Transcript {
                     .and_then(|call| self.row_by_id(call))
                     .is_some_and(TranscriptItem::is_tool);
                 if !has_call && !diff.failed {
-                    collector.add_change(diff, None);
+                    add_change(&mut calls, diff, None);
                 }
             } else if row.is_compaction || row.notice_stack.iter().any(|notice| notice.is_compaction) {
-                collector.facts.compactions += 1;
+                calls.compacted();
             }
         }
-        collector.finish()
+        ActivityDigest {
+            facts: calls.facts(),
+            change_totals: calls.change_totals(),
+        }
     }
 
     fn recorded_change(&self, call: &str) -> Option<&DiffCard> {
@@ -87,145 +92,61 @@ impl Transcript {
     }
 }
 
-#[derive(Default)]
-struct Collector<'a> {
-    facts: ActivityFacts,
-    changed: HashMap<&'a str, DiffFileKind>,
-    /// Edits whose change was not recorded, by path or row id, with the name.
-    unrecorded: HashMap<&'a str, Option<String>>,
-    read: HashSet<&'a str>,
-    editing: HashMap<&'a str, Option<String>>,
-    reading: HashSet<&'a str>,
-    lines: (u64, u64),
-    unknown_lines: bool,
-}
-
-impl<'a> Collector<'a> {
-    fn add_tool(&mut self, row: &'a TranscriptItem, change: Option<&'a DiffCard>) {
-        let state = ActivityState::from_status(row.text.lines().next().unwrap_or_default());
-        if state == ActivityState::Running {
-            self.add_live(row);
-            return;
-        }
-        let is_command = row.is_command_run_row();
-        if is_command {
-            self.facts.commands += 1;
-        }
-        if let Some(change) = change {
-            self.add_change(change, row.edit_totals.map(|totals| (totals.additions, totals.deletions)));
-        }
-        let failed = state == ActivityState::Failed && !row.is_empty_search();
-        if row.command.as_deref().is_some_and(is_test_command) && state != ActivityState::Interrupted {
-            // The run that failed last is reported by name, not by count.
-            self.facts.failed += usize::from(std::mem::replace(&mut self.facts.tests_failed, failed));
-        } else {
-            self.facts.failed += usize::from(failed);
-        }
-        self.facts.interrupted += usize::from(state == ActivityState::Interrupted);
-        if is_command || failed || state == ActivityState::Interrupted {
-            return;
-        }
-        match row.activity_category {
-            Some(ToolCategory::Edit) if change.is_some() => {}
-            Some(ToolCategory::Edit) => {
-                let _known = self.unrecorded.insert(edit_key(row), edited_name(row));
-                match row.edit_totals {
-                    Some(totals) => self.add_lines((totals.additions, totals.deletions)),
-                    None => self.unknown_lines = true,
-                }
-            }
-            Some(ToolCategory::Read) => match read_key(row) {
-                Some(file) => {
-                    let _new = self.read.insert(file);
-                }
-                None => self.facts.other_tools += 1,
-            },
-            Some(ToolCategory::Search) => self.facts.searches += 1,
-            Some(ToolCategory::Tracker) => self.facts.task_updates += 1,
-            Some(ToolCategory::Run | ToolCategory::Other) | None => self.facts.other_tools += 1,
-        }
-    }
-
-    fn add_live(&mut self, row: &'a TranscriptItem) {
-        let live = &mut self.facts.live;
+fn add_tool<'a>(calls: &mut ActivityCollector<'a>, row: &'a TranscriptItem, change: Option<&'a DiffCard>) {
+    let state = ActivityState::from_status(row.text.lines().next().unwrap_or_default());
+    if state == ActivityState::Running {
         if row.awaiting_approval {
-            live.awaiting_approval += 1;
-        } else if row.is_command_run_row() {
-            live.commands += 1;
+            calls.awaiting_approval();
+        } else if row.captures_detached_command() {
+            calls.running_in_background();
         } else {
-            match (row.activity_category, read_key(row)) {
-                (Some(ToolCategory::Edit), _) => {
-                    let _known = self.editing.insert(edit_key(row), edited_name(row));
-                }
-                (Some(ToolCategory::Read), Some(file)) => {
-                    let _new = self.reading.insert(file);
-                }
-                (Some(ToolCategory::Search), _) => live.searches += 1,
-                _ => live.other_tools += 1,
-            }
+            calls.running(call_activity(row, false));
         }
+        return;
     }
-
-    fn add_change(&mut self, change: &'a DiffCard, stamped: Option<(u64, u64)>) {
-        for file in &change.files {
-            let _fate = self
-                .changed
-                .entry(file.path.as_str())
-                .and_modify(|fate| {
-                    *fate = match (*fate, file.kind) {
-                        (_, DiffFileKind::Delete) => DiffFileKind::Delete,
-                        // Edits after the creation still leave a new file.
-                        (DiffFileKind::Add, _) => DiffFileKind::Add,
-                        _ => DiffFileKind::Update,
-                    };
-                })
-                .or_insert(file.kind);
-        }
-        match change.additions.zip(change.deletions).or(stamped) {
-            Some(lines) => self.add_lines(lines),
-            None => self.unknown_lines = true,
-        }
+    if let Some(change) = change {
+        add_change(calls, change, edit_lines(row));
     }
+    let outcome = match state {
+        ActivityState::Failed if !row.is_empty_search() => CallOutcome::Failed,
+        ActivityState::Interrupted => CallOutcome::Interrupted,
+        _ => CallOutcome::Succeeded,
+    };
+    calls.finished(call_activity(row, change.is_some()), outcome);
+}
 
-    fn add_lines(&mut self, (added, deleted): (u64, u64)) {
-        self.lines = (self.lines.0.saturating_add(added), self.lines.1.saturating_add(deleted));
+fn call_activity(row: &TranscriptItem, recorded: bool) -> CallActivity<'_> {
+    if row.is_command_run_row() {
+        return CallActivity::Command(row.command.as_deref().map(Into::into));
     }
-
-    fn finish(self) -> ActivityDigest {
-        let Self { mut facts, changed, mut unrecorded, .. } = self;
-        let touched = !changed.is_empty() || !unrecorded.is_empty();
-        for (path, fate) in changed {
-            // An edit of the same file without a change adds nothing to it.
-            let _same_file = unrecorded.remove(path);
-            match fate {
-                DiffFileKind::Add => facts.created += 1,
-                DiffFileKind::Delete => facts.deleted += 1,
-                DiffFileKind::Update => {
-                    let _new = unrecorded.insert(path, Some(file_name(path)));
-                }
-            }
-        }
-        facts.edited = tally(unrecorded.into_values());
-        facts.read = tally(self.read.into_iter().map(|path| Some(file_name(path))));
-        facts.live.editing = tally(self.editing.into_values());
-        facts.live.reading = tally(self.reading.into_iter().map(|path| Some(file_name(path))));
-        ActivityDigest {
-            facts,
-            change_totals: (touched && !self.unknown_lines).then_some(self.lines),
-        }
+    match row.activity_category {
+        Some(ToolCategory::Edit) if recorded => CallActivity::RecordedEdit,
+        Some(ToolCategory::Edit) => CallActivity::Edit(NamedEdit {
+            key: edit_key(row).into(),
+            name: edited_name(row),
+            lines: edit_lines(row),
+        }),
+        Some(ToolCategory::Read) => read_key(row).map_or(CallActivity::Other, |file| CallActivity::Read(file.into())),
+        Some(ToolCategory::Search) => CallActivity::Search,
+        Some(ToolCategory::Tracker) => CallActivity::TaskUpdate,
+        Some(ToolCategory::Run | ToolCategory::Other) | None => CallActivity::Other,
     }
 }
 
-fn tally(names: impl ExactSizeIterator<Item = Option<String>>) -> FileTally {
-    let count = names.len();
-    FileTally {
-        count,
-        sole_name: names.last().flatten().filter(|_| count == 1),
+fn add_change<'a>(calls: &mut ActivityCollector<'a>, change: &'a DiffCard, stamped: Option<(u64, u64)>) {
+    for file in &change.files {
+        let fate = match file.kind {
+            DiffFileKind::Add => FileFate::Created,
+            DiffFileKind::Delete => FileFate::Deleted,
+            DiffFileKind::Update => FileFate::Updated,
+        };
+        calls.changed_file(file.path.as_str(), fate);
     }
+    calls.changed_lines(change.additions.zip(change.deletions).or(stamped));
 }
 
-fn file_name(path: &str) -> String {
-    path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned()
+fn edit_lines(row: &TranscriptItem) -> Option<(u64, u64)> {
+    row.edit_totals.map(|totals| (totals.additions, totals.deletions))
 }
 
 /// Identity of the file an edit row changed, or the row when no file is known.

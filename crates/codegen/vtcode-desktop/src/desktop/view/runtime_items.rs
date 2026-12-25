@@ -447,7 +447,7 @@ impl DesktopView {
                 // Keep the human-projected output for the output viewer;
                 // it updates in place as streaming events arrive.
                 let output = activity_output_text(details).map(gpui_kit::SharedString::from);
-                let category = ToolCategory::from_details(details);
+                let category = tool_category(details);
                 let command = match details {
                     ThreadItemDetails::ToolInvocation(tool) if category == Some(ToolCategory::Run) => {
                         tool.arguments.as_ref().and_then(command_text)
@@ -508,7 +508,7 @@ impl DesktopView {
                             .map(|context| context.turn_id.as_str())
                             .filter(|id| !id.is_empty())
                             .map(Into::into);
-                        row.activity_category = ToolCategory::from_details(details);
+                        row.activity_category = tool_category(details);
                         row.tool_name = Some(tool.tool_name.as_str().into());
                         let _survivor = self.transcript.upsert_session_poll(row, key);
                         return;

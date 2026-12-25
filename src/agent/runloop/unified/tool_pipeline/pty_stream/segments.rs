@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use anstyle::{Ansi256Color, AnsiColor, Color as AnsiColorEnum, Effects, RgbColor};
+use vtcode_commons::activity_summary::RAN;
 use vtcode_ui::tui::app::{InlineLinkRange, InlineLinkTarget, InlineSegment, InlineTextStyle};
 pub(super) use vtcode_ui::tui::ui::shell_syntax::ShellLineStyles as PtyLineStyles;
 use vtcode_ui::tui::ui::shell_syntax::shell_syntax_segments;
@@ -272,7 +273,7 @@ pub(super) fn line_to_segments(line: &str, styles: &PtyLineStyles) -> (Vec<Inlin
                 style: Arc::clone(&styles.verb),
             },
             InlineSegment {
-                text: "Ran".to_string(),
+                text: RAN.to_string(),
                 style: Arc::clone(&styles.verb),
             },
             InlineSegment {

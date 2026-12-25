@@ -120,7 +120,7 @@ accessibility label announces every state.
 Activity groups and finished turns are one component, `render_activity_callout`: a sentence, `Tests failed` in the
 danger color when the latest test command failed, the line counts, and the chevron. The sentence comes from
 `vtcode_commons::activity_summary`, for example `Edited 12 files, ran 10 commands, 1 failed`. Work in progress leads, as
-in `Running a command, edited 2 files`. A finished turn adds its duration after ` · `.
+in `Running a command, edited 2 files`. A command that outlived its call reads `Running a command in background`. A finished turn adds its duration after ` · `.
 
 Command cards are inset by `padding::TITLE_SPINE`, so the card
 edge meets the title text. "Edited" rows use the same `gap::TITLE` rhythm and mono file name as other tool rows.

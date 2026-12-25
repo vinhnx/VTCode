@@ -4,12 +4,12 @@ use super::request_card::ChangedFiles;
 use gpui_kit::SharedString;
 
 use super::super::markdown::prepare_markdown;
-use super::activity_verbs::ToolCategory;
 use super::user_attachments::UserAttachment;
 use super::{
     ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, RunClock,
     TranscriptRole, TurnFile, TurnWorkSummary, status,
 };
+use vtcode_commons::activity_summary::ToolCategory;
 
 /// How many ephemeral notices one callout absorbs before a fresh head starts.
 /// Caps both the rendered stack and the accessibility string it carries.

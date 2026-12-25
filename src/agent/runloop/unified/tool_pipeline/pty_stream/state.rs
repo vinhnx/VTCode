@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::path::Path;
 
+use vtcode_commons::activity_summary::{RAN, RUNNING};
 use vtcode_commons::formatting::{
     RAN_COMMAND_CONTINUATION_WIDTH, RAN_COMMAND_FIRST_WIDTH, wrap_shell_command_with_continuations,
 };
@@ -256,9 +257,9 @@ impl PtyStreamState {
         if !self.finished
             && let Some(verb) = segments
                 .first_mut()
-                .and_then(|header| header.iter_mut().find(|part| part.text == "Ran"))
+                .and_then(|header| header.iter_mut().find(|part| part.text == RAN))
         {
-            verb.text = "Running".to_owned();
+            verb.text = RUNNING.to_owned();
         }
         if self.suppress_output_rows
             && self.line_count > 0

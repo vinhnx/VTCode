@@ -3,7 +3,7 @@ use std::io;
 use anstream::AutoStream;
 
 use vtcode_commons::ansi_capabilities::AnsiCapabilities;
-use vtcode_commons::ui_protocol::{CompactActivityMetadata, ToolOutputId};
+use vtcode_commons::ui_protocol::ToolOutputId;
 use vtcode_config::ToolDisplayMode;
 use vtcode_config::loader::SyntaxHighlightingConfig;
 
@@ -64,7 +64,7 @@ pub struct AnsiRenderer {
     tool_display_mode: ToolDisplayMode,
     communication_style: vtcode_commons::ui_protocol::CommunicationStyle,
     diff_preview_mode: vtcode_commons::ui_protocol::DiffPreviewMode,
-    compact_command_group: Option<CompactActivityMetadata>,
+    compact_command_group: Option<compact::CompactGroup>,
     next_compact_group_id: u64,
     pending_tool_output_anchor: Option<ToolOutputId>,
     /// Capture id for the next exec-session expand notice. Set by the tool

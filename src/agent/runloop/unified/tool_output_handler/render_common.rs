@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agent::runloop::unified::tool_pipeline::status::command_left_running;
+use vtcode_commons::activity_summary::{TESTS_FAILED, is_test_command};
 
 /// Suffix of a successful compact row whose command still runs.
 fn background_suffix(output: &serde_json::Value) -> Option<String> {
@@ -9,9 +10,16 @@ fn background_suffix(output: &serde_json::Value) -> Option<String> {
 }
 
 /// Status suffix carried by a finalized non-success compact row.
-fn non_success_row_suffix(output: &serde_json::Value, status: ToolDisplayStatus) -> String {
+pub(super) fn non_success_row_suffix(
+    args: &serde_json::Value,
+    output: &serde_json::Value,
+    status: ToolDisplayStatus,
+) -> String {
     match status {
         ToolDisplayStatus::Failure => match output.get("exit_code").and_then(serde_json::Value::as_i64) {
+            Some(code) if code != 0 && display_command_text(args).is_some_and(|command| is_test_command(&command)) => {
+                format!("✗ {TESTS_FAILED} (exit {code})")
+            }
             Some(code) if code != 0 => format!("✗ exit {code}"),
             _ => "✗ failed".to_string(),
         },
@@ -241,7 +249,7 @@ pub(super) async fn render_tool_output_common(
             renderer.collapse_pty_block_to_compact_activity(
                 compact_command_text(name, args_val, workspace_root),
                 compact_hidden_line_count(output, complete_capture.as_deref()),
-                Some(non_success_row_suffix(output, status)),
+                Some(non_success_row_suffix(args_val, output, status)),
                 viewer_id,
             )?;
             // A failure row is a hard boundary: a later success must not
@@ -314,6 +322,10 @@ pub(super) async fn render_tool_output_common(
                 transcript::append(&completion);
             }
         }
+        return Ok(());
+    }
+
+    if render_lookup_row(renderer, handle, name, args_val, output, status, workspace_root) {
         return Ok(());
     }
 
@@ -400,7 +412,7 @@ pub(super) async fn render_tool_output_common(
         renderer.render_compact_command_activity(
             compact_command_text(name, args_val, workspace_root),
             compact_hidden_line_count(output, complete_capture.as_deref()),
-            Some(non_success_row_suffix(output, status)),
+            Some(non_success_row_suffix(args_val, output, status)),
             viewer_id,
         )?;
         // A failure/warning row is a hard boundary: a later success must not

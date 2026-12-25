@@ -1,4 +1,5 @@
 use ratatui::prelude::*;
+use vtcode_commons::activity_summary::{RAN, RUNNING};
 
 use super::super::message::{MessageLine, TranscriptLine};
 use crate::tui::core_tui::types::InlineMessageKind;
@@ -41,7 +42,7 @@ pub(super) fn is_marked_status_row(message: &MessageLine) -> bool {
         InlineMessageKind::Tool | InlineMessageKind::Info => is_bullet_summary_text(&text()),
         InlineMessageKind::Pty => matches!(
             parse_tool_call_prefix(&super::super::text_utils::strip_ansi_codes(&text())),
-            Some(("Ran" | "Running", _))
+            Some((RAN | RUNNING, _))
         ),
         _ => false,
     }

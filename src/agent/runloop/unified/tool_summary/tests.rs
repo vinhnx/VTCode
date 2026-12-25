@@ -523,9 +523,9 @@ fn compact_command_summary_groups_contiguous_commands() {
         })
         .collect::<Vec<_>>();
     assert_eq!(activities.len(), 2);
-    assert_eq!(activities[0].command_count, 1);
+    assert_eq!(activities[0].facts.commands, 1);
     assert_eq!(activities[0].display_text(), "• Ran a command");
-    assert_eq!(activities[1].command_count, 2);
+    assert_eq!(activities[1].facts.commands, 2);
     assert_eq!(activities[1].display_text(), "• Ran 2 commands");
 }
 
@@ -558,7 +558,7 @@ fn compact_command_summary_groups_command_tool_aliases() {
         })
         .collect::<Vec<_>>();
     assert_eq!(activities.len(), 2);
-    assert_eq!(activities[1].command_count, 2);
+    assert_eq!(activities[1].facts.commands, 2);
     assert_eq!(activities[1].display_text(), "• Ran 2 commands");
 }
 
@@ -595,7 +595,7 @@ fn compact_command_summary_flushes_before_non_command_results() {
         })
         .collect::<Vec<_>>();
     assert_eq!(activities.len(), 2);
-    assert!(activities.iter().all(|activity| activity.command_count == 1));
+    assert!(activities.iter().all(|activity| activity.facts.commands == 1));
 }
 
 #[test]

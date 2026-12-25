@@ -131,8 +131,8 @@ changing the runloop, update path, allocator, or request assembly.
   phrase once, never fork consumer-specific aliases.
 - Tool-summary renderers receive `ToolSummaryRenderContext` at their public render entry points; pure helpers may remain
   `Option<&Path>`-driven internally.
-- Compact tool summaries are session-local; compact mode is the default, contiguous successful command calls share an
-  activity row, and bounded live PTY output remains separate from complete captures. Failures, warnings, diffs, stderr,
+- Compact tool summaries are session-local; compact mode is the default, contiguous successful commands, reads,
+  and searches share an activity row, and bounded live PTY output remains separate from complete captures. Failures, warnings, diffs, stderr,
   and result bodies retain their boundaries. Complete command output is available in Transcript Review through the
   configured primary binding (default `Ctrl+T`), interleaved with the rest of the conversation. Rich review mode is
   default and the configured render binding (default `R`) switches to ANSI-free raw text; the visible review hint, close

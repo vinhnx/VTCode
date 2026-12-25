@@ -1,6 +1,6 @@
 use super::{
     ActivityState, MAX_TRANSCRIPT_ITEMS, ToolCategory, Transcript, TranscriptItem, TranscriptRole, UserAttachment,
-    humanize_elapsed, tool_row_gist,
+    humanize_elapsed, tool_category, tool_row_gist,
 };
 
 mod activity_digest;
@@ -624,30 +624,27 @@ fn tool_category_mirrors_service_labels_at_summary_granularity() {
         ("some_future_tool", Other),
     ];
     for (name, expected) in classified {
-        assert_eq!(ToolCategory::from_details(&invocation(name)), Some(expected), "tool {name}");
+        assert_eq!(tool_category(&invocation(name)), Some(expected), "tool {name}");
     }
     // MCP prefixes normalize to the suffixed builtin, matching the service.
-    assert_eq!(ToolCategory::from_details(&invocation("mcp__github__read_file")), Some(Read));
-    assert_eq!(ToolCategory::from_details(&invocation("mcp::github::exec_command")), Some(Run));
-    assert_eq!(ToolCategory::from_details(&invocation("mcp__github__list_issues")), Some(Other));
+    assert_eq!(tool_category(&invocation("mcp__github__read_file")), Some(Read));
+    assert_eq!(tool_category(&invocation("mcp::github::exec_command")), Some(Run));
+    assert_eq!(tool_category(&invocation("mcp__github__list_issues")), Some(Other));
     // Unified tools dispatch on their action arg; a missing action reads
     // (file) or runs (exec), and matching is case-insensitive.
-    assert_eq!(ToolCategory::from_details(&invocation("file_operation_internal")), Some(Read));
-    assert_eq!(ToolCategory::from_details(&invocation_with_action("file_operation_internal", "edit")), Some(Edit));
-    assert_eq!(ToolCategory::from_details(&invocation_with_action("file_operation_internal", "DELETE")), Some(Edit));
-    assert_eq!(
-        ToolCategory::from_details(&invocation_with_action("file_operation_internal", "frobnicate")),
-        Some(Other)
-    );
-    assert_eq!(ToolCategory::from_details(&invocation("command_session_internal")), Some(Run));
-    assert_eq!(ToolCategory::from_details(&invocation_with_action("command_session_internal", "poll")), Some(Read));
-    assert_eq!(ToolCategory::from_details(&invocation_with_action("command_session_internal", "wait")), Some(Other));
+    assert_eq!(tool_category(&invocation("file_operation_internal")), Some(Read));
+    assert_eq!(tool_category(&invocation_with_action("file_operation_internal", "edit")), Some(Edit));
+    assert_eq!(tool_category(&invocation_with_action("file_operation_internal", "DELETE")), Some(Edit));
+    assert_eq!(tool_category(&invocation_with_action("file_operation_internal", "frobnicate")), Some(Other));
+    assert_eq!(tool_category(&invocation("command_session_internal")), Some(Run));
+    assert_eq!(tool_category(&invocation_with_action("command_session_internal", "poll")), Some(Read));
+    assert_eq!(tool_category(&invocation_with_action("command_session_internal", "wait")), Some(Other));
 }
 
 #[test]
 fn tool_category_covers_every_event_variant() {
     assert_eq!(
-        ToolCategory::from_details(&ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
+        tool_category(&ThreadItemDetails::CommandExecution(Box::new(CommandExecutionItem {
             command: "cargo check".into(),
             arguments: None,
             aggregated_output: String::new(),
@@ -657,7 +654,7 @@ fn tool_category_covers_every_event_variant() {
         Some(ToolCategory::Run)
     );
     assert_eq!(
-        ToolCategory::from_details(&ThreadItemDetails::WebSearch(Box::new(WebSearchItem {
+        tool_category(&ThreadItemDetails::WebSearch(Box::new(WebSearchItem {
             query: "gpui".into(),
             provider: None,
             results: None,
@@ -674,7 +671,7 @@ fn tool_category_covers_every_event_variant() {
         ThreadItemDetails::Harness(Box::new(HarnessEventItem::new(HarnessEventKind::PlanningStarted))),
         ThreadItemDetails::Error(ErrorItem { message: "boom".into() }),
     ] {
-        assert_eq!(ToolCategory::from_details(&details), Some(ToolCategory::Other));
+        assert_eq!(tool_category(&details), Some(ToolCategory::Other));
     }
     // Follow-up output keeps its invocation's category; non-tool rows carry none.
     for details in [
@@ -707,7 +704,7 @@ fn tool_category_covers_every_event_variant() {
             deletions: None,
         })),
     ] {
-        assert_eq!(ToolCategory::from_details(&details), None);
+        assert_eq!(tool_category(&details), None);
     }
 }
 
@@ -779,7 +776,7 @@ fn tool_row_gist_renders_all_launch_tools_like_exec_command() {
         assert_eq!(gist(name, json!({"command": "cargo check"})), "Ran cargo check");
         let details =
             ThreadItemDetails::ToolInvocation(Box::new(invocation_item(name, Some(json!({"command": "cargo check"})))));
-        assert_eq!(ToolCategory::from_details(&details), Some(ToolCategory::Run), "{name}");
+        assert_eq!(tool_category(&details), Some(ToolCategory::Run), "{name}");
     }
 }
 

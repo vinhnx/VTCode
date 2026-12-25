@@ -363,7 +363,7 @@ async fn compact_exec_command_pipe_failure_finalizes_to_suffix_row() {
     });
     let metadata = metadata.expect("terminal pipe failure must finalize to a suffix row");
     assert_eq!(metadata.suffix.as_deref(), Some("✗ exit 1"));
-    assert_eq!(metadata.command_count, 1);
+    assert_eq!(metadata.facts.commands, 1);
 
     let painted = painted_text_excluding_captures(&commands);
     assert!(painted.contains("===TOTAL_TOKIO_FILES=== not found"), "excerpt keeps the shell error: {painted}");
@@ -413,9 +413,9 @@ async fn compact_pipe_alias_failure_finalizes_to_suffix_row_and_flushes_group() 
     let activities = compact_activities(&commands);
     assert_eq!(activities.len(), 2, "failure row and following success stay separate: {activities:?}");
     assert_eq!(activities[0].suffix.as_deref(), Some("✗ exit 3"));
-    assert_eq!(activities[0].command_count, 1);
+    assert_eq!(activities[0].facts.commands, 1);
     assert_eq!(activities[1].suffix, None);
-    assert_eq!(activities[1].command_count, 1, "success must not coalesce into the failure row");
+    assert_eq!(activities[1].facts.commands, 1, "success must not coalesce into the failure row");
 
     let painted = painted_text_excluding_captures(&commands);
     assert!(painted.contains("error: boom"), "excerpt keeps the diagnostic: {painted}");

@@ -1,10 +1,22 @@
 //! One plain sentence for a run of tool activity ("Edited 2 files, ran a command").
 //!
-//! Surfaces collect [`ActivityFacts`] from their own rows and render the
-//! sentence; the wording lives here so the terminal and the desktop app cannot
-//! drift. Work in progress leads, in the present tense, so the verb beside a
+//! Surfaces feed their calls to an [`ActivityCollector`] and render the sentence
+//! of its [`ActivityFacts`]; counting and wording live here so the terminal and
+//! the desktop app cannot drift. Work in progress leads, in the present tense, so the verb beside a
 //! spinner is always the one that is happening. The other clauses keep one
 //! fixed order. Text only: the caller owns color, counts and layout.
+
+mod category;
+mod collector;
+
+pub use category::ToolCategory;
+pub use collector::{ActivityCollector, CallActivity, CallOutcome, FileFate, NamedEdit};
+
+use crate::tool_headlines::IN_BACKGROUND;
+
+/// Verb of a command that returned, and of one that still runs.
+pub const RAN: &str = "Ran";
+pub const RUNNING: &str = "Running";
 
 /// Shown beside the sentence when [`ActivityFacts::tests_failed`] is set.
 pub const TESTS_FAILED: &str = "Tests failed";
@@ -28,6 +40,8 @@ impl FileTally {
 pub struct LiveActivity {
     pub editing: FileTally,
     pub commands: usize,
+    /// Commands that outlived their call.
+    pub background_commands: usize,
     pub reading: FileTally,
     pub searches: usize,
     pub other_tools: usize,
@@ -106,6 +120,7 @@ impl LiveActivity {
     pub fn is_working(&self) -> bool {
         self.editing.count > 0
             || self.commands > 0
+            || self.background_commands > 0
             || self.reading.count > 0
             || self.searches > 0
             || self.other_tools > 0
@@ -118,6 +133,11 @@ impl LiveActivity {
         }
         if self.commands > 0 {
             clauses.push(format!("running {}", counted(self.commands, "command")));
+        }
+        match (self.background_commands, self.commands) {
+            (0, _) => {}
+            (count, 0) => clauses.push(format!("running {} {IN_BACKGROUND}", counted(count, "command"))),
+            (count, _) => clauses.push(format!("{count} {IN_BACKGROUND}")),
         }
         if self.reading.count > 0 {
             clauses.push(format!("reading {}", self.reading.describe()));
@@ -152,7 +172,7 @@ pub(crate) fn counted(count: usize, noun: &str) -> String {
 #[must_use]
 pub fn live_verb(verb: &str) -> Option<&'static str> {
     Some(match verb {
-        "Ran" | "Run" => "Running",
+        RAN | "Run" => RUNNING,
         "Edited" | "Edit" => "Editing",
         "Created" | "Create" => "Creating",
         "Wrote" | "Write" => "Writing",
@@ -174,7 +194,7 @@ pub fn live_verb(verb: &str) -> Option<&'static str> {
 #[must_use]
 pub fn attempted_verb(verb: &str) -> Option<&'static str> {
     Some(match verb {
-        "Ran" => "Run",
+        RAN => "Run",
         "Edited" => "Edit",
         "Created" => "Create",
         "Wrote" => "Write",
@@ -377,6 +397,7 @@ mod tests {
             live: LiveActivity {
                 editing: named("lib.rs"),
                 commands: 2,
+                background_commands: 0,
                 reading: files(3),
                 searches: 2,
                 other_tools: 1,

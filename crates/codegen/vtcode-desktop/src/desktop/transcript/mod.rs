@@ -21,7 +21,7 @@ mod types;
 mod user_attachments;
 pub(super) use activity_digest::{ActivityDigest, ActivityDigestCache};
 pub(super) use activity_verbs::{
-    ToolCategory, edit_target, read_file_path, split_tool_title_verb, title_in_state, tool_row_gist,
+    edit_target, read_file_path, split_tool_title_verb, title_in_state, tool_category, tool_row_gist,
 };
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
 pub(super) use output::{ToolTailCacheEntry, cached_tool_tail, resolve_tool_tail};
@@ -34,6 +34,7 @@ pub(super) use types::{
     NoticeSeverity, RunClock, TranscriptLayoutChange, TranscriptRole, TurnFile, status,
 };
 pub(super) use user_attachments::UserAttachment;
+pub(super) use vtcode_commons::activity_summary::ToolCategory;
 pub(super) use vtcode_commons::tool_headlines::harness_is_user_visible;
 
 pub(super) const MAX_TRANSCRIPT_ITEMS: usize = 2_000;

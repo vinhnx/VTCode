@@ -50,7 +50,7 @@ fn add_compact_activity(session: &mut Session, id: u64, command: &str) {
     });
     session.handle_command(InlineCommand::AppendCompactActivity(CompactActivityMetadata {
         group_id: id,
-        command_count: 1,
+        facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
         command: Some(command.to_string().into()),
         hidden_line_count: 1,
         suffix: None,

@@ -87,7 +87,7 @@ use super::transcript::{
     TranscriptRole, TurnWorkSummary, UserAttachment, activity_details_summary, activity_output_text, activity_payload,
     activity_text, cached_tool_tail, edit_target, harness_is_user_visible, humanize_elapsed, read_file_path,
     resolve_tool_tail, session_poll_key, split_tool_title_verb, status as tool_status, title_in_state,
-    title_with_poll_count, tool_row_gist,
+    title_with_poll_count, tool_category, tool_row_gist,
 };
 use super::transport::{
     BackendCommand, BackendEvent, BackendEventSender, BackendHandle, UI_EVENT_CAPACITY, launch_backend,

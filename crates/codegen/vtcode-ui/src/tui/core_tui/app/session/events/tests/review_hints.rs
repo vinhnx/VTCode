@@ -207,7 +207,7 @@ fn collapsing_pty_group_reanchors_only_group_members() {
     });
     session.handle_command(InlineCommand::CollapsePtyBlock(CompactActivityMetadata {
         group_id: 44,
-        command_count: 2,
+        facts: vtcode_commons::activity_summary::ActivityFacts { commands: 2, ..Default::default() },
         command: None,
         hidden_line_count: 2,
         suffix: None,
@@ -218,7 +218,7 @@ fn collapsing_pty_group_reanchors_only_group_members() {
     assert_eq!(session.tool_output_blocks[0].anchor_line, Some(0));
     assert_eq!(session.tool_output_blocks[1].anchor_line, None);
     assert_eq!(session.compact_activity_entries.len(), 1);
-    assert_eq!(session.compact_activity_entries[0].metadata.command_count, 2);
+    assert_eq!(session.compact_activity_entries[0].metadata.facts.commands, 2);
 }
 /// Lines after a failed command: its live row, the failure notice, then the
 /// recorded capture and the final row.
@@ -241,7 +241,7 @@ fn finish_failed_command(session: &mut Session, live_header: &str, command: &str
     });
     session.handle_command(InlineCommand::CollapsePtyBlock(CompactActivityMetadata {
         group_id: 7,
-        command_count: 1,
+        facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
         command: None,
         hidden_line_count: 1,
         suffix: Some("✗ exit 1".into()),

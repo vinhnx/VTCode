@@ -287,6 +287,17 @@ fn compact_summary_expanded_lines(data: &SummaryData) -> Vec<CompactToolSummaryL
     lines
 }
 
+/// A call's summary header and details as plain rows, for its review capture.
+pub(crate) fn tool_summary_lines(tool_name: &str, args: &Value, workspace_root: Option<&Path>) -> Vec<String> {
+    compact_summary_expanded_lines(&prepare_summary_data(tool_name, args, workspace_root, None))
+        .into_iter()
+        .map(|line| match line.kind {
+            CompactToolSummaryLineKind::Info => line.text,
+            CompactToolSummaryLineKind::Detail => format!("  └ {}", line.text),
+        })
+        .collect()
+}
+
 /// Stream label to show beside a tool header.
 ///
 /// `• Send command input output` reads as a stutter because the captured body

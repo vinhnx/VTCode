@@ -312,7 +312,7 @@ async fn compact_warning_remains_visible_and_flushes_command_group() {
         .join("\n");
 
     assert_eq!(activities.len(), 2);
-    assert!(activities.iter().all(|activity| activity.command_count == 1));
+    assert!(activities.iter().all(|activity| activity.facts.commands == 1));
     assert!(visible_text.contains("no results"));
 }
 #[tokio::test]
@@ -358,5 +358,5 @@ async fn compact_warning_flushes_non_pty_command_alias_group() {
         })
         .collect::<Vec<_>>();
     assert_eq!(activities.len(), 2);
-    assert!(activities.iter().all(|activity| activity.command_count == 1));
+    assert!(activities.iter().all(|activity| activity.facts.commands == 1));
 }

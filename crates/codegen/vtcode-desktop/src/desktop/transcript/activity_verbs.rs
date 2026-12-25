@@ -7,93 +7,37 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use vtcode_commons::activity_summary::{attempted_verb, live_verb};
+use vtcode_commons::activity_summary::{RAN, ToolCategory, attempted_verb, live_verb};
 use vtcode_commons::tool_headlines::{
     describe_computer_use, describe_grep_file, describe_list_files, search_headline, session_followup_title,
     strip_mcp_prefix, verb_callout_headline,
 };
-use vtcode_commons::tool_intent::{command_session_action, file_operation_action};
 use vtcode_exec_events::{ThreadItemDetails, ToolInvocationItem};
 
 use super::ActivityState;
 
-/// Coarse verb for one tool row, driving the group summary.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ToolCategory {
-    Read,
-    Edit,
-    Run,
-    Search,
-    Tracker,
-    Other,
-}
-
-impl ToolCategory {
-    /// Classify a tool item from its event details. Returns `None` for rows
-    /// that carry no classifiable action of their own: follow-up output
-    /// (which shares its invocation's id and keeps that row's category) and
-    /// non-tool variants.
-    ///
-    /// The tool-name mapping mirrors the service-side `tool_action_label`
-    /// (`vtcode-core/src/tools/registry/labels.rs`) at summary granularity.
-    /// Canonical names are matched literally against
-    /// `vtcode-config/src/constants/tools.rs`; unknown names — including
-    /// future tools — fall through to `Other`, so a registry addition can
-    /// never break the summary.
-    pub(crate) fn from_details(details: &ThreadItemDetails) -> Option<Self> {
-        let category = match details {
-            ThreadItemDetails::CommandExecution(_) => Self::Run,
-            ThreadItemDetails::WebSearch(_) => Self::Search,
-            ThreadItemDetails::McpToolCall(_) | ThreadItemDetails::Harness(_) | ThreadItemDetails::Error(_) => {
-                Self::Other
-            }
-            ThreadItemDetails::ToolInvocation(tool) => Self::from_tool_name(&tool.tool_name, tool.arguments.as_ref()),
-            ThreadItemDetails::ToolOutput(_)
-            | ThreadItemDetails::AgentMessage(_)
-            | ThreadItemDetails::UserMessage(_)
-            | ThreadItemDetails::Plan(_)
-            | ThreadItemDetails::Reasoning(_)
-            | ThreadItemDetails::Decision(_)
-            | ThreadItemDetails::FileChange(_) => return None,
-        };
-        Some(category)
-    }
-
-    pub(super) fn from_tool_name(tool_name: &str, args: Option<&serde_json::Value>) -> Self {
-        match strip_mcp_prefix(tool_name) {
-            "read_file" | "read_pty_session" | "web_fetch" | "fetch_url" | "fetch" | "get_errors" | "list_files" => {
-                Self::Read
-            }
-            "edit_file" | "write_file" | "create_file" | "delete_file" | "apply_patch" | "search_replace" => Self::Edit,
-            // Command launches render and merge like `exec_command`, mirroring
-            // `tool_intent::is_command_run_tool_call` (its `EXEC_COMMAND` arm needs a
-            // command field; these four are launches unconditionally).
-            "exec_command" | "run_pty_cmd" | "create_pty_session" | "shell" | "bash" => Self::Run,
-            "code_search" | "grep" | "grep_file" => Self::Search,
-            // Canonical `task_tracker` (`vtcode-config/src/constants/tools.rs`).
-            // Own category (not `Other`) so tracker rows render the inline
-            // task block and group summaries name the verb.
-            "task_tracker" => Self::Tracker,
-            // Internal unified tools dispatch on their action arg; a missing
-            // action reads (file) or runs (exec), matching `tool_action_label`.
-            "file_operation_internal" => match args.and_then(file_operation_action).unwrap_or("read") {
-                op if op.eq_ignore_ascii_case("read") => Self::Read,
-                op if ["write", "edit", "patch", "delete", "move", "copy"]
-                    .iter()
-                    .any(|known| op.eq_ignore_ascii_case(known)) =>
-                {
-                    Self::Edit
-                }
-                _ => Self::Other,
-            },
-            "command_session_internal" => match args.and_then(command_session_action).unwrap_or("run") {
-                op if op.eq_ignore_ascii_case("run") || op.eq_ignore_ascii_case("code") => Self::Run,
-                op if op.eq_ignore_ascii_case("poll") => Self::Read,
-                _ => Self::Other,
-            },
-            _ => Self::Other,
+/// Classify a tool item from its event details. Returns `None` for rows that
+/// carry no classifiable action of their own: follow-up output (which shares
+/// its invocation's id and keeps that row's category) and non-tool variants.
+pub(crate) fn tool_category(details: &ThreadItemDetails) -> Option<ToolCategory> {
+    let category = match details {
+        ThreadItemDetails::CommandExecution(_) => ToolCategory::Run,
+        ThreadItemDetails::WebSearch(_) => ToolCategory::Search,
+        ThreadItemDetails::McpToolCall(_) | ThreadItemDetails::Harness(_) | ThreadItemDetails::Error(_) => {
+            ToolCategory::Other
         }
-    }
+        ThreadItemDetails::ToolInvocation(tool) => {
+            ToolCategory::from_tool_name(&tool.tool_name, tool.arguments.as_ref())
+        }
+        ThreadItemDetails::ToolOutput(_)
+        | ThreadItemDetails::AgentMessage(_)
+        | ThreadItemDetails::UserMessage(_)
+        | ThreadItemDetails::Plan(_)
+        | ThreadItemDetails::Reasoning(_)
+        | ThreadItemDetails::Decision(_)
+        | ThreadItemDetails::FileChange(_) => return None,
+    };
+    Some(category)
 }
 
 /// The workspace file a read call names. `None` for calls that read something
@@ -125,7 +69,7 @@ fn named_file(details: &ThreadItemDetails, category: ToolCategory) -> Option<Nam
         ThreadItemDetails::McpToolCall(call) => (call.tool_name.as_str(), call.arguments.as_ref()?),
         _ => return None,
     };
-    if ToolCategory::from_details(details) != Some(category) {
+    if tool_category(details) != Some(category) {
         return None;
     }
     let path = ["path", "file_path", "filepath", "target_path"]
@@ -161,7 +105,7 @@ pub(crate) fn title_in_state(title: &str, state: ActivityState, awaiting_approva
         ActivityState::Running if awaiting_approval => attempted_verb(verb),
         ActivityState::Running => live_verb(verb),
         // A command that failed or was stopped still ran.
-        ActivityState::Failed | ActivityState::Interrupted if verb != "Ran" => attempted_verb(verb),
+        ActivityState::Failed | ActivityState::Interrupted if verb != RAN => attempted_verb(verb),
         ActivityState::Failed | ActivityState::Interrupted => None,
         ActivityState::Completed | ActivityState::Other => None,
     };

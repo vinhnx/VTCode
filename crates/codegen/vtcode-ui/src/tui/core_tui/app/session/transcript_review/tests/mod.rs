@@ -422,7 +422,7 @@ fn whole_review_stops_before_following_anchored_pty_call() {
     session.handle_command(InlineCommand::AppendCompactActivity(
         vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("first".to_string().into()),
             hidden_line_count: 1,
             suffix: None,
@@ -494,7 +494,7 @@ fn two_capture_group_session() -> AppSession {
     session.handle_command(InlineCommand::AppendCompactActivity(
         vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("first".to_string().into()),
             hidden_line_count: 1,
             suffix: None,
@@ -509,7 +509,7 @@ fn two_capture_group_session() -> AppSession {
     session.handle_command(InlineCommand::ReplaceCompactActivity(
         vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
-            command_count: 2,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 2, ..Default::default() },
             command: None,
             hidden_line_count: 2,
             suffix: None,
@@ -602,7 +602,7 @@ fn compact_activity_hint_underlines_click_affordance() {
     let session = test_session();
     let metadata = vtcode_commons::ui_protocol::CompactActivityMetadata {
         group_id: 7,
-        command_count: 2,
+        facts: vtcode_commons::activity_summary::ActivityFacts { commands: 2, ..Default::default() },
         command: None,
         hidden_line_count: 0,
         suffix: None,
@@ -630,7 +630,7 @@ fn compact_activity_hint_refreshes_when_review_binding_changes() {
     session.handle_command(InlineCommand::AppendCompactActivity(
         vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 12,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("printf hint".to_string().into()),
             hidden_line_count: 1,
             suffix: None,
@@ -683,7 +683,7 @@ fn transcript_review_controls_follow_appearance_configuration() {
     assert!(!session.core.transcript_review_close_button_visible());
     let metadata = vtcode_commons::ui_protocol::CompactActivityMetadata {
         group_id: 1,
-        command_count: 1,
+        facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
         command: Some("printf configured".to_string().into()),
         hidden_line_count: 1,
         suffix: None,
@@ -708,7 +708,7 @@ fn compact_activity_hint_updates_when_appearance_is_reloaded() {
     session.handle_command(InlineCommand::AppendCompactActivity(
         vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 48,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("printf reload".to_string().into()),
             hidden_line_count: 1,
             suffix: None,
@@ -770,7 +770,7 @@ fn unanchored_failed_capture_stays_before_following_compact_activity() {
     session.handle_command(InlineCommand::AppendCompactActivity(
         vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 22,
-            command_count: 1,
+            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("successful command".to_string().into()),
             hidden_line_count: 1,
             suffix: None,

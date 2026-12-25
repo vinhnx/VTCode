@@ -276,3 +276,13 @@ fn a_digest_is_reused_until_the_transcript_changes() {
     transcript.upsert(run("a", "ls", "completed"));
     assert_eq!(cache.group(&transcript, 0..1).facts.sentence().as_deref(), Some("Ran a command"));
 }
+
+#[test]
+fn a_command_that_outlives_its_call_runs_in_background() {
+    let mut transcript = Transcript::default();
+    let mut server = run("server", "npm run dev", "in progress");
+    server.output_item_id = Some(format!("server{}", vtcode_exec_events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX));
+    transcript.push(server);
+    transcript.push(run("list", "ls", "completed"));
+    assert_eq!(group_sentence(&transcript, 0), "Running a command in background, ran a command");
+}
