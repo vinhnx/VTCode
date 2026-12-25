@@ -2501,6 +2501,10 @@ criteria = "safe-to-deploy"
 version = "0.3.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.objc2-web-kit]]
+version = "0.3.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.object]]
 version = "0.36.7"
 criteria = "safe-to-deploy"
