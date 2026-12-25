@@ -86,7 +86,7 @@ impl DesktopView {
     /// The preference is untouched, so widening the window restores it.
     pub(super) fn effective_sidebar_width(&self, window: &Window) -> f32 {
         let room = window.viewport_size().width.as_f32()
-            - NAVIGATION_RAIL_WIDTH
+            - NAVIGATION_LANE_WIDTH
             - SIDEBAR_RESIZE_SLOP
             - side_pane_state::CONVERSATION_MIN_WIDTH;
         self.pane_layout.sidebar_width.min(room).max(MIN_PANE_WIDTH)
@@ -99,9 +99,9 @@ impl DesktopView {
         let navigation_footprint = if !navigation_visible {
             0.
         } else if self.pane_layout.sidebar_open && !compact_viewport(window) {
-            self.effective_sidebar_width(window) + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP + 1.
+            self.effective_sidebar_width(window) + NAVIGATION_LANE_WIDTH + SIDEBAR_RESIZE_SLOP
         } else {
-            NAVIGATION_RAIL_WIDTH
+            NAVIGATION_LANE_WIDTH
         };
         window.viewport_size().width.as_f32() - navigation_footprint
     }

@@ -353,6 +353,8 @@ const NARROW_PANEL_BREAKPOINT: f32 = 900.;
 const MAIN_COLUMN_DETAILS_BREAKPOINT: f32 = 760.;
 /// Navigation rail width, shared with render_navigation.
 const NAVIGATION_RAIL_WIDTH: f32 = 48.;
+/// The rail plus its 1px divider: the room navigation always takes.
+const NAVIGATION_LANE_WIDTH: f32 = NAVIGATION_RAIL_WIDTH + 1.;
 /// Space between the title bar and the first row of a navigation on the left.
 /// The rail and the sidebar share it, so Home and New thread stay on one line.
 const LEFT_NAVIGATION_TOP_INSET: f32 = 8.;

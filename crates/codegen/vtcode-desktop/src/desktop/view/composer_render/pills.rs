@@ -103,6 +103,13 @@ impl DesktopView {
             .dispatches_desktop_action(OpenEffortPicker, self.focus_handle.clone())
     }
 
+    /// Whether the mode and effort pills have, or will soon have, a value.
+    /// Both come from the workspace service, so without a folder there is
+    /// nothing to choose and nothing is loading.
+    pub(in crate::desktop::view) fn session_options_expected(&self) -> bool {
+        self.workspace.is_some() || self.workspace_selection.workspace_selection_pending || self.connecting()
+    }
+
     /// Execution-policy picker button shared by the normal composer and the
     /// zen option cluster.
     pub(in crate::desktop::view) fn render_policy_button(&self, cx: &Context<Self>) -> Button {
@@ -143,9 +150,10 @@ impl DesktopView {
             .dropdown_caret(true)
             .small()
             .min_w_0()
-            // A wider cap would wrap the footer onto a second row in Zen; the
-            // tooltip carries the full name.
-            .max_w(px(224.))
+            // The longest English mode name fits; longer translations truncate
+            // and the tooltip carries the full name. Zen shares the row with
+            // more controls, so a wider cap there would wrap the footer.
+            .max_w(px(if self.pane_layout.zen_mode { 224. } else { 272. }))
             .desktop_disabled(!selectable)
             .dispatches_desktop_action(OpenPermissions, self.focus_handle.clone())
     }

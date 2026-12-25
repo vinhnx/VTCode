@@ -150,8 +150,12 @@ impl DesktopView {
             .child(
                 div()
                     .id("nav-home-hover")
-                    .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
-                        if *hovered && !view.pane_layout.sidebar_open {
+                    .on_hover(cx.listener(|view, hovered: &bool, window, cx| {
+                        let zen_exit_pointer = view.pane_layout.zen_exit_pointer.take();
+                        if *hovered
+                            && !view.pane_layout.sidebar_open
+                            && zen_exit_pointer != Some(window.mouse_position())
+                        {
                             view.pane_layout.navigation_peek = true;
                             cx.notify();
                         }

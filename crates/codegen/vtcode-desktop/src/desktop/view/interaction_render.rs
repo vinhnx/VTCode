@@ -450,6 +450,8 @@ impl DesktopView {
                 // The decision row is its own group, not another option:
                 // one extra step over the panel gap lands it on the lg rung.
                 .mt_2()
+                // Match the body's scrollbar inset so both edges line up.
+                .pr_1()
                 .child(
                     desktop_secondary_button("cancel-interaction")
                         .label(rust_i18n::t!("app.interaction.cancel_request").to_string())

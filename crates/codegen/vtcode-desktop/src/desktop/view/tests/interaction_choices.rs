@@ -530,6 +530,9 @@ fn confirming_choice_row_disables_panel_while_response_pending(cx: &mut TestAppC
         window.render_frame(cx);
         window.click("choice-grant-20", cx);
         window.render_frame(cx);
+        let choice = window.find("choice-grant-20").bounds();
+        let confirm = window.find("confirm-interaction").bounds();
+        assert!((confirm.right() - choice.right()).abs() <= px(1.), "edges differ: {choice:?} {confirm:?}");
         window.click("confirm-interaction", cx);
         window.click("confirm-interaction", cx);
         window.render_frame(cx);

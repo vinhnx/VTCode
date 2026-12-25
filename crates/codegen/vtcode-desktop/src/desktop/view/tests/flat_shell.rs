@@ -204,7 +204,7 @@ fn the_reported_column_width_matches_the_layout(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_wide_sidebar_leaves_the_conversation_its_floor(cx: &mut TestAppContext) {
     let floor = super::super::side_pane_state::CONVERSATION_MIN_WIDTH;
-    for (window_width, expected) in [(900., 460.), (1000., 560.), (1400., 560.)] {
+    for (window_width, expected) in [(900., 459.), (1000., 559.), (1400., 560.)] {
         let (window, view) = open_desktop_sized(cx, window_width, 800.);
         seed_titled_thread(&view, cx);
         view.update(cx, |view, _| {
@@ -237,7 +237,7 @@ fn a_splitter_step_starts_from_the_visible_width(cx: &mut TestAppContext) {
         let edge = super::super::ResizeEdge::Sidebar;
         view.update(cx, |view, _| assert!(view.step_pane_size(edge, -10., false)));
         window.render_frame(cx);
-        assert_eq!(window.find("project-thread-sidebar").bounds().size.width.as_f32(), 450.);
+        assert_eq!(window.find("project-thread-sidebar").bounds().size.width.as_f32(), 449.);
     })
     .unwrap();
 }
@@ -315,6 +315,36 @@ fn a_hover_peek_floats_over_a_still_conversation(cx: &mut TestAppContext) {
         })
         .unwrap();
     }
+}
+
+/// Leaving Zen puts the rail under a resting pointer. That is not a request
+/// for the preview; a real move onto Home still is.
+#[gpui_kit::test]
+fn leaving_zen_does_not_open_the_peek_under_a_resting_pointer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    seed_titled_thread(&view, cx);
+    view.update(cx, |view, _| view.pane_layout.sidebar_open = false);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.hover("nav-home", cx);
+        view.update(cx, |view, cx| {
+            view.toggle_zen_mode(window, cx);
+        });
+        window.render_frame(cx);
+        view.update(cx, |view, cx| {
+            view.toggle_zen_mode(window, cx);
+        });
+        window.render_frame(cx);
+        window.hover("nav-home", cx);
+        window.render_frame(cx);
+        assert!(!view.read(cx).pane_layout.navigation_peek, "a pointer that did not move opens nothing");
+        window.hover("message-composer-frame", cx);
+        window.render_frame(cx);
+        window.hover("nav-home", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).pane_layout.navigation_peek, "hovering Home still previews the sidebar");
+    })
+    .unwrap();
 }
 
 /// Many projects never push the threads out of the sidebar, and the open

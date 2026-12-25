@@ -34,12 +34,21 @@ impl DesktopView {
                     .child(shimmer_label("workspace-connecting-title", label, colors.foreground, cx))
                     .into_any_element(),
             )
+        } else if let Some(path) = self.workspace.as_deref() {
+            // A filesystem root has no final component. Show the path itself in that case.
+            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+            let chip = self.render_welcome_workspace(
+                name,
+                colors.muted_foreground,
+                self.conversation_column_width(window),
+                cx,
+            );
+            Some(chip)
+        } else if self.workspace_selection.workspace_selection_pending || self.pane_layout.zen_mode {
+            // Zen already offers the folder choice in the row above the input.
+            None
         } else {
-            self.workspace.as_deref().map(|path| {
-                // A filesystem root has no final component. Show the path itself in that case.
-                let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-                self.render_welcome_workspace(name, colors.muted_foreground, self.conversation_column_width(window), cx)
-            })
+            Some(self.render_welcome_choose_folder(cx))
         };
 
         // The brand V stands over the question on the composer's leading edge,
@@ -113,6 +122,27 @@ impl DesktopView {
             .overflow_y_scroll()
             .child(div().flex_1())
             .child(self.conversation_content_column(prelude).flex_shrink_0())
+    }
+
+    /// Nothing works before a folder is open, so the start screen says so
+    /// itself: the sidebar's picker may be hidden.
+    fn render_welcome_choose_folder(&self, cx: &Context<Self>) -> AnyElement {
+        desktop_secondary_button("welcome-choose-folder")
+            .icon(IconName::Folder)
+            .label(rust_i18n::t!("app.workspace.choose_folder").to_string())
+            .small()
+            .desktop_disabled(
+                !self.workspace_switch_idle()
+                    || self.workspace_selection.workspace_picker_open
+                    || self.submissions.retained_submission.is_some(),
+            )
+            .tooltip_with_action(
+                rust_i18n::t!("app.workspace.choose_folder").to_string(),
+                &ChooseWorkspace,
+                Some(key_context::DESKTOP),
+            )
+            .on_click(cx.listener(|view, _, window, cx| view.choose_workspace(window, cx)))
+            .into_any_element()
     }
 
     fn render_welcome_workspace(

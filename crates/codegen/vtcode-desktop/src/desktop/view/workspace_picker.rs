@@ -170,8 +170,13 @@ fn workspace_picker_body(
     let choose_view = view.clone();
     content = content.child(
         desktop_ghost_button("open-workspace-folder")
-            .icon(IconName::Folder)
-            .label(rust_i18n::t!("app.workspace.choose_folder").to_string())
+            .accessibility_label(rust_i18n::t!("app.workspace.choose_folder").to_string())
+            .child(navigation_label(
+                rust_i18n::t!("app.workspace.choose_folder").to_string(),
+                IconName::Folder,
+                false,
+                colors.primary,
+            ))
             .w_full()
             .desktop_disabled(disabled)
             .on_click(cx.listener(move |_, _, window, cx| {

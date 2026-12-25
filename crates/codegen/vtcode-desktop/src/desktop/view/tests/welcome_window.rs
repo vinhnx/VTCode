@@ -219,3 +219,27 @@ fn full_screen_hugs_the_panes_to_the_toolbar(cx: &mut TestAppContext) {
         assert!(!view.read(cx).menus_show_exit_full_screen, "exiting must restore the Enter Full Screen label");
     });
 }
+
+#[gpui_kit::test]
+fn start_screen_without_a_folder_offers_one_and_promises_no_loading(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = false;
+            view.workspace = None;
+            view.configuration = None;
+        });
+        window.render_frame(cx);
+        let choose = window.find("welcome-choose-folder");
+        assert_eq!(choose.role(), Some(gpui_kit::Role::Button));
+        assert_ne!(choose.disabled(), Some(true));
+        let heading = window.find("welcome-prompt").bounds();
+        assert!((choose.bounds().left() - heading.left()).abs() <= px(1.));
+        for pill in ["composer-mode", "composer-effort"] {
+            assert!(window.try_find(pill).is_none(), "{pill} waits for a value that never comes");
+        }
+        window.click("welcome-choose-folder", cx);
+        assert!(view.read(cx).workspace_selection.workspace_picker_open);
+    })
+    .unwrap();
+}

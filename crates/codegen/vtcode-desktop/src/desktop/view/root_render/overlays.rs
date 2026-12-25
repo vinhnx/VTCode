@@ -44,9 +44,7 @@ impl DesktopView {
             if peeking {
                 // The preview floats above the conversation while the rail's
                 // lane stays reserved, so hovering never reflows the text.
-                // +1 for the container divider on the docked lane's edge, so
-                // the peeking layout reserves exactly the docked width.
-                let rail_lane = div().h_full().flex_shrink_0().w(px(NAVIGATION_RAIL_WIDTH + 1.));
+                let rail_lane = div().h_full().flex_shrink_0().w(px(NAVIGATION_LANE_WIDTH));
                 let floating = sidebar.absolute().top_0().bottom_0().occlude();
                 body = if navigation_on_right {
                     body.child(main).child(rail_lane).child(floating.right_0())

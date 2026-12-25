@@ -12,6 +12,9 @@ pub(crate) struct PaneLayoutState {
     /// Hovering the home rail while the sidebar is closed shows it
     /// temporarily; leaving the panel clears the peek.
     pub(super) navigation_peek: bool,
+    /// Where the pointer was when Zen closed. The rail then appears under it,
+    /// which reports a hover the user never made; it must not open the peek.
+    pub(super) zen_exit_pointer: Option<gpui_kit::Point<Pixels>>,
     /// Zen mode hides the sidebar.
     pub(super) zen_mode: bool,
     /// The sidebar was explicitly opened while Zen hid it. Zen keeps the
@@ -107,6 +110,7 @@ impl PaneLayoutState {
         Self {
             sidebar_open: false,
             navigation_peek: false,
+            zen_exit_pointer: None,
             zen_mode,
             zen_sidebar_open: false,
             zen_drag_armed: false,

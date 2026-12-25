@@ -173,8 +173,14 @@ fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestApp
             // may cover the input).
             let pill = window.find(button).bounds();
             assert!(popup.bottom() <= pill.top() + px(1.), "{button} popup must open above its pill");
-            assert!((popup.left() - pill.left()).abs() <= px(1.), "{button} popup must align to its pill");
-            assert!(popup.left() >= px(12.) && popup.right() <= window.viewport_size().width - px(12.));
+            // A panel wider than the room to its right shifts left instead of
+            // leaving the window.
+            let expected = pill.left().min(window.viewport_size().width - px(12.) - popup.size.width);
+            assert!(
+                (popup.left() - expected).abs() <= px(1.),
+                "{button} popup must align to its pill: {popup:?} {pill:?}"
+            );
+            assert!(popup.left() >= px(12.) && popup.right() <= window.viewport_size().width - px(11.));
             window.press("escape", cx);
             window.render_frame(cx);
             assert!(view.read(cx).palette_panel.palette.is_none());

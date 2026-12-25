@@ -175,8 +175,6 @@ removed.
 - The start screen stacks the brand mark over one constant heading. Workspace identity lives in the chip/shimmer row
   below it, so the heading stays put across validating, connecting, and ready states; there is no day-period greeting.
   The composer stays at the bottom of the window.
-- Starter prompts fill the draft and never send it. They stay mounted, and are disabled rather than hidden once the
-  draft holds typed words, so the screen does not move while someone types.
 
 ## Segmented choices
 

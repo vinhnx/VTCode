@@ -39,7 +39,7 @@ fn composer_rows_share_one_leading_spine_in_zen_without_workspace(cx: &mut TestA
             let workspace_button = window.find("composer-workspace").bounds();
             let attach_button = window.find("attach-files").bounds();
             let model_button = window.find("pick-model").bounds();
-            let mode_button = window.find("composer-mode").bounds();
+            assert!(window.try_find("composer-mode").is_none(), "no mode to choose before a folder is open");
             let policy_button = window.find("composer-policy").bounds();
             let policy_label = window.find("composer-policy-label").bounds();
             let send = window.find("send-prompt").bounds();
@@ -67,7 +67,7 @@ fn composer_rows_share_one_leading_spine_in_zen_without_workspace(cx: &mut TestA
                     "send keeps a symmetric trailing lane at {base_size}px: leading={leading:?} trailing={trailing:?} frame={frame:?} send={send:?}"
                 );
                 for (name, button) in
-                    [("mode", mode_button), ("policy", policy_button), ("send", send)]
+                    [("policy", policy_button), ("send", send)]
                 {
                     let drift = (button.center().y - model_button.center().y).abs();
                     assert!(
@@ -85,7 +85,7 @@ fn composer_rows_share_one_leading_spine_in_zen_without_workspace(cx: &mut TestA
                     "send rides the model's wrapped line at {base_size}px: send={send:?} model={model_button:?}"
                 );
                 for (name, button) in
-                    [("attach", attach_button), ("mode", mode_button), ("policy", policy_button), ("send", send)]
+                    [("attach", attach_button), ("policy", policy_button), ("send", send)]
                 {
                     assert!(
                         button.origin.x + button.size.width <= frame_right + px(1.),

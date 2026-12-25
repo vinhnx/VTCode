@@ -122,7 +122,8 @@ impl DesktopView {
         div()
             .flex()
             .items_center()
-            .gap_3()
+            // One pair, spaced like its toolbar neighbors in both modes.
+            .gap_1()
             .child(
                 desktop_ghost_button("navigate-back")
                     .accessibility_label(if pending_back {

@@ -369,6 +369,7 @@ impl DesktopView {
         } else {
             self.focus_composer(window, cx);
         }
+        self.pane_layout.zen_exit_pointer = (!self.pane_layout.zen_mode).then(|| window.mouse_position());
         self.save_preferences();
         cx.notify();
     }

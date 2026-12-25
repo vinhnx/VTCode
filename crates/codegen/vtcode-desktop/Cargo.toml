@@ -18,6 +18,10 @@ workspace = true
 
 [features]
 frame-metrics = ["gpui-kit/profiler"]
+# Scripted control of the real windows for local checks. Never enable it in a
+# shipped build: release builds keep debug assertions, so upstream's own gate
+# would let `GPUI_KIT_DRIVER` open an input socket.
+driver = ["gpui-kit/driver"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 anyhow = { workspace = true }

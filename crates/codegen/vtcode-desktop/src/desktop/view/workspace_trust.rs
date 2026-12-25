@@ -123,7 +123,16 @@ impl DesktopView {
                     .text_sm()
                     .text_color(colors.secondary_foreground)
                     .child(Icon::new(IconName::ShieldAlert).small().text_color(colors.warning))
-                    .child(div().flex_1().min_w_0().truncate().child(message))
+                    // The second sentence says what to do, so it wraps instead
+                    // of being cut off.
+                    .child(
+                        div()
+                            .id("workspace-trust-message")
+                            .test_support()
+                            .flex_1()
+                            .min_w_0()
+                            .child(message),
+                    )
                     .child(
                         desktop_ghost_button("workspace-trust-manage")
                             .label(manage)

@@ -35,7 +35,9 @@ impl DesktopView {
                     .fade_in("composer-secondary-fade", cx.theme())
                     .child(self.composer_trigger_pill(ComposerPill::Attach, self.render_attach_button(cx), cx))
                     .child(self.composer_trigger_pill(ComposerPill::Policy, self.render_policy_button(cx), cx))
-                    .child(self.composer_trigger_pill(ComposerPill::Mode, self.render_mode_button(cx), cx))
+                    .when(self.session_options_expected(), |options| {
+                        options.child(self.composer_trigger_pill(ComposerPill::Mode, self.render_mode_button(cx), cx))
+                    })
                     .when(self.cli_handoff_available(), |options| {
                         let label = rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string();
                         options.child(
@@ -102,7 +104,9 @@ impl DesktopView {
             .items_center()
             .gap_2()
             .child(model_trigger)
-            .child(self.composer_trigger_pill(ComposerPill::Effort, self.render_effort_button(cx), cx));
+            .when(self.session_options_expected(), |actions| {
+                actions.child(self.composer_trigger_pill(ComposerPill::Effort, self.render_effort_button(cx), cx))
+            });
         // Running cluster: the main action owns the one filled primary pill
         // in the composer while the option triggers stay quiet ghosts, so
         // the next action is unmistakable in every mode. Force-cancel is a
