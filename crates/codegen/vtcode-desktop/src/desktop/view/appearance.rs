@@ -163,20 +163,21 @@ impl DesktopView {
     pub(super) fn render_translucent_sidebar_switch_content(
         props: &AppearanceSettingsProps,
         view: Entity<Self>,
-        _cx: &mut App,
+        cx: &mut App,
     ) -> AnyElement {
-        gpui_kit::component::switch::Switch::new("translucent-sidebar")
-            .label(rust_i18n::t!("app.settings.appearance.translucent_sidebar").to_string())
-            .checked(props.translucent_sidebar)
-            .on_click({
-                let view = view.clone();
-                move |checked: &bool, window: &mut Window, cx: &mut App| {
-                    view.update(cx, |view, cx| {
-                        view.set_translucent_sidebar(*checked, window, cx);
-                    });
-                }
-            })
-            .into_any_element()
+        settings_switch_row(
+            "translucent-sidebar",
+            rust_i18n::t!("app.settings.appearance.translucent_sidebar").to_string(),
+            "",
+            props.translucent_sidebar,
+            &cx.theme().colors,
+            move |checked: &bool, window: &mut Window, cx: &mut App| {
+                view.update(cx, |view, cx| {
+                    view.set_translucent_sidebar(*checked, window, cx);
+                });
+            },
+        )
+        .into_any_element()
     }
 
     pub(super) fn set_translucent_sidebar(&mut self, enabled: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -567,22 +568,24 @@ impl DesktopView {
             .test_support()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child(accessible_group_box(
                 "appearance-visual-style-group",
                 visual_style.clone(),
                 settings_group_box(visual_style, colors)
-                    .child(
-                        gpui_kit::component::switch::Switch::new("separate-theme-profiles")
-                            .label(rust_i18n::t!("app.settings.appearance.separate_modes").to_string())
-                            .checked(props.separate_theme_profiles)
-                            .on_click({
-                                let view = view.clone();
-                                move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.toggle_separate_theme_profiles(cx));
-                                }
-                            }),
-                    )
+                    .child(settings_switch_row(
+                        "separate-theme-profiles",
+                        rust_i18n::t!("app.settings.appearance.separate_modes").to_string(),
+                        "",
+                        props.separate_theme_profiles,
+                        colors,
+                        {
+                            let view = view.clone();
+                            move |_, _: &mut Window, cx: &mut App| {
+                                view.update(cx, |view, cx| view.toggle_separate_theme_profiles(cx));
+                            }
+                        },
+                    ))
                     .when(props.separate_theme_profiles, |group| {
                         group.child(
                             div()
@@ -642,67 +645,77 @@ impl DesktopView {
                     })
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(section_label(&rust_i18n::t!("app.settings.appearance.themes").to_string(), colors))
-                            .child(div().flex().gap_1().children([false, true].into_iter().map(|forward| {
-                                let light = props.theme_scroll_light.clone();
-                                let dark = props.theme_scroll_dark.clone();
-                                // Owned copies: the click listener below is
-                                // 'static and cannot borrow this render frame.
-                                // Both arrays stay `Copy` so the `Fn` listener
-                                // can reuse them on every click.
-                                let visible = [show_light, show_dark];
-                                desktop_ghost_button(if forward { "next-themes" } else { "previous-themes" })
-                                    .icon(if forward {
-                                        IconName::ChevronRight
-                                    } else {
-                                        IconName::ChevronLeft
-                                    })
-                                    .accessibility_label(
-                                        rust_i18n::t!(if forward {
-                                            "app.settings.appearance.next_themes"
-                                        } else {
-                                            "app.settings.appearance.previous_themes"
-                                        })
-                                        .to_string(),
-                                    )
-                                    .small()
-                                    .on_click({
-                                        let view = view.clone();
-                                        move |_, _: &mut Window, cx: &mut App| {
-                                            // Three swatches per page, in row-stride pixels shared
-                                            // with the virtual size table.
-                                            let step = 3.0 * appearance_theme_picker::THEME_SWATCH_STRIDE;
-                                            for (shown, scroll) in visible.into_iter().zip([&light, &dark]) {
-                                                if !shown {
-                                                    continue;
-                                                }
-                                                let mut offset = scroll.offset();
-                                                offset.x += px(if forward { -step } else { step });
-                                                scroll.set_offset(offset);
-                                            }
-                                            cx.notify(view.entity_id());
-                                        }
-                                    })
-                            }))),
-                    )
-                    .child(
-                        div()
-                            .id("theme-list")
-                            .test_support()
-                            .role(gpui_kit::Role::Group)
-                            .aria_label(rust_i18n::t!("app.settings.appearance.visual_themes").to_string())
                             .w_full()
-                            .min_w_0()
-                            .flex_shrink_0()
                             .flex()
                             .flex_col()
-                            .gap_4()
-                            .when_some(light_group, |list, group| list.child(group))
-                            .when_some(dark_group, |list, group| list.child(group)),
+                            .gap_3()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(row_title(
+                                        rust_i18n::t!("app.settings.appearance.themes").to_string(),
+                                        colors,
+                                    ))
+                                    .child(div().flex().gap_1().children([false, true].into_iter().map(|forward| {
+                                        let light = props.theme_scroll_light.clone();
+                                        let dark = props.theme_scroll_dark.clone();
+                                        // Owned copies: the click listener below is
+                                        // 'static and cannot borrow this render frame.
+                                        // Both arrays stay `Copy` so the `Fn` listener
+                                        // can reuse them on every click.
+                                        let visible = [show_light, show_dark];
+                                        desktop_ghost_button(if forward { "next-themes" } else { "previous-themes" })
+                                            .icon(if forward {
+                                                IconName::ChevronRight
+                                            } else {
+                                                IconName::ChevronLeft
+                                            })
+                                            .accessibility_label(
+                                                rust_i18n::t!(if forward {
+                                                    "app.settings.appearance.next_themes"
+                                                } else {
+                                                    "app.settings.appearance.previous_themes"
+                                                })
+                                                .to_string(),
+                                            )
+                                            .small()
+                                            .on_click({
+                                                let view = view.clone();
+                                                move |_, _: &mut Window, cx: &mut App| {
+                                                    // Three swatches per page, in row-stride pixels shared
+                                                    // with the virtual size table.
+                                                    let step = 3.0 * appearance_theme_picker::THEME_SWATCH_STRIDE;
+                                                    for (shown, scroll) in visible.into_iter().zip([&light, &dark]) {
+                                                        if !shown {
+                                                            continue;
+                                                        }
+                                                        let mut offset = scroll.offset();
+                                                        offset.x += px(if forward { -step } else { step });
+                                                        scroll.set_offset(offset);
+                                                    }
+                                                    cx.notify(view.entity_id());
+                                                }
+                                            })
+                                    }))),
+                            )
+                            .child(
+                                div()
+                                    .id("theme-list")
+                                    .test_support()
+                                    .role(gpui_kit::Role::Group)
+                                    .aria_label(rust_i18n::t!("app.settings.appearance.visual_themes").to_string())
+                                    .w_full()
+                                    .min_w_0()
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_4()
+                                    .when_some(light_group, |list, group| list.child(group))
+                                    .when_some(dark_group, |list, group| list.child(group)),
+                            ),
                     )
                     .child(Self::render_custom_themes_group_content(&props.custom, view.clone(), cx)),
             ))
@@ -760,34 +773,27 @@ impl DesktopView {
             layout.clone(),
             settings_group_box(layout, colors)
                 .child(appearance_chat_width::render_chat_width_row(&props.chat_width_select, colors))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            gpui_kit::component::switch::Switch::new("navigation-visible")
-                                .label(rust_i18n::t!("app.settings.appearance.show_navigation").to_string())
-                                .checked(props.navigation_visible)
-                                .on_click(switch_action(&view, DesktopView::set_navigation_visible)),
-                        )
-                        .child(row_description(
-                            rust_i18n::t!("app.settings.appearance.navigation_hint").to_string(),
-                            colors,
-                        )),
-                )
+                .child(settings_switch_row(
+                    "navigation-visible",
+                    rust_i18n::t!("app.settings.appearance.show_navigation").to_string(),
+                    rust_i18n::t!("app.settings.appearance.navigation_hint").to_string(),
+                    props.navigation_visible,
+                    colors,
+                    switch_action(&view, DesktopView::set_navigation_visible),
+                ))
                 .child(Self::render_translucent_sidebar_switch_content(&props, view.clone(), cx))
-                .child(
-                    gpui_kit::component::switch::Switch::new("navigation-on-right")
-                        .label(rust_i18n::t!("app.settings.appearance.navigation_right").to_string())
-                        .checked(props.navigation_on_right)
-                        .on_click(switch_action(&view, DesktopView::set_navigation_on_right)),
-                ),
+                .child(settings_switch_row(
+                    "navigation-on-right",
+                    rust_i18n::t!("app.settings.appearance.navigation_right").to_string(),
+                    "",
+                    props.navigation_on_right,
+                    colors,
+                    switch_action(&view, DesktopView::set_navigation_on_right),
+                )),
         ));
 
         content = content.child(
-            desktop_danger_button("reset-appearance")
+            desktop_secondary_button("reset-appearance")
                 .label(rust_i18n::t!("app.settings.appearance.reset").to_string())
                 .on_click({
                     let view = view.clone();

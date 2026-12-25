@@ -416,12 +416,7 @@ fn apply_palette(seeds: PaletteSeeds, window: Option<&mut Window>, cx: &mut App)
         colors.foreground = seeds.foreground;
         apply_filled_surfaces(colors);
         apply_surface_borders(colors);
-        colors.chart_2 = distinct_chart_secondary(
-            colors.background,
-            colors.foreground,
-            [colors.chart_1, colors.chart_3, colors.chart_4],
-            seeds.secondary,
-        );
+        [colors.chart_1, colors.chart_2, colors.chart_3, colors.chart_4] = chart_series(&seeds);
         // Filled labels come from `filled_button_foreground`, which rescues
         // mid-luminance seeds whose luminance falls between the softened
         // labels' AA floors; the accent seed itself stays untouched so the
@@ -561,14 +556,26 @@ pub(super) fn readable_indicator_color(background: Hsla, foreground: Hsla, color
 
 /// Minimum contrast between chart data colors (and against the canvas).
 /// Data colors carry redundant labels, so they hold the vanish floor rather
-/// than the text floor. Shared by [`distinct_chart_secondary`] and its test
+/// than the text floor. Shared by [`chart_series`] and its test
 /// so the derivation and the guarantee cannot drift apart.
 pub(super) const CHART_DISTINGUISH_FLOOR: f32 = 1.04;
 
-/// Nudge the secondary seed until the chart's second series stands clear of
-/// the canvas and its kit-default siblings, the same self-correction the
-/// semantic seeds get. Pass the sibling slots it must clear.
-pub(super) fn distinct_chart_secondary(canvas: Hsla, foreground: Hsla, siblings: [Hsla; 3], seed: Hsla) -> Hsla {
+/// The palette's own data colors: the accent leads, the secondary seed is
+/// second, and two neutral steps carry the rest. Each one is nudged until it
+/// stands clear of the canvas and of the colors placed before it.
+fn chart_series(seeds: &PaletteSeeds) -> [Hsla; 4] {
+    let neutral = |amount| mix(seeds.background, seeds.foreground, amount);
+    let clear_of = |placed: &[Hsla], seed| distinct_chart_color(seeds.background, seeds.foreground, placed, seed);
+    let first = clear_of(&[], seeds.accent);
+    let second = clear_of(&[first], seeds.secondary);
+    let third = clear_of(&[first, second], neutral(0.55));
+    let fourth = clear_of(&[first, second, third], neutral(0.3));
+    [first, second, third, fourth]
+}
+
+/// Nudge a chart color until it stands clear of the canvas and `siblings`, the
+/// same self-correction the semantic seeds get.
+fn distinct_chart_color(canvas: Hsla, foreground: Hsla, siblings: &[Hsla], seed: Hsla) -> Hsla {
     adjust_color_until_readable(canvas, foreground, seed, |candidate| {
         contrast_ratio(candidate, canvas) >= CHART_DISTINGUISH_FLOOR
             && siblings

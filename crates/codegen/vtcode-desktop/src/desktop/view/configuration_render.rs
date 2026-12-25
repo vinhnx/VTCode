@@ -723,7 +723,7 @@ impl DesktopView {
         let colors = cx.theme().colors;
         let mut group =
             settings_group_box(rust_i18n::t!("app.configuration.cli_configuration").to_string(), &cx.theme().colors);
-        group = group.child(div().text_sm().child(if props.has_snapshot {
+        group = group.intro(div().text_sm().child(if props.has_snapshot {
             rust_i18n::t!(
                 "app.configuration.editable_summary",
                 editable = props.editable_count,
@@ -766,17 +766,19 @@ impl DesktopView {
             )
         });
 
-        group = group.child(target_buttons).child(
-            desktop_secondary_button("browse-cli-config")
-                .label(rust_i18n::t!("app.configuration.browse_all").to_string())
-                .accessibility_label(rust_i18n::t!("app.configuration.browse_all_label").to_string())
-                .desktop_disabled(!props.has_snapshot || !props.can_edit)
-                .on_click({
-                    let view = view.clone();
-                    move |_, window: &mut Window, cx: &mut App| {
-                        view.update(cx, |view, cx| view.open_cli_config_palette(window, cx));
-                    }
-                }),
+        group = group.intro(target_buttons).intro(
+            div().flex().child(
+                desktop_secondary_button("browse-cli-config")
+                    .label(rust_i18n::t!("app.configuration.browse_all").to_string())
+                    .accessibility_label(rust_i18n::t!("app.configuration.browse_all_label").to_string())
+                    .desktop_disabled(!props.has_snapshot || !props.can_edit)
+                    .on_click({
+                        let view = view.clone();
+                        move |_, window: &mut Window, cx: &mut App| {
+                            view.update(cx, |view, cx| view.open_cli_config_palette(window, cx));
+                        }
+                    }),
+            ),
         );
 
         let mut note = rust_i18n::t!("app.configuration.save_note").to_string();

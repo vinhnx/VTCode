@@ -211,7 +211,7 @@ impl DesktopView {
     ) -> AnyElement {
         let title = rust_i18n::t!("app.settings.login_items.title").to_string();
         let colors = &cx.theme().colors;
-        let mut group = settings_group_box(title.clone(), colors).child(settings_row(
+        let mut group = settings_group_box_untitled().child(settings_row(
             title.clone(),
             rust_i18n::t!("app.settings.login_items.description").to_string(),
             gpui_kit::component::switch::Switch::new("launch-at-login")

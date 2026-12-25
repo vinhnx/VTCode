@@ -45,8 +45,6 @@ fn computer_use_copy_resolves_in_every_language() {
             "app.settings.computer_use.limits",
             "app.settings.computer_use.not_configured",
             "app.settings.computer_use.configure",
-            "app.settings.computer_use.status_on",
-            "app.settings.computer_use.status_off",
             "app.settings.computer_use.guide_title",
             "app.settings.computer_use.guide_setup",
             "app.settings.computer_use.guide_run",
@@ -60,12 +58,6 @@ fn computer_use_copy_resolves_in_every_language() {
         }
     }
     assert_eq!(rust_i18n::t!("app.settings.tab.computer_use", locale = "en").to_string(), "Computer use");
-    for language in UiLanguage::ALL {
-        let locale = language.locale();
-        let text = rust_i18n::t!("app.settings.computer_use.status_aria", locale = locale, state = "On").to_string();
-        assert!(!text.is_empty(), "{locale}/status_aria");
-        assert!(text.contains("On"), "{locale}/status_aria keeps its interpolation: {text}");
-    }
 }
 
 #[test]

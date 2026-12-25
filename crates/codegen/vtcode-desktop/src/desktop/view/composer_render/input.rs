@@ -44,7 +44,9 @@ impl DesktopView {
             .appearance(false)
             .h(composer_height)
             .font_family(cx.theme().font_family.clone())
-            .text_size(cx.theme().font_size)
+            // The draft and its placeholder share the controls' type size, so
+            // the box reads as one surface. It still scales with the UI font.
+            .text_size(themes::layout::typography::ROW)
             .line_height(gpui_kit::rems(1.25))
             .aria_label(rust_i18n::t!("app.composer.input_label").to_string())
             // Kit insets multiline editor text by the size input token

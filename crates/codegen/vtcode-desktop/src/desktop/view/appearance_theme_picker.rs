@@ -17,6 +17,20 @@ use super::*;
 const SWATCH_CELL_WIDTH: f32 = 104.0;
 const SWATCH_CELL_GAP: f32 = 8.0;
 const SWATCH_CELL_HEIGHT: f32 = 112.0;
+/// The caption lane that names a swatch's light or dark profile. Without
+/// separate profiles there is nothing to name, so rows give the lane back.
+const SWATCH_CAPTION_HEIGHT: f32 = 24.0;
+
+/// Swatch height with or without the profile caption lane.
+fn swatch_height(separate_profiles: bool) -> f32 {
+    if separate_profiles {
+        SWATCH_CELL_HEIGHT
+    } else {
+        SWATCH_CELL_HEIGHT - SWATCH_CAPTION_HEIGHT
+    }
+}
+/// Room under a row for its horizontal scrollbar.
+const SCROLLBAR_LANE: f32 = 16.0;
 /// One swatch plus its trailing gap: the row's uniform step. Chevron paging
 /// and scroll-into-view math share it so the pixels cannot drift.
 pub(super) const THEME_SWATCH_STRIDE: f32 = SWATCH_CELL_WIDTH + SWATCH_CELL_GAP;
@@ -138,6 +152,10 @@ impl Render for ThemeGrid {
             "theme-scroller-dark"
         };
         let scroll = self.scroll.clone();
+        let separate = self
+            .view
+            .upgrade()
+            .is_some_and(|desktop| desktop.read(cx).preferences.separate_theme_profiles);
 
         div()
             .flex()
@@ -145,9 +163,8 @@ impl Render for ThemeGrid {
             .gap_2()
             .child(
                 div()
-                    .text_sm()
-                    .font_semibold()
-                    .text_color(themes::label_foreground(&cx.theme().colors))
+                    .text_xs()
+                    .text_color(themes::muted_text(&cx.theme().colors))
                     .child(label.clone()),
             )
             .child(
@@ -159,7 +176,7 @@ impl Render for ThemeGrid {
                     .w_full()
                     .min_w_0()
                     .flex_shrink_0()
-                    .h(px(128.))
+                    .h(px(swatch_height(separate) + SCROLLBAR_LANE))
                     .relative()
                     .child(
                         h_virtual_list(cx.entity(), scroller_id, sizes, move |grid, range, _, cx| {
@@ -261,24 +278,26 @@ impl DesktopView {
                     .when(badged, |label| label.font_semibold())
                     .child(label.clone()),
             )
-            .child(
-                div()
-                    .id(format!("theme-{entry_id}-profile"))
-                    .test_support()
-                    .h(px(20.))
-                    .text_xs()
-                    .truncate()
-                    .text_color(cx.theme().colors.muted_foreground)
-                    .when_some(profile_caption, |lane, caption| {
-                        lane.role(gpui_kit::Role::Label).aria_label(caption.clone()).child(caption)
-                    }),
-            );
+            .when(separate, |swatch| {
+                swatch.child(
+                    div()
+                        .id(format!("theme-{entry_id}-profile"))
+                        .test_support()
+                        .h(px(20.))
+                        .text_xs()
+                        .truncate()
+                        .text_color(cx.theme().colors.muted_foreground)
+                        .when_some(profile_caption, |lane, caption| {
+                            lane.role(gpui_kit::Role::Label).aria_label(caption.clone()).child(caption)
+                        }),
+                )
+            });
         desktop_ghost_button(id)
             .accessibility_label(if badged { format!("{label} ({badge})") } else { label })
             .toggled(active)
             .w(px(SWATCH_CELL_WIDTH))
             .flex_shrink_0()
-            .h(px(SWATCH_CELL_HEIGHT))
+            .h(px(swatch_height(separate)))
             .p_2()
             .when(active, |button| button.bg(cx.theme().colors.popover))
             .rounded_lg()

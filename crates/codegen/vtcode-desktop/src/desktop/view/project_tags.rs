@@ -30,14 +30,7 @@ pub(super) fn project_tag_chip(tag: &str, selected: bool, colors: &ThemeColor) -
         .child(div().truncate().child(tag.to_owned()))
 }
 
-#[derive(Clone, Copy)]
-enum TagPickerAnchor {
-    Header,
-    AllTags,
-}
-
-/// The shared tag picker body, used by both the compact trigger and the
-/// sidebar section's "All Tags…" row.
+/// Body of the tag picker behind the Projects heading's filter button.
 fn tag_picker_content(
     view: WeakEntity<DesktopView>,
     search: Entity<InputState>,
@@ -174,7 +167,6 @@ fn tag_picker_content(
 
 fn tag_filter_popover(
     id: &'static str,
-    anchor: TagPickerAnchor,
     trigger: Button,
     open: bool,
     view: WeakEntity<DesktopView>,
@@ -190,51 +182,16 @@ fn tag_filter_popover(
         .on_open_change(move |is_open, window, cx| {
             let _updated = open_view.update(cx, |view, cx| {
                 // Kit does not announce prop-driven closes, so reset on both
-                // transitions and keep only one picker open at a time.
+                // transitions.
                 view.tag_panel
                     .tag_search
                     .update(cx, |input, cx| input.set_value("", window, cx));
-                match anchor {
-                    TagPickerAnchor::Header => {
-                        view.tag_panel.tag_filter_open = *is_open;
-                        if *is_open {
-                            view.tag_panel.tag_all_open = false;
-                        }
-                    }
-                    TagPickerAnchor::AllTags => {
-                        view.tag_panel.tag_all_open = *is_open;
-                        if *is_open {
-                            view.tag_panel.tag_filter_open = false;
-                        }
-                    }
-                }
+                view.tag_panel.tag_filter_open = *is_open;
                 cx.notify();
             });
         })
         .trigger(trigger)
         .content(tag_picker_content(view, search))
-}
-
-/// The section is a quick-access list, not the full tag registry: many tags
-/// would push the sidebar's thread list (a `flex_1` region) down to zero.
-const MAX_SECTION_TAG_ROWS: usize = 8;
-
-/// Radio marker for the section's single-select tag rows.
-fn tag_radio(selected: bool, colors: &ThemeColor) -> AnyElement {
-    div()
-        .size(gpui_kit::rems(1.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .border_1()
-        .border_color(if selected {
-            colors.primary
-        } else {
-            themes::soft_edge_color(colors)
-        })
-        .when(selected, |marker| marker.child(div().size(gpui_kit::rems(0.5)).rounded_full().bg(colors.primary)))
-        .into_any_element()
 }
 
 impl DesktopView {
@@ -304,7 +261,7 @@ impl DesktopView {
 
     /// Apply a new active set, prune stale entries, and move an untouched
     /// landing page into the resulting context. Shared by every filter path
-    /// so the auto-switch rule cannot drift between pickers and radio rows.
+    /// so the auto-switch rule cannot drift between them.
     fn apply_tag_filter(&mut self, next: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         if self.preferences.workspace_tags.active == next {
             return;
@@ -345,14 +302,6 @@ impl DesktopView {
         self.apply_tag_filter(next, window, cx);
     }
 
-    /// Radio-row semantics: selecting the already-selected tag is a no-op.
-    pub(super) fn select_tag_context(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.preferences.workspace_tags.active.as_slice() == [tag] {
-            return;
-        }
-        self.apply_tag_filter(vec![tag.to_owned()], window, cx);
-    }
-
     pub(super) fn clear_tag_filter(&mut self, cx: &mut Context<Self>) {
         self.preferences.workspace_tags.active.clear();
         self.commit_tag_change(true, cx);
@@ -360,10 +309,9 @@ impl DesktopView {
 
     pub(super) fn open_tag_manager(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.disarm_double_escape();
-        // Deferred popovers paint above modal scrims, so neither picker may
+        // Deferred popovers paint above modal scrims, so the picker may not
         // survive the manager opening.
         self.tag_panel.tag_filter_open = false;
-        self.tag_panel.tag_all_open = false;
         self.tag_panel
             .tag_search
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -473,127 +421,12 @@ impl DesktopView {
             .toggled(self.tag_panel.tag_filter_open || active);
         tag_filter_popover(
             "project-tag-filter-popover",
-            TagPickerAnchor::Header,
             trigger,
-            self.tag_panel.tag_filter_open && !self.tag_panel.tag_all_open,
+            self.tag_panel.tag_filter_open,
             cx.entity().downgrade(),
             self.tag_panel.tag_search.clone(),
         )
         .into_any_element()
-    }
-
-    /// Collapsible Tags section in the workspace sidebar: quick single-tag
-    /// filters, plus "All Tags…" for the searchable multi-select picker.
-    pub(super) fn render_tag_section(&self, cx: &mut Context<Self>) -> AnyElement {
-        let colors = cx.theme().colors;
-        let expanded = self.tag_panel.tag_section_expanded;
-        let title = "Tags";
-        let header = desktop_ghost_button("tag-section-toggle")
-            .w_full()
-            .px_0()
-            .accessibility_label(format!("{} {title}", if expanded { "Collapse" } else { "Expand" }))
-            .toggled(expanded)
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(eyebrow_label(title, &colors))
-                    .child(transcript_chevron_lane(expanded).text_color(colors.muted_foreground)),
-            )
-            .on_click(cx.listener(|view: &mut Self, _, window, cx| {
-                view.tag_panel.tag_section_expanded = !view.tag_panel.tag_section_expanded;
-                if !view.tag_panel.tag_section_expanded {
-                    view.tag_panel.tag_all_open = false;
-                    view.tag_panel
-                        .tag_search
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                }
-                cx.notify();
-            }));
-
-        let mut section = div().w_full().flex().flex_col().gap_1().child(header);
-        if expanded {
-            let state = &self.preferences.workspace_tags;
-            let tags = state.all_tags();
-            let total_tags = tags.len();
-            let active = state.active.clone();
-            let pinned_tags = self.preferences.pinned.tags.clone();
-            // Keep active tags in the quick list even when it is capped, so
-            // the selected state is always visible without opening the picker.
-            let mut tags = tags.into_iter().collect::<Vec<_>>();
-            tags.sort_by(|(left, _), (right, _)| {
-                active.contains(right).cmp(&active.contains(left)).then(left.cmp(right))
-            });
-            let mut body = div().w_full().flex().flex_col().gap_1();
-            for (tag, count) in tags.into_iter().take(MAX_SECTION_TAG_ROWS) {
-                let selected = active.contains(&tag);
-                let pinned = pinned_tags.contains(&tag);
-                let tag_for_click = tag.clone();
-                let tag_for_pin = tag.clone();
-                body = body.child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(
-                            desktop_ghost_button(format!("tag-section-{tag}"))
-                                .flex_1()
-                                .justify_start()
-                                .accessibility_label(format!("{tag}, {count} projects"))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .w_full()
-                                        .child(tag_radio(selected, &colors))
-                                        .child(div().flex_1().min_w_0().truncate().text_sm().child(tag.clone()))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(colors.muted_foreground)
-                                                .child(count.to_string()),
-                                        ),
-                                )
-                                .toggled(selected)
-                                .on_click(cx.listener(move |view: &mut Self, _, window, cx| {
-                                    view.select_tag_context(&tag_for_click, window, cx);
-                                })),
-                        )
-                        .child(
-                            desktop_ghost_button(format!("tag-section-pin-{tag}"))
-                                .icon(IconName::Pin)
-                                .desktop_selected(pinned, &colors)
-                                .accessibility_label(format!("{} tag {tag}", if pinned { "Unpin" } else { "Pin" }))
-                                .tooltip(format!("{} {tag}", if pinned { "Unpin" } else { "Pin" }))
-                                .on_click(cx.listener(move |view: &mut Self, _, _, cx| {
-                                    view.toggle_pin_tag(&tag_for_pin, cx);
-                                })),
-                        ),
-                );
-            }
-            section = section.child(body);
-            let all_trigger = desktop_ghost_button("tag-section-all")
-                .accessibility_label("All Tags…")
-                .child(navigation_label("All Tags…".to_owned(), IconName::Layers2, false, colors.primary))
-                .tooltip(format!("{total_tags} tags"))
-                .w_full()
-                .justify_start()
-                .toggled(self.tag_panel.tag_all_open);
-            section = section.child(tag_filter_popover(
-                "tag-section-all-popover",
-                TagPickerAnchor::AllTags,
-                all_trigger,
-                self.tag_panel.tag_all_open && !self.tag_panel.tag_filter_open,
-                cx.entity().downgrade(),
-                self.tag_panel.tag_search.clone(),
-            ));
-        }
-        section.into_any_element()
     }
 }
 

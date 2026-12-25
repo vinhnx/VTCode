@@ -68,6 +68,7 @@ impl DesktopView {
             )
             .child(
                 desktop_primary_button("save-secret")
+                    .self_start()
                     .desktop_disabled(!sendable)
                     .label(if pending {
                         rust_i18n::t!("app.secrets.saving").to_string()

@@ -71,7 +71,7 @@ fn pinned_project_survives_mru_eviction_and_stays_at_the_head(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn project_pin_button_toggles_from_the_sidebar_and_the_picker(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
-    let inline_id = format!("pin-{}", opaque_path_element_id("workspace", "/ws/alpha"));
+    let inline_id = format!("pin-{}", opaque_path_element_id("pinned-workspace", "/ws/alpha"));
     let picker_id = format!("pin-{}", opaque_path_element_id("recent-workspace-popover", "/ws/alpha"));
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
@@ -195,7 +195,7 @@ fn pinned_tag_is_a_quick_filter_and_does_not_change_the_active_context(cx: &mut 
 }
 
 #[gpui_kit::test]
-fn tag_section_pin_button_toggles_without_changing_the_filter(cx: &mut TestAppContext) {
+fn tag_picker_pin_button_toggles_without_changing_the_filter(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
@@ -204,14 +204,16 @@ fn tag_section_pin_button_toggles_without_changing_the_filter(cx: &mut TestAppCo
             cx.notify();
         });
         window.render_frame(cx);
-        window.click("tag-section-pin-work", cx);
+        window.click("project-tag-filter", cx);
+        window.render_frame(cx);
+        window.click("tag-filter-pin-work", cx);
         window.render_frame(cx);
         assert!(view.read(cx).preferences.pinned.is_tag_pinned("work"));
-        assert_eq!(window.find("tag-section-pin-work").checked(), Some(true));
+        assert_eq!(window.find("tag-filter-pin-work").checked(), Some(true));
         assert!(view.read(cx).preferences.workspace_tags.active.is_empty());
         assert!(window.try_find("pinned-tag-work").is_some());
 
-        window.click("tag-section-pin-work", cx);
+        window.click("tag-filter-pin-work", cx);
         window.render_frame(cx);
         assert!(!view.read(cx).preferences.pinned.is_tag_pinned("work"));
         assert!(window.try_find("pinned-section").is_none());
@@ -320,6 +322,53 @@ fn pin_action_toggles_from_the_thread_menu_and_collapse_hides_rows(cx: &mut Test
         view.update(cx, |view, cx| view.toggle_pin_thread("/ws/alpha", "thread-a", cx));
         window.render_frame(cx);
         assert!(window.try_find("pinned-section").is_none(), "an empty section must not take space");
+    })
+    .unwrap();
+}
+
+/// One project is one row: pinning moves it, and folding Pinned gives it back.
+#[gpui_kit::test]
+fn a_pinned_project_is_listed_once(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let pinned_row = opaque_path_element_id("pinned-workspace", "/ws/alpha");
+    let inline_row = opaque_path_element_id("workspace", "/ws/alpha");
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.workspace = Some("/ws/alpha".into());
+            view.preferences.recent_workspaces = vec!["/ws/alpha".into(), "/ws/beta".into()];
+            let _ = view.preferences.pinned.toggle_workspace("/ws/alpha");
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window.try_find(pinned_row.clone()).is_some());
+        assert!(window.try_find(inline_row.clone()).is_none(), "the pinned project is not repeated");
+        assert!(window.try_find(opaque_path_element_id("workspace", "/ws/beta")).is_some());
+
+        window.click("pinned-section-toggle", cx);
+        window.render_frame(cx);
+        assert!(window.try_find(pinned_row.clone()).is_none());
+        assert!(window.try_find(inline_row.clone()).is_some(), "a folded section must not hide the project");
+    })
+    .unwrap();
+}
+
+/// The hidden pin button keeps its lane, so hovering a row moves nothing.
+#[gpui_kit::test]
+fn hovering_a_project_row_moves_nothing(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let row = opaque_path_element_id("workspace", "/ws/beta");
+    let pin = format!("pin-{row}");
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.preferences.recent_workspaces = vec!["/ws/beta".into()];
+            cx.notify();
+        });
+        window.render_frame(cx);
+        let before = (window.find(row.clone()).bounds(), window.find(pin.clone()).bounds());
+        assert!(before.1.size.width > px(0.) && before.1.left() >= before.0.right());
+        window.hover(row.clone(), cx);
+        window.render_frame(cx);
+        assert_eq!((window.find(row.clone()).bounds(), window.find(pin.clone()).bounds()), before);
     })
     .unwrap();
 }

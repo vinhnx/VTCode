@@ -101,7 +101,7 @@ impl DesktopView {
             .test_support()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child({
                 let group_title = rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string();
                 let command = props.terminal_command.clone();
@@ -176,6 +176,8 @@ impl DesktopView {
                                 .test_support()
                                 .role(gpui_kit::Role::Status)
                                 .aria_label(service_status_label)
+                                // A row, so the tag hugs its text.
+                                .flex()
                                 .child(service_status),
                         )
                         .child(service_details),

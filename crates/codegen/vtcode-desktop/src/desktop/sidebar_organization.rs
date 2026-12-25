@@ -278,7 +278,10 @@ fn rows_for_remaining(
                 }
             }
             if pinned_count < len {
-                rows.push(SidebarRow::RecentSection { count: len - pinned_count, start: *ordinal });
+                // The list's own heading already names a lone group.
+                if *ordinal > 0 {
+                    rows.push(SidebarRow::RecentSection { count: len - pinned_count, start: *ordinal });
+                }
                 for position in pinned_count..len {
                     push_session(&mut rows, ordinal, index_at(position));
                 }

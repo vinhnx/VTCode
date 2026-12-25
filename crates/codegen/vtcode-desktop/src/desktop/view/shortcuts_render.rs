@@ -109,7 +109,7 @@ impl DesktopView {
         };
         actions = actions
             .child(
-                desktop_danger_button("reset-shortcuts")
+                desktop_secondary_button("reset-shortcuts")
                     .label(rust_i18n::t!("app.shortcuts.reset_all").to_string())
                     .on_click({
                         let view = view.clone();
@@ -156,14 +156,14 @@ impl DesktopView {
             );
         }
 
-        let group = settings_group_box(rust_i18n::t!("app.shortcuts.group_label").to_string(), colors)
-            .child(
+        let group = settings_group_box_untitled()
+            .intro(
                 div()
                     .text_xs()
                     .text_color(cx.theme().colors.muted_foreground)
                     .child(description),
             )
-            .child(
+            .intro(
                 div().flex().gap_2().child(
                     Input::new(&props.search_input)
                         .id("shortcut-search")
@@ -175,7 +175,7 @@ impl DesktopView {
                         .cleanable(true),
                 ),
             )
-            .child(actions)
+            .intro(actions)
             .children(children)
             .children(props.message.as_ref().map(|message| {
                 div()
@@ -215,7 +215,7 @@ impl DesktopView {
         div()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child(accessible_group_box(
                 "keyboard-shortcuts-group",
                 rust_i18n::t!("app.shortcuts.group_label").to_string(),
@@ -474,8 +474,8 @@ fn shortcut_row_content(
                 }),
         )
         .child(
-            desktop_danger_button(format!("shortcut-remove-{}", id.as_str()))
-                .icon(Icon::new(IconName::Trash).size_4())
+            desktop_ghost_button(format!("shortcut-remove-{}", id.as_str()))
+                .icon(Icon::new(IconName::Trash).size_4().text_color(faded))
                 .small()
                 .accessibility_label(rust_i18n::t!("app.shortcuts.remove_for", label = command.label()).to_string())
                 .desktop_disabled(staged.is_empty())

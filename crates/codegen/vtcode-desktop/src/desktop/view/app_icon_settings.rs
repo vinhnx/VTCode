@@ -113,7 +113,7 @@ impl DesktopView {
             "appearance-app-icon-group",
             title.clone(),
             settings_group_box(title, colors)
-                .child(row_description(
+                .intro(row_description(
                     rust_i18n::t!("app.settings.appearance.app_icon_description").to_string(),
                     colors,
                 ))

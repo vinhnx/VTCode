@@ -82,6 +82,11 @@ pub(in crate::desktop) mod settings {
     /// 832px: the widest a page of settings rows may grow, so a label and its
     /// control stay within one glance of each other on a wide display.
     pub(in crate::desktop) const PAGE_MAX_WIDTH: Rems = rems(52.);
+    /// 40px between groups. Rows sit 25px apart, so the larger step is what
+    /// says a new group starts.
+    pub(in crate::desktop) const GROUP_GAP: Rems = rems(2.5);
+    /// 160px: a row's text narrower than this sends the control to a new line.
+    pub(in crate::desktop) const ROW_TEXT_MIN_WIDTH: Rems = rems(10.);
 }
 
 /// Fixed 16px lane that holds a tool indicator, a chevron, or a notice marker.

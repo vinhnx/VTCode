@@ -10,7 +10,7 @@ use gpui_kit::component::input::{
     EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, InputHighlighterFactory, Rope,
 };
 use gpui_kit::component::theme::ThemeColor;
-use gpui_kit::gpui::{Context, FontWeight, HighlightStyle, Hsla, SharedString, Window};
+use gpui_kit::{Context, FontWeight, HighlightStyle, Hsla, SharedString, Window};
 use vtcode_commons::prompt_tokens::{InputTokenKind, tokenize_input};
 
 /// Language name that selects this highlighter on the composer `EditorState`.
@@ -87,8 +87,8 @@ fn token_style(foreground: Hsla, bold: bool, underline: bool) -> HighlightStyle 
     HighlightStyle {
         color: Some(foreground),
         font_weight: bold.then_some(FontWeight::BOLD),
-        underline: underline.then_some(gpui_kit::gpui::UnderlineStyle {
-            thickness: gpui_kit::gpui::px(1.),
+        underline: underline.then_some(gpui_kit::UnderlineStyle {
+            thickness: gpui_kit::px(1.),
             color: Some(foreground),
             wavy: false,
         }),

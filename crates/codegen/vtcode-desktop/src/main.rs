@@ -1,5 +1,9 @@
 //! Native GPUI desktop client for the VT Code local service.
 
+// GPUI's derive macros emit `::gpui` paths; the Kit re-exports them.
+#[cfg(target_os = "macos")]
+extern crate gpui_kit as gpui;
+
 #[cfg(target_os = "macos")]
 rust_i18n::i18n!("locales", fallback = "en");
 

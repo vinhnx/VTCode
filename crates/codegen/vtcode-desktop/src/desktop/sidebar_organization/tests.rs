@@ -280,3 +280,16 @@ fn needs_attention_section_collects_flagged_threads_before_later_sections() {
         serde_json::to_string(&CustomSectionFilter::NeedsAttention).is_ok_and(|json| json == "\"needs_attention\"")
     );
 }
+
+#[test]
+fn a_lone_group_gets_no_heading_of_its_own() {
+    let all = sessions();
+    let pins = PinnedState::default();
+    let tags = ProjectTagsState::default();
+    let organization = SidebarOrganization::default();
+    let visible = visible_sessions(&all, &pins, &tags, None, &organization);
+    let rows = sidebar_rows(&visible, &context(&pins, &tags, None), &organization);
+    assert_eq!(rows.len(), visible.len());
+    assert!(rows.iter().all(|row| matches!(row, SidebarRow::Session { .. })));
+    assert_eq!(row_index_for_session(&rows, 3), 3, "keyboard scroll follows the headerless list");
+}

@@ -24,7 +24,7 @@ use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::empty::{
     Empty as EmptyState, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle,
 };
-use gpui_kit::component::group_box::{GroupBox, GroupBoxVariants};
+use gpui_kit::component::group_box::GroupBox;
 use gpui_kit::component::input::{
     Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor,
     EditorState, Enter, IndentInline, Input, InputEvent, InputGroup, InputGroupAddon, InputGroupAddonAlignment,
@@ -276,8 +276,8 @@ mod updates;
 mod workspace;
 mod workspace_picker;
 use workspace_picker::{
-    MAX_INLINE_PROJECT_ROWS, WorkspacePickerSurface, WorkspaceRowClick, WorkspaceRowPin, inline_projects,
-    recent_workspace_list, workspace_picker_popover,
+    MAX_INLINE_PROJECT_ROWS, PINNED_NAMESPACE, WorkspacePickerSurface, WorkspaceRowClick, WorkspaceRowPin,
+    inline_projects, recent_workspace_list, workspace_picker_popover,
 };
 mod workspace_review;
 mod workspace_trust;

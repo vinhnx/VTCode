@@ -40,11 +40,11 @@ impl DesktopView {
             .test_support()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child(accessible_group_box(
                 "notifications-delivery-group",
-                group_title.clone(),
-                settings_group_box(group_title, &colors)
+                group_title,
+                settings_group_box_untitled()
                     .child(settings_row(
                         rust_i18n::t!("app.settings.notifications.enable").to_string(),
                         rust_i18n::t!("app.settings.notifications.enable_description").to_string(),

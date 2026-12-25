@@ -1,4 +1,4 @@
-//! Project-tag sidebar state: filter popover, section disclosure, tag search, the tag manager with per-project editor, rename, and delete confirmation.
+//! Project-tag sidebar state: filter popover, tag search, the tag manager with per-project editor, rename, and delete confirmation.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;
@@ -8,8 +8,6 @@ use super::*;
 pub(crate) struct TagPanelState {
     /// Project-tag filter state owned by the sidebar popover and manager.
     pub(super) tag_filter_open: bool,
-    pub(super) tag_all_open: bool,
-    pub(super) tag_section_expanded: bool,
     pub(super) _tag_search_subscription: Subscription,
     pub(super) tag_search: Entity<InputState>,
     pub(super) tag_manager_open: bool,
@@ -39,8 +37,6 @@ impl TagPanelState {
     ) -> Self {
         Self {
             tag_filter_open: false,
-            tag_all_open: false,
-            tag_section_expanded: true,
             _tag_search_subscription: tag_search_subscription,
             tag_search,
             tag_manager_open: false,

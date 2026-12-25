@@ -5,6 +5,7 @@
 //! truth. Only a small prefix of each group is shown: the thread list below is
 //! a `flex_1` region and must keep room to scroll.
 
+use super::browser::{compact_age, now_unix_secs};
 use super::project_tags::project_tag_chip;
 use super::tabs;
 use super::workspace_picker::{WorkspaceRowClick, WorkspaceRowPin, recent_workspace_list};
@@ -52,11 +53,39 @@ impl DesktopView {
         self.commit_pin_change(changed, cx);
     }
 
+    /// Projects the Pinned section has room for, in pin order.
+    fn pinned_project_rows(&self) -> Vec<String> {
+        self.preferences
+            .pinned
+            .ordered_workspaces(&self.preferences.recent_workspaces)
+            .into_iter()
+            .filter(|path| self.preferences.pinned.is_workspace_pinned(path))
+            .take(MAX_PINNED_PROJECT_ROWS)
+            .collect()
+    }
+
+    /// Projects listed under the Projects heading: the visible ones, minus
+    /// those the open Pinned section already shows above.
+    pub(super) fn sidebar_projects(&self) -> Vec<String> {
+        let mut projects = self.visible_recent_workspaces();
+        if self.pinned_section_expanded {
+            let pinned = self.pinned_project_rows();
+            projects.retain(|path| !pinned.contains(path));
+        }
+        projects
+    }
+
     /// Collapsible Pinned block above the normal workspace sections. Hidden
     /// entirely when nothing is pinned, so it costs no sidebar height on a
     /// fresh installation.
-    pub(super) fn render_pinned_section(&self, menu: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_pinned_section(
+        &self,
+        menu: Option<AnyElement>,
+        show_age: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = cx.theme().colors;
+        let now = now_unix_secs();
         let tags = self.preferences.workspace_tags.all_tags();
         let active = self.preferences.workspace_tags.active.clone();
         let pinned_tags = self
@@ -68,14 +97,7 @@ impl DesktopView {
         // Pins are shortcuts, so this section ignores the active tag filter.
         // The normal lists stay filtered; only these explicit picks are
         // promoted, and they keep pin order rather than server recency.
-        let pinned_projects = self
-            .preferences
-            .pinned
-            .ordered_workspaces(&self.preferences.recent_workspaces)
-            .into_iter()
-            .filter(|path| self.preferences.pinned.is_workspace_pinned(path))
-            .take(MAX_PINNED_PROJECT_ROWS)
-            .collect::<Vec<_>>();
+        let pinned_projects = self.pinned_project_rows();
         let mut pinned_threads = self
             .session_list
             .sessions
@@ -141,8 +163,15 @@ impl DesktopView {
             return section.into_any_element();
         }
 
+        // One kind of pin needs no second heading under "Pinned".
+        let groups = [
+            !pinned_threads.is_empty(),
+            !pinned_projects.is_empty(),
+            !pinned_tags.is_empty(),
+        ];
+        let grouped = groups.into_iter().filter(|present| *present).count() > 1;
         if !pinned_threads.is_empty() {
-            section = section.child(eyebrow_label("Threads", &colors));
+            section = section.when(grouped, |section| section.child(eyebrow_label("Threads", &colors)));
             for session in pinned_threads {
                 let session_id = session.session_id.clone();
                 let workspace = session.workspace.clone();
@@ -156,8 +185,11 @@ impl DesktopView {
                 // Same gate as the sidebar and browser rows: a disconnected
                 // service or a pending switch must not leave a live shortcut.
                 let enabled = self.load_session_available(&session_id);
+                let row_group = format!("row-pinned-thread-{session_id}");
+                let age = show_age.then(|| compact_age(session.updated_at, now)).flatten();
                 section = section.child(
                     div()
+                        .group(row_group.clone())
                         .w_full()
                         .flex()
                         .items_center()
@@ -165,7 +197,7 @@ impl DesktopView {
                         .child(
                             desktop_ghost_button(format!("pinned-thread-{session_id}"))
                                 .accessibility_label(label.clone())
-                                .child(navigation_label(label, IconName::MessagesSquare, selected, colors.primary))
+                                .child(thread_label(label, age, &colors))
                                 .toggled(selected)
                                 .desktop_disabled(!enabled)
                                 .flex_1()
@@ -175,7 +207,8 @@ impl DesktopView {
                                     let _ = view.open_session_row(session_id.clone(), window, cx);
                                 })),
                         )
-                        .child(
+                        .child(RevealedRowAction::new(
+                            row_group,
                             desktop_ghost_button(format!("pinned-thread-unpin-{unpin_id}"))
                                 .icon(IconName::Pin)
                                 .desktop_selected(true, &colors)
@@ -184,7 +217,8 @@ impl DesktopView {
                                 .on_click(cx.listener(move |view, _, _, cx| {
                                     view.toggle_pin_thread(&unpin_workspace, &unpin_id, cx);
                                 })),
-                        )
+                            false,
+                        ))
                         .context_menu(move |menu, _, _| {
                             tabs::session_row_menu(menu, &menu_id, &menu_workspace, tabbed, true)
                         }),
@@ -193,7 +227,7 @@ impl DesktopView {
         }
 
         if !pinned_projects.is_empty() {
-            section = section.child(eyebrow_label("Projects", &colors));
+            section = section.when(grouped, |section| section.child(eyebrow_label("Projects", &colors)));
             let click: WorkspaceRowClick<DesktopView> =
                 Rc::new(|view, path, window, cx| view.select_workspace_from_ui(path, window, cx));
             let pin: WorkspaceRowPin<DesktopView> =
@@ -205,7 +239,7 @@ impl DesktopView {
                 &click,
                 &pin,
                 &is_pinned,
-                "pinned-workspace",
+                PINNED_NAMESPACE,
                 &pinned_projects,
                 current.as_deref(),
                 rows_disabled,
@@ -214,7 +248,7 @@ impl DesktopView {
         }
 
         if !pinned_tags.is_empty() {
-            section = section.child(eyebrow_label("Tags", &colors));
+            section = section.when(grouped, |section| section.child(eyebrow_label("Tags", &colors)));
             let mut chips = div().flex().flex_wrap().items_center().gap_1();
             for tag in pinned_tags {
                 let selected = active.iter().any(|active| active == tag);

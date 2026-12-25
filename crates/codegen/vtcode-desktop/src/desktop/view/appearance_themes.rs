@@ -394,7 +394,7 @@ impl DesktopView {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(group_box_title(title.clone(), colors))
+                    .child(row_title(title.clone(), colors))
                     .child(transcript_chevron_lane(expanded).text_color(colors.muted_foreground)),
             )
             .on_click({
@@ -422,8 +422,8 @@ impl DesktopView {
     fn render_custom_themes_body(props: &CustomThemesProps, view: Entity<Self>, cx: &mut App) -> AnyElement {
         let theme = cx.theme().clone();
         let colors = &theme.colors;
-        let mut body = settings_group_box_untitled(colors)
-            .child(row_description(rust_i18n::t!("app.appearance.custom_themes_description").to_string(), colors));
+        let mut body = settings_group_box_untitled()
+            .intro(row_description(rust_i18n::t!("app.appearance.custom_themes_description").to_string(), colors));
         if let Some(draft) = props.draft.as_ref() {
             body = body.child(Self::render_custom_theme_editor_content(draft, colors, props, view.clone(), cx));
         }

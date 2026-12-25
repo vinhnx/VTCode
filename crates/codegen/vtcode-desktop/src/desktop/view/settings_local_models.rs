@@ -77,7 +77,7 @@ pub(super) fn render_local_models_settings_content(cx: &mut App) -> AnyElement {
         .test_support()
         .flex()
         .flex_col()
-        .gap_4()
+        .gap(themes::layout::settings::GROUP_GAP)
         .child(row_description(intro.to_string(), &colors))
         .children(groups)
         .into_any_element()

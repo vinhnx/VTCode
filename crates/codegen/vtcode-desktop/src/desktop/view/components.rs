@@ -33,7 +33,7 @@ impl DesktopTagExt for Tag {
 pub(super) fn accessible_group_box(
     id: &'static str,
     label: impl Into<gpui_kit::SharedString>,
-    group: GroupBox,
+    group: impl IntoElement,
 ) -> AnyElement {
     div()
         .id(id)
@@ -43,7 +43,7 @@ pub(super) fn accessible_group_box(
         .w_full()
         .min_w_0()
         .flex_shrink_0()
-        .child(group.id(format!("{id}-surface")))
+        .child(group)
         .into_any_element()
 }
 
@@ -254,72 +254,6 @@ pub(super) fn panel_header(leading: impl IntoElement, trailing: impl IntoElement
         .child(trailing)
 }
 
-/// Pre-configured bordered card for settings sections: the fill token plus the
-/// soft 1px theme border, with the title above the surface. Callers chain
-/// `.child(...)`/`.footer(...)` as before.
-///
-/// Padding steps up to `p_6` on both axes: the fill matches the panel
-/// background, so the hairline alone must carry the card gestalt, and the
-/// even band reads as one concentric shape. The boundary (`xl`) stays
-/// airier than the gaps between rows (`lg`). Rows separate by the inherited
-/// Kit `gap_4` air (the Kit Settings rhythm): do not interleave
-/// [`row_divider`] between settings rows.
-pub(super) fn settings_group_box(
-    title: impl Into<gpui_kit::SharedString>,
-    colors: &gpui_kit::component::theme::ThemeColor,
-) -> GroupBox {
-    settings_group_box_untitled(colors).title(group_box_title(title, colors))
-}
-
-/// Untitled variant of [`settings_group_box`] for settings cards whose page
-/// header already names the surface (e.g. the curated configuration
-/// overview): same fill, border, and `p_6` rhythm, no title row.
-pub(super) fn settings_group_box_untitled(colors: &gpui_kit::component::theme::ThemeColor) -> GroupBox {
-    GroupBox::new()
-        .flex_shrink_0()
-        .fill()
-        .content_style(card_border_style(colors).p_6())
-}
-
-/// 1px theme-border outline for a filled Kit `GroupBox` surface, giving cards
-/// the soft Codex-style outline. Applied through `content_style` so the title
-/// and footer keep their unboxed seats above and below the surface.
-pub(super) fn card_border_style(colors: &gpui_kit::component::theme::ThemeColor) -> gpui_kit::StyleRefinement {
-    gpui_kit::StyleRefinement::default()
-        .border_1()
-        .border_color(themes::soft_edge_color(colors))
-}
-
-/// One settings row: title and description stacked left, a control pinned
-/// right and top-aligned to the title frame (never centered on the help
-/// text). The row wraps so the control drops below the text, still
-/// start-aligned, in narrow pages.
-pub(super) fn settings_row(
-    title: impl Into<gpui_kit::SharedString>,
-    description: impl Into<gpui_kit::SharedString>,
-    control: impl IntoElement,
-    colors: &gpui_kit::component::theme::ThemeColor,
-) -> impl IntoElement {
-    let description = description.into();
-    div()
-        .flex()
-        .flex_wrap()
-        .items_start()
-        .justify_between()
-        .gap_3()
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(row_title(title, colors))
-                .when(!description.is_empty(), |text| text.child(row_description(description, colors))),
-        )
-        .child(control)
-}
-
 /// Section headings for Kit group boxes, whose default title renders in muted
 /// metadata text. Headings stay one size step above body text at primary
 /// foreground with semibold weight so they read above body text instead of
@@ -371,31 +305,10 @@ pub(super) fn status_pill(
         .into_any_element()
 }
 
-/// Settings-row title: one step below group headings, semibold at primary
-/// foreground so it reads as the field's label rather than its help text.
-/// Weight and size carry the tier, so the description can keep its bright
-/// secondary tone without the two lines collapsing into one.
-pub(super) fn row_title(
-    text: impl Into<gpui_kit::SharedString>,
-    colors: &gpui_kit::component::theme::ThemeColor,
-) -> impl IntoElement {
-    div().text_sm().font_semibold().text_color(colors.foreground).child(text.into())
-}
-
-/// Settings-row description: one size below the title, set in the brighter
-/// secondary ramp so small muted copy stays readable on every fill. The size
-/// step keeps help text from masquerading as the label on the same line.
-pub(super) fn row_description(
-    text: impl Into<gpui_kit::SharedString>,
-    colors: &gpui_kit::component::theme::ThemeColor,
-) -> impl IntoElement {
-    div().text_xs().text_color(themes::muted_text(colors)).child(text.into())
-}
-
 /// 1px separator for non-settings surfaces (navigation chrome and lists),
 /// drawn in the softened edge tone with breathing room so it reads
-/// as a quiet hairline rather than a rule. Settings groups separate rows by
-/// `gap_4` air instead (see [`settings_group_box`]).
+/// as a quiet hairline rather than a rule. Settings rows draw their own rules
+/// (see [`SettingsGroup`]).
 pub(super) fn row_divider(colors: &gpui_kit::component::theme::ThemeColor) -> impl IntoElement {
     div()
         .w_full()
@@ -540,27 +453,10 @@ impl From<UiIcon> for Icon {
     }
 }
 
-/// Trailing settings toggle: the row title already names the setting, so the
-/// control renders the switch alone and keeps the title as its accessible
-/// name (Kit Settings parity: fields inherit their setting's title). The
-/// row's trailing pin keeps every toggle on one spine with no label lane.
-pub(super) fn settings_switch(
-    id: impl Into<gpui_kit::ElementId>,
-    label: impl Into<gpui_kit::SharedString>,
-    checked: bool,
-    on_click: impl Fn(&bool, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    gpui_kit::component::switch::Switch::new(id)
-        .flex_shrink_0()
-        .checked(checked)
-        .accessibility_label(label.into())
-        .cursor_pointer()
-        .on_click(on_click)
-}
-
 mod buttons;
 mod route_page;
 mod segmented;
+mod settings;
 mod workspace;
 
 pub(in crate::desktop) use buttons::desktop_ghost_button;
@@ -570,6 +466,7 @@ pub(super) use buttons::{
 };
 pub(super) use route_page::*;
 pub(super) use segmented::*;
+pub(super) use settings::*;
 pub(super) use workspace::*;
 
 /// Shared scrim behind every inline modal (palette, review, browser, file
@@ -609,14 +506,23 @@ pub(super) fn navigation_label(
         .gap_2()
         .child(Icon::new(icon).size_4().when(selected, |icon| icon.text_color(accent)))
         .child(div().flex_1().min_w_0().truncate().text_left().child(label))
-        // The status lane is always reserved; selection only repaints it, so
-        // the label truncation point never moves between rows.
-        .child(
-            div()
-                .size(px(5.))
-                .rounded_full()
-                .bg(if selected { accent } else { accent.opacity(0.) }),
-        )
+}
+
+/// Label of a thread row: the title, then a quiet age where there is room.
+/// Every row in these lists is a thread, so none of them needs an icon.
+pub(super) fn thread_label(
+    label: String,
+    age: Option<String>,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> impl IntoElement {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(div().flex_1().min_w_0().truncate().text_left().child(label))
+        .children(age.map(|age| div().flex_shrink_0().text_xs().text_color(colors.muted_foreground).child(age)))
 }
 
 /// Full-color app-icon art for the Bot empty-state media. The About surfaces
@@ -816,12 +722,31 @@ pub(super) fn workspace_short_name(path: &str) -> &str {
 }
 
 /// Display title for a session row: the archived title, or a stable
-/// fallback derived from the session id when no title was persisted.
+/// fallback derived from the session id when no title was persisted. Archive
+/// ids read `session-<project>-<start time>_…`; the start time is the only part
+/// that tells two untitled threads apart.
 pub(super) fn session_display_title(session_id: &str, title: Option<&str>) -> String {
     title.map(str::to_owned).unwrap_or_else(|| {
-        let short = session_id.chars().take(8).collect::<String>();
+        let name = session_id.strip_prefix("session").unwrap_or(session_id).trim_matches('-');
+        let short = session_start_label(name).unwrap_or_else(|| name.chars().take(8).collect());
+        if short.is_empty() {
+            return rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
+        }
         rust_i18n::t!(i18n::SESSION_FALLBACK_TITLE, id = short.as_str()).to_string()
     })
+}
+
+/// Local start time encoded in an archive id, in a locale-neutral form.
+fn session_start_label(name: &str) -> Option<String> {
+    name.split(['-', '_'])
+        .find_map(|part| chrono::NaiveDateTime::parse_from_str(part, "%Y%m%dT%H%M%SZ").ok())
+        .map(|start| {
+            start
+                .and_utc()
+                .with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+        })
 }
 
 pub(super) fn empty_state(

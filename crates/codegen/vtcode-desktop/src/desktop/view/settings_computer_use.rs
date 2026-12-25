@@ -68,33 +68,6 @@ fn snapshot_number(snapshot: Option<&protocol::ConfigSettingsSnapshot>, path: &s
     })
 }
 
-/// Group title row: the Computer glyph, the section label, and — while the
-/// CLI snapshot is available — the master-switch state as a filled pill
-/// sharing the composer's status idiom. `None` (service unreachable)
-/// shows the label without state, since the switch position is unknown.
-fn computer_use_group_title(status: Option<bool>, colors: &gpui_kit::component::theme::ThemeColor) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(Icon::new(IconName::Computer))
-        .child(group_box_title(rust_i18n::t!("app.settings.computer_use.group").to_string(), colors))
-        .when_some(status, |row, enabled| {
-            let state = if enabled {
-                rust_i18n::t!("app.settings.computer_use.status_on").to_string()
-            } else {
-                rust_i18n::t!("app.settings.computer_use.status_off").to_string()
-            };
-            row.child(status_pill(
-                "computer-use-status",
-                rust_i18n::t!("app.settings.computer_use.status_aria", state = state.clone()).to_string(),
-                state,
-                None,
-                colors,
-            ))
-        })
-}
-
 /// User guide block: title plus the four facts a first-time user needs
 /// (where the target lives, where turns run, what the requirements are,
 /// which providers' models are supported).
@@ -234,19 +207,16 @@ impl DesktopView {
                 .child(accessible_group_box(
                     COMPUTER_USE_SETTINGS_GROUP_ID,
                     rust_i18n::t!("app.settings.computer_use.group").to_string(),
-                    settings_group_box_untitled(&theme.colors)
-                        .title(computer_use_group_title(None, &theme.colors))
-                        .child(
-                            div()
-                                .text_color(theme.colors.muted_foreground)
-                                .child(rust_i18n::t!("app.settings.computer_use.unavailable").to_string()),
-                        ),
+                    settings_group_box_untitled().child(
+                        div()
+                            .text_color(theme.colors.muted_foreground)
+                            .child(rust_i18n::t!("app.settings.computer_use.unavailable").to_string()),
+                    ),
                 ))
                 .into_any_element();
         }
         let title = rust_i18n::t!("app.settings.computer_use.enable").to_string();
-        let group = settings_group_box_untitled(&theme.colors)
-            .title(computer_use_group_title(Some(props.enabled), &theme.colors))
+        let group = settings_group_box_untitled()
             .child(settings_row(
                 title.clone(),
                 rust_i18n::t!("app.settings.computer_use.enable_description").to_string(),

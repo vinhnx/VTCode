@@ -43,6 +43,11 @@ fn kit_page_icon(tab: SettingsTab) -> Icon {
     .size(nav_entry_icon_size())
 }
 
+/// The page title sits one step above the group titles beneath it.
+fn page_header_style() -> gpui_kit::StyleRefinement {
+    gpui_kit::StyleRefinement::default().text_xl().font_semibold()
+}
+
 fn kit_single_item_page<R, E>(tab: SettingsTab, page_ix: usize, view: Entity<DesktopView>, render: R) -> SettingPage
 where
     R: Fn(&RenderOptions, &mut Window, &mut App) -> E + 'static,
@@ -119,7 +124,7 @@ impl DesktopView {
                     let config_view = config_view.clone();
                     let motion_view = view.clone();
                     SettingPage::new(rust_i18n::t!("app.configuration.page_title").to_string())
-                        .icon(IconName::Settings2)
+                        .icon(Icon::new(IconName::Settings2).size(nav_entry_icon_size()))
                         .group(
                             SettingGroup::new().item(
                                 SettingItem::render(move |_: &RenderOptions, window: &mut Window, cx: &mut App| {
@@ -266,7 +271,7 @@ impl DesktopView {
                     }
                 },
             };
-            pages.push(page);
+            pages.push(page.header_style(&page_header_style()));
         }
 
         Settings::new(format!("settings-kit-{page_ix}"))

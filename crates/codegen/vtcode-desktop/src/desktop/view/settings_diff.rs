@@ -33,36 +33,46 @@ impl DesktopView {
             "appearance-diff-group",
             title.clone(),
             settings_group_box(title, colors)
-                .child(
-                    gpui_kit::component::switch::Switch::new("diff-soft-wrap")
-                        .label(rust_i18n::t!("app.settings.diff.wrap.label").to_string())
-                        .checked(props.diff.soft_wrap())
-                        .on_click(switch_action(&view, Self::set_diff_soft_wrap)),
-                )
-                .child(
-                    gpui_kit::component::switch::Switch::new("diff-line-numbers")
-                        .label(rust_i18n::t!("app.settings.diff.numbers.label").to_string())
-                        .checked(props.diff.line_numbers())
-                        .on_click(switch_action(&view, Self::set_diff_line_numbers)),
-                )
-                .child(
-                    gpui_kit::component::switch::Switch::new("diff-syntax-highlight")
-                        .label(rust_i18n::t!("app.settings.diff.syntax.label").to_string())
-                        .checked(props.diff.syntax_highlight())
-                        .on_click(switch_action(&view, Self::set_diff_syntax_highlight)),
-                )
-                .child(
-                    gpui_kit::component::switch::Switch::new("diff-file-headers")
-                        .label(rust_i18n::t!("app.settings.diff.headers.label").to_string())
-                        .checked(props.diff.file_headers())
-                        .on_click(switch_action(&view, Self::set_diff_file_headers)),
-                )
-                .child(
-                    gpui_kit::component::switch::Switch::new("diff-change-background")
-                        .label(rust_i18n::t!("app.settings.diff.tint.label").to_string())
-                        .checked(props.diff.change_background())
-                        .on_click(switch_action(&view, Self::set_diff_change_background)),
-                )
+                .child(settings_switch_row(
+                    "diff-soft-wrap",
+                    rust_i18n::t!("app.settings.diff.wrap.label").to_string(),
+                    "",
+                    props.diff.soft_wrap(),
+                    colors,
+                    switch_action(&view, Self::set_diff_soft_wrap),
+                ))
+                .child(settings_switch_row(
+                    "diff-line-numbers",
+                    rust_i18n::t!("app.settings.diff.numbers.label").to_string(),
+                    "",
+                    props.diff.line_numbers(),
+                    colors,
+                    switch_action(&view, Self::set_diff_line_numbers),
+                ))
+                .child(settings_switch_row(
+                    "diff-syntax-highlight",
+                    rust_i18n::t!("app.settings.diff.syntax.label").to_string(),
+                    "",
+                    props.diff.syntax_highlight(),
+                    colors,
+                    switch_action(&view, Self::set_diff_syntax_highlight),
+                ))
+                .child(settings_switch_row(
+                    "diff-file-headers",
+                    rust_i18n::t!("app.settings.diff.headers.label").to_string(),
+                    "",
+                    props.diff.file_headers(),
+                    colors,
+                    switch_action(&view, Self::set_diff_file_headers),
+                ))
+                .child(settings_switch_row(
+                    "diff-change-background",
+                    rust_i18n::t!("app.settings.diff.tint.label").to_string(),
+                    "",
+                    props.diff.change_background(),
+                    colors,
+                    switch_action(&view, Self::set_diff_change_background),
+                ))
                 .child(Self::render_indicator_options_content(props.diff.change_indicator(), colors, view.clone()))
                 .child(Self::render_separator_options_content(props.diff.hunk_separator(), colors, view.clone()))
                 .child(Self::render_hover_options_content(props.diff.hover_highlight(), colors, view.clone()))

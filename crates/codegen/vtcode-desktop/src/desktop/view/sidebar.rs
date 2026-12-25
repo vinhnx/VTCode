@@ -1,6 +1,7 @@
 //! Workspace sidebar: thread, project, and filter sections.
 //! Extracted from `chrome.rs` so the thread/chrome surfaces stay focused.
 
+use super::browser::{compact_age, now_unix_secs};
 use super::sidebar_organization_ui::SectionMenuKind;
 use super::*;
 use gpui_kit::component::menu::ContextMenuExt;
@@ -8,38 +9,54 @@ use gpui_kit::component::menu::ContextMenuExt;
 /// Thread rows that stay visible however much the sections above them grow.
 const MIN_VISIBLE_THREAD_ROWS: f32 = 3.;
 
+/// Narrower sidebars give the whole row to the thread title.
+const THREAD_AGE_MIN_WIDTH: f32 = 220.;
+
 impl DesktopView {
     pub(super) fn render_sidebar(&mut self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
+        let show_age = width >= THREAD_AGE_MIN_WIDTH;
+        let now = now_unix_secs();
         let tag_filter = self.render_tag_filter(cx);
-        let tag_section = self.render_tag_section(cx);
         let pinned_menu = self.render_section_menu("sidebar-menu-pinned", SectionMenuKind::Pinned);
-        let pinned_section = self.render_pinned_section(Some(pinned_menu), cx);
+        let pinned_section = self.render_pinned_section(Some(pinned_menu), show_age, cx);
         let theme = cx.theme().clone();
-        let workspace_section = rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string();
         let projects_section = rust_i18n::t!("app.workspace.projects").to_string();
         let recent_threads_section = rust_i18n::t!("app.workspace.recent_threads").to_string();
-        // The header opener and the inline Projects rows share one projection
-        // and one click path through the shared picker builder.
+        // The picker offers every visible project; the inline rows leave out
+        // the ones already listed under Pinned.
         let view = cx.entity().downgrade();
         let recent = self.visible_recent_workspaces();
+        let projects = self.sidebar_projects();
         let current = self.workspace.as_ref().map(|path| path.display().to_string());
         let picker_disabled = self.workspace_selection.workspace_picker_open
             || !self.workspace_switch_idle()
             || self.submissions.retained_submission.is_some();
-        let workspace_trigger = desktop_ghost_button("choose-workspace")
-            .tooltip_with_action(
-                rust_i18n::t!(i18n::WORKSPACE_CHOOSE).to_string(),
-                &ChooseWorkspace,
-                Some(key_context::DESKTOP),
-            )
-            .label(if self.workspace_selection.workspace_selection_pending {
-                rust_i18n::t!("app.workspace.checking").to_string()
-            } else if self.workspace.is_some() {
-                rust_i18n::t!("app.workspace.change").to_string()
-            } else {
-                rust_i18n::t!("app.workspace.open").to_string()
-            })
+        let choose_label = rust_i18n::t!(i18n::WORKSPACE_CHOOSE).to_string();
+        let choose_trigger = desktop_ghost_button("choose-workspace")
+            .tooltip_with_action(choose_label.clone(), &ChooseWorkspace, Some(key_context::DESKTOP))
             .desktop_disabled(picker_disabled);
+        // With no project row to show, the opener is the section's content and
+        // says what it does; otherwise it is one icon beside the heading.
+        let workspace_trigger = if self.workspace_selection.workspace_selection_pending {
+            choose_trigger.label(rust_i18n::t!("app.workspace.checking").to_string())
+        } else if projects.is_empty() {
+            choose_trigger
+                .w_full()
+                .justify_start()
+                .accessibility_label(choose_label.clone())
+                .child(navigation_label(
+                    rust_i18n::t!("app.workspace.choose_folder").to_string(),
+                    IconName::Folder,
+                    false,
+                    theme.colors.primary,
+                ))
+        } else {
+            choose_trigger
+                .icon(IconName::FolderOpen)
+                .small()
+                .rounded_lg()
+                .accessibility_label(choose_label)
+        };
         let workspace_picker = workspace_picker_popover(
             "sidebar-workspace-popover",
             WorkspacePickerSurface::Sidebar,
@@ -70,39 +87,7 @@ impl DesktopView {
             .min_w(px(MIN_PANE_WIDTH))
             .flex_col()
             .when(!self.preferences.navigation_on_right(), |sidebar| sidebar.pt(px(TOOLBAR_HEIGHT)))
-            .rounded_lg()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(eyebrow_label(workspace_section, &theme.colors))
-                    .child(div().flex().items_center().gap_1().child(workspace_picker)),
-            );
-
-        let workspace_label = self
-            .workspace
-            .as_ref()
-            .and_then(|path| path.file_name())
-            .and_then(|name| name.to_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| rust_i18n::t!("app.workspace.project_placeholder").to_string());
-        sidebar = sidebar.child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(Icon::new(IconName::FolderGit2).text_color(theme.colors.primary))
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .text_sm()
-                        .font_semibold()
-                        .truncate()
-                        .child(workspace_label),
-                ),
-        );
+            .rounded_lg();
 
         sidebar = sidebar.child(
             div()
@@ -159,6 +144,11 @@ impl DesktopView {
         }
         sections = sections.child(pinned_section);
         let projects_menu = self.render_section_menu("sidebar-menu-projects", SectionMenuKind::Projects);
+        let (header_picker, row_picker) = if projects.is_empty() {
+            (None, Some(workspace_picker))
+        } else {
+            (Some(workspace_picker), None)
+        };
         let projects_header = sidebar_section_header(
             "projects-section-header",
             projects_section,
@@ -168,13 +158,16 @@ impl DesktopView {
                     .items_center()
                     .gap_1()
                     .child(tag_filter)
+                    .children(header_picker)
                     .child(projects_menu)
                     .into_any_element(),
             ),
             &theme.colors,
         );
-        sections = sections.child(projects_header);
-        if !recent.is_empty() {
+        sections = sections
+            .child(projects_header)
+            .children(row_picker.map(|picker| div().w_full().child(picker)));
+        if !projects.is_empty() {
             let rows_disabled = !self.workspace_switch_idle() || self.submissions.retained_submission.is_some();
             // The inline rows render under `DesktopView`, so mutate the
             // listener's own state instead of re-entering through `update`.
@@ -189,12 +182,12 @@ impl DesktopView {
                 &pin,
                 &is_pinned,
                 "workspace",
-                &inline_projects(&recent, current.as_deref()),
+                &inline_projects(&projects, current.as_deref()),
                 current.as_deref(),
                 rows_disabled,
                 cx,
             )));
-            let hidden = recent.len().saturating_sub(MAX_INLINE_PROJECT_ROWS);
+            let hidden = projects.len().saturating_sub(MAX_INLINE_PROJECT_ROWS);
             if hidden > 0 {
                 let more_projects = rust_i18n::t!("app.workspace.more_projects", count = hidden).to_string();
                 sections = sections.child(
@@ -221,7 +214,7 @@ impl DesktopView {
             }
         }
 
-        sidebar = sidebar.child(sections.child(tag_section));
+        sidebar = sidebar.child(sections);
 
         // Derive the thread order once per frame. With an active filter or a
         // pin the projection allocates, and the virtual list below would
@@ -271,7 +264,6 @@ impl DesktopView {
         );
         let session_row_height = scale_row_height_for_ui_font(SESSION_ROW_HEIGHT, cx.theme().font_size);
         let session_sizes = self.session_list.session_row_sizes.get(section_rows.len(), session_row_height);
-        let session_primary = theme.colors.primary;
         sidebar = sidebar
             .child(
                 div()
@@ -354,6 +346,10 @@ impl DesktopView {
                                         let label = session_display_title(&session_id, session.title.as_deref());
                                         let running = view.is_session_running(&session_id);
                                         let attention = session.needs_attention;
+                                        // A live marker takes the age's place.
+                                        let age = (show_age && !running && attention.is_none())
+                                            .then(|| compact_age(session.updated_at, now))
+                                            .flatten();
                                         let enabled = view.load_session_available(&session_id);
                                         let keyboard_focused = view.session_list.keyboard_focused_session.as_deref()
                                             == Some(session_id.as_str());
@@ -389,12 +385,7 @@ impl DesktopView {
                                                         .accessibility_label(session_row_accessibility_label(
                                                             &label, running, attention, selected,
                                                         ))
-                                                        .child(navigation_label(
-                                                            label,
-                                                            IconName::MessagesSquare,
-                                                            selected,
-                                                            session_primary,
-                                                        ))
+                                                        .child(thread_label(label, age, &cx.theme().colors))
                                                         .when(running, |button| {
                                                             button.child(running_indicator(
                                                                 format!("session-running-{session_id}"),

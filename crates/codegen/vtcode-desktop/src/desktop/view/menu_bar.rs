@@ -439,7 +439,7 @@ impl DesktopView {
         accessible_group_box(
             "menu-bar-settings-group",
             title.clone(),
-            settings_group_box(title.clone(), &cx.theme().colors).child(settings_row(
+            settings_group_box_untitled().child(settings_row(
                 title.clone(),
                 rust_i18n::t!("app.settings.menu_bar.description").to_string(),
                 gpui_kit::component::switch::Switch::new("show-in-menu-bar")

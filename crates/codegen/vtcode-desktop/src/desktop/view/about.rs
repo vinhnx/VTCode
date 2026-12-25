@@ -262,7 +262,7 @@ impl DesktopView {
             .child(accessible_group_box(
                 "about-settings-group",
                 title,
-                settings_group_box_untitled(&colors)
+                settings_group_box_untitled()
                     .child(identity)
                     .child(Self::about_update_status_row(&props, &view, &colors))
                     .child(Self::about_changelog_row(&props, &view, &colors))

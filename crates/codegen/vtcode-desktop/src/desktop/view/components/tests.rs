@@ -63,8 +63,9 @@ fn secondary_buttons_keep_their_inset_edges() {
     assert_eq!(edges.len(), 2);
     assert!(edges.iter().all(|edge| edge.inset));
     assert_eq!(edges[0].offset.y, px(1.));
-    assert_eq!(edges[1].offset.y, px(-0.5));
-    assert!(edges.iter().all(|edge| edge.spread_radius == px(2.)));
+    assert!(edges.iter().all(|edge| edge.spread_radius == px(1.)));
+    // A strong black frame reads as an outline on a light theme's pale fill.
+    assert!(edges[1].color.a <= 0.3, "frame alpha {}", edges[1].color.a);
 
     assert!(desktop_ghost_button("quiet-ghost").style().box_shadow.is_none());
 }
@@ -103,20 +104,6 @@ fn primary_and_danger_share_weight_and_soft_neutral_shadows() {
     assert!(highlight.inset && shade.inset);
     assert!(highlight.offset.y > px(0.) && shade.offset.y < px(0.));
     assert!(shadows.iter().all(|shadow| shadow.color.s == 0.0 && shadow.color.a < 0.30));
-}
-
-#[gpui_kit::test]
-fn card_border_style_pins_a_1px_theme_border(cx: &mut gpui_kit::TestAppContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        let colors = cx.theme().colors;
-        let style = card_border_style(&colors);
-        assert_eq!(style.border_color, Some(themes::soft_edge_color(&colors)));
-        let widths = style.border_widths;
-        for width in [widths.top, widths.left, widths.bottom, widths.right] {
-            assert_eq!(width, Some(gpui_kit::AbsoluteLength::Pixels(px(1.))));
-        }
-    });
 }
 
 #[test]
@@ -205,4 +192,24 @@ fn shared_motion_tokens_stay_within_ui_animation_policy() {
         motion.easing_exit.sample(0.25) < 0.25 && motion.easing_exit.sample(0.5) < 0.5,
         "exit curve must stay ease-in-shaped for the forward reveal"
     );
+}
+
+#[test]
+fn untitled_threads_are_told_apart() {
+    let start = |id: &str| session_display_title(id, None);
+    let morning = start("session-vtcode-20260304T051500Z_000001-00042");
+    let evening = start("session-vtcode-20260304T181500Z_000001-00042");
+    assert_ne!(morning, evening);
+    assert!(!morning.contains("session-"), "{morning}");
+    let expected = chrono::DateTime::parse_from_rfc3339("2026-03-04T05:15:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Local)
+        .format("%Y-%m-%d %H:%M")
+        .to_string();
+    assert!(morning.ends_with(&expected), "{morning} should end with {expected}");
+    // Ids without a start time keep a short stable name; an empty one is new.
+    assert_eq!(start("session-abcdefghijk"), "Session abcdefgh");
+    assert_eq!(start("0198f2aa-77"), "Session 0198f2aa");
+    assert_eq!(start("session-"), "New thread");
+    assert_eq!(session_display_title("session-x", Some("Fix login")), "Fix login");
 }

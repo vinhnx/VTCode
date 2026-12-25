@@ -133,15 +133,15 @@ pub(super) fn apply_filled_surfaces(colors: &mut ThemeColor) {
     colors.tab_active = state_surface_past(colors.background, colors.foreground, track, surface, SEPARATION_FLOOR);
 }
 
-/// Paint the face highlight first, then mask its outer edge with a recessed
-/// frame. Both layers follow the button's rounded bounds.
+/// A one-pixel frame with a lit top edge. The frame is light enough to read as
+/// an edge on a pale fill, where a strong black would look like an outline.
 pub(in crate::desktop) fn button_inset_edges() -> Vec<BoxShadow> {
     vec![
         BoxShadow::new(px(0.), px(1.), white().opacity(0.10))
-            .spread_radius(px(2.))
+            .spread_radius(px(1.))
             .inset(),
-        BoxShadow::new(px(0.), px(-0.5), black().opacity(0.66))
-            .spread_radius(px(2.))
+        BoxShadow::new(px(0.), px(0.), black().opacity(0.24))
+            .spread_radius(px(1.))
             .inset(),
     ]
 }

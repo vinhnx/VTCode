@@ -39,6 +39,9 @@ pub(super) fn inline_projects(recent: &[String], current: Option<&str>) -> Vec<S
     inline
 }
 
+/// Element namespace of the Pinned section's project rows.
+pub(super) const PINNED_NAMESPACE: &str = "pinned-workspace";
+
 /// Click behavior for one recent-project row. The owner supplies it because
 /// an inline row can mutate its own `DesktopView` listener state directly,
 /// while a popover row must reach it through a weak handle — calling `update`
@@ -74,8 +77,10 @@ pub(super) fn recent_workspace_list<S: 'static>(
         let pin = pin.clone();
         let pin_path = path.clone();
         let pin_label = label.clone();
+        let row_group = format!("row-{}", opaque_path_element_id(namespace, path));
         list = list.child(
             div()
+                .group(row_group.clone())
                 .w_full()
                 .flex()
                 .items_center()
@@ -95,7 +100,8 @@ pub(super) fn recent_workspace_list<S: 'static>(
                             click(state, PathBuf::from(entry_path.clone()), window, cx);
                         })),
                 )
-                .child(
+                .child(RevealedRowAction::new(
+                    row_group,
                     desktop_ghost_button(format!("pin-{}", opaque_path_element_id(namespace, path)))
                         .icon(IconName::Pin)
                         // `desktop_selected` paints the pinned state; bare
@@ -108,7 +114,9 @@ pub(super) fn recent_workspace_list<S: 'static>(
                         .on_click(cx.listener(move |state, _, window, cx| {
                             pin(state, pin_path.clone(), window, cx);
                         })),
-                ),
+                    // Inside the Pinned section the state is already said.
+                    pinned && namespace != PINNED_NAMESPACE,
+                )),
         );
     }
     list.into_any_element()

@@ -48,21 +48,34 @@ impl Render for SettingsRowSpacingProbe {
                         .child(div().id("probe-gap-second").test_support().w_full().h(px(12.))),
                 ),
             )
-            .child(
-                div().id("probe-padding-group").test_support().child(
-                    settings_group_box_untitled(&colors)
-                        .id("probe-padding-group-surface")
-                        .child(div().id("probe-padding-child").test_support().w_full().h(px(12.))),
-                ),
-            )
+            .child(div().id("probe-padding-group").test_support().child(
+                settings_group_box_untitled().child(div().id("probe-padding-child").test_support().w_full().h(px(12.))),
+            ))
             .child(
                 div().id("probe-footer-group").test_support().child(
-                    settings_group_box_untitled(&colors)
-                        .id("probe-footer-group-surface")
-                        .title(div().id("probe-footer-title").test_support().child("Footnote group"))
+                    settings_group_box_untitled()
+                        .intro(div().id("probe-footer-title").test_support().child("Footnote group"))
                         .child(div().id("probe-footer-body").test_support().w_full().h(px(12.)))
                         .footer(div().id("probe-footer-note").test_support().child("Supporting copy")),
                 ),
+            )
+            .child(div().w(gpui_kit::rems(18.)).child(settings_row(
+                "Interface language",
+                "Applies immediately",
+                div().id("probe-wrap-fits").test_support().w(gpui_kit::rems(7.)).h_8(),
+                &colors,
+            )))
+            .child(
+                div()
+                    .id("probe-wrap-row")
+                    .test_support()
+                    .w(gpui_kit::rems(18.))
+                    .child(settings_row(
+                        "Interface language",
+                        "Applies immediately",
+                        div().id("probe-wrap-control").test_support().w(gpui_kit::rems(9.)).h_8(),
+                        &colors,
+                    )),
             )
             .child(div().id("probe-align-row").test_support().child(settings_row(
                 "Interface language",
@@ -141,137 +154,84 @@ fn settings_row_title_outweighs_description(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
-fn settings_group_separates_rows_by_gap_4_air(cx: &mut TestAppContext) {
+/// Runs `check` on the probe at the smallest and largest UI base sizes.
+fn at_both_font_sizes(cx: &mut TestAppContext, check: impl Fn(&mut Window, f32)) {
     let window = open_spacing_probe(cx);
-    // Asymmetric extremes: the Kit Settings rhythm (gap_4 = 1rem) must hold
-    // at the smallest and largest UI base sizes, not just the default.
     for base_size in [14., 24.] {
-        cx.update(|cx| {
-            Theme::update(cx, |theme| {
-                theme.font_size = px(base_size);
-            });
-        });
+        cx.update(|cx| Theme::update(cx, |theme| theme.font_size = px(base_size)));
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            let first = window.find("probe-gap-first").bounds();
-            let second = window.find("probe-gap-second").bounds();
-            let gap = second.origin.y - (first.origin.y + first.size.height);
-            assert!(
-                (gap - px(base_size)).abs() <= px(1.),
-                "rows separate by gap_4 air ({base_size}px) without dividers: gap={gap:?} first={first:?} second={second:?}"
-            );
+            check(window, base_size);
         })
         .unwrap();
     }
 }
 
+/// Rows sit two `gap_3` steps apart with a 1px rule between them.
 #[gpui_kit::test]
-fn settings_group_pads_content_evenly_at_p_6(cx: &mut TestAppContext) {
-    let window = open_spacing_probe(cx);
-    // Titled and untitled variants share one content-style owner, so pinning
-    // the untitled surface pins both. Untitled has no title row, so the
-    // wrapper bounds equal the surface bounds.
-    for base_size in [14., 24.] {
-        cx.update(|cx| {
-            Theme::update(cx, |theme| {
-                theme.font_size = px(base_size);
-            });
-        });
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let group = window.find("probe-padding-group").bounds();
-            let child = window.find("probe-padding-child").bounds();
-            // p_6 = 1.5rem per side on both axes: the visible band stays even
-            // (concentric) and airier than the gap_4 row rhythm.
-            let pad = px(base_size * 1.5);
-            let group_right = group.origin.x + group.size.width;
-            let group_bottom = group.origin.y + group.size.height;
-            for (edge, actual) in [
-                ("leading", child.origin.x - group.origin.x),
-                ("trailing", group_right - (child.origin.x + child.size.width)),
-                ("top", child.origin.y - group.origin.y),
-                ("bottom", group_bottom - (child.origin.y + child.size.height)),
-            ] {
-                assert!(
-                    (actual - pad).abs() <= px(1.),
-                    "section keeps an even {edge} band at {base_size}px: actual={actual:?} want={pad:?} child={child:?} group={group:?}"
-                );
-            }
-        })
-        .unwrap();
-    }
+fn settings_rows_are_separated_by_a_ruled_gap(cx: &mut TestAppContext) {
+    at_both_font_sizes(cx, |window, base_size| {
+        let first = window.find("probe-gap-first").bounds();
+        let second = window.find("probe-gap-second").bounds();
+        let gap = second.top() - first.bottom();
+        assert!((gap - px(base_size * 1.5 + 1.)).abs() < px(0.5), "gap={gap:?} at {base_size}px");
+    });
 }
 
+/// A group is flat: title, rows and footer share the page's own edges.
 #[gpui_kit::test]
-fn settings_group_footer_sits_below_the_surface_on_the_title_spine(cx: &mut TestAppContext) {
-    let window = open_spacing_probe(cx);
-    // Kit renders a GroupBox footer outside the filled surface: it shares the
-    // title's leading edge, sits one gap_2 (0.5rem) under the surface, and is
-    // not inset by `content_style` padding. This is the contract the
-    // `card_border_style` comment relies on for title/footer seats; pin it at
-    // both rem extremes so a future styler cannot silently move the caption
-    // inside the padded body.
-    for base_size in [14., 24.] {
-        cx.update(|cx| {
-            Theme::update(cx, |theme| {
-                theme.font_size = px(base_size);
-            });
-        });
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let title = window.find("probe-footer-title").bounds();
-            let body = window.find("probe-footer-body").bounds();
-            let note = window.find("probe-footer-note").bounds();
-
-            // p_6 on `content_style` insets only the body; the footer keeps the
-            // title/surface leading edge, so the body starts one p_6 to its right.
-            let pad = px(base_size * 1.5);
-            assert!(
-                (body.origin.x - (note.origin.x + pad)).abs() <= px(1.),
-                "body carries the p_6 inset but the footer stays on the spine: body={body:?} note={note:?}"
-            );
-            assert!(
-                (note.origin.x - title.origin.x).abs() <= px(1.),
-                "footer shares the title's leading edge, not the body's: title={title:?} note={note:?}"
-            );
-
-            // The surface bottom is one p_6 below the body; the footer starts
-            // one gap_2 (0.5rem) after that, outside the surface entirely.
-            let gap = note.origin.y - (body.origin.y + body.size.height + pad);
-            let expected = px(base_size * 0.5);
-            assert!(
-                (gap - expected).abs() <= px(1.),
-                "footer sits {expected:?} below the surface at {base_size}px: gap={gap:?} body={body:?} note={note:?}"
-            );
-        })
-        .unwrap();
-    }
+fn settings_group_adds_no_inset(cx: &mut TestAppContext) {
+    at_both_font_sizes(cx, |window, base_size| {
+        let group = window.find("probe-padding-group").bounds();
+        assert_eq!(window.find("probe-padding-child").bounds(), group, "at {base_size}px");
+        let left = window.find("probe-footer-group").bounds().left();
+        let body = window.find("probe-footer-body").bounds();
+        let note = window.find("probe-footer-note").bounds();
+        assert_eq!((window.find("probe-footer-title").bounds().left(), body.left(), note.left()), (left, left, left));
+        assert!(note.top() > body.bottom());
+    });
 }
 
+/// A short control beside two lines of text sits midway between the rules.
 #[gpui_kit::test]
-fn settings_row_pins_control_to_title_frame(cx: &mut TestAppContext) {
-    let window = open_spacing_probe(cx);
-    // Two-line text block (title + description) against a shorter rem-based
-    // control: top alignment pins the control to the title frame instead of
-    // centering it on the help text.
-    for base_size in [14., 24.] {
-        cx.update(|cx| {
-            Theme::update(cx, |theme| {
-                theme.font_size = px(base_size);
-            });
-        });
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let row = window.find("probe-align-row").bounds();
-            let control = window.find("probe-align-control").bounds();
-            assert!(
-                (control.origin.y - row.origin.y).abs() <= px(1.),
-                "control pins to the title frame, not the text-block center, at {base_size}px: row={row:?} control={control:?}"
-            );
-        })
-        .unwrap();
-    }
+fn settings_row_centers_its_control(cx: &mut TestAppContext) {
+    at_both_font_sizes(cx, |window, base_size| {
+        let row = window.find("probe-align-row").bounds();
+        let control = window.find("probe-align-control").bounds();
+        assert!((control.center().y - row.center().y).abs() <= px(1.), "{control:?} in {row:?} at {base_size}px");
+        assert_eq!(control.right(), row.right());
+    });
+}
+
+/// A control that leaves the text too little room drops to its own line.
+#[gpui_kit::test]
+fn settings_row_wraps_only_when_the_text_is_squeezed(cx: &mut TestAppContext) {
+    at_both_font_sizes(cx, |window, base_size| {
+        let row = window.find("probe-wrap-row").bounds();
+        let below = window.find("probe-wrap-control").bounds();
+        assert_eq!(below.left(), row.left(), "at {base_size}px");
+        let beside = window.find("probe-wrap-fits").bounds();
+        assert!(beside.left() > row.left() + px(base_size * 10.), "{beside:?} at {base_size}px");
+    });
+}
+
+/// A select fills its parent, so it must be held on the title's line.
+#[gpui_kit::test]
+fn notification_controls_share_the_trailing_edge(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        select_settings_category(window, 5, cx);
+        let toggle = window.find("notifications-enabled").bounds();
+        let select = window.find("turn-completion-select").bounds();
+        assert_eq!(select.right(), toggle.right(), "select={select:?} toggle={toggle:?}");
+        // Rows of two text lines are equally tall, unless a control wrapped.
+        let next = window.find("notifications-permission").bounds();
+        let (above, below) = (select.center().y - toggle.center().y, next.center().y - select.center().y);
+        assert!((above - below).abs() <= px(1.), "select wrapped: {above:?} above, {below:?} below");
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
@@ -450,18 +410,12 @@ fn settings_container_and_sections_keep_horizontal_air(cx: &mut TestAppContext) 
                 sidebar_row.origin.x + sidebar_row.size.width <= group.origin.x + px(1.),
                 "sidebar sits beside content at {base_size}px: row={sidebar_row:?} group={group:?}"
             );
-            // Section surfaces pad horizontal at `px_6` (1.5rem): the full-
-            // width code preview pins both edges of the air inside the card.
+            // Groups are flat, so a full-width row meets both group edges.
             let preview = window.find("appearance-code-preview").bounds();
-            let group_right = group.origin.x + group.size.width;
-            let air = base_size * 1.5 - 1.;
-            assert!(
-                preview.origin.x - group.origin.x >= px(air),
-                "section keeps leading air at {base_size}px: preview={preview:?} group={group:?}"
-            );
-            assert!(
-                group_right - (preview.origin.x + preview.size.width) >= px(air),
-                "section keeps trailing air at {base_size}px: preview={preview:?} group={group:?}"
+            assert_eq!(
+                (preview.left(), preview.right()),
+                (group.left(), group.right()),
+                "row spans its group at {base_size}px"
             );
         })
         .unwrap();
@@ -488,4 +442,45 @@ fn typography_changes_rescale_kit_radius_tokens(cx: &mut TestAppContext) {
             assert_eq!(theme.radius_lg, gpui_kit::rems(0.75).to_pixels(rem), "large radius at {size}px");
         });
     }
+}
+
+/// Every size stepper reads minus, value, plus, and both share one column.
+#[gpui_kit::test]
+fn font_size_steppers_share_one_column(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            // One and two digits, the widest difference the range allows.
+            view.preferences
+                .set_code_font_size(view.theme_mode, crate::desktop::preferences::MIN_CODE_FONT_SIZE);
+            view.open_settings(window, cx);
+        });
+        window.render_frame(cx);
+        let column = |key: &str| ["0", "value", "1"].map(|part| window.find(format!("font-{key}-{part}")).bounds());
+        let (ui, code) = (column("ui"), column("code"));
+        for [minus, value, plus] in [ui, code] {
+            assert!(minus.right() <= value.left() && value.right() <= plus.left(), "{minus:?} {value:?} {plus:?}");
+        }
+        for (upper, lower) in ui.iter().zip(&code) {
+            assert_eq!((upper.left(), upper.right()), (lower.left(), lower.right()));
+        }
+    })
+    .unwrap();
+}
+
+/// Switches sit on the trailing edge on every page, not beside their label.
+#[gpui_kit::test]
+fn accessibility_switches_share_the_trailing_edge(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        select_settings_category(window, 2, cx);
+        let card = window.find("accessibility-display-group").bounds();
+        let status_bar = window.find("show-status-bar").bounds();
+        let contrast = window.find("high-contrast").bounds();
+        assert_eq!(status_bar.right(), contrast.right());
+        assert!(status_bar.left() > card.center().x, "switch={status_bar:?} card={card:?}");
+    })
+    .unwrap();
 }

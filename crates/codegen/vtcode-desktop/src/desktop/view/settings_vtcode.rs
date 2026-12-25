@@ -71,7 +71,7 @@ impl DesktopView {
             .test_support()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child(Self::render_provider_settings_content(&props, view.clone(), cx))
             .child(Self::render_diagnostics_settings_content(&props.diagnostics, view.clone(), cx))
             .child(Self::render_shared_preferences_content(&props.shared, view.clone(), cx))

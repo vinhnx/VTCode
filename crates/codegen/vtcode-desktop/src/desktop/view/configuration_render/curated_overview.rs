@@ -42,10 +42,15 @@ impl DesktopView {
         div()
             .flex()
             .flex_col()
-            .gap_4()
-            .child(Self::render_curated_header_content(&props.curated, view.clone(), &colors))
-            .child(Self::render_curated_overview_card_content(snapshot, &props.curated, view.clone(), &colors))
-            .child(section_label(rust_i18n::t!("app.configuration.model_features").to_string(), &colors))
+            .gap(themes::layout::settings::GROUP_GAP)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(Self::render_curated_header_content(&props.curated, view.clone(), &colors))
+                    .child(Self::render_curated_overview_card_content(snapshot, &props.curated, view.clone(), &colors)),
+            )
             .child(Self::render_curated_efforts_card_content(&props.curated, view.clone(), &colors))
             .child(Self::render_config_page_footer_content(&props.cli, props.server_version.as_deref(), &colors))
             .into_any_element()
@@ -63,14 +68,8 @@ impl DesktopView {
             .items_center()
             .justify_between()
             .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(content_page_title(rust_i18n::t!("app.configuration.page_title").to_string(), colors))
-                    .child(row_description(rust_i18n::t!("app.configuration.tagline").to_string(), colors)),
-            )
+            // The settings host already titles the page.
+            .child(row_description(rust_i18n::t!("app.configuration.tagline").to_string(), colors))
             .child(
                 desktop_ghost_button("open-config-file")
                     .label(rust_i18n::t!("app.configuration.open_file").to_string())
@@ -94,7 +93,7 @@ impl DesktopView {
         view: Entity<Self>,
         colors: &gpui_kit::component::theme::ThemeColor,
     ) -> AnyElement {
-        let mut card = settings_group_box_untitled(colors);
+        let mut card = settings_group_box_untitled();
         for row in curated::curated_rows().iter() {
             card = card.child(Self::render_curated_row_content(row, snapshot, curated, view.clone(), colors));
         }

@@ -129,6 +129,7 @@ impl DesktopView {
             )
             .child(
                 desktop_secondary_button("onboarding-ready-button")
+                    .self_start()
                     .small()
                     .accessibility_label(ready_label.clone())
                     .tooltip_with_action(ready_label.clone(), &OnboardingReady, Some(key_context::DESKTOP))

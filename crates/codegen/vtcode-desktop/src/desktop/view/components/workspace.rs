@@ -74,3 +74,38 @@ pub(in crate::desktop::view) fn sidebar_section_header(
         .when_some(trailing, |header, trailing| header.child(trailing))
         .into_any_element()
 }
+
+/// A row's secondary button that stays out of sight until the row is hovered
+/// or the button takes keyboard focus. It always keeps its space, so nothing in
+/// the row moves. `shown` keeps it visible when it carries state, such as a pin.
+#[derive(IntoElement)]
+pub(in crate::desktop::view) struct RevealedRowAction {
+    id: gpui_kit::SharedString,
+    group: gpui_kit::SharedString,
+    button: Button,
+    shown: bool,
+}
+
+impl RevealedRowAction {
+    /// `group` names the hover group set on the row itself.
+    pub(in crate::desktop::view) fn new(group: impl Into<gpui_kit::SharedString>, button: Button, shown: bool) -> Self {
+        let group = group.into();
+        Self {
+            id: format!("{group}-action").into(),
+            group,
+            button,
+            shown,
+        }
+    }
+}
+
+impl RenderOnce for RevealedRowAction {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window.use_keyed_state(self.id, cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        let shown = self.shown || focus.is_focused(window);
+        div()
+            .flex_shrink_0()
+            .when(!shown, |lane| lane.opacity(0.).group_hover(self.group, |lane| lane.opacity(1.)))
+            .child(self.button.track_focus(&focus))
+    }
+}

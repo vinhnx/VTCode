@@ -40,7 +40,7 @@ impl DesktopView {
                         && (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek)
                         && !narrow_panel
                         && (surface == WorkspacePickerSurface::Sidebar
-                            || self.visible_recent_workspaces().len() > MAX_INLINE_PROJECT_ROWS)
+                            || self.sidebar_projects().len() > MAX_INLINE_PROJECT_ROWS)
                 }
                 WorkspacePickerSurface::Welcome => route == Route::Workspace && self.welcome_workspace_chip_visible(),
                 WorkspacePickerSurface::Composer => {

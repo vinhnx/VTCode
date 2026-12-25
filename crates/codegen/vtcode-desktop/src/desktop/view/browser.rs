@@ -171,7 +171,7 @@ fn recency_order(a: Option<u64>, b: Option<u64>) -> std::cmp::Ordering {
 /// Locale-neutral compact age ("45s", "12m", "3h", "9d") for triage lanes.
 /// Unknown timestamps yield no lane rather than a wrong one, and clock skew
 /// saturates to zero instead of wrapping.
-fn compact_age(updated_at: Option<u64>, now_secs: u64) -> Option<String> {
+pub(super) fn compact_age(updated_at: Option<u64>, now_secs: u64) -> Option<String> {
     let age = now_secs.saturating_sub(updated_at?);
     let (value, unit) = match age {
         0..60 => (age, "s"),
@@ -182,7 +182,7 @@ fn compact_age(updated_at: Option<u64>, now_secs: u64) -> Option<String> {
     Some(format!("{value}{unit}"))
 }
 
-fn now_unix_secs() -> u64 {
+pub(super) fn now_unix_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())

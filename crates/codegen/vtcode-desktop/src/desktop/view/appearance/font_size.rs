@@ -28,51 +28,50 @@ impl DesktopView {
                 preferences::MAX_UI_FONT_SIZE,
             )
         };
+        let step = |index: usize, delta: i16| {
+            let view = view.clone();
+            desktop_ghost_button(format!("font-{key}-{index}"))
+                .label(if delta < 0 { "−" } else { "+" })
+                .accessibility_label(format!(
+                    "{} {label}",
+                    if delta < 0 {
+                        rust_i18n::t!("app.appearance.decrease")
+                    } else {
+                        rust_i18n::t!("app.appearance.increase")
+                    }
+                ))
+                .desktop_disabled(if delta < 0 { size <= minimum } else { size >= maximum })
+                .on_click(move |_, _: &mut Window, cx: &mut App| {
+                    view.update(cx, |view, cx| {
+                        let current = if code {
+                            view.preferences.typography_for(view.theme_mode).code_font_size
+                        } else {
+                            view.preferences.typography_for(view.theme_mode).ui_font_size
+                        };
+                        let next = if delta < 0 {
+                            current.saturating_sub(1)
+                        } else {
+                            current.saturating_add(1)
+                        }
+                        .clamp(minimum, maximum);
+                        if code {
+                            view.preferences.set_code_font_size(view.theme_mode, next);
+                        } else {
+                            view.preferences.set_ui_font_size(view.theme_mode, next);
+                        }
+                        view.apply_typography(cx);
+                        view.save_preferences();
+                    });
+                })
+        };
         settings_row(
             label.clone(),
             description,
             div()
                 .flex()
                 .items_center()
-                .gap_2()
-                .children([-1i16, 1].into_iter().enumerate().map(|(index, delta)| {
-                    desktop_ghost_button(format!("font-{key}-{index}"))
-                        .label(if delta < 0 { "−" } else { "+" })
-                        .accessibility_label(format!(
-                            "{} {label}",
-                            if delta < 0 {
-                                rust_i18n::t!("app.appearance.decrease")
-                            } else {
-                                rust_i18n::t!("app.appearance.increase")
-                            }
-                        ))
-                        .desktop_disabled(if delta < 0 { size <= minimum } else { size >= maximum })
-                        .on_click({
-                            let view = view.clone();
-                            move |_, _: &mut Window, cx: &mut App| {
-                                view.update(cx, |view, cx| {
-                                    let current = if code {
-                                        view.preferences.typography_for(view.theme_mode).code_font_size
-                                    } else {
-                                        view.preferences.typography_for(view.theme_mode).ui_font_size
-                                    };
-                                    let next = if delta < 0 {
-                                        current.saturating_sub(1)
-                                    } else {
-                                        current.saturating_add(1)
-                                    }
-                                    .clamp(minimum, maximum);
-                                    if code {
-                                        view.preferences.set_code_font_size(view.theme_mode, next);
-                                    } else {
-                                        view.preferences.set_ui_font_size(view.theme_mode, next);
-                                    }
-                                    view.apply_typography(cx);
-                                    view.save_preferences();
-                                });
-                            }
-                        })
-                }))
+                .gap_1()
+                .child(step(0, -1))
                 .child(
                     div()
                         .id(format!("font-{key}-value"))
@@ -82,9 +81,14 @@ impl DesktopView {
                                 .to_string(),
                         )
                         .test_support()
+                        // Wide enough for any size, so both steppers line up
+                        // and neither button moves as the value changes.
+                        .w(gpui_kit::rems(3.))
+                        .text_center()
                         .text_sm()
                         .child(format!("{size} px")),
-                ),
+                )
+                .child(step(1, 1)),
             &cx.theme().colors,
         )
         .into_any_element()

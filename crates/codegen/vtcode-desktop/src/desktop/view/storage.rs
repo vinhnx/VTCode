@@ -342,53 +342,50 @@ impl DesktopView {
             .test_support()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child(accessible_group_box(
                 "storage-device-group",
                 device_title.clone(),
                 settings_group_box(device_title, &colors)
-                    .child(row_description(
+                    .intro(row_description(
                         rust_i18n::t!("app.settings.storage.device_description").to_string(),
                         &colors,
                     ))
-                    .child(Self::render_storage_total_content(props, view.clone(), cx, &colors))
-                    .child(Self::render_storage_bar_content(props, view.clone(), cx, &colors)),
+                    .intro(Self::render_storage_total_content(props, view.clone(), cx, &colors))
+                    .intro(Self::render_storage_bar_content(props, view.clone(), cx, &colors)),
             ))
             .child(accessible_group_box(
-                "storage-cleanup-group",
+                "storage-manage-group",
                 cleanup_title.clone(),
-                settings_group_box(cleanup_title.clone(), &colors).child(settings_row(
-                    cleanup_title,
-                    rust_i18n::t!("app.settings.storage.cleanup_description").to_string(),
-                    desktop_secondary_button("storage-review")
-                        .label(rust_i18n::t!("app.settings.storage.review").to_string())
-                        .accessibility_label(rust_i18n::t!("app.settings.storage.cleanup_title").to_string())
-                        .on_click({
-                            let view = view.clone();
-                            move |_, _: &mut Window, cx: &mut App| {
-                                view.update(cx, |view, cx| view.open_storage_review(cx));
-                            }
-                        }),
-                    &colors,
-                )),
-            ))
-            .child(accessible_group_box(
-                "storage-worktrees-group",
-                worktrees_title.clone(),
-                settings_group_box(worktrees_title.clone(), &colors).child(settings_row(
-                    worktrees_title,
-                    rust_i18n::t!("app.settings.storage.worktrees_description").to_string(),
-                    desktop_secondary_button("storage-manage-worktrees")
-                        .label(rust_i18n::t!("app.settings.storage.manage").to_string())
-                        .accessibility_label(rust_i18n::t!("app.settings.storage.worktrees_title").to_string())
-                        .on_click({
-                            let view = view.clone();
-                            move |_, _: &mut Window, cx: &mut App| {
-                                view.update(cx, |view, cx| view.open_storage_worktrees(cx));
-                            }
-                        }),
-                    &colors,
-                )),
+                settings_group_box_untitled()
+                    .child(settings_row(
+                        cleanup_title,
+                        rust_i18n::t!("app.settings.storage.cleanup_description").to_string(),
+                        desktop_secondary_button("storage-review")
+                            .label(rust_i18n::t!("app.settings.storage.review").to_string())
+                            .accessibility_label(rust_i18n::t!("app.settings.storage.cleanup_title").to_string())
+                            .on_click({
+                                let view = view.clone();
+                                move |_, _: &mut Window, cx: &mut App| {
+                                    view.update(cx, |view, cx| view.open_storage_review(cx));
+                                }
+                            }),
+                        &colors,
+                    ))
+                    .child(settings_row(
+                        worktrees_title,
+                        rust_i18n::t!("app.settings.storage.worktrees_description").to_string(),
+                        desktop_secondary_button("storage-manage-worktrees")
+                            .label(rust_i18n::t!("app.settings.storage.manage").to_string())
+                            .accessibility_label(rust_i18n::t!("app.settings.storage.worktrees_title").to_string())
+                            .on_click({
+                                let view = view.clone();
+                                move |_, _: &mut Window, cx: &mut App| {
+                                    view.update(cx, |view, cx| view.open_storage_worktrees(cx));
+                                }
+                            }),
+                        &colors,
+                    )),
             ))
             .into_any_element()
     }
@@ -403,7 +400,8 @@ impl DesktopView {
             Some(summary) => {
                 rust_i18n::t!("app.settings.storage.used_by", size = format_bytes(summary.total_bytes)).to_string()
             }
-            None => rust_i18n::t!("app.settings.storage.device_title").to_string(),
+            // The group title already names the device.
+            None => String::new(),
         };
         div()
             .flex()
@@ -556,7 +554,7 @@ impl DesktopView {
             .child(accessible_group_box(
                 "storage-review-group",
                 title.clone(),
-                settings_group_box(title, &colors).child(row_description(
+                settings_group_box(title, &colors).intro(row_description(
                     rust_i18n::t!("app.settings.storage.cleanup_description").to_string(),
                     &colors,
                 )),
@@ -663,7 +661,7 @@ impl DesktopView {
             .child(accessible_group_box(
                 "storage-worktrees-list-group",
                 title.clone(),
-                settings_group_box(title, &colors).child(row_description(
+                settings_group_box(title, &colors).intro(row_description(
                     rust_i18n::t!("app.settings.storage.worktrees_description").to_string(),
                     &colors,
                 )),

@@ -31,7 +31,6 @@ fn configuration_copy_is_localized_for_every_language() {
             "app.configuration.edit",
             "app.configuration.cancel",
             "app.configuration.loading",
-            "app.configuration.model_features",
             "app.configuration.page_title",
             "app.configuration.unset",
             "app.configuration.reference_only",

@@ -130,9 +130,33 @@ impl DesktopView {
             (Some(repairs), false) if repairs.is_empty() => DIAGNOSTICS_HEALTHY_TEXT.to_string(),
             (Some(_), false) => String::new(),
         };
-        if !status_text.is_empty() {
-            group = group.child(div().text_sm().text_color(muted_foreground).child(status_text));
-        }
+        let diagnose = desktop_secondary_button("diagnostics-run")
+            .label(DIAGNOSTICS_DIAGNOSE_LABEL.to_string())
+            .disabled(props.pending || !props.connected)
+            .on_click({
+                let view = view.clone();
+                move |_, _, app| {
+                    view.update(app, |view, _| {
+                        let _ = view.request_diagnostics_checkup();
+                    });
+                }
+            });
+        group = group.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .text_sm()
+                        .text_color(muted_foreground)
+                        .child(status_text),
+                )
+                .child(diagnose),
+        );
         if let Some(repairs) = props.repairs.as_ref() {
             for repair in repairs {
                 group = group.child(Self::render_diagnostics_repair_row(repair, props, view.clone(), cx));
@@ -141,15 +165,6 @@ impl DesktopView {
         if let Some(notice) = props.notice.as_ref() {
             group = group.child(div().text_sm().text_color(muted_foreground).child(notice.clone()));
         }
-        let diagnose = desktop_secondary_button("diagnostics-run")
-            .label(DIAGNOSTICS_DIAGNOSE_LABEL.to_string())
-            .disabled(props.pending || !props.connected)
-            .on_click(move |_, _, app| {
-                view.update(app, |view, _| {
-                    let _ = view.request_diagnostics_checkup();
-                });
-            });
-        group = group.child(div().flex().items_center().justify_end().child(diagnose));
         accessible_group_box("diagnostics-settings-group", DIAGNOSTICS_GROUP_TITLE.to_string(), group)
             .into_any_element()
     }

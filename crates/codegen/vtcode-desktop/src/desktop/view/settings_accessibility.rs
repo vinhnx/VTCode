@@ -49,7 +49,7 @@ impl DesktopView {
         accessible_group_box(
             "accessibility-contrast-group",
             label.clone(),
-            settings_group_box(label.clone(), &cx.theme().colors).child(settings_row(
+            settings_group_box_untitled().child(settings_row(
                 label.clone(),
                 rust_i18n::t!("app.settings.accessibility.contrast_description").to_string(),
                 div()
@@ -140,7 +140,7 @@ impl DesktopView {
             .test_support()
             .flex()
             .flex_col()
-            .gap_6()
+            .gap(themes::layout::settings::GROUP_GAP)
             .child(row_description(
                 rust_i18n::t!("app.settings.accessibility.description").to_string(),
                 &cx.theme().colors,
@@ -149,38 +149,42 @@ impl DesktopView {
                 "accessibility-display-group",
                 rust_i18n::t!("app.settings.accessibility.display").to_string(),
                 settings_group_box(rust_i18n::t!("app.settings.accessibility.display").to_string(), &cx.theme().colors)
-                    .child(
-                        gpui_kit::component::switch::Switch::new("show-status-bar")
-                            .label(rust_i18n::t!("app.settings.accessibility.show_status_bar").to_string())
-                            .checked(props.show_status_bar)
-                            .on_click({
-                                let view = view.clone();
-                                move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.toggle_status_bar(cx));
-                                }
-                            }),
-                    )
-                    .child(
-                        gpui_kit::component::switch::Switch::new("high-contrast")
-                            .label(rust_i18n::t!("app.settings.accessibility.high_contrast").to_string())
-                            .checked(props.high_contrast)
-                            .on_click({
-                                let view = view.clone();
-                                move |checked: &bool, window: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| {
-                                        view.set_high_contrast(*checked, window, cx);
-                                    });
-                                }
-                            }),
-                    )
+                    .child(settings_switch_row(
+                        "show-status-bar",
+                        rust_i18n::t!("app.settings.accessibility.show_status_bar").to_string(),
+                        "",
+                        props.show_status_bar,
+                        &cx.theme().colors,
+                        {
+                            let view = view.clone();
+                            move |_, _: &mut Window, cx: &mut App| {
+                                view.update(cx, |view, cx| view.toggle_status_bar(cx));
+                            }
+                        },
+                    ))
+                    .child(settings_switch_row(
+                        "high-contrast",
+                        rust_i18n::t!("app.settings.accessibility.high_contrast").to_string(),
+                        "",
+                        props.high_contrast,
+                        &cx.theme().colors,
+                        {
+                            let view = view.clone();
+                            move |checked: &bool, window: &mut Window, cx: &mut App| {
+                                view.update(cx, |view, cx| {
+                                    view.set_high_contrast(*checked, window, cx);
+                                });
+                            }
+                        },
+                    ))
                     .child(Self::render_reduced_motion_content(
                         props.reduced_motion,
                         props.motion_choice_focus.clone(),
                         view.clone(),
                         cx,
-                    )),
+                    ))
+                    .child(Self::render_contrast_settings_content(&props, view, cx)),
             ))
-            .child(Self::render_contrast_settings_content(&props, view, cx))
             .into_any_element()
     }
 

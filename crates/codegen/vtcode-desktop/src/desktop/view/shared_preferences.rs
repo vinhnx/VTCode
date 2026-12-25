@@ -144,7 +144,7 @@ impl DesktopView {
         let use_theme_label: gpui_kit::SharedString =
             rust_i18n::t!("app.settings.cli_sync.use_theme").to_string().into();
         let group = settings_group_box(rust_i18n::t!("app.settings.cli_sync.group").to_string(), &cx.theme().colors)
-            .child(div().text_sm().child(match theme.as_ref() {
+            .intro(div().text_sm().child(match theme.as_ref() {
                 Some(theme) => {
                     let mode = if follows {
                         rust_i18n::t!("app.settings.cli_sync.following").to_string()

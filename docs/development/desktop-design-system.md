@@ -37,6 +37,21 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
   keeps `CONVERSATION_MIN_WIDTH`; the saved preference does not change.
 - A hover peek floats over the conversation as an opaque, occluding overlay. It never changes the main column width.
 - The thread list keeps room for `MIN_VISIBLE_THREAD_ROWS`; projects beyond `MAX_INLINE_PROJECT_ROWS` move to the picker.
+- The sidebar lists each thing once. A project shown under Pinned is left out of Projects until Pinned is folded, and a
+  group heading appears only when there are two or more groups. The folder opener and the tag filter are icon buttons in
+  the Projects heading; the opener becomes a labelled row when there are no projects to list.
+- Thread rows have no icon. They show a muted age from 220px of sidebar width, and a running or attention marker takes
+  its place.
+- `RevealedRowAction` holds a row's secondary button, such as a pin. It keeps its space and shows on row hover, on
+  keyboard focus, or while it carries state, so rows never shift.
+- Settings groups are flat. `SettingsGroup` puts a hairline between rows, with no card, outline or inset, so a page never
+  reads as boxes inside boxes. Text and toolbars for the whole group go in `.intro(...)`, small print in `.footer(...)`,
+  and `settings::GROUP_GAP` separates groups.
+- `settings_row` centers its control on the text block and holds it at the trailing edge; switches use
+  `settings_switch_row`. Tiers are page title, semibold group title, medium row title, muted help text.
+- A group has a title only when it says more than the page title or its one row. The danger button is for a confirmation
+  or for deleting data, not for a reset.
+- Chart colors come from `chart_series`: accent, secondary, then two neutrals, each kept clear of the others.
 - Settings pages cap their content at `settings::PAGE_MAX_WIDTH`. The Configuration index is exempt because it is a table.
 
 ## Layers and labels
@@ -62,6 +77,7 @@ on focus. The Zen context row above it is a second box with the same inset.
 
 The draft rests at two rows and grows with the text to five, one row at a time and without easing, so the row being typed
 is never clipped. A longer draft moves to the sixteen-row surface, and only that switch eases.
+The draft and placeholder use `typography::ROW`, the same size as the controls beneath them.
 
 ## Transcript disclosure rows
 
