@@ -107,6 +107,11 @@ impl DesktopView {
             .when(self.session_options_expected(), |actions| {
                 actions.child(self.composer_trigger_pill(ComposerPill::Effort, self.render_effort_button(cx), cx))
             });
+        if !single_row_footer {
+            // A wrapped cluster restarts on the leading spine, but send keeps
+            // the corner where every other width puts it.
+            model_actions = model_actions.flex_grow(1.).child(div().flex_1());
+        }
         // Running cluster: the main action owns the one filled primary pill
         // in the composer while the option triggers stay quiet ghosts, so
         // the next action is unmistakable in every mode. Force-cancel is a

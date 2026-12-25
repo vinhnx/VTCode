@@ -139,6 +139,8 @@ pub(super) fn llm_retry_attempts(configured_task_retries: Option<u32>) -> usize 
 }
 
 pub(super) fn compact_error_message(message: &str, max_chars: usize) -> String {
+    // Provider errors arrive styled for the terminal; a preview is plain text.
+    let message = &*vtcode_commons::ansi::strip_ansi_codes(message);
     if message.chars().count() <= max_chars {
         return message.to_string();
     }
@@ -308,6 +310,8 @@ mod tests {
     fn compact_error_message_preserves_short_input() {
         assert_eq!(compact_error_message("boom", 180), "boom");
         assert_eq!(compact_error_message("", 0), "");
+        // Color codes neither show nor count towards the limit.
+        assert_eq!(compact_error_message("\u{1b}[33mOpenAI\u{1b}[0m down", 11), "OpenAI down");
     }
 
     #[test]

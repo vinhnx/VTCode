@@ -379,7 +379,11 @@ fn a_failed_request_reads_as_text_and_is_reported_once(cx: &mut TestAppContext) 
                 .collect();
             assert_eq!(
                 texts,
-                ["Reason: status 500\n\nRemaining allowance: 0", "LLM request failed: status 500", "Service stopped"]
+                [
+                    "Reason: status 500\n\nRemaining allowance: 0",
+                    "LLM request failed: status 500",
+                    "Service stopped"
+                ]
             );
         });
     })

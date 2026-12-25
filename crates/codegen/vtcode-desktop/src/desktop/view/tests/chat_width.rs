@@ -107,6 +107,11 @@ fn zen_composer_footer_keeps_one_row_across_expansion_and_wraps_as_a_unit_when_n
 
         assert!(model.top() > leading.bottom(), "narrow footer wraps the trailing cluster: {leading:?} vs {model:?}");
         assert_eq!(model.left(), leading.left(), "wrapped row restarts on the leading spine");
+        assert_eq!(
+            frame.right() - cancel.right(),
+            leading.left() - frame.left(),
+            "send and cancel keep the trailing corner when the footer wraps"
+        );
         for (name, control) in [("model", model), ("effort", effort), ("cancel", cancel)] {
             assert!(
                 (control.center().y - model.center().y).abs() <= px(1.),
