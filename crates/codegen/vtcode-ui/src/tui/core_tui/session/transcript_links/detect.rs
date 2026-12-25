@@ -32,25 +32,21 @@ pub(crate) fn detect_rendered_transcript_links(
 pub(super) fn detect_transcript_link_matches(text: &str, workspace_root: Option<&Path>) -> Vec<DetectedLinkMatch> {
     let mut matches = Vec::new();
 
-    for quoted_match in QUOTED_PATH_PATTERN.find_iter(text) {
-        if let Some(link_match) =
-            build_transcript_link_match(text, quoted_match.start(), quoted_match.end(), workspace_root)
-        {
+    for quoted in quoted_path_ranges(text) {
+        if let Some(link_match) = build_transcript_link_match(text, quoted.start, quoted.end, workspace_root) {
             matches.push(link_match);
         }
     }
 
-    for token_match in NON_WHITESPACE_TOKEN_PATTERN.find_iter(text) {
+    for token in token_ranges(text) {
         if matches
             .iter()
-            .any(|existing| token_match.start() < existing.end && token_match.end() > existing.start)
+            .any(|existing| token.start < existing.end && token.end > existing.start)
         {
             continue;
         }
 
-        if let Some(link_match) =
-            build_transcript_link_match(text, token_match.start(), token_match.end(), workspace_root)
-        {
+        if let Some(link_match) = build_transcript_link_match(text, token.start, token.end, workspace_root) {
             matches.push(link_match);
         }
     }

@@ -81,7 +81,12 @@ impl DesktopView {
         // Prepare deferred Markdown projections once per frame, before any
         // row reads them. Streaming appends only flag `render_dirty`, so a
         // tick with many deltas for one row pays one parse, not one per delta.
-        self.transcript.prepare_visible();
+        self.transcript_view.deferred_prepare = self.transcript.prepare_visible().map(|wait| {
+            cx.spawn(async move |view, cx| {
+                cx.background_executor().timer(wait).await;
+                let _closed = view.update(cx, |_, cx| cx.notify());
+            })
+        });
         let changes = self.transcript.take_layout_changes();
         if changes.is_empty() {
             return;

@@ -828,6 +828,7 @@ mod slash_options;
 mod startup_interactions;
 mod steer_result;
 mod storage_settings;
+mod streaming_frames;
 mod tab_queue;
 mod take_latest;
 mod terminal_pane;

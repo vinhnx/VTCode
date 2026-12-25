@@ -95,11 +95,12 @@ cargo run --locked -p vtcode-desktop
 ```
 
 The workspace dev profile optimizes every dependency at `opt-level = 1` and lifts
-the GPUI rendering, layout, and text crates (`gpui-*`, `rustybuzz`, `taffy`,
+the GPUI rendering, layout, and text crates (`gpui*`, `harfrust`, `taffy`,
 `ttf-parser`) to `opt-level = 3`, following the
 [GPUI Kit installation guide](https://gpui-kit.com/docs/installation/). Application code stays debuggable;
-the first build of those framework crates can take longer. `scripts/check_dev_profile.py` keeps the override
-list in sync with `Cargo.lock`. Always re-run the `cargo build` line before relaunching: `cargo run`
+the first build of those framework crates can take longer. Release builds carry the same list
+because `opt-level = "z"` slows every frame. `scripts/check_dev_profile.py` keeps both override
+lists in sync with `Cargo.lock`. Always re-run the `cargo build` line before relaunching: `cargo run`
 rebuilds only the GUI, so a restarted app otherwise respawns the previous backend
 binary, and a still-running backend keeps serving old code until the app quits.
 
@@ -617,7 +618,7 @@ Cancelling sends no answer drafts; oversized submissions remain editable instead
 ## Local service protocol
 
 `vtcode desktop-server` uses one UTF-8 JSON-RPC object per line on stdin/stdout. Diagnostics go to stderr. The client
-and server negotiate protocol version `1.56` (additive over 1.0–1.55; older fields are serde-defaulted). Incompatible
+and server negotiate protocol version `1.57` (additive over 1.0–1.56; older fields are serde-defaulted). Incompatible
 ranges fail explicitly. The protocol crate caps a line at 1 MiB. Restored history keeps archive indices for model-only
 context but marks those rows hidden; desktop paging advances through hidden-only pages without displaying them. The CLI
 resume view uses the same context filter. The runtime-event, service-notification, host-command, and desktop-request
@@ -629,6 +630,14 @@ saturation cannot strand a long-running command's accumulated preview in a separ
 consumer is fatal, and displaced or dropped events are counted and logged by the service pump. The transcript appends
 incremental `plan.delta` chunks to their stable plan row; empty deltas that carry only recovery checkpoints remain
 persistence-only, and the completed plan snapshot replaces the accumulated stream.
+
+Assistant and reasoning text streams as `item/textDelta` notifications. Each one carries `sessionId`, `turnId`, `itemId`,
+the byte `offset` where its text starts, and `delta`. The app appends a delta only when the offset matches the text it
+already shows. The service merges deltas for 40 ms before sending them. When an `item.updated` snapshot only
+extends text the client holds, the service sends the new text as a delta instead. It still sends the whole snapshot each
+time the message doubles in size, so a client that missed a delta recovers.
+Deltas are live only: `events.jsonl` keeps the throttled `ThreadEvent` snapshots, and `item.completed` still carries the
+whole message. Both ends read frames through `FrameReader`, which keeps a partial line when its read is cancelled.
 
 <!-- markdownlint-disable MD060 -- intentionally unpadded long protocol cells -->
 | Method                                                                               | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

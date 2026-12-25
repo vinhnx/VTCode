@@ -217,6 +217,15 @@ pub(super) fn is_diff_row_spans(spans: &[Span<'_>]) -> bool {
     if diff_row_bg(spans).is_some() {
         return true;
     }
+    // Most rows are prose, so look at the first visible character before
+    // joining the spans.
+    let first = spans
+        .iter()
+        .flat_map(|span| span.content.chars())
+        .find(|character| !character.is_whitespace());
+    if !matches!(first, Some('+' | '-' | '@')) {
+        return false;
+    }
     let text: String = spans.iter().map(|span| span.content.as_ref()).collect();
     let trimmed = text.trim_start();
     let is_marker = trimmed.starts_with("@@") || matches!(trimmed.chars().next(), Some('+' | '-'));

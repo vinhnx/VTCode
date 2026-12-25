@@ -39,6 +39,8 @@ pub(crate) struct TranscriptViewState {
     /// session switch.
     pub(super) hovered_message: Option<String>,
     pub(super) command_output_scrolls: HashMap<String, CommandOutputScroll>,
+    /// Redraws once a throttled Markdown parse is due.
+    pub(super) deferred_prepare: Option<Task<()>>,
 }
 
 impl TranscriptViewState {
@@ -53,6 +55,7 @@ impl TranscriptViewState {
             transcript_flash_generation: 0,
             hovered_message: None,
             command_output_scrolls: HashMap::new(),
+            deferred_prepare: None,
         }
     }
 }

@@ -6,7 +6,7 @@ use super::tables::{TableBuffer, render_table};
 use super::{LIST_INDENT_WIDTH, MarkdownLine};
 use crate::tui::ui::theme::ThemeStyles;
 use crate::tui::utils::transcript::{
-    NON_WHITESPACE_TOKEN_PATTERN, QUOTED_PATH_PATTERN, has_explicit_path_syntax, trim_transcript_token_bounds,
+    has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
 };
 use anstyle::Style;
 use pulldown_cmark::{CodeBlockKind, HeadingLevel, Tag, TagEnd};
@@ -381,21 +381,21 @@ pub(crate) fn append_text(text: &str, ctx: &mut MarkdownContext<'_>) {
 fn detect_file_link_matches(text: &str) -> Vec<FileLinkMatch> {
     let mut matches = Vec::new();
 
-    for quoted_match in QUOTED_PATH_PATTERN.find_iter(text) {
-        if let Some(link_match) = build_file_link_match(text, quoted_match.start(), quoted_match.end()) {
+    for quoted in quoted_path_ranges(text) {
+        if let Some(link_match) = build_file_link_match(text, quoted.start, quoted.end) {
             matches.push(link_match);
         }
     }
 
-    for token_match in NON_WHITESPACE_TOKEN_PATTERN.find_iter(text) {
+    for token in token_ranges(text) {
         if matches
             .iter()
-            .any(|existing| token_match.start() < existing.end && token_match.end() > existing.start)
+            .any(|existing| token.start < existing.end && token.end > existing.start)
         {
             continue;
         }
 
-        if let Some(link_match) = build_file_link_match(text, token_match.start(), token_match.end()) {
+        if let Some(link_match) = build_file_link_match(text, token.start, token.end) {
             matches.push(link_match);
         }
     }
@@ -420,6 +420,10 @@ fn build_file_link_match(text: &str, token_start: usize, token_end: usize) -> Op
         return None;
     }
 
+    if !may_be_file_link(candidate) {
+        return None;
+    }
+
     let parsed = parse_editor_target(candidate)?;
     let stripped = parsed.path().to_string_lossy();
     if stripped.is_empty() || !looks_like_markdown_path(&stripped) {
@@ -429,6 +433,17 @@ fn build_file_link_match(text: &str, token_start: usize, token_end: usize) -> Op
     let target = parsed.canonical_string();
 
     Some(FileLinkMatch { start, end, target })
+}
+
+/// Cheap reject for prose words, which are nearly every token.
+///
+/// A path needs a separator, a dot or a known name. Percent escapes can hide
+/// the first two, and a known name may carry a `:12`, `#L12` or `(12)` suffix.
+fn may_be_file_link(token: &str) -> bool {
+    token
+        .bytes()
+        .any(|byte| matches!(byte, b'/' | b'\\' | b'.' | b'%' | b':' | b'#' | b'('))
+        || COMMON_FILE_NAMES.contains(&token)
 }
 
 fn looks_like_markdown_path(token: &str) -> bool {

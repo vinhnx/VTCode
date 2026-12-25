@@ -98,12 +98,18 @@ DOM conversion kept only for responses (whose `result` stays a `Value` by contra
 Requests serialize through a borrowed envelope instead of cloning `params` into a fresh DOM, and the frame-size
 preflight counts bytes through an aborting writer rather than materializing the whole frame. Server-side thread-event
 publication takes the matching fast path: the frame serializes once, typed, and travels the notification channel as
-bytes (`OutboundNotification::ThreadEventFrame`, generation beside the frame instead of a DOM tag), so neither
+bytes (`OutboundNotification::Frame`, generation beside the frame instead of a DOM tag), so neither
 publish nor write builds a `Value`. Oversized frames fall back to the tagged `Value` path so the writer keeps its
 fail-closed behavior for them; the fallback is pinned by
 `thread_event_frames_are_pre_serialized_and_oversized_fall_back`. On the render side, the transcript markdown style
 is cached by a fingerprint of every theme input its builders read (base-theme tokens plus component colors and mono
 metrics), and expanded tool rows check the revision-keyed tail cache before cloning their output text.
+
+Growing assistant and reasoning text does not wait for the persisted snapshots, whose growth throttle leaves gaps of up
+to seconds in long answers. The server sends `item/textDelta` suffixes merged over 40 ms, and reduces a snapshot that
+only extends delivered text to its new suffix. Judge changes to this path with the
+[desktop transport replay](../../scripts/perf/README.md#desktop-transport-replay): text latency, update gaps, and wire
+bytes must be read together, because a shorter merge window buys latency with frames and CPU.
 
 Session-log index rebuilds have an even narrower requirement: they need the versioned envelope and `event.type`, not the
 full event payload. The rebuild path therefore skips nested payload materialization, while turn reconstruction continues
@@ -158,7 +164,8 @@ different isolation. Interactive first-frame samples use a closed loopback Ollam
 VT Code header or request prompt, without submitting a provider request. Raw terminal bytes are retained; the PTY
 is closed before the owned child is reaped so pending output cannot stall cleanup on macOS.
 
-The normal bench profile uses `opt-level = 3`; shipping release uses `"z"`. For release-matched library measurements:
+The normal bench profile uses `opt-level = 3`; shipping release uses `"z"` for most crates. For release-matched
+library measurements:
 
 ```bash
 export CARGO_PROFILE_BENCH_OPT_LEVEL=z
@@ -559,6 +566,9 @@ phase) since welcome-screen launches may never reach them:
 VTCODE_STARTUP_TRACE=1 ./target/release/vtcode-desktop
 ```
 
+The desktop service answers `desktop/initialize` before it fetches release notes or counts prompt tokens. Only
+`update/status` waits for the release notes. Keep network requests and the tokenizer vocabulary off that path.
+
 Desktop shows the regular window while the backend connects. Measure window open, backend handshake, and restored
 session readiness independently. Installed-app discovery runs once per window, in the background when Settings
 first opens. Restoring the first recent workspace only writes preferences if the saved list or permissions need repair.
@@ -631,6 +641,17 @@ uv#22303 showed higher values increase total LTO/IR work and peak RSS despite mo
 macOS release scripts and `.cargo/config.toml` also apply
 `-Wl,-dead_strip`. Verify the effective profile and the measured binary size before attributing a result to Rust startup
 code; a debug binary is not a valid proxy for the shipped launch path.
+
+`[profile.release.package]` lists the exceptions. The GPUI rendering, layout, and text crates build at
+`opt-level = 3`, because GPUI lays out and paints on the UI thread every frame. With fat LTO, the headless streaming
+probe's median frame fell from 7.8 to 4.8 ms for a 2 KB message, 12.6 to 7.8 ms at 8 KB, 12.7 to 10.8 ms at 32 KB, and
+31.8 to 18.9 ms at 128 KB. The desktop binary grew from 18 to 25 MB. The `vtcode` binary links none of these crates.
+
+`vtcode-ui`, `regex-automata`, and `pulldown-cmark` also build at `opt-level = 3`, because the CLI re-renders the growing
+message on every streamed update. In four alternating `responsiveness.py --restored` rounds, CPU during the stream fell
+from about 2,140 to 1,270 ms and the worst draw from 15.7 to 10.9 ms. The binary grew from 31.5 to 32.7 MB with no slower
+startup. Judge a hot path in these crates with a release binary: a scan that wins in the `opt-level = 3` bench profile can
+show no gain at `"z"`.
 
 Dependency debug info is disabled in both local and distribution profiles: `[profile.dev.package."*"]` and
 `[profile.release-dist.package."*"]` set `debug = false`. Dependency DWARF is the largest driver of linker peak RAM,

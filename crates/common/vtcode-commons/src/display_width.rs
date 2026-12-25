@@ -24,6 +24,11 @@ use crate::terminal_capabilities::ambiguous_width_wide;
 /// Terminal display width of `text` in cells.
 #[must_use]
 pub fn display_width(text: &str) -> usize {
+    // ASCII is one cell per byte. `unicode-width` counts `\r\n` as one cell,
+    // so text with a line feed takes the general path.
+    if text.is_ascii() && !text.contains('\n') {
+        return text.len();
+    }
     let missing_mark_width: usize = text.chars().map(missing_sound_mark_width).sum();
     let width = if ambiguous_width_wide() {
         UnicodeWidthStr::width_cjk(text)
@@ -66,6 +71,16 @@ pub fn char_display_width_or(ch: char, fallback: usize) -> usize {
 mod tests {
     use super::*;
     use crate::ui_protocol::AmbiguousWidthMode;
+
+    #[test]
+    fn ascii_shortcut_agrees_with_the_unicode_tables() {
+        for first in 0..=0x7f_u8 {
+            for second in 0..=0x7f_u8 {
+                let text = String::from_utf8(vec![first, second]).unwrap();
+                assert_eq!(display_width(&text), UnicodeWidthStr::width(text.as_str()), "{text:?}");
+            }
+        }
+    }
 
     #[test]
     fn counts_halfwidth_sound_marks_without_double_counting() {

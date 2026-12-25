@@ -363,7 +363,11 @@ impl StartupContext {
         // Validate configuration against models database
         let validation_phase = vtcode_commons::startup_trace::phase_started();
         if startup_policy.validate_startup_configuration() {
-            validate_startup_configuration(&config, &loaded.workspace, args.quiet, uses_interactive_ui).await?;
+            // The desktop service runs the prompt-size check itself, beside
+            // the client's first request.
+            let defer_prompt_size_check =
+                uses_interactive_ui || matches!(args.command.as_ref(), Some(Commands::DesktopServer));
+            validate_startup_configuration(&config, &loaded.workspace, args.quiet, defer_prompt_size_check).await?;
         }
 
         let (custom_session_id, session_resume) = resolve_session_resume(args)?;
@@ -557,9 +561,15 @@ pub(crate) fn defer_system_prompt_size_check(config: &VTCodeConfig, workspace: &
     let config = config.clone();
     let workspace = workspace.to_path_buf();
     vtcode_commons::startup_trace::install_first_render_hook(move || {
-        tokio::spawn(async move {
-            validation::check_system_prompt_size(&config, &workspace).await;
-        });
+        spawn_system_prompt_size_check(config, workspace);
+    });
+}
+
+/// Run the prompt-size check without making the caller wait for the tokenizer
+/// vocabulary to load.
+pub(crate) fn spawn_system_prompt_size_check(config: VTCodeConfig, workspace: PathBuf) {
+    tokio::spawn(async move {
+        validation::check_system_prompt_size(&config, &workspace).await;
     });
 }
 

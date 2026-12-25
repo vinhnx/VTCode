@@ -508,6 +508,16 @@ impl HarnessEventEmitter {
         Ok(())
     }
 
+    /// Sink for message text between snapshots, when a live host is attached.
+    /// Deltas skip persistence and exporters, which keep the snapshots.
+    pub(crate) fn text_delta_sink(&self) -> Option<vtcode_core::core::agent::runtime::TextDeltaSink> {
+        let sender = self.inner.live_event_sender.lock().ok()?.clone()?;
+        Some(Box::new(move |item_id: &str, offset: usize, delta: &str| {
+            // A disconnected host already fails the next canonical event.
+            let _disconnected = sender.publish_text_delta(item_id, offset, delta);
+        }))
+    }
+
     /// Attach the interactive TUI handle that receives pinned task-row
     /// updates. Mirrors the goal row's push path: the CLI shows progress
     /// without polling the tracker file.

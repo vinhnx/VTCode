@@ -65,6 +65,29 @@ fn build_core_session(message_count: usize, link_heavy: bool) -> CoreSession {
     session
 }
 
+/// Assistant prose as Markdown renders it: several styles on each line.
+fn build_styled_session(message_count: usize) -> CoreSession {
+    let mut session = CoreSession::new(InlineTheme::default(), None, 40);
+    let bold = Arc::new(InlineTextStyle {
+        effects: anstyle::Effects::BOLD,
+        ..InlineTextStyle::default()
+    });
+    for index in 0..message_count {
+        let styled = |text: String| InlineSegment { text, style: Arc::clone(&bold) };
+        session.handle_command(CoreInlineCommand::AppendLine {
+            kind: InlineMessageKind::Agent,
+            segments: vec![
+                segment(format!("Line {index} has ")),
+                styled("bold text".to_owned()),
+                segment(" and then "),
+                styled("inline code".to_owned()),
+                segment(" before it ends."),
+            ],
+        });
+    }
+    session
+}
+
 fn build_app_session(message_count: usize, match_heavy: bool) -> AppSession {
     let mut session = AppSession::new(InlineTheme::default(), None, 30);
     for index in 0..message_count {
@@ -150,6 +173,22 @@ fn transcript_reflow_benchmark(c: &mut Criterion) {
         b.iter_batched(
             || {
                 let mut session = build_core_session(LARGE_MESSAGE_COUNT, true);
+                let mut warmup = Buffer::empty(VIEWPORT);
+                TranscriptWidget::new(&mut session).render(VIEWPORT, &mut warmup);
+                (session, Buffer::empty(NARROW_VIEWPORT))
+            },
+            |(mut session, mut buffer)| {
+                TranscriptWidget::new(&mut session).render(NARROW_VIEWPORT, &mut buffer);
+                black_box((&session, &buffer));
+            },
+            BatchSize::LargeInput,
+        );
+    });
+
+    group.bench_function("styled_width_change", |b| {
+        b.iter_batched(
+            || {
+                let mut session = build_styled_session(LARGE_MESSAGE_COUNT);
                 let mut warmup = Buffer::empty(VIEWPORT);
                 TranscriptWidget::new(&mut session).render(VIEWPORT, &mut warmup);
                 (session, Buffer::empty(NARROW_VIEWPORT))

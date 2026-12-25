@@ -266,6 +266,7 @@ mod startup_interaction;
 mod steer_ack;
 mod stop_signal;
 mod storage;
+mod streamed_text;
 mod subagents;
 mod terminal_pump;
 mod turn_queue;

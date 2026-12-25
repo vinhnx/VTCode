@@ -591,7 +591,7 @@ async fn thread_event_frames_are_pre_serialized_and_oversized_fall_back() {
         .await
         .unwrap();
     let frame = received.recv().await.unwrap();
-    assert!(matches!(frame, OutboundNotification::ThreadEventFrame { .. }), "normal frames skip the DOM");
+    assert!(matches!(frame, OutboundNotification::Frame { .. }), "normal frames skip the DOM");
     let params = frame.params();
     assert_eq!(params["sessionId"], "session");
     assert!(params.get("_vtcodeRuntimeGeneration").is_none(), "generation rides beside the frame, off the wire");

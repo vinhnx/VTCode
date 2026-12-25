@@ -22,16 +22,21 @@ gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 
 
-def manifest_text(levels: dict[str, int]) -> str:
-    lines = "".join(
+def override_lines(levels: dict[str, int]) -> str:
+    return "".join(
         f"{name} = {{ opt-level = {level} }}\n" for name, level in levels.items()
     )
+
+
+def manifest_text(levels: dict[str, int], release: dict[str, int]) -> str:
     return (
         "[profile.dev]\n"
         "debug = 0\n\n"
         "[profile.dev.package]\n"
-        + lines
+        + override_lines(levels)
         + '\n[profile.dev.package."*"]\nopt-level = 1\n'
+        + "\n[profile.release.package]\n"
+        + override_lines(release)
     )
 
 
@@ -70,10 +75,16 @@ class SyntheticTests(unittest.TestCase):
             checkout.close()
 
     def make(
-        self, levels: dict[str, int] | None = None, names: list[str] | None = None
+        self,
+        levels: dict[str, int] | None = None,
+        names: list[str] | None = None,
+        release: dict[str, int] | None = None,
     ):
         checkout = SyntheticCheckout(
-            manifest_text(matching_levels() if levels is None else levels),
+            manifest_text(
+                matching_levels() if levels is None else levels,
+                matching_levels() if release is None else release,
+            ),
             lock_text(list(gate.FRAMEWORK_PACKAGES) if names is None else names),
         )
         self.checkouts.append(checkout)
@@ -103,6 +114,13 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(len(findings), 1, findings)
         self.assertIn("profile.dev.package.ttf-parser", findings[0])
         self.assertIn("opt-level = 3", findings[0])
+
+    def test_size_optimized_release_framework_crate_is_reported(self):
+        release = matching_levels()
+        del release["taffy"]
+        findings = gate.check(self.make(release=release).root)
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("profile.release.package.taffy", findings[0])
 
     def test_stale_override_without_a_lock_entry_is_reported(self):
         names = [n for n in gate.FRAMEWORK_PACKAGES if n != "taffy"]

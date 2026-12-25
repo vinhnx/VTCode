@@ -163,6 +163,10 @@ impl DesktopView {
                     self.fail_output_page(cx);
                 }
             }
+            BackendEvent::TextDelta(delta) => {
+                return self.notification_matches(&delta.session_id, delta.turn_id.as_deref())
+                    && self.transcript.extend_text(&delta.item_id, delta.offset, &delta.delta);
+            }
             BackendEvent::ThreadEvent(notification) => {
                 if !self.notification_matches(&notification.session_id, notification.turn_id.as_deref()) {
                     return false;

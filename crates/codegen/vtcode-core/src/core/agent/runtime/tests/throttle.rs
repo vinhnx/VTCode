@@ -217,3 +217,44 @@ fn update_throttle_reset_restores_initial_state() {
     assert!(throttle.is_first());
     assert!(throttle.should_emit(0, true, 1024, None, Instant::now()));
 }
+
+/// Snapshots stay throttled, so the deltas between them must rebuild the
+/// message exactly: each one starts where the text before it ended.
+#[test]
+fn text_deltas_fill_the_gaps_between_snapshots() {
+    use crate::core::agent::events::event_sink;
+    use crate::exec::events::ThreadItemDetails;
+    use std::sync::{Arc, Mutex};
+
+    let shown = Arc::new(Mutex::new((String::new(), 0_usize)));
+    let snapshot_view = Arc::clone(&shown);
+    let delta_view = Arc::clone(&shown);
+    let sink = event_sink(move |event| {
+        if let ThreadEvent::ItemStarted(crate::exec::events::ItemStartedEvent { item })
+        | ThreadEvent::ItemUpdated(crate::exec::events::ItemUpdatedEvent { item }) = event
+            && let ThreadItemDetails::AgentMessage(message) = &item.details
+        {
+            let mut shown = snapshot_view.lock().unwrap();
+            shown.0.clone_from(&message.text);
+            shown.1 += 1;
+        }
+    });
+    let mut bridge = StreamingLifecycleBridge::new(Some(sink), "turn", 1, 1).with_text_delta_sink(Some(Box::new(
+        move |item_id, offset, delta| {
+            assert_eq!(item_id, "turn-step-1-assistant-stream-1");
+            let mut shown = delta_view.lock().unwrap();
+            assert_eq!(offset, shown.0.len(), "offsets count bytes");
+            shown.0.push_str(delta);
+        },
+    )));
+
+    let mut sent = String::new();
+    for index in 0..400 {
+        let delta = format!("caf\u{e9} {index} ");
+        sent.push_str(&delta);
+        bridge.on_progress(RuntimeModelProgress::OutputDelta(delta));
+        assert_eq!(shown.lock().unwrap().0, sent, "the view never lags the provider");
+    }
+    let snapshots = shown.lock().unwrap().1;
+    assert!((2..40).contains(&snapshots), "snapshots stay throttled, got {snapshots}");
+}

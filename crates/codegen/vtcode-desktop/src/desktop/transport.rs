@@ -39,6 +39,8 @@ pub(crate) enum BackendCommand {
     reason = "transport constructs retained McpApp/ComputerPreview variants that dispatch intentionally ignores"
 )]
 pub(crate) enum BackendEvent {
+    /// Text that extends a message already on screen.
+    TextDelta(protocol::ItemTextDelta),
     /// The agent wants to use the page in the browser tab.
     Browser(protocol::browser::BrowserRequest),
     /// The answer to a request about one running task or agent.
@@ -364,7 +366,7 @@ async fn run_client(
         })
     });
 
-    let mut reader = BufReader::new(stdout);
+    let mut reader = protocol::FrameReader::new(BufReader::new(stdout));
     let mut writer = BufWriter::new(stdin);
     let mut next_request_id = 1_i64;
     let mut pending = HashMap::<RequestId, PendingRequest>::new();
@@ -421,7 +423,7 @@ async fn run_client(
                     }
                 }
             }
-            frame = protocol::read_frame(&mut reader) => {
+            frame = reader.read() => {
                 match frame {
                     Ok(Some(frame)) => {
                         match decode_frame(&frame, &mut pending) {
@@ -583,6 +585,10 @@ fn event_from_params_value(method: &str, params: Value) -> Result<Option<Backend
             .map(BackendEvent::ContextUsage)
             .map(Some)
             .map_err(|_error| ProtocolDecodeError),
+        protocol::method::ITEM_TEXT_DELTA => serde_json::from_value::<protocol::ItemTextDelta>(params)
+            .map(BackendEvent::TextDelta)
+            .map(Some)
+            .map_err(|_error| ProtocolDecodeError),
         protocol::method::BROWSER_REQUEST => serde_json::from_value::<protocol::browser::BrowserRequest>(params)
             .map(BackendEvent::Browser)
             .map(Some)
@@ -639,6 +645,9 @@ impl<'de> serde::de::Visitor<'de> for FrameVisitor<'_> {
                     // payload parses in the same pass with no DOM.
                     Some(protocol::method::THREAD_EVENT) => {
                         event = Some(BackendEvent::ThreadEvent(access.next_value()?));
+                    }
+                    Some(protocol::method::ITEM_TEXT_DELTA) => {
+                        event = Some(BackendEvent::TextDelta(access.next_value()?));
                     }
                     Some(protocol::method::INTERACTION_REQUESTED) => {
                         event = Some(BackendEvent::Interaction(access.next_value()?));

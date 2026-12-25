@@ -75,6 +75,8 @@ fn filename_candidates_ignore_sentence_punctuation() {
     assert!(may_contain_link_candidate_text("see Cargo.toml."));
     assert!(may_contain_link_candidate_text("open test.rs, then continue"));
     assert!(!may_contain_link_candidate_text("the end."));
+    assert!(!may_contain_link_candidate_text("wait... then go."));
+    assert!(may_contain_link_candidate_text("done. Open b.c"), "a later name still counts");
     assert!(!may_contain_link_candidate_text("plain prose without names"));
     assert!(may_contain_link_candidate_text("src/main.rs"));
 }

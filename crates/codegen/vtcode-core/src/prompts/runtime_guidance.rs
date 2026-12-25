@@ -88,7 +88,8 @@ pub(crate) const VERIFICATION_OUTCOME_LINE: &str =
 /// Raised 600 → 640 for the preservation-claim disclosure rule (measured 617).
 /// Raised 640 → 720 for the selection-order, spec-derived-oracle, and
 /// denial-stop rules (measured 689; issues 833-837).
-pub(crate) const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 720;
+#[cfg(test)]
+const RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS: usize = 720;
 
 /// Preserve the compiled guidance when a workspace replaces the static base
 /// prompt with `.vtcode/prompts/system.md`.

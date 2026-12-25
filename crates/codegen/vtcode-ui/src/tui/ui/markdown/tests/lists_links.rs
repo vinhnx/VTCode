@@ -373,3 +373,15 @@ fn test_label_has_location_suffix_hash() {
     assert!(label_has_location_suffix("file.rs#L74C3-L76C9"));
     assert!(!label_has_location_suffix("file.rs#section"));
 }
+#[test]
+fn test_bare_file_names_with_locations_link_and_prose_does_not() {
+    let markdown = "Edit Makefile and Dockerfile:12 then docs%2Fnotes%2Emd, main.rs(7) but leave plain-words alone";
+    let lines = render_markdown(markdown);
+    let linked: Vec<&str> = lines
+        .iter()
+        .flat_map(|line| line.segments.iter())
+        .filter(|segment| segment.link_target.is_some())
+        .map(|segment| segment.text.as_str())
+        .collect();
+    assert_eq!(linked, ["Makefile", "Dockerfile:12", "docs%2Fnotes%2Emd", "main.rs(7)"]);
+}

@@ -1,6 +1,6 @@
 use super::text_utils::display_width;
 use crate::tui::utils::transcript::{
-    NON_WHITESPACE_TOKEN_PATTERN, QUOTED_PATH_PATTERN, has_explicit_path_syntax, trim_transcript_token_bounds,
+    has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, ModifierKeyCode};
 use ratatui::layout::Rect;
@@ -543,13 +543,19 @@ fn may_contain_link_candidate(line: &Line<'_>, explicit_links: &[RenderedTranscr
 }
 
 pub(super) fn may_contain_link_candidate_text(text: &str) -> bool {
-    if text.contains("://") || text.contains('/') || text.contains('\\') {
-        return true;
+    // One pass over the bytes: this runs for every span on each reflow. A
+    // separator (which "://" includes) is a candidate at once, and a filename
+    // needs a dot with an extension after it, so sentence periods stop here.
+    let bytes = text.as_bytes();
+    let mut has_extension = false;
+    for (index, byte) in bytes.iter().enumerate() {
+        match byte {
+            b'/' | b'\\' => return true,
+            b'.' => has_extension |= bytes.get(index + 1).is_some_and(u8::is_ascii_alphanumeric),
+            _ => {}
+        }
     }
-    // Hotpath: filename tokens require '.' — skip the whitespace split for
-    // plain prose without dot/slash/backslash (tui_hotpath Agent rows).
-    // "://" contains '/', so the slash check above already covers it.
-    if !text.contains('.') {
+    if !has_extension {
         return false;
     }
     // Bare workspace filenames (`Cargo.toml`) resolve without a path separator.

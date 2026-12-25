@@ -12,7 +12,7 @@ pub mod handoff_url;
 pub mod slash_command;
 
 /// Current protocol version supported by the desktop client and service.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 56 };
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 57 };
 
 /// Largest permitted JSON-RPC line, excluding its line ending.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
@@ -237,7 +237,7 @@ pub mod interaction_registry;
 pub use interaction_registry::InteractionRegistry;
 
 pub mod frames;
-pub use frames::{read_frame, write_frame};
+pub use frames::{FrameReader, read_frame, write_frame};
 
 /// Build a JSON-RPC success response.
 pub fn success_response(id: RequestId, result: impl Serialize) -> Result<Response, serde_json::Error> {
@@ -258,7 +258,10 @@ pub fn error_response(id: Option<RequestId>, code: i32, message: impl Into<Strin
 }
 
 pub mod live_events;
-pub use live_events::{LiveEventReceiver, LiveEventSendError, LiveEventSender, live_event_channel};
+pub use live_events::{LiveEvent, LiveEventReceiver, LiveEventSendError, LiveEventSender, live_event_channel};
+
+pub mod text_delta;
+pub use text_delta::{ItemTextDelta, TextDelivery, TextStreamCursor};
 
 pub mod secret;
 pub use secret::{SecretStoreInfo, SecretStoreParams, SecretStoreResult};

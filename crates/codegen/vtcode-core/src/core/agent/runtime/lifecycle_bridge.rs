@@ -2,10 +2,18 @@
 
 use super::*;
 
+/// Receives `(item id, byte offset, text)` for text that no snapshot carried.
+///
+/// Snapshots are throttled because each one repeats the whole message. A live
+/// surface that sets this sink shows every delta in between.
+#[doc(hidden)]
+pub type TextDeltaSink = Box<dyn FnMut(&str, usize, &str) + Send>;
+
 /// Bridges streaming model progress events to the lifecycle event sink for real-time UI updates.
 #[doc(hidden)]
 pub struct StreamingLifecycleBridge {
     event_sink: Option<EventSink>,
+    text_delta_sink: Option<TextDeltaSink>,
     assistant_item_id: String,
     reasoning_item_id: String,
     lifecycle: SharedLifecycleEmitter,
@@ -29,6 +37,7 @@ impl StreamingLifecycleBridge {
     pub fn new(event_sink: Option<EventSink>, turn_id: &str, step: usize, attempt: usize) -> Self {
         Self {
             event_sink,
+            text_delta_sink: None,
             assistant_item_id: format!("{turn_id}-step-{step}-assistant-stream-{attempt}"),
             reasoning_item_id: format!("{turn_id}-step-{step}-reasoning-stream-{attempt}"),
             lifecycle: SharedLifecycleEmitter::default(),
@@ -37,6 +46,13 @@ impl StreamingLifecycleBridge {
             output: UpdateThrottle::new(),
             reasoning: UpdateThrottle::new(),
         }
+    }
+
+    /// Send text between snapshots to `sink`.
+    #[must_use]
+    pub fn with_text_delta_sink(mut self, sink: Option<TextDeltaSink>) -> Self {
+        self.text_delta_sink = sink;
+        self
     }
 
     /// Forward a streaming progress event to the lifecycle emitter and sink.
@@ -92,6 +108,10 @@ impl StreamingLifecycleBridge {
         {
             self.output.record_at(len, now, eager);
             self.emit_pending_events();
+        } else if self.lifecycle.assistant_started()
+            && let Some(sink) = &mut self.text_delta_sink
+        {
+            sink(&self.assistant_item_id, len.saturating_sub(delta.len()), delta);
         }
     }
 
@@ -117,6 +137,8 @@ impl StreamingLifecycleBridge {
         {
             self.reasoning.record_at(len, now, false);
             self.emit_pending_events();
+        } else if let Some(sink) = &mut self.text_delta_sink {
+            sink(&self.reasoning_item_id, len.saturating_sub(delta.len()), delta);
         }
     }
 

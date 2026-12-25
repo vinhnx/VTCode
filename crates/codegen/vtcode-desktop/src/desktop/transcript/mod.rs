@@ -152,13 +152,15 @@ impl Transcript {
     /// the last preparation. Streaming appends only set `render_dirty`;
     /// the render path calls this once per frame so N deltas in one tick
     /// cost one Markdown parse instead of N.
-    pub fn prepare_visible(&mut self) {
-        let Some(range) = self.dirty_range.take() else {
-            return;
-        };
+    ///
+    /// Returns how long until a throttled row may be prepared. The caller must
+    /// draw again then: the stream may have ended, so no event will ask for it.
+    pub fn prepare_visible(&mut self) -> Option<std::time::Duration> {
+        let range = self.dirty_range.take()?;
         let end = range.end.min(self.items.len());
         let start = range.start.min(end);
         let mut remaining: Option<Range<usize>> = None;
+        let mut retry_after: Option<std::time::Duration> = None;
         for index in start..end {
             let Some(item) = self.items.get_mut(index) else {
                 continue;
@@ -168,12 +170,15 @@ impl Transcript {
             }
             // Throttle: a large row that is still streaming is re-parsed at
             // most once per `STREAMING_PREPARE_INTERVAL` instead of every
-            // frame; the final frame after the stream ends always parses
-            // (the interval has elapsed by then, or the row is small).
-            let throttled = item.text.len() > STREAMING_PREPARE_MIN_BYTES
-                && item.prepared_len > STREAMING_PREPARE_MIN_BYTES
-                && item.prepared_at.is_some_and(|at| at.elapsed() < STREAMING_PREPARE_INTERVAL);
-            if throttled {
+            // frame.
+            let wait = item
+                .prepared_at
+                .and_then(|at| STREAMING_PREPARE_INTERVAL.checked_sub(at.elapsed()))
+                .filter(|_| {
+                    item.text.len() > STREAMING_PREPARE_MIN_BYTES && item.prepared_len > STREAMING_PREPARE_MIN_BYTES
+                });
+            if let Some(wait) = wait {
+                retry_after = Some(retry_after.map_or(wait, |earlier| earlier.min(wait)));
                 remaining = Some(match remaining {
                     Some(r) => r.start..index + 1,
                     None => index..index + 1,
@@ -187,6 +192,7 @@ impl Transcript {
             // frame; rows before `r.start` were fully prepared.
             self.dirty_range = Some(r.start..end);
         }
+        retry_after
     }
 
     /// Record that the row at `index` may need (re)preparation.
@@ -442,6 +448,42 @@ impl Transcript {
         self.refresh_turn_work_summary(turn_id);
     }
 
+    /// Append streamed text to an existing row that holds exactly `offset`
+    /// bytes, and return whether it did. A row that missed earlier text stays
+    /// as it is until the next snapshot.
+    pub fn extend_text(&mut self, id: &str, offset: usize, delta: &str) -> bool {
+        let Some(index) = self.position_by_id(id) else {
+            return false;
+        };
+        if delta.is_empty()
+            || self
+                .items
+                .get(index)
+                .is_none_or(|row| row.is_tool() || row.text.len() != offset)
+        {
+            return false;
+        }
+        self.append_in_place(index, delta);
+        true
+    }
+
+    fn append_in_place(&mut self, index: usize, delta: &str) {
+        let Some(row) = self.items.get_mut(index) else {
+            return;
+        };
+        // `text` is a plain `String`: append in place (amortized
+        // O(delta)) instead of copying the whole body per delta.
+        row.text.push_str(delta);
+        // Defer the Markdown parse to render (`prepare_visible`):
+        // coalesced ticks can carry many deltas for this row, and only
+        // the last one's projection is ever drawn.
+        row.render_dirty = true;
+        self.mark_dirty(index);
+        self.bump_revision();
+        self.layout_changes
+            .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+    }
+
     /// Append an incremental text chunk to the row with this stable identity.
     pub fn append_text(&mut self, id: String, role: &str, title: SharedString, delta: &str) {
         if delta.is_empty() {
@@ -458,20 +500,7 @@ impl Transcript {
             .filter(|(_, row)| !row.is_tool() && row.role == role && row.title == title)
             .map(|(index, _)| index);
         if let Some(index) = same_row {
-            let Some(row) = self.items.get_mut(index) else {
-                return;
-            };
-            // `text` is a plain `String`: append in place (amortized
-            // O(delta)) instead of copying the whole body per delta.
-            row.text.push_str(delta);
-            // Defer the Markdown parse to render (`prepare_visible`):
-            // coalesced ticks can carry many deltas for this row, and only
-            // the last one's projection is ever drawn.
-            row.render_dirty = true;
-            self.mark_dirty(index);
-            self.bump_revision();
-            self.layout_changes
-                .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
+            self.append_in_place(index, delta);
             return;
         }
         let mut text = existing

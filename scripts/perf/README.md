@@ -75,6 +75,14 @@ python3 scripts/perf/responsiveness.py --native desktop target/release/vtcode-de
 python3 scripts/perf/responsiveness.py --native terminal target/release/vtcode
 ```
 
+For the CPU cost of a streaming desktop frame without a window or a person, run
+the ignored headless probe. It draws the real view while a message grows, and
+prints frame p50/p95/max at four message sizes:
+
+```bash
+cargo nextest run --locked --release -p vtcode-desktop --run-ignored only --no-capture -E 'test(perf_probe_streaming_frames)'
+```
+
 For GPUI frame-time and input-to-present distributions, build the default-off
 profiler feature and keep the matching `vtcode` backend beside the Desktop binary:
 
@@ -133,6 +141,18 @@ refresh intervals separately. Instruments System Trace can attribute main-thread
 work, and Activity Monitor and File Activity can measure the app and its
 backend child. Capture allocations or Metal activity separately to avoid
 combining profiler overhead with the comparison.
+
+## Desktop transport replay
+
+`desktop_transport.py` drives `vtcode desktop-server` as a headless client. It measures the time from each provider
+chunk leaving the loopback fixture to its text arriving in the client, without GPUI in the way. It reports p50, p95, p99
+and maximum latency, the gap between text updates, wire bytes, session-log bytes and backend CPU. A run fails when the
+rebuilt text differs from the text the fixture sent. Several binaries run in alternation.
+
+```bash
+uv run --script scripts/perf/desktop_transport.py --rounds 3 /path/to/baseline/vtcode target/release/vtcode
+uv run --script scripts/perf/desktop_transport.py --chunks 3000 --chunk-bytes 24 --interval 0.002 target/release/vtcode
+```
 
 ## Outputs
 

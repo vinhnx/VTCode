@@ -255,3 +255,22 @@ fn test_wrap_line_preserves_blockquote_bar() {
         );
     }
 }
+
+#[test]
+fn styled_line_that_fits_stays_one_trimmed_row() {
+    let bold = Style::default().add_modifier(Modifier::BOLD);
+    let line = |tail: &'static str| {
+        Line::from(vec![
+            Span::raw("C\u{e0} "),
+            Span::raw("ph\u{ea} "),
+            Span::styled("ngon", bold),
+            Span::raw(tail),
+        ])
+    };
+    let one_row = Line::from(vec![Span::raw("C\u{e0} ph\u{ea} "), Span::styled("ngon", bold)]);
+    assert_eq!(wrap_line(line(""), 11), std::slice::from_ref(&one_row), "an exact fit does not wrap");
+    assert_eq!(wrap_line(line(" "), 12), [one_row], "trailing space is trimmed");
+    assert_eq!(wrap_line(line(""), 10).len(), 2, "one cell too many wraps");
+    assert_eq!(wrap_line(line("\nnew"), 40).len(), 2, "a line break still splits");
+    assert_eq!(wrap_line(Line::from(vec![Span::raw(""), Span::styled("", bold)]), 5), [Line::default()]);
+}

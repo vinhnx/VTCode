@@ -35,6 +35,49 @@ struct MessageStream {
     lines: usize,
 }
 
+/// Message text that must accumulate before the log records it again.
+const LOG_MIN_GROWTH_BYTES: usize = 1024;
+/// A recorded message must also grow by one part in this many.
+const LOG_GROWTH_DIVISOR: usize = 8;
+
+/// Decides which growing-message snapshots the session event log records.
+///
+/// An agent sends one update per chunk and each event repeats the whole
+/// message, so recording them all writes quadratic bytes. Recording follows
+/// the same growth rule as VT Code's own streams, and the completed item
+/// always records the full text.
+#[derive(Debug, Default)]
+struct LogCadence {
+    /// Recorded text length by item id.
+    recorded: HashMap<String, usize>,
+}
+
+impl LogCadence {
+    fn should_record(&mut self, event: &ThreadEvent) -> bool {
+        match event {
+            ThreadEvent::ItemUpdated(updated) => {
+                let length = match &updated.item.details {
+                    ThreadItemDetails::AgentMessage(message) => message.text.len(),
+                    ThreadItemDetails::Reasoning(reasoning) => reasoning.text.len(),
+                    _ => return true,
+                };
+                let recorded = self.recorded.entry(updated.item.id.clone()).or_default();
+                let step = LOG_MIN_GROWTH_BYTES.max(*recorded / LOG_GROWTH_DIVISOR);
+                let due = length.saturating_sub(*recorded) >= step;
+                if due {
+                    *recorded = length;
+                }
+                due
+            }
+            ThreadEvent::ItemCompleted(completed) => {
+                let _finished = self.recorded.remove(&completed.item.id);
+                true
+            }
+            _ => true,
+        }
+    }
+}
+
 /// Item lifecycle stage of an event.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -46,10 +89,11 @@ enum Stage {
 pub(super) struct Painter {
     renderer: AnsiRenderer,
     live: Option<LiveEventSender>,
-    /// Canonical session event log sink. Set once the session exists; every
-    /// published event is recorded before it reaches the desktop stream, in
-    /// the same order the unified runloop persists events.
+    /// Canonical session event log sink. Set once the session exists; events
+    /// are recorded before they reach the desktop stream, in the same order
+    /// the unified runloop persists them, at the pace `log_cadence` allows.
     log: Option<HarnessEventEmitter>,
+    log_cadence: LogCadence,
     /// Open agent messages by item id.
     streams: HashMap<String, MessageStream>,
 }
@@ -60,6 +104,7 @@ impl Painter {
             renderer: AnsiRenderer::with_inline_ui(handle, Default::default()),
             live,
             log: None,
+            log_cadence: LogCadence::default(),
             streams: HashMap::new(),
         }
     }
@@ -83,8 +128,9 @@ impl Painter {
     /// Record an event in the session event log and forward it to the live
     /// stream. A log failure is reported but does not fail the vendor turn:
     /// the archive and transcript still carry the conversation.
-    pub(super) fn publish(&self, event: &ThreadEvent) {
+    pub(super) fn publish(&mut self, event: &ThreadEvent) {
         if let Some(log) = &self.log
+            && self.log_cadence.should_record(event)
             && let Err(error) = log.emit(event.clone())
         {
             tracing::warn!(target: "vtcode.external_acp.host", %error, "failed to record event in session event log");
@@ -213,5 +259,36 @@ impl TurnObserver for SharedPainter {
 
     fn notice(&mut self, notice: &str) {
         self.with(|painter| painter.line(MessageStyle::Warning, notice));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vtcode_core::exec::events::{AgentMessageItem, ItemCompletedEvent, ItemUpdatedEvent, ThreadItem};
+
+    fn message(length: usize) -> ThreadItem {
+        ThreadItem {
+            id: "message".to_owned(),
+            context: None,
+            details: ThreadItemDetails::AgentMessage(AgentMessageItem { text: "x".repeat(length) }),
+        }
+    }
+
+    #[test]
+    fn log_records_a_growing_message_in_linear_bytes_and_always_its_end() {
+        let mut cadence = LogCadence::default();
+        let update = |length| ThreadEvent::ItemUpdated(ItemUpdatedEvent { item: message(length) });
+        assert!(!cadence.should_record(&update(1023)));
+        assert!(cadence.should_record(&update(1024)));
+
+        let total = 80_000;
+        let recorded: usize = (1025..=total)
+            .step_by(25)
+            .filter(|length| cadence.should_record(&update(*length)))
+            .sum();
+        assert!(recorded < total * 10, "recorded {recorded} bytes for {total}");
+        assert!(cadence.should_record(&ThreadEvent::ItemCompleted(ItemCompletedEvent { item: message(total) })));
+        assert!(cadence.recorded.is_empty(), "a finished message is forgotten");
     }
 }

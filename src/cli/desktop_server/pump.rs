@@ -18,6 +18,7 @@ pub(super) fn spawn_session_pump(
         let mut activity_blocked = false;
         // The runloop refreshes local agents every ~2s; publish only changes.
         let mut command_output = command_output::CommandOutput::default();
+        let mut text_stream = protocol::TextStreamCursor::default();
         let mut published_subagents: Option<protocol::SubagentsChanged> = None;
         while commands_open || events_open {
             tokio::select! {
@@ -131,13 +132,44 @@ pub(super) fn spawn_session_pump(
                     }
                     None => commands_open = false,
                 },
-                event = events.recv(), if events_open => {
+                event = events.recv_live(), if events_open => {
                     report_dropped_events(&events);
                     match event {
-                        Some(event) => {
+                        Some(protocol::LiveEvent::TextDelta { item_id, offset, delta }) => {
+                            if let Some((offset, delta)) = text_stream.extend(&item_id, offset, &delta)
+                                && let Err(error) = publish_text_delta_for_runtime(
+                                    &session_id,
+                                    (&item_id, offset, delta),
+                                    &state,
+                                    &notifications,
+                                    generation,
+                                ).await
+                            {
+                                tracing::warn!(target: "vtcode.desktop", %error, "failed to publish streamed text");
+                            }
+                        }
+                        Some(protocol::LiveEvent::Thread(event)) => {
+                            let audience = match text_stream.observe(event.event()) {
+                                protocol::TextDelivery::Event => EventAudience::All,
+                                protocol::TextDelivery::Suffix { item_id, offset, text } => {
+                                    if !text.is_empty()
+                                        && let Err(error) = publish_text_delta_for_runtime(
+                                            &session_id,
+                                            (item_id, offset, text),
+                                            &state,
+                                            &notifications,
+                                            generation,
+                                        ).await
+                                    {
+                                        tracing::warn!(target: "vtcode.desktop", %error, "failed to publish streamed text");
+                                    }
+                                    EventAudience::WebMcp
+                                }
+                            };
                             if let Err(error) = publish_thread_event_for_runtime(
                                 &session_id,
                                 event,
+                                audience,
                                 &state,
                                 &notifications,
                                 &turn_finished,
@@ -315,9 +347,73 @@ struct ThreadEventParams<'a> {
     event: &'a vtcode_core::exec::events::VersionedThreadEvent,
 }
 
+/// Borrowed wire shape of an `item/textDelta` frame; see
+/// [`protocol::ItemTextDelta`] for the fields.
+#[derive(serde::Serialize)]
+struct TextDeltaFrame<'a> {
+    jsonrpc: &'a str,
+    method: &'a str,
+    params: TextDeltaParams<'a>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TextDeltaParams<'a> {
+    session_id: &'a str,
+    turn_id: Option<&'a str>,
+    item_id: &'a str,
+    offset: usize,
+    delta: &'a str,
+}
+
+/// Who receives a runtime event.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EventAudience {
+    /// The desktop client and the WebMCP hub.
+    All,
+    /// Only the WebMCP hub: the client got this text as deltas.
+    WebMcp,
+}
+
+async fn publish_text_delta_for_runtime(
+    session_id: &str,
+    (item_id, offset, delta): (&str, usize, &str),
+    state: &Mutex<ServerState>,
+    notifications: &mpsc::Sender<OutboundNotification>,
+    generation: Option<uuid::Uuid>,
+) -> Result<()> {
+    let turn_id = {
+        let state = state.lock().await;
+        if !runtime_is_current(&state, session_id, generation) {
+            return Ok(());
+        }
+        state.active_turn_id.clone()
+    };
+    let method = protocol::method::ITEM_TEXT_DELTA;
+    let frame = serde_json::to_vec(&TextDeltaFrame {
+        jsonrpc: "2.0",
+        method,
+        params: TextDeltaParams {
+            session_id,
+            turn_id: turn_id.as_deref(),
+            item_id,
+            offset,
+            delta,
+        },
+    })?;
+    if frame.len() > protocol::MAX_FRAME_BYTES {
+        bail!("streamed text exceeds the frame limit");
+    }
+    notifications
+        .send(OutboundNotification::Frame { method, frame, generation })
+        .await
+        .map_err(|_error| anyhow!("desktop client disconnected"))
+}
+
 async fn publish_thread_event_for_runtime(
     session_id: &str,
     event: vtcode_core::exec::events::VersionedThreadEvent,
+    audience: EventAudience,
     state: &Mutex<ServerState>,
     notifications: &mpsc::Sender<OutboundNotification>,
     turn_finished: &Notify,
@@ -376,6 +472,10 @@ async fn publish_thread_event_for_runtime(
         tracing::warn!(target: "vtcode.desktop", error = %error, "failed to publish canonical runtime event to WebMCP");
     }
 
+    if audience == EventAudience::WebMcp {
+        return Ok(());
+    }
+
     // Notification delivery is advisory: the queue slot and the drained batch
     // were already committed under the state lock above. A disconnected client
     // must never cost the user a queued prompt — it reconciles from history on
@@ -397,7 +497,11 @@ async fn publish_thread_event_for_runtime(
     match serde_json::to_vec(&frame) {
         Ok(frame) if frame.len() <= protocol::MAX_FRAME_BYTES => {
             if let Err(error) = notifications
-                .send(OutboundNotification::ThreadEventFrame { frame, generation })
+                .send(OutboundNotification::Frame {
+                    method: protocol::method::THREAD_EVENT,
+                    frame,
+                    generation,
+                })
                 .await
             {
                 tracing::warn!(target: "vtcode.desktop", %error, "terminal thread event could not be published; draining queue anyway");
@@ -519,7 +623,8 @@ pub(super) async fn publish_thread_event(
     notifications: &mpsc::Sender<OutboundNotification>,
     turn_finished: &Notify,
 ) -> Result<()> {
-    publish_thread_event_for_runtime(session_id, event, state, notifications, turn_finished, None).await
+    publish_thread_event_for_runtime(session_id, event, EventAudience::All, state, notifications, turn_finished, None)
+        .await
 }
 
 #[cfg(test)]

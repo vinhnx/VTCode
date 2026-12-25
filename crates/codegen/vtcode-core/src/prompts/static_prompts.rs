@@ -3,13 +3,12 @@
 use std::sync::OnceLock;
 
 use crate::config::types::SystemPromptMode;
-use crate::prompts::runtime_guidance::{RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS, RUNTIME_GUIDANCE_SECTION};
+use crate::prompts::runtime_guidance::RUNTIME_GUIDANCE_SECTION;
 use crate::prompts::system::{
     DEFAULT_OPERATING_PROFILE_DELTA, DEFAULT_SPECIFIC_LINES, LIGHTWEIGHT_OPERATING_PROFILE_DELTA,
     MINIMAL_OPERATING_PROFILE_DELTA, MINIMAL_SPECIFIC_LINES, PROMPT_IDENTITY_NAME, PROMPT_ROLE_PARAGRAPH,
     SHARED_CONTRACT_LINES, SPECIALIZED_OPERATING_PROFILE_DELTA, render_prompt_header,
 };
-use vtcode_commons::estimate_tokens;
 
 /// Agent identity labels for the system prompt.
 /// Maps agent names to human-readable identity strings that combine VT Code
@@ -48,11 +47,6 @@ static MINIMAL_SYSTEM_PROMPT: OnceLock<StaticProfilePrompt> = OnceLock::new();
 static DEFAULT_LIGHTWEIGHT_PROMPT: OnceLock<StaticProfilePrompt> = OnceLock::new();
 static DEFAULT_SPECIALIZED_PROMPT: OnceLock<StaticProfilePrompt> = OnceLock::new();
 
-fn append_runtime_guidance(prompt: &mut String) {
-    assert!(estimate_tokens(RUNTIME_GUIDANCE_SECTION) <= RUNTIME_GUIDANCE_MAX_ESTIMATED_TOKENS);
-    prompt.push_str(RUNTIME_GUIDANCE_SECTION);
-}
-
 /// Append the shared and per-mode working-style rules to the open rules list.
 fn append_contract_block(prompt: &mut String, specific_lines: &[&str]) {
     for line in SHARED_CONTRACT_LINES.iter().chain(specific_lines) {
@@ -73,7 +67,9 @@ fn build_static_prompt(include_role: bool, specific_lines: &[&str], operating_de
     }
     // One rules list: universal guidance first, then the per-mode working
     // style. A separate heading only split the same rules across two sections.
-    append_runtime_guidance(&mut prompt);
+    // Its token budget is a test in `runtime_guidance`: counting here would
+    // load the tokenizer vocabulary before the first prompt.
+    prompt.push_str(RUNTIME_GUIDANCE_SECTION);
     append_contract_block(&mut prompt, specific_lines);
     prompt.push_str(operating_delta);
     StaticProfilePrompt { text: prompt, body_start }
@@ -146,6 +142,7 @@ mod tests {
     use super::*;
     use crate::config::constants::prompt_budget;
     use crate::prompts::runtime_guidance::RUNTIME_GUIDANCE_SECTION;
+    use vtcode_commons::estimate_tokens;
 
     #[test]
     fn static_prompts_include_required_sections() {

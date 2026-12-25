@@ -75,7 +75,7 @@ fn streaming_deltas_defer_markdown_until_render_preparation() {
     assert!(row.render_dirty, "appends must defer preparation to render");
     // Only the creating delta was prepared; follow-ups must not re-parse.
     assert_eq!(row.markdown.len(), chunk.len(), "no re-parse may run before render preparation");
-    transcript.prepare_visible();
+    assert_eq!(transcript.prepare_visible(), None);
     let row = transcript.get(0).unwrap();
     assert!(!row.render_dirty);
     assert_eq!(row.markdown.len(), 300 * chunk.len());
@@ -112,7 +112,7 @@ fn snapshot_upserts_defer_markdown_until_render_preparation() {
     // No parse ran for either upsert: the swapped-in snapshot still carries
     // empty projections until render preparation.
     assert_eq!(transcript.get(0).unwrap().markdown.as_ref(), "");
-    transcript.prepare_visible();
+    assert_eq!(transcript.prepare_visible(), None);
     let row = transcript.get(0).unwrap();
     assert!(!row.render_dirty);
     assert_eq!(row.markdown.as_ref(), "third snapshot with more text");
@@ -137,7 +137,7 @@ fn unchanged_text_upsert_after_append_keeps_projections_dirty() {
     let row = transcript.get(0).unwrap();
     assert!(row.render_dirty, "cloned stale projections must stay dirty");
     assert_eq!(row.markdown, stale_markdown, "no parse may run during upsert");
-    transcript.prepare_visible();
+    assert_eq!(transcript.prepare_visible(), None);
     let row = transcript.get(0).unwrap();
     assert!(!row.render_dirty);
     assert_eq!(row.markdown.as_ref(), full_text.as_str());
@@ -158,9 +158,9 @@ fn perf_probe_streaming_hot_path() {
     for i in 0..1_999 {
         transcript.push(item(i, "assistant", "settled **markdown** row with some text"));
     }
-    transcript.prepare_visible();
+    assert_eq!(transcript.prepare_visible(), None);
     transcript.push(item(1_999, "assistant", ""));
-    transcript.prepare_visible();
+    assert_eq!(transcript.prepare_visible(), None);
 
     // Phase A: 2,000 deltas of ~40 bytes growing one row to ~80KB,
     // preparing once per 64-delta tick (the drain batch size).
@@ -169,17 +169,17 @@ fn perf_probe_streaming_hot_path() {
     for tick in 0..2_000 {
         transcript.append_text("1999".to_owned(), "assistant", "Activity".into(), delta);
         if tick % 64 == 63 {
-            transcript.prepare_visible();
+            let _throttled = transcript.prepare_visible();
         }
         let _ = transcript.take_layout_changes();
     }
-    transcript.prepare_visible();
+    let _throttled = transcript.prepare_visible();
     let append_and_prepare = start.elapsed();
 
     // Phase B: empty prepare_visible over 2,000 clean rows (the scan cost).
     let start = Instant::now();
     for _ in 0..1_000 {
-        transcript.prepare_visible();
+        let _throttled = transcript.prepare_visible();
     }
     let empty_scan = start.elapsed();
 
@@ -230,4 +230,35 @@ fn perf_probe_streaming_hot_path() {
         start.elapsed(),
         plan.get(1_999).unwrap().text.len(),
     );
+}
+
+/// A long row that grows right after a parse waits for the throttle, and says
+/// so: with no later event, nothing else would draw its last text.
+#[test]
+fn throttled_row_asks_for_another_frame_and_then_shows_its_last_text() {
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "assistant", &"word ".repeat(2_000)));
+    assert!(transcript.extend_text("1", 10_000, "final"));
+
+    let wait = transcript.prepare_visible().expect("the parse is deferred");
+    assert!(wait <= std::time::Duration::from_millis(100));
+    assert!(!transcript.get(0).unwrap().markdown.ends_with("final"));
+
+    std::thread::sleep(wait);
+    assert_eq!(transcript.prepare_visible(), None);
+    assert!(transcript.get(0).unwrap().markdown.ends_with("final"));
+}
+
+/// A delta extends only the exact text it was cut from.
+#[test]
+fn streamed_text_extends_only_at_its_offset() {
+    let mut transcript = Transcript::default();
+    transcript.push(item(1, "assistant", "h\u{e9}llo"));
+    let revision = transcript.revision();
+    assert!(!transcript.extend_text("1", 5, " world"), "offsets count bytes, not characters");
+    assert!(!transcript.extend_text("1", 7, " world"), "a gap waits for the next snapshot");
+    assert!(!transcript.extend_text("2", 0, " world"), "an unknown row is not created");
+    assert_eq!(transcript.revision(), revision);
+    assert!(transcript.extend_text("1", 6, " world"));
+    assert_eq!(transcript.get(0).unwrap().text, "h\u{e9}llo world");
 }

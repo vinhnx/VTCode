@@ -22,7 +22,7 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::sync::{Mutex, Notify, mpsc, oneshot};
+use tokio::sync::{Mutex, Notify, mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 use vtcode_config::VTCodeConfig;
@@ -114,6 +114,8 @@ struct StartupInteractionPending;
 #[derive(Default)]
 struct ServerState {
     initialized: bool,
+    /// Open while the running version's release notes are being fetched.
+    release_notes_warm: Option<watch::Receiver<()>>,
     session_id: Option<String>,
     runtime: Option<RuntimeSession>,
     /// Identity of the installed runtime, distinct from the durable session id.
@@ -191,12 +193,14 @@ struct PendingInteraction {
     view: HostInteraction,
 }
 
-/// One queued outbound frame. Thread events ride the streaming hot path, so
+/// One queued outbound frame. Streamed events ride the hot path, so
 /// they travel pre-serialized (one typed pass at publish, zero DOM work at
 /// write time); every other notification keeps the `Value` payload.
 enum OutboundNotification {
     Value(protocol::Notification),
-    ThreadEventFrame {
+    Frame {
+        #[cfg_attr(not(test), expect(dead_code, reason = "the frame bytes already carry the method"))]
+        method: &'static str,
         frame: Vec<u8>,
         generation: Option<uuid::Uuid>,
     },
@@ -207,7 +211,7 @@ impl OutboundNotification {
     fn method(&self) -> &str {
         match self {
             Self::Value(notification) => &notification.method,
-            Self::ThreadEventFrame { .. } => protocol::method::THREAD_EVENT,
+            Self::Frame { method, .. } => method,
         }
     }
 
@@ -215,7 +219,7 @@ impl OutboundNotification {
     fn params(&self) -> Value {
         match self {
             Self::Value(notification) => notification.params.clone(),
-            Self::ThreadEventFrame { frame, .. } => serde_json::from_slice::<Value>(frame)
+            Self::Frame { frame, .. } => serde_json::from_slice::<Value>(frame)
                 .ok()
                 .and_then(|value| value.get("params").cloned())
                 .unwrap_or(Value::Null),
@@ -250,14 +254,8 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
         turn_finished: std::sync::Arc::new(Notify::new()),
         webmcp: Mutex::new(None),
     };
-    // The desktop service never runs the CLI's interactive preflight, so a
-    // cold/stale cache would leave `update/status` with no current-release
-    // notes and the "what's new" banner would never arm. Warm the running
-    // version's notes once before the request loop — there is no client to
-    // stall yet, and the bound keeps an offline launch responsive.
-    if let Err(error) = timeout(Duration::from_secs(1), crate::updater::backfill_current_release_notes(1)).await {
-        tracing::debug!(target: "vtcode.desktop", %error, "release notes warm skipped");
-    }
+    context.state.lock().await.release_notes_warm = Some(spawn_release_notes_warm());
+    crate::startup::spawn_system_prompt_size_check(startup.config.clone(), startup.workspace.clone());
     // An in-app install keeps the superseded bundle aside so the service that
     // performed the swap is not running from a directory being deleted. Now
     // that this launch runs from the replacement, clear that backup. Purely
@@ -265,13 +263,13 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
     crate::updater::cleanup_previous_desktop_bundle();
 
     let stdin = tokio::io::stdin();
-    let mut reader = BufReader::new(stdin);
+    let mut reader = protocol::FrameReader::new(BufReader::new(stdin));
     let mut stdout = tokio::io::stdout();
     let mut keep_running = true;
 
     while keep_running {
         tokio::select! {
-            frame = protocol::read_frame(&mut reader) => {
+            frame = reader.read() => {
                 match frame {
                     Ok(Some(frame)) => {
                         keep_running = process_frame(&context, &mut stdout, &mut notification_rx, &frame).await?;
@@ -296,6 +294,54 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
     stop_webmcp_bridge(&context).await;
     let _ = stdout.flush().await;
     Ok(())
+}
+
+/// Fetch the running version's release notes when the cache lacks them.
+///
+/// The desktop service never runs the CLI's interactive preflight, so a cold
+/// or stale cache would leave `update/status` with no current-release notes
+/// and the "what's new" banner would never arm. The client is already waiting
+/// for `desktop/initialize`, so only `update/status` waits for this fetch. The
+/// receiver closes when the fetch ends, and the bound covers an offline launch.
+fn spawn_release_notes_warm() -> watch::Receiver<()> {
+    let (done, warm) = watch::channel(());
+    tokio::spawn(async move {
+        if let Err(error) = timeout(Duration::from_secs(1), crate::updater::backfill_current_release_notes(1)).await {
+            tracing::debug!(target: "vtcode.desktop", %error, "release notes warm skipped");
+        }
+        drop(done);
+    });
+    warm
+}
+
+/// Answer `update/status` once `warm` closes, without holding up the request
+/// loop. The client matches responses by id, so a late one is fine.
+fn spawn_update_status_response(
+    id: RequestId,
+    mut warm: watch::Receiver<()>,
+    notifications: mpsc::Sender<OutboundNotification>,
+) {
+    tokio::spawn(async move {
+        while warm.changed().await.is_ok() {}
+        let encoded = update_status_snapshot()
+            .and_then(|status| Ok(protocol::success_response(id.clone(), serde_json::to_value(status)?)?))
+            .map_or_else(
+                |error| {
+                    let message = sanitize_public_error(&error.to_string());
+                    serde_json::to_vec(&protocol::error_response(Some(id), -32000, message))
+                },
+                |response| serde_json::to_vec(&response),
+            );
+        match encoded {
+            Ok(frame) => {
+                let method = protocol::method::UPDATE_STATUS;
+                let _disconnected = notifications
+                    .send(OutboundNotification::Frame { method, frame, generation: None })
+                    .await;
+            }
+            Err(error) => tracing::warn!(target: "vtcode.desktop", %error, "failed to encode update status"),
+        }
+    });
 }
 
 async fn process_frame<W>(
@@ -329,6 +375,17 @@ where
             return Ok(true);
         }
     };
+
+    if request.method == protocol::method::UPDATE_STATUS {
+        let warm = {
+            let state = context.state.lock().await;
+            state.release_notes_warm.clone().filter(|_| state.initialized)
+        };
+        if let Some(warm) = warm.filter(|warm| warm.has_changed().is_ok()) {
+            spawn_update_status_response(request.id, warm, context.notifications.clone());
+            return Ok(true);
+        }
+    }
 
     let response = if request.method == protocol::method::SHUTDOWN {
         // Shutdown can wait for the event pump, which itself may be blocked on
@@ -401,7 +458,7 @@ where
             }
             protocol::write_frame(stdout, &notification).await?;
         }
-        OutboundNotification::ThreadEventFrame { frame, generation } => {
+        OutboundNotification::Frame { mut frame, generation, .. } => {
             // Same stale-generation drop as the tagged `Value` path; the
             // frame bytes were size-checked at publish.
             if generation.is_some() {
@@ -410,8 +467,8 @@ where
                     return Ok(());
                 }
             }
+            frame.push(b'\n');
             stdout.write_all(&frame).await?;
-            stdout.write_all(b"\n").await?;
             stdout.flush().await?;
         }
     }

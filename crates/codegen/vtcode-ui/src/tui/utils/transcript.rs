@@ -1,24 +1,43 @@
 use regex::Regex;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 pub(crate) fn display_error(message: &str) {
     tracing::error!("{message}");
 }
 
-/// Shared token scanners for transcript and markdown link detectors.
-///
-/// Both detectors first match quoted paths, then fall back to whitespace
-/// tokens while skipping ranges already claimed by a quoted match. The
-/// patterns are byte-identical by construction; per-match building,
-/// extension policy, and filesystem resolution stay caller-owned.
-pub(crate) static NON_WHITESPACE_TOKEN_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\S+").expect("valid transcript token regex"));
-pub(crate) static QUOTED_PATH_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+static QUOTED_PATH_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"`(?:file://|~/|/|\./|\.\./|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^`]+`|"(?:file://|~/|/|\./|\.\./|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^"]+"|'(?:file://|~/|/|\./|\.\./|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^']+'"#,
     )
     .expect("valid quoted transcript path regex")
 });
+
+/// Shared token scanners for transcript and markdown link detectors.
+///
+/// Both detectors first match quoted paths, then fall back to whitespace
+/// tokens while skipping ranges already claimed by a quoted match. Per-match
+/// building, extension policy, and filesystem resolution stay caller-owned.
+///
+/// These run over a whole message on every streamed update, so prose must not
+/// reach the regex: every quoted form it accepts holds a path separator.
+pub(crate) fn quoted_path_ranges(text: &str) -> impl Iterator<Item = Range<usize>> {
+    text.contains(['/', '\\'])
+        .then(|| QUOTED_PATH_PATTERN.find_iter(text).map(|found| found.range()))
+        .into_iter()
+        .flatten()
+}
+
+/// Byte ranges of the whitespace-separated tokens in `text`.
+pub(crate) fn token_ranges(text: &str) -> impl Iterator<Item = Range<usize>> {
+    let mut offset = 0;
+    text.split_inclusive(char::is_whitespace).filter_map(move |piece| {
+        let start = offset;
+        offset += piece.len();
+        let end = start + piece.trim_end().len();
+        (start < end).then_some(start..end)
+    })
+}
 
 /// Shared explicit path-syntax check for transcript and markdown link detectors.
 ///
@@ -91,7 +110,37 @@ fn location_paren_suffix_start(token: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_explicit_path_syntax, trim_transcript_token_bounds};
+    use super::{
+        QUOTED_PATH_PATTERN, has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
+    };
+
+    #[test]
+    fn candidate_ranges_match_the_patterns_they_replace() {
+        let tokens = regex::Regex::new(r"\S+").expect("token pattern");
+        for text in [
+            "",
+            "   ",
+            "plain prose, no paths",
+            "  lead\ttab\r\nline  trail ",
+            "caf\u{e9}\u{a0}non\u{2003}breaking\u{3000}\u{4e2d}\u{6587}\u{85}next \u{200b}zero",
+            "see `src/a b.rs` and \"C:\\Program Files\\x.rs\" or './my file.md'",
+            "quoted `no separator` but src/main.rs",
+        ] {
+            assert_eq!(
+                token_ranges(text).collect::<Vec<_>>(),
+                tokens.find_iter(text).map(|found| found.range()).collect::<Vec<_>>(),
+                "{text:?}"
+            );
+            assert_eq!(
+                quoted_path_ranges(text).collect::<Vec<_>>(),
+                QUOTED_PATH_PATTERN
+                    .find_iter(text)
+                    .map(|found| found.range())
+                    .collect::<Vec<_>>(),
+                "{text:?}"
+            );
+        }
+    }
 
     #[test]
     fn explicit_path_syntax_covers_prefixes_drives_and_separators() {

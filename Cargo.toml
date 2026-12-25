@@ -632,6 +632,28 @@ overflow-checks = true
 # Additional performance optimizations:
 incremental = false # Disable incremental compilation for better optimization
 
+# Desktop rendering is CPU-bound on the UI thread, so the size tradeoff above
+# does not hold for it: level 3 cuts the median streaming frame by 15-40% and
+# adds about 7 MB. Only `vtcode-desktop` links these crates, not `vtcode`.
+[profile.release.package]
+gpui = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui_platform_apple = { opt-level = 3 }
+gpui_platform_macos = { opt-level = 3 }
+gpui-component = { opt-level = 3 }
+gpui-base = { opt-level = 3 }
+gpui-kit = { opt-level = 3 }
+gpui-kit-assets = { opt-level = 3 }
+harfrust = { opt-level = 3 }
+taffy = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+
+# The CLI re-renders the growing message on every streamed update. Level 3 on
+# these three cuts streaming CPU by about 40% and adds about 1 MB.
+vtcode-ui = { opt-level = 3 }
+regex-automata = { opt-level = 3 }
+pulldown-cmark = { opt-level = 3 }
+
 # CI-specific profile for faster builds with minimal debug info
 [profile.ci]
 inherits = "dev"

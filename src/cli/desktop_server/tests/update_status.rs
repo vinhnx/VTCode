@@ -211,3 +211,50 @@ async fn update_install_refuses_a_second_concurrent_install() {
 
     update_install::set_test_install_state(protocol::UpdateInstallState::Idle);
 }
+
+/// A slow release-notes fetch may hold back only the answer that needs it.
+#[tokio::test]
+async fn update_status_waits_for_the_notes_without_blocking_other_requests() {
+    let directory = tempfile::tempdir().expect("workspace");
+    let workspace = directory.path().to_path_buf();
+    let (context, mut notifications) = test_service_context(test_startup_context(&workspace), workspace);
+    let (done, warm) = watch::channel(());
+    {
+        let mut state = context.state.lock().await;
+        state.initialized = true;
+        state.release_notes_warm = Some(warm);
+    }
+    let frame = |id: &str, method: &str| {
+        json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": {} })
+            .to_string()
+            .into_bytes()
+    };
+    let mut output = Vec::new();
+    let status = frame("status", protocol::method::UPDATE_STATUS);
+    assert!(
+        process_frame(&context, &mut output, &mut notifications, &status)
+            .await
+            .expect("status frame")
+    );
+    assert!(output.is_empty(), "the answer waits for the notes");
+    let webmcp = frame("webmcp", protocol::method::WEBMCP_STATUS);
+    assert!(
+        process_frame(&context, &mut output, &mut notifications, &webmcp)
+            .await
+            .expect("webmcp frame")
+    );
+    assert_eq!(serde_json::from_slice::<Value>(&output).expect("webmcp response")["id"], "webmcp");
+    assert!(notifications.try_recv().is_err());
+
+    drop(done);
+    let late = timeout(Duration::from_secs(5), notifications.recv())
+        .await
+        .expect("late answer")
+        .expect("open queue");
+    let OutboundNotification::Frame { frame, generation: None, .. } = late else {
+        panic!("expected an untagged response frame");
+    };
+    let response: Value = serde_json::from_slice(&frame).expect("status response");
+    assert_eq!(response["id"], "status");
+    assert_eq!(response["result"]["currentVersion"], env!("CARGO_PKG_VERSION"));
+}

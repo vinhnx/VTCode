@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Verify the dev-profile framework overrides still match the pinned Kit graph.
+"""Verify the dev and release framework overrides still match the pinned Kit graph.
 
 The GPUI Kit installation guide (https://gpui-kit.com/docs/installation/, CC BY
 4.0) recommends optimizing the rendering, layout, and text crates at opt-level 3
 in Debug builds. VT Code already optimizes every dependency at opt-level 1, so
 these overrides lift only that framework stack; application code stays
-debuggable and proc macros remain a compiler-only concern.
+debuggable and proc macros remain a compiler-only concern. Release builds
+optimize for size, which slows every desktop frame, so they carry the same list.
 
 A Kit upgrade that renames or drops one of these crates turns its override into
 a silent no-op, so this gate checks both the manifest and Cargo.lock.
@@ -43,34 +44,43 @@ FRAMEWORK_PACKAGES = (
     "ttf-parser",
 )
 EXPECTED_OPT_LEVEL = 3
+PROFILES = ("dev", "release")
 
 
 def check(root: Path) -> list[str]:
     """Return human-readable findings; an empty list means the profile is in sync."""
     try:
         manifest = tomllib.loads((root / MANIFEST_REL).read_text(encoding="utf-8"))
-        overrides = manifest["profile"]["dev"]["package"]
+        overrides = {
+            profile: manifest["profile"][profile]["package"] for profile in PROFILES
+        }
         lock = tomllib.loads((root / LOCK_REL).read_text(encoding="utf-8"))
         locked_names = {package["name"] for package in lock["package"]}
     except (OSError, KeyError, TypeError, tomllib.TOMLDecodeError) as exc:
         return [f"cannot read Cargo.toml or Cargo.lock profile inputs: {exc}"]
 
-    if not isinstance(overrides, dict):
-        return [
-            f"Cargo.toml: profile.dev.package is {type(overrides).__name__}, expected a table"
-        ]
+    for profile, packages in overrides.items():
+        if not isinstance(packages, dict):
+            kind = type(packages).__name__
+            return [
+                f"Cargo.toml: profile.{profile}.package is {kind}, expected a table"
+            ]
 
     findings: list[str] = []
     for name in FRAMEWORK_PACKAGES:
-        entry = overrides.get(name)
-        if not isinstance(entry, dict) or entry.get("opt-level") != EXPECTED_OPT_LEVEL:
-            findings.append(
-                f"Cargo.toml: profile.dev.package.{name} must set "
-                f"opt-level = {EXPECTED_OPT_LEVEL} (found {entry!r})"
-            )
+        for profile, packages in overrides.items():
+            entry = packages.get(name)
+            if (
+                not isinstance(entry, dict)
+                or entry.get("opt-level") != EXPECTED_OPT_LEVEL
+            ):
+                findings.append(
+                    f"Cargo.toml: profile.{profile}.package.{name} must set "
+                    f"opt-level = {EXPECTED_OPT_LEVEL} (found {entry!r})"
+                )
         if name not in locked_names:
             findings.append(
-                f"Cargo.lock: no package named {name}; the dev-profile "
+                f"Cargo.lock: no package named {name}; the profile "
                 "override is a no-op after a dependency change"
             )
     return findings
@@ -85,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
         for finding in findings:
             print(f"ERROR: {finding}", file=sys.stderr)
         return 1
-    print("Dev profile optimizes the pinned GPUI framework crates.")
+    print("Dev and release profiles optimize the pinned GPUI framework crates.")
     return 0
 
 

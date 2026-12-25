@@ -94,6 +94,8 @@ pub const CONFIG_SECRET_STORE: &str = "config/secret/store";
 pub const SHUTDOWN: &str = "desktop/shutdown";
 /// Stream an authoritative runtime event.
 pub const THREAD_EVENT: &str = "thread/event";
+/// Append text to a streaming message without resending the whole message.
+pub const ITEM_TEXT_DELTA: &str = "item/textDelta";
 /// Ask the client to resolve a runtime interaction.
 pub const INTERACTION_REQUESTED: &str = "interaction/requested";
 /// Publish the active primary agent for a live session.

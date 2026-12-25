@@ -42,3 +42,5 @@
 - The live event channel (`live_event_channel`) coalesces under saturation: snapshots replace per item,
   plan deltas merge, ordered events are only dropped when nothing coalescable remains. A slow consumer
   must never fail the producing turn; only a dropped consumer half is fatal.
+- `item/textDelta` is live only and carries byte offsets; `TextStreamCursor` decides which snapshots the client still
+  needs. Read frames in `tokio::select!` only through `FrameReader`; a cancelled `read_frame` loses a partial line.

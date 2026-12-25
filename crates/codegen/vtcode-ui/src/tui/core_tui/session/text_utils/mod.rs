@@ -187,6 +187,14 @@ fn wrap_line_internal(
     }
 
     line.spans = coalesce_adjacent_spans(line.spans);
+    // A line that fits is one row, so skip word segmentation. This is every
+    // short styled line on each width change.
+    if fits_on_one_row(&line.spans, max_width) {
+        if prefer_word_boundaries {
+            trim_trailing_wrap_whitespace(&mut line.spans);
+        }
+        return vec![Line::from(line.spans)];
+    }
     let derived_continuation_prefix = if prefer_word_boundaries && continuation_prefix.is_empty() {
         wrapped_continuation_prefix(&line)
     } else {
@@ -489,6 +497,15 @@ fn wrap_ascii_word_boundaries(text: &str, style: Style, max_width: usize) -> Vec
     rows
 }
 
+/// Whether `spans` hold no line break and are at most `max_width` cells wide.
+fn fits_on_one_row(spans: &[Span<'static>], max_width: usize) -> bool {
+    let mut width = 0usize;
+    spans.iter().all(|span| {
+        width += display_width(&span.content);
+        width <= max_width && !span.content.contains('\n')
+    })
+}
+
 fn coalesce_adjacent_spans(mut spans: Vec<Span<'static>>) -> Vec<Span<'static>> {
     if spans.is_empty() {
         return spans;
@@ -498,7 +515,7 @@ fn coalesce_adjacent_spans(mut spans: Vec<Span<'static>>) -> Vec<Span<'static>> 
     let mut last_style: Option<Style> = Some(spans[0].style);
 
     for read in 0..spans.len() {
-        let content = spans[read].content.clone();
+        let content = mem::take(&mut spans[read].content);
         let style = spans[read].style;
         if content.is_empty() {
             continue;
@@ -510,9 +527,7 @@ fn coalesce_adjacent_spans(mut spans: Vec<Span<'static>>) -> Vec<Span<'static>> 
         {
             spans[write - 1].content.to_mut().push_str(content.as_ref());
         } else {
-            if write != read {
-                spans[write] = Span::styled(content, style);
-            }
+            spans[write] = Span::styled(content, style);
             write += 1;
             last_style = Some(style);
         }
