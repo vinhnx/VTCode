@@ -1,7 +1,9 @@
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
 use url::Url;
+use vtcode_commons::paths::normalize_path;
 use vtcode_core::tools::ApprovalRecorder;
 
 use super::shell_approval::ApprovalLearningTarget;
@@ -73,6 +75,31 @@ pub(super) fn web_fetch_domain(tool_args: Option<&Value>) -> Option<String> {
         return None;
     }
     Some(host.to_ascii_lowercase())
+}
+
+/// Name the directory a command runs in one way, so approvals compare it: no
+/// key for the workspace root, else one `workdir` relative to the root. Like
+/// the launch path, this resolves the directory lexically.
+pub(super) fn canonical_run_directory(workspace_root: &Path, tool_name: &str, mut args: Value) -> Value {
+    if !vtcode_core::tools::tool_intent::is_command_run_tool_call(tool_name, &args) {
+        return args;
+    }
+    let Some(directory) = vtcode_core::tools::command_args::working_dir_text(&args) else {
+        return args;
+    };
+    let root = normalize_path(workspace_root);
+    let directory = normalize_path(&workspace_root.join(directory));
+    let Some(fields) = args.as_object_mut() else {
+        return args;
+    };
+    for key in ["working_dir", "cwd", "workdir"] {
+        fields.remove(key);
+    }
+    if directory != root {
+        let directory = directory.strip_prefix(&root).unwrap_or(&directory);
+        fields.insert("workdir".to_string(), Value::String(directory.to_string_lossy().into_owned()));
+    }
+    args
 }
 
 pub(super) fn cache_key(tool_name: &str, tool_args: Option<&Value>, skill_digest: Option<&str>) -> String {

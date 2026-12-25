@@ -132,6 +132,7 @@ fn shell_command_supports_persistent_approval(args: &Value, command_words: &[Str
             let trimmed = command.trim();
             !trimmed.is_empty()
                 && !shell_command_contains_control_operators(trimmed)
+                && vtcode_core::command_safety::shell_parser::is_plain_command(trimmed)
                 && !shell_run_uses_nested_shell(command_words)
         }
         Value::Array(_) => !shell_run_uses_nested_shell(command_words),
@@ -173,7 +174,34 @@ fn shell_permission_scope_suffix(args: &Value) -> String {
         .map(|value| serde_json::to_string(value).unwrap_or_else(|_| "\"<invalid_additional>\"".to_string()))
         .unwrap_or_else(|| "null".to_string());
 
-    format!("sandbox_permissions={sandbox_permissions}|additional_permissions={additional_permissions}")
+    let mut scope =
+        format!("sandbox_permissions={sandbox_permissions}|additional_permissions={additional_permissions}");
+    // Saved approvals are written to disk, so a digest stands for `env` values
+    // that may be secret.
+    for (name, value) in shell_launch_overrides(args) {
+        let digest = vtcode_commons::utils::calculate_sha256(value.as_bytes());
+        scope.push_str(&format!("|{name}=sha256:{digest}"));
+    }
+    scope
+}
+
+/// Directory, `shell` and `env` arguments that change which program the same
+/// command text runs. JSON text keeps control characters visible in the prompt.
+fn shell_launch_overrides(args: &Value) -> Vec<(&'static str, String)> {
+    let is_set = |value: &Value| match value {
+        Value::Null => false,
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(entries) => !entries.is_empty(),
+        Value::Object(entries) => !entries.is_empty(),
+        _ => true,
+    };
+    let workdir = vtcode_core::tools::command_args::working_dir_text(args)
+        .map(|directory| ("workdir", Value::from(directory).to_string()));
+    let set = |name| Some((name, args.get(name).filter(|value| is_set(value))?.to_string()));
+    workdir
+        .into_iter()
+        .chain(["shell", "env"].into_iter().filter_map(set))
+        .collect()
 }
 
 fn extract_shell_approval_justification(tool_name: &str, tool_args: Option<&Value>) -> Option<String> {
@@ -296,9 +324,7 @@ pub(super) fn shell_permission_cache_suffix(tool_name: &str, tool_args: Option<&
     let command = extract_shell_command_text_from_run_args(args)?;
     let scope_suffix = shell_permission_scope_suffix(args);
 
-    if parse_shell_sandbox_permissions(args) == CoreSandboxPermissions::UseDefault
-        && !shell_additional_permissions_present(args)
-    {
+    if scope_suffix == vtcode_core::tool_policy::DEFAULT_APPROVAL_SCOPE_SIGNATURE {
         return Some(command);
     }
 
@@ -335,7 +361,11 @@ fn shell_environment_row(tool_name: &str, tool_args: Option<&Value>) -> Option<S
         CoreSandboxPermissions::RequireEscalated => "escalated privileges",
         CoreSandboxPermissions::BypassSandbox => "no sandbox",
     };
-    Some(format!("Environment: {posture}"))
+    let mut row = format!("Environment: {posture}");
+    for (name, value) in shell_launch_overrides(args) {
+        row.push_str(&format!(", {name} {value}"));
+    }
+    Some(row)
 }
 
 /// Full, untruncated URL for web-fetch approval modals. The modal description

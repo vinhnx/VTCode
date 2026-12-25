@@ -133,16 +133,16 @@ pub fn normalize_indexed_command_args(args: &Value) -> Result<Option<Value>, &'s
     Ok(Some(Value::Object(normalized)))
 }
 
+/// The command value in the executor's order (see [`normalize_shell_args`]), so
+/// every check reads the command that runs.
 pub fn normalized_command_value(args: &Value) -> Result<Option<Value>, &'static str> {
-    if let Some(command) = args
-        .get("command")
-        .or_else(|| args.get("cmd"))
-        .or_else(|| args.get("raw_command"))
-    {
+    if let Some(command) = args.get("command") {
         return Ok(Some(command.clone()));
     }
-
-    Ok(normalize_indexed_command_args(args)?.and_then(|normalized| normalized.get("command").cloned()))
+    if let Some(normalized) = normalize_indexed_command_args(args)? {
+        return Ok(normalized.get("command").cloned());
+    }
+    Ok(args.get("cmd").or_else(|| args.get("raw_command")).cloned())
 }
 
 pub fn command_words(args: &Value) -> Result<Option<Vec<String>>, &'static str> {
@@ -315,25 +315,14 @@ pub fn working_dir_text(args: &Value) -> Option<&str> {
 /// splitting it into words. This is useful for checking shell syntax that
 /// would be lost after `shell_words::split`, such as redirections and pipes.
 pub fn raw_command_text(args: &Value) -> Option<String> {
-    let payload = args.as_object()?;
-
-    if let Some(command) = payload
-        .get("command")
-        .or_else(|| payload.get("cmd"))
-        .or_else(|| payload.get("raw_command"))
-    {
-        match command {
-            Value::String(text) => return Some(text.clone()),
-            Value::Array(values) => {
-                let parts: Option<Vec<&str>> = values.iter().map(|v| v.as_str()).collect();
-                return parts.map(shell_words::join);
-            }
-            _ => return None,
+    match normalized_command_value(args).ok()?? {
+        Value::String(text) => Some(text),
+        Value::Array(values) => {
+            let parts: Option<Vec<&str>> = values.iter().map(Value::as_str).collect();
+            parts.map(shell_words::join)
         }
+        _ => None,
     }
-
-    let indexed = parse_indexed_command_parts(payload).ok().flatten()?;
-    Some(shell_words::join(indexed.iter().map(String::as_str)))
 }
 
 /// Complete static-classification candidate, including the quoted argv suffix

@@ -25,7 +25,7 @@ mod dynamic_find;
 
 use anyhow::Result;
 
-pub use approval::approvable_commands;
+pub use approval::{approvable_commands, is_plain_command};
 #[cfg(test)]
 pub(crate) use ast::bash_grammar_has_command_substitution;
 pub use ast::{BashNode, BashTree, prewarm_bash_parser};

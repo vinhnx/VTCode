@@ -101,6 +101,8 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         (Some(updated), _) => Some(updated.clone()),
         (None, original) => original.cloned(),
     };
+    let effective_args =
+        effective_args.map(|args| canonical_run_directory(tool_registry.workspace_root(), tool_name, args));
     let tool_args: Option<&Value> = effective_args.as_ref();
 
     let skill_digest = shell_approval::load_skill_digest(tool_registry, tool_name, tool_args).await;

@@ -427,6 +427,9 @@ fn executed_command_text_is_the_script_that_runs() {
         (json!({"command": ["echo", "&&", "b"]}), Some("echo '&&' b")),
         (json!({"cmd": "cat a", "raw_command": "rm a"}), Some("rm a")),
         (json!({"cmd": "echo 'open"}), Some("echo 'open")),
+        (json!({"command": ["rm", "-rf", "x"], "cmd": "echo hi there"}), Some("rm -rf x")),
+        (json!({"command": "rm x", "cmd": "echo hi there"}), Some("rm x")),
+        (json!({"command.0": "rm", "command.1": "x", "cmd": "echo hi"}), Some("rm x")),
         (json!({"session_id": "run-1"}), None),
     ] {
         assert_eq!(executed_command_text(&args).as_deref(), expected, "{args}");

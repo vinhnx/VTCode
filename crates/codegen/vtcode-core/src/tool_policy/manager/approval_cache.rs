@@ -16,33 +16,41 @@ impl ToolPolicyManager {
             return true;
         }
 
+        let (approval_text, approval_scope) = split_shell_approval_entry(approval_key);
+        let approval_scope = approval_scope.unwrap_or(DEFAULT_APPROVAL_SCOPE_SIGNATURE);
+
         // Word-prefix match: check if any cached key is a word-prefix of the approval_key
-        // e.g., "cargo check" matches "cargo check --target x86_64"
-        for cached in &self.config.approval_cache.allowed {
-            if cached.len() < approval_key.len()
-                && approval_key.starts_with(cached.as_str())
-                && approval_key.as_bytes().get(cached.len()) == Some(&b' ')
-            {
-                return true;
-            }
-        }
+        // e.g., "cargo check" matches "cargo check --target x86_64". A key
+        // without a scope was granted with default permissions only.
+        let extends_allowed_key = || {
+            approval_scope == DEFAULT_APPROVAL_SCOPE_SIGNATURE
+                && self.config.approval_cache.allowed.iter().any(|cached| {
+                    approval_text
+                        .strip_prefix(cached.as_str())
+                        .is_some_and(|rest| rest.starts_with(' '))
+                })
+        };
 
         // Word-prefix match against cached prefixes. Prefer shell tokenization
         // so persisted command approvals preserve argument/option boundaries
         // instead of raw whitespace quirks from display/rendering.
-        let (approval_text, approval_scope) = split_shell_approval_entry(approval_key);
-        let approval_words = shell_words_lossy(approval_text);
-        for cached in &self.config.approval_cache.prefixes {
-            let (prefix_text, prefix_scope) = split_shell_approval_entry(cached.as_str());
-            let prefix_words = shell_words_lossy(prefix_text);
-            let scope_matches = prefix_scope.unwrap_or(DEFAULT_APPROVAL_SCOPE_SIGNATURE)
-                == approval_scope.unwrap_or(DEFAULT_APPROVAL_SCOPE_SIGNATURE);
-            if !prefix_words.is_empty()
-                && scope_matches
-                && shell_command_words_match_prefix(&approval_words, &prefix_words)
-            {
-                return true;
-            }
+        let extends_cached_prefix = || {
+            let approval_words = shell_words_lossy(approval_text);
+            self.config.approval_cache.prefixes.iter().any(|cached| {
+                let (prefix_text, prefix_scope) = split_shell_approval_entry(cached.as_str());
+                let prefix_words = shell_words_lossy(prefix_text);
+                !prefix_words.is_empty()
+                    && prefix_scope.unwrap_or(DEFAULT_APPROVAL_SCOPE_SIGNATURE) == approval_scope
+                    && shell_command_words_match_prefix(&approval_words, &prefix_words)
+            })
+        };
+
+        // A shorter command stands for longer arguments, never for the second
+        // command in `cargo check && rm -rf build`.
+        if (extends_allowed_key() || extends_cached_prefix())
+            && crate::command_safety::shell_parser::is_plain_command(approval_text)
+        {
+            return true;
         }
 
         // Regex match against persisted regex patterns. Compiled regexes are

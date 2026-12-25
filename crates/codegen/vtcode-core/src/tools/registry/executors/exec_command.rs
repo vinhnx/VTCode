@@ -88,7 +88,26 @@ pub(super) fn parse_command_parts(
         return Err(anyhow!("{empty_error}"));
     }
 
+    // The shell runs `raw_command`, while policy checks read the command.
+    if let Some(raw) = payload.get("raw_command").and_then(Value::as_str)
+        && !raw_command_agrees(raw, raw_command.as_deref(), &parts)
+    {
+        return Err(anyhow!("raw_command does not match command; send the command once, without raw_command"));
+    }
+
     Ok((parts, raw_command))
+}
+
+/// Whether `raw` is another spelling of the same command. Tokens are compared
+/// only for text without shell syntax, because tokenizing `'&&'` and `&&` gives
+/// the same words.
+fn raw_command_agrees(raw: &str, command: Option<&str>, parts: &[String]) -> bool {
+    let is_literal = |text: &str| text.chars().all(|c| c.is_alphanumeric() || " '\"-_./:,@%+".contains(c));
+    command.is_some_and(|command| command.trim() == raw.trim())
+        || raw == crate::tools::command_args::build_shell_command_string(command, parts)
+        || (is_literal(raw)
+            && command.is_none_or(is_literal)
+            && shell_words::split(raw).is_ok_and(|words| words == parts))
 }
 
 pub(super) fn parse_exec_env_overrides(payload: &serde_json::Map<String, Value>) -> Result<HashMap<String, String>> {
@@ -161,9 +180,9 @@ fn normalized_shell_name(shell: &str) -> String {
 ///
 /// `raw_command` is the command string the caller provided and `parts` its
 /// tokenized form. The script keeps the caller's shell structure, which the
-/// tokenized argv alone cannot express. The explicit `raw_command` payload
-/// field wins over the `command` string, so the approval path and the
-/// execution path classify the same script.
+/// tokenized argv alone cannot express. `parse_command_parts` already refused a
+/// `raw_command` payload field that contradicts the command, so the approval
+/// path and the execution path classify the same script.
 pub(super) fn shell_script_text(
     payload: &serde_json::Map<String, Value>,
     raw_command: Option<&str>,
@@ -329,5 +348,57 @@ mod patch_shell_rejection_tests {
             parse_command_parts(json!({"command":"printf '%s' apply_patch"}).as_object().unwrap(), "missing", "empty")
                 .is_ok()
         );
+    }
+
+    /// The reviewer reads `executed_command_text` and the launch uses the parsed
+    /// parts, so both must pick the same command from ambiguous arguments.
+    #[test]
+    fn the_reviewed_text_is_the_script_the_executor_builds() {
+        for args in [
+            json!({"command": ["rm", "-rf", "x"], "cmd": "echo hi there"}),
+            json!({"command": "rm x", "cmd": "echo hi there"}),
+            json!({"command.0": "rm", "command.1": "x", "cmd": "echo hi"}),
+            json!({"command.1": "rm", "command.2": "x"}),
+            json!({"cmd": "echo a && rm b", "args": ["c d"]}),
+            json!({"raw_command": "echo a && rm b"}),
+            json!({"cmd": "git status", "raw_command": "git status"}),
+            json!({"command": ["ls", "a b"], "raw_command": "ls 'a b'"}),
+        ] {
+            let payload = args.as_object().expect("payload object");
+            let (parts, raw) = parse_command_parts(payload, "missing", "empty").expect("valid command");
+            let executed = shell_script_text(payload, raw.as_deref(), &parts);
+            assert_eq!(
+                crate::tools::command_args::executed_command_text(&args).as_deref(),
+                Some(executed.as_str()),
+                "{args}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_raw_command_that_contradicts_the_command_is_refused() {
+        for args in [
+            json!({"command": "ls src", "raw_command": "rm -rf x"}),
+            json!({"cmd": "ls src", "raw_command": "rm -rf x"}),
+            json!({"command": ["ls", "src"], "raw_command": "rm -rf x"}),
+            json!({"command": ["echo", "&&", "rm", "x"], "raw_command": "echo && rm x"}),
+            json!({"command": "echo '&&' rm x", "raw_command": "echo && rm x"}),
+            json!({"command": ["ls", "*"], "raw_command": "ls *"}),
+            json!({"command.0": "ls", "command.1": "src", "raw_command": "rm -rf x"}),
+            json!({"command": "ls", "args": ["src"], "raw_command": "ls src; rm x"}),
+        ] {
+            let payload = args.as_object().expect("payload object");
+            let error = parse_command_parts(payload, "missing", "empty").expect_err("contradiction must not launch");
+            assert!(error.to_string().contains("raw_command"), "{args}: {error}");
+        }
+        for args in [
+            json!({"command": "ls src && pwd", "raw_command": "ls src && pwd"}),
+            json!({"command": ["ls", "-la", "src"], "raw_command": "ls  -la src"}),
+            json!({"command": "ls", "args": ["src"], "raw_command": "ls"}),
+            json!({"command": "ls", "args": ["src"], "raw_command": "ls src"}),
+        ] {
+            let payload = args.as_object().expect("payload object");
+            assert!(parse_command_parts(payload, "missing", "empty").is_ok(), "{args}");
+        }
     }
 }

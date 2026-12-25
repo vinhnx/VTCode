@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 
 #[tokio::test]
@@ -252,5 +254,159 @@ async fn a_saved_segment_never_approves_an_unreviewed_command() {
         "bash -lc 'git status && cargo check' && rm -rf build",
     ] {
         assert!(!saved_segments_cover(&["git status && cargo check"], hidden).await, "{hidden:?} was not reviewed");
+    }
+}
+
+/// The script around a command decides what `$a` holds, so an expansion is
+/// reused only for a program that no argument can turn into a writer.
+#[tokio::test]
+async fn a_saved_expansion_never_turns_a_reader_into_a_writer() {
+    for (reviewed, later) in [
+        ("for a in -name; do find build $a; done", "for a in -delete; do find build $a; done"),
+        ("for a in -r; do sort $a x; done", "for a in -ox; do sort $a x; done"),
+        ("for a in -n; do sed $a p x; done", "for a in -i; do sed $a p x; done"),
+        ("for a in x; do awk $a y; done", "for a in 'BEGIN{system(\"id\")}'; do awk $a y; done"),
+        ("for a in x; do rg $a; done", "for a in --pre=./evil; do rg $a; done"),
+        ("for a in x; do echo $a | xargs rm; done", "for a in src; do echo $a | xargs rm; done"),
+        ("for a in x; do cat $(rm $a); done", "for a in src; do cat $(rm $a); done"),
+        ("for a in x; do find src/$a; done", "for a in 'x -delete'; do find src/$a; done"),
+        ("for a in x; do sort -o \"b$a\" c; done", "for a in y; do sort -o \"b$a\" c; done"),
+        ("for a in x; do sed -n \"1$a\" f; done", "for a in 'e id'; do sed -n \"1$a\" f; done"),
+        ("for a in x; do uniq a \"b$a\"; done", "for a in y; do uniq a \"b$a\"; done"),
+        ("for a in x; do cd $a; cargo check; done", "for a in y; do cd $a; cargo check; done"),
+    ] {
+        assert!(!saved_segments_cover(&[reviewed], later).await, "{reviewed:?} must not approve {later:?}");
+    }
+    assert!(
+        saved_segments_cover(&["for f in a.rs; do cat \"$f\"; done"], "for f in b.rs; do cat \"$f\"; done").await,
+        "a program that only reads keeps its approval"
+    );
+    for body in [
+        "find \"src/$f\" -name '*.rs'",
+        "sort \"src/${f}\" | uniq",
+        "find src -name lib.rs; cat \"$f\"",
+        "rg -n main \"src/$f\"",
+    ] {
+        let script = |file: &str| format!("for f in {file}; do {body}; done");
+        assert!(saved_segments_cover(&[&script("a")], &script("b")).await, "{body:?} can only read");
+    }
+}
+
+/// The same command acts on other files in another directory.
+#[tokio::test]
+async fn a_saved_command_does_not_follow_a_directory_change() {
+    for command in ["./build.sh", "bash build.sh", "make"] {
+        let saved = [command, "cd vendor", "pushd vendor"];
+        assert!(saved_segments_cover(&saved, command).await, "{command}");
+        for change in ["cd", "pushd"] {
+            let later = format!("{change} vendor && {command}");
+            assert!(!saved_segments_cover(&saved, &later).await, "{later}");
+        }
+    }
+    assert!(saved_segments_cover(&["cd vendor", "cat README.md"], "cd vendor && cat README.md").await);
+    let whole = || json!({ "cmd": "cd vendor && make" });
+    assert!(saved_command_covers(whole(), whole()).await, "the reviewed script itself keeps its approval");
+    let saved = || json!({ "cmd": "./build.sh" });
+    assert!(saved_command_covers(saved(), saved()).await);
+    for key in ["workdir", "cwd", "working_dir"] {
+        let mut later = saved();
+        later[key] = json!("vendor");
+        assert!(!saved_command_covers(saved(), later).await, "{key} was not reviewed");
+    }
+}
+
+/// Every spelling of one directory is one approval, and the workspace root is
+/// the same as no directory at all.
+#[test]
+fn directory_spellings_share_one_approval_key() {
+    use super::super::approval_cache::{cache_key, canonical_run_directory};
+    let root = Path::new("/work/app");
+    let key = |mut args: Value| {
+        args["cmd"] = json!("./build.sh");
+        cache_key("exec_command", Some(&canonical_run_directory(root, "exec_command", args)), None)
+    };
+    let plain = key(json!({}));
+    for root_spelling in [
+        json!({"workdir": "."}),
+        json!({"cwd": "/work/app/"}),
+        json!({"working_dir": "a/.."}),
+    ] {
+        assert_eq!(key(root_spelling.clone()), plain, "{root_spelling}");
+    }
+    let vendor = key(json!({"workdir": "vendor"}));
+    assert_ne!(vendor, plain);
+    assert_eq!(key(json!({"cwd": "/work/app/./vendor"})), vendor);
+    assert_ne!(key(json!({"cwd": "/work/other"})), plain);
+    // The executor reads `working_dir` first.
+    assert_eq!(key(json!({"working_dir": "vendor", "workdir": "."})), vendor);
+}
+
+async fn saved_command_covers(saved: Value, later: Value) -> bool {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    isolate_workspace_config(temp_dir.path());
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    let learning = approval_learning_target("exec_command", Some(&saved), "Run Command", None);
+    let exact = exact_shell_approval_target("exec_command", Some(&saved), "Run Command", None);
+    let persistent = persistent_approval_target("exec_command", Some(&saved), "Run Command", None);
+    finalize_permission_decision(
+        &registry,
+        "exec_command",
+        "exec_command",
+        Some(&saved),
+        "exec_command:saved",
+        None,
+        None,
+        &learning,
+        exact.as_ref(),
+        &persistent,
+        HitlDecision::ApprovedPermanent,
+        None,
+    )
+    .await
+    .expect("save the approval");
+
+    let learning = approval_learning_target("exec_command", Some(&later), "Run Command", None);
+    let exact = exact_shell_approval_target("exec_command", Some(&later), "Run Command", None);
+    persisted_segment_approval_hit_key(&registry, "exec_command", Some(&later))
+        .await
+        .is_some()
+        || persisted_approval_hit_key(&registry, &learning, exact.as_ref()).await.is_some()
+        || super::super::persisted_shell_approval(&registry, "exec_command", Some(&later))
+            .await
+            .is_some()
+}
+
+/// `env` and `shell` choose the program behind the same command text.
+#[tokio::test]
+async fn a_saved_command_does_not_cover_another_environment_or_shell() {
+    let saved = || json!({ "cmd": "git status" });
+    assert!(saved_command_covers(saved(), json!({ "cmd": "git status", "env": {}, "shell": " " })).await);
+    for later in [
+        json!({ "cmd": "git status", "env": { "PATH": "./bin" } }),
+        json!({ "cmd": "git status", "env": [{ "name": "PATH", "value": "./bin" }] }),
+        json!({ "cmd": "git status", "shell": "./evil" }),
+        json!({ "cmd": "git status --short", "env": { "PATH": "./bin" } }),
+        json!({ "cmd": "git status --short", "sandbox_permissions": "require_escalated" }),
+    ] {
+        assert!(!saved_command_covers(saved(), later.clone()).await, "{later} was not reviewed");
+    }
+}
+
+/// A shorter saved command stands for longer arguments, never for more shell.
+#[tokio::test]
+async fn a_saved_command_does_not_cover_a_script_that_starts_with_it() {
+    let saved = || json!({ "cmd": "git status" });
+    assert!(saved_command_covers(saved(), json!({ "cmd": "git status --short" })).await);
+    for later in [
+        "git status && rm -rf build",
+        "git status ; rm -rf build",
+        "git status | sh",
+        "git status & rm -rf build",
+        "git status $(rm -rf build)",
+        "git status `rm -rf build`",
+        "git status > src/main.rs",
+        "git status \nrm -rf build",
+    ] {
+        assert!(!saved_command_covers(saved(), json!({ "cmd": later })).await, "{later:?} was not reviewed");
     }
 }

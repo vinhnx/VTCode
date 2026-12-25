@@ -698,6 +698,10 @@ fn shell_environment_row_reports_requested_posture() {
         run(json!({"additional_permissions": {"fs_write": ["/tmp/demo.txt"]}})).as_deref(),
         Some("Environment: default policy + extra grants")
     );
+    assert_eq!(
+        run(json!({"env": [{"name": "PATH", "value": "./bin\nx"}], "shell": "./evil"})).as_deref(),
+        Some("Environment: default policy, shell \"./evil\", env [{\"name\":\"PATH\",\"value\":\"./bin\\nx\"}]")
+    );
 }
 
 #[test]
@@ -942,5 +946,21 @@ fn session_approval_does_not_cross_from_literal_text_to_shell_operators() {
         ("echo '$HOME'", "echo $HOME"),
     ] {
         assert_ne!(key(reviewed), key(different), "{reviewed} must not approve {different}");
+    }
+    let elsewhere = json!({ "cmd": "git status", "workdir": "vendor" });
+    assert_ne!(shell_permission_cache_suffix(tools::EXEC_COMMAND, Some(&elsewhere)), key("git status"));
+    assert_eq!(
+        shell_environment_row(tools::EXEC_COMMAND, Some(&elsewhere)).as_deref(),
+        Some("Environment: default policy, workdir \"vendor\"")
+    );
+    let secret = json!({ "cmd": "git status", "env": { "TOKEN": "s3cret" } });
+    let stored = shell_permission_cache_suffix(tools::EXEC_COMMAND, Some(&secret)).expect("key");
+    assert!(!stored.contains("s3cret"), "saved approvals must not record env values: {stored}");
+    for extra in [json!({ "env": { "PATH": "./bin" } }), json!({ "shell": "./evil" })] {
+        let mut args = json!({ "cmd": "git status" });
+        args.as_object_mut()
+            .expect("args")
+            .extend(extra.as_object().cloned().expect("extra"));
+        assert_ne!(shell_permission_cache_suffix(tools::EXEC_COMMAND, Some(&args)), key("git status"), "{args}");
     }
 }

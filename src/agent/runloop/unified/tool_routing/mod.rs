@@ -11,6 +11,7 @@ mod permission_events;
 mod permission_prompt;
 pub(crate) use external_permission::prompt_external_tool_permission;
 mod preflight;
+mod segment_approval;
 mod shell_approval;
 use anyhow::Result;
 use std::borrow::Cow;
@@ -48,7 +49,8 @@ use crate::agent::runloop::unified::state::SessionStats;
 
 use super::state::CtrlCState;
 use approval_cache::{
-    cache_key, permanent_web_fetch_cache_keys, record_approval_blocking, session_approval_cache_keys,
+    cache_key, canonical_run_directory, permanent_web_fetch_cache_keys, record_approval_blocking,
+    session_approval_cache_keys,
 };
 use approval_persistence::{persist_shell_approval_prefix_rule, persisted_shell_approval};
 use approval_policy::{approval_policy_rejects_prompt, build_tool_risk_context};
@@ -236,10 +238,10 @@ use decisions::{
     apply_permission_hook_updates, approve_tool_permission_no_cache, auto_permission_safe_builtin_allow,
     build_permission_suggestions, finalize_permission_decision, map_permission_decision, policy_evaluation_name,
     resolve_auto_permission, resolve_permission_decision, reuse_saved_approval, should_allow_without_prompt,
-    strip_default_scope_suffix,
 };
-#[cfg(test)]
-use decisions::{persist_segment_approval_cache_keys, persisted_segment_approval_hit_key};
+use segment_approval::{
+    persist_segment_approval_cache_keys, persisted_segment_approval_hit_key, strip_default_scope_suffix,
+};
 
 /// Outcome of the PreToolUse hook phase.
 #[derive(Debug, Clone, PartialEq)]

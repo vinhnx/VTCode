@@ -24,13 +24,16 @@ pub(crate) fn build_shell_command_string(raw: Option<&str>, parts: &[String]) ->
 }
 
 /// The script a run with these arguments executes, or `None` when they carry
-/// no command. An explicit `raw_command` wins, exactly as it does at execution.
+/// no command. A `raw_command` spelling is kept, exactly as at execution, where
+/// one that contradicts the command is refused.
 /// Text the executor would refuse to tokenize is returned unchanged, so a
 /// reviewer still sees it.
 pub fn executed_command_text(args: &Value) -> Option<String> {
-    let raw = ["raw_command", "command", "cmd"]
-        .iter()
-        .find_map(|key| args.get(key).and_then(Value::as_str));
+    let command = super::normalized_command_value(args).ok().flatten();
+    let raw = args
+        .get("raw_command")
+        .and_then(Value::as_str)
+        .or_else(|| command.as_ref().and_then(Value::as_str));
     match super::command_words(args) {
         Ok(Some(parts)) => Some(build_shell_command_string(raw, &parts)),
         Ok(None) => None,

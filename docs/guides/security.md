@@ -308,6 +308,12 @@ exact invocation, so an equivalent read with different arguments (for example a 
 approval instead of re-prompting. The learned family is only derived for read-only shapes — mutating forms such as
 `awk 'print > file'`, `find -delete`, or `sed -i` stay exact-only and can never inherit the family approval.
 
+A saved approval of `git status` also covers `git status --short`. It never covers a second command, a file
+redirection, or a substitution added to it, and it never covers the same text with another working directory, `env`,
+`shell`, or sandbox request: the dialog's `Environment:` line shows those overrides and the call prompts again. Only a
+digest of `env` is stored. A script that uses a variable, such as a `for` loop, or that changes directory reuses saved
+approvals only when every command in it can do nothing but read.
+
 Remembered approvals expire. Persisted cache keys, prefixes, and regexes (`tool-policy.json`) and the statistical
 patterns that auto-approve after repeated approvals (`approval_patterns.json`) both carry a 30-day TTL
 (`APPROVAL_CACHE_TTL_SECS`): after it, the prompt asks again and re-learns from there. Re-approving refreshes the

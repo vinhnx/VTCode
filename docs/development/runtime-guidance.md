@@ -176,7 +176,8 @@ terminal exit 0 for the whole pipeline clears verification. No matches, filter e
 Pure `head`/`tail` pipelines retain the standalone verifier rewrite. Dynamic syntax, mutating tails, and `;`/`||` joins
 do not qualify, and all normal command safety, permissions, and budgets still apply.
 Normalization includes separate `args` and keeps a matching `raw_command` alias synchronized. Conflicting command
-aliases cannot establish verifier success; run the intended verifier with one consistent command spelling.
+aliases cannot establish verifier success; run the intended verifier with one consistent command spelling. A
+`raw_command` that contradicts `command` or `cmd` is refused before launch.
 
 Run checkers standalone, cap previews with `max_output_tokens`, and use the structured exit code. Appending
 `; echo $?` masks the checker status and does not establish verification. A completed command containing a
