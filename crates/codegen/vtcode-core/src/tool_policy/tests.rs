@@ -105,7 +105,7 @@ api_key_env = "STALE_API_KEY"
     };
 
     manager
-        .persist_policy_to_workspace_config("start_planning", ToolPolicy::Deny)
+        .persist_policies_to_workspace_config(vec![("start_planning".to_owned(), ToolPolicy::Deny)])
         .expect("persist workspace policy");
 
     let saved: toml::Value = toml::from_str(&std::fs::read_to_string(workspace_config).expect("read workspace config"))
@@ -613,4 +613,46 @@ fn approval_prefix_derivation_normalizes_program_basename() {
             "pathed mutating program must not generalize: {key} -> {prefixes:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn batch_policy_update_persists_every_entry_and_keeps_unrelated_ones() {
+    let dir = tempdir().expect("temp dir");
+    let workspace = dir.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("workspace directory");
+    let workspace_config = workspace.join("vtcode.toml");
+    std::fs::write(&workspace_config, "[tools.policies]\napply_patch = \"deny\"\n").expect("write workspace config");
+    let policy_path = dir.path().join("tool-policy.json");
+    let mut manager = ToolPolicyManager {
+        config_path: policy_path.clone(),
+        config: ToolPolicyConfig::default(),
+        permission_handler: None,
+        workspace_root: Some(workspace),
+        private_storage: false,
+    };
+    manager.config.policies.insert(tools::APPLY_PATCH.to_owned(), ToolPolicy::Deny);
+
+    manager
+        .set_policies(&[
+            (tools::READ_FILE.to_owned(), ToolPolicy::Allow),
+            (tools::EXEC_COMMAND.to_owned(), ToolPolicy::Prompt),
+            ("mcp::docs::search".to_owned(), ToolPolicy::Deny),
+        ])
+        .await
+        .expect("batch update");
+
+    let saved: ToolPolicyConfig =
+        serde_json::from_str(&std::fs::read_to_string(policy_path).expect("read policy file")).expect("parse policies");
+    assert_eq!(saved.policies.get(tools::READ_FILE), Some(&ToolPolicy::Allow));
+    assert_eq!(saved.policies.get(tools::EXEC_COMMAND), Some(&ToolPolicy::Prompt));
+    assert_eq!(saved.policies.get(tools::APPLY_PATCH), Some(&ToolPolicy::Deny));
+    assert_eq!(saved.mcp.providers["docs"].tools.get("search"), Some(&ToolPolicy::Deny));
+
+    let toml: toml::Value = toml::from_str(&std::fs::read_to_string(workspace_config).expect("read workspace config"))
+        .expect("parse workspace config");
+    let policies = &toml["tools"]["policies"];
+    assert_eq!(policies[tools::READ_FILE].as_str(), Some("allow"));
+    assert_eq!(policies[tools::EXEC_COMMAND].as_str(), Some("prompt"));
+    assert_eq!(policies[tools::APPLY_PATCH].as_str(), Some("deny"));
+    assert!(policies.get("mcp::docs::search").is_none(), "MCP policies stay out of the workspace config");
 }

@@ -87,6 +87,15 @@ impl SnapshotManager {
         if !self.enabled {
             return Ok(());
         }
+        self.retire_over_budget().await?;
+        self.cleanup_retired_snapshots(false).await;
+        Ok(())
+    }
+
+    /// Retire the oldest unprotected records past the count budget. Content
+    /// reclamation is left to the caller so full retention parses the live
+    /// records once, not once per phase.
+    async fn retire_over_budget(&self) -> Result<()> {
         let manager = self.clone();
         let entries = tokio::task::spawn_blocking(move || -> Result<Vec<SnapshotFileEntry>> {
             let protected = manager.protected_turns();
@@ -110,7 +119,6 @@ impl SnapshotManager {
                 }
             }
         }
-        self.cleanup_retired_snapshots(false).await;
         Ok(())
     }
 
@@ -187,7 +195,7 @@ impl SnapshotManager {
             }
         }
 
-        self.prune_snapshot_budget().await?;
+        self.retire_over_budget().await?;
         self.cleanup_retired_snapshots(true).await;
         Ok(())
     }

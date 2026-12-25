@@ -238,3 +238,31 @@ async fn definition_miss_over_many_files_is_not_reported_truncated() {
     assert_eq!(found.results[0].name.as_deref(), Some("main"));
     assert!(!found.truncated);
 }
+#[cfg(unix)]
+#[test]
+fn resolve_scope_lists_canonical_files_and_skips_symlinks() {
+    use std::os::unix::fs::symlink;
+
+    let workspace = TempDir::new().expect("workspace");
+    let outside = TempDir::new().expect("outside directory");
+    fs::write(outside.path().join("secret.rs"), "fn secret() {}\n").expect("outside source");
+    fs::create_dir_all(workspace.path().join("src/nested")).expect("nested directory");
+    fs::write(workspace.path().join("src/nested/widget.rs"), "fn Widget() {}\n").expect("nested source");
+    fs::write(workspace.path().join("root.rs"), "fn root() {}\n").expect("root source");
+    symlink(outside.path().join("secret.rs"), workspace.path().join("src/file_link.rs")).expect("file symlink");
+    symlink(outside.path(), workspace.path().join("src/dir_link")).expect("directory symlink");
+    let link_parent = TempDir::new().expect("link parent");
+    let linked_workspace = link_parent.path().join("workspace-link");
+    symlink(workspace.path(), &linked_workspace).expect("workspace symlink");
+
+    let canonical_root = vtcode_commons::canonicalize(workspace.path()).expect("canonical root");
+    let nested = canonical_root.join("src/nested/widget.rs");
+    for root in [workspace.path(), linked_workspace.as_path()] {
+        let whole = scope::resolve_scope(root, ".").expect("workspace scope");
+        assert_eq!(whole.allowed_files, HashSet::from([nested.clone(), canonical_root.join("root.rs")]));
+        let subtree = scope::resolve_scope(root, "src").expect("directory scope");
+        assert_eq!(subtree.allowed_files, HashSet::from([nested.clone()]));
+        let single = scope::resolve_scope(root, "src/nested/widget.rs").expect("file scope");
+        assert_eq!(single.allowed_files, HashSet::from([nested.clone()]));
+    }
+}

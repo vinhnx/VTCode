@@ -130,17 +130,17 @@ pub fn resolve_scope(workspace_root: &Path, requested: &str) -> Result<ResolvedS
         if path.file_name().and_then(|name| name.to_str()).is_some_and(is_sensitive_file) {
             continue;
         }
-        let Ok(canonical) = canonicalize(path) else {
-            continue;
-        };
-        if !canonical.starts_with(&workspace_root) {
+        // `walk_root` is canonical, the walker never follows links, and symlink
+        // entries are skipped above, so `path` is already canonical. Candidates
+        // are still canonicalized in `accepted_candidate_path` before use.
+        if !path.starts_with(&workspace_root) {
             continue;
         }
-        if canonical == requested_path {
+        if path == requested_path {
             requested_available = true;
         }
         if entry.file_type().is_some_and(|file_type| file_type.is_file()) {
-            allowed_files.insert(canonical);
+            allowed_files.insert(path.to_path_buf());
         }
     }
     if !requested_available {

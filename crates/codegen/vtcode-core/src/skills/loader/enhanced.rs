@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use super::SkillLoaderConfig;
 use super::discovery::{find_git_root, skill_roots_with_home_dir};
-use crate::skills::cli_bridge::CliToolBridge;
+use crate::skills::cli_bridge::{CliToolBridge, CliToolConfig};
 use crate::skills::command_skills::{
     BuiltInCommandSkill, CommandSkillBackend, built_in_command_skill, find_command_skill_by_skill_name,
     merge_built_in_command_skill_contexts,
@@ -39,6 +39,18 @@ impl std::fmt::Debug for EnhancedSkill {
             Self::NativePlugin(plugin) => f.debug_tuple("NativePlugin").field(plugin).finish(),
         }
     }
+}
+
+/// A listed skill paired with the outcome of loading it.
+pub struct ResolvedSkill {
+    pub context: SkillContext,
+    pub skill: Result<EnhancedSkill>,
+}
+
+/// Every listed skill, resolved from a single discovery pass.
+pub struct ResolvedSkillListing {
+    pub skills: Vec<ResolvedSkill>,
+    pub tools: Vec<CliToolConfig>,
 }
 
 /// High-level loader that provides discovery and validation features
@@ -149,11 +161,34 @@ impl EnhancedSkillLoader {
         Ok(result)
     }
 
+    /// Discover all skills and load each one, scanning the skill roots once.
+    ///
+    /// Each entry resolves exactly as [`Self::get_skill`] would resolve its name.
+    pub async fn discover_all_resolved(&mut self) -> Result<ResolvedSkillListing> {
+        self.ensure_system_skills_installed();
+        let discovered = self.discovery.discover_all(&self.workspace_root).await?;
+        let mut contexts = discovered.skills.clone();
+        merge_built_in_command_skill_contexts(&mut contexts);
+        // Resolve against the unmerged result: built-in contexts have no
+        // `SKILL.md` on disk and must fall through to the built-in lookup.
+        let skills = contexts
+            .into_iter()
+            .map(|context| {
+                let skill = self.resolve_skill(&discovered, &context.manifest().name);
+                ResolvedSkill { context, skill }
+            })
+            .collect();
+        Ok(ResolvedSkillListing { skills, tools: discovered.tools })
+    }
+
     /// Get a specific skill by name
     pub async fn get_skill(&mut self, name: &str) -> Result<EnhancedSkill> {
         self.ensure_system_skills_installed();
         let result = self.discovery.discover_all(&self.workspace_root).await?;
+        self.resolve_skill(&result, name)
+    }
 
+    pub(super) fn resolve_skill(&self, result: &DiscoveryResult, name: &str) -> Result<EnhancedSkill> {
         // Try traditional skills first. Command skills (`cmd-*` with a bundled
         // `.system` contract) prefer the System copy so a stale workspace
         // shadow cannot break `/review` free-form + fix-mode behavior.

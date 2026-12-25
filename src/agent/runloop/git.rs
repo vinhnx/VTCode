@@ -279,6 +279,12 @@ pub(crate) async fn confirm_changes_with_git_diff(modified_files: &[String], ski
         return Ok(true);
     }
 
+    // The TUI has its own confirmation mechanisms, and prompting on stdout
+    // would corrupt its display, so there is nothing to diff for.
+    if is_tui_mode() {
+        return Ok(true);
+    }
+
     // Run blocking git repo check in a spawned blocking task
     let is_repo = tokio::task::spawn_blocking(is_git_repo)
         .await
@@ -306,13 +312,6 @@ pub(crate) async fn confirm_changes_with_git_diff(modified_files: &[String], ski
 
         let diff = String::from_utf8_lossy(&output.stdout);
         if !diff.is_empty() {
-            // In TUI mode, skip interactive confirmation to avoid corrupting display
-            // The TUI has its own confirmation mechanisms
-            if is_tui_mode() {
-                tracing::debug!("Git diff for {}: {} bytes", file, diff.len());
-                continue;
-            }
-
             println!("Changes to {file}:\n{diff}");
             print!("Apply these changes? (y/n): ");
             io::stdout().flush()?;
@@ -336,14 +335,33 @@ pub(crate) async fn confirm_changes_with_git_diff(modified_files: &[String], ski
 #[cfg(test)]
 mod tests {
     use super::{
-        CodeChangeDelta, DirtyWorktreeStatus, FileStat, compute_session_code_change_delta, git_dirty_worktree_entries,
-        normalize_workspace_path, workspace_relative_display,
+        CodeChangeDelta, DirtyWorktreeStatus, FileStat, compute_session_code_change_delta,
+        confirm_changes_with_git_diff, git_dirty_worktree_entries, normalize_workspace_path,
+        workspace_relative_display,
     };
     use hashbrown::HashMap;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use tempfile::TempDir;
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn diff_confirmation_runs_no_git_in_tui_mode() {
+        struct RestoreTuiMode(bool);
+        impl Drop for RestoreTuiMode {
+            fn drop(&mut self) {
+                vtcode_tui_runtime::ui::set_tui_mode(self.0);
+            }
+        }
+        let _restore = RestoreTuiMode(vtcode_tui_runtime::ui::is_tui_mode());
+        vtcode_tui_runtime::ui::set_tui_mode(true);
+
+        // A NUL byte makes any attempted spawn with this path fail.
+        let kept = confirm_changes_with_git_diff(&["bad\0path".to_string()], false).await;
+
+        assert!(kept.expect("no git process may be spawned"));
+    }
 
     #[test]
     fn session_code_change_delta_is_net_positive_only() {

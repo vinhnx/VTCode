@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 use tempfile::tempdir;
 
+mod resolved_listing;
+
 fn manifest(name: &str, description: &str) -> SkillManifest {
     SkillManifest {
         name: name.to_string(),

@@ -560,14 +560,28 @@ impl ToolPolicyManager {
 
     /// Set policy for a specific tool
     pub async fn set_policy(&mut self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
-        if let Some((provider, tool)) = parse_mcp_policy_key(tool_name) {
-            return self.set_mcp_tool_policy(&provider, &tool, policy).await;
+        self.set_policies(&[(tool_name.to_owned(), policy)]).await
+    }
+
+    /// Set several tool policies with one save of each backing file.
+    pub async fn set_policies(&mut self, policies: &[(String, ToolPolicy)]) -> Result<()> {
+        if policies.is_empty() {
+            return Ok(());
         }
 
-        let canonical = tool_name.to_owned();
-        self.config.policies.insert(canonical.clone(), policy.clone());
+        // MCP policies live only in the policy file, not in `vtcode.toml`.
+        let mut workspace_policies = Vec::with_capacity(policies.len());
+        for (tool_name, policy) in policies {
+            if let Some((provider, tool)) = parse_mcp_policy_key(tool_name) {
+                let entry = self.config.mcp.providers.entry(provider).or_default();
+                entry.tools.insert(tool, policy.clone());
+            } else {
+                self.config.policies.insert(tool_name.clone(), policy.clone());
+                workspace_policies.push((tool_name.clone(), policy.clone()));
+            }
+        }
         self.save_config().await?;
-        self.persist_policy_to_workspace_config(&canonical, policy)
+        self.persist_policies_to_workspace_config(workspace_policies)
     }
 
     pub(crate) async fn seed_default_policy(&mut self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
@@ -642,7 +656,10 @@ impl ToolPolicyManager {
         Self::write_config_with_policy(&self.config_path, &self.config, self.private_storage)
     }
 
-    pub(crate) fn persist_policy_to_workspace_config(&self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
+    pub(crate) fn persist_policies_to_workspace_config(&self, policies: Vec<(String, ToolPolicy)>) -> Result<()> {
+        if policies.is_empty() {
+            return Ok(());
+        }
         let Some(workspace_root) = self.workspace_root.as_ref() else {
             return Ok(());
         };
@@ -659,7 +676,7 @@ impl ToolPolicyManager {
             VTCodeConfig::default()
         };
 
-        config.tools.policies.insert(tool_name.to_string(), policy);
+        config.tools.policies.extend(policies);
 
         // Policy changes are repository-controlled writes. Preserve the
         // trusted provider settings in their user layer instead of flattening

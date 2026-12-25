@@ -94,13 +94,14 @@ impl ToolRegistry {
             let current = self.get_tool_policy(tool).await;
             if current != ToolPolicy::Allow {
                 saved.insert(tool.to_owned(), current);
-                if let Err(err) = self.set_tool_policy(tool, ToolPolicy::Allow).await {
-                    tracing::warn!(tool = %tool, error = %err, "failed to apply plan-mode policy override");
-                }
             }
         }
 
         if !saved.is_empty() {
+            let overrides = saved.keys().map(|tool| (tool.clone(), ToolPolicy::Allow));
+            if let Err(err) = self.set_tool_policies(overrides).await {
+                tracing::warn!(tools = ?saved.keys(), error = %err, "failed to apply plan-mode policy overrides");
+            }
             *self.planning_mode_policy_overrides.write() = Some(saved);
         }
     }
@@ -112,10 +113,9 @@ impl ToolRegistry {
     pub async fn restore_post_planning_policies(&self) {
         let saved = self.planning_mode_policy_overrides.write().take();
         if let Some(saved) = saved {
-            for (tool, policy) in saved {
-                if let Err(err) = self.set_tool_policy(&tool, policy).await {
-                    tracing::warn!(tool = %tool, error = %err, "failed to restore post-planning policy");
-                }
+            let restored = saved.iter().map(|(tool, policy)| (tool.clone(), policy.clone()));
+            if let Err(err) = self.set_tool_policies(restored).await {
+                tracing::warn!(tools = ?saved.keys(), error = %err, "failed to restore post-planning policies");
             }
         }
     }

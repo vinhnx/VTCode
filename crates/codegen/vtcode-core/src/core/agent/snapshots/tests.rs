@@ -835,3 +835,36 @@ fn only_other_failures_may_proceed_without_checkpoint() {
     assert!(!checkpoint_failure_is_recoverable(BeginPromptFailure::InterruptedRewind));
     assert!(checkpoint_failure_is_recoverable(BeginPromptFailure::Other));
 }
+
+#[tokio::test]
+async fn full_retention_reclaims_expired_and_over_budget_records_in_one_round() -> Result<()> {
+    let (_dir, manager) = setup_manager();
+    let file = manager.workspace.join("tracked.txt");
+    let mut references = Vec::new();
+    for turn in 1..=4 {
+        fs::write(&file, format!("content {turn}"))?;
+        manager
+            .create_snapshot(turn, "turn", &[], &BTreeSet::from([file.clone()]), None, None, None)
+            .await?;
+        let stored = manager.load_snapshot(turn).await?.expect("snapshot");
+        references.push(stored.files[0].data.clone().expect("reference"));
+    }
+    // Turn 1 expires by age; turn 2 is then the one record over the budget.
+    let expired = manager.snapshot_path(1);
+    let mut stored: StoredSnapshot = serde_json::from_slice(&fs::read(&expired)?)?;
+    stored.metadata.created_at = 1;
+    fs::write(&expired, serde_json::to_vec(&stored)?)?;
+
+    let mut config = SnapshotConfig::new(manager.workspace.clone());
+    config.max_snapshots = 2;
+    config.max_age_days = Some(1);
+    SnapshotManager::new(config)?.cleanup_old_snapshots().await?;
+
+    let store = filesnap::WorkspaceStore::open(&manager.storage_dir, &manager.workspace)?;
+    for (index, reference) in references.iter().enumerate() {
+        let survives = index >= 2;
+        assert_eq!(store.target_for_turn(reference)?.is_some(), survives, "content of turn {}", index + 1);
+        assert_eq!(manager.snapshot_path(index + 1).exists(), survives, "record of turn {}", index + 1);
+    }
+    Ok(())
+}

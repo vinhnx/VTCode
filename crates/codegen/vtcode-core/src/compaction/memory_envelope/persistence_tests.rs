@@ -223,3 +223,40 @@ async fn envelope_writers_reject_symlinked_parent_without_writing_outside() {
         assert_eq!(fs::read_dir(temp.path()).expect("fixture directory").count(), 1);
     }
 }
+
+#[tokio::test]
+async fn latest_envelope_prefers_newest_valid_file_then_file_name() {
+    use std::time::{Duration, SystemTime};
+
+    let temp = tempfile::tempdir().expect("workspace");
+    let history = temp.path().join(".vtcode/history");
+    fs::create_dir_all(&history).expect("history directory");
+    let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let write = |name: &str, content: &str, age_rank: u64| {
+        let path = history.join(name);
+        fs::write(&path, content).expect("write envelope");
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(base + Duration::from_secs(age_rank)))
+            .expect("set mtime");
+        path
+    };
+    let json = |value: &SessionMemoryEnvelope| serde_json::to_string(value).expect("serialize envelope");
+    write("session-write_z.memory.json", &json(&envelope("older")), 1);
+    write("session-write_a.memory.json", &json(&envelope("tie loser")), 2);
+    let expected = write("session-write_b.memory.json", &json(&envelope("tie winner")), 2);
+    write("session-write_c.memory.json", "{", 3);
+    let foreign = SessionMemoryEnvelope {
+        session_id: "session-write_d".to_string(),
+        ..envelope("foreign")
+    };
+    write("session-write_d.memory.json", &json(&foreign), 4);
+
+    let id = "session-write";
+    assert_eq!(super::latest_memory_envelope_path_for_session(temp.path(), id), Some(expected.clone()));
+    assert_eq!(super::latest_memory_envelope_path_for_session_async(temp.path(), id).await, Some(expected));
+    let loaded = super::load_latest_memory_envelope(temp.path(), id).expect("load envelope");
+    assert_eq!(loaded.summary, "tie winner");
+    assert_eq!(super::load_latest_memory_envelope_async(temp.path(), id).await, Some(loaded));
+}

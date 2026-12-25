@@ -235,3 +235,24 @@ async fn replacing_policy_manager_revokes_first_paint_approvals() {
 
     assert!(!gateway.take_preapproved(tools::WEB_FETCH).await);
 }
+
+#[tokio::test]
+async fn batch_policy_update_revokes_approvals_for_every_restricted_tool() {
+    let (_temp, gateway) = headless_gateway_with_policy_file().await;
+    for tool in [tools::WEB_FETCH, tools::EXEC_COMMAND, tools::READ_FILE] {
+        gateway.preapprove(tool).await;
+    }
+
+    gateway
+        .set_tool_policies(&[
+            (tools::WEB_FETCH.to_owned(), ToolPolicy::Prompt),
+            (tools::READ_FILE.to_owned(), ToolPolicy::Allow),
+            (tools::EXEC_COMMAND.to_owned(), ToolPolicy::Deny),
+        ])
+        .await
+        .expect("batch update");
+
+    assert!(!gateway.take_preapproved(tools::WEB_FETCH).await);
+    assert!(!gateway.take_preapproved(tools::EXEC_COMMAND).await);
+    assert!(gateway.take_preapproved(tools::READ_FILE).await, "Allow must not revoke a pending approval");
+}

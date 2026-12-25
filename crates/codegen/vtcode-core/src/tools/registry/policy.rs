@@ -281,18 +281,26 @@ impl ToolPolicyGateway {
     }
 
     pub async fn set_tool_policy(&self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
+        self.set_tool_policies(&[(tool_name.to_owned(), policy)]).await
+    }
+
+    /// Persist several tool policies with one save of each backing file.
+    pub async fn set_tool_policies(&self, policies: &[(String, ToolPolicy)]) -> Result<()> {
         self.revision.fetch_add(1, Ordering::AcqRel);
-        let restrictive = matches!(&policy, ToolPolicy::Deny | ToolPolicy::Prompt);
         let result = if let Some(ref mut manager) = *self.tool_policy.lock().await {
-            manager.set_policy(tool_name, policy).await
+            manager.set_policies(policies).await
         } else {
             Err(anyhow!(ERR_POLICY_MANAGER_NOT_INITIALIZED))
         };
-        if result.is_ok() && restrictive {
+        if result.is_ok() {
             // A one-shot approval is tied to the policy that was in effect when
             // it was granted. Restrictive changes must revoke pending tokens so
             // an already-approved call cannot bypass the new policy.
-            self.revoke_preapprovals(tool_name).await;
+            for (tool_name, policy) in policies {
+                if matches!(policy, ToolPolicy::Deny | ToolPolicy::Prompt) {
+                    self.revoke_preapprovals(tool_name).await;
+                }
+            }
         }
         result
     }

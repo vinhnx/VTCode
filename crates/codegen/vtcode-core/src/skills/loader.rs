@@ -26,7 +26,7 @@ mod enhanced;
 mod mentions;
 mod resources;
 
-pub use self::enhanced::{EnhancedSkill, EnhancedSkillLoader};
+pub use self::enhanced::{EnhancedSkill, EnhancedSkillLoader, ResolvedSkill, ResolvedSkillListing};
 
 pub(crate) use self::discovery::find_git_root;
 use self::discovery::tool_config_to_metadata;

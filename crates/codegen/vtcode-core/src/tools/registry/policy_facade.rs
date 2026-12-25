@@ -216,6 +216,18 @@ impl ToolRegistry {
         self.policy_gateway.set_tool_policy(&normalized_name, policy).await
     }
 
+    /// Persist several tool policies with one save of each backing file.
+    pub(super) async fn set_tool_policies(
+        &self,
+        policies: impl IntoIterator<Item = (String, ToolPolicy)>,
+    ) -> Result<()> {
+        let normalized: Vec<_> = policies
+            .into_iter()
+            .map(|(tool_name, policy)| (self.resolve_runtime_policy_name(&tool_name), policy))
+            .collect();
+        self.policy_gateway.set_tool_policies(&normalized).await
+    }
+
     /// Replace the session-scoped policy overlay with one agent's overrides.
     ///
     /// Infallible and disk-free, unlike [`Self::set_tool_policy`]: entries

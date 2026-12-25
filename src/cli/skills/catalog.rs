@@ -22,9 +22,9 @@ pub async fn handle_skills_list(options: &SkillsCommandOptions) -> Result<()> {
 
     print_list_header();
 
-    let discovery_result = loader.discover_all_skills().await.context("Failed to discover skills")?;
+    let listing = loader.discover_all_resolved().await.context("Failed to discover skills")?;
 
-    if discovery_result.skills.is_empty() && discovery_result.tools.is_empty() {
+    if listing.skills.is_empty() && listing.tools.is_empty() {
         print_empty_list();
         return Ok(());
     }
@@ -33,13 +33,12 @@ pub async fn handle_skills_list(options: &SkillsCommandOptions) -> Result<()> {
     let mut skill_rows = Vec::new();
     let mut built_in_rows = Vec::new();
 
-    for skill_ctx in &discovery_result.skills {
-        let manifest = skill_ctx.manifest();
-        let mut temp_loader = EnhancedSkillLoader::new(options.workspace.clone());
+    for entry in &listing.skills {
+        let manifest = entry.context.manifest();
 
-        match temp_loader.get_skill(&manifest.name).await {
+        match &entry.skill {
             Ok(EnhancedSkill::Traditional(skill)) => {
-                let analysis = temp_loader.check_container_requirements(&skill);
+                let analysis = loader.check_container_requirements(skill);
                 let status = match analysis.requirement {
                     ContainerSkillsRequirement::Required => {
                         warnings.push(format!("x {} - Requires container skills (not compatible)", manifest.name));
@@ -76,7 +75,7 @@ pub async fn handle_skills_list(options: &SkillsCommandOptions) -> Result<()> {
         }
     }
 
-    let cli_tool_rows = discovery_result
+    let cli_tool_rows = listing
         .tools
         .iter()
         .map(|tool| CliToolRow {

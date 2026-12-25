@@ -436,9 +436,31 @@ pub fn default_memory_envelope_path_for_session(workspace_root: &Path, session_i
         .join(format!("{}{MEMORY_ENVELOPE_SUFFIX}", sanitize_session_id(session_id)))
 }
 
+/// The newest valid envelope for a session and the file it was read from.
+struct LocatedMemoryEnvelope {
+    path: PathBuf,
+    envelope: SessionMemoryEnvelope,
+}
+
+fn parse_session_envelope(content: &str, session_id: &str) -> Option<SessionMemoryEnvelope> {
+    serde_json::from_str::<SessionMemoryEnvelope>(content)
+        .ok()
+        .filter(|envelope| envelope.session_id.is_empty() || envelope.session_id == session_id)
+}
+
+/// Order candidates newest first, breaking ties by descending file name.
+fn newest_first(mut candidates: Vec<(Option<std::time::SystemTime>, PathBuf)>) -> Vec<PathBuf> {
+    candidates.sort_by(|(left_time, left_path), (right_time, right_path)| {
+        right_time
+            .cmp(left_time)
+            .then_with(|| right_path.file_name().cmp(&left_path.file_name()))
+    });
+    candidates.into_iter().map(|(_, path)| path).collect()
+}
+
 fn memory_envelope_paths_for_session(workspace_root: &Path, session_id: &str) -> Vec<PathBuf> {
     let history_dir = workspace_root.join(".vtcode").join("history");
-    let mut candidates = fs::read_dir(history_dir)
+    let candidates = fs::read_dir(history_dir)
         .ok()
         .into_iter()
         .flat_map(|entries| entries.flatten())
@@ -448,36 +470,30 @@ fn memory_envelope_paths_for_session(workspace_root: &Path, session_id: &str) ->
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| memory_envelope_file_matches_session(name, session_id))
         })
-        .collect::<Vec<_>>();
-    candidates.sort_by(|left, right| {
-        let left_modified = fs::metadata(left).and_then(|metadata| metadata.modified()).ok();
-        let right_modified = fs::metadata(right).and_then(|metadata| metadata.modified()).ok();
-        right_modified
-            .cmp(&left_modified)
-            .then_with(|| right.file_name().cmp(&left.file_name()))
-    });
-    candidates
+        .map(|path| {
+            let modified = fs::metadata(&path).and_then(|metadata| metadata.modified()).ok();
+            (modified, path)
+        })
+        .collect();
+    newest_first(candidates)
 }
 
-pub fn latest_memory_envelope_path_for_session(workspace_root: &Path, session_id: &str) -> Option<PathBuf> {
+fn locate_latest_memory_envelope(workspace_root: &Path, session_id: &str) -> Option<LocatedMemoryEnvelope> {
     memory_envelope_paths_for_session(workspace_root, session_id)
         .into_iter()
-        .find(|path| {
-            fs::read_to_string(path)
-                .ok()
-                .and_then(|content| serde_json::from_str::<SessionMemoryEnvelope>(&content).ok())
-                .is_some_and(|envelope| envelope.session_id.is_empty() || envelope.session_id == session_id)
+        .find_map(|path| {
+            let content = fs::read_to_string(&path).ok()?;
+            let envelope = parse_session_envelope(&content, session_id)?;
+            Some(LocatedMemoryEnvelope { path, envelope })
         })
 }
 
+pub fn latest_memory_envelope_path_for_session(workspace_root: &Path, session_id: &str) -> Option<PathBuf> {
+    locate_latest_memory_envelope(workspace_root, session_id).map(|located| located.path)
+}
+
 pub fn load_latest_memory_envelope(workspace_root: &Path, session_id: &str) -> Option<SessionMemoryEnvelope> {
-    let path = latest_memory_envelope_path_for_session(workspace_root, session_id)?;
-    let content = fs::read_to_string(path).ok()?;
-    let envelope: SessionMemoryEnvelope = serde_json::from_str(&content).ok()?;
-    if !envelope.session_id.is_empty() && envelope.session_id != session_id {
-        return None;
-    }
-    Some(envelope)
+    locate_latest_memory_envelope(workspace_root, session_id).map(|located| located.envelope)
 }
 
 async fn memory_envelope_paths_for_session_async(workspace_root: &Path, session_id: &str) -> Vec<PathBuf> {
@@ -506,42 +522,36 @@ async fn memory_envelope_paths_for_session_async(workspace_root: &Path, session_
             .and_then(|metadata| metadata.modified().ok());
         modified.push((timestamp, path));
     }
-    modified.sort_by(|(left_time, left_path), (right_time, right_path)| {
-        right_time
-            .cmp(left_time)
-            .then_with(|| right_path.file_name().cmp(&left_path.file_name()))
-    });
-    modified.into_iter().map(|(_, path)| path).collect()
+    newest_first(modified)
 }
 
 /// Find and deserialize the newest valid envelope without synchronously
 /// scanning historical candidates on the runtime thread.
-pub async fn latest_memory_envelope_path_for_session_async(workspace_root: &Path, session_id: &str) -> Option<PathBuf> {
+async fn locate_latest_memory_envelope_async(workspace_root: &Path, session_id: &str) -> Option<LocatedMemoryEnvelope> {
     for path in memory_envelope_paths_for_session_async(workspace_root, session_id).await {
         let Ok(content) = async_fs::read_to_string(&path).await else {
             continue;
         };
-        let Ok(envelope) = serde_json::from_str::<SessionMemoryEnvelope>(&content) else {
-            continue;
-        };
-        if envelope.session_id.is_empty() || envelope.session_id == session_id {
-            return Some(path);
+        if let Some(envelope) = parse_session_envelope(&content, session_id) {
+            return Some(LocatedMemoryEnvelope { path, envelope });
         }
     }
     None
+}
+
+pub async fn latest_memory_envelope_path_for_session_async(workspace_root: &Path, session_id: &str) -> Option<PathBuf> {
+    locate_latest_memory_envelope_async(workspace_root, session_id)
+        .await
+        .map(|located| located.path)
 }
 
 pub async fn load_latest_memory_envelope_async(
     workspace_root: &Path,
     session_id: &str,
 ) -> Option<SessionMemoryEnvelope> {
-    let path = latest_memory_envelope_path_for_session_async(workspace_root, session_id).await?;
-    let content = async_fs::read_to_string(path).await.ok()?;
-    let envelope: SessionMemoryEnvelope = serde_json::from_str(&content).ok()?;
-    if !envelope.session_id.is_empty() && envelope.session_id != session_id {
-        return None;
-    }
-    Some(envelope)
+    locate_latest_memory_envelope_async(workspace_root, session_id)
+        .await
+        .map(|located| located.envelope)
 }
 
 pub fn insert_memory_envelope_message(
