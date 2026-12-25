@@ -239,6 +239,7 @@ impl Transcript {
         };
         let turn = LiveTurn::of(change);
         self.settle_unanswered_turn(&turn);
+        self.refresh_answer_summary(&turn);
         let first = self
             .items
             .iter()

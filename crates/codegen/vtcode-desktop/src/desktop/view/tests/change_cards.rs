@@ -560,6 +560,34 @@ fn a_late_update_after_a_stop_brings_no_second_card(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+#[gpui_kit::test]
+fn a_late_edit_joins_the_card_of_its_answer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            push_edit_call(view, "a", "Apply patch");
+            report_change(view, "a:changes", change(&[FIRST]));
+            finish_turn(view);
+        });
+        assert!(shows_card(window, cx, "final"));
+        assert_eq!(window.find("turn-files-title-final").label(), Some("Changed 1 file"));
+
+        view.update(cx, |view, _| {
+            push_edit_call(view, "c", "Apply patch");
+            report_change(view, "c:changes", change(&["src/third.rs"]));
+        });
+        assert!(!shows_card(window, cx, "c:changes"));
+        assert_eq!(window.find("turn-files-title-final").label(), Some("Changed 2 files"));
+        assert!(window.try_find("turn-file-final-src/third.rs").is_some());
+
+        // The turn's header counts every edit: two files, two lines for one.
+        let header = view.read(cx).transcript.items().find(|row| row.turn_group_head);
+        let work = header.and_then(|row| row.turn_work.as_ref()).expect("the turn has a header");
+        assert_eq!(work.change_totals, Some((4, 2)));
+    })
+    .unwrap();
+}
+
 /// The service ends a turn with a status alone when it had to abort the
 /// runtime, or when the runtime exited.
 #[gpui_kit::test]

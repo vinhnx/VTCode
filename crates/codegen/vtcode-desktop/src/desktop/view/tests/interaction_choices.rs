@@ -489,6 +489,22 @@ fn clicking_choice_row_submits_the_clicked_option(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_press_dragged_off_its_choice_row_submits_nothing(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, _cx| {
+        view.backend = Some(BackendHandle { commands });
+    });
+    deliver(&view, tool_loop_interaction(Some("grant-40")), cx);
+    cx.update_window(window, |_, window, cx| window.drag_to("choice-stop", "choice-grant-20", cx))
+        .unwrap();
+    assert!(requests.try_recv().is_err(), "only a press and release on one row decides");
+    view.update(cx, |view, _cx| {
+        assert!(view.interaction_panel.pending_interaction_response.is_none());
+    });
+}
+
+#[gpui_kit::test]
 fn clicking_preselected_default_row_submits_it(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);

@@ -423,6 +423,7 @@ impl DesktopView {
                 let rows = self.interaction_panel.interaction_choice_bounds.clone();
                 options = options.child(
                     div()
+                        .id(format!("choice-row-{}", choice.id))
                         .w_full()
                         .min_w_0()
                         .on_prepaint(move |bounds, _, _| {
@@ -430,13 +431,11 @@ impl DesktopView {
                                 *slot = Some(bounds);
                             }
                         })
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, window, cx| {
-                                this.choose_interaction_option(step_index, choice_id.clone(), window, cx);
-                                this.submit_interaction(vec![choice_id.clone()], false, window, cx);
-                            }),
-                        )
+                        // A completed click, so a press can still be dragged off.
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.choose_interaction_option(step_index, choice_id.clone(), window, cx);
+                            this.submit_interaction(vec![choice_id.clone()], false, window, cx);
+                        }))
                         .child(self.render_choice(choice, choice_index, total, effective_index, cx)),
                 );
             }
