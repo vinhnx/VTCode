@@ -12,7 +12,7 @@
 [![GitHub release](https://img.shields.io/github/release/vinhnx/vtcode.svg)](https://github.com/vinhnx/vtcode/releases)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask_DeepWiki-007ec6?style=flat-square)](https://deepwiki.com/vinhnx/vtcode)
 [![Desktop: macOS 15+](https://img.shields.io/badge/Desktop-macOS_15%2B-383B73?style=flat-square&logo=apple)](#desktop-app)
-[![Desktop: Apple Silicon](https://img.shields.io/badge/Desktop-arm64-30363D?style=flat-square)](#desktop-app)
+[![Desktop: Apple Silicon cask](https://img.shields.io/badge/Desktop-Apple_Silicon_cask-30363D?style=flat-square)](#desktop-app)
 
 <p>
   <a href="./resources/videos/vtcode-mac-film.mp4"><img src="./resources/videos/vtcode-mac-film-poster.jpg"
@@ -35,20 +35,18 @@ macOS app. Both surfaces share one runloop, provider config, tool policy, and
 session store, so a task started in the TUI can continue in the desktop app.
 Licensed under **MIT OR Apache-2.0** (see [License](#license)).
 
-The model surface stays lean by design: six default tools (`apply_patch`,
-`exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`).
-The advanced profile adds read/search/web tools such as `code_search`;
-skills, MCP servers, subagents, and planning load on demand via
-`search_tools`. See
-[Tool Specifications](./docs/tools/tool_specs.md) and start with
-[Quick start](#quick-start).
+The model surface stays lean: six default tools (`apply_patch`, `exec_command`,
+`write_stdin`, `search_tools`, `record_decision`, `message_user`), with the
+advanced profile adding `code_search` and web tools. Skills, MCP servers,
+subagents, and planning load on demand via `search_tools`. See
+[Tool Specifications](./docs/tools/tool_specs.md).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
 | At a glance | What you get |
 | ----------- | ------------ |
 | **Edit safely** | `apply_patch` diffs you review before committing; sandbox and approval policy gate shell runs. |
-| **Run headlessly** | `vtcode exec` runs the full tool loop non-interactively; `vtcode ask` never runs tools. |
+| **Run headlessly** | `vtcode exec` runs the full tool loop non-interactively; `vtcode ask` is read-only chat. |
 | **Resume and revert** | `vtcode continue` resumes the last session; `vtcode revert --turn <N>` rolls back to a snapshot. |
 | **Extend on demand** | MCP servers, skills, and plugins load on demand via `search_tools`. |
 | **Any provider** | Hosted or local providers via `vtcode secret add <provider>`; keys stay in secure storage, not `vtcode.toml`. |
@@ -125,12 +123,11 @@ Core commands (full list in [command reference](./docs/user-guide/commands.md)):
 
 - **`ask`** never runs tools.
 - **`review`** inspects uncommitted changes without the agent loop.
-- **`exec`** runs the full tool loop and needs workspace trust. Resolution
-  order: already trusted → `VTCODE_TRUST_WORKSPACE=full-auto` (grants and
-  persists; aliases `full_auto`, `fullauto`, `1`, `yes`, `on`, `trust`,
-  `trusted`) → interactive TTY prompt → hard error. Set
-  `VTCODE_TRUST_WORKSPACE=deny` (aliases `0`, `no`, `off`, `denied`) to
-  refuse and abort instead of prompting — use it in CI to fail closed.
+- **`exec`** runs the full tool loop and needs workspace trust: already
+  trusted, or `VTCODE_TRUST_WORKSPACE=full-auto` (grants and persists), or an
+  interactive prompt — otherwise it fails closed. Set
+  `VTCODE_TRUST_WORKSPACE=deny` to refuse and abort without prompting; use it
+  in CI.
 
 For larger tasks, start read-only and review each turn diff before committing.
 See
@@ -161,7 +158,7 @@ the eval guide for the diagnosis). Per-task numbers and caveats:
 
 ## Desktop app
 
-Native macOS app (macOS 15+, Apple Silicon) sharing the CLI runloop,
+Native macOS app (macOS 15+, Apple Silicon or Intel) sharing the CLI runloop,
 providers, tool policy, sandboxing, sessions, config, and credentials.
 Configure a provider first ([Quick start](#quick-start)).
 
@@ -172,8 +169,9 @@ brew install --cask vinhnx/tap/vtcode-desktop
 Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without
 Homebrew, `vtcode update --with-desktop` or `vtcode desktop --install`
 reinstalls the latest release in place; then launch with `vtcode desktop`
-or from Finder. The cask ships Apple Silicon builds; Intel Macs install
-from source. See the [installation guide](./docs/installation/README.md).
+or from Finder. The release asset and cask are Apple Silicon builds;
+Intel Macs build from source. See the
+[installation guide](./docs/installation/README.md).
 
 > [!WARNING]
 > **One-time approval on first launch** (ad hoc-signed builds, cask included): open the app from
@@ -182,7 +180,8 @@ from source. See the [installation guide](./docs/installation/README.md).
 
 ## Documentation
 
-Start from the [documentation index](./docs/index.md) for the full map.
+Start from the [documentation index](./docs/index.md) (repo-wide map) or the
+[documentation hub](./docs/README.md) (user/developer overview).
 
 ### Start
 
@@ -210,12 +209,12 @@ Start from the [documentation index](./docs/index.md) for the full map.
 
 ### Develop
 
-- [Development](./docs/development/README.md), [testing](./docs/development/testing.md),
-  and [evals](./docs/guides/eval.md)
 - [Architecture](./docs/architecture.md) ·
   [desktop workspace](./docs/development/desktop-workspace.md) ·
   [loop engineering](./docs/loop-engineering.md) ·
   [protocols](./docs/protocols/open_responses.md)
+- [Development](./docs/development/README.md), [testing](./docs/development/testing.md),
+  and [evals](./docs/guides/eval.md)
 
 ## Development
 
