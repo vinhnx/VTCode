@@ -121,7 +121,8 @@ impl DesktopView {
     /// says that it is old, as a Git snapshot does.
     pub(super) fn mark_recorded_changes_stale(&mut self) {
         if let Some(recorded) = self.review_screen.recorded.as_mut() {
-            recorded.stale |= recorded.scope == RecordedScope::Conversation;
+            // A live group can gain edits too.
+            recorded.stale |= matches!(recorded.scope, RecordedScope::Conversation | RecordedScope::Group(_));
         }
     }
 

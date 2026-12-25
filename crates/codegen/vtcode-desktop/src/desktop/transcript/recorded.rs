@@ -25,6 +25,8 @@ pub(in crate::desktop) enum RecordedScope {
     Turn(String),
     /// The request that the row with this id belongs to, across its turns.
     Request(String),
+    /// The activity group that the row with this id heads.
+    Group(String),
     /// One edit, by the id of its change row or of its call's tool row.
     Call(String),
 }
@@ -34,7 +36,7 @@ impl RecordedScope {
     pub(in crate::desktop) fn row_id(&self) -> Option<&str> {
         match self {
             Self::Conversation => None,
-            Self::Turn(id) | Self::Request(id) | Self::Call(id) => Some(id),
+            Self::Turn(id) | Self::Request(id) | Self::Group(id) | Self::Call(id) => Some(id),
         }
     }
 }
@@ -83,6 +85,18 @@ impl Transcript {
         self.items.iter().any(|item| applied_diff(item).is_some())
     }
 
+    /// A file that the edits in `scope` changed, for asking Git when none of
+    /// their patches can be read.
+    pub(in crate::desktop) fn first_changed_path(&self, scope: &RecordedScope) -> Option<&str> {
+        let index = self.position_by_id(scope.row_id()?)?;
+        let own = self.get(index).and_then(TranscriptItem::first_changed_path);
+        own.or_else(|| match scope {
+            RecordedScope::Group(_) => self.group_changes(self.activity_group(index)?).find_map(DiffCard::first_path),
+            RecordedScope::Call(id) => self.recorded_change(id).and_then(DiffCard::first_path),
+            RecordedScope::Conversation | RecordedScope::Turn(_) | RecordedScope::Request(_) => None,
+        })
+    }
+
     pub(in crate::desktop) fn recorded_edits(&self, scope: &RecordedScope) -> RecordedEdits {
         let row = |id: &str| self.position_by_id(id).and_then(|index| self.get(index));
         match scope {
@@ -120,6 +134,10 @@ impl Transcript {
                 edits.partial |= self.evicted_edit_turn.is_some();
                 edits
             }
+            RecordedScope::Group(id) => self
+                .position_by_id(id)
+                .and_then(|index| self.activity_group(index))
+                .map_or_else(RecordedEdits::default, |group| collect(self.group_changes(group))),
             RecordedScope::Call(id) => {
                 let change = row(id).filter(|row| row.is_diff());
                 collect(change.or_else(|| row(&format!("{id}:changes"))).and_then(applied_diff))

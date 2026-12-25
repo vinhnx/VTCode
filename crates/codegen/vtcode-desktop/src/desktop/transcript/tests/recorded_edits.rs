@@ -163,3 +163,32 @@ fn an_edited_line_that_mentions_a_gap_is_source() {
     let patch = "--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+... 5 lines omitted ...\n";
     assert_eq!(extents(patch), [("a.rs".into(), 1, 1, 1, 1)]);
 }
+
+#[test]
+fn a_group_lists_only_the_edits_it_counts() {
+    let mut transcript = Transcript::default();
+    let call = |id: &str| TranscriptItem::new(id.into(), "tool".into(), "Apply patch".into(), "completed".into());
+    let answer = |id: &str| TranscriptItem::new(id.into(), "assistant".into(), "Agent".into(), "Next.".into());
+    for (call_id, path) in [
+        ("a", "before.rs"),
+        ("b", "first.rs"),
+        ("c", "second.rs"),
+        ("d", "after.rs"),
+    ] {
+        if call_id != "c" {
+            transcript.push(answer(&format!("prose-{call_id}")));
+        }
+        transcript.push(call(call_id));
+        let mut change = edit(&format!("{call_id}:changes"), "one", patch(path, 100));
+        change.change_covered = true;
+        transcript.push(change);
+    }
+    let edits = transcript.recorded_edits(&RecordedScope::Group("b".into()));
+    assert_eq!(paths(&edits), ["first.rs", "second.rs"]);
+    assert!(
+        transcript
+            .recorded_edits(&RecordedScope::Group("missing".into()))
+            .files
+            .is_empty()
+    );
+}

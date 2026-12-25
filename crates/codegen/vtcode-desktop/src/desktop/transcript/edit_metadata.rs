@@ -102,15 +102,16 @@ impl Transcript {
     /// Record whether a tool row links to this change. A change whose turn has
     /// a summary stays covered without the link. A card shared by restored
     /// edits does not count: it lists only the edits it was made from. The row
-    /// with that card stays visible, since a link opens one edit only.
-    pub(in crate::desktop) fn set_change_linked(&mut self, id: &str, linked: bool) {
+    /// with that card stays visible, since a link opens one edit only. While its
+    /// turn is `running`, a change waits for the card that sums up the turn.
+    pub(in crate::desktop) fn set_change_linked(&mut self, id: &str, linked: bool, running: bool) {
         let Some(index) = self.position_by_id(id) else { return };
         let Some(row) = self.items.get(index).filter(|row| row.is_diff()) else {
             return;
         };
         let shows_shared_card = !row.turn_files.is_empty();
         let turn = RowTurn::of(row);
-        let covered = (linked && !shows_shared_card)
+        let covered = ((linked || running) && !shows_shared_card)
             || self.has_request_card(row)
             || self
                 .items

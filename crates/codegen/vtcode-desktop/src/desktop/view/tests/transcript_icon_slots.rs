@@ -217,7 +217,7 @@ fn group_rows_read_as_one_sentence_with_a_following_chevron(cx: &mut TestAppCont
         let failed = window.find("activity-group-tests-failed-first").bounds();
         let counts = window.find("activity-group-change-counts-first").bounds();
         let chevron = window.find("activity-group-chevron-first").bounds();
-        let row = window.find("activity-group-label-first").bounds();
+        let row = window.find("activity-group-toggle-first").bounds();
         assert!(sentence.right() < failed.left() && failed.right() < counts.left() && counts.right() < chevron.left());
         assert!(chevron.right() < row.right() - px(40.), "the chevron follows the text: {chevron:?} in {row:?}");
     })

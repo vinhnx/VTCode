@@ -31,14 +31,11 @@ impl DesktopView {
             PaneTarget::Tab(tab) => self.open_side_pane_tab(tab, window, cx),
             PaneTarget::Changes { scope, file: Some(file) } => self.open_changed_file(scope, &file, window, cx),
             PaneTarget::Changes { scope, file: None } => {
-                let row_file = scope
-                    .row_id()
-                    .and_then(|id| self.transcript.items().find(|row| row.id == id))
-                    .and_then(|row| row.first_changed_path().map(str::to_owned));
+                let changed_file = self.transcript.first_changed_path(&scope).map(str::to_owned);
                 if self.open_recorded_changes(scope.clone(), None, window, cx) {
                     return;
                 }
-                match row_file {
+                match changed_file {
                     Some(file) => self.open_working_tree_in_place_of(scope, file, window, cx),
                     None => self.open_side_pane_tab(SidePaneTab::Changes, window, cx),
                 }

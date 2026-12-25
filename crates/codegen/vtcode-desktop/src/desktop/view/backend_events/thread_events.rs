@@ -1,6 +1,7 @@
 //! Thread-event projection: notification matching and turn/matrix updates.
 
 use super::*;
+use crate::desktop::transcript::LiveTurn;
 
 impl DesktopView {
     fn push_turn_notice(&mut self, mut item: TranscriptItem, turn_id: Option<&str>) {
@@ -74,6 +75,22 @@ impl DesktopView {
             if terminal && self.interaction_panel.interaction_edit_pending && turn_matches {
                 self.clear_pending_interaction();
             }
+            // A turn normally ends with an event of its own, before this
+            // status. The service cannot send one for a runtime that it had to
+            // abort or that exited, so the status is all that ends the turn.
+            let active = self.turn_lifecycle.active_turn_id.as_deref();
+            if label.eq_ignore_ascii_case(tool_status::FAILED)
+                && active.is_some()
+                && active == status.get(keys::TURN_ID).and_then(Value::as_str)
+            {
+                self.turn_lifecycle.finished_turn_id = active.map(str::to_owned);
+                self.end_live_turn();
+                self.submissions.clear_sent();
+                self.prune_attachment_thumbnails();
+                self.running = false;
+                self.ui_progress_active = false;
+                self.turn_lifecycle.active_turn_started_at = None;
+            }
         }
     }
 
@@ -94,7 +111,7 @@ impl DesktopView {
         self.running = false;
         self.ui_progress_active = false;
         self.turn_lifecycle.finished_turn_id = status.get(keys::TURN_ID).and_then(Value::as_str).map(str::to_owned);
-        self.turn_lifecycle.active_turn_id = None;
+        self.end_live_turn();
         self.turn_lifecycle.active_turn_started_at = None;
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
@@ -156,6 +173,13 @@ impl DesktopView {
         );
         match notification.event.event() {
             ThreadEvent::TurnStarted(event) => {
+                let recorded_turn_id = event.context.as_deref().map(|context| context.turn_id.clone());
+                // A turn whose end was never reported still hides its edits.
+                if self.turn_lifecycle.recorded_turn_id != recorded_turn_id {
+                    let ended = LiveTurn::new(None, self.turn_lifecycle.recorded_turn_id.as_deref());
+                    self.transcript.end_request_turn(&ended);
+                    self.transcript.settle_unanswered_turn(&ended);
+                }
                 self.transcript.begin_request_turn(event.context.as_deref().map(|context| {
                     let from_user = context.origin == vtcode_exec_events::InputOrigin::User;
                     (context.turn_id.as_str(), from_user)
@@ -166,6 +190,7 @@ impl DesktopView {
                 self.turn_content_seen = false;
                 self.turn_lifecycle.stop_notice = None;
                 self.turn_lifecycle.active_turn_id = notification.turn_id;
+                self.turn_lifecycle.recorded_turn_id = recorded_turn_id;
                 self.turn_lifecycle.active_turn_started_at = Some(Instant::now());
                 self.set_selected_session_completed(false);
                 // The turn starts in the model phase; the shimmer mirrors the
@@ -173,17 +198,18 @@ impl DesktopView {
                 self.status = rust_i18n::t!("app.activity.model").to_string();
             }
             ThreadEvent::TurnCompleted(event) => {
-                let resolved_final = notification.turn_id.as_deref().and_then(|turn_id| {
-                    let preferred = event.final_response_item_id.as_deref().map(String::as_str);
-                    self.transcript.resolve_turn_final(turn_id, preferred)
-                });
-                if let (Some(turn_id), Some(final_id)) = (notification.turn_id.as_deref(), resolved_final.as_deref()) {
-                    self.transcript.complete_turn_group(turn_id, final_id);
+                let turn = LiveTurn::new(
+                    notification.turn_id.as_deref(),
+                    self.turn_lifecycle.recorded_turn_id.take().as_deref(),
+                );
+                let preferred = event.final_response_item_id.as_deref().map(String::as_str);
+                let resolved_final = self.transcript.resolve_turn_final(turn.clone(), preferred);
+                if let Some(final_id) = resolved_final.as_deref() {
+                    self.transcript.complete_turn_group(turn.clone(), final_id);
                 }
-                if let Some(turn_id) = notification.turn_id.as_deref() {
-                    self.transcript.end_request_turn(turn_id);
-                    self.transcript.combine_request_cards(None, false);
-                }
+                self.transcript.end_request_turn(&turn);
+                self.transcript.settle_unanswered_turn(&turn);
+                self.transcript.combine_request_cards(&LiveTurn::default(), false);
                 let elapsed = self
                     .turn_lifecycle
                     .active_turn_started_at

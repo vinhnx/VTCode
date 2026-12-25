@@ -176,12 +176,12 @@ impl DesktopView {
             .map(String::as_str)
             .filter(|turn| newest_loaded.is_some_and(|newest| position(turn).is_none_or(|turn| turn < newest)))
             .collect();
-        let running_turn = self.turn_lifecycle.active_turn_id.as_deref();
+        let running_turn = self.turn_lifecycle.live_turn();
         let incomplete = self.restored_history.restored_review_history_incomplete;
         self.transcript.restore_requests(&turn_requests, request);
         self.transcript
-            .share_unanswered_change_cards(running_turn, &displaced, incomplete);
-        self.transcript.combine_request_cards(running_turn, incomplete);
+            .share_unanswered_change_cards(&running_turn, &displaced, incomplete);
+        self.transcript.combine_request_cards(&running_turn, incomplete);
     }
 
     pub(super) fn restore_completion_times(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
@@ -257,14 +257,22 @@ impl DesktopView {
         });
     }
 
+    /// The running turn ended without an answer that sums up its edits: they
+    /// share a card instead, since none showed while it ran.
+    pub(super) fn end_live_turn(&mut self) {
+        let turn = self.turn_lifecycle.live_turn();
+        self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.recorded_turn_id = None;
+        self.transcript.end_request_turn(&turn);
+        self.transcript.settle_unanswered_turn(&turn);
+    }
+
     pub(super) fn finish_unverified_turn(&mut self, message: &str, turn_id: Option<&str>) {
         self.submissions.clear_sent();
         self.prune_attachment_thumbnails();
         self.running = false;
         self.ui_progress_active = false;
-        if let Some(turn_id) = self.turn_lifecycle.active_turn_id.take() {
-            self.transcript.end_request_turn(&turn_id);
-        }
+        self.end_live_turn();
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.transcript.turn_unverified").to_string();
@@ -356,6 +364,7 @@ impl DesktopView {
         if let Some(context_turn) = context_turn {
             self.transcript.set_item_canonical_turn(&row_id, context_turn);
         }
+        self.transcript.settle_late_change(&row_id, &self.turn_lifecycle.live_turn());
     }
 
     /// Drop restored projections superseded by a newer item with the same
@@ -607,7 +616,9 @@ impl DesktopView {
     }
 
     pub(super) fn upsert_diff_card(&mut self, id: String, change: &vtcode_exec_events::FileChangeItem) {
-        self.replace_diff_card_row(id, change);
+        // The turn's edits share one card once it ends.
+        let covered = !self.turn_lifecycle.live_turn().is_none();
+        self.replace_diff_card_row(id, change, covered);
     }
 
     fn sync_edit_path(&mut self, id: &str) {
@@ -626,7 +637,9 @@ impl DesktopView {
                 edit_path_for_change(row, diff)
             });
         self.transcript.set_edit_path(id, path.as_deref());
-        self.transcript.set_change_linked(&format!("{id}:changes"), path.is_some());
+        let running = !self.turn_lifecycle.live_turn().is_none();
+        self.transcript
+            .set_change_linked(&format!("{id}:changes"), path.is_some(), running);
     }
 
     /// Project restored file-change snapshots after a session load.
@@ -636,7 +649,7 @@ impl DesktopView {
                 continue;
             };
             self.drop_superseded_restored_item(&item.id);
-            self.replace_diff_card_row(item.id.clone(), change);
+            self.replace_diff_card_row(item.id.clone(), change, false);
             if let Some(context) = item.context.as_deref() {
                 self.transcript.set_item_turn(&item.id, &context.turn_id);
                 self.transcript.set_item_canonical_turn(&item.id, &context.turn_id);
@@ -645,8 +658,8 @@ impl DesktopView {
         }
     }
 
-    /// Stage one diff card row.
-    fn replace_diff_card_row(&mut self, id: String, change: &vtcode_exec_events::FileChangeItem) {
+    /// Stage one diff card row. `covered` applies to a row that is new.
+    fn replace_diff_card_row(&mut self, id: String, change: &vtcode_exec_events::FileChangeItem, covered: bool) {
         let files = change
             .changes
             .iter()
@@ -674,6 +687,7 @@ impl DesktopView {
             card.patch.clone(),
         );
         item.diff = Some(card);
+        item.change_covered = covered;
         self.mark_recorded_changes_stale();
         self.transcript.upsert(item);
     }

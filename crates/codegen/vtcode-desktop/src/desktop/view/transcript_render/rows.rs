@@ -1,5 +1,6 @@
 //! Tool-row rendering extracted from the transcript renderer.
 
+use super::super::transcript_changes_card::change_counts_link;
 use super::*;
 use crate::desktop::transcript::RecordedScope;
 
@@ -45,31 +46,31 @@ impl DesktopView {
                 .child(text)
         });
         let edit_path = item.edit_path.as_ref().map(ToString::to_string);
+        let details_label = || {
+            rust_i18n::t!(
+                "app.transcript.details_label",
+                toggle = if item.expanded {
+                    rust_i18n::t!("app.transcript.hide_details").to_string()
+                } else {
+                    rust_i18n::t!("app.transcript.show_details").to_string()
+                },
+                title = title.as_str(),
+                status = status.as_str()
+            )
+            .to_string()
+        };
+        // A shell command keeps its output viewer; an edit leads to its diff.
+        let recorded_change = item.command.is_none() && self.transcript.recorded_change(&item.id).is_some();
+        let counts = item
+            .edit_totals
+            .filter(|_| recorded_change)
+            .map(|totals| self.tool_change_counts(item, totals, cx));
         let header = if let Some(path) = edit_path {
             let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
-            let suffix = item
-                .title
-                .strip_prefix("Edited ")
-                .and_then(|rest| rest.strip_prefix(&name))
-                .unwrap_or("")
-                .to_string();
             let toggle_id = item.id.clone();
             let chevron_id = item.id.clone();
             let item_id = item.id.clone();
             let scope = RecordedScope::Call(item.id.clone());
-            let details_label = || {
-                rust_i18n::t!(
-                    "app.transcript.details_label",
-                    toggle = if item.expanded {
-                        rust_i18n::t!("app.transcript.hide_details").to_string()
-                    } else {
-                        rust_i18n::t!("app.transcript.show_details").to_string()
-                    },
-                    title = title.as_str(),
-                    status = status.as_str()
-                )
-                .to_string()
-            };
             div()
                 .w_full()
                 .flex()
@@ -125,13 +126,7 @@ impl DesktopView {
                     self,
                     cx,
                 ))
-                .child(
-                    div()
-                        .text_size(themes::layout::typography::ROW)
-                        .text_color(themes::muted_text(&colors))
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .child(suffix.trim_start().to_string()),
-                )
+                .children(counts)
                 .child(div().flex_1())
                 .children(status_label)
                 .child(
@@ -154,21 +149,77 @@ impl DesktopView {
                         })),
                 )
                 .into_any_element()
+        } else if let Some((counts, totals)) = counts.zip(item.edit_totals) {
+            let suffix = Transcript::title_with_edit_stats("", totals.additions, totals.deletions);
+            let toggle_id = item.id.clone();
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .min_w_0()
+                .child(
+                    desktop_ghost_button(format!("tool-{}", item.id))
+                        .accessibility_label(details_label())
+                        .tooltip(format!("{title} · {status}"))
+                        .aria_expanded(item.expanded)
+                        .small()
+                        .min_w_0()
+                        .pr(themes::layout::gap::COMPACT)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(themes::layout::gap::TITLE)
+                                .min_w_0()
+                                .child(Self::transcript_tool_lane(&item.id, working, colors))
+                                .child(Self::transcript_tool_title(
+                                    &item.id,
+                                    title.strip_suffix(suffix.as_str()).unwrap_or(&title),
+                                    Self::tool_row_title_color(state, colors),
+                                    cx.theme().mono_font_family.clone(),
+                                )),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.transcript.toggle_tool(&toggle_id);
+                            cx.notify();
+                        })),
+                )
+                .child(counts)
+                .child(
+                    // Takes the rest of the row, so all of it still toggles.
+                    desktop_ghost_button(format!("tool-chevron-{}", item.id))
+                        .accessibility_label(details_label())
+                        .aria_expanded(item.expanded)
+                        .small()
+                        .flex_1()
+                        .justify_end()
+                        .text_color(themes::muted_text(&colors))
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .gap(themes::layout::gap::TITLE)
+                                .children(status_label)
+                                .child(
+                                    transcript_chevron_lane_with_glyph_id(
+                                        format!("tool-chevron-glyph-{}", item.id),
+                                        item.expanded,
+                                    )
+                                    .id(format!("tool-chevron-slot-{}", item.id))
+                                    .test_support(),
+                                ),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.transcript.toggle_tool(&id);
+                            cx.notify();
+                        })),
+                )
+                .into_any_element()
         } else {
             desktop_ghost_button(format!("tool-{}", item.id))
-                .accessibility_label(
-                    rust_i18n::t!(
-                        "app.transcript.details_label",
-                        toggle = if item.expanded {
-                            rust_i18n::t!("app.transcript.hide_details").to_string()
-                        } else {
-                            rust_i18n::t!("app.transcript.show_details").to_string()
-                        },
-                        title = title.as_str(),
-                        status = status.as_str()
-                    )
-                    .to_string(),
-                )
+                .accessibility_label(details_label())
                 .tooltip(format!("{title} · {status}"))
                 .aria_expanded(item.expanded)
                 // Small keeps the shared title spine: every transcript
@@ -299,7 +350,15 @@ impl DesktopView {
                         && self.foreground_command_running(),
                     |row| row.child(self.background_button(format!("tool-background-{}", item.id))),
                 )
-                .when(item.has_output() || item.has_archived_output(), |row| row.child(self.tool_output_cta(item, cx)))
+                .map(|row| {
+                    if recorded_change {
+                        row.child(self.tool_changes_cta(item, cx))
+                    } else if item.has_output() || item.has_archived_output() {
+                        row.child(self.tool_output_cta(item, cx))
+                    } else {
+                        row
+                    }
+                })
                 .when(has_command, |row| {
                     let id = item.id.clone();
                     let key = format!("row:{id}");
@@ -429,5 +488,43 @@ impl DesktopView {
             }
         }
         panel.into_any_element()
+    }
+
+    /// An edit's line counts, which open the edit in the Changes tab.
+    fn tool_change_counts(&self, item: &TranscriptItem, totals: EditTotals, cx: &mut Context<Self>) -> Button {
+        let muted = themes::muted_text(&cx.theme().colors);
+        let text = Transcript::title_with_edit_stats("", totals.additions, totals.deletions);
+        let counts = div()
+            .relative()
+            .text_size(themes::layout::typography::ROW)
+            .text_color(muted)
+            .font_family(cx.theme().mono_font_family.clone())
+            .child(text.trim_start().to_owned())
+            .child(Self::filename_dotted_underline(muted));
+        change_counts_link(
+            format!("tool-change-counts-{}", item.id),
+            (totals.additions, totals.deletions),
+            counts,
+            RecordedScope::Call(item.id.clone()),
+            self,
+            cx,
+        )
+    }
+
+    /// Opens an edit's diff, in the place where other tools offer their output.
+    fn tool_changes_cta(&self, item: &TranscriptItem, cx: &mut Context<Self>) -> Button {
+        let label = rust_i18n::t!("app.transcript.turn_view_changes").to_string();
+        pane_link(
+            desktop_ghost_button(format!("tool-view-changes-{}", item.id))
+                .label(label.clone())
+                .accessibility_label(format!("{label}: {}", item.title))
+                .xsmall(),
+            PaneTarget::Changes {
+                scope: RecordedScope::Call(item.id.clone()),
+                file: None,
+            },
+            self,
+            cx,
+        )
     }
 }

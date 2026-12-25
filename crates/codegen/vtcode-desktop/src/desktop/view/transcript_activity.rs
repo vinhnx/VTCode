@@ -1,7 +1,9 @@
 use vtcode_commons::activity_summary::TESTS_FAILED;
 
-use super::transcript_changes_card::nonzero_change_counts;
+use super::transcript_changes_card::{change_counts_link, nonzero_change_counts};
 use super::*;
+use crate::desktop::transcript::RecordedScope;
+use std::rc::Rc;
 use vtcode_exec_events::tracker::{TrackerItemState, TrackerItemStatus};
 
 /// Content of one summary row, for a tool group or a finished turn.
@@ -14,7 +16,8 @@ struct ActivityCallout<'a> {
     note: Option<String>,
     live: bool,
     tests_failed: bool,
-    change_totals: Option<(u64, u64)>,
+    /// Line counts and the edits they open.
+    changes: Option<((u64, u64), RecordedScope)>,
     expanded: bool,
 }
 
@@ -110,7 +113,10 @@ impl DesktopView {
                 note,
                 live: work.is_some_and(|work| work.facts.live.is_working()),
                 tests_failed: work.is_some_and(|work| work.facts.tests_failed),
-                change_totals: work.and_then(|work| work.change_totals),
+                changes: work.and_then(|work| {
+                    let answer = work.answer_id.as_ref()?;
+                    Some((work.change_totals?, RecordedScope::Turn(answer.to_string())))
+                }),
                 expanded,
             },
             move |view| view.transcript.set_turn_group_expanded(&toggle_turn, !expanded),
@@ -133,7 +139,9 @@ impl DesktopView {
                 note: None,
                 live: digest.facts.live.is_working(),
                 tests_failed: digest.facts.tests_failed,
-                change_totals: digest.change_totals,
+                changes: digest
+                    .change_totals
+                    .map(|totals| (totals, RecordedScope::Group(head.id.clone()))),
                 expanded: head.activity_expanded,
             },
             move |view| view.transcript.toggle_activity_group(&toggle_id),
@@ -142,7 +150,8 @@ impl DesktopView {
     }
 
     /// The one row that sums up activity: sentence, failed tests, line counts
-    /// and chevron. Only the sentence truncates.
+    /// and chevron. Only the sentence truncates. The counts open their edits, so
+    /// they stand between two toggles, and the rest of the row toggles.
     fn render_activity_callout(
         &self,
         callout: ActivityCallout<'_>,
@@ -168,7 +177,7 @@ impl DesktopView {
             label.push_str(", ");
             label.push_str(TESTS_FAILED);
         }
-        if let Some((added, deleted)) = callout.change_totals {
+        if let Some(((added, deleted), _)) = callout.changes {
             for (sign, count) in [('+', added), ('\u{2212}', deleted)] {
                 if count > 0 {
                     label.push_str(&format!(" {sign}{count}"));
@@ -183,19 +192,55 @@ impl DesktopView {
                 .test_support()
                 .child(Spinner::new().xsmall().color(Self::transcript_tool_icon_color(colors)))
         })));
-        div()
+        let on_toggle = Rc::new(on_toggle);
+        let chevron = transcript_chevron_lane(expanded)
+            .id(format!("{kind}-chevron-{id}"))
+            .test_support();
+        let counts = callout.changes.and_then(|(totals, scope)| {
+            let counts = nonzero_change_counts(totals.0, totals.1, &colors)?
+                .id(format!("{kind}-change-counts-{id}"))
+                .test_support();
+            Some(change_counts_link(format!("{kind}-view-changes-{id}"), totals, counts, scope, self, cx))
+        });
+        let (chevron, trailing) = match counts {
+            None => (Some(chevron), None),
+            Some(counts) => {
+                let on_toggle = Rc::clone(&on_toggle);
+                let toggle = desktop_ghost_button(format!("{kind}-toggle-{id}"))
+                    .accessibility_label(label.clone())
+                    .aria_expanded(expanded)
+                    .small()
+                    .flex_1()
+                    .justify_start()
+                    .px(themes::layout::gap::COMPACT)
+                    .text_color(themes::muted_text(&colors))
+                    .child(div().w_full().flex().child(chevron))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        on_toggle(view);
+                        cx.notify();
+                    }));
+                (None, Some((counts, toggle)))
+            }
+        };
+        let has_counts = trailing.is_some();
+        let row = div()
             .w_full()
             .flex()
             .items_center()
-            .gap(themes::layout::gap::TITLE)
-            .child(lane)
+            .child(lane.mr(themes::layout::gap::TITLE))
             .child(
                 desktop_ghost_button(format!("{kind}-{id}"))
                     .accessibility_label(label)
                     .toggled(expanded)
                     .small()
-                    .flex_1()
                     .min_w_0()
+                    .map(|button| {
+                        if has_counts {
+                            button.pr(themes::layout::gap::COMPACT)
+                        } else {
+                            button.flex_1()
+                        }
+                    })
                     .justify_start()
                     .text_color(themes::muted_text(&colors))
                     .child(
@@ -226,24 +271,18 @@ impl DesktopView {
                                         .child(TESTS_FAILED),
                                 )
                             })
-                            .children(
-                                callout
-                                    .change_totals
-                                    .and_then(|(added, deleted)| nonzero_change_counts(added, deleted, &colors))
-                                    .map(|counts| counts.id(format!("{kind}-change-counts-{id}")).test_support()),
-                            )
-                            .child(
-                                transcript_chevron_lane(expanded)
-                                    .id(format!("{kind}-chevron-{id}"))
-                                    .test_support(),
-                            ),
+                            .children(chevron),
                     )
                     .on_click(cx.listener(move |view, _, _, cx| {
                         on_toggle(view);
                         cx.notify();
                     })),
-            )
-            .into_any_element()
+            );
+        match trailing {
+            Some((counts, toggle)) => row.child(counts).child(toggle),
+            None => row,
+        }
+        .into_any_element()
     }
 
     /// Jump button beside an expanded tool row's copy action that opens that

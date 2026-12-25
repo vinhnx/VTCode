@@ -393,6 +393,7 @@ fn side_pane_copy_resolves_in_every_language() {
             "app.side_pane.edits_note_conversation",
             "app.side_pane.edits_note_turn",
             "app.side_pane.edits_note_call",
+            "app.side_pane.edits_note_group",
             "app.side_pane.edits_partial",
             "app.side_pane.terminal_description",
             "app.side_pane.terminal_hint",

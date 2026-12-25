@@ -469,6 +469,30 @@ fn render_page_toggle(item: &TranscriptItem, colors: &ThemeColor, cx: &mut Conte
     )
 }
 
+/// A line count that opens the edits it counts in the Changes tab.
+pub(super) fn change_counts_link(
+    id: String,
+    (added, deleted): (u64, u64),
+    counts: impl IntoElement,
+    scope: RecordedScope,
+    view: &DesktopView,
+    cx: &mut Context<DesktopView>,
+) -> Button {
+    let label = rust_i18n::t!("app.transcript.turn_view_changes");
+    pane_link(
+        desktop_ghost_button(id)
+            .accessibility_label(format!("{label}: +{added} \u{2212}{deleted}"))
+            .tooltip(label.to_string())
+            .small()
+            .flex_none()
+            .px(themes::layout::gap::COMPACT)
+            .child(counts),
+        PaneTarget::Changes { scope, file: None },
+        view,
+        cx,
+    )
+}
+
 /// Shared added/deleted spans for changed-files cards and the turn header.
 /// Signs carry the meaning; the theme colors reinforce it.
 pub(super) fn change_counts(added: u64, deleted: u64, colors: &ThemeColor) -> gpui_kit::Div {

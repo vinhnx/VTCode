@@ -17,6 +17,8 @@ pub(in crate::desktop) struct TurnWorkSummary {
     pub(in crate::desktop) elapsed: Option<SharedString>,
     /// Added/deleted line totals, only when the turn's diff is complete.
     pub(in crate::desktop) change_totals: Option<(u64, u64)>,
+    /// The row that shows the turn's changes card, which the totals link to.
+    pub(in crate::desktop) answer_id: Option<SharedString>,
 }
 
 /// Assistant rows that can carry an answer. A tool-call-only assistant message
@@ -51,6 +53,7 @@ impl Transcript {
             change_totals: final_row
                 .filter(|item| !item.turn_files_incomplete)
                 .and_then(|item| item.turn_file_totals),
+            answer_id: final_row.map(|item| item.id.clone().into()),
         };
         if self
             .items
@@ -341,23 +344,64 @@ impl Transcript {
     /// (plan-approval exits, user exits) still collapse around their latest
     /// message instead of staying expanded forever; turns with no assistant
     /// row name no survivor and stay ungrouped.
-    pub(in crate::desktop) fn resolve_turn_final(&self, turn_id: &str, preferred_id: Option<&str>) -> Option<String> {
+    pub(in crate::desktop) fn resolve_turn_final(
+        &self,
+        turn: impl Into<LiveTurn>,
+        preferred_id: Option<&str>,
+    ) -> Option<String> {
+        let turn = turn.into();
         if let Some(row) = preferred_id
             .and_then(|id| self.position_by_id(id))
             .and_then(|index| self.items.get(index))
-            .filter(|row| row.is_assistant() && row.turn_id.as_deref() == Some(turn_id))
+            .filter(|row| row.is_assistant() && turn.contains(row))
         {
             return Some(row.id.clone());
         }
         self.items
             .iter()
             .rev()
-            .find(|row| row.is_assistant() && row.turn_id.as_deref() == Some(turn_id))
+            .find(|row| row.is_assistant() && turn.contains(row))
             .map(|row| row.id.clone())
     }
 
-    pub(in crate::desktop) fn complete_turn_group(&mut self, turn_id: &str, final_id: &str) {
-        self.complete_turn_group_inner(turn_id, final_id, true);
+    /// Sum up the turn's edits on its answer and collapse its work. Only a turn
+    /// with a service id collapses: its rows group by that id.
+    pub(in crate::desktop) fn complete_turn_group(&mut self, turn: impl Into<LiveTurn>, final_id: &str) {
+        let turn = turn.into();
+        self.summarize_answer(&turn, final_id);
+        if let Some(turn_id) = turn.service_id() {
+            self.complete_turn_group_inner(turn_id, final_id, true);
+        }
+    }
+
+    /// List the turn's edits on its answer, in place of their own cards.
+    fn summarize_answer(&mut self, turn: &LiveTurn, final_id: &str) {
+        let Some(final_index) = self.position_by_id(final_id).filter(|index| {
+            self.items
+                .get(*index)
+                .is_some_and(|item| item.is_assistant() && turn.contains(item))
+        }) else {
+            return;
+        };
+        let rows = self.items.iter().filter(|item| turn.contains(item));
+        let (files, totals, files_incomplete) = summarize_turn_files(rows, false);
+        let summarized = !files.is_empty();
+        if let Some(final_item) = self.items.get_mut(final_index) {
+            final_item.turn_files = files;
+            final_item.turn_file_totals = totals;
+            final_item.turn_files_incomplete = files_incomplete;
+        }
+        if summarized {
+            for index in 0..self.items.len() {
+                if self.items.get(index).is_some_and(|item| item.is_diff() && turn.contains(item)) {
+                    self.set_card_covered(index, true);
+                }
+            }
+        }
+        // The summary was rewritten even when the turn has no rows to group.
+        self.bump_revision();
+        self.layout_changes
+            .push(TranscriptLayoutChange::RemeasureItems(final_index..final_index + 1));
     }
 
     /// `expand_for_prose` is live-only: archived turns keep the compact
@@ -373,14 +417,6 @@ impl Transcript {
         {
             return;
         }
-        let (files, totals, files_incomplete) =
-            summarize_turn_files(self.items.iter().filter(|item| item.turn_id.as_deref() == Some(turn_id)), false);
-        if let Some(final_item) = self.items.get_mut(final_index) {
-            final_item.turn_files = files;
-            final_item.turn_file_totals = totals;
-            final_item.turn_files_incomplete = files_incomplete;
-        }
-        self.cover_summarized_changes(final_index);
         let was_expanded = self
             .items
             .iter()
@@ -411,9 +447,7 @@ impl Transcript {
                 end = end.max(index + 1);
             }
         }
-        // The final row's file summary was rewritten above even when this turn
-        // has no other rows to group, so the mutation must always invalidate
-        // revision-keyed projections. `end` starts past the final row, so the
+        // A turn may have no other rows to group. `end` starts past the final row, so the
         // remeasure range covers it even without a group head.
         self.bump_revision();
         let start = first.unwrap_or(final_index);

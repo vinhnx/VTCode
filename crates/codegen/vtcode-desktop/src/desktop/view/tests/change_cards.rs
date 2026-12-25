@@ -61,9 +61,19 @@ fn item_context(turn: &str) -> Option<Box<ItemContext>> {
 }
 
 fn report_change_in(view: &mut DesktopView, id: &str, change: FileChangeItem, context: Option<Box<ItemContext>>) {
+    report_change_of("turn", view, id, change, context);
+}
+
+fn report_change_of(
+    turn: &str,
+    view: &mut DesktopView,
+    id: &str,
+    change: FileChangeItem,
+    context: Option<Box<ItemContext>>,
+) {
     view.handle_thread_event(ThreadEventNotification {
         session_id: "session".into(),
-        turn_id: Some("turn".into()),
+        turn_id: Some(turn.into()),
         event: VersionedThreadEvent::new(ThreadEvent::ItemCompleted(ItemCompletedEvent {
             item: ThreadItem {
                 id: id.into(),
@@ -131,7 +141,7 @@ fn an_edit_nothing_links_to_keeps_its_card_until_the_turn_summary(cx: &mut TestA
 }
 
 #[gpui_kit::test]
-fn failed_and_incomplete_edits_keep_their_card(cx: &mut TestAppContext) {
+fn a_failed_edit_keeps_its_card_and_an_incomplete_one_joins_the_summary(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
@@ -158,8 +168,9 @@ fn failed_and_incomplete_edits_keep_their_card(cx: &mut TestAppContext) {
             report_change(view, "a:changes", incomplete);
             finish_turn(view);
         });
-        assert!(shows_card(window, cx, "a:changes"));
-        assert!(window.try_find("turn-changes-a:changes").is_some());
+        assert!(!shows_card(window, cx, "a:changes"));
+        assert_eq!(window.find("turn-files-status-final").label(), Some("Partial diff"));
+        assert!(window.try_find("turn-changes-final").is_some());
     })
     .unwrap();
 }
@@ -193,7 +204,7 @@ fn an_edit_card_opens_that_edit_in_the_changes_tab(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         let mut requests = arm_review_backend(&view, cx);
         view.update(cx, |view, _| {
-            report_change(view, "other:changes", change(&["src/other.rs"]));
+            report_change_of("earlier", view, "other:changes", change(&["src/other.rs"]), None);
             // Not every emitter ids the change after its call.
             report_change(view, "a", change(&[FIRST, SECOND]));
         });
@@ -406,21 +417,24 @@ fn the_shared_card_shows_on_an_edit_its_tool_row_links_to(cx: &mut TestAppContex
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
+            view.turn_lifecycle.active_turn_id = Some("turn".into());
             push_edit_call(view, "a", "Apply patch");
             report_change_in(view, "a:changes", change(&[FIRST, SECOND]), item_context("canonical"));
             push_edit_call(view, "b", "Edited first.rs");
             report_change_in(view, "b:changes", change(&[FIRST]), item_context("canonical"));
+            view.finish_unverified_turn("stopped", Some("turn"));
         });
-        assert!(shows_card(window, cx, "a:changes"));
-        assert!(!shows_card(window, cx, "b:changes"), "its tool row links to it");
-
-        view.update(cx, |view, _| view.restore_review_summaries(&[]));
-        assert!(!shows_card(window, cx, "a:changes"));
-        assert!(shows_card(window, cx, "b:changes"));
-        assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 2 files"));
+        for page_loaded in [false, true] {
+            if page_loaded {
+                view.update(cx, |view, _| view.restore_review_summaries(&[]));
+            }
+            assert!(!shows_card(window, cx, "a:changes"), "{page_loaded}");
+            assert!(shows_card(window, cx, "b:changes"), "{page_loaded}");
+            assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 2 files"), "{page_loaded}");
+        }
 
         // A repeated tool update links the row again. The link opens one edit only.
-        view.update(cx, |view, _| view.transcript.set_change_linked("b:changes", true));
+        view.update(cx, |view, _| view.transcript.set_change_linked("b:changes", true, false));
         assert!(shows_card(window, cx, "b:changes"));
     })
     .unwrap();
@@ -436,8 +450,8 @@ fn a_running_turn_shares_no_card_yet(cx: &mut TestAppContext) {
             report_change_in(view, "b:changes", change(&[SECOND]), item_context("canonical"));
             view.restore_review_summaries(&[]);
         });
-        assert!(shows_card(window, cx, "a:changes"));
-        assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 1 file"));
+        assert!(!shows_card(window, cx, "a:changes"));
+        assert!(!shows_card(window, cx, "b:changes"));
 
         // Once it stopped without an answer, its edits share one card.
         view.update(cx, |view, _| {
@@ -448,4 +462,136 @@ fn a_running_turn_shares_no_card_yet(cx: &mut TestAppContext) {
         assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 2 files"));
     })
     .unwrap();
+}
+
+/// Two edits that no tool row links to, in a turn that still runs.
+fn run_two_patches(view: &mut DesktopView) {
+    view.turn_lifecycle.active_turn_id = Some("turn".into());
+    push_edit_call(view, "a", "Apply patch");
+    report_change(view, "a:changes", change(&[FIRST, SECOND]));
+    push_edit_call(view, "b", "Apply patch");
+    report_change(view, "b:changes", change(&[FIRST]));
+}
+
+#[gpui_kit::test]
+fn edits_of_a_running_turn_stay_in_one_group_until_its_answer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| run_two_patches(view));
+        assert!(!shows_card(window, cx, "a:changes"));
+        assert!(!shows_card(window, cx, "b:changes"));
+        assert!(window.try_find("activity-group-a").is_some());
+        assert!(window.try_find("activity-group-b").is_none(), "no card splits the group");
+
+        view.update(cx, |view, _| finish_turn(view));
+        assert!(!shows_card(window, cx, "b:changes"));
+        assert_eq!(window.find("turn-files-title-final").label(), Some("Changed 2 files"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_stopped_turn_shows_one_card_for_its_edits(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            run_two_patches(view);
+            let failed = FileChangeItem {
+                status: PatchApplyStatus::Failed,
+                ..change(&[SECOND])
+            };
+            push_edit_call(view, "c", "Apply patch");
+            report_change(view, "c:changes", failed);
+        });
+        assert!(shows_card(window, cx, "c:changes"), "a failure shows at once");
+        assert!(!shows_card(window, cx, "b:changes"));
+
+        view.update(cx, |view, _| view.finish_unverified_turn("stopped", Some("turn")));
+        assert!(!shows_card(window, cx, "a:changes"));
+        assert!(shows_card(window, cx, "b:changes"));
+        assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 2 files"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_stopped_turn_with_one_edit_shows_it_unless_its_row_links_there(cx: &mut TestAppContext) {
+    for (title, shown) in [("Apply patch", true), ("Edited first.rs", false)] {
+        let (window, view) = open_desktop(cx);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, _| {
+                view.turn_lifecycle.active_turn_id = Some("turn".into());
+                push_edit_call(view, "a", title);
+                report_change(view, "a:changes", change(&[FIRST]));
+            });
+            assert!(!shows_card(window, cx, "a:changes"), "{title}");
+            view.update(cx, |view, _| view.finish_unverified_turn("stopped", Some("turn")));
+            assert_eq!(shows_card(window, cx, "a:changes"), shown, "{title}");
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn a_late_update_after_a_stop_brings_no_second_card(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            run_two_patches(view);
+            view.finish_unverified_turn("stopped", Some("turn"));
+            // The first patch reports again, as its call's closing update does.
+            report_change(view, "a:changes", change(&[FIRST, SECOND]));
+            report_change(view, "b:changes", change(&[FIRST]));
+        });
+        assert!(!shows_card(window, cx, "a:changes"));
+        assert!(shows_card(window, cx, "b:changes"));
+        assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 2 files"));
+
+        // An edit that was still being applied lands after the stop.
+        view.update(cx, |view, _| {
+            push_edit_call(view, "c", "Apply patch");
+            report_change(view, "c:changes", change(&["src/third.rs"]));
+        });
+        assert!(!shows_card(window, cx, "a:changes"));
+        assert!(!shows_card(window, cx, "b:changes"));
+        assert!(shows_card(window, cx, "c:changes"));
+        assert_eq!(window.find("turn-files-title-c:changes").label(), Some("Changed 3 files"));
+    })
+    .unwrap();
+}
+
+/// The service ends a turn with a status alone when it had to abort the
+/// runtime, or when the runtime exited.
+#[gpui_kit::test]
+fn a_status_that_ends_the_turn_shows_its_card(cx: &mut TestAppContext) {
+    for restarted in [Some(true), None] {
+        let (window, view) = open_desktop(cx);
+        cx.update_window(window, |_, window, cx| {
+            let status = |turn: &str| {
+                let mut status = json!({ "sessionId": "session", "turnId": turn, "status": "failed" });
+                if let Some(restarted) = restarted {
+                    status["restarted"] = restarted.into();
+                }
+                BackendEvent::TurnStatus(status)
+            };
+            view.update(cx, |view, cx| {
+                view.selected_session_id = Some("session".into());
+                view.running = true;
+                run_two_patches(view);
+                view.handle_backend_event(status("earlier"), cx);
+                assert!(view.running, "another turn's end leaves this one running");
+            });
+            assert!(!shows_card(window, cx, "b:changes"));
+
+            view.update(cx, |view, cx| {
+                view.handle_backend_event(status("turn"), cx);
+                assert!(!view.running, "{restarted:?}");
+                assert_eq!(view.turn_lifecycle.active_turn_id, None);
+            });
+            assert!(!shows_card(window, cx, "a:changes"));
+            assert!(shows_card(window, cx, "b:changes"));
+            assert_eq!(window.find("turn-files-title-b:changes").label(), Some("Changed 2 files"));
+        })
+        .unwrap();
+    }
 }

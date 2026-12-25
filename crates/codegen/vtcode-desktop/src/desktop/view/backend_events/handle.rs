@@ -298,7 +298,7 @@ impl DesktopView {
                 self.set_goal_snapshot(None);
                 self.goal_bar.goal_expanded = false;
                 self.goal_bar.goal_notified = None;
-                self.turn_lifecycle.active_turn_id = None;
+                self.end_live_turn();
                 self.turn_lifecycle.cancel_requested = false;
                 self.turn_lifecycle.cancel_request_sent = false;
                 self.clear_queue_state();

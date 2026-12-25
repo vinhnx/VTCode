@@ -12,6 +12,7 @@ mod activity_verbs;
 mod interaction;
 use interaction::ActivityGroupIdentity;
 mod item;
+mod live_turn;
 mod output;
 mod recorded;
 mod request_card;
@@ -24,6 +25,7 @@ pub(super) use activity_verbs::{
     edit_target, read_file_path, split_tool_title_verb, title_in_state, tool_category, tool_row_gist,
 };
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
+pub(super) use live_turn::LiveTurn;
 pub(super) use output::{ToolTailCacheEntry, cached_tool_tail, resolve_tool_tail};
 pub(super) use recorded::RecordedScope;
 pub(super) use session_poll::{SessionPollKey, session_poll_key, title_with_poll_count};

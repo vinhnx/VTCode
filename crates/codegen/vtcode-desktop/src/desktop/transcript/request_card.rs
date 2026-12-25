@@ -28,11 +28,11 @@ impl Transcript {
     }
 
     /// The live turn ended: its rows belong to the request it worked on.
-    pub(in crate::desktop) fn end_request_turn(&mut self, turn_id: &str) {
+    pub(in crate::desktop) fn end_request_turn(&mut self, turn: &LiveTurn) {
         let Some(request) = self.current_request.clone() else {
             return;
         };
-        for item in self.items.iter_mut().filter(|item| item.turn_id.as_deref() == Some(turn_id)) {
+        for item in self.items.iter_mut().filter(|item| turn.contains(item)) {
             item.request_id = Some(request.clone());
         }
     }
@@ -61,13 +61,13 @@ impl Transcript {
 
     /// Show one card, on its newest answer, for each request whose edits span
     /// several turns. The turn that still runs waits for its answer.
-    pub(in crate::desktop) fn combine_request_cards(&mut self, running_turn: Option<&str>, incomplete: bool) {
+    pub(in crate::desktop) fn combine_request_cards(&mut self, running_turn: &LiveTurn, incomplete: bool) {
         let mut requests: HashMap<&str, (Vec<usize>, Vec<usize>)> = HashMap::new();
         for (index, item) in self.items.iter().enumerate() {
             let Some(request) = item.request_id.as_deref() else {
                 continue;
             };
-            if running_turn.is_some() && item.turn_id.as_deref() == running_turn {
+            if running_turn.contains(item) {
                 continue;
             }
             if item.diff.as_ref().is_some_and(|diff| !diff.failed) {
@@ -128,10 +128,20 @@ impl Transcript {
     /// them, and so does their answer once its history page loads.
     pub(in crate::desktop) fn share_unanswered_change_cards(
         &mut self,
-        running_turn: Option<&str>,
+        running_turn: &LiveTurn,
         displaced: &HashSet<&str>,
         incomplete: bool,
     ) {
+        let running: Vec<_> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.is_applied_change() && running_turn.contains(item))
+            .map(|(index, _)| index)
+            .collect();
+        for index in running {
+            self.set_card_covered(index, true);
+        }
         let mut answered: HashSet<&str> = HashSet::new();
         let mut unanswered: HashMap<&str, (Vec<usize>, bool)> = HashMap::new();
         for (index, item) in self.items.iter().enumerate() {
@@ -139,7 +149,7 @@ impl Transcript {
                 continue;
             };
             let request = item.request_id.as_deref().unwrap_or(turn);
-            if running_turn.is_some() && item.turn_id.as_deref() == running_turn {
+            if running_turn.contains(item) {
                 let _new = answered.insert(request);
             }
             if item.is_applied_change() {
@@ -156,28 +166,120 @@ impl Transcript {
             .map(|(_, (changes, in_place))| {
                 let summary = in_place.then(|| {
                     let rows = changes.iter().filter_map(|index| self.items.get(*index));
-                    summarize_turn_files(rows, incomplete)
+                    let (files, totals, incomplete) = summarize_turn_files(rows, incomplete);
+                    ChangedFiles { files, totals, incomplete }
                 });
                 (changes, summary)
             })
             .collect();
-        for (mut changes, summary) in shared {
-            let last = summary.and_then(|summary| Some((changes.pop()?, summary)));
-            for index in changes {
-                self.set_card_covered(index, true);
-            }
-            let Some((last, (files, totals, partial))) = last else {
+        for (changes, summary) in shared {
+            self.share_card(changes, summary);
+        }
+    }
+
+    /// A live turn ended. Without an answer to sum them up, its applied edits
+    /// share one card on the last of them. A lone edit needs none when its tool
+    /// row links to it. Settling a turn again rebuilds its card.
+    pub(in crate::desktop) fn settle_unanswered_turn(&mut self, turn: &LiveTurn) {
+        let rows = || self.items.iter().enumerate().filter(|(_, item)| turn.contains(item));
+        let changes: Vec<_> = rows()
+            .filter(|(_, item)| item.is_applied_change())
+            .map(|(index, _)| index)
+            .collect();
+        let Some(first) = changes.first() else {
+            return;
+        };
+        let request = rows().find_map(|(_, item)| item.request_id.clone());
+        let summarized = self.later_request_card(request.as_ref(), *first).is_some()
+            || rows().any(|(_, item)| !item.is_diff() && !item.turn_files.is_empty());
+        for index in &changes {
+            let Some(item) = self.items.get_mut(*index) else {
                 continue;
             };
-            // Its tool row may link to this edit, but the card now shows them all.
-            self.set_card_covered(last, false);
-            if let Some(item) = self.items.get_mut(last) {
-                item.turn_files = files;
-                item.turn_file_totals = totals;
-                item.turn_files_incomplete = partial;
+            if item.request_id.is_none() {
+                item.request_id.clone_from(&request);
             }
-            self.bump_revision();
-            self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(last..last + 1));
+            if !item.turn_files.is_empty() {
+                item.turn_files.clear();
+                item.turn_file_totals = None;
+                item.turn_files_incomplete = false;
+                self.layout_changes
+                    .push(TranscriptLayoutChange::RemeasureItems(*index..*index + 1));
+            }
         }
+        self.bump_revision();
+        if summarized {
+            self.share_card(changes, None);
+            return;
+        }
+        if let [index] = changes[..] {
+            let linked = self
+                .items
+                .get(index)
+                .and_then(|change| change.id.strip_suffix(":changes"))
+                .and_then(|call| self.position_by_id(call))
+                .and_then(|call| self.items.get(call))
+                .is_some_and(|call| call.edit_path.is_some());
+            self.set_card_covered(index, linked);
+            return;
+        }
+        let rows = changes.iter().filter_map(|index| self.items.get(*index));
+        let (files, totals, incomplete) = summarize_turn_files(rows, false);
+        self.share_card(changes, Some(ChangedFiles { files, totals, incomplete }));
+    }
+
+    /// A row changed. When it reports an edit of a turn that already ended, the
+    /// card that turn left behind has to list the edit too.
+    pub(in crate::desktop) fn settle_late_change(&mut self, row_id: &str, running_turn: &LiveTurn) {
+        let Some(change) = self
+            .change_row(row_id)
+            .filter(|row| row.is_applied_change() && !running_turn.contains(row))
+        else {
+            return;
+        };
+        let turn = LiveTurn::of(change);
+        self.settle_unanswered_turn(&turn);
+        let first = self
+            .items
+            .iter()
+            .position(|item| item.is_applied_change() && turn.contains(item));
+        let card = first.and_then(|first| {
+            let request = self.items.get(first)?.request_id.as_ref();
+            self.later_request_card(request, first)
+        });
+        if let Some(incomplete) = card.map(|card| card.incomplete) {
+            self.combine_request_cards(running_turn, incomplete);
+        }
+    }
+
+    /// The request's card, when its answer follows the row at `index`. Such a
+    /// card lists that row's turn; an earlier answer knows nothing of it.
+    fn later_request_card(&self, request: Option<&SharedString>, index: usize) -> Option<&ChangedFiles> {
+        let request = request?;
+        self.items
+            .iter()
+            .skip(index)
+            .filter(|item| item.request_id.as_ref() == Some(request))
+            .find_map(|item| item.request_files.as_deref())
+    }
+
+    /// Cover `changes`, except that the last one shows `summary` when given.
+    fn share_card(&mut self, mut changes: Vec<usize>, summary: Option<ChangedFiles>) {
+        let last = summary.and_then(|summary| Some((changes.pop()?, summary)));
+        for index in changes {
+            self.set_card_covered(index, true);
+        }
+        let Some((last, ChangedFiles { files, totals, incomplete })) = last else {
+            return;
+        };
+        // Its tool row may link to this edit, but the card now shows them all.
+        self.set_card_covered(last, false);
+        if let Some(item) = self.items.get_mut(last) {
+            item.turn_files = files;
+            item.turn_file_totals = totals;
+            item.turn_files_incomplete = incomplete;
+        }
+        self.bump_revision();
+        self.layout_changes.push(TranscriptLayoutChange::RemeasureItems(last..last + 1));
     }
 }

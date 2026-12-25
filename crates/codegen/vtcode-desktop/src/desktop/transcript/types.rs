@@ -220,6 +220,12 @@ pub(in crate::desktop) struct DiffCard {
     pub patch: String,
 }
 
+impl DiffCard {
+    pub(super) fn first_path(&self) -> Option<&str> {
+        self.files.first().map(|file| file.path.as_str())
+    }
+}
+
 /// One file inside a [`DiffCard`], with its change kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::desktop) struct DiffFile {

@@ -268,3 +268,122 @@ fn a_restored_request_shares_one_card_across_its_turns(cx: &mut TestAppContext) 
     })
     .unwrap();
 }
+
+/// The service names no turn when the agent goes on by itself.
+fn send_unnamed(view: &mut DesktopView, event: ThreadEvent) {
+    send_as(view, None, event);
+}
+
+fn send_as(view: &mut DesktopView, turn_id: Option<&str>, event: ThreadEvent) {
+    view.handle_thread_event(ThreadEventNotification {
+        session_id: "session".into(),
+        turn_id: turn_id.map(str::to_owned),
+        event: VersionedThreadEvent::new(event),
+    });
+}
+
+/// A finished user turn, then an automatic one that made two edits.
+fn run_into_automatic_turn(view: &mut DesktopView) {
+    view.selected_session_id = Some("session".into());
+    run_turn(view, "one", InputOrigin::User, &[("a:changes", FIRST)]);
+    send_unnamed(view, started("two", InputOrigin::Continuation));
+    send_unnamed(view, item_completed(edit("two", "b:changes", SECOND)));
+    send_unnamed(view, item_completed(edit("two", "c:changes", THIRD)));
+}
+
+const AUTOMATIC_ROWS: [&str; 4] = ["answer-one", "b:changes", "c:changes", "answer-two"];
+
+#[gpui_kit::test]
+fn an_automatic_turn_without_an_id_combines_its_edits(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1000., 1600.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| run_into_automatic_turn(view));
+        assert_eq!(shown_cards(window, cx, &AUTOMATIC_ROWS), ["answer-one"]);
+
+        view.update(cx, |view, _| {
+            send_unnamed(view, item_completed(answer("two")));
+            send_unnamed(view, completed("two"));
+        });
+        assert_eq!(shown_cards(window, cx, &AUTOMATIC_ROWS), ["answer-two"]);
+        assert_eq!(window.find("turn-files-title-answer-two").label(), Some("Changed 3 files"));
+
+        // An edit reported again after the request's card was made stays in it.
+        view.update(cx, |view, _| send_unnamed(view, item_completed(edit("two", "b:changes", SECOND))));
+        assert_eq!(shown_cards(window, cx, &AUTOMATIC_ROWS), ["answer-two"]);
+        assert_eq!(window.find("turn-files-title-answer-two").label(), Some("Changed 3 files"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn an_automatic_turn_that_ends_without_an_answer_shows_its_edits(cx: &mut TestAppContext) {
+    for end in ["failed", "unreported", "exited"] {
+        let (window, view) = open_desktop_sized(cx, 1000., 1600.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                run_into_automatic_turn(view);
+                match end {
+                    "failed" => view.finish_unverified_turn("stopped", None),
+                    "unreported" => send_unnamed(view, started("three", InputOrigin::User)),
+                    _ => view.handle_backend_event(
+                        BackendEvent::Exited { status: None, authentication_required: false },
+                        cx,
+                    ),
+                }
+            });
+            assert_eq!(shown_cards(window, cx, &AUTOMATIC_ROWS), ["answer-one", "c:changes"], "{end}");
+            assert_eq!(window.find("turn-files-title-c:changes").label(), Some("Changed 2 files"), "{end}");
+        })
+        .unwrap();
+    }
+}
+
+/// A prompt sent while an automatic turn runs gives the service an id, which it
+/// then puts on the rest of that turn's events.
+#[gpui_kit::test]
+fn an_automatic_turn_that_gains_an_id_still_lists_every_edit(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1000., 1600.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.selected_session_id = Some("session".into());
+            send_unnamed(view, started("two", InputOrigin::User));
+            send_unnamed(view, item_completed(edit("two", "b:changes", SECOND)));
+            view.turn_lifecycle.active_turn_id = Some("submitted".into());
+            for event in [
+                item_completed(edit("two", "c:changes", THIRD)),
+                item_completed(answer("two")),
+                completed("two"),
+            ] {
+                send_as(view, Some("submitted"), event);
+            }
+        });
+        assert_eq!(shown_cards(window, cx, &AUTOMATIC_ROWS), ["answer-two"]);
+        assert_eq!(window.find("turn-files-title-answer-two").label(), Some("Changed 2 files"));
+    })
+    .unwrap();
+}
+
+/// A stopped turn keeps its own card below the answer of an earlier one, also
+/// when one of its edits is reported again.
+#[gpui_kit::test]
+fn a_late_edit_stays_out_of_the_card_of_an_earlier_answer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1000., 1600.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.selected_session_id = Some("session".into());
+            run_turn(view, "one", InputOrigin::User, &[("a:changes", FIRST)]);
+            run_turn(view, "two", InputOrigin::Continuation, &[("b:changes", SECOND)]);
+            send_unnamed(view, started("three", InputOrigin::Continuation));
+            send_unnamed(view, item_completed(edit("three", "c:changes", THIRD)));
+            send_unnamed(view, item_completed(edit("three", "d:changes", "src/fourth.rs")));
+            view.finish_unverified_turn("stopped", None);
+            send_unnamed(view, item_completed(edit("three", "c:changes", THIRD)));
+        });
+        let rows = ["answer-one", "answer-two", "c:changes", "d:changes"];
+        assert_eq!(shown_cards(window, cx, &rows), ["answer-two", "d:changes"]);
+        for card in ["answer-two", "d:changes"] {
+            assert_eq!(window.find(format!("turn-files-title-{card}")).label(), Some("Changed 2 files"), "{card}");
+        }
+    })
+    .unwrap();
+}

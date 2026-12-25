@@ -36,7 +36,7 @@ fn run(id: &str, command: &str, status: &str) -> TranscriptItem {
 fn push_edit(transcript: &mut Transcript, id: &str, path: &str, kind: DiffFileKind, totals: (u64, u64)) {
     transcript.push(tool(id, ToolCategory::Edit, "completed"));
     transcript.push(change(id, &[(path, kind)], Some(totals)));
-    transcript.set_change_linked(&format!("{id}:changes"), true);
+    transcript.set_change_linked(&format!("{id}:changes"), true, false);
 }
 
 fn group_sentence(transcript: &Transcript, index: usize) -> String {
@@ -59,8 +59,8 @@ fn an_applied_edit_does_not_split_its_group() {
 }
 
 #[test]
-fn a_change_that_needs_its_card_splits_the_group() {
-    for (failed, incomplete) in [(true, false), (false, true)] {
+fn only_a_failed_change_splits_the_group() {
+    for failed in [true, false] {
         let mut transcript = Transcript::default();
         push_edit(&mut transcript, "a", "a.rs", DiffFileKind::Update, (1, 1));
         transcript.push(run("b", "ls", "completed"));
@@ -69,13 +69,16 @@ fn a_change_that_needs_its_card_splits_the_group() {
         let mut worse = change("a", &[("a.rs", DiffFileKind::Update)], None);
         if let Some(diff) = worse.diff.as_mut() {
             diff.failed = failed;
-            diff.incomplete = incomplete;
+            diff.incomplete = !failed;
         }
         transcript.upsert(worse);
-        assert_eq!(transcript.activity_group(0), None, "the visible card ends the run");
-        assert_eq!(transcript.activity_group(2), Some(2..3));
         transcript.push(run("c", "ls", "completed"));
-        assert_eq!(transcript.activity_group(3), Some(2..4), "the run after the card keeps growing");
+        if failed {
+            assert_eq!(transcript.activity_group(0), None, "the visible card ends the run");
+            assert_eq!(transcript.activity_group(3), Some(2..4), "the run after the card keeps growing");
+        } else {
+            assert_eq!(transcript.activity_group(0), Some(0..4), "a shortened preview needs no card");
+        }
     }
 }
 
@@ -86,9 +89,9 @@ fn an_unlinked_change_splits_until_it_is_linked() {
     transcript.push(change("a", &[("a.rs", DiffFileKind::Update)], None));
     transcript.push(run("b", "ls", "completed"));
     assert_eq!(transcript.activity_group(0), None);
-    transcript.set_change_linked("a:changes", true);
+    transcript.set_change_linked("a:changes", true, false);
     assert_eq!(transcript.activity_group(0), Some(0..3));
-    transcript.set_change_linked("a:changes", false);
+    transcript.set_change_linked("a:changes", false, false);
     assert_eq!(transcript.activity_group(0), None);
 }
 
@@ -170,7 +173,7 @@ fn failed_edits_and_unknown_counts_make_no_claims() {
 
     transcript.push(tool("c", ToolCategory::Edit, "completed"));
     transcript.push(change("c", &[("c.rs", DiffFileKind::Update)], None));
-    transcript.set_change_linked("c:changes", true);
+    transcript.set_change_linked("c:changes", true, false);
     transcript.push(run("d", "ls", "completed"));
     assert_eq!(group_sentence(&transcript, 0), "Edited 2 files, ran a command, 1 failed");
     assert_eq!(transcript.group_digest(0..6).change_totals, None, "one unknown count hides the total");

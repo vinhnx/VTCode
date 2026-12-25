@@ -128,8 +128,8 @@ edge meets the title text. "Edited" rows use the same `gap::TITLE` rhythm and mo
 
 ## Changed-files card
 
-One renderer, `view/transcript_changes_card.rs`, draws the card of a finished turn and the card of a single edit that
-nothing else reaches. It has a canvas fill, a hairline border, `rounded_lg` corners, and one content inset:
+One renderer, `view/transcript_changes_card.rs`, draws the one card that sums up a turn once it ends. A running
+turn draws no card for its applied edits; only a failed patch shows its own at once. The card has a canvas fill, a hairline border, `rounded_lg` corners, and one content inset:
 
 - The header has `padding::CHANGE_CARD_SPINE` (12px). The rows sit `padding::CARD_INSET` (4px) inside the card and their
   `.small()` ghost buttons add `ROW_INSET`, so the title and the file icons share the same spine.
@@ -140,6 +140,10 @@ nothing else reaches. It has a canvas fill, a hairline border, `rounded_lg` corn
 
 The header uses `typography::ROW` for the title, counts, status, and actions. **View changes** is a quiet ghost button
 beside the counts; Undo stays at the trailing edge.
+
+Outside the card, line counts are links. The counts of an edit row, an activity group, and a finished turn open exactly
+the edits they count in the Changes tab. They are a button beside the row's toggle, never inside it, and the space after
+them still toggles the row. An expanded edit row offers **View changes** where other tools offer their output.
 
 ## Typography
 

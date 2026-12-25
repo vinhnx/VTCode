@@ -564,6 +564,7 @@ impl DesktopView {
         self.turn_lifecycle.finished_turn_id = None;
         self.clear_pending_interaction();
         self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.recorded_turn_id = None;
         self.turn_lifecycle.active_turn_started_at = None;
         self.turn_lifecycle.turn_undos.clear();
         self.turn_lifecycle.cancel_requested = false;

@@ -92,6 +92,7 @@ impl DesktopView {
             RecordedScope::Conversation => rust_i18n::t!("app.side_pane.edits_note_conversation"),
             RecordedScope::Turn(_) => rust_i18n::t!("app.side_pane.edits_note_turn"),
             RecordedScope::Request(_) => rust_i18n::t!("app.side_pane.edits_note_request"),
+            RecordedScope::Group(_) => rust_i18n::t!("app.side_pane.edits_note_group"),
             RecordedScope::Call(_) => rust_i18n::t!("app.side_pane.edits_note_call"),
         }
         .to_string();

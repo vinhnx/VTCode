@@ -155,7 +155,8 @@ pub(crate) struct TranscriptItem {
     /// Full shell command, retained separately from its compact title and output.
     pub command: Option<SharedString>,
     pub diff: Option<DiffCard>,
-    /// A tool row links to this change, or its turn has a summary card.
+    /// A tool row links to this change, its turn has a summary card, or its
+    /// turn still runs.
     pub change_covered: bool,
     /// Raw aggregated command/tool output for the output viewer.
     pub output: Option<SharedString>,
@@ -252,8 +253,8 @@ impl TranscriptItem {
         self.has_role(TranscriptRole::Diff)
     }
 
-    /// Whether this change needs no card of its own. A failed or incomplete
-    /// change always keeps one, because only the card says so.
+    /// Whether this change needs no card of its own. A failed change always
+    /// keeps one, because only the card says so.
     pub(in crate::desktop) fn is_hidden_change(&self) -> bool {
         self.change_covered && self.is_applied_change()
     }
@@ -278,9 +279,10 @@ impl TranscriptItem {
                 .is_some_and(vtcode_commons::activity_summary::is_search_command)
     }
 
-    /// Whether this row records an edit that applied, with its whole patch.
+    /// Whether this row records an edit that applied. Its patch preview may be
+    /// incomplete, which the card that sums it up also says.
     pub(in crate::desktop) fn is_applied_change(&self) -> bool {
-        self.diff.as_ref().is_some_and(|diff| !diff.failed && !diff.incomplete)
+        self.diff.as_ref().is_some_and(|diff| !diff.failed)
     }
 
     /// The one edit this row's changes card shows. `None` when the card sums
@@ -318,7 +320,7 @@ impl TranscriptItem {
 
     pub(in crate::desktop) fn first_changed_path(&self) -> Option<&str> {
         match self.card_diff() {
-            Some(diff) => diff.files.first().map(|file| file.path.as_str()),
+            Some(diff) => diff.first_path(),
             None => self.card_files().first().map(|entry| entry.file.path.as_str()),
         }
     }

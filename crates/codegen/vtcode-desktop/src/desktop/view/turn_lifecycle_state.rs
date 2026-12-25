@@ -3,6 +3,7 @@
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;
+use crate::desktop::transcript::LiveTurn;
 
 /// Retained per-view state owned by `DesktopView` as `turn_lifecycle`; field
 /// doc comments carry the invariants. `running` stays on the root view: every
@@ -11,6 +12,10 @@ use super::*;
 pub(crate) struct TurnLifecycleState {
     /// Turn the backend is running; events for any other turn are dropped.
     pub(super) active_turn_id: Option<String>,
+    /// Id the running turn is recorded under, from its start event. The only
+    /// identity of a turn the agent started on its own, which the service
+    /// gives no id.
+    pub(super) recorded_turn_id: Option<String>,
     /// Monotonic start of the running turn for the completion footer's
     /// elapsed stamp; set on `TurnStarted`, consumed on `TurnCompleted`.
     pub(super) active_turn_started_at: Option<Instant>,
@@ -39,4 +44,11 @@ pub(crate) struct TurnLifecycleState {
     /// a missing retention would freeze the elapsed suffix exactly like the
     /// goal bar freezes without its tick task.
     pub(super) shimmer_tick_task: Option<Task<()>>,
+}
+
+impl TurnLifecycleState {
+    /// The turn that runs now; the empty identity when none does.
+    pub(super) fn live_turn(&self) -> LiveTurn {
+        LiveTurn::new(self.active_turn_id.as_deref(), self.recorded_turn_id.as_deref())
+    }
 }

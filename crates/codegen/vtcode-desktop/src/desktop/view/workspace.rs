@@ -536,6 +536,7 @@ impl DesktopView {
         self.composer_panel.resources_loading = false;
         self.composer_panel.resources_loaded = false;
         self.turn_lifecycle.active_turn_id = None;
+        self.turn_lifecycle.recorded_turn_id = None;
         self.turn_lifecycle.cancel_requested = false;
         self.turn_lifecycle.cancel_request_sent = false;
         // Explicit though reset_session_state above already interrupts: the

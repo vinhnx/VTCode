@@ -58,14 +58,8 @@ impl Transcript {
         for row in rows {
             if row.is_tool() {
                 add_tool(&mut calls, row, self.recorded_change(&row.id));
-            } else if let Some(diff) = row.diff.as_ref() {
-                // The call that made the change reports it.
-                let has_call = row
-                    .id
-                    .strip_suffix(":changes")
-                    .and_then(|call| self.row_by_id(call))
-                    .is_some_and(TranscriptItem::is_tool);
-                if !has_call && !diff.failed {
+            } else if row.diff.is_some() {
+                if let Some(diff) = self.change_without_call(row) {
                     add_change(&mut calls, diff, None);
                 }
             } else if row.is_compaction || row.notice_stack.iter().any(|notice| notice.is_compaction) {
@@ -78,11 +72,37 @@ impl Transcript {
         }
     }
 
-    fn recorded_change(&self, call: &str) -> Option<&DiffCard> {
-        self.row_by_id(&format!("{call}:changes"))?
-            .diff
-            .as_ref()
-            .filter(|diff| !diff.failed)
+    /// The applied change of a row that no call reports.
+    fn change_without_call<'a>(&self, row: &'a TranscriptItem) -> Option<&'a DiffCard> {
+        let has_call = row
+            .id
+            .strip_suffix(":changes")
+            .and_then(|call| self.row_by_id(call))
+            .is_some_and(TranscriptItem::is_tool);
+        row.diff.as_ref().filter(|diff| !has_call && !diff.failed)
+    }
+
+    /// The changes that the header of `group` counts.
+    pub(super) fn group_changes(&self, group: Range<usize>) -> impl Iterator<Item = &DiffCard> {
+        self.items.range(group).filter_map(|row| {
+            if row.is_tool() {
+                self.recorded_change(&row.id)
+            } else {
+                self.change_without_call(row)
+            }
+        })
+    }
+
+    /// The change that `call` applied, if one was recorded.
+    pub(in crate::desktop) fn recorded_change(&self, call: &str) -> Option<&DiffCard> {
+        self.change_row(call)?.diff.as_ref().filter(|diff| !diff.failed)
+    }
+
+    /// The change row named `id`, or the one that the call `id` recorded.
+    pub(super) fn change_row(&self, id: &str) -> Option<&TranscriptItem> {
+        self.row_by_id(id)
+            .filter(|row| row.is_diff())
+            .or_else(|| self.row_by_id(&format!("{id}:changes")))
     }
 
     /// Indexed lookup only. Most calls have no change, and `position_by_id`
