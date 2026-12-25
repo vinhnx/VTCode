@@ -50,7 +50,8 @@ fn the_title_bar_is_the_only_header_row(cx: &mut TestAppContext) {
 }
 
 /// The title bar, navigation, conversation, and side pane are one blended
-/// surface: they meet with no gap or line, and paint no other full fill.
+/// surface: they meet with no gap, separated only by the thin 1px container
+/// divider, and paint no other full fill.
 #[gpui_kit::test]
 fn the_window_is_one_blended_surface(cx: &mut TestAppContext) {
     for (on_right, navigation) in [(true, true), (false, true), (true, false)] {
@@ -69,7 +70,9 @@ fn the_window_is_one_blended_surface(cx: &mut TestAppContext) {
             let pane = window.find("side-pane-body").bounds();
             assert_eq!(canvas.top(), window.find("title-bar").bounds().bottom(), "{case}");
             assert_eq!(canvas.bottom(), window.viewport_size().height, "{case}");
-            assert_eq!(canvas.right(), pane.left(), "{case}");
+            // The 1px container divider sits on the side pane's edge, inside
+            // its lane, so the canvas meets the divider rather than the pane.
+            assert_eq!(canvas.right() + px(1.), pane.left(), "{case}");
             assert_eq!((canvas.top(), canvas.bottom()), (pane.top(), pane.bottom()), "{case}");
             for line in [
                 "canvas-edge",
@@ -80,13 +83,36 @@ fn the_window_is_one_blended_surface(cx: &mut TestAppContext) {
                 assert!(window.try_find(line).is_none(), "{case}: {line}");
             }
             // Anything as tall as the page is part of the backdrop, so it must
-            // be clear or share the canvas fill.
+            // be clear, share the canvas fill, or be a transparent quad that
+            // only carries a thin container border.
             let fill = cx.theme().colors.background.into();
             let clear = gpui_kit::transparent_black().into();
             let page = canvas.size.height.as_f32() * window.scale_factor();
             for quad in window.painted_quads() {
                 if quad.bounds.size.height.0 >= page {
-                    assert!(quad.background == fill || quad.background == clear, "{case}: {:?}", quad.bounds);
+                    let thin_border_only = quad.background.is_transparent()
+                        && quad.border_widths.left.0 <= 1.
+                        && quad.border_widths.right.0 <= 1.
+                        && quad.border_widths.top.0 <= 1.
+                        && quad.border_widths.bottom.0 <= 1.;
+                    // GPUI paints a container border as a full-bounds quad
+                    // whose content mask clips it to the 1px edge strip, so
+                    // judge the divider by its visible region, not its bounds.
+                    let visible_width = (quad.bounds.origin.x.0 + quad.bounds.size.width.0)
+                        .min(quad.content_mask.bounds.origin.x.0 + quad.content_mask.bounds.size.width.0)
+                        - quad.bounds.origin.x.0.max(quad.content_mask.bounds.origin.x.0);
+                    let visible_height = (quad.bounds.origin.y.0 + quad.bounds.size.height.0)
+                        .min(quad.content_mask.bounds.origin.y.0 + quad.content_mask.bounds.size.height.0)
+                        - quad.bounds.origin.y.0.max(quad.content_mask.bounds.origin.y.0);
+                    let hairline_strip = visible_width.max(0.) <= window.scale_factor() * 1.5
+                        || visible_height.max(0.) <= window.scale_factor() * 1.5;
+                    assert!(
+                        quad.background == fill || quad.background == clear || thin_border_only || hairline_strip,
+                        "{case}: {:?} background={:?} borders={:?}",
+                        quad.bounds,
+                        quad.background,
+                        quad.border_widths
+                    );
                 }
             }
         })

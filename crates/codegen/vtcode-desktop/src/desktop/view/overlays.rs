@@ -362,6 +362,7 @@ impl DesktopView {
     pub(super) fn toggle_zen_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pane_layout.zen_mode.toggle();
         self.side_pane.zen_revealed = false;
+        self.pane_layout.zen_sidebar_open = false;
         self.pane_layout.navigation_peek = false;
         if self.pane_layout.zen_mode {
             self.activate_composer(window, cx);

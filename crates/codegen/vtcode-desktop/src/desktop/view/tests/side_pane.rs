@@ -315,6 +315,90 @@ fn zen_hides_an_open_pane_until_asked_and_keeps_chrome_clear(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn toggle_sidebar_opens_the_sidebar_in_zen(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        // The fixture opens with the panel pinned; collapse it so the toggle
+        // has to do the expanding, as in the rail-only fullscreen state.
+        view.update(cx, |view, _| view.pane_layout.sidebar_open = false);
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("navigation-rail").is_none(), "zen starts without the sidebar");
+        window.dispatch_action(Box::new(super::super::ToggleSidebar), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("navigation-rail").is_some(), "an explicit toggle must open the sidebar even in zen");
+        assert!(
+            window.try_find("project-thread-sidebar").is_some(),
+            "the toggle must expand the panel, not just the rail"
+        );
+        assert!(view.read(cx).pane_layout.sidebar_open, "the zen toggle must pin the panel open, not peek it");
+        assert!(view.read(cx).pane_layout.zen_mode, "opening the sidebar must not leave zen");
+    })
+    .unwrap();
+}
+
+/// Pinning a peeked sidebar in Zen must reveal the lane, not pin a hidden
+/// panel: the peek floats over the conversation, so the lane mounts only
+/// once the pin also wins over Zen's hiding.
+#[gpui_kit::test]
+fn pinning_a_peeked_sidebar_in_zen_reveals_the_lane(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = false;
+            view.pane_layout.zen_sidebar_open = true;
+            view.pane_layout.navigation_peek = true;
+        });
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        view.update(cx, |view, _| view.pane_layout.navigation_peek = true);
+        window.dispatch_action(Box::new(super::super::ToggleSidebar), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(view.read(cx).pane_layout.sidebar_open, "the toggle must pin the peeked panel");
+        assert!(view.read(cx).pane_layout.zen_sidebar_open, "pinning in zen must reveal the lane");
+        assert!(!view.read(cx).pane_layout.zen_hides_sidebar(), "the pinned sidebar must not stay hidden");
+        assert!(window.try_find("project-thread-sidebar").is_some(), "the pinned panel must render");
+    })
+    .unwrap();
+}
+
+/// Clicking a peeked sidebar pins it (`sidebar.rs` click handler). In Zen
+/// that pin must also reveal the lane, or the panel vanishes the moment the
+/// peek clears.
+#[gpui_kit::test]
+fn clicking_a_peeked_sidebar_in_zen_reveals_the_lane(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = false;
+            view.pane_layout.zen_sidebar_open = true;
+            view.pane_layout.navigation_peek = true;
+        });
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        view.update(cx, |view, _| view.pane_layout.navigation_peek = true);
+        let pinned = view.update(cx, |view, _| view.pane_layout.pin_peek());
+        assert!(pinned, "the click pin must report the pin");
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(view.read(cx).pane_layout.sidebar_open, "the click must pin the peeked panel");
+        assert!(view.read(cx).pane_layout.zen_sidebar_open, "click-pinning in zen must reveal the lane");
+        assert!(!view.read(cx).pane_layout.zen_hides_sidebar(), "the pinned sidebar must not stay hidden");
+        assert!(window.try_find("project-thread-sidebar").is_some(), "the pinned panel must render");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn opening_a_tab_from_settings_returns_to_the_conversation(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {

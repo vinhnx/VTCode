@@ -237,7 +237,11 @@ impl DesktopView {
                     })
                     // Row spacing is applied by render_transcript_row so collapsed tool
                     // placeholders do not each reserve the scroller's default 32 px gap.
-                    .with_row_style(gpui_kit::StyleRefinement::default().pb_0())
+                    // The scroller's built-in px_3 row inset would sit on top of
+                    // the shared conversation column, reading as a left pad
+                    // against the composer; zero it so rows land flush on the
+                    // composer's edges (the column cap + gutter already inset).
+                    .with_row_style(gpui_kit::StyleRefinement::default().pb_0().px_0())
                     .w_full()
                     .flex_1()
                     .min_h_0()
@@ -554,7 +558,8 @@ impl DesktopView {
                         .bg(colors.accent.opacity(0.12)),
                 )
             })
-            // MessageScroller owns the shared horizontal row inset. The bottom
+            // The conversation column owns the horizontal inset (the
+            // scroller's px_3 row inset is zeroed at construction). The bottom
             // tiers encode the relationship: conversation turns (user +
             // assistant) breathe at the section tier while metadata clusters
             // (tools tight, diffs/notices grouped) stay tucked beneath them.

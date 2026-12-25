@@ -225,6 +225,10 @@ impl DesktopView {
             .w(px(width))
             .h_full()
             .flex()
+            // Thin container divider on the edge facing the conversation.
+            // The resize handle paints its pill over this line while active.
+            .border_l_1()
+            .border_color(themes::hairline(cx.theme().colors.background, cx.theme().colors.foreground))
             .child(self.render_side_pane(window, cx))
             .child(self.render_resize_handle(ResizeEdge::SidePane, cx))
             .into_any_element()

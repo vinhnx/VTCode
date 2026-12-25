@@ -21,6 +21,17 @@ impl DesktopView {
             let peeking = self.pane_layout.peeking() && !narrow_panel;
             let navigation = self.render_navigation(narrow_panel, sidebar_width, cx);
             let sidebar = div().relative().h_full().flex_shrink_0();
+            // Thin container divider on the edge facing the main column.
+            // The resize handle paints its pill over this line while active,
+            // so the divider and the handle never fight visually.
+            // Hairline tone, not the soft border blend: on the near-black
+            // canvas the translucent border reads as black-on-black.
+            let edge_color = themes::hairline(cx.theme().colors.background, cx.theme().colors.foreground);
+            let sidebar = if navigation_on_right {
+                sidebar.border_l_1().border_color(edge_color)
+            } else {
+                sidebar.border_r_1().border_color(edge_color)
+            };
             let sidebar = if navigation_on_right {
                 sidebar
                     .when(resizable, |sidebar| sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx)))
@@ -33,7 +44,9 @@ impl DesktopView {
             if peeking {
                 // The preview floats above the conversation while the rail's
                 // lane stays reserved, so hovering never reflows the text.
-                let rail_lane = div().h_full().flex_shrink_0().w(px(NAVIGATION_RAIL_WIDTH));
+                // +1 for the container divider on the docked lane's edge, so
+                // the peeking layout reserves exactly the docked width.
+                let rail_lane = div().h_full().flex_shrink_0().w(px(NAVIGATION_RAIL_WIDTH + 1.));
                 let floating = sidebar.absolute().top_0().bottom_0().occlude();
                 body = if navigation_on_right {
                     body.child(main).child(rail_lane).child(floating.right_0())

@@ -1,5 +1,6 @@
 use super::*;
 use crate::desktop::preferences::ChatWidth;
+use crate::desktop::themes;
 
 #[test]
 fn appearance_search_finds_the_chat_width_setting() {
@@ -186,6 +187,57 @@ fn full_extend_widens_the_rendered_column(cx: &mut TestAppContext) {
             full > comfortable + px(300.),
             "full extend fills the conversation area: full={full:?} comfortable={comfortable:?}"
         );
+    })
+    .unwrap();
+}
+
+/// The transcript column and the composer share one centered cap, so every
+/// row kind must land its visible text on the composer's edges: assistant
+/// prose insets to the title spine inside the row, tool cards start on that
+/// spine, and user pills keep their trailing shape. A row that adds its own
+/// gutter on top of the scroller's shared inset reads as a left pad against
+/// the composer.
+#[gpui_kit::test]
+fn transcript_aligns_with_composer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    running_turn_without_content(cx, &view);
+    view.update(cx, |view, _| {
+        view.transcript.push(TranscriptItem::new(
+            "align-assistant".into(),
+            "assistant".into(),
+            "Assistant".into(),
+            "an assistant reply".into(),
+        ));
+    });
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.set_chat_width(ChatWidth::Comfortable, cx);
+        });
+        // The scroller virtualizes rows across frames; settle one frame
+        // before measuring so the row bounds are final.
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let frame = window.find("message-composer-frame").bounds();
+        let spine = themes::layout::padding::TITLE_SPINE.0 * window.rem_size().as_f32();
+        let assistant = window.find("transcript-content-align-assistant").bounds();
+        let body = window.find("message-body-align-assistant").bounds();
+        assert_eq!(
+            assistant.left(),
+            frame.left(),
+            "assistant row starts on the composer edge: {assistant:?} vs {frame:?}"
+        );
+        assert_eq!(
+            assistant.right(),
+            frame.right(),
+            "assistant row ends on the composer edge: {assistant:?} vs {frame:?}"
+        );
+        assert_eq!(
+            body.left(),
+            frame.left() + px(spine),
+            "assistant prose insets to the title spine: {body:?} vs {frame:?}"
+        );
+        let user = window.find("transcript-content-echo-1").bounds();
+        assert_eq!(user.right(), frame.right(), "user pill trails to the composer edge: {user:?} vs {frame:?}");
     })
     .unwrap();
 }

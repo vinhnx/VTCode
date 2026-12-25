@@ -17,7 +17,7 @@ impl DesktopView {
         if title_needs_update(applied_title.read(cx), title) {
             window.set_window_title(title);
         }
-        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
+        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_hides_sidebar();
         let navigation_on_right = self.preferences.navigation_on_right();
         // Compact layout: a narrow viewport yields the sidebar to its rail
         // on every route so the main column (and its title bar) stays

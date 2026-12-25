@@ -14,6 +14,10 @@ pub(crate) struct PaneLayoutState {
     pub(super) navigation_peek: bool,
     /// Zen mode hides the sidebar.
     pub(super) zen_mode: bool,
+    /// The sidebar was explicitly opened while Zen hid it. Zen keeps the
+    /// conversation chrome hidden, but an explicit open request wins and
+    /// the sidebar takes its lane until Zen is toggled again.
+    pub(super) zen_sidebar_open: bool,
     /// Left button is down on the Zen drag strip (Zen owns window dragging).
     pub(super) zen_drag_armed: bool,
     /// Preferred sidebar width in logical pixels. A narrow window lays out
@@ -46,6 +50,9 @@ impl PaneLayoutState {
     pub(super) fn toggle_pinned(&mut self) -> bool {
         if self.navigation_peek {
             self.sidebar_open = true;
+            if self.zen_mode {
+                self.zen_sidebar_open = true;
+            }
             self.navigation_peek = false;
             return true;
         }
@@ -59,6 +66,30 @@ impl PaneLayoutState {
         self.navigation_peek && !self.sidebar_open
     }
 
+    /// Whether Zen still hides the sidebar. An explicit open in Zen
+    /// overrides the hiding until Zen is toggled.
+    pub(super) fn zen_hides_sidebar(&self) -> bool {
+        self.zen_mode && !self.zen_sidebar_open
+    }
+
+    /// Open the sidebar from an explicit toggle. In Zen this reveals the
+    /// sidebar without leaving Zen; in both modes the expanded panel is
+    /// pinned open, not merely peeked, so the toggle always expands it.
+    pub(super) fn open_sidebar(&mut self) {
+        if self.zen_mode {
+            self.zen_sidebar_open = true;
+        }
+        self.sidebar_open = true;
+        self.navigation_peek = false;
+    }
+
+    /// Close the sidebar from an explicit toggle.
+    pub(super) fn close_sidebar(&mut self) {
+        self.zen_sidebar_open = false;
+        self.sidebar_open = false;
+        self.navigation_peek = false;
+    }
+
     /// Pin an open peek without affecting an already pinned sidebar.
     pub(super) fn pin_peek(&mut self) -> bool {
         if !self.navigation_peek || self.sidebar_open {
@@ -66,6 +97,9 @@ impl PaneLayoutState {
         }
         self.navigation_peek = false;
         self.sidebar_open = true;
+        if self.zen_mode {
+            self.zen_sidebar_open = true;
+        }
         true
     }
 
@@ -74,6 +108,7 @@ impl PaneLayoutState {
             sidebar_open: false,
             navigation_peek: false,
             zen_mode,
+            zen_sidebar_open: false,
             zen_drag_armed: false,
             sidebar_width: 270.0,
             sidebar_docked_width: None,

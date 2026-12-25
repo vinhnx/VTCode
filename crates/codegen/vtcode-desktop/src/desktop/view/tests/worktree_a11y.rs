@@ -781,7 +781,13 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
         let initial_workspace = window.find("workspace-surface").bounds();
         let initial_panel = window.find("project-thread-sidebar").bounds();
         let initial_rail_button = window.find("nav-home").bounds();
-        assert_eq!(initial_workspace.right(), initial_navigation.left(), "the canvas meets the navigation");
+        // The 1px container divider sits on the navigation edge, inside its
+        // lane, so the canvas meets the divider rather than the nav bounds.
+        assert_eq!(
+            initial_workspace.right() + px(1.),
+            initial_navigation.left(),
+            "the canvas meets the navigation divider"
+        );
         assert!(initial_panel.right() < initial_rail_button.left());
 
         view.update(cx, |view, cx| view.open_settings(window, cx));
@@ -801,7 +807,7 @@ fn navigation_position_switch_moves_the_expanded_panel_and_persists(cx: &mut Tes
         let workspace = window.find("workspace-surface").bounds();
         let panel = window.find("project-thread-sidebar").bounds();
         let rail_button = window.find("nav-home").bounds();
-        assert_eq!(navigation.right(), workspace.left(), "the canvas meets the navigation");
+        assert_eq!(navigation.right() + px(1.), workspace.left(), "the canvas meets the navigation divider");
         assert!(rail_button.right() < panel.left());
         assert!(!crate::desktop::preferences::Preferences::load().navigation_on_right());
     })

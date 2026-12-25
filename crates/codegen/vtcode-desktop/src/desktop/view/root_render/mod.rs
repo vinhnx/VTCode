@@ -95,11 +95,11 @@ impl DesktopView {
     /// Window width left for the main column beside the navigation. A hover
     /// peek floats over the conversation, so it never counts here.
     pub(super) fn main_column_width(&self, window: &Window) -> f32 {
-        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_mode;
+        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_hides_sidebar();
         let navigation_footprint = if !navigation_visible {
             0.
         } else if self.pane_layout.sidebar_open && !compact_viewport(window) {
-            self.effective_sidebar_width(window) + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP
+            self.effective_sidebar_width(window) + NAVIGATION_RAIL_WIDTH + SIDEBAR_RESIZE_SLOP + 1.
         } else {
             NAVIGATION_RAIL_WIDTH
         };
