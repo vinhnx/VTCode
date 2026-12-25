@@ -61,6 +61,30 @@ pub(super) fn bounded_output_chunk(previous: &str, chunk: &str) -> String {
 #[cfg(test)]
 mod live_output_tests;
 
+/// Diagnostic evidence as text a person can scan. Producers attach either
+/// prose, which stays as written, or one JSON object, which becomes a line per
+/// field.
+fn readable_evidence(details: &str) -> String {
+    let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(details) else {
+        return details.to_owned();
+    };
+    let lines: Vec<String> = fields
+        .iter()
+        .filter(|(_, value)| !value.is_null())
+        .map(|(name, value)| {
+            let mut label = name.replace('_', " ");
+            if let Some(first) = label.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            match value.as_str() {
+                Some(text) => format!("{label}: {text}"),
+                None => format!("{label}: {value}"),
+            }
+        })
+        .collect();
+    lines.join("\n\n")
+}
+
 impl DesktopView {
     pub(super) fn restore_review_summaries(&mut self, events: &[vtcode_exec_events::VersionedThreadEvent]) {
         let mut completions: HashMap<&str, usize> = HashMap::new();
@@ -245,6 +269,19 @@ impl DesktopView {
         self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.transcript.turn_unverified").to_string();
         self.set_selected_session_completed(false);
+        // The error that ended the turn is a diagnostic of its own, right
+        // above. Saying it again would read as a second failure.
+        let already_reported = self
+            .transcript
+            .items_newest_first()
+            .take_while(|item| item.is_notice())
+            .any(|item| {
+                item.notice_severity == NoticeSeverity::Error
+                    && (item.text.trim() == message.trim() || item.title.trim() == message.trim())
+            });
+        if already_reported {
+            return;
+        }
         // A blocked turn ends with `turn.failed` and then `turn.blocked`, which
         // carries the reason. Both describe one stop, so the second updates
         // the notice of the first.
@@ -416,7 +453,7 @@ impl DesktopView {
                     self.transcript.upsert(TranscriptItem::diagnostic_notice(
                         id,
                         diagnostic.summary.as_str().into(),
-                        diagnostic.agent_details.clone(),
+                        readable_evidence(&diagnostic.agent_details),
                         severity,
                     ));
                 } else {

@@ -254,7 +254,10 @@ pub(super) fn provider_retry_diagnostic(report: ProviderRetryReport<'_>) -> vtco
         code: code.into(),
         summary: summary.into(),
         correlation_id: format!("provider-request:{}:{}", report.turn_id, report.step_count),
+        // Collapsed notices show the first field, so the cause leads.
         agent_details: serde_json::json!({
+            "reason": report.reason.map(vtcode_commons::sanitizer::sanitize_provider_diagnostic),
+            "category": report.category,
             "provider": report.provider,
             "model": report.model,
             "attempt": report.attempt,
@@ -262,8 +265,6 @@ pub(super) fn provider_retry_diagnostic(report: ProviderRetryReport<'_>) -> vtco
             "max_attempts": report.max_attempts,
             "remaining_allowance": report.max_attempts.saturating_sub(report.attempt),
             "allowance_scope": "provider_request",
-            "category": report.category,
-            "reason": report.reason.map(vtcode_commons::sanitizer::sanitize_provider_diagnostic),
         })
         .to_string(),
         actions: Vec::new(),

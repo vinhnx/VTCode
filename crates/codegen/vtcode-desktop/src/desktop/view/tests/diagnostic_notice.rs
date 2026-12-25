@@ -332,3 +332,56 @@ fn reasoning_without_diagnostic_keeps_reasoning_role(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn a_failed_request_reads_as_text_and_is_reported_once(cx: &mut TestAppContext) {
+    use vtcode_exec_events::{ThreadEvent, TurnFailedEvent, VersionedThreadEvent};
+
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("session".into());
+            view.update_runtime_item(&diagnostic_item_with_code(
+                "retry",
+                r#"{"reason":"status 500","remaining_allowance":0,"category":null}"#,
+                DiagnosticSeverity::Error,
+                "provider.retry_stopped",
+            ));
+            view.update_runtime_item(&diagnostic_item_with_code(
+                "error",
+                "LLM request failed: status 500",
+                DiagnosticSeverity::Error,
+                "runtime.error",
+            ));
+            // Only the repeat is dropped: another cause still gets its notice.
+            for message in ["LLM request failed: status 500", "Service stopped"] {
+                view.handle_backend_event(
+                    BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
+                        session_id: "session".into(),
+                        turn_id: Some("turn-1".into()),
+                        event: VersionedThreadEvent::new(ThreadEvent::TurnFailed(TurnFailedEvent {
+                            completed_at: None,
+                            message: message.into(),
+                            usage: None,
+                        })),
+                    }),
+                    cx,
+                );
+                assert!(!view.running);
+            }
+            let texts: Vec<_> = view
+                .transcript
+                .items()
+                .flat_map(|item| {
+                    std::iter::once(item.text.clone())
+                        .chain(item.notice_stack.iter().map(|entry| entry.text.to_string()))
+                })
+                .collect();
+            assert_eq!(
+                texts,
+                ["Reason: status 500\n\nRemaining allowance: 0", "LLM request failed: status 500", "Service stopped"]
+            );
+        });
+    })
+    .unwrap();
+}
