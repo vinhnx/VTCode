@@ -65,8 +65,11 @@ fn normalized_shell_command_value(args: &Value) -> Option<Value> {
     }
 }
 
+/// The script that will run, verbatim. Both the reviewed preview and the
+/// approval keys use it: a re-quoted form would show operators as literals and
+/// let approval of `echo a '&&' rm b` cover `echo a && rm b`.
 fn extract_shell_command_text_from_run_args(args: &Value) -> Option<String> {
-    vtcode_core::tools::command_args::command_text(args).ok().flatten()
+    vtcode_core::tools::command_args::executed_command_text(args)
 }
 
 fn extract_shell_command_words_from_run_args(args: &Value) -> Option<Vec<String>> {
@@ -375,7 +378,7 @@ fn tool_permission_title(has_command_preview: bool) -> &'static str {
     if has_command_preview {
         "Would you like to run the following command?"
     } else {
-        "Tool Permission Required"
+        "Tool permission required"
     }
 }
 
@@ -433,8 +436,8 @@ fn lowercase_first_action(action: &str) -> String {
 /// Context rows explaining what the agent is trying to do and the risk level.
 /// Pure helper so the dedup/fallback rules stay unit-testable without a UI
 /// session: at most one agent-goal row (an explicit reason wins over the
-/// ledger justification), plus a safety reason and `Risk` when present, plus
-/// a fallback sentence when no details are available at all.
+/// ledger justification), plus a safety reason and `Risk` when present. Empty
+/// when nothing was given: a row that only says so tells the reviewer nothing.
 fn build_permission_context_lines(
     approval_reason: Option<&str>,
     shell_justification: Option<&str>,
@@ -465,10 +468,6 @@ fn build_permission_context_lines(
         push_context_line(&mut lines, SAFETY_REASON_LABEL, reason);
     }
 
-    if lines.is_empty() {
-        lines.push("No additional details were provided. Review the action above before allowing.".to_string());
-    }
-
     lines
 }
 
@@ -493,7 +492,7 @@ fn build_tool_permission_options(
 
     let mut options = vec![
         ui_list::action(
-            "Approve Once",
+            "Approve once",
             "Allow this time only",
             None,
             Tone::Neutral,
@@ -515,7 +514,7 @@ fn build_tool_permission_options(
                 if prompt_kind == ToolPermissionPromptKind::Mcp {
                     "Approve this session"
                 } else {
-                    "Allow for Session"
+                    "Allow for session"
                 },
                 if prompt_kind == ToolPermissionPromptKind::Mcp {
                     "Remember for this session"
@@ -565,7 +564,7 @@ fn build_tool_permission_options(
             if prompt_kind == ToolPermissionPromptKind::Mcp {
                 "Cancel"
             } else {
-                "Deny Once"
+                "Deny once"
             },
             if prompt_kind == ToolPermissionPromptKind::Mcp {
                 "Cancel this tool call"
@@ -588,7 +587,7 @@ fn build_tool_permission_options(
     {
         options.push(
             ui_list::action(
-                "Always Deny",
+                "Always deny",
                 "Block this tool until policy is changed",
                 Some("Persistent".to_string()),
                 Tone::Neutral,
@@ -763,7 +762,7 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
 
 /// Show a HITL prompt for a tool that was denied by policy config.
 /// Offers an "Enable tool" option that updates the tool policy to Allow,
-/// and a "Deny Once" option to skip this invocation.
+/// and a "Deny once" option to skip this invocation.
 pub(super) async fn prompt_policy_denied_tool<S: UiSession + ?Sized>(
     tool_name: &str,
     tool_args: Option<&Value>,
@@ -815,7 +814,7 @@ pub(super) async fn prompt_policy_denied_tool<S: UiSession + ?Sized>(
         .with_search_value("enable allow fix policy continue yes 1".to_string()),
         ui_list::group_divider(),
         ui_list::action(
-            "Deny Once",
+            "Deny once",
             "Ask again next time",
             None,
             Tone::Neutral,

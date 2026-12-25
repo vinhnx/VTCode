@@ -203,3 +203,54 @@ fn session_approval_keys_include_learned_family() {
         "session approval keys must include the learned family: {keys:?}"
     );
 }
+
+async fn saved_segments_cover(approved: &[&str], later: &str) -> bool {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    for command in approved {
+        let args = json!({ "action": "run", "command": command });
+        persist_segment_approval_cache_keys(&registry, "exec_command", "exec_command", Some(&args)).await;
+    }
+    let later = json!({ "action": "run", "command": later });
+    persisted_segment_approval_hit_key(&registry, "exec_command", Some(&later))
+        .await
+        .is_some()
+}
+
+/// Saved approvals are per command, so every command of a script needs one.
+#[tokio::test]
+async fn a_saved_segment_never_approves_an_unreviewed_command() {
+    assert!(saved_segments_cover(&["git status && cargo check"], "cargo check && git status").await);
+
+    let five = "git status && pwd && ls && date && whoami";
+    assert!(
+        !saved_segments_cover(&[five], &format!("{five} && rm -rf build")).await,
+        "a command past the segment limit is unreviewed"
+    );
+    assert!(
+        !saved_segments_cover(&["echo safe '&&' rm -rf build"], "rm -rf build").await,
+        "a quoted operator is an argument, not a second command"
+    );
+    assert!(
+        !saved_segments_cover(&["for f in old.log; do rm \"$f\"; done"], "for f in src/*.rs; do rm \"$f\"; done").await,
+        "the reviewed command deleted another file"
+    );
+    for hidden in [
+        "git status > notes.txt",
+        "git status && cargo check > notes.txt",
+        "bash -lc 'git status > notes.txt'",
+        "bash -lc 'git status && cargo check > notes.txt'",
+        "git status && cargo check\nrm -rf build",
+        "git status && cargo check & rm -rf build",
+        "PATH=./bin git status && cargo check",
+        "bash -lc 'PATH=./bin git status && cargo check'",
+        "bash -lc 'PATH=./bin; git status && cargo check'",
+        "bash -lc 'git status && cargo check $(rm -rf build)'",
+        "PATH=./bin bash -lc 'git status && cargo check'",
+        "./bash -lc 'git status && cargo check'",
+        "bash -lc 'git status && cargo check' extra",
+        "bash -lc 'git status && cargo check' && rm -rf build",
+    ] {
+        assert!(!saved_segments_cover(&["git status && cargo check"], hidden).await, "{hidden:?} was not reviewed");
+    }
+}

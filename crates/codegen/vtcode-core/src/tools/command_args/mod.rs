@@ -9,6 +9,9 @@ use crate::tools::tool_intent::{command_session_action, command_session_action_i
 const INDEXED_COMMAND_TYPE_ERROR: &str = "command array must contain only strings";
 const COMMAND_VALUE_TYPE_ERROR: &str = "command must be a string or array of strings";
 
+mod script;
+pub(crate) use script::build_shell_command_string;
+pub use script::executed_command_text;
 mod text_tools;
 use text_tools::{has_unsafe_awk_options, has_unsafe_sed_options};
 

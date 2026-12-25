@@ -16,7 +16,7 @@ fn show_approval_modal(session: &mut Session) {
         lines: Vec::new(),
         footer_hint: None,
         items: vec![
-            approval_item("Approve Once", InlineListSelection::ToolApproval(true)),
+            approval_item("Approve once", InlineListSelection::ToolApproval(true)),
             approval_item("Deny", InlineListSelection::ToolApproval(false)),
         ],
         selected: Some(InlineListSelection::ToolApproval(true)),
@@ -119,7 +119,7 @@ fn approval_prompt_replaces_a_stale_overlay() {
     );
 
     // The replaced overlay's selection must not anchor the prompt to its last
-    // row: the explicit default ("Approve Once") must stay selected.
+    // row: the explicit default ("Approve once") must stay selected.
     let selection = session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())

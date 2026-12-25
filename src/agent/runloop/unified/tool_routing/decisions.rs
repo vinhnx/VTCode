@@ -647,29 +647,53 @@ pub(super) async fn resolve_auto_permission(
     }
 }
 
+/// One key per command the script runs, or `None` when saved approvals of
+/// single commands cannot stand for the whole script.
 fn segmented_shell_approval_keys(normalized_tool_name: &str, tool_args: Option<&Value>) -> Option<Vec<String>> {
     let scope_signature = extract_shell_permission_scope_signature(normalized_tool_name, tool_args)?;
     let command_words = extract_shell_approval_command_words(normalized_tool_name, tool_args)?;
-    let segments = parse_bash_lc_commands(&command_words)
-        .or_else(|| split_command_words_on_operators(&command_words))
-        .or_else(|| {
-            vtcode_core::command_safety::shell_parser::parse_shell_commands(&shell_words::join(
-                command_words.iter().map(String::as_str),
-            ))
-            .ok()
-        })?;
-
-    let keys = segments
-        .into_iter()
-        .filter(|segment| !segment.is_empty())
-        .take(MAX_SEGMENTED_APPROVAL_KEYS)
-        .map(|segment| {
-            let rendered = shell_words::join(segment.iter().map(String::as_str));
-            format!("{rendered}|{scope_signature}")
-        })
-        .collect::<Vec<_>>();
-
-    (!keys.is_empty()).then_some(keys)
+    let script = match command_words.as_slice() {
+        // Only a system shell in its plain form: a workspace `./bash`, an
+        // environment prefix, or a trailing argument changes what runs.
+        [shell, flags, script]
+            if matches!(flags.as_str(), "-c" | "-lc")
+                && matches!(
+                    shell
+                        .strip_prefix("/usr/bin/")
+                        .or_else(|| shell.strip_prefix("/bin/"))
+                        .unwrap_or(shell),
+                    "sh" | "bash" | "zsh"
+                ) =>
+        {
+            script.clone()
+        }
+        _ => extract_shell_command_text(normalized_tool_name, tool_args)?,
+    };
+    let commands = vtcode_core::command_safety::shell_parser::approvable_commands(&script)?;
+    // Dropping the commands past the limit would run them unreviewed.
+    if commands.len() > MAX_SEGMENTED_APPROVAL_KEYS {
+        return None;
+    }
+    // The surrounding script decides what `$f` means, so the same text can act
+    // on another file. Only read-only programs are reused with an expansion.
+    let readonly_program = |command: &str| {
+        command
+            .split_whitespace()
+            .next()
+            .is_some_and(vtcode_core::tools::tool_intent::is_readonly_base_command)
+    };
+    if commands
+        .iter()
+        .any(|command| command.contains(['$', '`']) && !readonly_program(command))
+    {
+        return None;
+    }
+    Some(
+        commands
+            .into_iter()
+            .map(|command| format!("{command}|{scope_signature}"))
+            .collect(),
+    )
 }
 
 pub(super) fn strip_default_scope_suffix(key: &str) -> Option<&str> {

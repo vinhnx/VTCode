@@ -126,12 +126,6 @@ fn exact_shell_learning_target(
         {
             return Some(target);
         }
-
-        let rendered_command = render_shell_approval_command_words(&command_words);
-        return Some(ApprovalLearningTarget::new(
-            format!("{rendered_command}|{scope_signature}"),
-            format!("command `{rendered_command}`"),
-        ));
     }
 
     if let Some(command_text) = extract_shell_command_text(tool_name, tool_args) {

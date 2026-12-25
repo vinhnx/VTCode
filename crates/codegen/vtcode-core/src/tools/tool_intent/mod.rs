@@ -30,7 +30,10 @@ pub use classify::{
     remap_file_operation_command_args_to_command_session, should_use_spool_reference_only,
 };
 pub use inspection::inspection_command_rejection;
-pub use readonly::{is_readonly_command_session_command, is_spool_file_read_command, planning_rejected_shell_detail};
+pub use readonly::{
+    is_readonly_base_command, is_readonly_command_session_command, is_spool_file_read_command,
+    planning_rejected_shell_detail,
+};
 pub use types::{ToolBehavior, ToolIntent, ToolIntentClassifier, ToolMutationModel, ToolSurfaceKind};
 
 #[cfg(test)]

@@ -85,8 +85,8 @@ fn web_fetch_parent_domain_never_widens_to_a_bare_tld() {
 #[test]
 fn web_fetch_session_keys_never_include_the_parent_domain() {
     // Regression: the parent-domain key used to ride along in
-    // `session_approval_cache_keys`, so a single "Approve Once" (or
-    // "Allow for Session") on `docs.example.com` silently granted every
+    // `session_approval_cache_keys`, so a single "Approve once" (or
+    // "Allow for session") on `docs.example.com` silently granted every
     // host under `example.com` for the session. The parent key belongs
     // only to the explicit permanent decision.
     let args = json!({ "url": "https://docs.example.com/page" });
@@ -858,4 +858,14 @@ async fn three_safe_awk_invocations_promote_pattern_to_auto_approve() {
     assert!(destructive.pattern.is_none(), "destructive awk must not carry pattern");
 
     let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn saved_exact_approval_names_and_keys_the_command_that_runs() {
+    let target = |command: &str| {
+        exact_shell_learning_target("exec_command", Some(&json!({ "cmd": command })), "fallback").expect("target")
+    };
+    let compound = target("make a && make b");
+    assert_eq!(compound.display_label, "command `make a && make b`");
+    assert_ne!(compound.approval_key, target("make a '&&' make b").approval_key);
 }

@@ -312,7 +312,7 @@ fn mcp_prompt_uses_cancel_without_persistent_deny() {
     .map(|item| item.title)
     .collect::<Vec<_>>();
     assert!(titles.iter().any(|title| title == "Cancel"));
-    assert!(!titles.iter().any(|title| title == "Always Deny"));
+    assert!(!titles.iter().any(|title| title == "Always deny"));
 }
 
 #[test]
@@ -327,8 +327,8 @@ fn standard_prompt_keeps_persistent_deny() {
     .into_iter()
     .map(|item| item.title)
     .collect::<Vec<_>>();
-    assert!(titles.iter().any(|title| title == "Deny Once"));
-    assert!(titles.iter().any(|title| title == "Always Deny"));
+    assert!(titles.iter().any(|title| title == "Deny once"));
+    assert!(titles.iter().any(|title| title == "Always deny"));
 }
 
 #[test]
@@ -349,10 +349,10 @@ fn always_rows_carry_permanence_badges() {
             .clone()
     };
     assert_eq!(badge_for("Always approve").as_deref(), Some("Permanent"));
-    assert_eq!(badge_for("Always Deny").as_deref(), Some("Persistent"));
-    assert_eq!(badge_for("Allow for Session").as_deref(), Some("Session"));
-    assert_eq!(badge_for("Approve Once"), None, "one-shot rows must not claim permanence");
-    assert_eq!(badge_for("Deny Once"), None);
+    assert_eq!(badge_for("Always deny").as_deref(), Some("Persistent"));
+    assert_eq!(badge_for("Allow for session").as_deref(), Some("Session"));
+    assert_eq!(badge_for("Approve once"), None, "one-shot rows must not claim permanence");
+    assert_eq!(badge_for("Deny once"), None);
 }
 
 #[test]
@@ -370,7 +370,7 @@ fn shell_prompt_offers_policy_cache_option_for_exact_invocation() {
     .map(|item| item.title)
     .collect::<Vec<_>>();
     assert!(titles.iter().any(|title| title == "Always approve"));
-    assert!(!titles.iter().any(|title| title == "Always Deny"));
+    assert!(!titles.iter().any(|title| title == "Always deny"));
 }
 
 #[test]
@@ -409,7 +409,7 @@ fn shell_header_keeps_source_row_without_intro() {
 #[test]
 fn permission_title_asks_the_question_only_for_shell_commands() {
     assert_eq!(tool_permission_title(true), "Would you like to run the following command?");
-    assert_eq!(tool_permission_title(false), "Tool Permission Required");
+    assert_eq!(tool_permission_title(false), "Tool permission required");
 }
 
 #[test]
@@ -450,17 +450,9 @@ fn lowercase_first_action_preserves_leading_acronyms() {
 }
 
 #[test]
-fn permission_context_lines_fall_back_without_any_reason() {
-    let lines = build_permission_context_lines(None, None, None, None);
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].starts_with("No additional details were provided."));
-}
-
-#[test]
-fn permission_context_lines_fall_back_when_reason_is_blank() {
-    let lines = build_permission_context_lines(Some("   \n  "), None, None, None);
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].starts_with("No additional details were provided."));
+fn permission_context_lines_stay_empty_without_a_reason() {
+    assert!(build_permission_context_lines(None, None, None, None).is_empty());
+    assert!(build_permission_context_lines(Some("   \n  "), None, None, None).is_empty());
 }
 
 #[test]
@@ -507,7 +499,7 @@ fn load_skill_header_names_the_requested_skill() {
 }
 
 #[test]
-fn permission_context_lines_shows_safety_reason_instead_of_generic_fallback() {
+fn permission_context_lines_shows_safety_reason_for_skill_content() {
     let lines =
         build_permission_context_lines(None, None, None, Some("Skill content may be executable or native-backed."));
     assert_eq!(
@@ -517,7 +509,6 @@ fn permission_context_lines_shows_safety_reason_instead_of_generic_fallback() {
             super::SAFETY_REASON_LABEL
         )]
     );
-    assert!(!lines.iter().any(|line| line.starts_with("No additional details")));
 }
 
 #[test]
@@ -535,8 +526,8 @@ fn skill_permanent_option_names_the_skill_when_safety_flag_is_clear() {
         .expect("permanent option must be offered for an explicitly approved skill");
     assert_eq!(permanent.subtitle.as_deref(), Some("Remember skill 'rust-skills' in this workspace"));
     assert_eq!(permanent.badge.as_deref(), Some("Permanent"));
-    assert!(items.iter().any(|item| item.title == "Allow for Session"));
-    assert!(!items.iter().any(|item| item.title == "Always Deny"));
+    assert!(items.iter().any(|item| item.title == "Allow for session"));
+    assert!(!items.iter().any(|item| item.title == "Always deny"));
 }
 
 #[test]
@@ -806,11 +797,11 @@ fn safety_flagged_prompts_drop_inert_persistent_allow_rows() {
     .into_iter()
     .map(|item| item.title)
     .collect::<Vec<_>>();
-    assert!(titles.iter().any(|title| title == "Approve Once"));
-    assert!(!titles.iter().any(|title| title == "Allow for Session"));
+    assert!(titles.iter().any(|title| title == "Approve once"));
+    assert!(!titles.iter().any(|title| title == "Allow for session"));
     assert!(!titles.iter().any(|title| title == "Always approve"));
-    assert!(titles.iter().any(|title| title == "Deny Once"));
-    assert!(titles.iter().any(|title| title == "Always Deny"));
+    assert!(titles.iter().any(|title| title == "Deny once"));
+    assert!(titles.iter().any(|title| title == "Always deny"));
 }
 
 #[test]
@@ -826,10 +817,10 @@ fn safety_flagged_skill_prompt_offers_named_permanent_approval_only() {
         false,
     );
     let titles = items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>();
-    assert!(titles.contains(&"Approve Once"));
+    assert!(titles.contains(&"Approve once"));
     assert!(titles.contains(&"Always approve"));
-    assert!(!titles.contains(&"Allow for Session"));
-    assert!(!titles.contains(&"Always Deny"));
+    assert!(!titles.contains(&"Allow for session"));
+    assert!(!titles.contains(&"Always deny"));
 
     // A tool-level target must never inherit the named-skill exception.
     let tool_level = build_tool_permission_options(
@@ -845,7 +836,7 @@ fn safety_flagged_skill_prompt_offers_named_permanent_approval_only() {
 #[test]
 fn safety_flagged_web_fetch_prompt_offers_domain_scoped_permanent_approval() {
     // web_fetch is safety-flagged on every call (network risk), so without a
-    // domain-scoped exception the prompt can only ever offer Approve Once and
+    // domain-scoped exception the prompt can only ever offer Approve once and
     // re-prompts for every fetch. A parent-domain permanent target is the
     // user's review of that domain, like the named-skill exception above.
     let items = build_tool_permission_options(
@@ -859,12 +850,12 @@ fn safety_flagged_web_fetch_prompt_offers_domain_scoped_permanent_approval() {
         true,
     );
     let titles = items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>();
-    assert!(titles.contains(&"Approve Once"));
+    assert!(titles.contains(&"Approve once"));
     assert!(titles.contains(&"Always approve"));
     // Unlike the skill exception (permanent only), a domain Session grant is
     // meaningful: it names one reviewed destination for this session.
-    assert!(titles.contains(&"Allow for Session"));
-    assert!(!titles.contains(&"Always Deny"));
+    assert!(titles.contains(&"Allow for session"));
+    assert!(!titles.contains(&"Always deny"));
 
     // The exception must not leak to non-domain pattern keys (e.g. shell
     // families), which stay inert under the safety flag.
@@ -879,7 +870,7 @@ fn safety_flagged_web_fetch_prompt_offers_domain_scoped_permanent_approval() {
         false,
     );
     assert!(!shell_pattern.iter().any(|item| item.title == "Always approve"));
-    assert!(!shell_pattern.iter().any(|item| item.title == "Allow for Session"));
+    assert!(!shell_pattern.iter().any(|item| item.title == "Allow for session"));
 
     // A shell target whose label mimics the web-fetch label must not inherit
     // the exception: the domain flag is typed on the learning target, and a
@@ -894,7 +885,7 @@ fn safety_flagged_web_fetch_prompt_offers_domain_scoped_permanent_approval() {
         false,
     );
     assert!(!spoofed.iter().any(|item| item.title == "Always approve"));
-    assert!(!spoofed.iter().any(|item| item.title == "Allow for Session"));
+    assert!(!spoofed.iter().any(|item| item.title == "Allow for session"));
 }
 
 #[tokio::test]
@@ -925,4 +916,31 @@ async fn learned_auto_approve_never_fires_for_safety_flagged_prompts() {
         !super::super::decisions::learned_auto_approval_decision(None, &target, tools::COMPUTER_USE, false).await,
         "missing recorder never auto-approves"
     );
+}
+
+#[test]
+fn approval_preview_shows_the_command_exactly_as_it_runs() {
+    for (command, expected) in [
+        ("ls -la && cat src/lib.rs", vec!["ls -la && cat src/lib.rs"]),
+        ("printf 'x' > src/lib.rs", vec!["printf 'x' > src/lib.rs"]),
+        ("echo a\nrm b", vec!["echo a", "rm b"]),
+    ] {
+        let args = json!({ "cmd": command });
+        assert_eq!(
+            shell_command_preview_lines(tools::EXEC_COMMAND, Some(&args)).as_deref(),
+            Some(expected.iter().map(|line| (*line).to_string()).collect::<Vec<_>>().as_slice())
+        );
+    }
+}
+
+#[test]
+fn session_approval_does_not_cross_from_literal_text_to_shell_operators() {
+    let key = |command: &str| shell_permission_cache_suffix(tools::EXEC_COMMAND, Some(&json!({ "cmd": command })));
+    for (reviewed, different) in [
+        ("echo a '&&' rm b", "echo a && rm b"),
+        ("echo a rm b", "echo a\nrm b"),
+        ("echo '$HOME'", "echo $HOME"),
+    ] {
+        assert_ne!(key(reviewed), key(different), "{reviewed} must not approve {different}");
+    }
 }

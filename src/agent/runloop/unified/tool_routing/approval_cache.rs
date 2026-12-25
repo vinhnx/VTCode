@@ -120,7 +120,7 @@ pub(super) fn session_approval_cache_keys<'a>(
     // Include the bare tool name only when it differs from the cache key AND
     // the cache key is not already command-scoped. For command-run tools the
     // cache key embeds the exact command (`tool:command`), so also granting
-    // the bare tool name would let a single "Approve Once" for one command
+    // the bare tool name would let a single "Approve once" for one command
     // silently approve every later invocation of that tool, regardless of
     // the command it runs.
     let command_scoped = cache_key.contains(':');
@@ -142,7 +142,7 @@ pub(super) fn session_approval_cache_keys<'a>(
 /// Cache keys a permanent web-fetch approval may grant beyond the exact
 /// host: the parent-domain key, so "fetch from <parent> and its subdomains"
 /// covers sibling subdomains for the rest of the session. Kept out of
-/// [`session_approval_cache_keys`] so an "Approve Once" / "Allow for
+/// [`session_approval_cache_keys`] so an "Approve once" / "Allow for
 /// Session" decision on one host can never silently widen to the parent
 /// domain — only the explicit permanent row carries that scope.
 pub(super) fn permanent_web_fetch_cache_keys(

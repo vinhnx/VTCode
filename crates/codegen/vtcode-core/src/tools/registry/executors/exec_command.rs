@@ -157,29 +157,6 @@ fn normalized_shell_name(shell: &str) -> String {
         .to_lowercase()
 }
 
-fn build_shell_command_string(raw: Option<&str>, parts: &[String]) -> String {
-    let fallback = || shell_words::join(parts.iter().map(|s| s.as_str()));
-
-    let Some(raw) = raw else {
-        return fallback();
-    };
-
-    let Ok(raw_parts) = shell_words::split(raw) else {
-        return fallback();
-    };
-
-    if parts.len() <= raw_parts.len() || !parts.starts_with(&raw_parts) {
-        return raw.to_string();
-    }
-
-    let suffix = shell_words::join(parts[raw_parts.len()..].iter().map(|s| s.as_str()));
-    if suffix.is_empty() {
-        raw.to_string()
-    } else {
-        format!("{raw} {suffix}")
-    }
-}
-
 /// The shell script a command executes.
 ///
 /// `raw_command` is the command string the caller provided and `parts` its
@@ -193,7 +170,7 @@ pub(super) fn shell_script_text(
     parts: &[String],
 ) -> String {
     let raw = payload.get("raw_command").and_then(|value| value.as_str()).or(raw_command);
-    build_shell_command_string(raw, parts)
+    crate::tools::command_args::build_shell_command_string(raw, parts)
 }
 
 fn shell_command_flag(shell_program: &str, normalized_shell: &str) -> String {

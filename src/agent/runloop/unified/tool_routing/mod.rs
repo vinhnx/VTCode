@@ -21,7 +21,6 @@ use tokio::sync::{Notify, RwLock};
 
 use serde_json::Value;
 use vtcode_core::acp::{PermissionGrant, ToolPermissionCache};
-use vtcode_core::command_safety::parse_bash_lc_commands;
 use vtcode_core::config::PermissionsConfig;
 use vtcode_core::config::constants::tools;
 use vtcode_core::config::loader::ConfigManager;
@@ -56,8 +55,8 @@ use approval_policy::{approval_policy_rejects_prompt, build_tool_risk_context};
 use hook_messages::render_hook_messages;
 use permission_events::{emit_permission_requested, emit_permission_resolved};
 use permission_prompt::{
-    extract_shell_approval_command_words, extract_shell_permission_scope_signature, prompt_tool_permission,
-    split_command_words_on_operators,
+    extract_shell_approval_command_words, extract_shell_command_text, extract_shell_permission_scope_signature,
+    prompt_tool_permission,
 };
 use preflight::handle_policy_denied;
 use shell_approval::{

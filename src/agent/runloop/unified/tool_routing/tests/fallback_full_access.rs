@@ -307,7 +307,7 @@ async fn once_approval_for_one_command_does_not_approve_other_commands() {
     let ctrl_c_notify = Arc::new(Notify::new());
     let permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
 
-    // Simulate the cache entries a user's "Approve Once" on
+    // Simulate the cache entries a user's "Approve once" on
     // `unified_exec {action:"run", command:"ls src"}` writes:
     //   - the command-scoped cache key (`tool:command`),
     //   - the learned shell-family key (`shell-pattern:ls|scope`),

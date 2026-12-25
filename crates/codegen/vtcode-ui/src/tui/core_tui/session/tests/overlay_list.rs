@@ -416,14 +416,14 @@ fn floating_modal_renders_approval_text_without_dim_modifier() {
             ],
             footer_hint: Some("Use ↑↓ or Tab to navigate • Enter to select • Esc to deny".to_string()),
             items: vec![
-                approval("Approve Once", "Allow this time only", "Permanent", InlineListSelection::ToolApproval(true)),
+                approval("Approve once", "Allow this time only", "Permanent", InlineListSelection::ToolApproval(true)),
                 approval(
-                    "Allow for Session",
+                    "Allow for session",
                     "For the current session",
                     "Session",
                     InlineListSelection::ToolApprovalSession,
                 ),
-                approval("Deny Once", "Ask again next time", "Persistent", InlineListSelection::ToolApprovalDenyOnce),
+                approval("Deny once", "Ask again next time", "Persistent", InlineListSelection::ToolApprovalDenyOnce),
             ],
             selected: Some(InlineListSelection::ToolApproval(true)),
             search: None,
@@ -468,18 +468,18 @@ fn floating_modal_renders_approval_text_without_dim_modifier() {
             .unwrap_or_else(|| panic!("{needle} row in modal area {modal_area:?}"))
     };
 
-    let selected_row = find_row("Approve Once");
+    let selected_row = find_row("Approve once");
     let selected_cell = buffer
-        .cell((text_column(selected_row, "Approve Once"), selected_row))
+        .cell((text_column(selected_row, "Approve once"), selected_row))
         .expect("selected row title cell");
     assert_eq!(selected_cell.style().fg, Some(Color::Rgb(0x12, 0x34, 0x56)));
     assert!(selected_cell.style().add_modifier.contains(Modifier::BOLD));
     assert!(!selected_cell.style().add_modifier.contains(Modifier::DIM));
 
-    let unselected_row = find_row("Allow for Session");
+    let unselected_row = find_row("Allow for session");
     assert_ne!(selected_row, unselected_row, "selected and unselected rows must differ");
     let unselected_cell = buffer
-        .cell((text_column(unselected_row, "Allow for Session"), unselected_row))
+        .cell((text_column(unselected_row, "Allow for session"), unselected_row))
         .expect("unselected row title cell");
     assert_eq!(unselected_cell.style().fg, Some(Color::Rgb(0xEE, 0xEE, 0xEE)));
     assert!(!unselected_cell.style().add_modifier.contains(Modifier::DIM));

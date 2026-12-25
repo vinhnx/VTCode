@@ -1,10 +1,11 @@
 use super::{
     WriteStdinDispatch, command_session_missing_required_args, command_session_requires_command_safety, command_text,
     command_words, command_words_after_environment_prefix, contains_dynamic_shell_syntax,
-    environment_prefix_has_injection_keys, extract_command_text_with_key, has_indexed_command_parts,
-    has_unsafe_readonly_options, interactive_input_text, normalize_indexed_command_args, normalize_shell_args,
-    normalized_command_value, parse_indexed_command_parts, raw_command_text, scan_environment_prefix, session_id_text,
-    session_id_text_from_payload, working_dir_text, working_dir_text_from_payload, write_stdin_dispatch,
+    environment_prefix_has_injection_keys, executed_command_text, extract_command_text_with_key,
+    has_indexed_command_parts, has_unsafe_readonly_options, interactive_input_text, normalize_indexed_command_args,
+    normalize_shell_args, normalized_command_value, parse_indexed_command_parts, raw_command_text,
+    scan_environment_prefix, session_id_text, session_id_text_from_payload, working_dir_text,
+    working_dir_text_from_payload, write_stdin_dispatch,
 };
 use serde_json::{Value, json};
 
@@ -415,4 +416,19 @@ fn dynamic_shell_syntax_allows_quoted_globs_only() {
     assert!(!contains_dynamic_shell_syntax("find src -name \"*.rs\""));
     assert!(contains_dynamic_shell_syntax("find src -exe$''c touch {} +"));
     assert!(contains_dynamic_shell_syntax("find src -ex{e,}c touch {} +"));
+}
+
+#[test]
+fn executed_command_text_is_the_script_that_runs() {
+    for (args, expected) in [
+        (json!({"cmd": "ls -la && cat a.rs"}), Some("ls -la && cat a.rs")),
+        (json!({"command": "echo a\nrm b"}), Some("echo a\nrm b")),
+        (json!({"command": "sort < a", "args": ["-o", "b c"]}), Some("sort < a -o 'b c'")),
+        (json!({"command": ["echo", "&&", "b"]}), Some("echo '&&' b")),
+        (json!({"cmd": "cat a", "raw_command": "rm a"}), Some("rm a")),
+        (json!({"cmd": "echo 'open"}), Some("echo 'open")),
+        (json!({"session_id": "run-1"}), None),
+    ] {
+        assert_eq!(executed_command_text(&args).as_deref(), expected, "{args}");
+    }
 }
