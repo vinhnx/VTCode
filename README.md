@@ -36,10 +36,10 @@ session store, so a task started in the TUI can continue in the desktop app.
 Licensed under **MIT OR Apache-2.0** (see [License](#license)).
 
 The model surface stays lean by design: six default tools (`apply_patch`,
-`exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`),
-backed by nine builtin packs. The advanced profile adds
-read/search/web tools such as `code_search`; skills, MCP servers, subagents,
-and planning load on demand via `search_tools`. See
+`exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`).
+The advanced profile adds read/search/web tools such as `code_search`;
+skills, MCP servers, subagents, and planning load on demand via
+`search_tools`. See
 [Tool Specifications](./docs/tools/tool_specs.md) and start with
 [Quick start](#quick-start).
 
@@ -76,8 +76,8 @@ Review the installer script before running it:
 [scripts/install.sh](https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh).
 Then verify with `vtcode --version` (if `vtcode` is not found, reopen your
 shell to refresh `PATH`). Windows builds are best-effort and may lag
-macOS/Linux. After any install, `vtcode dependencies install search-tools`
-is optional. For the desktop app, see [Desktop app](#desktop-app).
+macOS/Linux. `vtcode dependencies install search-tools` is optional after
+any install. For the desktop app, see [Desktop app](#desktop-app).
 
 ### 2. Configure
 
@@ -219,10 +219,11 @@ Start from the [documentation index](./docs/index.md) for the full map.
 
 ## Development
 
-28-crate workspace (27 members plus the root `vtcode` binary; full list in the
-[architecture guide](./docs/architecture.md)). The default build covers the
-root binary plus `vtcode-core`, `vtcode-skills`, `vtcode-tui-runtime`, and
-`vtcode-ui`. The sketch shows the core harness path, not every crate:
+The workspace has 28 member crates plus the root `vtcode` binary (full list
+in the [architecture guide](./docs/architecture.md)). The default build
+covers the root binary plus `vtcode-core`, `vtcode-skills`,
+`vtcode-tui-runtime`, and `vtcode-ui`. The sketch shows the core harness
+path, not every crate:
 
 ```mermaid
 graph LR
@@ -236,8 +237,8 @@ graph LR
     CORE --> SKILLS["vtcode-skills"]
 ```
 
-Build with Rust 1.100.1+ (edition 2024) across the 28-crate workspace; CI
-pins dependencies with `--locked`:
+Build with Rust 1.100.1+ (edition 2024); CI pins dependencies with
+`--locked`:
 
 ```bash
 git clone https://github.com/vinhnx/vtcode.git
