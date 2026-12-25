@@ -16,7 +16,6 @@ environments we test and the gaps we know about instead.
   by keyboard.
 - Press `?` on an empty input line in the app to open the shortcut overlay. The canonical reference is
   [Keyboard Shortcuts](../docs/user-guide/keyboard-shortcuts.md).
-- Optional Vim-style prompt editing (`ui.vim_mode`, `/vim on`) is available for users who prefer modal editing.
 - Mouse handling is optional. Set `ui.fullscreen.mouse_capture = false` to return click-and-drag selection,
   wheel scrolling, and link activation to the terminal.
 
