@@ -459,53 +459,50 @@ fn digits_never_commit_while_freeform_answer_is_focused(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-fn clicking_choice_row_selects_without_submitting(cx: &mut TestAppContext) {
+fn clicking_choice_row_submits_the_clicked_option(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _cx| {
         view.backend = Some(BackendHandle { commands });
     });
-    // Preselect the first row, click the last: the highlight must move across
-    // the full list, not just to a neighbor.
+    // Preselect the first row, click the last: the click both selects and
+    // confirms the chosen HITL response.
     deliver(&view, tool_loop_interaction(Some("grant-40")), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("choice-grant-40").selected(), Some(true));
         window.click("choice-stop", cx);
-        window.render_frame(cx);
-        assert_eq!(window.find("choice-grant-40").selected(), Some(false));
-        assert_eq!(window.find("choice-grant-20").selected(), Some(false));
-        assert_eq!(window.find("choice-stop").selected(), Some(true));
     })
     .unwrap();
-    assert!(requests.try_recv().is_err(), "selecting a row never submits");
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("click submits the decision") else {
+        panic!("expected interaction response");
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::INTERACTION_RESPOND);
+    assert_eq!(params["choiceId"], json!("stop"));
+    assert_eq!(params["choiceIds"], json!(["stop"]));
+    assert_eq!(params["cancelled"], json!(false));
+    assert!(requests.try_recv().is_err(), "click sends exactly one response");
     view.update(cx, |view, _cx| {
         assert_eq!(view.effective_immediate_choice_id().as_deref(), Some("stop"));
-        assert!(view.interaction_panel.pending_interaction_response.is_none(), "nothing is in flight");
+        assert_eq!(view.interaction_panel.pending_interaction_response.as_deref(), Some("tool-loop"));
     });
 }
 
 #[gpui_kit::test]
-fn confirm_submits_preselected_default_row(cx: &mut TestAppContext) {
+fn clicking_preselected_default_row_submits_it(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _cx| {
         view.backend = Some(BackendHandle { commands });
     });
-    // The service preselects the middle row. Clicking the checked card is a
-    // Kit-level no-op, so without Confirm this default could never be
-    // submitted by mouse — the dead-end this regression pins.
+    // The service preselects the middle row. Clicking the checked card still
+    // confirms it, even though the radio selection itself does not change.
     deliver(&view, tool_loop_interaction(Some("grant-20")), cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("choice-grant-20").selected(), Some(true));
         window.click("choice-grant-20", cx);
         window.render_frame(cx);
-    })
-    .unwrap();
-    assert!(requests.try_recv().is_err(), "clicking the checked row sends nothing");
-    cx.update_window(window, |_, window, cx| {
-        window.click("confirm-interaction", cx);
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().expect("confirm submits a response") else {
@@ -530,11 +527,7 @@ fn confirming_choice_row_disables_panel_while_response_pending(cx: &mut TestAppC
         window.render_frame(cx);
         window.click("choice-grant-20", cx);
         window.render_frame(cx);
-        let choice = window.find("choice-grant-20").bounds();
-        let confirm = window.find("confirm-interaction").bounds();
-        assert!((confirm.right() - choice.right()).abs() <= px(1.), "edges differ: {choice:?} {confirm:?}");
-        window.click("confirm-interaction", cx);
-        window.click("confirm-interaction", cx);
+        window.click("choice-grant-40", cx);
         window.render_frame(cx);
         for id in [
             "choice-grant-40",
@@ -552,7 +545,7 @@ fn confirming_choice_row_disables_panel_while_response_pending(cx: &mut TestAppC
     };
     assert_eq!(method, vtcode_desktop_protocol::method::INTERACTION_RESPOND);
     assert_eq!(params["choiceIds"], json!(["grant-20"]));
-    assert!(requests.try_recv().is_err(), "repeat confirms send exactly one response");
+    assert!(requests.try_recv().is_err(), "the click sends exactly one response");
 }
 
 #[gpui_kit::test]
@@ -592,8 +585,6 @@ fn failed_confirm_keeps_selection_for_retry(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("choice-stop", cx);
-        window.render_frame(cx);
-        window.click("confirm-interaction", cx);
     })
     .unwrap();
     let BackendCommand::Request { params, .. } = requests.try_recv().expect("first confirm sends") else {

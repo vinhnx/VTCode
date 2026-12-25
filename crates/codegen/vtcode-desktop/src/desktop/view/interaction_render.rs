@@ -419,10 +419,26 @@ impl DesktopView {
                 .flex_col()
                 .gap_2();
             for (choice_index, choice) in choices.iter().enumerate() {
-                options = options.child(self.interaction_choice_row(
-                    choice_index,
-                    self.render_choice(choice, choice_index, total, effective_index, cx),
-                ));
+                let choice_id = choice.id.clone();
+                let rows = self.interaction_panel.interaction_choice_bounds.clone();
+                options = options.child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .on_prepaint(move |bounds, _, _| {
+                            if let Some(slot) = rows.borrow_mut().get_mut(choice_index) {
+                                *slot = Some(bounds);
+                            }
+                        })
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                this.choose_interaction_option(step_index, choice_id.clone(), window, cx);
+                                this.submit_interaction(vec![choice_id.clone()], false, window, cx);
+                            }),
+                        )
+                        .child(self.render_choice(choice, choice_index, total, effective_index, cx)),
+                );
             }
             body = body.child(options);
         }
