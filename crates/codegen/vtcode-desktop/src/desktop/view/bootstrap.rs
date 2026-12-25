@@ -371,6 +371,7 @@ impl DesktopView {
             transcript_view: TranscriptViewState::new(cx),
             restored_history: RestoredHistoryState::default(),
             tool_tail_cache: HashMap::new(),
+            activity_digest_cache: ActivityDigestCache::default(),
             mention_files: Vec::new(),
             mention_files_scanned: false,
             mention_scan_task: None,

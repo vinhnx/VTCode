@@ -80,7 +80,7 @@ fn silent_renderer_suppresses_line_and_markdown_commands_but_records_transcript(
     assert_eq!(compact_rows.len(), 1, "compact activity must replace the prior transcript row: {log:?}");
     assert!(compact_rows[0].contains("Ran 2 commands"), "{log:?}");
     assert!(compact_rows[0].contains("+12 lines"), "{log:?}");
-    assert!(log.iter().all(|line| !line.contains("Ran 1 command")), "{log:?}");
+    assert!(log.iter().all(|line| !line.contains("Ran a command")), "{log:?}");
     transcript::clear();
 }
 

@@ -22,13 +22,16 @@ use crate::tui::config::constants::ui;
 
 mod blocks;
 mod formatting;
+mod header_style;
 mod helpers;
 mod thinking;
 
+pub(crate) use helpers::blank_status_marker;
 pub(super) use helpers::parse_tool_call_prefix;
 use helpers::{
-    agent_code_continuation_prefix, is_bullet_summary_text, is_tool_summary_line, is_tree_detail_text,
-    next_is_tool_block, push_spacing_blanks, push_spacing_transcript_lines, trim_trailing_blank_transcript_lines,
+    agent_code_continuation_prefix, is_bullet_summary_text, is_marked_status_row, is_tool_summary_line,
+    is_tree_detail_text, next_is_tool_block, push_spacing_blanks, push_spacing_transcript_lines,
+    trim_trailing_blank_transcript_lines,
 };
 
 pub(super) fn is_info_box_line(message: &MessageLine) -> bool {
@@ -122,6 +125,9 @@ impl Session {
     /// - Subtle dividers between conversation turns
     /// - Consistent spacing between message blocks
     /// - Tool output grouped with headers
+    ///
+    /// Status rows are stored with a leading `• `, which spacing, wrapping and
+    /// review use to recognize them. It is painted as two blank columns.
     #[cfg_attr(feature = "profiling", hotpath::measure)]
     pub(super) fn reflow_message_lines(
         &self,
@@ -129,6 +135,20 @@ impl Session {
         width: u16,
         collapse_thinking: bool,
     ) -> Vec<TranscriptLine> {
+        let mut lines = self.reflow_marked_message_lines(index, width, collapse_thinking);
+        if self.lines.get(index).is_some_and(is_marked_status_row)
+            && let Some(row) = lines.iter_mut().find(|row| row.line.width() > 0)
+        {
+            let removed = blank_status_marker(&mut row.line);
+            for link in &mut row.explicit_links {
+                link.start = link.start.saturating_sub(removed);
+                link.end = link.end.saturating_sub(removed);
+            }
+        }
+        lines
+    }
+
+    fn reflow_marked_message_lines(&self, index: usize, width: u16, collapse_thinking: bool) -> Vec<TranscriptLine> {
         let Some(message) = self.lines.get(index) else {
             return vec![TranscriptLine::default()];
         };

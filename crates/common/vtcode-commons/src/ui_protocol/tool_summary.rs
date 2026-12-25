@@ -39,16 +39,21 @@ pub struct CompactActivityMetadata {
 }
 
 impl CompactActivityMetadata {
+    /// `a command`, `4 commands`.
+    #[must_use]
+    pub fn count_phrase(&self) -> String {
+        crate::activity_summary::counted(self.command_count, "command")
+    }
+
     /// Return the compact row text without the UI-only review affordance.
     ///
     /// One count form for single and grouped rows alike; the full command
     /// stays in the review capture behind the row.
     pub fn display_text(&self) -> String {
-        let noun = if self.command_count == 1 { "command" } else { "commands" };
-        let mut text = format!("• Ran {} {noun}", self.command_count);
+        let mut text = format!("• Ran {}", self.count_phrase());
 
         if self.hidden_line_count > 0 {
-            text.push_str(&format!(" · +{} lines", self.hidden_line_count));
+            text.push_str(&crate::tool_headlines::line_count_suffix(self.hidden_line_count));
         }
         if let Some(suffix) = self.suffix.as_deref().filter(|suffix| !suffix.is_empty()) {
             text.push_str(" · ");
@@ -110,7 +115,7 @@ mod tests {
             review_anchors: vec![7],
         };
 
-        assert_eq!(activity.display_text(), "• Ran 1 command · +3 lines");
+        assert_eq!(activity.display_text(), "• Ran a command · +3 lines");
     }
 
     #[test]

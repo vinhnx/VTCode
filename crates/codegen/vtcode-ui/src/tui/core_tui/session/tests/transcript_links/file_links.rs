@@ -622,3 +622,38 @@ fn explicit_transcript_file_link_uses_theme_accent_color() {
     assert_eq!(linked_span.style.fg, themed_inline_colors().tool_accent.map(ratatui_color_from_ansi));
     assert!(linked_span.style.add_modifier.contains(Modifier::UNDERLINED));
 }
+#[test]
+fn a_status_row_paints_no_marker_and_keeps_its_link_on_the_text() {
+    let url = "https://example.com/status";
+    for kind in [InlineMessageKind::Tool, InlineMessageKind::Pty, InlineMessageKind::Info] {
+        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        session.push_line(kind, vec![make_segment(&format!("• Ran open {url}"))]);
+
+        let rows = session.reflow_message_lines(0, 80, false);
+        let row = rows.iter().find(|row| row.line.width() > 0).expect("status row");
+        let text: String = row.line.spans.iter().map(|span| span.content.as_ref()).collect();
+        assert!(text.trim_start().starts_with("Ran open"), "{kind:?}: {text:?}");
+        // Other kinds find links later, in the painted text.
+        assert!(kind != InlineMessageKind::Tool || !row.explicit_links.is_empty());
+        for link in &row.explicit_links {
+            assert_eq!(&text[link.start..link.end], url, "{kind:?}");
+            assert_eq!(link.start_col, text.find(url).expect("url"), "{kind:?}: ASCII row, so columns equal bytes");
+        }
+    }
+}
+#[test]
+fn a_list_in_a_reply_or_program_output_keeps_its_bullets() {
+    for kind in [InlineMessageKind::Agent, InlineMessageKind::Pty] {
+        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        session.push_line(kind, vec![make_segment("• First point")]);
+
+        let rows = session.reflow_message_lines(0, 80, false);
+        let text: String = rows
+            .iter()
+            .flat_map(|row| &row.line.spans)
+            .map(|span| span.content.as_ref())
+            .collect();
+
+        assert!(text.contains("• First point"), "{kind:?}: {text:?}");
+    }
+}

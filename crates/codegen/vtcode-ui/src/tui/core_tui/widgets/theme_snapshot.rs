@@ -9,9 +9,9 @@ use super::SessionWidget;
 use crate::tui::core_tui::session::Session;
 use crate::tui::ui::shell_syntax::{ShellLineStyles, shell_syntax_segments_with_highlighted};
 
-fn status_segment(color: AnsiColor) -> InlineSegment {
+fn verb_segment(color: AnsiColor) -> InlineSegment {
     InlineSegment {
-        text: "• ".to_string(),
+        text: "Ran".to_string(),
         style: Arc::new(InlineTextStyle {
             color: Some(AnsiColorEnum::Ansi(color)),
             ..InlineTextStyle::default()
@@ -28,7 +28,7 @@ fn color_name(color: Option<AnsiColorEnum>) -> String {
     }
 }
 
-fn rendered_bullet_colors() -> Vec<Color> {
+fn rendered_verb_colors() -> Vec<Color> {
     let theme = InlineTheme {
         foreground: Some(AnsiColorEnum::Ansi(AnsiColor::White)),
         background: Some(AnsiColorEnum::Ansi(AnsiColor::Black)),
@@ -43,9 +43,13 @@ fn rendered_bullet_colors() -> Vec<Color> {
         session.push_line(
             InlineMessageKind::Tool,
             vec![
-                status_segment(color),
                 InlineSegment {
-                    text: format!("{status} command"),
+                    text: "• ".to_string(),
+                    style: Arc::new(InlineTextStyle::default()),
+                },
+                verb_segment(color),
+                InlineSegment {
+                    text: format!(" {status} command"),
                     style: Arc::new(InlineTextStyle::default()),
                 },
             ],
@@ -59,22 +63,17 @@ fn rendered_bullet_colors() -> Vec<Color> {
             let mut widget = SessionWidget::new(&mut session);
             (&mut widget).render(frame.area(), frame.buffer_mut());
         })
-        .expect("render status bullets");
+        .expect("render status rows");
 
-    terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .filter(|cell| cell.symbol() == "•")
-        .map(|cell| cell.fg)
-        .collect()
+    let cells = terminal.backend().buffer().content();
+    assert!(cells.iter().all(|cell| cell.symbol() != "•"), "status rows paint no marker");
+    cells.iter().filter(|cell| cell.symbol() == "R").map(|cell| cell.fg).collect()
 }
 
 #[test]
-fn tool_status_bullets_and_uniform_shell_fallback() {
-    let bullet_colors = rendered_bullet_colors();
-    assert_eq!(bullet_colors, vec![Color::Green, Color::Red, Color::Yellow]);
+fn tool_status_verbs_and_uniform_shell_fallback() {
+    let verb_colors = rendered_verb_colors();
+    assert_eq!(verb_colors, vec![Color::Green, Color::Red, Color::Yellow]);
 
     let styles = ShellLineStyles::new();
     let uniform_style = AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Cyan)));
@@ -91,10 +90,10 @@ fn tool_status_bullets_and_uniform_shell_fallback() {
     assert_ne!(command.style.color, option.style.color);
 
     let rendered = format!(
-        "success • prefix: {:?}\nfailure • prefix: {:?}\nwarning • prefix: {:?}\nuniform shell highlight fallback:\n  command cargo: {}\n  option -p: {}\n  semantic colors distinct: {}",
-        bullet_colors[0],
-        bullet_colors[1],
-        bullet_colors[2],
+        "success verb: {:?}\nfailure verb: {:?}\nwarning verb: {:?}\nuniform shell highlight fallback:\n  command cargo: {}\n  option -p: {}\n  semantic colors distinct: {}",
+        verb_colors[0],
+        verb_colors[1],
+        verb_colors[2],
         color_name(command.style.color),
         color_name(option.style.color),
         command.style.color != option.style.color,

@@ -316,8 +316,9 @@ Transcript Review.
 
 ## Running Commands and Agents
 
-- A running command shows its output size as it grows: `• Ran cargo check · +128 lines`. When it finishes, the row
-  collapses to `• Ran 1 command · +128 lines`. The count stops at the moment a command moves to the background.
+- A running command shows its output size as it grows: `Running cargo check · +128 lines`. When it finishes, the row
+  collapses to `Ran a command · +128 lines`. The row of a command that keeps running after its call returned ends with
+  `· in background`, and its count stops at that moment.
 - When a turn ends while delegated agents still work, the status reads `Waiting on N agents...` and the completion
   notification is held. The composer stays usable. VT Code resumes the main agent when an agent finishes, unless you
   stopped that agent or its result was already read.

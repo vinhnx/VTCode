@@ -10,6 +10,7 @@ use ratatui_cheese::input::{Input, InputState};
 use super::{Session, ToolOutputBlock};
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::session::action::Action;
+use crate::tui::core_tui::session::blank_status_marker;
 use crate::tui::core_tui::session::list_panel::input_styles_from_theme;
 use crate::tui::core_tui::session::text_utils::strip_ansi_codes;
 use crate::tui::core_tui::style::{ratatui_color_from_ansi, ratatui_style_from_inline};

@@ -1,4 +1,4 @@
-use vtcode_commons::tool_headlines::strip_line_count_suffix;
+use vtcode_commons::tool_headlines::{strip_background_suffix, strip_line_count_suffix};
 
 use super::*;
 
@@ -24,9 +24,11 @@ impl AppSession {
         // A non-PTY capture is recorded after the live PTY stream has rendered
         // its command header. Restrict the fallback search to the current
         // trailing PTY block so repeated commands cannot borrow an older
-        // header from the conversation.
+        // header from the conversation. The notice of a failed command is
+        // saved before its output is, so it may already follow that block.
         let recorded_at_line = self.core.lines.len();
-        let mut anchor_search_start = recorded_at_line;
+        let live_end = recorded_at_line - self.trailing_notice_count();
+        let mut anchor_search_start = live_end;
         while anchor_search_start > 0
             && self
                 .core
@@ -36,7 +38,7 @@ impl AppSession {
         {
             anchor_search_start -= 1;
         }
-        let anchor_line = self.find_live_pty_anchor(lines.first().map(String::as_str), anchor_search_start);
+        let anchor_line = self.find_live_pty_anchor(lines.first().map(String::as_str), anchor_search_start, live_end);
 
         self.tool_output_blocks.push(ToolOutputBlock {
             id,
@@ -77,9 +79,19 @@ impl AppSession {
         }
     }
 
-    fn find_live_pty_anchor(&self, header: Option<&str>, search_start: usize) -> Option<usize> {
+    /// Diagnostic rows at the end of the transcript.
+    fn trailing_notice_count(&self) -> usize {
+        self.core
+            .lines
+            .iter()
+            .rev()
+            .take_while(|line| line.diagnostic.is_some())
+            .count()
+    }
+
+    fn find_live_pty_anchor(&self, header: Option<&str>, search_start: usize, end: usize) -> Option<usize> {
         let header = header.map(normalize_tool_output_header)?;
-        let mut index = self.core.lines.len();
+        let mut index = end;
         while index > search_start {
             let line_index = index - 1;
             let line = self.core.lines.get(line_index)?;
@@ -87,8 +99,9 @@ impl AppSession {
                 break;
             }
             let live_header = folded_pty_header(&self.core, line_index);
-            // The live row ends with its running line count.
-            if strip_line_count_suffix(&live_header).trim_end() == header.trim_end() {
+            // The live row ends with its line count and background status.
+            let shown = strip_line_count_suffix(strip_background_suffix(&live_header));
+            if shows_command_header(shown.trim_end(), header.trim_end()) {
                 return Some(line_index);
             }
             index = line_index;
@@ -230,10 +243,27 @@ impl AppSession {
     }
 
     pub(super) fn collapse_pty_block(&mut self, metadata: CompactActivityMetadata) {
+        // The notice of a failed command already follows its live block. Look
+        // past it only for the block that this capture is anchored to, so the
+        // kept output of another command is never replaced.
+        let notices = self.trailing_notice_count();
+        let live_end = self.core.lines.len() - notices;
+        let owns_block = notices > 0
+            && metadata.review_anchor.is_some_and(|id| {
+                self.tool_output_blocks
+                    .iter()
+                    .any(|block| block.id == id && block.anchor_line.is_some_and(|line| line < live_end))
+            });
+        let (tail, live_end) = if owns_block {
+            (notices, live_end)
+        } else {
+            (0, self.core.lines.len())
+        };
         let pty_count = self
             .core
             .lines
             .iter()
+            .take(live_end)
             .rev()
             .take_while(|line| line.kind == InlineMessageKind::Pty)
             .count();
@@ -253,21 +283,17 @@ impl AppSession {
             return;
         }
 
-        let old_first_removed = self.core.lines.len().saturating_sub(pty_count);
+        let old_first_removed = live_end.saturating_sub(pty_count);
         let preceding_activity = self.compact_activity_entries.last().is_some_and(|entry| {
             entry.line_index + 1 == old_first_removed && entry.metadata.group_id == metadata.group_id
         });
         let remove_count = pty_count + usize::from(preceding_activity);
-        let first_removed = self.core.lines.len().saturating_sub(remove_count);
+        let line_index = live_end.saturating_sub(remove_count);
         let segments = tool_output_viewer::compact_activity_segments(self, &metadata);
-        self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
-            count: remove_count,
-            kind: InlineMessageKind::Info,
-            lines: vec![segments],
-            link_ranges: None,
-        });
-        self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
-        let line_index = self.core.lines.len().saturating_sub(1);
+        self.core
+            .replace_before_tail(tail, remove_count, InlineMessageKind::Info, vec![segments], None);
+        self.core.request_transcript_clear();
+        self.compact_activity_entries.retain(|entry| entry.line_index < line_index);
         self.compact_activity_entries
             .push(CompactActivityEntry { line_index, metadata: metadata.clone() });
         self.update_tool_output_anchors(&metadata, line_index);
@@ -297,4 +323,15 @@ impl AppSession {
         self.trim_tool_output_blocks();
         self.core.mark_dirty();
     }
+}
+
+/// Whether the live header `shown` is `header`, which a narrow terminal may
+/// have shortened in the middle.
+fn shows_command_header(shown: &str, header: &str) -> bool {
+    shown == header
+        || shown.split_once('…').is_some_and(|(head, tail)| {
+            header
+                .strip_prefix(head)
+                .is_some_and(|rest| rest.len() >= tail.len() && rest.ends_with(tail))
+        })
 }

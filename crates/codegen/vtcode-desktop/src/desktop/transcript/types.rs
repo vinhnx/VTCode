@@ -36,6 +36,7 @@ pub(in crate::desktop) struct NoticePayload {
     /// Goal notices carry Markdown objectives; folded entries keep that
     /// treatment so raw markers never surface in the expanded stack.
     pub(in crate::desktop) markdown: bool,
+    pub(in crate::desktop) is_compaction: bool,
 }
 
 /// Canonical activity-status labels.
@@ -197,57 +198,15 @@ impl RunClock {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::desktop) struct ActivityGroupSummary {
+    /// Rows from the head to the last tool row, with the hidden changes between.
+    pub span: u16,
+    /// Tool rows in the group.
     pub total: u16,
-    pub running: u16,
-    pub failed: u16,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ToolActivityStatus {
-    pub(super) running: bool,
-    pub(super) failed: bool,
 }
 
 impl ActivityGroupSummary {
-    pub(crate) fn for_status(status: ToolActivityStatus) -> Self {
-        Self {
-            total: 1,
-            running: u16::from(status.running),
-            failed: u16::from(status.failed),
-        }
-    }
-
-    pub(super) fn add_status(&mut self, status: ToolActivityStatus) {
-        self.total += 1;
-        self.running += u16::from(status.running);
-        self.failed += u16::from(status.failed);
-    }
-
-    pub(super) fn remove_status(&mut self, status: ToolActivityStatus) {
-        debug_assert!(self.total > 0, "a group summary cannot remove a missing tool row");
-        debug_assert!(!status.running || self.running > 0, "running group count must include the removed row");
-        debug_assert!(!status.failed || self.failed > 0, "failed group count must include the removed row");
-        self.total -= 1;
-        self.running -= u16::from(status.running);
-        self.failed -= u16::from(status.failed);
-    }
-
-    pub(super) fn replace_status(&mut self, previous: ToolActivityStatus, next: ToolActivityStatus) {
-        debug_assert!(!previous.running || self.running > 0, "running group count must include the replaced row");
-        debug_assert!(!previous.failed || self.failed > 0, "failed group count must include the replaced row");
-        self.running = self.running - u16::from(previous.running) + u16::from(next.running);
-        self.failed = self.failed - u16::from(previous.failed) + u16::from(next.failed);
-    }
-}
-
-impl ToolActivityStatus {
-    pub(crate) fn from_text(text: &str) -> Self {
-        let state = ActivityState::from_status(text.lines().next().unwrap_or_default());
-        Self {
-            running: state == ActivityState::Running,
-            failed: state == ActivityState::Failed,
-        }
-    }
+    /// A group of one tool row.
+    pub(super) const ONE: Self = Self { span: 1, total: 1 };
 }
 
 /// Structured payload for a file-change activity row.

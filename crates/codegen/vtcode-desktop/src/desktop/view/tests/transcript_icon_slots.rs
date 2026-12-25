@@ -3,6 +3,7 @@
 //! measures resolved bounds instead.
 
 use super::*;
+use crate::desktop::view::{EditTotals, ToolCategory};
 
 #[gpui_kit::test]
 fn transcript_indicators_and_chevrons_use_xsmall_glyphs_in_a_fixed_slot(cx: &mut TestAppContext) {
@@ -35,21 +36,20 @@ fn transcript_indicators_and_chevrons_use_xsmall_glyphs_in_a_fixed_slot(cx: &mut
         let slot = super::super::themes::layout::ICON_SLOT.to_pixels(window.rem_size());
         let gap = super::super::themes::layout::gap::TITLE.to_pixels(window.rem_size());
 
-        let kind_slot = window.find("tool-kind-slot-icons").bounds();
-        let kind_glyph = window.find("tool-kind-glyph-icons").bounds();
+        let lane = window.find("tool-lane-icons").bounds();
         let chevron_slot = window.find("tool-chevron-slot-icons").bounds();
         let chevron_glyph = window.find("tool-chevron-glyph-icons").bounds();
         let title = window.find("tool-title-icons").bounds();
-        assert_eq!(kind_slot.size.width, slot, "kind icon keeps the fixed slot");
+        assert_eq!(lane.size.width, slot, "the empty lane keeps the fixed slot");
+        assert!(window.try_find("tool-indicator-icons-spinner").is_none(), "a finished call shows no spinner");
         assert_eq!(chevron_slot.size.width, slot, "chevron keeps the fixed slot");
-        assert!(kind_glyph.size.width > px(0.) && kind_glyph.size.width <= px(12.), "kind glyph: {kind_glyph:?}");
         assert!(
             chevron_glyph.size.width > px(0.) && chevron_glyph.size.width <= px(12.),
             "chevron glyph: {chevron_glyph:?}"
         );
         assert!(
-            (title.origin.x - kind_slot.right() - gap).abs() <= px(1.),
-            "shrinking the glyph must not move the title spine: {title:?} {kind_slot:?}"
+            (title.origin.x - lane.right() - gap).abs() <= px(1.),
+            "the empty lane holds the title spine: {title:?} {lane:?}"
         );
 
         let spinner = window.find("tool-indicator-live-spinner").bounds();
@@ -149,30 +149,77 @@ fn command_cards_start_on_the_title_spine(cx: &mut TestAppContext) {
     }
 }
 
-/// Group markers use the same glyph size as tool rows.
+fn command(id: &str, status: &str) -> TranscriptItem {
+    let mut row = TranscriptItem::new(id.into(), "tool".into(), "Ran cargo test".into(), status.into());
+    row.command = Some("cargo test".into());
+    row
+}
+
+/// The verb, the spinner and the status text all follow the row's state.
 #[gpui_kit::test]
-fn idle_group_markers_match_tool_glyphs(cx: &mut TestAppContext) {
+fn a_tool_row_follows_its_state(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        let mut verb_left = None;
+        for (status, awaiting, verb, spinner, note) in [
+            ("in progress", true, "Run", false, Some("waiting for approval")),
+            ("in progress", false, "Running", true, None),
+            ("completed", false, "Ran", false, None),
+            ("failed (exit 101)", false, "Ran", false, Some("failed (exit 101)")),
+            ("interrupted", false, "Ran", false, Some("interrupted")),
+        ] {
+            view.update(cx, |view, _| {
+                view.transcript.clear();
+                let mut row = command("run", status);
+                row.awaiting_approval = awaiting;
+                view.transcript.push(row);
+                view.transcript.toggle_activity_group("run");
+            });
+            window.render_frame(cx);
+            let label = window.find("tool-run").label().map(str::to_owned).unwrap_or_default();
+            assert!(label.contains(&format!("{verb} cargo test")), "{status}: {label}");
+            assert_eq!(window.try_find("tool-indicator-run-spinner").is_some(), spinner, "{status}: row spinner");
+            assert_eq!(
+                window.try_find("activity-group-running-indicator-run").is_some(),
+                spinner,
+                "{status}: group spinner"
+            );
+            assert_eq!(window.try_find("tool-status-run").is_some(), note.is_some(), "{status}: status text");
+            if let Some(note) = note {
+                assert!(label.contains(note), "{status}: the label names the visible status: {label}");
+            }
+            let left = window.find("tool-title-verb-run").bounds().left();
+            assert_eq!(*verb_left.get_or_insert(left), left, "{status}: the verb never moves");
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn group_rows_read_as_one_sentence_with_a_following_chevron(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
-            for id in ["first", "second"] {
-                view.transcript.push(TranscriptItem::new(
-                    id.into(),
-                    "tool".into(),
-                    "Read Cargo.toml".into(),
-                    "completed".into(),
-                ));
-            }
-            view.transcript.push(TranscriptItem::new(
-                "prose".into(),
-                "assistant".into(),
-                "VT Code".into(),
-                "Done.".into(),
-            ));
+            view.transcript.push(command("first", "failed (exit 101)"));
+            let mut edit =
+                TranscriptItem::new("edit".into(), "tool".into(), "Edited main.rs".into(), "completed".into());
+            edit.activity_category = Some(ToolCategory::Edit);
+            edit.edit_path = Some("src/main.rs".into());
+            edit.edit_totals = Some(EditTotals { additions: 3, deletions: 0 });
+            view.transcript.push(edit);
         });
         window.render_frame(cx);
-        let glyph = window.find("activity-group-glyph-first").bounds();
-        assert!(glyph.size.width > px(0.) && glyph.size.width <= px(12.), "group glyph: {glyph:?}");
+        assert_eq!(
+            window.find("activity-group-first").label(),
+            Some("Expand Edited main.rs, ran a command, Tests failed +3")
+        );
+        let sentence = window.find("activity-group-summary-label-first").bounds();
+        let failed = window.find("activity-group-tests-failed-first").bounds();
+        let counts = window.find("activity-group-change-counts-first").bounds();
+        let chevron = window.find("activity-group-chevron-first").bounds();
+        let row = window.find("activity-group-label-first").bounds();
+        assert!(sentence.right() < failed.left() && failed.right() < counts.left() && counts.right() < chevron.left());
+        assert!(chevron.right() < row.right() - px(40.), "the chevron follows the text: {chevron:?} in {row:?}");
     })
     .unwrap();
 }

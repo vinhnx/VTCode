@@ -782,7 +782,7 @@ pub use vtcode_exec_events::harness_is_user_visible;
 mod line_count;
 mod session_poll;
 
-pub use line_count::{line_count_suffix, strip_line_count_suffix};
+pub use line_count::{IN_BACKGROUND, line_count_suffix, strip_background_suffix, strip_line_count_suffix};
 pub use session_poll::{SessionPollKey, poll_run_tick, session_poll_key};
 
 #[cfg(test)]

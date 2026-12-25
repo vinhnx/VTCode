@@ -533,6 +533,7 @@ impl DesktopView {
         self.transcript_view.hovered_message = None;
         self.transcript_view.command_output_scrolls.clear();
         self.tool_tail_cache.clear();
+        self.activity_digest_cache.clear();
         self.transcript_view.transcript_layout_settled = false;
         self.transcript_view.filter_matches = None;
         self.transcript.clear();

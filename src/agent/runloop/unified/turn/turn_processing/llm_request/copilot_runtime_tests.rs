@@ -686,7 +686,7 @@ async fn vtcode_tool_calls_render_transcript_output_via_shared_pipeline() {
     );
     assert!(
         stripped_text.contains("Ran cat")
-            || stripped_text.contains("Ran 1 command")
+            || stripped_text.contains("Ran a command")
             || stripped_text.contains("Run command"),
         "expected a compact command preview in transcript, got: {stripped_text}"
     );

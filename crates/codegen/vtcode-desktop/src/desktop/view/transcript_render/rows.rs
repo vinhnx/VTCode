@@ -20,13 +20,35 @@ impl DesktopView {
             rust_i18n::t!("app.transcript.archived_output").to_string()
         };
         let state = ActivityState::from_status(&status);
-        let icon_color = Self::activity_status_color(state, colors);
-        let kind_icon = Self::transcript_tool_kind_icon(item.tool_name.as_deref(), item.activity_category);
+        let title = title_in_state(&item.title, state, item.awaiting_approval).into_owned();
+        let working = state == ActivityState::Running && !item.awaiting_approval;
+        let status_text = Self::transcript_tool_status(item, state, &status);
+        // Assistive text names the state that the row shows.
+        let status = status_text.as_ref().map_or(status, ToString::to_string);
+        // An empty search is an answer, not an error.
+        let status_color = if item.is_empty_search() {
+            themes::muted_text(&colors)
+        } else {
+            Self::activity_status_color(state, colors)
+        };
+        let status_label = status_text.map(|text| {
+            div()
+                .id(format!("tool-status-{}", item.id))
+                .test_support()
+                .flex_shrink_0()
+                // Bound so backend strings ellipsize instead of pushing the
+                // title and chevron out of the row.
+                .max_w(px(320.))
+                .truncate()
+                .text_size(themes::layout::typography::ROW)
+                .text_color(status_color)
+                .child(text)
+        });
         let edit_path = item.edit_path.as_ref().map(ToString::to_string);
         let header = if let Some(path) = edit_path {
             let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
-            let title = item.title.to_string();
-            let suffix = title
+            let suffix = item
+                .title
                 .strip_prefix("Edited ")
                 .and_then(|rest| rest.strip_prefix(&name))
                 .unwrap_or("")
@@ -68,18 +90,13 @@ impl DesktopView {
                                 .flex()
                                 .items_center()
                                 .gap(themes::layout::gap::TITLE)
+                                .child(Self::transcript_tool_lane(&item.id, working, colors))
                                 .child(
-                                    transcript_icon_slot(Self::render_transcript_tool_indicator(
-                                        "tool-indicator",
-                                        &item.id,
-                                        state,
-                                        icon_color,
-                                        kind_icon,
-                                    ))
-                                    .id(format!("tool-kind-slot-{}", item.id))
-                                    .test_support(),
-                                )
-                                .child(div().id(format!("tool-title-verb-{}", item.id)).test_support().child("Edited")),
+                                    div()
+                                        .id(format!("tool-title-verb-{}", item.id))
+                                        .test_support()
+                                        .child(split_tool_title_verb(&title).0.to_owned()),
+                                ),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.transcript.toggle_tool(&toggle_id);
@@ -116,14 +133,7 @@ impl DesktopView {
                         .child(suffix.trim_start().to_string()),
                 )
                 .child(div().flex_1())
-                .when(state != ActivityState::Completed, |row| {
-                    row.child(
-                        div()
-                            .text_size(themes::layout::typography::ROW)
-                            .text_color(themes::muted_text(&colors))
-                            .child(status.clone()),
-                    )
-                })
+                .children(status_label)
                 .child(
                     desktop_ghost_button(format!("tool-chevron-{item_id}"))
                         .accessibility_label(details_label())
@@ -154,12 +164,12 @@ impl DesktopView {
                         } else {
                             rust_i18n::t!("app.transcript.show_details").to_string()
                         },
-                        title = item.title.as_str(),
+                        title = title.as_str(),
                         status = status.as_str()
                     )
                     .to_string(),
                 )
-                .tooltip(format!("{} · {status}", item.title))
+                .tooltip(format!("{title} · {status}"))
                 .aria_expanded(item.expanded)
                 // Small keeps the shared title spine: every transcript
                 // disclosure row (tool, activity, notice, turn header) starts
@@ -174,40 +184,14 @@ impl DesktopView {
                         .gap(themes::layout::gap::TITLE)
                         .min_w_0()
                         .w_full()
-                        .child(
-                            transcript_icon_slot(Self::render_transcript_tool_indicator(
-                                "tool-indicator",
-                                &item.id,
-                                state,
-                                icon_color,
-                                kind_icon,
-                            ))
-                            .id(format!("tool-kind-slot-{}", item.id))
-                            .test_support(),
-                        )
+                        .child(Self::transcript_tool_lane(&item.id, working, colors))
                         .child(Self::transcript_tool_title(
                             &item.id,
-                            item.title.as_str(),
+                            &title,
                             Self::tool_row_title_color(state, colors),
                             cx.theme().mono_font_family.clone(),
                         ))
-                        // Completed rows drop the redundant visible label;
-                        // the accessible name retains status for every row.
-                        .when(state != ActivityState::Completed, |row| {
-                            row.child(
-                                div()
-                                    .id(format!("tool-status-{}", item.id))
-                                    .test_support()
-                                    .flex_shrink_0()
-                                    // Bound so backend strings ellipsize instead of
-                                    // pushing the title and chevron out of the row.
-                                    .max_w(px(320.))
-                                    .truncate()
-                                    .text_size(themes::layout::typography::ROW)
-                                    .text_color(themes::muted_text(&colors))
-                                    .child(status.to_string()),
-                            )
-                        })
+                        .children(status_label)
                         .child(
                             transcript_chevron_lane_with_glyph_id(
                                 format!("tool-chevron-glyph-{}", item.id),

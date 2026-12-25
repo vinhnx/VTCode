@@ -75,6 +75,7 @@ mod messages;
 pub(crate) mod mode_switch_guard;
 mod overlay_state;
 mod reflow;
+pub(crate) use reflow::blank_status_marker;
 mod scroll_state;
 mod spinner;
 mod state;

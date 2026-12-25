@@ -38,9 +38,11 @@ impl Transcript {
             return 0;
         }
 
+        // A change whose edit is on an older page can lead the list.
+        let first_tool = self.items.iter().position(|item| !item.is_hidden_change()).unwrap_or(0);
         let previous_first_tool_expanded = self
             .items
-            .front()
+            .get(first_tool)
             .filter(|item| item.is_tool())
             .map(|item| item.activity_expanded || (!item.activity_grouped && item.expanded));
         let mut merged = VecDeque::with_capacity(self.items.len() + count);
@@ -52,7 +54,7 @@ impl Transcript {
         self.rebuild_activity_group_flags();
         self.refresh_trailing_tool_group_start();
         if let Some(expanded) = previous_first_tool_expanded
-            && let Some(group) = self.activity_group(count)
+            && let Some(group) = self.activity_group(count + first_tool)
             && group.start < count
         {
             for item in self.items.range_mut(group) {
@@ -65,7 +67,7 @@ impl Transcript {
             .iter()
             .enumerate()
             .skip(count)
-            .find_map(|(index, item)| (!item.is_tool()).then_some(index))
+            .find_map(|(index, item)| (!item.continues_activity_group()).then_some(index))
             .unwrap_or(self.items.len())
             .max(count.saturating_add(1).min(self.items.len()));
         if affected_end > 0 {
@@ -89,7 +91,7 @@ impl Transcript {
             if removed.as_ref().is_some_and(|row| row.session_poll.is_some()) {
                 self.coalesced_call_rows.retain(|_, survivor| survivor != id);
             }
-            let removed_was_tool = removed.as_ref().is_some_and(|item| item.is_tool());
+            let removed_was_tool = removed.as_ref().is_some_and(TranscriptItem::continues_activity_group);
             if let Some(removed) = removed.as_ref().filter(|item| item.turn_group_head) {
                 self.promote_turn_group_head(removed.turn_id.as_deref());
             }
@@ -106,15 +108,15 @@ impl Transcript {
                 || index
                     .checked_sub(1)
                     .and_then(|i| self.items.get(i))
-                    .is_some_and(TranscriptItem::is_tool)
-                || self.items.get(index).is_some_and(TranscriptItem::is_tool)
+                    .is_some_and(TranscriptItem::continues_activity_group)
+                || self.items.get(index).is_some_and(TranscriptItem::continues_activity_group)
             {
                 let mut start = index;
-                while start > 0 && self.items.get(start - 1).is_some_and(TranscriptItem::is_tool) {
+                while start > 0 && self.items.get(start - 1).is_some_and(TranscriptItem::continues_activity_group) {
                     start -= 1;
                 }
                 let mut end = index;
-                while self.items.get(end).is_some_and(TranscriptItem::is_tool) {
+                while self.items.get(end).is_some_and(TranscriptItem::continues_activity_group) {
                     end += 1;
                 }
                 if start < end {
@@ -128,13 +130,14 @@ impl Transcript {
     }
 
     /// Consecutive, turn-compatible tool rows form a presentation group.
+    /// Changes that draw nothing sit between them without ending it.
     pub fn activity_group(&self, index: usize) -> Option<Range<usize>> {
         if !self.items.get(index).is_some_and(|item| item.activity_grouped) {
             return None;
         }
         let start = self.activity_group_start_for(index)?;
-        let total = self.items.get(start)?.activity_group_summary.total;
-        Some(start..start.saturating_add(usize::from(total)).min(self.items.len()))
+        let span = self.items.get(start)?.activity_group_summary.span;
+        Some(start..start.saturating_add(usize::from(span)).min(self.items.len()))
     }
 
     pub(super) fn activity_group_start_for(&self, index: usize) -> Option<usize> {
@@ -158,6 +161,14 @@ impl Transcript {
         Some(start)
     }
 
+    /// Partition the groups again after a change row starts or stops drawing
+    /// its own card.
+    pub(super) fn regroup_activity(&mut self) {
+        self.rebuild_activity_group_flags();
+        self.refresh_trailing_tool_group_start();
+        self.remeasure();
+    }
+
     pub(super) fn rebuild_activity_group_flags(&mut self) {
         let mut start = 0;
         while start < self.items.len() {
@@ -177,24 +188,29 @@ impl Transcript {
                 identity.include(item);
             }
             let mut end = start + 1;
-            while let Some(item) = self.items.get(end).filter(|item| item.is_tool() && identity.accepts(item)) {
-                identity.include(item);
-                end += 1;
+            let mut tools = 1;
+            for (index, item) in self.items.iter().enumerate().skip(end) {
+                if item.is_tool() && identity.accepts(item) {
+                    identity.include(item);
+                    tools += 1;
+                    end = index + 1;
+                } else if !item.is_hidden_change() {
+                    break;
+                }
             }
             // A reader-opened row carries into the group disclosure when it
             // was standalone or is alone now; singleton command rows are
             // grouped from birth, so their own `expanded` must count too.
             let expanded = self.items.get(start).is_some_and(|item| {
-                item.activity_expanded || (item.expanded && (!item.activity_grouped || end - start == 1))
+                item.activity_expanded || (item.expanded && (!item.activity_grouped || tools == 1))
             });
-            let mut summary = ActivityGroupSummary::default();
-            for item in self.items.range(start..end) {
-                summary.add_status(ToolActivityStatus::from_text(&item.text));
-            }
+            let summary = ActivityGroupSummary {
+                span: u16::try_from(end - start).unwrap_or(u16::MAX),
+                total: u16::try_from(tools).unwrap_or(u16::MAX),
+            };
             // Command rows are grouped from birth, even alone, so joining
             // rows never flip the head's presentation and shift layout.
-            let grouped = end - start > 1
-                || (end - start == 1 && self.items.get(start).is_some_and(TranscriptItem::is_command_run_row));
+            let grouped = tools > 1 || self.items.get(start).is_some_and(TranscriptItem::is_command_run_row);
             for index in start..end {
                 if let Some(item) = self.items.get_mut(index) {
                     item.activity_grouped = grouped;
@@ -212,12 +228,12 @@ impl Transcript {
     }
 
     pub(super) fn refresh_trailing_tool_group_start(&mut self) {
-        if !self.items.back().is_some_and(|item| item.is_tool()) {
+        let last = self.items.iter().rposition(|item| !item.is_hidden_change());
+        let Some(mut start) = last.filter(|index| self.items.get(*index).is_some_and(TranscriptItem::is_tool)) else {
             self.trailing_tool_group_start = None;
             self.trailing_tool_group_identity = ActivityGroupIdentity::default();
             return;
-        }
-        let mut start = self.items.len().saturating_sub(1);
+        };
         while start > 0
             && self
                 .items
@@ -228,7 +244,7 @@ impl Transcript {
         }
         self.trailing_tool_group_start = Some(start);
         self.trailing_tool_group_identity = ActivityGroupIdentity::default();
-        for item in self.items.range(start..) {
+        for item in self.items.range(start..).filter(|item| item.is_tool()) {
             self.trailing_tool_group_identity.include(item);
         }
     }

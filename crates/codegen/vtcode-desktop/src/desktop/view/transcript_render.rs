@@ -436,6 +436,13 @@ impl DesktopView {
         // needs `&mut self` while the row borrows the transcript.
         let tool_tail = self.expanded_tool_tail(index);
         let command_scroll = self.command_output_scroll(index, tool_tail.as_ref(), cx);
+        let group = self
+            .transcript
+            .get(index)
+            .is_some_and(|item| item.activity_group_head)
+            .then(|| self.transcript.activity_group(index))
+            .flatten()
+            .map(|range| self.activity_digest_cache.group(&self.transcript, range));
         let Some(item) = self.transcript.get(index) else {
             return div().into_any_element();
         };
@@ -443,11 +450,7 @@ impl DesktopView {
             return div().into_any_element();
         }
         let colors = cx.theme().colors;
-        let group_header = item
-            .activity_group_head
-            .then(|| self.transcript.activity_group(index))
-            .flatten()
-            .map(|range| self.render_activity_group(range, cx));
+        let group_header = group.map(|digest| self.render_activity_group(item, &digest, cx));
         let show_turn_item = !item.turn_grouped || item.turn_group_expanded;
         let show_item = show_turn_item
             && !item.is_hidden_change()

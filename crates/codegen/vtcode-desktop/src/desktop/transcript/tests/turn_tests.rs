@@ -472,14 +472,14 @@ fn completed_turn_projects_work_summary_onto_the_head() {
     let head = transcript.get(0).unwrap();
     assert!(head.turn_group_head);
     let work = head.turn_work.as_ref().expect("the head carries a work snapshot");
-    assert_eq!(work.steps, 3, "every tool row in the turn is a step");
+    assert_eq!(work.facts.other_tools, 3, "every tool row in the turn is a step");
     assert_eq!(work.elapsed, None, "elapsed lands after grouping");
     assert_eq!(work.change_totals, Some((2, 1)), "counts come from the final row's diff projection");
 
     transcript.set_completion_time("turn", "6", "10:15".into(), Some("23m 37s".into()));
     let work = transcript.get(0).unwrap().turn_work.as_ref().unwrap();
     assert_eq!(work.elapsed.as_deref(), Some("23m 37s"), "completion time refreshes the snapshot");
-    assert_eq!(work.steps, 3, "a later completion must not double-count steps");
+    assert_eq!(work.facts.other_tools, 3, "a later completion must not double-count steps");
 }
 
 #[test]
@@ -525,7 +525,7 @@ fn promoted_turn_head_inherits_the_work_snapshot() {
     let head = transcript.get(0).unwrap();
     assert!(head.turn_group_head);
     let work = head.turn_work.as_ref().unwrap();
-    assert_eq!(work.steps, 3);
+    assert_eq!(work.facts.other_tools, 3);
     assert_eq!(work.elapsed.as_deref(), Some("23m 37s"));
     assert_eq!(work.change_totals, Some((2, 1)));
 }
@@ -537,13 +537,13 @@ fn late_tool_append_and_removal_refresh_a_grouped_turn_summary() {
     late.turn_id = Some("turn".into());
     transcript.push(late);
     assert_eq!(
-        transcript.get(0).unwrap().turn_work.as_ref().unwrap().steps,
+        transcript.get(0).unwrap().turn_work.as_ref().unwrap().facts.other_tools,
         4,
         "a late tool row is reflected in the grouped turn header"
     );
     transcript.remove("4");
     assert_eq!(
-        transcript.get(0).unwrap().turn_work.as_ref().unwrap().steps,
+        transcript.get(0).unwrap().turn_work.as_ref().unwrap().facts.other_tools,
         3,
         "removing a grouped step cannot leave the header stale"
     );

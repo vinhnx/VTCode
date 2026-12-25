@@ -311,7 +311,7 @@ async fn compact_command_output_emits_group_metadata_and_complete_capture() {
     let activity = activity.expect("compact command activity should be emitted");
     assert_eq!(activity.review_anchor, Some(capture_id));
     assert_eq!(activity.hidden_line_count, 2);
-    assert_eq!(activity.display_text(), "• Ran 1 command · +2 lines");
+    assert_eq!(activity.display_text(), "• Ran a command · +2 lines");
     assert!(
         commands
             .iter()
@@ -556,4 +556,41 @@ async fn compact_pty_success_with_stderr_collapses_to_row_and_keeps_evidence() {
     let painted = painted_text_excluding_captures(&commands);
     assert!(painted.contains("stderr: diagnostic output"), "stderr evidence stays visible: {painted}");
     assert!(!painted.contains("normal output"), "collapsed body must not repaint: {painted}");
+}
+
+#[tokio::test]
+async fn a_command_left_running_says_so_in_its_compact_row() {
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let running = serde_json::json!({
+        "output": "listening on 3000",
+        "session_id": "run-1",
+        "is_exited": false,
+        "next_continue_args": {"session_id": "run-1"},
+    });
+    let exited = serde_json::json!({"output": "done", "is_exited": true, "exit_code": 0});
+
+    for (command, output) in [("npm run dev", &running), ("ls", &exited)] {
+        render_tool_output_common(
+            &mut renderer,
+            &handle,
+            tools::RUN_PTY_CMD,
+            &serde_json::json!({"command": command}),
+            output,
+            true,
+            None,
+            None,
+        )
+        .await
+        .expect("PTY result should render");
+    }
+
+    let rows = std::iter::from_fn(|| receiver.try_recv().ok())
+        .filter_map(|command| match command {
+            InlineCommand::CollapsePtyBlock(activity) => Some(activity.display_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(rows, ["• Ran a command · +1 line · in background", "• Ran a command · +1 line"]);
 }

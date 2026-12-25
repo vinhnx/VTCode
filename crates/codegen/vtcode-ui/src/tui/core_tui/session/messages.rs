@@ -361,7 +361,20 @@ impl Session {
         lines: Vec<Vec<InlineSegment>>,
         link_ranges: Option<Vec<Vec<InlineLinkRange>>>,
     ) {
+        self.replace_before_tail(0, count, kind, lines, link_ranges);
+    }
+
+    /// Replace the `count` lines above the last `tail` lines, which stay.
+    pub(crate) fn replace_before_tail(
+        &mut self,
+        tail: usize,
+        count: usize,
+        kind: InlineMessageKind,
+        lines: Vec<Vec<InlineSegment>>,
+        link_ranges: Option<Vec<Vec<InlineLinkRange>>>,
+    ) {
         let pinned = self.pin_scroll_anchor();
+        let tail_lines = self.lines.split_off(self.lines.len().saturating_sub(tail));
         let remove_count = min(count, self.lines.len());
         let first_removed = self.lines.len().saturating_sub(remove_count);
         self.collapsed_pastes.retain(|paste| paste.line_index < first_removed);
@@ -381,6 +394,7 @@ impl Session {
                 revision,
             });
         }
+        self.lines.extend(tail_lines);
         self.mark_line_dirty(first_dirty);
         self.invalidate_scroll_metrics();
         self.restore_pinned_anchor(pinned);

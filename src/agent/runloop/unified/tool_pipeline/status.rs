@@ -33,6 +33,11 @@ impl ToolDisplayStatus {
     }
 }
 
+/// Whether a command call returned while its process still runs.
+pub(crate) fn command_left_running(output: &Value) -> bool {
+    output.get("is_exited").and_then(Value::as_bool) == Some(false)
+}
+
 fn has_warning_payload(warning: &Value) -> bool {
     match warning {
         Value::Bool(enabled) => *enabled,
@@ -101,6 +106,11 @@ impl ToolExecutionStatus {
             Self::Failure { .. } | Self::Timeout { .. } => ToolDisplayStatus::Failure,
             Self::Cancelled => ToolDisplayStatus::Warning,
         }
+    }
+
+    /// Whether the call returned while its command still runs.
+    pub(crate) fn left_running(&self) -> bool {
+        matches!(self, Self::Success { output, .. } if command_left_running(output))
     }
 
     pub(crate) fn error(&self) -> Option<&ToolExecutionError> {
@@ -362,6 +372,20 @@ impl ToolBatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_command_that_has_not_exited_is_left_running() {
+        let success = |output| ToolExecutionStatus::Success {
+            output,
+            stdout: None,
+            modified_files: Vec::new(),
+            command_success: true,
+        };
+        assert!(success(serde_json::json!({"is_exited": false, "session_id": "run-1"})).left_running());
+        assert!(!success(serde_json::json!({"is_exited": true, "exit_code": 0})).left_running());
+        assert!(!success(serde_json::json!({"output": "text"})).left_running());
+        assert!(!ToolExecutionStatus::Cancelled.left_running());
+    }
 
     #[test]
     fn empty_batch_stats() {

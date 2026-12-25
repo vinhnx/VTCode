@@ -104,16 +104,25 @@ The draft and placeholder use `typography::ROW`, the same size as the controls b
 Tool, activity, notice, and turn headers share this structure:
 
 1. A `.small()` ghost button keeps the 24px control height and 14px label.
-2. Its first child is `transcript_icon_slot(...)`, never a bare icon.
+2. Its first child is the 16px lane. Tool, activity, and turn rows leave it empty and use it only for the spinner of
+   live work (`transcript_tool_lane`); a notice puts its tone marker there. Never put a kind or status icon in it.
 3. The title follows at `gap::TITLE`; it must land on `TITLE_SPINE`.
-4. The chevron occupies the same fixed `ICON_SLOT` at the trailing edge.
+4. The chevron follows the text in a fixed `ICON_SLOT`, so it stays beside a short sentence. Only the sentence truncates.
 
 Shrinking a glyph does not mean shrinking the button. Tool indicators, disclosure chevrons, and running spinners use Kit
 `xsmall` (12px) glyphs inside the unchanged 16px slot. Do not change a row to `.xsmall()` to make its icon smaller: that
 changes the button height, moves the title, and breaks the shared spine.
 
-Completed tool rows use the muted color for their icon; the accessibility label still announces completion. Running,
-failed, and interrupted rows keep their semantic colors. Command cards are inset by `padding::TITLE_SPINE`, so the card
+Words carry status. A row leads with its verb in the tense of its state: `Running cargo test`, then `Ran cargo test`. A
+finished row shows no spinner. Failed and interrupted rows spell out the status in its semantic color, and the
+accessibility label announces every state.
+
+Activity groups and finished turns are one component, `render_activity_callout`: a sentence, `Tests failed` in the
+danger color when the latest test command failed, the line counts, and the chevron. The sentence comes from
+`vtcode_commons::activity_summary`, for example `Edited 12 files, ran 10 commands, 1 failed`. Work in progress leads, as
+in `Running a command, edited 2 files`. A finished turn adds its duration after ` · `.
+
+Command cards are inset by `padding::TITLE_SPINE`, so the card
 edge meets the title text. "Edited" rows use the same `gap::TITLE` rhythm and mono file name as other tool rows.
 
 ## Changed-files card

@@ -85,7 +85,7 @@ pub(super) async fn apply_skill_command_outcome(
             match run_result {
                 Ok(result) => {
                     drop(loading_spinner);
-                    ctx.renderer.render_markdown_output(MessageStyle::Output, &result)?;
+                    ctx.renderer.render_markdown_output(MessageStyle::Response, &result)?;
                     ctx.conversation_history
                         .push(uni::Message::user(format!("/skills use {skill_name} [executed]")));
 

@@ -47,9 +47,6 @@ fn transcript_copy_is_localized_for_every_language() {
             "app.transcript.app_refused_title",
             "app.transcript.plan_title",
             "app.transcript.decision_title",
-            "app.transcript.activity_total",
-            "app.transcript.activity_running",
-            "app.transcript.activity_failed",
             "app.transcript.collapse",
             "app.transcript.expand",
             "app.transcript.copy_output_for",
@@ -95,12 +92,6 @@ fn transcript_copy_is_localized_for_every_language() {
         for marker in ["demo-tool", "demo-tier", "demo-uris"] {
             assert!(refused.contains(marker), "{locale}: {refused}");
         }
-        let total = rust_i18n::t!("app.transcript.activity_total", locale = locale, total = 7).to_string();
-        assert!(total.contains('7'), "{locale}: {total}");
-        let running = rust_i18n::t!("app.transcript.activity_running", locale = locale, count = 3).to_string();
-        assert!(running.contains('3'), "{locale}: {running}");
-        let failed = rust_i18n::t!("app.transcript.activity_failed", locale = locale, count = 9).to_string();
-        assert!(failed.contains('9'), "{locale}: {failed}");
         let copy = rust_i18n::t!("app.transcript.copy_output_for", locale = locale, title = "demo-title").to_string();
         assert!(copy.contains("demo-title"), "{locale}: {copy}");
         let next = rust_i18n::t!("app.transcript.filter_next", locale = locale, position = 2, total = 7).to_string();

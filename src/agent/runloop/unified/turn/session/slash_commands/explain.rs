@@ -164,7 +164,7 @@ pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> 
         } else {
             render_summary(&model)
         };
-        ctx.renderer.render_markdown_output(MessageStyle::Info, &text)?;
+        ctx.renderer.render_markdown_output(MessageStyle::Response, &text)?;
     }
     Ok(SlashCommandControl::Continue)
 }

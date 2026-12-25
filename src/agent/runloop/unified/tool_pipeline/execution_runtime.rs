@@ -27,7 +27,7 @@ use super::execution::execute_tool_with_timeout_ref_prevalidated;
 use super::execution_helpers::{build_tool_status_message, is_loop_detection_status, parse_cached_output};
 use super::file_conflict_runtime::{RuntimeToolExecution, into_runtime_tool_execution};
 use super::pty_stream::PtyStreamRuntime;
-use super::status::{TOOL_EXECUTION_METADATA_FIELD, ToolExecutionStatus};
+use super::status::{TOOL_EXECUTION_METADATA_FIELD, ToolExecutionStatus, command_left_running};
 
 struct ProgressCallbackGuard<'a> {
     registry: &'a ToolRegistry,
@@ -259,7 +259,12 @@ pub(super) async fn execute_with_cache_and_streaming(
     .await;
 
     if let Some(runtime) = pty_stream_runtime {
-        runtime.shutdown(pty_header_color(&outcome)).await;
+        let color = pty_header_color(&outcome);
+        if outcome.left_running() {
+            runtime.detach(color).await;
+        } else {
+            runtime.shutdown(color).await;
+        }
     }
     if let Some(coalescer) = output_coalescer.as_ref() {
         coalescer.flush();
@@ -408,7 +413,7 @@ fn should_cache_success_output(name: &str, output: &Value, command_success: bool
     if output.get("process_id").is_some() {
         return false;
     }
-    if output.get("is_exited").and_then(Value::as_bool) == Some(false) {
+    if command_left_running(output) {
         return false;
     }
     if output.get("is_exited").is_some() && output.get("exit_code").is_none() {

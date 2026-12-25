@@ -1,6 +1,7 @@
 //! Compact command summary rendering for completed command outcomes.
 
 use super::*;
+use crate::agent::runloop::unified::tool_pipeline::status::command_left_running;
 use vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH;
 use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args, session_poll_key};
 use vtcode_core::tools::recovery_guidance::{FALLBACK_TOOL_ARGS_KEY, FALLBACK_TOOL_KEY, NEXT_ACTION_KEY};
@@ -75,7 +76,7 @@ pub(super) fn render_command_summary(
     let stream_label = crate::agent::runloop::unified::tool_summary::stream_label_from_output(output, command_success);
     let summary_ctx = crate::agent::runloop::unified::tool_summary::ToolSummaryRenderContext { workspace_root };
     let status = ToolDisplayStatus::from_command_output(output, command_success);
-    let bullet_color = status.color(ColorPalette::default());
+    let status_color = status.color(ColorPalette::default());
     // Consecutive session polls/waits for one run share a single header
     // (desktop parity, same shared predicate): follow-ups print a compact
     // progress tick instead of a full repeat, but only for clean successes —
@@ -110,7 +111,7 @@ pub(super) fn render_command_summary(
             args_val,
             stream_label,
             &summary_ctx,
-            bullet_color,
+            status_color,
         )
     } else {
         crate::agent::runloop::unified::tool_summary::render_tool_call_summary(
@@ -119,7 +120,7 @@ pub(super) fn render_command_summary(
             args_val,
             stream_label,
             &summary_ctx,
-            bullet_color,
+            status_color,
         )
     };
     if result.is_ok() && clean {
@@ -226,7 +227,8 @@ pub(super) fn complete_capture_unavailable(output: &serde_json::Value, complete_
 }
 
 pub(super) fn has_compact_command_artifact(output: &serde_json::Value, complete_capture: Option<&str>) -> bool {
-    output_text(output, "critical_note").is_some()
+    command_left_running(output)
+        || output_text(output, "critical_note").is_some()
         || stderr_for_inline_display(output).is_some()
         || complete_capture_unavailable(output, complete_capture)
         || COMPACT_COMMAND_ARTIFACT_FIELDS

@@ -1,6 +1,12 @@
 //! `render_tool_output_common`: the central inline-render dispatcher.
 
 use super::*;
+use crate::agent::runloop::unified::tool_pipeline::status::command_left_running;
+
+/// Suffix of a successful compact row whose command still runs.
+fn background_suffix(output: &serde_json::Value) -> Option<String> {
+    command_left_running(output).then(|| vtcode_commons::tool_headlines::IN_BACKGROUND.to_owned())
+}
 
 /// Status suffix carried by a finalized non-success compact row.
 fn non_success_row_suffix(output: &serde_json::Value, status: ToolDisplayStatus) -> String {
@@ -189,7 +195,7 @@ pub(super) async fn render_tool_output_common(
             renderer.collapse_pty_block_to_compact_activity(
                 compact_command_text(name, args_val, workspace_root),
                 compact_hidden_line_count(output, complete_capture.as_deref()),
-                None,
+                background_suffix(output),
                 viewer_id,
             )?;
             renderer.flush_compact_command_group();
@@ -300,7 +306,7 @@ pub(super) async fn render_tool_output_common(
         }
 
         // Send completion as a status line only when the command needs
-        // attention; on success the colored header bullet is sufficient.
+        // attention; success needs no words of its own.
         if !matches!(status, ToolDisplayStatus::Success) {
             if let Some(completion) = compact_run_completion_line(output, status) {
                 let indented = format!("    {}", completion);
@@ -415,7 +421,7 @@ pub(super) async fn render_tool_output_common(
         renderer.render_compact_command_activity(
             compact_command_text(name, args_val, workspace_root),
             compact_hidden_line_count(output, complete_capture.as_deref()),
-            None,
+            background_suffix(output),
             viewer_id,
         )?;
         if !compact_artifact {

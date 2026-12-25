@@ -203,7 +203,6 @@ fn evicting_the_only_known_head_repartitions_the_remaining_run() {
     transcript.push(last);
     assert_eq!(transcript.activity_group(0), Some(0..MAX_TRANSCRIPT_ITEMS));
     assert_eq!(usize::from(transcript.get(0).unwrap().activity_group_summary.total), MAX_TRANSCRIPT_ITEMS);
-    assert_eq!(transcript.get(0).unwrap().activity_group_summary.running, 1);
     assert!(
         transcript
             .take_layout_changes()
@@ -258,7 +257,7 @@ fn singleton_command_row_is_grouped_from_birth() {
     assert!(head.activity_group_head, "a lone command row owns its group header");
     assert!(!head.activity_expanded, "grouped-from-birth starts collapsed");
     assert_eq!(transcript.activity_group(0), Some(0..1));
-    assert_eq!(head.activity_group_summary, super::super::ActivityGroupSummary { total: 1, running: 1, failed: 0 });
+    assert_eq!(head.activity_group_summary, super::super::ActivityGroupSummary { span: 1, total: 1 });
 }
 
 #[test]
@@ -279,7 +278,7 @@ fn command_group_grows_without_revealing_or_hiding_a_head_flip() {
     assert_eq!(transcript.activity_group(0), Some(0..2));
     assert_eq!(
         transcript.get(0).unwrap().activity_group_summary,
-        super::super::ActivityGroupSummary { total: 2, running: 1, failed: 0 }
+        super::super::ActivityGroupSummary { span: 2, total: 2 }
     );
     assert!(!transcript.get(0).unwrap().activity_expanded);
     assert!(!transcript.get(1).unwrap().activity_expanded);

@@ -82,12 +82,12 @@ use super::sidebar_organization::{
 };
 use super::strings::{app, bundle, display, i18n, key, key_context, keys};
 use super::transcript::{
-    ActivityState, DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload, NoticeSeverity, SessionPollKey,
-    SessionPollRun, ToolCategory, ToolCategoryCounts, ToolTailCacheEntry, Transcript, TranscriptItem, TranscriptRole,
-    TurnWorkSummary, UserAttachment, activity_details_summary, activity_output_text, activity_payload, activity_text,
-    cached_tool_tail, describe_activity_verbs, harness_is_user_visible, humanize_elapsed, read_file_path,
-    resolve_tool_tail, session_poll_key, split_tool_title_verb, status as tool_status, title_with_poll_count,
-    tool_row_gist,
+    ActivityDigest, ActivityDigestCache, ActivityState, DiffCard, DiffFile, DiffFileKind, EditTotals, NoticePayload,
+    NoticeSeverity, SessionPollKey, SessionPollRun, ToolCategory, ToolTailCacheEntry, Transcript, TranscriptItem,
+    TranscriptRole, TurnWorkSummary, UserAttachment, activity_details_summary, activity_output_text, activity_payload,
+    activity_text, cached_tool_tail, edit_target, harness_is_user_visible, humanize_elapsed, read_file_path,
+    resolve_tool_tail, session_poll_key, split_tool_title_verb, status as tool_status, title_in_state,
+    title_with_poll_count, tool_row_gist,
 };
 use super::transport::{
     BackendCommand, BackendEvent, BackendEventSender, BackendHandle, UI_EVENT_CAPACITY, launch_backend,
@@ -466,6 +466,7 @@ struct DesktopView {
     /// to 128 KB, so expanded rows resolve through `resolve_tool_tail`
     /// instead of recomputing per frame.
     tool_tail_cache: HashMap<String, ToolTailCacheEntry>,
+    activity_digest_cache: ActivityDigestCache,
     pub(super) mention_files: Vec<String>,
     /// Whether `mention_files` reflects the workspace as last known, so the
     /// tree is not re-walked on every `@` trigger. Reset whenever the

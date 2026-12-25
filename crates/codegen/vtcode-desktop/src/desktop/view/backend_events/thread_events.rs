@@ -345,22 +345,21 @@ impl DesktopView {
                 // next completed turn reports fresh post-boundary usage.
                 self.last_usage = None;
                 self.context_usage = None;
-                self.push_turn_notice(
-                    TranscriptItem::notice(
-                        format!("compact-boundary-{}", uuid_like_id()),
-                        rust_i18n::t!("app.transcript.compact_boundary_title").to_string().into(),
-                        rust_i18n::t!(
-                            "app.transcript.compact_boundary_body",
-                            original = event.original_message_count,
-                            compacted = event.compacted_message_count,
-                            trigger = event.trigger.as_str(),
-                            mode = event.mode.as_str()
-                        )
-                        .to_string(),
-                        NoticeSeverity::Info,
-                    ),
-                    notification.turn_id.as_deref(),
+                let mut notice = TranscriptItem::notice(
+                    format!("compact-boundary-{}", uuid_like_id()),
+                    rust_i18n::t!("app.transcript.compact_boundary_title").to_string().into(),
+                    rust_i18n::t!(
+                        "app.transcript.compact_boundary_body",
+                        original = event.original_message_count,
+                        compacted = event.compacted_message_count,
+                        trigger = event.trigger.as_str(),
+                        mode = event.mode.as_str()
+                    )
+                    .to_string(),
+                    NoticeSeverity::Info,
                 );
+                notice.is_compaction = true;
+                self.push_turn_notice(notice, notification.turn_id.as_deref());
             }
             ThreadEvent::ContextReset(event) => {
                 self.last_usage = None;

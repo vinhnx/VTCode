@@ -220,6 +220,71 @@ fn collapsing_pty_group_reanchors_only_group_members() {
     assert_eq!(session.compact_activity_entries.len(), 1);
     assert_eq!(session.compact_activity_entries[0].metadata.command_count, 2);
 }
+/// Lines after a failed command: its live row, the failure notice, then the
+/// recorded capture and the final row.
+fn finish_failed_command(session: &mut Session, live_header: &str, command: &str) -> Vec<String> {
+    session.handle_command(InlineCommand::AppendLine {
+        kind: InlineMessageKind::Pty,
+        segments: vec![text_segment(live_header)],
+    });
+    session.handle_command(InlineCommand::Diagnostic(Box::new(vtcode_commons::diagnostics::Diagnostic {
+        severity: vtcode_commons::diagnostics::DiagnosticSeverity::Warning,
+        code: "tool.command_failed".into(),
+        summary: "Tool 'exec_command' failed.".into(),
+        agent_details: String::new(),
+        correlation_id: "call-1".into(),
+        actions: Vec::new(),
+    })));
+    session.handle_command(InlineCommand::RecordToolOutput {
+        id: 7,
+        lines: vec![format!("• Ran {command}"), "    no such file".to_string()],
+    });
+    session.handle_command(InlineCommand::CollapsePtyBlock(CompactActivityMetadata {
+        group_id: 7,
+        command_count: 1,
+        command: None,
+        hidden_line_count: 1,
+        suffix: Some("✗ exit 1".into()),
+        review_anchor: Some(7),
+        review_anchors: vec![7],
+    }));
+    session
+        .core
+        .lines
+        .iter()
+        .map(|line| line.segments.iter().map(|segment| segment.text.as_str()).collect())
+        .collect()
+}
+
+#[test]
+fn a_failed_command_keeps_one_row_above_its_notice() {
+    for live_header in [
+        "• Ran ls /missing/directory · +1 line",
+        "• Ran ls /mis…ectory · +1 line",
+        "• Ran ls /missing/directory · +1 line · in background",
+    ] {
+        let mut session = build_session();
+        let rows = finish_failed_command(&mut session, live_header, "ls /missing/directory");
+
+        assert_eq!(rows.len(), 2, "{live_header}: {rows:?}");
+        assert!(rows[0].starts_with("• Ran a command · +1 line · ✗ exit 1"), "{rows:?}");
+        assert_eq!(rows[1], "Tool 'exec_command' failed.");
+        assert!(session.core.lines[1].diagnostic.is_some(), "the notice keeps its details");
+        assert_eq!(session.compact_activity_entries[0].line_index, 0);
+        assert_eq!(session.tool_output_blocks[0].anchor_line, Some(0));
+    }
+}
+
+#[test]
+fn a_failed_command_leaves_the_row_of_another_command() {
+    let mut session = build_session();
+    let rows = finish_failed_command(&mut session, "• Ran cargo check · +9 lines", "ls /missing");
+
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(rows[0], "• Ran cargo check · +9 lines");
+    assert!(rows[2].contains("✗ exit 1"), "{rows:?}");
+}
+
 #[test]
 fn transcript_review_title_mode_click_toggles_rendering() {
     let mut session = build_session();

@@ -11,6 +11,7 @@ use tokio::{
     task::JoinHandle,
     time::Instant,
 };
+use vtcode_commons::tool_headlines::IN_BACKGROUND;
 use vtcode_core::config::PtyConfig;
 use vtcode_core::tools::registry::ToolProgressCallback;
 use vtcode_ui::tui::app::{InlineHandle, InlineMessageKind};
@@ -22,6 +23,13 @@ use super::state::PtyStreamState;
 
 enum PtyStreamMessage {
     Output(String),
+}
+
+/// How the call behind a live row ended.
+struct CallEnd {
+    header_color: Color,
+    /// The command still runs.
+    in_background: bool,
 }
 
 const MAX_COALESCED_LIVE_PREVIEW_BYTES: usize = 32 * 1024;
@@ -79,17 +87,17 @@ fn truncate_to_byte_limit(text: &str, limit: usize) -> String {
 }
 
 /// Character budget for a compact running header: the standard cap, reduced
-/// on narrow terminals so `• Ran `, the headline and a suffix of
+/// on narrow terminals so `• Running `, the headline and a suffix of
 /// `suffix_width` columns stay on one row.
 fn compact_headline_limit(suffix_width: usize) -> usize {
-    let by_width =
-        crossterm::terminal::size().map_or(usize::MAX, |(cols, _)| (cols as usize).saturating_sub(6 + suffix_width));
+    let by_width = crossterm::terminal::size()
+        .map_or(usize::MAX, |(cols, _)| (cols as usize).saturating_sub("• Running ".chars().count() + suffix_width));
     by_width.clamp(1, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH)
 }
 
 pub(crate) struct PtyStreamRuntime {
     sender: Option<mpsc::Sender<PtyStreamMessage>>,
-    finish_sender: Option<oneshot::Sender<Color>>,
+    finish_sender: Option<oneshot::Sender<CallEnd>>,
     task: Option<JoinHandle<()>>,
     active: Arc<AtomicBool>,
 }
@@ -140,11 +148,14 @@ impl LivePainter {
     fn draw(&mut self) {
         if self.compact {
             let count = self.line_count.load(Ordering::Acquire);
-            let suffix_width = if count == 0 {
+            let mut suffix_width = if count == 0 {
                 0
             } else {
                 vtcode_commons::tool_headlines::line_count_suffix(count).chars().count()
             };
+            if self.state.in_background {
+                suffix_width += " · ".chars().count() + IN_BACKGROUND.len();
+            }
             self.state.set_line_count(count, compact_headline_limit(suffix_width));
             self.drawn_line_count = count;
             self.next_redraw = Instant::now() + COMPACT_REDRAW_INTERVAL;
@@ -196,7 +207,7 @@ impl PtyStreamRuntime {
     ) -> (Self, ToolProgressCallback) {
         let owned_root = workspace_root.map(Path::to_path_buf);
         let (tx, mut rx) = mpsc::channel::<PtyStreamMessage>(256);
-        let (finish_tx, mut finish_rx) = oneshot::channel::<Color>();
+        let (finish_tx, mut finish_rx) = oneshot::channel::<CallEnd>();
         let active = Arc::new(AtomicBool::new(true));
         let worker_active = Arc::clone(&active);
         let drop_state = Arc::new(LivePreviewDropState::new());
@@ -235,7 +246,7 @@ impl PtyStreamRuntime {
                 tokio::select! {
                     biased;
                     result = &mut finish_rx => {
-                        let Ok(final_color) = result else {
+                        let Ok(end) = result else {
                             break;
                         };
                         // The status channel is deliberately separate from
@@ -252,7 +263,7 @@ impl PtyStreamRuntime {
                         if let Some(coalesced) = worker_drop_state.take_pending() {
                             painter.output(coalesced).await;
                         }
-                        painter.state.set_header_color(final_color);
+                        painter.state.finish(end.header_color, end.in_background);
                         painter.draw();
                         break;
                     }
@@ -304,10 +315,20 @@ impl PtyStreamRuntime {
         )
     }
 
-    pub(crate) async fn shutdown(mut self, header_color: Color) {
+    /// End the live row of a command that is over.
+    pub(crate) async fn shutdown(self, header_color: Color) {
+        self.end(CallEnd { header_color, in_background: false }).await;
+    }
+
+    /// End the live row of a call whose command still runs.
+    pub(crate) async fn detach(self, header_color: Color) {
+        self.end(CallEnd { header_color, in_background: true }).await;
+    }
+
+    async fn end(mut self, end: CallEnd) {
         let _ = self.sender.take();
         if let Some(finish_sender) = self.finish_sender.take() {
-            let _ = finish_sender.send(header_color);
+            let _ = finish_sender.send(end);
         }
         if let Some(task) = self.task.take() {
             let _ = task.await;

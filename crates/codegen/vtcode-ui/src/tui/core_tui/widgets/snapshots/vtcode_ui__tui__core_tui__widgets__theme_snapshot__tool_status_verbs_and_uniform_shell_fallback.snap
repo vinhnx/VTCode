@@ -3,9 +3,9 @@ source: crates/codegen/vtcode-ui/src/tui/core_tui/widgets/theme_snapshot.rs
 assertion_line: 102
 expression: rendered
 ---
-success • prefix: Green
-failure • prefix: Red
-warning • prefix: Yellow
+success verb: Green
+failure verb: Red
+warning verb: Yellow
 uniform shell highlight fallback:
   command cargo: Green
   option -p: Red

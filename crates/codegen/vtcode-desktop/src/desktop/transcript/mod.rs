@@ -7,6 +7,7 @@ use gpui_kit::SharedString;
 use vtcode_exec_events::AppPreviewItem;
 
 mod activity;
+mod activity_digest;
 mod activity_verbs;
 mod interaction;
 use interaction::ActivityGroupIdentity;
@@ -18,8 +19,9 @@ mod session_poll;
 mod tool_summary;
 mod types;
 mod user_attachments;
+pub(super) use activity_digest::{ActivityDigest, ActivityDigestCache};
 pub(super) use activity_verbs::{
-    ToolCategory, ToolCategoryCounts, describe_activity_verbs, read_file_path, split_tool_title_verb, tool_row_gist,
+    ToolCategory, edit_target, read_file_path, split_tool_title_verb, title_in_state, tool_row_gist,
 };
 pub(super) use item::{EditTotals, PendingToolOutput, SessionPollRun, TranscriptItem};
 pub(super) use output::{ToolTailCacheEntry, cached_tool_tail, resolve_tool_tail};
@@ -29,7 +31,7 @@ pub(super) use tool_summary::{activity_details_summary, activity_output_text, ac
 pub(super) use turn::{TurnWorkSummary, humanize_elapsed};
 pub(super) use types::{
     ActivityGroupSummary, ActivityState, ArchivedPhase, DiffCard, DiffFile, DiffFileKind, NoticePayload,
-    NoticeSeverity, RunClock, ToolActivityStatus, TranscriptLayoutChange, TranscriptRole, TurnFile, status,
+    NoticeSeverity, RunClock, TranscriptLayoutChange, TranscriptRole, TurnFile, status,
 };
 pub(super) use user_attachments::UserAttachment;
 pub(super) use vtcode_commons::tool_headlines::harness_is_user_visible;
@@ -285,6 +287,7 @@ impl Transcript {
                     text: item.text.clone().into(),
                     severity: item.notice_severity,
                     markdown: item.notice_markdown,
+                    is_compaction: item.is_compaction,
                 });
                 head.notice_severity = head.notice_severity.max(item.notice_severity);
                 self.bump_revision();
@@ -294,13 +297,12 @@ impl Transcript {
             }
         }
         let item_is_tool = item.is_tool();
-        let item_status = ToolActivityStatus::from_text(&item.text);
         // Restored rows arrive prepared; their start was never observed.
         if prepare_render_content && item.is_running_tool() {
             item.run_clock = Some(RunClock::start());
         }
         if item_is_tool {
-            item.activity_group_summary = ActivityGroupSummary::for_status(item_status);
+            item.activity_group_summary = ActivityGroupSummary::ONE;
         } else {
             item.activity_group_summary = ActivityGroupSummary::default();
         }
@@ -329,15 +331,18 @@ impl Transcript {
                 }
                 if removed.activity_group_head {
                     let mut remaining_identity = ActivityGroupIdentity::default();
-                    for member in self.items.iter().take(usize::from(removed.activity_group_summary.total) - 1) {
+                    let members = usize::from(removed.activity_group_summary.span) - 1;
+                    for member in self.items.iter().take(members).filter(|item| item.is_tool()) {
                         remaining_identity.include(member);
                         if remaining_identity.covers(&removed) {
                             break;
                         }
                     }
                     rebuild_after_eviction = !remaining_identity.covers(&removed);
-                    let mut summary = removed.activity_group_summary;
-                    summary.remove_status(ToolActivityStatus::from_text(&removed.text));
+                    let summary = ActivityGroupSummary {
+                        span: removed.activity_group_summary.span - 1,
+                        total: removed.activity_group_summary.total - 1,
+                    };
                     if summary.total == 0 {
                         // The evicted head was a singleton group; a rebuild
                         // recomputes the following run's flags and summary.
@@ -349,6 +354,10 @@ impl Transcript {
                         head.activity_group_head = grouped;
                         head.activity_expanded = grouped && removed.activity_expanded;
                         promoted_group_head = true;
+                    } else {
+                        // The change of the evicted edit leads now; the group
+                        // starts at the tool row after it.
+                        rebuild_after_eviction = true;
                     }
                 }
             }
@@ -368,21 +377,17 @@ impl Transcript {
         }
         let index = self.items.len();
         let extends_tool_group = item_is_tool
-            && self.items.back().is_some_and(TranscriptItem::is_tool)
+            && self.trailing_tool_group_start.is_some()
             && self.trailing_tool_group_identity.accepts(&item);
-        let previous_group_start = self.trailing_tool_group_start;
-        debug_assert!(
-            !extends_tool_group || previous_group_start.is_some(),
-            "the trailing tool-group head stays in sync with transcript rows"
-        );
-        let group_head = extends_tool_group.then(|| previous_group_start.unwrap_or_else(|| index.saturating_sub(1)));
+        let group_head = self.trailing_tool_group_start.filter(|_| extends_tool_group);
         if let Some(head_index) = group_head
             && let Some(head) = self.items.get_mut(head_index)
         {
             // A reader-opened singleton head stays visible as its group
             // forms; longer groups keep their explicit disclosure state.
             let head_was_singleton = head.activity_group_summary.total == 1;
-            head.activity_group_summary.add_status(item_status);
+            head.activity_group_summary.total += 1;
+            head.activity_group_summary.span = u16::try_from(index + 1 - head_index).unwrap_or(u16::MAX);
             if head_was_singleton && head.expanded {
                 head.activity_expanded = true;
             }
@@ -391,6 +396,11 @@ impl Transcript {
             item.activity_grouped = true;
             item.activity_expanded = head.activity_expanded;
             item.activity_group_summary = ActivityGroupSummary::default();
+            // Hidden changes since the last tool row are inside the group now.
+            for change in self.items.iter_mut().rev().take_while(|row| !row.is_tool()) {
+                change.activity_grouped = true;
+                change.activity_expanded = item.activity_expanded;
+            }
         } else if item_is_tool && item.is_command_run_row() {
             // Command rows are grouped from birth, even alone, so the next
             // tool row only updates the shared header instead of flipping
@@ -400,12 +410,14 @@ impl Transcript {
             item.activity_group_head = true;
             item.activity_expanded = item.expanded;
         }
-        self.trailing_tool_group_start = if item_is_tool {
-            Some(group_head.unwrap_or(index))
-        } else {
-            None
-        };
-        if !extends_tool_group {
+        // A hidden change draws nothing, so the run before it stays open.
+        let keeps_group = extends_tool_group || item.is_hidden_change();
+        if item_is_tool {
+            self.trailing_tool_group_start = Some(group_head.unwrap_or(index));
+        } else if !keeps_group {
+            self.trailing_tool_group_start = None;
+        }
+        if !keeps_group {
             self.trailing_tool_group_identity = ActivityGroupIdentity::default();
         }
         if item_is_tool {
@@ -521,17 +533,6 @@ impl Transcript {
             let text_changed = existing.text != item.text;
             let is_tool_update = updated_is_tool && existing.is_tool();
             let activity_status_changed = is_tool_update && existing.text.lines().next() != item.text.lines().next();
-            let previous_status = if is_tool_update {
-                ToolActivityStatus::from_text(&existing.text)
-            } else {
-                ToolActivityStatus::default()
-            };
-            let next_status = if is_tool_update {
-                ToolActivityStatus::from_text(&item.text)
-            } else {
-                ToolActivityStatus::default()
-            };
-            let group_status_changed = is_tool_update && previous_status != next_status;
             let has_activity_status_changed = existing.has_activity_status != item.has_activity_status;
             let diff_changed = existing.diff != item.diff;
             let severity_changed = existing.notice_severity != item.notice_severity;
@@ -614,11 +615,12 @@ impl Transcript {
             let Some(existing) = self.items.get(index) else {
                 return;
             };
-            let group_head = group_status_changed.then(|| self.activity_group_start_for(index)).flatten();
+            let group_head = activity_status_changed.then(|| self.activity_group_start_for(index)).flatten();
             // A first projection can arrive before invocation details (an
             // output delta ahead of its arguments); when this re-projection
             // first stamps command identity, birth grouping must re-decide.
             let became_command_run = updated_is_tool && !existing.is_command_run_row() && item.is_command_run_row();
+            let was_hidden_change = existing.is_hidden_change();
             if text_changed || role_changed {
                 // Defer the Markdown parse to render (`prepare_visible`),
                 // matching `append_text`: snapshot updates arrive per tick
@@ -651,6 +653,7 @@ impl Transcript {
             item.output_expanded = existing.output_expanded;
             if item.is_notice() && existing.is_notice() {
                 item.notice_is_diagnostic = existing.notice_is_diagnostic;
+                item.is_compaction = existing.is_compaction;
                 item.notice_stack.clone_from(&existing.notice_stack);
                 item.notice_stack_expanded = existing.notice_stack_expanded;
             }
@@ -711,6 +714,9 @@ impl Transcript {
             if item.read_path.is_none() {
                 item.read_path.clone_from(&existing.read_path);
             }
+            if item.edit_target.is_none() {
+                item.edit_target.clone_from(&existing.edit_target);
+            }
             let remeasure_row = role_changed
                 || title_changed
                 || has_activity_status_changed
@@ -721,6 +727,7 @@ impl Transcript {
                 } else {
                     text_changed
                 };
+            let visibility_changed = was_hidden_change != item.is_hidden_change();
             let work_turn_id = item.turn_id.clone();
             // The replacement above may have cloned projections from a
             // still-dirty existing row; check the flag before replacing so
@@ -732,13 +739,7 @@ impl Transcript {
             if replacement_dirty {
                 self.mark_dirty(index);
             }
-            if group_status_changed
-                && let Some(head_index) = group_head
-                && let Some(head) = self.items.get_mut(head_index)
-            {
-                head.activity_group_summary.replace_status(previous_status, next_status);
-            }
-            if role_changed || (identity_changed && updated_is_tool) || became_command_run {
+            if role_changed || (identity_changed && updated_is_tool) || became_command_run || visibility_changed {
                 self.rebuild_activity_group_flags();
                 self.refresh_trailing_tool_group_start();
                 self.layout_changes.push(TranscriptLayoutChange::Remeasure);
@@ -747,7 +748,7 @@ impl Transcript {
                     self.layout_changes
                         .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
                 }
-                if group_status_changed
+                if activity_status_changed
                     && let Some(head_index) = group_head
                     && head_index != index
                     && self.items.get(head_index).is_some_and(|head| head.activity_grouped)

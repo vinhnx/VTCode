@@ -477,6 +477,7 @@ impl DesktopView {
                     item.activity_category = category;
                     item.tool_name = invocation_tool_name(details).map(Into::into);
                     item.read_path = read_file_path(details, self.workspace.as_deref()).map(Into::into);
+                    item.edit_target = edit_target(details, self.workspace.as_deref()).map(Into::into);
                     item.command = command.map(Into::into);
                     let change_id = format!("{}:changes", item.id);
                     item.edit_path = self.transcript.position_by_id(&change_id)
@@ -545,6 +546,9 @@ impl DesktopView {
                     }
                     if let Some(path) = read_file_path(details, self.workspace.as_deref()) {
                         self.transcript.set_read_path(&id, path);
+                    }
+                    if let Some(path) = edit_target(details, self.workspace.as_deref()) {
+                        self.transcript.set_edit_target(&id, path);
                     }
                     if category == Some(ToolCategory::Edit) {
                         self.sync_edit_path(&id);

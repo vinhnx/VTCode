@@ -16,29 +16,34 @@ VT Code has two independent tool-display settings:
 tool_display_mode = "compact"
 ```
 
-Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A single command
-shows its executed command including arguments, for example `• Ran cargo check --locked · +12 lines`; consecutive
-calls collapse to `• Ran 2 commands`. The review suffix is the configured shortcut alone, underlined so it reads —
-and clicks — as the expand affordance; repeating explanatory words on every row was transcript noise. Expanded running
-PTY blocks show a bounded live tail that is replaced in place as output arrives.
-Compact running blocks suppress output rows and show only the one-line headline (capped to the
-terminal width), so the block is one row high from birth to completion and never changes height;
-completion only swaps the headline for the count row. After completion, successful bodies collapse
-to the activity row in both modes. Expanded mode keeps the full shell-wrapped header while running
-and after. The spinner/status line is only a
-secondary signal, never the sole realtime surface. Failures, non-zero exits, cancellations, warnings, stderr
-diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. A pure single `git diff`
-invocation is the successful-body exception: its bounded diff preview stays inline. The payload is annotated
-`git_diff` only when `diff` is the subcommand and the command carries no shell operators, so compound commands
-such as `git diff --stat; echo ---; git diff <file> | head` are ordinary commands and collapse and group like
-any other. Complete output is available in the
-session-local Transcript Review opened with the configured review shortcut, including outside fullscreen, where it is
-ordered with user messages, assistant responses, reasoning, and other status entries. Rich review rendering is the
-default; `r` switches to ANSI-free raw text. Plan updates, non-command tools, and explicit result bodies end a command
-group. The review hint follows the configured primary review binding and is omitted when that action is unbound.
-Successful file mutations also end a command group and remain visible as a glanceable `• Edited path (+N -M)` (or
-created/deleted) row followed by the numbered diff preview; the complete tool result remains available to the agent
-and Transcript Review.
+Stored status rows start with a bullet and a space, and spacing, wrapping, review, and exports rely on it. The
+transcript paints that marker as two blank columns, so a row reads as plain text. A failure or warning colors the verb
+and is also stated in words; success adds no color. Raw Transcript Review, copied transcripts, and non-interactive
+output keep the `•`.
+
+A failed command also keeps one row. Its notice is saved before the output is, so the transcript replaces the live row
+above that notice when the recorded output belongs to the same command.
+
+Compact mode keeps one concise activity row for each contiguous run of successful command/PTY calls. A running command
+shows its text and arguments, for example `Running cargo check --locked · +12 lines`. When it finishes, the row reads
+`Ran a command · +12 lines`, and consecutive calls read `Ran 2 commands`. The review suffix is the configured shortcut
+alone, underlined so it reads — and clicks — as the expand affordance; repeating explanatory words on every row was
+transcript noise. Expanded running PTY blocks show a bounded live tail that is replaced in place as output arrives.
+Compact running blocks suppress output rows and show only the one-line headline (capped to the terminal width), so the
+block is one row high from birth to completion and never changes height; completion only swaps the headline for the
+count row. After completion, successful bodies collapse to the activity row in both modes. Expanded mode keeps the
+full shell-wrapped header while running and after. The spinner/status line is only a secondary signal, never the sole
+realtime surface. Failures, non-zero exits, cancellations, warnings, stderr diagnostics, meaningful diffs, and useful
+artifacts retain bounded inline context. A pure single `git diff` invocation is the successful-body exception: its
+bounded diff preview stays inline. The payload is annotated `git_diff` only when `diff` is the subcommand and the
+command carries no shell operators, so compound commands such as `git diff --stat; echo ---; git diff <file> | head`
+are ordinary commands and collapse and group like any other. Complete output is available in the session-local
+Transcript Review opened with the configured review shortcut, including outside fullscreen, where it is ordered with
+user messages, assistant responses, reasoning, and other status entries. Rich review rendering is the default; `r`
+switches to ANSI-free raw text. Plan updates, non-command tools, and explicit result bodies end a command group. The
+review hint follows the configured primary review binding and is omitted when that action is unbound. Successful file
+mutations also end a command group and remain visible as a glanceable `• Edited path (+N -M)` (or created/deleted) row
+followed by the numbered diff preview; the complete tool result remains available to the agent and Transcript Review.
 
 Command preview lines are also byte-bounded, including lines containing many zero-width Unicode characters; the
 limit affects the inline preview, not the captured output.
@@ -107,28 +112,27 @@ Explicit `expanded` mode preserves the existing per-call summary and live-output
 
 ## Desktop parity
 
-The desktop transcript mirrors these summaries in `crates/codegen/vtcode-desktop/src/desktop/transcript/tool_summary.rs`:
-expanded tool rows show the headline plus filtered detail lines and a bounded output tail, never a raw
-JSON dump of the tool call. Exec-session follow-ups collapse to the same one-line session row, and full
-captures stay in the inspector Output tab. The agent core still receives complete arguments and results
-through `ThreadEvent`; only the user-visible projection is concise. Diagnostic notices follow the same
-`ui.communication_style` rule as the TUI through the `SharedUiPreferences` projection, and expanded
-notice evidence renders on the Markdown surface so fenced blocks land on the code surface.
-Running commands start compact rather than automatically opening their command and output card. Command rows are
-group heads from birth — a lone command already renders its collapsed activity-group header, so a later tool row
-joining the run only updates the shared header instead of flipping the first row's presentation and shifting
-layout. Other tool actions group once a second consecutive row arrives in the same known turn; expand the group
-and a command to view its live output. The desktop has no pure-`git diff` inline exception (the TUI-only shape
-above): a lone `git diff` command row is a collapsed group head here like any other command.
-Different known turns start separate groups; rows without turn identity retain contiguous grouping without joining
-conflicting known turns. If a
-single command was already opened, it remains visible when the group forms, and streaming updates do not
-override the reader's disclosure choices. When a turn finishes, its Activity section stays open if the reader
-already opened a visible command or activity group; otherwise it starts collapsed. An explicitly collapsed
-Activity section stays collapsed on later completion updates. The turn's own disclosure replaces the generic `Activity`
-title with `Completed N steps in Mm Ss` and the shared `+added`/`−deleted` counts; the snapshot is projected onto the
-group head from the final assistant row at grouping, completion-time, and archive-restore boundaries, so rendering never
-rescans the turn. Partial diffs omit counts and turns without a start stamp omit duration.
+The desktop transcript mirrors these summaries in
+`crates/codegen/vtcode-desktop/src/desktop/transcript/tool_summary.rs`: expanded tool rows show the headline plus
+filtered detail lines and a bounded output tail, never a raw JSON dump of the tool call. Exec-session follow-ups
+collapse to the same one-line session row, and full captures stay in the inspector Output tab. The agent core still
+receives complete arguments and results through `ThreadEvent`; only the user-visible projection is concise. Diagnostic
+notices follow the same `ui.communication_style` rule as the TUI through the `SharedUiPreferences` projection, and
+expanded notice evidence renders on the Markdown surface so fenced blocks land on the code surface. Running commands
+start compact rather than automatically opening their command and output card. Command rows are group heads from birth
+— a lone command already renders its collapsed activity-group header, so a later tool row joining the run only updates
+the shared header instead of flipping the first row's presentation and shifting layout. Other tool actions group once
+a second consecutive row arrives in the same known turn; expand the group and a command to view its live output. The
+desktop has no pure-`git diff` inline exception (the TUI-only shape above): a lone `git diff` command row is a
+collapsed group head here like any other command. Different known turns start separate groups; rows without turn
+identity retain contiguous grouping without joining conflicting known turns. If a single command was already opened,
+it remains visible when the group forms, and streaming updates do not override the reader's disclosure choices. When a
+turn finishes, its Activity section stays open if the reader already opened a visible command or activity group;
+otherwise it starts collapsed. An explicitly collapsed Activity section stays collapsed on later completion updates.
+The turn's own disclosure replaces the generic `Activity` title with what was done, such as `Edited 12 files, ran 10
+commands · 4m 12s`, and the shared `+added`/`−deleted` counts; the snapshot is projected onto the group head from the
+final assistant row at grouping, completion-time, and archive-restore boundaries, so rendering never rescans the turn.
+Partial diffs omit counts and turns without a start stamp omit duration.
 
 ## Live activity shimmer
 
@@ -193,14 +197,13 @@ The redundant stream label is only dropped for the generic capture label (`outpu
 shown below the row. Diagnostic labels (`error`, `stderr`, `stdout`, `stdio`) survive so a failed session read does not
 lose its failure signal on the header.
 
-`• Ran` headers show the executed command with its arguments via the shared `command_headline_with_args` formatter.
-CLI expanded headers wrap at shell-aware continuation points with no length cap; single-line desktop titles, compact activity
-rows, and compact running PTY headers use `command_headline_single_line`, which keeps both ends of an overly long
-command. The complete command stays in
-the tool-output viewer header and Transcript Review.
+`Running` and `Ran` headers show the executed command with its arguments via the shared `command_headline_with_args`
+formatter. CLI expanded headers wrap at shell-aware continuation points with no length cap; single-line desktop
+titles, compact activity rows, and compact running PTY headers use `command_headline_single_line`, which keeps both
+ends of an overly long command. The complete command stays in the tool-output viewer header and Transcript Review.
 
-Command launches (`exec_command`, `unified_exec` action `run`, `run_pty_cmd`) are unaffected: they keep the `• Ran …`
-header and the three-line head plus three-line tail command preview.
+Command launches (`exec_command`, `unified_exec` action `run`, `run_pty_cmd`) are unaffected: they keep the `Running
+…` then `Ran …` header and the three-line head plus three-line tail command preview.
 
 ## Model-visible tool output budget
 

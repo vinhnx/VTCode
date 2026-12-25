@@ -155,7 +155,8 @@ pub(crate) fn build_cached_block(session: &Session, source: ReviewSource, width:
                     &session.core.styles.accent_inline_style().bold(),
                     session.core.theme.foreground,
                 );
-                let rich_lines = lines.iter().map(|line| Line::styled(line.clone(), style)).collect::<Vec<_>>();
+                let mut rich_lines = lines.iter().map(|line| Line::styled(line.clone(), style)).collect::<Vec<_>>();
+                blank_header_marker(&mut rich_lines);
                 return CachedToolOutputBlock {
                     key: source.key,
                     revision: source.revision,
@@ -203,10 +204,11 @@ pub(crate) fn build_cached_block(session: &Session, source: ReviewSource, width:
             let block = &session.tool_output_blocks[index];
             let rows = collect_tool_output_rows(block, width);
             let lines = rows.lines;
-            let rich_lines = lines
+            let mut rich_lines = lines
                 .iter()
                 .map(|line| Line::styled(line.clone(), tool_output_line_style(session, line)))
-                .collect();
+                .collect::<Vec<_>>();
+            blank_header_marker(&mut rich_lines);
             CachedToolOutputBlock {
                 key: source.key,
                 revision: source.revision,
@@ -227,6 +229,15 @@ fn without_prompt_gutter(line: &Line<'static>) -> String {
         .is_some_and(|span| matches!(span.content.as_ref(), ui::USER_MESSAGE_MARKER | ui::USER_MESSAGE_CONTINUATION));
     let spans = &line.spans[usize::from(has_gutter)..];
     spans.iter().map(|span| strip_ansi_codes(span.content.as_ref())).collect()
+}
+
+/// Paint the header row without its marker, as the transcript does. Raw text
+/// and exports keep it: without color it is what separates one call from the
+/// next. Later rows are output and keep their bullets.
+fn blank_header_marker(rows: &mut [Line<'static>]) {
+    if let Some(header) = rows.first_mut() {
+        let _bytes = blank_status_marker(header);
+    }
 }
 
 pub(crate) fn line_text(line: &Line<'static>) -> String {

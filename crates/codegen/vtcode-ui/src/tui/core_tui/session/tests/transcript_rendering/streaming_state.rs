@@ -95,7 +95,7 @@ fn tool_summary_details_are_tightly_grouped() {
         .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
         .collect();
     assert!(texts[0].trim().is_empty()); // top
-    assert_eq!(texts[1], "• Search code for core agent loop");
+    assert_eq!(texts[1], "  Search code for core agent loop");
     assert_eq!(texts[2], "  └ File types: rs");
     assert_eq!(texts[3], "  └ Max results: 25");
     assert_eq!(texts[4], "  └ Path: crates/codegen/vtcode-core");

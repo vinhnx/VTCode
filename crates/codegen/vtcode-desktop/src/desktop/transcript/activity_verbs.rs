@@ -1,12 +1,13 @@
-//! Verb categories for tool-group summaries ("Read 2 files · Ran 1 command").
+//! Verb categories and titles for tool rows.
 //!
 //! A category is assigned once at projection from the typed event details and
-//! never changes afterwards, so group headers fold the rows at render time
-//! instead of maintaining incremental counters: unlike streaming status,
-//! there is no derived state that could drift.
+//! never changes afterwards. Group headers read the rows themselves
+//! (`activity_digest`), so no counter can drift from the rows' states.
 
+use std::borrow::Cow;
 use std::path::Path;
 
+use vtcode_commons::activity_summary::{attempted_verb, live_verb};
 use vtcode_commons::tool_headlines::{
     describe_computer_use, describe_grep_file, describe_list_files, search_headline, session_followup_title,
     strip_mcp_prefix, verb_callout_headline,
@@ -14,7 +15,7 @@ use vtcode_commons::tool_headlines::{
 use vtcode_commons::tool_intent::{command_session_action, file_operation_action};
 use vtcode_exec_events::{ThreadItemDetails, ToolInvocationItem};
 
-use super::super::strings::display;
+use super::ActivityState;
 
 /// Coarse verb for one tool row, driving the group summary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,18 +99,44 @@ impl ToolCategory {
 /// The workspace file a read call names. `None` for calls that read something
 /// else, and for a path outside the workspace, which the viewer refuses.
 pub(crate) fn read_file_path(details: &ThreadItemDetails, workspace: Option<&Path>) -> Option<String> {
-    let (name, args) = match details {
+    let call = named_file(details, ToolCategory::Read)?;
+    if call.tool.ends_with("list_files") {
+        return None;
+    }
+    workspace_file(call.path, workspace)
+}
+
+/// Identity of the file an edit call names: its workspace path, or the path as
+/// written for a file elsewhere. `None` for a call that names no single file.
+pub(crate) fn edit_target(details: &ThreadItemDetails, workspace: Option<&Path>) -> Option<String> {
+    let path = named_file(details, ToolCategory::Edit)?.path;
+    workspace_file(path, workspace).or_else(|| (!path.is_empty()).then(|| path.to_owned()))
+}
+
+/// A call and the file that its arguments name.
+struct NamedFile<'a> {
+    tool: &'a str,
+    path: &'a str,
+}
+
+fn named_file(details: &ThreadItemDetails, category: ToolCategory) -> Option<NamedFile<'_>> {
+    let (tool, args) = match details {
         ThreadItemDetails::ToolInvocation(tool) => (tool.tool_name.as_str(), tool.arguments.as_ref()?),
         ThreadItemDetails::McpToolCall(call) => (call.tool_name.as_str(), call.arguments.as_ref()?),
         _ => return None,
     };
-    if ToolCategory::from_details(details) != Some(ToolCategory::Read) || name.ends_with("list_files") {
+    if ToolCategory::from_details(details) != Some(category) {
         return None;
     }
-    let named = ["path", "file_path", "filepath", "target_path"]
+    let path = ["path", "file_path", "filepath", "target_path"]
         .into_iter()
         .find_map(|key| args.get(key)?.as_str())?;
-    let path = Path::new(named.trim());
+    Some(NamedFile { tool, path: path.trim() })
+}
+
+/// `path` relative to `workspace`. `None` when it lies outside.
+fn workspace_file(path: &str, workspace: Option<&Path>) -> Option<String> {
+    let path = Path::new(path);
     let path = if path.is_absolute() {
         path.strip_prefix(workspace?).ok()?
     } else {
@@ -126,71 +153,23 @@ pub(crate) fn read_file_path(details: &ThreadItemDetails, workspace: Option<&Pat
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
-/// Per-verb totals folded over one group at render time. Plain `usize`
-/// counters: groups are bounded by the transcript cap, so incrementing once
-/// per row cannot overflow.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ToolCategoryCounts {
-    pub read: usize,
-    pub edit: usize,
-    pub run: usize,
-    pub search: usize,
-    pub tracker: usize,
-    pub other: usize,
-}
-
-impl ToolCategoryCounts {
-    pub(crate) fn add(&mut self, category: ToolCategory) {
-        match category {
-            ToolCategory::Read => self.read += 1,
-            ToolCategory::Edit => self.edit += 1,
-            ToolCategory::Run => self.run += 1,
-            ToolCategory::Search => self.search += 1,
-            ToolCategory::Tracker => self.tracker += 1,
-            ToolCategory::Other => self.other += 1,
-        }
+/// A tool title whose verb agrees with the call's state: "Running cargo test"
+/// while it runs, and "Edit main.rs" when the edit did not happen.
+pub(crate) fn title_in_state(title: &str, state: ActivityState, awaiting_approval: bool) -> Cow<'_, str> {
+    let (verb, rest) = split_tool_title_verb(title);
+    let verb = match state {
+        ActivityState::Running if awaiting_approval => attempted_verb(verb),
+        ActivityState::Running => live_verb(verb),
+        // A command that failed or was stopped still ran.
+        ActivityState::Failed | ActivityState::Interrupted if verb != "Ran" => attempted_verb(verb),
+        ActivityState::Failed | ActivityState::Interrupted => None,
+        ActivityState::Completed | ActivityState::Other => None,
+    };
+    match verb {
+        Some(verb) if rest.is_empty() => Cow::Borrowed(verb),
+        Some(verb) => Cow::Owned(format!("{verb} {rest}")),
+        None => Cow::Borrowed(title),
     }
-
-    /// Whether any row carries a nameable verb. Verb-less groups keep the
-    /// legacy count label instead of rendering an empty phrase.
-    pub(crate) fn has_verbs(&self) -> bool {
-        self.read > 0 || self.edit > 0 || self.run > 0 || self.search > 0 || self.tracker > 0
-    }
-}
-
-/// Verb-phrase summary in fixed category order ("Read 2 files · Ran 1
-/// command"). English literals: new user-visible strings stay untranslated
-/// unless full native-quality translations ship for every locale, and no
-/// existing key covers verbs. Returns `None` when the group carries no
-/// nameable verbs, in which case the caller keeps the legacy count label.
-pub(crate) fn describe_activity_verbs(counts: &ToolCategoryCounts) -> Option<String> {
-    if !counts.has_verbs() {
-        return None;
-    }
-    let mut parts = Vec::new();
-    if counts.read > 0 {
-        parts.push(verb_part(counts.read, "Read", "file", "files"));
-    }
-    if counts.edit > 0 {
-        parts.push(verb_part(counts.edit, "Edited", "file", "files"));
-    }
-    if counts.run > 0 {
-        parts.push(verb_part(counts.run, "Ran", "command", "commands"));
-    }
-    if counts.search > 0 {
-        parts.push(verb_part(counts.search, "Searched", "query", "queries"));
-    }
-    if counts.tracker > 0 {
-        parts.push(verb_part(counts.tracker, "Updated", "task list", "task lists"));
-    }
-    if counts.other > 0 {
-        parts.push(format!("{} other {}", counts.other, if counts.other == 1 { "action" } else { "actions" }));
-    }
-    Some(parts.join(display::MIDDOT))
-}
-
-fn verb_part(count: usize, verb: &str, singular: &str, plural: &str) -> String {
-    format!("{verb} {count} {}", if count == 1 { singular } else { plural })
 }
 
 /// Action-aware title for exec-session follow-up calls ("Wait for command session").

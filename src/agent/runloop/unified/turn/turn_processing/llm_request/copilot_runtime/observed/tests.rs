@@ -135,6 +135,9 @@ async fn state_publishes_snapshots_once_and_streams_only_appended_output_before_
         assert!(text.find("A界").unwrap() < text.find("B尾").unwrap());
         assert_eq!(text.matches("A界").count(), 1);
         assert_eq!(text.matches("B尾").count(), 1);
-        assert_eq!(block[0][0].style.color, Some(Color::Ansi(expected_color)));
+        // The verb carries a failure or warning color; success stays quiet.
+        let color = Color::Ansi(expected_color);
+        let success = vtcode_core::utils::style_helpers::ColorPalette::default().success;
+        assert_eq!(block[0][0].style.color == Some(color), color != success);
     }
 }

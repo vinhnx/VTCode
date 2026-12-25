@@ -527,6 +527,9 @@ impl DesktopView {
                     .child(
                         div()
                             .id("output-viewer-title")
+                            .test_support()
+                            .role(gpui_kit::Role::Label)
+                            .aria_label(viewer.title.clone())
                             .flex_1()
                             .min_w_0()
                             .truncate()

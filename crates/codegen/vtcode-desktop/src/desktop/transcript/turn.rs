@@ -1,17 +1,18 @@
 use super::*;
 use std::collections::hash_map::Entry;
+use vtcode_commons::activity_summary::ActivityFacts;
 use vtcode_commons::message_timestamp::{ElapsedUnit, elapsed_tiers};
 
 /// Compact work metrics displayed on a completed turn's disclosure header.
 ///
-/// The final assistant row owns the source fields (`completed_elapsed`,
+/// The turn's rows supply the facts; the final assistant row owns the rest (`completed_elapsed`,
 /// `turn_file_totals`); this snapshot is projected onto the group head so the
 /// transcript renderer stays O(1) per row. Kept `Default` for rows that have
 /// not been grouped yet.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::desktop) struct TurnWorkSummary {
-    /// Every tool row stamped with this turn id, whatever its category or outcome.
-    pub(in crate::desktop) steps: u32,
+    /// What the turn's rows did.
+    pub(in crate::desktop) facts: ActivityFacts,
     /// Already-humanized duration from the turn's completion event.
     pub(in crate::desktop) elapsed: Option<SharedString>,
     /// Added/deleted line totals, only when the turn's diff is complete.
@@ -43,13 +44,9 @@ impl Transcript {
             .items
             .iter()
             .rfind(|item| item.is_assistant() && item.turn_id.as_deref() == Some(turn_id));
-        let steps = self
-            .items
-            .iter()
-            .filter(|item| item.is_tool() && item.turn_id.as_deref() == Some(turn_id))
-            .count();
+        let rows = self.items.iter().filter(|item| item.turn_id.as_deref() == Some(turn_id));
         let summary = TurnWorkSummary {
-            steps: u32::try_from(steps).unwrap_or(u32::MAX),
+            facts: self.digest(rows).facts,
             elapsed: final_row.and_then(|item| item.completed_elapsed.clone()),
             change_totals: final_row
                 .filter(|item| !item.turn_files_incomplete)

@@ -269,7 +269,7 @@ pub(super) fn line_to_segments(line: &str, styles: &PtyLineStyles) -> (Vec<Inlin
         let mut segments = vec![
             InlineSegment {
                 text: "• ".to_string(),
-                style: Arc::clone(&styles.bullet),
+                style: Arc::clone(&styles.verb),
             },
             InlineSegment {
                 text: "Ran".to_string(),

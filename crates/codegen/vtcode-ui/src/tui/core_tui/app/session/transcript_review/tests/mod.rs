@@ -325,6 +325,13 @@ fn raw_export_strips_ansi_from_complete_captures() {
     let mut viewer = ToolOutputViewerState::open(&session, 80, 10);
     let export = viewer.export_text();
 
+    // The painted row drops the marker; copied and exported text keeps it.
+    let painted: String = viewer.messages[0].rich_lines[0]
+        .spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect();
+    assert!(painted.starts_with("  Ran colored"), "{painted:?}");
     assert_eq!(export, "• Ran colored\ncomplete");
     assert!(!export.contains('\u{1b}'));
 }
@@ -687,7 +694,7 @@ fn transcript_review_controls_follow_appearance_configuration() {
     // Unified count form: •, Ran, count + hidden count, no headline.
     assert!(segs.len() > 1);
     let text: String = segs.iter().map(|s| s.text.as_str()).collect();
-    assert_eq!(text, "• Ran 1 command · +1 lines");
+    assert_eq!(text, "• Ran a command · +1 line");
     assert!(!text.contains("Ctrl+T"));
 }
 

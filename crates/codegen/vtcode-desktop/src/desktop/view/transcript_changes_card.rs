@@ -480,6 +480,18 @@ pub(super) fn change_counts(added: u64, deleted: u64, colors: &ThemeColor) -> gp
         .child(div().text_color(colors.danger).child(format!("−{deleted}")))
 }
 
+/// The same pair without a side that did not change, or `None` for no change.
+pub(super) fn nonzero_change_counts(added: u64, deleted: u64, colors: &ThemeColor) -> Option<gpui_kit::Div> {
+    (added > 0 || deleted > 0).then(|| {
+        div()
+            .flex()
+            .flex_none()
+            .gap_1()
+            .when(added > 0, |row| row.child(div().text_color(colors.success).child(format!("+{added}"))))
+            .when(deleted > 0, |row| row.child(div().text_color(colors.danger).child(format!("−{deleted}"))))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

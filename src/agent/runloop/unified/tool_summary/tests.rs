@@ -524,7 +524,7 @@ fn compact_command_summary_groups_contiguous_commands() {
         .collect::<Vec<_>>();
     assert_eq!(activities.len(), 2);
     assert_eq!(activities[0].command_count, 1);
-    assert_eq!(activities[0].display_text(), "• Ran 1 command");
+    assert_eq!(activities[0].display_text(), "• Ran a command");
     assert_eq!(activities[1].command_count, 2);
     assert_eq!(activities[1].display_text(), "• Ran 2 commands");
 }
@@ -650,5 +650,40 @@ fn prepare_summary_data_keeps_every_command_segment() {
         "\\.backup",
     ] {
         assert!(data.summary.contains(segment), "segment lost: {:?}", data.summary);
+    }
+}
+
+#[test]
+fn only_an_unsuccessful_call_colors_its_verb() {
+    let _ = vtcode_commons::color_policy::current_color_output_policy();
+    vtcode_commons::color_policy::set_color_output_policy(vtcode_commons::color_policy::ColorOutputPolicy {
+        enabled: true,
+        source: vtcode_commons::color_policy::ColorOutputPolicySource::CliColorAlways,
+    });
+    let palette = vtcode_core::utils::style_helpers::ColorPalette::default();
+    let context = ToolSummaryRenderContext { workspace_root: None };
+    let calls = [
+        (tool_names::UNIFIED_EXEC, json!({"action": "run", "command": "cargo check"}), "Ran"),
+        (tool_names::CODE_SEARCH, json!({"query": "agent loop"}), "Search"),
+    ];
+    for (tool, args, verb) in calls {
+        let verb_color = |status_color| {
+            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+            let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+            renderer.set_tool_display_mode(vtcode_core::config::ToolDisplayMode::Expanded);
+            render_tool_call_summary(&mut renderer, tool, &args, None, &context, status_color).expect("summary");
+            std::iter::from_fn(|| receiver.try_recv().ok())
+                .find_map(|command| match command {
+                    InlineCommand::AppendLine { segments, .. } => segments
+                        .iter()
+                        .find(|segment| segment.text.trim_start().starts_with(verb))
+                        .map(|segment| segment.style.color),
+                    _ => None,
+                })
+                .expect("header verb")
+        };
+        assert_eq!(verb_color(palette.error), Some(palette.error), "{tool}");
+        assert_eq!(verb_color(palette.warning), Some(palette.warning), "{tool}");
+        assert_ne!(verb_color(palette.success), Some(palette.success), "{tool}: success stays quiet");
     }
 }

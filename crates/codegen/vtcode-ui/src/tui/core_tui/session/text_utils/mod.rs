@@ -586,6 +586,7 @@ fn structural_continuation_prefix(text: &str) -> String {
             && matches!(
                 verb.to_ascii_lowercase().as_str(),
                 "ran"
+                    | "running"
                     | "run"
                     | "read"
                     | "write"

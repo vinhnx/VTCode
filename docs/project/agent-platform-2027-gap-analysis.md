@@ -35,7 +35,7 @@ tool call. The raw session (tool calls, traces) is an inspector, like reading so
 - `AssistantPhase::{Commentary, FinalAnswer}` (`crates/codegen/vtcode-llm/src/provider/message/mod.rs`) is recorded
   per response (`src/agent/runloop/unified/turn/context/response_handling.rs`).
 - Desktop already folds each turn into an activity group, keeps the `final_answer` row visible, and shows
-  `TurnWorkSummary` (steps, time, line deltas) on the collapsed header (`vtcode-desktop/src/desktop/transcript/turn.rs`).
+  `TurnWorkSummary` (work done, time, line deltas) on the collapsed header (`vtcode-desktop/src/desktop/transcript/turn.rs`).
   The `InspectorTab` set (Changes, Files, Activity, Tasks, Output, Plan) is a partial session inspector.
 - `record_decision` emits a structured `DecisionItem`; it is the nearest "structured post", but it carries rationale,
   not user content.

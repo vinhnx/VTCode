@@ -170,3 +170,31 @@ fn pty_wrapped_lines_keep_hanging_left_padding() {
     assert!(first.starts_with("  └ "), "first line was: {first:?}");
     assert!(second.starts_with("    "), "wrapped line should keep hanging indent, got: {second:?}");
 }
+#[test]
+fn only_a_failure_or_warning_colors_the_painted_verb() {
+    use anstyle::AnsiColor;
+
+    let verb_color = |kind, status: AnsiColor| {
+        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let styled = |text: &str| InlineSegment {
+            text: text.to_string(),
+            style: Arc::new(InlineTextStyle {
+                color: Some(status.into()),
+                ..InlineTextStyle::default()
+            }),
+        };
+        session.push_line(kind, vec![styled("• "), styled("Ran"), make_segment(" cargo check")]);
+        let rows = session.reflow_message_lines(0, 80, false);
+        rows.iter()
+            .flat_map(|row| &row.line.spans)
+            .find(|span| span.content.contains("Ran"))
+            .expect("verb")
+            .style
+            .fg
+    };
+    for kind in [InlineMessageKind::Tool, InlineMessageKind::Pty] {
+        assert_eq!(verb_color(kind, AnsiColor::Red), Some(Color::Red), "{kind:?}");
+        assert_eq!(verb_color(kind, AnsiColor::Yellow), Some(Color::Yellow), "{kind:?}");
+    }
+    assert_ne!(verb_color(InlineMessageKind::Pty, AnsiColor::Green), Some(Color::Green), "success stays quiet");
+}

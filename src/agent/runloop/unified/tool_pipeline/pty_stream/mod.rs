@@ -294,7 +294,75 @@ mod tests {
         state.set_line_count(2, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
         let (_, segments, _, _) = state.render_current_segments(5);
         assert_eq!(segments.len(), 1);
+        assert_eq!(flatten_text(&segments[0]), "• Running cargo check · +2 lines");
+
+        state.finish(vtcode_core::utils::style_helpers::ColorPalette::default().success, false);
+        let (_, segments, _, _) = state.render_current_segments(5);
         assert_eq!(flatten_text(&segments[0]), "• Ran cargo check · +2 lines");
+    }
+
+    #[tokio::test]
+    async fn a_detached_command_ends_its_live_row_in_the_background() {
+        for (compact, expected) in [
+            (true, "• Ran cargo check · +1 line · in background"),
+            (false, "• Ran cargo check · in background"),
+        ] {
+            let (sender, mut receiver) = mpsc::unbounded_channel();
+            let (runtime, callback) = PtyStreamRuntime::start(
+                InlineHandle::new_for_tests(sender),
+                ProgressReporter::default(),
+                5,
+                Some("cargo check".to_string()),
+                compact,
+                test_pty_config(),
+                None,
+                None,
+            );
+            callback("exec_command", "one\n");
+            runtime.detach(anstyle::Color::Ansi(AnsiColor::Green)).await;
+
+            let header = std::iter::from_fn(|| receiver.try_recv().ok())
+                .filter_map(|command| match command {
+                    InlineCommand::ReplaceLast { lines, .. } => Some(flatten_text(&lines[0])),
+                    _ => None,
+                })
+                .last();
+            assert_eq!(header.as_deref(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_call_without_a_command_header_gets_no_background_suffix() {
+        let mut state = PtyStreamState::new(None, test_pty_config(), None);
+        state.apply_chunk("one\n", 5);
+        state.finish(vtcode_core::utils::style_helpers::ColorPalette::default().success, true);
+        let (_, segments, _, _) = state.render_current_segments(5);
+        assert_eq!(segments.iter().map(|row| flatten_text(row)).collect::<Vec<_>>(), ["  └ one"]);
+    }
+
+    #[test]
+    fn only_an_unsuccessful_command_colors_its_verb() {
+        let palette = vtcode_core::utils::style_helpers::ColorPalette::default();
+        let verb_color = |ended: Option<anstyle::Color>| {
+            let mut state = PtyStreamState::new(Some("cargo check".to_string()), test_pty_config(), None);
+            state.set_compact_command_header(true, vtcode_commons::formatting::RAN_COMMAND_FIRST_WIDTH);
+            if let Some(color) = ended {
+                state.finish(color, false);
+            }
+            let (_, segments, _, _) = state.render_current_segments(5);
+            segments[0]
+                .iter()
+                .find(|segment| segment.text.starts_with('R'))
+                .expect("verb")
+                .style
+                .color
+        };
+
+        let running = verb_color(None);
+        assert_eq!(verb_color(Some(palette.success)), running, "success stays quiet");
+        assert_eq!(verb_color(Some(palette.error)), Some(palette.error));
+        assert_eq!(verb_color(Some(palette.warning)), Some(palette.warning));
+        assert_ne!(running, Some(palette.error));
     }
 
     #[tokio::test]
@@ -322,10 +390,10 @@ mod tests {
         let settle = || tokio::time::sleep(Duration::from_millis(30));
 
         settle().await;
-        assert_eq!(rows(), vec!["• Ran cargo check"]);
+        assert_eq!(rows(), vec!["• Running cargo check"]);
         callback("exec_command", "one\n");
         settle().await;
-        assert_eq!(rows(), vec!["• Ran cargo check · +1 lines"], "the first output shows at once");
+        assert_eq!(rows(), vec!["• Running cargo check · +1 line"], "the first output shows at once");
 
         // More chunks than the preview queue holds: dropped previews still count.
         for _ in 0..400 {
@@ -333,7 +401,7 @@ mod tests {
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
         let burst = rows();
-        assert_eq!(burst.last().map(String::as_str), Some("• Ran cargo check · +401 lines"));
+        assert_eq!(burst.last().map(String::as_str), Some("• Running cargo check · +401 lines"));
         assert!(burst.len() <= 3, "redraws follow the interval, not the chunks: {burst:?}");
 
         callback("exec_command", "last");
@@ -613,7 +681,7 @@ mod tests {
         let header = first
             .iter()
             .map(|row| row.iter().map(|segment| segment.text.as_str()).collect::<String>())
-            .find(|line| line.starts_with("• Ran"))
+            .find(|line| line.starts_with("• Running"))
             .expect("first preview carries the header");
         let command = vtcode_commons::tool_headlines::strip_line_count_suffix(&header);
         assert!(command.ends_with("12000"), "tail lost: {header}");

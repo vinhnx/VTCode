@@ -516,7 +516,7 @@ fn completed_turn_with_prose_stays_expanded_and_toggles_without_hiding_final(cx:
         // disclosure collapses the work log without hiding the final.
         assert!(window.try_find("message-body-progress").is_some());
         assert!(window.try_find("message-body-final").is_some());
-        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 2 steps"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Used 2 tools"));
         assert_eq!(
             window.find("turn-work-label-turn").bounds().origin.x,
             window.find("activity-group-label-read").bounds().origin.x,
@@ -526,7 +526,7 @@ fn completed_turn_with_prose_stays_expanded_and_toggles_without_hiding_final(cx:
         window.render_frame(cx);
         assert!(window.try_find("message-body-progress").is_none());
         assert!(window.try_find("message-body-final").is_some());
-        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Completed 2 steps"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Expand Used 2 tools"));
     })
     .unwrap();
 }
@@ -571,7 +571,7 @@ fn opened_running_command_remains_visible_after_turn_completion(cx: &mut TestApp
             });
         });
         window.render_frame(cx);
-        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 1 step"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Running a command"));
         assert_eq!(window.find("tool-output-command").label(), Some("building"));
         assert!(window.try_find("message-body-final").is_some());
         window.click("turn-work-turn", cx);
@@ -600,7 +600,7 @@ fn later_turn_activity_is_not_hidden_by_earlier_turn(cx: &mut TestAppContext) {
             view.transcript.complete_turn_group("a", "final-a");
         });
         window.render_frame(cx);
-        assert_eq!(window.find("turn-work-a").label(), Some("Expand Completed 2 steps"));
+        assert_eq!(window.find("turn-work-a").label(), Some("Expand Used 2 tools"));
         assert_eq!(window.find("activity-group-b-1").checked(), Some(false));
         view.read_with(cx, |view, _| {
             assert!(!DesktopView::transcript_row_visible(view.transcript.get(2).unwrap()));
@@ -847,7 +847,7 @@ fn completed_turns_with_prose_stay_expanded_with_or_without_identified_final(cx:
         for turn in ["turn-a", "turn-b"] {
             assert_eq!(
                 window.find(format!("turn-work-{turn}")).label(),
-                Some("Collapse Completed 1 step"),
+                Some("Collapse Used a tool"),
                 "{turn} stays expanded: prose-bearing turns keep their work visible",
             );
         }

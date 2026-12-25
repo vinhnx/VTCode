@@ -82,7 +82,7 @@ fn tool_command_header_wraps_in_full_without_truncation() {
     // Fixture uses the exact screenshot bytes: `||` inside the quoted pattern
     // and the backslash-escaped `\.backup` must both survive wrapping.
     let command = "grep -rn \"@vinhnx/vtcode|bun add -g||bunx @vinhnx\" docs | grep -v node_modules | grep -v package-lock | grep -v \"\\.backup\"";
-    let expected_flat: String = format!("• Ran {command}").chars().filter(|c| !c.is_whitespace()).collect();
+    let expected_flat: String = format!("Ran {command}").chars().filter(|c| !c.is_whitespace()).collect();
     for width in [80u16, 50, 40] {
         let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(InlineMessageKind::Tool, vec![make_segment(&format!("• Ran {command}"))]);
@@ -96,7 +96,7 @@ fn tool_command_header_wraps_in_full_without_truncation() {
         let flat: String = joined.chars().filter(|c| !c.is_whitespace()).collect();
         assert_eq!(flat, expected_flat, "width {width}: wrapped header lost content, got: {joined:?}");
         // Proper line wrapping shape: the header must actually wrap at narrow
-        // widths, the first content row keeps the bullet+verb, continuations
+        // widths, the first content row opens with the verb, continuations
         // hang under it (gutter + hanging indent, never a mid-token restart),
         // and no row overflows the viewport. Spacing blanks are skipped.
         let content_rows: Vec<String> = rows
@@ -106,8 +106,8 @@ fn tool_command_header_wraps_in_full_without_truncation() {
             .collect();
         assert!(content_rows.len() > 1, "width {width}: long header must wrap, got: {joined:?}");
         assert!(
-            content_rows[0].starts_with("• Ran "),
-            "width {width}: first row keeps bullet+verb, got: {:?}",
+            content_rows[0].starts_with("  Ran "),
+            "width {width}: first row opens with the verb, got: {:?}",
             content_rows[0]
         );
         for text in content_rows.iter().skip(1) {

@@ -15,6 +15,7 @@
 //!
 //! See `docs/modules/vtcode_commons_reference.md` for ready-to-use adapters.
 
+pub mod activity_summary;
 pub mod ansi;
 pub mod ansi_capabilities;
 pub mod ansi_codes;

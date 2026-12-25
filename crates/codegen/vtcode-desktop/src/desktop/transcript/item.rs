@@ -8,7 +8,7 @@ use super::activity_verbs::ToolCategory;
 use super::user_attachments::UserAttachment;
 use super::{
     ActivityGroupSummary, ActivityState, AppPreviewItem, DiffCard, NoticePayload, NoticeSeverity, RunClock,
-    ToolActivityStatus, TranscriptRole, TurnFile, TurnWorkSummary,
+    TranscriptRole, TurnFile, TurnWorkSummary, status,
 };
 
 /// How many ephemeral notices one callout absorbs before a fresh head starts.
@@ -113,6 +113,8 @@ pub(crate) struct TranscriptItem {
     /// Diagnostic notices carry Markdown evidence and may be upserted by id,
     /// so they never fold into a consecutive notice stack.
     pub notice_is_diagnostic: bool,
+    /// This notice reports that the session was compacted.
+    pub is_compaction: bool,
     /// Ephemeral plain notices absorbed into this callout. The head keeps its
     /// own title/text/severity as the visible first entry.
     pub notice_stack: Vec<NoticePayload>,
@@ -143,6 +145,9 @@ pub(crate) struct TranscriptItem {
     pub is_plan: bool,
     /// Workspace file a read call names in its arguments.
     pub read_path: Option<SharedString>,
+    /// File an edit call names. It only tells whether edits share a file;
+    /// `edit_path` is the one with a recorded change to open.
+    pub edit_target: Option<SharedString>,
     /// Raw tool name for an invocation row (`exec_command`), kept verbatim so
     /// search matches snake_case queries the prettified title cannot. `None`
     /// for rows without an invoking tool (messages, executions, diffs).
@@ -251,6 +256,26 @@ impl TranscriptItem {
     /// change always keeps one, because only the card says so.
     pub(in crate::desktop) fn is_hidden_change(&self) -> bool {
         self.change_covered && self.is_applied_change()
+    }
+
+    /// Whether this row can sit inside an activity group: a tool row, or a
+    /// change that draws nothing of its own.
+    pub(super) fn continues_activity_group(&self) -> bool {
+        self.is_tool() || self.is_hidden_change()
+    }
+
+    /// Whether this command searched and found nothing, which `rg` and `grep`
+    /// report with exit code 1.
+    pub(in crate::desktop) fn is_empty_search(&self) -> bool {
+        self.text
+            .lines()
+            .next()
+            .and_then(|status| status.strip_prefix(status::FAILED_EXIT_PREFIX))
+            == Some("1)")
+            && self
+                .command
+                .as_deref()
+                .is_some_and(vtcode_commons::activity_summary::is_search_command)
     }
 
     /// Whether this row records an edit that applied, with its whole patch.
@@ -389,7 +414,7 @@ impl TranscriptItem {
     pub fn new(id: String, role: String, title: SharedString, text: String) -> Self {
         let is_tool = role == TranscriptRole::Tool.as_str();
         let activity_group_summary = if is_tool {
-            ActivityGroupSummary::for_status(ToolActivityStatus::from_text(&text))
+            ActivityGroupSummary::ONE
         } else {
             ActivityGroupSummary::default()
         };
@@ -429,6 +454,7 @@ impl TranscriptItem {
             collapsible_details: false,
             notice_markdown: false,
             notice_is_diagnostic: false,
+            is_compaction: false,
             notice_stack: Vec::new(),
             notice_stack_expanded: false,
             activity_expanded: false,
@@ -440,6 +466,7 @@ impl TranscriptItem {
             edit_path: None,
             is_plan: false,
             read_path: None,
+            edit_target: None,
             tool_name: None,
             command: None,
             diff: None,

@@ -41,7 +41,7 @@ fn turn_header_without_changes_omits_counts(cx: &mut TestAppContext) {
         view.update(cx, |view, _| seed_turn(view, false));
         window.render_frame(cx);
 
-        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Completed 3 steps in 23m 37s"));
+        assert_eq!(window.find("turn-work-turn").label(), Some("Collapse Used 3 tools · 23m 37s"));
         assert!(window.try_find("turn-work-change-counts-turn").is_none());
     })
     .unwrap();

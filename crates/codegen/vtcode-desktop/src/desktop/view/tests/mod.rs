@@ -751,6 +751,7 @@ mod design_system;
 mod diagnostic_notice;
 mod diagnostics;
 mod diff_settings;
+mod edit_targets;
 mod effort_rail;
 mod exec_controls;
 mod external_launch;

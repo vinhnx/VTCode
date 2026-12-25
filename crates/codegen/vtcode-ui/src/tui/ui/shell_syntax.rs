@@ -13,7 +13,6 @@ use crate::tui::ui::syntax_highlight;
 
 pub struct ShellLineStyles {
     pub output: Arc<InlineTextStyle>,
-    pub bullet: Arc<InlineTextStyle>,
     pub glyph: Arc<InlineTextStyle>,
     pub verb: Arc<InlineTextStyle>,
     pub command: Arc<InlineTextStyle>,
@@ -27,7 +26,7 @@ pub struct ShellLineStyles {
     /// words and args carry the color hierarchy.
     pub separator: Arc<InlineTextStyle>,
     /// Grouped `N commands` counts — dimmed like the verb so collapsed
-    /// rows recede; the green bullet keeps the success signal.
+    /// rows recede. Only a failure or warning colors the verb.
     pub count: Arc<InlineTextStyle>,
 }
 
@@ -69,7 +68,6 @@ impl ShellLineStyles {
 
         Self {
             output: Arc::clone(&output),
-            bullet: Arc::new(convert_style(AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Green))))),
             // Tree/continuation glyphs (`│`, `└`, `\`) stay on the dimmed
             // output tone so result chrome recedes; only the invoked args
             // themselves carry the vivid input tone.
@@ -330,33 +328,26 @@ pub fn line_to_compact_segments(
     metadata: &vtcode_commons::ui_protocol::CompactActivityMetadata,
     styles: &ShellLineStyles,
 ) -> Vec<InlineSegment> {
-    // • Ran N command(s): one count form for single and grouped rows.
-    let mut segments = Vec::new();
-    segments.push(InlineSegment {
-        text: "• ".to_string(),
-        style: Arc::clone(&styles.bullet),
-    });
-    segments.push(InlineSegment {
-        text: "Ran".to_string(),
-        style: Arc::clone(&styles.verb),
-    });
-    segments.push(InlineSegment {
-        text: " ".to_string(),
-        style: Arc::clone(&styles.output),
-    });
-
-    // One count form for single and grouped rows alike, dimmed with the
-    // verb so success rows recede. Must stay byte-identical with
-    // `display_text`.
-    let noun = if metadata.command_count == 1 {
-        "command"
-    } else {
-        "commands"
+    let segment =
+        |text: &str, style: &Arc<InlineTextStyle>| InlineSegment { text: text.to_string(), style: Arc::clone(style) };
+    // The suffix states a failure or warning in words; the verb carries its color.
+    let palette = vtcode_commons::styling::ColorPalette::default();
+    let status_color = match metadata.suffix.as_deref().and_then(|suffix| suffix.chars().next()) {
+        Some('✗') => Some(palette.error),
+        Some('⚠') => Some(palette.warning),
+        _ => None,
     };
-    segments.push(InlineSegment {
-        text: format!("{} {noun}", metadata.command_count),
-        style: Arc::clone(&styles.count),
-    });
+    let verb = status_color.map_or_else(
+        || Arc::clone(&styles.verb),
+        |color| Arc::new(InlineTextStyle { color: Some(color), ..InlineTextStyle::default() }),
+    );
+    // Must stay byte-identical with `display_text`.
+    let mut segments = vec![
+        segment("• ", &verb),
+        segment("Ran", &verb),
+        segment(" ", &styles.output),
+        segment(&metadata.count_phrase(), &styles.count),
+    ];
     if metadata.hidden_line_count > 0 {
         segments.push(InlineSegment {
             text: vtcode_commons::tool_headlines::line_count_suffix(metadata.hidden_line_count),
@@ -414,7 +405,7 @@ mod tests {
         };
         let segs = line_to_compact_segments(&meta, &styles);
         let text: String = segs.iter().map(|s| s.text.as_str()).collect();
-        assert_eq!(text, "• Ran 1 command");
+        assert_eq!(text, "• Ran a command");
         assert_eq!(text, meta.display_text(), "segments must match display_text");
         // Asymmetric: the plural form keeps working.
         let meta = vtcode_commons::ui_protocol::CompactActivityMetadata { command_count: 4, command: None, ..meta };
@@ -442,8 +433,34 @@ mod tests {
             .iter()
             .map(|s| s.text.as_str())
             .collect();
-        assert_eq!(text, "• Ran 1 command · +3 lines · output retained");
+        assert_eq!(text, "• Ran a command · +3 lines · output retained");
         assert_eq!(text, meta.display_text(), "segments must match display_text");
+    }
+
+    #[test]
+    fn only_a_failure_or_warning_suffix_colors_the_compact_verb() {
+        use anstyle::AnsiColor;
+
+        let styles = ShellLineStyles::new();
+        for (suffix, expected) in [
+            (Some("✗ exit 1"), Some(AnsiColor::Red.into())),
+            (Some("⚠ warnings"), Some(AnsiColor::Yellow.into())),
+            (Some("output retained"), styles.verb.color),
+            (None, styles.verb.color),
+        ] {
+            let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
+                group_id: 1,
+                command_count: 1,
+                command: None,
+                hidden_line_count: 0,
+                suffix: suffix.map(Into::into),
+                review_anchor: None,
+                review_anchors: Vec::new(),
+            };
+            let segments = line_to_compact_segments(&meta, &styles);
+            let verb = segments.iter().find(|segment| segment.text == "Ran").expect("verb");
+            assert_eq!(verb.style.color, expected, "{suffix:?}");
+        }
     }
 
     #[test]
@@ -465,14 +482,12 @@ mod tests {
     }
 
     #[test]
-    fn grouped_headers_stay_dimmed_with_a_green_bullet() {
+    fn grouped_headers_stay_dimmed() {
         let styles = ShellLineStyles::new();
         for style in [&styles.count, &styles.verb] {
             assert!(style.effects.contains(Effects::DIMMED), "headers recede");
             assert!(!style.effects.contains(Effects::BOLD), "headers never shout");
         }
-        assert_eq!(styles.bullet.color, styles.command.color, "success keeps its green signal");
-        assert!(!styles.bullet.effects.contains(Effects::DIMMED), "the signal stays vivid");
     }
 
     #[test]

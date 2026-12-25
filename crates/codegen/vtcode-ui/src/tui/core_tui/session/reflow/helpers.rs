@@ -31,6 +31,39 @@ pub(super) fn is_tool_summary_line(message: &MessageLine) -> bool {
     has_summary_prefix(&text)
 }
 
+/// Whether `message` is a status row whose stored text opens with `• `.
+///
+/// Program output is stored as PTY rows too, and may open with a bullet of its
+/// own, so a PTY row counts only when it is a command header.
+pub(super) fn is_marked_status_row(message: &MessageLine) -> bool {
+    let text = || message.segments.iter().map(|segment| segment.text.as_str()).collect::<String>();
+    match message.kind {
+        InlineMessageKind::Tool | InlineMessageKind::Info => is_bullet_summary_text(&text()),
+        InlineMessageKind::Pty => matches!(
+            parse_tool_call_prefix(&super::super::text_utils::strip_ansi_codes(&text())),
+            Some(("Ran" | "Running", _))
+        ),
+        _ => false,
+    }
+}
+
+/// Replace the marker that opens a painted status row with a blank of the same
+/// width. Returns how many bytes shorter the row is.
+pub(crate) fn blank_status_marker(line: &mut Line<'static>) -> usize {
+    for span in &mut line.spans {
+        let text = span.content.trim_start();
+        if text.is_empty() {
+            continue;
+        }
+        if !text.starts_with('•') {
+            return 0;
+        }
+        span.content = span.content.replacen('•', " ", 1).into();
+        return '•'.len_utf8() - 1;
+    }
+    0
+}
+
 pub(super) fn is_bullet_summary_text(text: &str) -> bool {
     let stripped = super::super::text_utils::strip_ansi_codes(text);
     stripped.starts_with("• ")

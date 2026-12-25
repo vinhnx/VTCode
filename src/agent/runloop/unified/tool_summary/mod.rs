@@ -180,7 +180,7 @@ pub(crate) fn render_tool_call_summary(
     args: &Value,
     stream_label: Option<&str>,
     ctx: &ToolSummaryRenderContext,
-    bullet_color: Color,
+    status_color: Color,
 ) -> Result<()> {
     let data = prepare_summary_data(tool_name, args, ctx.workspace_root, stream_label);
 
@@ -188,7 +188,7 @@ pub(crate) fn render_tool_call_summary(
         return render_compact_tool_summary_data(renderer, &data);
     }
 
-    render_expanded_tool_summary_data(renderer, &data, bullet_color)
+    render_expanded_tool_summary_data(renderer, &data, status_color)
 }
 
 pub(crate) fn render_expanded_tool_call_summary(
@@ -197,16 +197,16 @@ pub(crate) fn render_expanded_tool_call_summary(
     args: &Value,
     stream_label: Option<&str>,
     ctx: &ToolSummaryRenderContext,
-    bullet_color: Color,
+    status_color: Color,
 ) -> Result<()> {
     let data = prepare_summary_data(tool_name, args, ctx.workspace_root, stream_label);
-    render_expanded_tool_summary_data(renderer, &data, bullet_color)
+    render_expanded_tool_summary_data(renderer, &data, status_color)
 }
 
 fn render_expanded_tool_summary_data(
     renderer: &mut AnsiRenderer,
     data: &SummaryData,
-    bullet_color: Color,
+    status_color: Color,
 ) -> Result<()> {
     let theme_styles = theme::active_styles();
     let main_color = theme_styles
@@ -216,10 +216,16 @@ fn render_expanded_tool_summary_data(
     let palette = ColorPalette::default();
 
     let mut line = String::with_capacity(128);
-    line.push_str(&render_styled("•", bullet_color, None));
+    line.push_str(&render_styled("•", status_color, None));
     line.push(' ');
 
-    let wrapped_run_segments = render_bullet_line(&mut line, data, main_color, &palette);
+    // Success is expected and stays quiet; anything else colors the verb.
+    let verb_color = if status_color == palette.success {
+        main_color
+    } else {
+        status_color
+    };
+    let wrapped_run_segments = render_header_line(&mut line, data, verb_color, main_color, &palette);
 
     renderer.line_with_override_style(MessageStyle::Info, AnsiStyle::new(), &line)?;
 
@@ -369,9 +375,10 @@ fn render_compact_tool_summary_data(renderer: &mut AnsiRenderer, data: &SummaryD
     Ok(())
 }
 
-fn render_bullet_line(
+fn render_header_line(
     line: &mut String,
     data: &SummaryData,
+    verb_color: Color,
     main_color: Color,
     palette: &ColorPalette,
 ) -> Option<Vec<String>> {
@@ -381,15 +388,22 @@ fn render_bullet_line(
         let first_segment = wrapped.first().cloned().unwrap_or_else(|| "command".to_string());
         let is_multiline = wrapped.len() > 1;
         wrapped_run_segments = Some(wrapped);
-        line.push_str(&render_styled("Ran", main_color, Some("bold")));
+        line.push_str(&render_styled("Ran", verb_color, Some("bold")));
         line.push(' ');
         line.push_str(&render_command_segment(&first_segment, main_color, palette.muted, true));
         if is_multiline {
             line.push_str(&render_styled(" \\", palette.muted, Some("dim")));
         }
     } else {
+        let mut rest = data.summary.as_str();
+        if verb_color != main_color {
+            let verb_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let (verb, object) = rest.split_at(verb_end);
+            line.push_str(&render_styled(verb, verb_color, Some("bold")));
+            rest = object;
+        }
         line.push_str(&render_summary_with_highlights(
-            &data.summary,
+            rest,
             &data.summary_highlights,
             main_color,
             palette.accent,

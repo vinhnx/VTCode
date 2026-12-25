@@ -66,7 +66,10 @@ async fn finish_drains_queued_output_and_preserves_status_colors() {
         assert!(text.find("first界").unwrap() < text.find("second尾").unwrap());
         assert_eq!(text.matches("first界").count(), 1);
         assert_eq!(text.matches("second尾").count(), 1);
-        assert_eq!(block[0][0].style.color, Some(Color::Ansi(color)));
+        // The verb carries a failure or warning color; success stays quiet.
+        let color = Color::Ansi(color);
+        let success = vtcode_core::utils::style_helpers::ColorPalette::default().success;
+        assert_eq!(block[0][0].style.color == Some(color), color != success);
         assert!(reporter.get_state().is_complete());
         assert_eq!(reporter.percentage().await, 100);
         assert!(
@@ -129,7 +132,7 @@ async fn dropping_active_presentation_releases_tasks_without_completing_progress
     })
     .await
     .expect("runtime must start before cancellation");
-    assert!(block_text(final_pty_block(&commands)).contains("• Ran printf"));
+    assert!(block_text(final_pty_block(&commands)).contains("• Running printf"));
     drop(handle);
     drop(stream);
 

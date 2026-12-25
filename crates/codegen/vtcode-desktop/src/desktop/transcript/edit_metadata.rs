@@ -76,6 +76,17 @@ impl Transcript {
         }
     }
 
+    /// Record the file an edit call names, for counting edited files.
+    pub(in crate::desktop) fn set_edit_target(&mut self, id: &str, path: String) {
+        if let Some(index) = self.position_by_id(id)
+            && let Some(item) = self.items.get_mut(index)
+            && item.edit_target.as_deref() != Some(path.as_str())
+        {
+            item.edit_target = Some(path.into());
+            self.bump_revision();
+        }
+    }
+
     pub fn set_edit_path(&mut self, id: &str, path: Option<&str>) {
         if let Some(index) = self.position_by_id(id)
             && let Some(item) = self.items.get_mut(index)
@@ -132,7 +143,11 @@ impl Transcript {
             && item.change_covered != covered
         {
             item.change_covered = covered;
+            let regroups = item.is_diff() && item.is_applied_change();
             self.bump_revision();
+            if regroups {
+                self.regroup_activity();
+            }
             self.layout_changes
                 .push(TranscriptLayoutChange::RemeasureItems(index..index + 1));
         }

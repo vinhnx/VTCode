@@ -166,25 +166,25 @@ At launch, the workspace window shows connection status in the conversation area
 Settings and other local controls are available during the handshake. Service-backed actions become available as
 their data arrives.
 
-Session history is discovered from VT Code's existing durable stores. The recent-thread sidebar virtualizes its bounded
-session list and retains a themed scrollbar as history grows. The sidebar reuses its fixed-row geometry
-until row count or height changes; row content still renders only in the visible range. Selecting a previous session
+Session history is discovered from VT Code's existing durable stores. The recent-thread sidebar virtualizes its
+bounded session list and retains a themed scrollbar as history grows. The sidebar reuses its fixed-row geometry until
+row count or height changes; row content still renders only in the visible range. Selecting a previous session
 explicitly loads its bounded text projection and resume state. A restart does not replay a submitted prompt or an
 approval automatically. Until the archive persists its first-prompt preview, the sidebar names a new session from the
-first submitted prompt and keeps that name across session-list refreshes. The session list reloads whenever a turn ends.
-A Close button deselects the current session through `session/close` without starting a replacement. A thread row that
-needs you carries an attention badge and says why in its accessible name: a bell while the live session waits on an
-approval, question, or choice; a warning when its last turn was blocked; and a cross when its last turn failed. A
-running turn shows its spinner instead. The blocked and failed markers are saved with the session at each turn end, so
-they survive a restart, and the next clean turn clears them. A custom sidebar section with the **Needs attention**
-filter gathers every flagged thread at the top of the sidebar as a live inbox; a thread leaves it once its marker clears
-at the next session-list refresh. The transcript follows new output while it is at the latest position and preserves the
-reader's position after they scroll upward. Running commands start in their collapsed activity-group form — a lone
-command already shows its group header; expand a command and its activity group, if present, to see live stdout and
-stderr. The output viewport follows the latest eight lines; scroll or use the keyboard to read earlier captured output
-without interrupting the stream. Disclosure choices persist during updates. The inline capture is bounded; use the
-output viewer for the full available capture. A finished turn's collapsed work log summarizes its steps, duration, and
-added/deleted lines, with a **View changes** action into the side pane's Changes tab.
+first submitted prompt and keeps that name across session-list refreshes. The session list reloads whenever a turn
+ends. A Close button deselects the current session through `session/close` without starting a replacement. A thread
+row that needs you carries an attention badge and says why in its accessible name: a bell while the live session waits
+on an approval, question, or choice; a warning when its last turn was blocked; and a cross when its last turn failed.
+A running turn shows its spinner instead. The blocked and failed markers are saved with the session at each turn end,
+so they survive a restart, and the next clean turn clears them. A custom sidebar section with the **Needs attention**
+filter gathers every flagged thread at the top of the sidebar as a live inbox; a thread leaves it once its marker
+clears at the next session-list refresh. The transcript follows new output while it is at the latest position and
+preserves the reader's position after they scroll upward. Running commands start in their collapsed activity-group
+form — a lone command already shows its group header; expand a command and its activity group, if present, to see live
+stdout and stderr. The output viewport follows the latest eight lines; scroll or use the keyboard to read earlier
+captured output without interrupting the stream. Disclosure choices persist during updates. The inline capture is
+bounded; use the output viewer for the full available capture. A finished turn's collapsed work log says what was
+done, for how long, and the added/deleted lines, with a **View changes** action into the side pane's Changes tab.
 
 New Thread immediately shows a transition while the previous session closes, and the draft remains editable; a
 replacement runtime starts only when the first prompt is submitted. Attached sources remain available throughout.
@@ -290,8 +290,9 @@ each launch; its stored width is retained.
 
 ### Inline activity and captured output
 
-Tool calls stay in the transcript as compact, collapsible activity groups and tool rows. Running and failed counts
-remain visible on the group header, and disclosure choices survive streaming updates. Expanded command rows show a
+Tool calls stay in the transcript as compact, collapsible activity groups and tool rows. The group header
+says what the calls did, such as `Edited 4 files, ran a command`, with work in progress first and failures named.
+Disclosure choices survive streaming updates. Expanded command rows show a
 bounded live tail. **View output** opens the selected capture in the side pane's Activity tab, so the conversation
 stays visible. The viewer provides Previous/Next page, Back, keyboard and wheel scrolling, and notices for
 incomplete or unavailable capture. Restored output and completed live spools load in bounded pages; opening or

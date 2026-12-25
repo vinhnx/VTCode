@@ -8,7 +8,9 @@ use vtcode_commons::preview::{
     format_hidden_lines_summary as shared_hidden_lines_summary, split_head_tail_preview_with_limit,
     summary_window as shared_summary_window,
 };
-use vtcode_commons::tool_headlines::{command_headline_single_line, command_headline_with_args, line_count_suffix};
+use vtcode_commons::tool_headlines::{
+    IN_BACKGROUND, command_headline_single_line, command_headline_with_args, line_count_suffix,
+};
 use vtcode_core::config::PtyConfig;
 use vtcode_core::tools::pty::PtyPreviewRenderer;
 
@@ -158,6 +160,9 @@ pub(super) struct PtyStreamState {
     /// Output lines so far, shown after a compact header.
     line_count: usize,
     line_styles: PtyLineStyles,
+    finished: bool,
+    /// The call returned, but its command still runs.
+    pub(super) in_background: bool,
     legacy: LegacyPtyStreamState,
     preview: PtyPreviewRenderer,
     displayed_count: usize,
@@ -184,6 +189,8 @@ impl PtyStreamState {
             suppress_output_rows: false,
             line_count: 0,
             line_styles: PtyLineStyles::new(),
+            finished: false,
+            in_background: false,
             legacy: LegacyPtyStreamState::new(),
             preview,
             displayed_count: 0,
@@ -246,12 +253,28 @@ impl PtyStreamState {
             .map(|line| line_to_segments(&line, &self.line_styles))
             .collect::<Vec<_>>();
         let (mut segments, link_ranges): (Vec<_>, Vec<_>) = rendered_lines.into_iter().unzip();
+        if !self.finished
+            && let Some(verb) = segments
+                .first_mut()
+                .and_then(|header| header.iter_mut().find(|part| part.text == "Ran"))
+        {
+            verb.text = "Running".to_owned();
+        }
         if self.suppress_output_rows
             && self.line_count > 0
             && let Some(header) = segments.first_mut()
         {
             header.push(InlineSegment {
                 text: line_count_suffix(self.line_count),
+                style: std::sync::Arc::clone(&self.line_styles.truncation),
+            });
+        }
+        if self.in_background
+            && let Some(last_row) = self.command_header.len().checked_sub(1)
+            && let Some(header) = segments.get_mut(last_row)
+        {
+            header.push(InlineSegment {
+                text: format!(" · {IN_BACKGROUND}"),
                 style: std::sync::Arc::clone(&self.line_styles.truncation),
             });
         }
@@ -283,9 +306,16 @@ impl PtyStreamState {
         self.set_compact_command_header(true, header_max_len);
     }
 
-    pub(super) fn set_header_color(&mut self, color: anstyle::Color) {
-        self.line_styles.bullet =
-            std::sync::Arc::new(vtcode_ui::tui::core::convert_style(anstyle::Style::new().fg_color(Some(color))));
+    /// Mark the call as returned: the header changes from "Running" to "Ran",
+    /// and its verb takes the status color unless the command succeeded.
+    /// `in_background` tells that the command itself still runs.
+    pub(super) fn finish(&mut self, color: anstyle::Color, in_background: bool) {
+        self.finished = true;
+        self.in_background = in_background;
+        if color != vtcode_core::utils::style_helpers::ColorPalette::default().success {
+            self.line_styles.verb =
+                std::sync::Arc::new(vtcode_ui::tui::core::convert_style(anstyle::Style::new().fg_color(Some(color))));
+        }
     }
 
     fn reset_output_state(&mut self) {

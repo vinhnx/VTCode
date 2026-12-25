@@ -1,8 +1,9 @@
 use super::{
-    ActivityState, MAX_TRANSCRIPT_ITEMS, ToolActivityStatus, ToolCategory, ToolCategoryCounts, Transcript,
-    TranscriptItem, TranscriptRole, UserAttachment, describe_activity_verbs, humanize_elapsed, tool_row_gist,
+    ActivityState, MAX_TRANSCRIPT_ITEMS, ToolCategory, Transcript, TranscriptItem, TranscriptRole, UserAttachment,
+    humanize_elapsed, tool_row_gist,
 };
 
+mod activity_digest;
 mod activity_revision;
 mod disclosure_state;
 mod notice_stack;
@@ -108,30 +109,21 @@ fn prepending_history_preserves_layout_anchor_and_tool_group_state() {
 }
 
 #[test]
-fn activity_group_summary_tracks_appends_status_changes_and_removal() {
+fn activity_group_summary_tracks_appends_and_removal() {
     let mut transcript = Transcript::default();
     transcript.push(item(1, "tool", "running"));
     transcript.push(item(2, "tool", "running"));
     let _initial_layout = transcript.take_layout_changes();
 
-    assert_eq!(
-        transcript.get(0).unwrap().activity_group_summary,
-        super::ActivityGroupSummary { total: 2, running: 2, failed: 0 }
-    );
+    assert_eq!(transcript.get(0).unwrap().activity_group_summary.total, 2);
 
     transcript.upsert(item(2, "tool", "failed"));
-    assert_eq!(
-        transcript.get(0).unwrap().activity_group_summary,
-        super::ActivityGroupSummary { total: 2, running: 1, failed: 1 }
-    );
+    assert_eq!(transcript.get(0).unwrap().activity_group_summary.total, 2);
 
     transcript.push(item(3, "tool", "completed"));
     assert_eq!(transcript.get(0).unwrap().activity_group_summary.total, 3);
     transcript.remove("2");
-    assert_eq!(
-        transcript.get(0).unwrap().activity_group_summary,
-        super::ActivityGroupSummary { total: 2, running: 1, failed: 0 }
-    );
+    assert_eq!(transcript.get(0).unwrap().activity_group_summary.total, 2);
 }
 
 #[test]
@@ -231,7 +223,6 @@ fn appending_tool_rows_remeasures_only_the_shared_group_header() {
 
     let changes = transcript.take_layout_changes();
     assert_eq!(transcript.get(1).unwrap().activity_group_summary.total, 100);
-    assert_eq!(transcript.get(1).unwrap().activity_group_summary.running, 0);
     let remeasured_ranges = changes
         .iter()
         .filter_map(|change| match change {
@@ -365,29 +356,6 @@ fn activity_state_classifies_each_side_of_every_boundary() {
         ("verification requested", ActivityState::Other),
     ] {
         assert_eq!(ActivityState::from_status(label), expected, "{label:?}");
-    }
-}
-
-#[test]
-fn group_summary_status_matches_the_shared_classifier() {
-    // ToolActivityStatus delegates to ActivityState::from_status; prove
-    // the delegation agrees on every classified label plus multi-line
-    // bodies (only the first line classifies).
-    for (label, running, failed) in [
-        ("running", true, false),
-        ("in progress", true, false),
-        ("started", true, false),
-        ("completed", false, false),
-        ("failed", false, true),
-        ("failed (exit 3)", false, true),
-        ("interrupted", false, false),
-        ("activity", false, false),
-        ("failed loudly", false, false),
-    ] {
-        let inline = ToolActivityStatus::from_text(label);
-        assert_eq!((inline.running, inline.failed), (running, failed), "{label:?}");
-        let with_body = ToolActivityStatus::from_text(&format!("{label}\n\n{{\"details\": true}}"));
-        assert_eq!((with_body.running, with_body.failed), (running, failed), "{label:?} with body");
     }
 }
 
@@ -741,43 +709,6 @@ fn tool_category_covers_every_event_variant() {
     ] {
         assert_eq!(ToolCategory::from_details(&details), None);
     }
-}
-
-#[test]
-fn activity_verbs_compose_in_fixed_order_with_english_plurals() {
-    assert_eq!(describe_activity_verbs(&ToolCategoryCounts::default()), None);
-    let mut other_only = ToolCategoryCounts::default();
-    other_only.add(ToolCategory::Other);
-    other_only.add(ToolCategory::Other);
-    assert_eq!(describe_activity_verbs(&other_only), None, "verb-less groups keep the count label");
-    assert!(!other_only.has_verbs());
-    // Asymmetric insertion: edits arrive before reads, but Read still leads.
-    let mut counts = ToolCategoryCounts::default();
-    assert!(!counts.has_verbs());
-    counts.add(ToolCategory::Edit);
-    counts.add(ToolCategory::Edit);
-    counts.add(ToolCategory::Read);
-    counts.add(ToolCategory::Run);
-    counts.add(ToolCategory::Search);
-    counts.add(ToolCategory::Search);
-    counts.add(ToolCategory::Other);
-    assert!(counts.has_verbs());
-    assert_eq!(
-        describe_activity_verbs(&counts).as_deref(),
-        Some("Read 1 file · Edited 2 files · Ran 1 command · Searched 2 queries · 1 other action")
-    );
-    let mut single = ToolCategoryCounts::default();
-    single.add(ToolCategory::Run);
-    single.add(ToolCategory::Other);
-    single.add(ToolCategory::Other);
-    assert_eq!(describe_activity_verbs(&single).as_deref(), Some("Ran 1 command · 2 other actions"));
-    // Tracker rows name their verb instead of collapsing into "other actions".
-    let mut tracker = ToolCategoryCounts::default();
-    assert!(!tracker.has_verbs());
-    tracker.add(ToolCategory::Tracker);
-    tracker.add(ToolCategory::Tracker);
-    assert!(tracker.has_verbs());
-    assert_eq!(describe_activity_verbs(&tracker).as_deref(), Some("Updated 2 task lists"));
 }
 
 fn invocation_item(name: &str, arguments: Option<serde_json::Value>) -> ToolInvocationItem {

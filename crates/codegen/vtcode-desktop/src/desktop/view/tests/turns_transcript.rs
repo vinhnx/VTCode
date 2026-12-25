@@ -354,8 +354,7 @@ fn tool_status_slot_only_renders_for_unfinished_states(cx: &mut TestAppContext) 
             }
         });
         window.render_frame(cx);
-        // Completed rows drop the redundant label (the state icon already
-        // signals it); other states keep theirs. Both rows span the full
+        // Completed rows need no label; a failure is spelled out. Both rows span the full
         // content width, so their chevrons stay docked on one edge.
         assert!(window.try_find("tool-status-done-tool").is_none(), "completed rows omit the status label");
         assert!(window.try_find("tool-status-failed-tool").is_some(), "failed rows keep the status label");
