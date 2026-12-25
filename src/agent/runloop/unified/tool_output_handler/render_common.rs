@@ -53,7 +53,7 @@ fn render_finalize_evidence(
     renderer.end_session_poll_run();
     if let Some(note) = output_text(output, "critical_note") {
         if evidence_rows_visible {
-            renderer.line(MessageStyle::ToolError, note)?;
+            renderer.evidence_line(MessageStyle::ToolError, note)?;
         } else {
             transcript::append(note);
         }
@@ -72,14 +72,14 @@ fn render_finalize_evidence(
         }
         for line in vtcode_commons::preview::error_excerpt_lines(&excerpt_text, 3) {
             let line = relativize_workspace_paths(line, workspace_root);
-            renderer.line(completion_line_style(status), &format!("    {line}"))?;
+            renderer.evidence_line(completion_line_style(status), &format!("    {line}"))?;
         }
     } else if let Some(stderr) = stderr_for_inline_display(output) {
         // Quiet paints no excerpt; keep the full stderr in the trail.
         let stderr_lines = normalize_terminal_output_lines(stderr);
         if !stderr_lines.is_empty() {
             if evidence_rows_visible {
-                renderer.line(MessageStyle::ToolError, &format!("stderr: {}", stderr_lines.join("\n")))?;
+                renderer.evidence_line(MessageStyle::ToolError, &format!("stderr: {}", stderr_lines.join("\n")))?;
             } else {
                 transcript::append(&format!("stderr: {}", stderr_lines.join("\n")));
             }

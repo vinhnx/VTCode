@@ -493,9 +493,10 @@ pub(super) fn write_blocked_handoff_after_checkpoint(
         planning_active,
     ) {
         Ok(artifacts) => {
-            // Keep the stop marker and durable archive action on two lines.
+            // Keep the stop marker and durable archive action on two lines. The
+            // harness event below records the block; the marker only paints it.
             let status = blocked_status_label(blocker_summary);
-            let _ = renderer.line(MessageStyle::Warning, &status);
+            let _ = renderer.evidence_line(MessageStyle::Warning, &status);
             let is_verification_block = is_verification_pending_block(blocker_summary);
             let resume_id = match resume {
                 BlockedHandoffResume::Available(id) => Some(id.as_str()),

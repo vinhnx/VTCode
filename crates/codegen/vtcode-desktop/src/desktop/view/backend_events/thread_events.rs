@@ -207,10 +207,10 @@ impl DesktopView {
                 self.set_selected_session_completed(true);
             }
             ThreadEvent::TurnFailed(event) => {
-                self.finish_unverified_turn(&event.message);
+                self.finish_unverified_turn(&event.message, notification.turn_id.as_deref());
             }
             ThreadEvent::TurnBlocked(event) => {
-                self.finish_unverified_turn(&event.message);
+                self.finish_unverified_turn(&event.message, notification.turn_id.as_deref());
             }
             ThreadEvent::PlanDelta(delta) => {
                 if self

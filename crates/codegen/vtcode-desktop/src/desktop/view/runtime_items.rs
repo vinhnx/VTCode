@@ -233,7 +233,7 @@ impl DesktopView {
         });
     }
 
-    pub(super) fn finish_unverified_turn(&mut self, message: &str) {
+    pub(super) fn finish_unverified_turn(&mut self, message: &str, turn_id: Option<&str>) {
         self.submissions.clear_sent();
         self.prune_attachment_thumbnails();
         self.running = false;
@@ -245,8 +245,16 @@ impl DesktopView {
         self.turn_lifecycle.cancel_request_sent = false;
         self.status = rust_i18n::t!("app.transcript.turn_unverified").to_string();
         self.set_selected_session_completed(false);
-        self.transcript.push(TranscriptItem::notice(
-            format!("event-{}", uuid_like_id()),
+        // A blocked turn ends with `turn.failed` and then `turn.blocked`, which
+        // carries the reason. Both describe one stop, so the second updates
+        // the notice of the first.
+        let notice_id = match &self.turn_lifecycle.stop_notice {
+            Some((stopped, notice_id)) if Some(stopped.as_str()) == turn_id => notice_id.clone(),
+            _ => format!("event-{}", uuid_like_id()),
+        };
+        self.turn_lifecycle.stop_notice = turn_id.map(|turn_id| (turn_id.to_owned(), notice_id.clone()));
+        self.transcript.upsert(TranscriptItem::notice(
+            notice_id,
             rust_i18n::t!("app.transcript.run_status").to_string().into(),
             message.to_string(),
             NoticeSeverity::Warning,
@@ -360,7 +368,10 @@ impl DesktopView {
         // restored): latency records and lifecycle chatter would drown the
         // conversation. Failures and blocks stay visible; see the policy.
         if let ThreadItemDetails::Harness(event) = &item.details
-            && !harness_is_user_visible(&event.event)
+            && (!harness_is_user_visible(&event.event)
+                // Live, the stop notice already states the reason. A restored
+                // thread has only this item, so it keeps the row.
+                || (!historical && event.event == vtcode_exec_events::HarnessEventKind::TurnBlocked))
         {
             return;
         }

@@ -908,3 +908,74 @@ fn loading_updates_require_the_selected_session_and_reset_on_session_change(cx: 
         assert!(!view.ui_progress_active);
     });
 }
+
+#[gpui_kit::test]
+fn a_blocked_turn_leaves_one_notice_with_the_reason(cx: &mut TestAppContext) {
+    use vtcode_exec_events::{
+        HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ThreadEvent, ThreadItem, ThreadItemDetails,
+        TurnBlockedEvent, TurnFailedEvent, TurnStartedEvent, VersionedThreadEvent,
+    };
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("session".into());
+            view.transcript.clear();
+            let failed = |message: &str| {
+                ThreadEvent::TurnFailed(TurnFailedEvent {
+                    completed_at: None,
+                    message: message.into(),
+                    usage: None,
+                })
+            };
+            let harness = ThreadItem {
+                id: "harness-1".into(),
+                context: None,
+                details: ThreadItemDetails::Harness(Box::new(HarnessEventItem {
+                    message: Some("Checks are still pending".into()),
+                    ..HarnessEventItem::new(HarnessEventKind::TurnBlocked)
+                })),
+            };
+            for (turn, event) in [
+                ("turn-1", failed("turn blocked")),
+                (
+                    "turn-1",
+                    ThreadEvent::TurnBlocked(Box::new(TurnBlockedEvent {
+                        completed_at: None,
+                        message: "Checks are still pending".into(),
+                        last_tool: None,
+                        blocked_streak: 0,
+                        blocked_total: 0,
+                        consecutive_cap: 0,
+                        total_cap: 0,
+                        recovery_active: false,
+                        usage: None,
+                    })),
+                ),
+                ("turn-1", ThreadEvent::ItemCompleted(ItemCompletedEvent { item: harness.clone() })),
+                ("turn-2", ThreadEvent::TurnStarted(TurnStartedEvent::default())),
+                ("turn-2", failed("Provider unavailable")),
+                ("turn-2", failed("Provider unavailable: quota")),
+            ] {
+                view.handle_backend_event(
+                    BackendEvent::ThreadEvent(vtcode_desktop_protocol::ThreadEventNotification {
+                        session_id: "session".into(),
+                        turn_id: Some(turn.into()),
+                        event: VersionedThreadEvent::new(event),
+                    }),
+                    cx,
+                );
+            }
+            // Consecutive notices share one card; each stop appears in it once.
+            let cards: Vec<_> = view.transcript.items().collect();
+            assert_eq!(cards.len(), 1);
+            assert_eq!(cards[0].text.to_string(), "Checks are still pending");
+            let folded: Vec<_> = cards[0].notice_stack.iter().map(|notice| notice.text.to_string()).collect();
+            assert_eq!(folded, ["Provider unavailable: quota"]);
+
+            // A restored thread has no live terminal event, so its item stays.
+            view.project_runtime_item(&harness, true);
+            assert_eq!(view.restored_history.restored_activity.len(), 1);
+        });
+    })
+    .unwrap();
+}

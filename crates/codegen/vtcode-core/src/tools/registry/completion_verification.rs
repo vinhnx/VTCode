@@ -476,10 +476,16 @@ impl ToolRegistry {
             .evidence
             .back()
             .map(|entry| {
-                format!(
-                    " Last command: `{}`; terminal exit: {:?}; launch generation: {}; current generation: {}.",
-                    entry.command, entry.exit_code, entry.generation, state.generation
-                )
+                let outcome = match entry.exit_code {
+                    Some(code) => format!("exited with code {code}"),
+                    None => "has not reported an exit code".to_string(),
+                };
+                let stale = if entry.generation == state.generation {
+                    ""
+                } else {
+                    " Code changed after it started, so its result no longer counts."
+                };
+                format!(" Last command: `{}` {outcome}.{stale}", entry.command)
             })
             .unwrap_or_else(|| " No terminal verifier evidence was observed.".to_string());
         let remaining = state.required_commands.iter().find(|command| !state.command_passed(command));

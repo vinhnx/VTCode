@@ -282,14 +282,19 @@ impl Transcript {
             if let Some(index) = head_index.filter(|_| foldable)
                 && let Some(head) = self.items.get_mut(index)
             {
-                head.notice_stack.push(NoticePayload {
+                let payload = NoticePayload {
                     id: item.id,
                     title: item.title.clone(),
                     text: item.text.clone().into(),
                     severity: item.notice_severity,
                     markdown: item.notice_markdown,
                     is_compaction: item.is_compaction,
-                });
+                };
+                // A folded notice has no row of its own to update by id.
+                match head.notice_stack.iter_mut().find(|folded| folded.id == payload.id) {
+                    Some(folded) => *folded = payload,
+                    None => head.notice_stack.push(payload),
+                }
                 head.notice_severity = head.notice_severity.max(item.notice_severity);
                 self.bump_revision();
                 self.layout_changes

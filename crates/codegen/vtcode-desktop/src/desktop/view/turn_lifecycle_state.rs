@@ -20,6 +20,9 @@ pub(crate) struct TurnLifecycleState {
     /// Per-turn file-change undo flight state, keyed by canonical turn id.
     /// Absent means idle; cleared on session switch (see `turn_undo`).
     pub(super) turn_undos: HashMap<String, turn_undo::TurnUndoState>,
+    /// Last turn that stopped without completing and the transcript notice
+    /// that says so. A second terminal event of that turn updates the notice.
+    pub(super) stop_notice: Option<(String, String)>,
     /// The user asked to stop the running turn; kept until the turn ends
     /// so a send that could not be addressed yet is retried on later events.
     pub(super) cancel_requested: bool,

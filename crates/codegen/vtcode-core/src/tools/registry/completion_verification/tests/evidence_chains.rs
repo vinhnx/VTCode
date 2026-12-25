@@ -170,3 +170,18 @@ async fn completion_verification_lint_logging_does_not_invalidate_required_evide
         }
     }
 }
+#[tokio::test]
+async fn unverified_reason_describes_the_last_check_in_plain_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
+    registry.restore_completion_verification_debt();
+    let args = json!({"cmd":"cargo check"});
+    let launch = registry.begin_completion_verifier(&args);
+    registry.observe_completion_verifier(launch, &args, &Ok(json!({"exit_code":101})));
+    let reason = registry.unverified_completion_reason();
+    assert!(reason.contains("Last command: `cargo check` exited with code 101."), "{reason}");
+    assert!(!reason.contains("no longer counts"), "{reason}");
+    registry.harness_context.completion_verification.lock().mutate();
+    let reason = registry.unverified_completion_reason();
+    assert!(reason.contains("its result no longer counts"), "{reason}");
+}

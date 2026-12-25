@@ -105,7 +105,10 @@ pub(crate) fn render_diagnosis(
     // code selects the audience: only the routine class goes silent.
     let (code, summary) = match diagnosis.failure_class() {
         ToolFailureClass::Routine => ("tool.execution_failed", format!("Tool '{}' failed.", bounded_field(tool_name))),
-        ToolFailureClass::Command => ("tool.command_failed", format!("Tool '{}' failed.", bounded_field(tool_name))),
+        ToolFailureClass::Command => ("tool.command_failed", "Command failed.".to_string()),
+        ToolFailureClass::Policy if tool_name == vtcode_core::config::constants::tools::EXEC_COMMAND => {
+            ("tool.policy_denied", "Command blocked by policy.".to_string())
+        }
         ToolFailureClass::Policy => {
             ("tool.policy_denied", format!("Tool '{}' blocked by policy.", bounded_field(tool_name)))
         }

@@ -163,7 +163,7 @@ impl DesktopView {
             );
             if stale && let Some(message) = self.error.clone() {
                 let was_running = self.running;
-                self.finish_unverified_turn(&message);
+                self.finish_unverified_turn(&message, None);
                 if was_running {
                     self.drain_armed_running_switch(cx);
                 }

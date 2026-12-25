@@ -74,6 +74,24 @@ impl AnsiRenderer {
         self.display_diagnostic(diagnostic, true)
     }
 
+    /// Paint one line that repeats something another event already records: an
+    /// excerpt of a tool's own output, or the marker of a blocked turn. Error
+    /// and warning lines otherwise persist as separate incidents, so every
+    /// other surface would announce the same failure again.
+    #[track_caller]
+    pub fn evidence_line(&mut self, style: MessageStyle, text: &str) -> Result<()> {
+        use vtcode_commons::diagnostics::{DiagnosticSeverity, legacy_ui_diagnostic};
+        let severity = match style {
+            MessageStyle::Warning => DiagnosticSeverity::Warning,
+            MessageStyle::Error | MessageStyle::ToolError => DiagnosticSeverity::Error,
+            _ => return self.line(style, text),
+        };
+        if text.trim().is_empty() || !self.should_render_style(style) {
+            return Ok(());
+        }
+        self.restore_diagnostic(&legacy_ui_diagnostic(severity, text))
+    }
+
     /// Restore an already-durable incident without emitting another event.
     pub fn restore_diagnostic(&mut self, diagnostic: &vtcode_commons::diagnostics::Diagnostic) -> Result<()> {
         self.display_diagnostic(diagnostic, false)

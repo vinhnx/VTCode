@@ -813,6 +813,10 @@ fn diagnostic_persistence_sees_redacted_payload_and_failure_keeps_summary_visibl
     assert_eq!(captured.lock().unwrap().len(), 1, "identical incident state is persisted once");
     assert!(matches!(receiver.try_recv().unwrap(), InlineCommand::Diagnostic(_)));
 
+    renderer.evidence_line(MessageStyle::ToolError, "cat: no such file").unwrap();
+    assert_eq!(captured.lock().unwrap().len(), 1, "evidence of a recorded failure is painted, not persisted");
+    assert!(matches!(receiver.try_recv().unwrap(), InlineCommand::Diagnostic(_)));
+
     let mut restored = diagnostic.clone();
     restored.agent_details = "saved evidence survives resume".into();
     renderer.restore_diagnostic(&restored).unwrap();

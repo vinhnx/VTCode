@@ -179,7 +179,7 @@ pub(crate) async fn render_terminal_command_panel(
             let plain = vtcode_core::utils::ansi_parser::strip_ansi(&stderr);
             if matches!(renderer.communication_style(), vtcode_commons::ui_protocol::CommunicationStyle::Balanced) {
                 for line in vtcode_commons::preview::error_excerpt_lines(&plain, 3) {
-                    renderer.line(MessageStyle::ToolError, line)?;
+                    renderer.evidence_line(MessageStyle::ToolError, line)?;
                 }
             } else {
                 vtcode_tui_runtime::utils::transcript::append(&plain);
@@ -192,7 +192,7 @@ pub(crate) async fn render_terminal_command_panel(
             if !stdout.trim().is_empty() || !stderr.trim().is_empty() {
                 renderer.line(MessageStyle::ToolDetail, "")?;
             }
-            renderer.line(MessageStyle::ToolError, note)?;
+            renderer.evidence_line(MessageStyle::ToolError, note)?;
         } else {
             vtcode_tui_runtime::utils::transcript::append(note);
         }
@@ -207,7 +207,7 @@ pub(crate) async fn render_terminal_command_panel(
             Some(code) => (MessageStyle::ToolError, format!("✗ failed (exit {code})")),
             None => (MessageStyle::ToolDetail, "✓ done".to_string()),
         };
-        renderer.line(badge_style, &badge)?;
+        renderer.evidence_line(badge_style, &badge)?;
     }
 
     let rendered_follow_up_body = [
