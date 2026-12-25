@@ -400,6 +400,32 @@ model = "explicit-model"
     });
 }
 
+/// An unset theme follows the terminal, so a recorded default is a choice that
+/// saving another setting must not delete.
+#[test]
+fn saving_another_setting_keeps_a_recorded_default_theme() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let path = temp_dir.path().join("vtcode.toml");
+    let default_theme = VTCodeConfig::default().agent.theme;
+    let saved_theme = |original: &str, theme: &str| {
+        fs::write(&path, original).expect("write original");
+        let mut config = VTCodeConfig::default();
+        config.agent.default_model = "gpt-5.6-sol".to_string();
+        config.agent.theme = theme.to_string();
+        ConfigManager::save_config_to_path(&path, &config).expect("save config");
+        let saved = fs::read_to_string(&path).expect("read saved config");
+        assert!(saved.contains("gpt-5.6-sol"), "{saved}");
+        saved
+    };
+
+    let recorded = format!("[agent]\ntheme = \"{default_theme}\" # mine\n");
+    assert!(saved_theme(&recorded, &default_theme).contains(&format!("theme = \"{default_theme}\"")));
+    assert!(
+        saved_theme("[agent]\ntheme = \"ansi\"\n", &default_theme).contains(&format!("theme = \"{default_theme}\""))
+    );
+    assert!(!saved_theme("[agent]\n", &default_theme).contains("theme"), "an unset theme stays unset");
+}
+
 #[test]
 #[serial]
 fn save_config_writes_sparse_model_theme_and_permission_values() {

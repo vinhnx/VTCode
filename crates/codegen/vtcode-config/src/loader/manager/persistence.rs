@@ -135,9 +135,15 @@ impl ConfigManager {
                 Self::remove_protected_repository_keys(&mut doc);
             }
 
-            let new_doc: toml_edit::DocumentMut = sparse_content
+            let mut new_doc: toml_edit::DocumentMut = sparse_content
                 .parse()
                 .context("Failed to parse sparse serialized configuration")?;
+            // An unset theme follows the terminal, so a recorded theme is a
+            // choice even when it equals the default the sparse form omits.
+            if doc.get("agent").and_then(|agent| agent.get("theme")).is_some() {
+                new_doc.entry("agent").or_insert(toml_edit::table())["theme"] =
+                    toml_edit::value(config_to_persist.agent.theme.as_str());
+            }
             let default_value =
                 toml::Value::try_from(VTCodeConfig::default()).context("Failed to serialize default configuration")?;
             let default_doc: toml_edit::DocumentMut = toml::to_string_pretty(&default_value)
