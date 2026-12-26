@@ -126,7 +126,11 @@ fn codex_baseline_exec_schemas_use_public_names_shape() {
     let exec_params = exec_command_parameters();
     assert_eq!(exec_params["required"], json!(["cmd"]));
     assert!(exec_params["properties"]["cmd"].is_object());
-    assert!(exec_params["properties"]["workdir"].is_object());
+    let workdir = exec_params["properties"]["workdir"]["description"]
+        .as_str()
+        .expect("exec workdir description");
+    assert!(workdir.contains("Defaults to the workspace root"), "{workdir}");
+    assert!(workdir.contains("`cd` does not persist"), "{workdir}");
     assert!(
         exec_params["properties"]["yield_time_ms"]["description"]
             .as_str()

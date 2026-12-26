@@ -40,7 +40,7 @@
       },
       "workdir": {
         "type": "string",
-        "description": "Working directory."
+        "description": "Defaults to the workspace root; `cd` does not persist."
       },
       "tty": {
         "type": "boolean",

@@ -271,7 +271,7 @@ pub fn exec_command_parameters() -> Value {
             "stdin": {"type": "boolean", "description": "Keep pipe stdin open for later write_stdin input (default false/EOF); enable only when the command needs input. PTY input is always available.", "default": false},
             "monitor_filter": {"type": "string", "description": "Optional case-sensitive substring filter for pipe runs; rejected for tty runs. Matching output lines accumulate into a bounded monitor_digest on run/wait/poll responses so long quiet commands cost no full-output polls. At most 256 characters."},
             "max_output_tokens": {"type": "integer", "minimum": MIN_MAX_OUTPUT_TOKENS, "maximum": MAX_MAX_OUTPUT_TOKENS, "default": DEFAULT_MAX_OUTPUT_TOKENS, "description": "Output token cap. Large or truncated output can return a spool_path; an active session may set spool_complete=false for a readable partial snapshot, while an exited pending spool is withheld until a later wait."},
-            "workdir": {"type": "string", "description": "Working directory."},
+            "workdir": {"type": "string", "description": "Defaults to the workspace root; `cd` does not persist."},
             "tty": {"type": "boolean", "description": "Run the command in PTY mode for interactive or terminal-sensitive commands.", "default": false},
             "sandbox_permissions": {
                 "type": "string",

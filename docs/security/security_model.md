@@ -459,6 +459,10 @@ All command executions are logged with:
 - Exit code and duration
 - Approval status (once/session/permanent)
 
+Recorded session events redact recognized secret patterns in command text and output. This is best effort, and the approval
+prompt shows the full command so it can be reviewed. Pass secrets through configuration files or a secrets manager
+instead of inline assignments such as `API_KEY=value command`.
+
 #### Suspicious Pattern Detection
 
 Monitor for:
