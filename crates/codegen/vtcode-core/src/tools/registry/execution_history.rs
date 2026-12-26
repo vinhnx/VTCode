@@ -264,6 +264,8 @@ pub struct ToolExecutionHistory {
     identical_limit: Arc<std::sync::atomic::AtomicUsize>,
     rate_limit_per_minute: Arc<std::sync::atomic::AtomicUsize>,
     tracker_loop_start: Arc<RwLock<Option<SystemTime>>>,
+    /// When a finished call last may have changed files.
+    files_changed_at: Arc<RwLock<Option<SystemTime>>>,
 }
 
 impl ToolExecutionHistory {
@@ -278,6 +280,7 @@ impl ToolExecutionHistory {
             workspace_root: Arc::new(workspace_root),
             max_records,
             tracker_loop_start: Arc::new(RwLock::new(None)),
+            files_changed_at: Arc::new(RwLock::new(None)),
             detect_window: Arc::new(std::sync::atomic::AtomicUsize::new(DEFAULT_LOOP_DETECT_WINDOW)),
             identical_limit: Arc::new(std::sync::atomic::AtomicUsize::new(defaults::DEFAULT_MAX_REPEATED_TOOL_CALLS)),
             rate_limit_per_minute: Arc::new(std::sync::atomic::AtomicUsize::new(
@@ -295,6 +298,22 @@ impl ToolExecutionHistory {
         while records.len() > self.max_records {
             records.pop_front();
         }
+    }
+
+    /// Note that a call which may have changed files just finished.
+    pub(super) fn note_files_may_have_changed(&self) {
+        if let Ok(mut changed_at) = self.files_changed_at.write() {
+            *changed_at = Some(SystemTime::now());
+        }
+    }
+
+    /// The last possible file change, when it can affect what this call prints:
+    /// a read-only command may look at any file.
+    fn change_affecting(&self, tool_name: &str, args: &Value) -> Option<SystemTime> {
+        if !tool_intent::is_command_tool(tool_name) || tool_intent::classify_tool_intent(tool_name, args).mutating {
+            return None;
+        }
+        *self.files_changed_at.read().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(super) fn begin_tracker_request(&self) {

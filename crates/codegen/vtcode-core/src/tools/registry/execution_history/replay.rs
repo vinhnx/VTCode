@@ -262,8 +262,16 @@ impl ToolExecutionHistory {
         max_age: Duration,
         mode: ReplayMode,
     ) -> Option<Value> {
+        // A bounded read of one file is dropped when that file changes. Any
+        // other command output is outdated once any file may have changed.
+        let changed_at = if ExecTargetIdentity::from_args(args).is_some() {
+            None
+        } else {
+            self.change_affecting(tool_name, args)
+        };
         self.find_recent_matching_with_predicate(tool_name, max_age, mode, |record| {
-            (record.args == *args).then_some(())
+            let current = changed_at.is_none_or(|changed_at| record.timestamp > changed_at);
+            (current && record.args == *args).then_some(())
         })
     }
 

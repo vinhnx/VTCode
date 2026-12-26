@@ -96,8 +96,13 @@ impl ToolExecutionHistory {
             .then(|| self.tracker_loop_start.read().ok().and_then(|start| *start))
             .flatten();
         let is_file_mutation = is_file_mutation_call(tool_name, args);
+        let changed_at = self.change_affecting(tool_name, args);
         for record in &recent {
             if tracker_start.is_some_and(|start| record.timestamp < start) {
+                break;
+            }
+            // Looking again after a command that may have written is not a repeat.
+            if changed_at.is_some_and(|changed_at| record.timestamp <= changed_at) {
                 break;
             }
             if !record.success {

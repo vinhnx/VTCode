@@ -74,6 +74,10 @@ Targeted mutations invalidate overlapping file reads; pathless command mutations
 invalidate all file reads. Read-only calls retain cached reads. Breaker accounting
 and middleware result semantics remain in their original facade order.
 
+The output of any other read-only command (`git status`, `ls -la`) is reused only while files stay as they were. A call
+that may have written makes it outdated: a mutating call, a timed-out one, a poll of a command that can write, or an
+`agent` call. The next identical command then runs again, and earlier runs no longer count toward the repeat limit.
+
 Tracker repeat detection counts the current streak of successful identical calls.
 A different successful operation (including a tracker update or verification call)
 starts a new streak, so earlier polls cannot block a fresh checklist observation.

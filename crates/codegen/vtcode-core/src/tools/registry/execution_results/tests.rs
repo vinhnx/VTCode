@@ -1,3 +1,5 @@
+mod outdated_output;
+
 use super::*;
 use crate::config::types::CapabilityLevel;
 use crate::tool_policy::ToolPolicy;

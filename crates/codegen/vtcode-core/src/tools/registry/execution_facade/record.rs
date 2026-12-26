@@ -5,6 +5,15 @@
 use super::*;
 
 impl ToolRegistry {
+    /// Output of earlier commands is outdated once this call may have written:
+    /// it is not read-only, it watched a command that can write, or it reports
+    /// on an agent that works in the same files.
+    pub(super) fn note_possible_file_change(&self, ctx: &CallContext) {
+        if !ctx.readonly_classification || ctx.command_write_baseline.is_some() || ctx.tool_name == tools::AGENT {
+            self.execution_history.note_files_may_have_changed();
+        }
+    }
+
     pub(super) async fn record_outcome(
         &self,
         ctx: &mut CallContext,
@@ -68,6 +77,7 @@ impl ToolRegistry {
                 if !ctx.readonly_classification {
                     self.invalidate_mutated_reads(&ctx.tool_name_owned, &ctx.args_for_recording);
                 }
+                self.note_possible_file_change(ctx);
                 self.reconcile_command_writes(ctx.command_write_baseline.take()).await;
 
                 if let Some(error_msg) = structured_error {
@@ -132,6 +142,7 @@ impl ToolRegistry {
                 if !ctx.readonly_classification {
                     self.invalidate_mutated_reads(&ctx.tool_name_owned, &ctx.args_for_recording);
                 }
+                self.note_possible_file_change(ctx);
                 self.reconcile_command_writes(ctx.command_write_baseline.take()).await;
 
                 let error = ToolExecutionError::from_anyhow(

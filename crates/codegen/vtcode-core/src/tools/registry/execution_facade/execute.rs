@@ -259,6 +259,7 @@ impl ToolRegistry {
                     if !ctx.readonly_classification {
                         self.invalidate_mutated_reads(&tool_name_owned, &ctx.args_for_recording);
                     }
+                    self.note_possible_file_change(ctx);
                     // The command may have rewritten files before the ceiling
                     // cancelled the future; adopt those writes so a retry does
                     // not report a self-inflicted conflict.
