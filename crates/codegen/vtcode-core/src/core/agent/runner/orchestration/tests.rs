@@ -167,3 +167,37 @@ fn structured_retry_budget_doubles_within_the_model_output_cap() {
     assert_eq!(structured_retry_max_tokens(8192, Some(8192)), 8192, "at the cap stays put");
     assert_eq!(structured_retry_max_tokens(8192, Some(1000)), 8192, "never below the first try");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn changed_file_snapshots_stay_inside_the_workspace() {
+    let workspace = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("private.txt"), "outside contents").unwrap();
+    std::os::unix::fs::symlink(outside.path().join("private.txt"), workspace.path().join("link.txt")).unwrap();
+    std::fs::write(workspace.path().join("kept.txt"), "inside contents").unwrap();
+    let absolute = outside.path().join("private.txt").display().to_string();
+
+    let files = ["kept.txt".to_string(), "link.txt".to_string(), absolute];
+    let snapshots = load_changed_file_snapshots(workspace.path(), &files).await;
+
+    assert!(snapshots.contains("### kept.txt\ninside contents"), "{snapshots}");
+    assert!(snapshots.contains("### link.txt\n(outside the workspace; contents not shown)"), "{snapshots}");
+    assert!(!snapshots.contains("outside contents"), "{snapshots}");
+}
+
+#[test]
+fn verification_results_mark_who_ran_each_check_and_keep_failures() {
+    let harness = [VerificationResult {
+        command: "cargo check".into(),
+        success: true,
+        exit_code: Some(0),
+        output: String::new(),
+    }];
+    let agent = [("cargo check".to_string(), 0), ("pytest -q".to_string(), 3)];
+    assert_eq!(
+        format_verification_results(&harness, &agent),
+        "- [PASS] cargo check (exit 0)\n- [FAIL] pytest -q (exit 3, run by the agent after its last code change)"
+    );
+    assert!(format_verification_results(&[], &[]).contains("no verification commands ran"));
+}

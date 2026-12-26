@@ -73,6 +73,7 @@ mod types;
 mod validation;
 mod verification;
 mod workspace_detection;
+mod workspace_overview;
 
 /// Attach an eagerly initialized MCP client to the runner's tool registry.
 ///

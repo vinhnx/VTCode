@@ -2,6 +2,7 @@ use super::AgentRunner;
 use super::continuation::VerificationResult;
 use super::evaluator_types::{EvaluatorResponse, GeneralizationNote, SkepticPanelAggregate, SkepticPanelEntry};
 use super::planner_types::{PlannerResponse, ReplanResponse};
+use super::workspace_overview::workspace_overview;
 use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::harness_artifacts;
 use crate::core::agent::session::AgentSessionState;
@@ -15,6 +16,7 @@ use anyhow::{Context, Error, Result};
 use serde::Deserialize;
 use serde_json::json;
 use std::fmt::Write;
+use vtcode_commons::fs::canonicalize_with_context_async;
 
 mod evidence;
 mod json_payload;
@@ -25,12 +27,16 @@ use json_payload::parse_json_response;
 
 const EVIDENCE_BOUNDED_GUIDANCE: &str = "Prefer the smallest claim the evidence supports: keep every claim within its explicit scope, cite concrete evidence, and state a falsifier. These observations are task-scoped and must not become global beliefs or persistent memory automatically.";
 
-const TRACKER_VERIFICATION_GUIDANCE: &str = "Every tracker verify field must contain an executable assertion of the successful final state, not setup/write/delete actions or natural-language instructions. All mandatory checks must be satisfiable together after implementation and cleanup. Check transient states during implementation. For required task checks, express failure conditions as positive executable success assertions.";
+/// The planner sees file names only, so a guess about a file's role would bind
+/// the builder and the evaluator to it.
+const UNREAD_FILES_GUIDANCE: &str = "You see file names, not contents. A file name does not show what the file is for or whether the task concerns it. Do not plan to delete or change a file, command, or symbol, and do not list it under files, unless the user's request names it or evaluator feedback shows it is needed. Otherwise state the outcome in the user's words and let the builder find the place by reading the code. Never require that a word disappears from a file: a similar name can belong to something the user wants kept.";
+
+const TRACKER_VERIFICATION_GUIDANCE: &str = "Choose verify commands only from what the listed files and detected checks show the project can run. Never assume a language, test runner, or build tool. When no listed file supports a command, leave verify empty: the builder then picks the check, and completion still requires one to pass. The same rule applies to commands named in the spec, contract, and feature list. Every non-empty tracker verify field must contain an executable assertion of the successful final state, not setup/write/delete actions or natural-language instructions. All mandatory checks must be satisfiable together after implementation and cleanup. Check transient states during implementation. For required task checks, express failure conditions as positive executable success assertions.";
 const EVALUATOR_MAX_TOKENS: u32 = 4096;
 
 /// Shared by the single evaluator and every skeptic-panel model so both judge
 /// against the same contract.
-const EVALUATOR_SYSTEM_PROMPT: &str = "You are the VT Code exec harness evaluator. You are not the builder. Judge the candidate skeptically and prefer failing borderline cases. Return strict JSON only with keys verdict, summary, high_severity_findings, scorecard, findings, unmet_contract_items, residual_risks, required_tracker_updates, generalization_notes. verdict must be a pass or fail string, and summary must be a string. high_severity_findings must be a non-negative integer count (0 when none), never an array; put finding objects in findings. findings must be an array of objects with severity and title strings, and an optional detail string. unmet_contract_items, residual_risks, and required_tracker_updates must be arrays of strings. generalization_notes must be an array of objects with non-empty claim, scope, evidence, and falsifier strings, with at most 8 notes. The scorecard must contain integer values from 1 through 5 for contract_fidelity, functionality, code_quality, and verification_integrity. Use verdict=pass only when every provided score is at least 4, the tracker/spec/contract all agree, verification evidence is credible, and there are no high-severity issues. Add required_tracker_updates only for unmet requirements already established by the user's request or authorized execution contract. Identify the requirement and its missing observable check. Optional improvements and out-of-scope observations belong in residual_risks or generalization_notes and must not independently cause failure.";
+const EVALUATOR_SYSTEM_PROMPT: &str = "You are the VT Code exec harness evaluator. You are not the builder. Judge the candidate skeptically and prefer failing borderline cases. Return strict JSON only with keys verdict, summary, high_severity_findings, scorecard, findings, unmet_contract_items, residual_risks, required_tracker_updates, generalization_notes. verdict must be a pass or fail string, and summary must be a string. high_severity_findings must be a non-negative integer count (0 when none), never an array; put finding objects in findings. findings must be an array of objects with severity and title strings, and an optional detail string. unmet_contract_items, residual_risks, and required_tracker_updates must be arrays of strings. generalization_notes must be an array of objects with non-empty claim, scope, evidence, and falsifier strings, with at most 8 notes. The scorecard must contain integer values from 1 through 5 for contract_fidelity, functionality, code_quality, and verification_integrity. Use verdict=pass only when every provided score is at least 4, the tracker/spec/contract all agree, verification evidence is credible, and there are no high-severity issues. Add required_tracker_updates only for unmet requirements already established by the user's request or authorized execution contract. Identify the requirement and its missing observable check. Optional improvements and out-of-scope observations belong in residual_risks or generalization_notes and must not independently cause failure. The harness requires a passing check before the builder may finish, so a test or check file the builder added to verify this change is in scope unless the user's request rules it out, even when the spec, contract, or tracker names only other files. Judge what that file proves, not its presence.";
 
 #[derive(Debug, Clone)]
 pub(super) struct PlannerArtifacts {
@@ -395,12 +401,13 @@ impl AgentRunner {
     }
 
     async fn request_planner_response(&mut self, task: &Task) -> Result<PlannerResponse> {
-        const SYSTEM_PROMPT: &str = "You are the VT Code exec harness planner. Expand the task into a concise execution spec, a concrete execution contract, a feature list, and a tracker. Return strict JSON only with keys: spec_markdown, contract_markdown, feature_list_markdown, task_title, items. Keep spec_markdown high-level and implementation-agnostic. Use contract_markdown and items to define observable done conditions and verification. feature_list_markdown should enumerate the project's features with acceptance criteria as a markdown checklist. Each item must include description, outcome, and verify; files is optional. Keep scope tight to the user request and do not invent speculative work.";
+        const SYSTEM_PROMPT: &str = "You are the VT Code exec harness planner. Expand the task into a concise execution spec, a concrete execution contract, a feature list, and a tracker. Return strict JSON only with keys: spec_markdown, contract_markdown, feature_list_markdown, task_title, items. Keep spec_markdown high-level and implementation-agnostic. Use contract_markdown and items to define observable done conditions and verification. feature_list_markdown should enumerate the project's features with acceptance criteria as a markdown checklist. Each item must include description, outcome, and verify (an array, empty when no command fits); files is optional. Keep scope tight to the user request and do not invent speculative work.";
         let system_prompt = format!(
-            "{SYSTEM_PROMPT}\n{HARNESS_SCOPE_GUIDANCE}\n{TRACKER_VERIFICATION_GUIDANCE}\n{EVIDENCE_BOUNDED_GUIDANCE}"
+            "{SYSTEM_PROMPT}\n{HARNESS_SCOPE_GUIDANCE}\n{UNREAD_FILES_GUIDANCE}\n{TRACKER_VERIFICATION_GUIDANCE}\n{EVIDENCE_BOUNDED_GUIDANCE}"
         );
+        let project = workspace_overview(self._workspace.clone()).await;
         let user_prompt = format!(
-            "Plan this task.\n\nTitle: {}\nDescription: {}\nInstructions: {}\n\nProduce:\n- a concise execution spec\n- a concrete execution contract with observable done signals\n- a feature list with acceptance criteria as a markdown checklist\n- tracker items with explicit verification commands",
+            "Plan this task.\n\nTitle: {}\nDescription: {}\nInstructions: {}\n\nProject:\n{project}\n\nProduce:\n- a concise execution spec\n- a concrete execution contract with observable done signals\n- a feature list with acceptance criteria as a markdown checklist\n- tracker items, with verification commands where the project supports them",
             task.title,
             task.description,
             task.instructions.as_deref().unwrap_or("(none)")
@@ -450,11 +457,12 @@ impl AgentRunner {
 
         const SYSTEM_PROMPT: &str = "You are the VT Code exec harness replanner. The evaluator rejected the current implementation. Revise the plan based on evaluator feedback. Return strict JSON only with keys: revised_feature_list, contract_addendum, new_tracker_items, preserved_scopes, rationale. revised_feature_list should be the complete updated feature list markdown (replacing the old one). contract_addendum should be a short markdown section appended to the contract. new_tracker_items should be an array of {description, outcome, verify} objects for unmet acceptance criteria within the original user request. preserved_scopes must repeat every supplied generalization-note scope verbatim. Retain falsifiers as evidence limitations; translate one into a positive executable check only when needed for an existing task requirement and permitted by the original scope. rationale should explain your changes.";
         let system_prompt = format!(
-            "{SYSTEM_PROMPT}\n{HARNESS_SCOPE_GUIDANCE}\n{TRACKER_VERIFICATION_GUIDANCE}\n{EVIDENCE_BOUNDED_GUIDANCE}"
+            "{SYSTEM_PROMPT}\n{HARNESS_SCOPE_GUIDANCE}\n{UNREAD_FILES_GUIDANCE}\n{TRACKER_VERIFICATION_GUIDANCE}\n{EVIDENCE_BOUNDED_GUIDANCE}"
         );
 
+        let project = workspace_overview(self._workspace.clone()).await;
         let user_prompt = format!(
-            "Replan after evaluator rejection (round {}).\n\nTask: {}\n{}\n\nCurrent spec:\n{}\n\nCurrent contract:\n{}\n\nCurrent feature list:\n{}\n\nEvaluator feedback:\n{}\n\nUnmet contract items:\n{}\n\nRequired tracker updates:\n{}\n\nGeneralization notes (preserve every scope; observations do not automatically add tracker obligations):\n{}\n\nProduce a revised plan. Return JSON only.",
+            "Replan after evaluator rejection (round {}).\n\nTask: {}\n{}\n\nProject:\n{project}\n\nCurrent spec:\n{}\n\nCurrent contract:\n{}\n\nCurrent feature list:\n{}\n\nEvaluator feedback:\n{}\n\nUnmet contract items:\n{}\n\nRequired tracker updates:\n{}\n\nGeneralization notes (preserve every scope; observations do not automatically add tracker obligations):\n{}\n\nProduce a revised plan. Return JSON only.",
             revision_round,
             task.title,
             task.description,
@@ -483,7 +491,10 @@ impl AgentRunner {
         let (spec_content, contract_content, tracker_content, feature_list_content) =
             read_harness_artifacts(&self._workspace).await;
         let changed_files = load_changed_file_snapshots(&self._workspace, &session_state.modified_files).await;
-        let verification_summary = format_verification_results(verification_results);
+        let verification_summary = format_verification_results(
+            verification_results,
+            &self.tool_registry.current_completion_verifier_results(),
+        );
         let execution_evidence = format_evaluator_tool_evidence(&session_state.messages, task);
         let system_prompt = format!("{EVALUATOR_SYSTEM_PROMPT}\n{HARNESS_SCOPE_GUIDANCE}\n{EVIDENCE_BOUNDED_GUIDANCE}");
         let user_prompt = format!(
@@ -695,19 +706,28 @@ async fn load_changed_file_snapshots(workspace_root: &std::path::Path, files: &[
     const MAX_TOTAL_CHARS: usize = 40_000;
 
     if files.is_empty() {
-        return "(no modified files recorded)".to_string();
+        return "(no file edits recorded; edits made by shell commands are not listed)".to_string();
     }
+    let canonical_root = canonicalize_with_context_async(workspace_root, "workspace").await.ok();
 
     let mut output = String::new();
     let mut remaining = MAX_TOTAL_CHARS;
     for file in files.iter().take(MAX_FILES) {
         let path = workspace_root.join(file);
-        if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
-            continue;
-        }
-        let Ok(content) = tokio::fs::read_to_string(&path).await else {
+        let Ok(resolved) = canonicalize_with_context_async(&path, "changed file").await else {
+            let _ = writeln!(output, "### {file}\n(no longer present)\n");
             continue;
         };
+        // A path swapped for a symlink must not pull outside files into a prompt.
+        if !canonical_root.as_ref().is_some_and(|root| resolved.starts_with(root)) {
+            let _ = writeln!(output, "### {file}\n(outside the workspace; contents not shown)\n");
+            continue;
+        }
+        let Ok(content) = tokio::fs::read_to_string(&resolved).await else {
+            let _ = writeln!(output, "### {file}\n(contents not readable as text)\n");
+            continue;
+        };
+        let content = vtcode_commons::sanitizer::redact_secrets(content);
         let slice = truncate_chars(&content, remaining.saturating_sub(file.len() + 32));
         if slice.is_empty() {
             break;
@@ -723,11 +743,10 @@ async fn load_changed_file_snapshots(workspace_root: &std::path::Path, files: &[
         }
     }
 
-    if output.trim().is_empty() {
-        "(no readable modified file snapshots)".to_string()
-    } else {
-        output
+    if files.len() > MAX_FILES {
+        let _ = writeln!(output, "Also changed, contents not shown: {}", files[MAX_FILES..].join(", "));
     }
+    output
 }
 
 fn truncate_chars(text: &str, limit: usize) -> String {

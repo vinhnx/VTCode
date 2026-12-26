@@ -508,3 +508,152 @@ async fn truncated_planner_retry_gets_a_larger_output_budget() {
         "routes without configurable reasoning effort never receive one"
     );
 }
+
+/// Runs one edit and the given checks, then returns the evaluator's prompt.
+async fn evaluator_prompt_after(session: &str, steps: Vec<LLMResponse>) -> String {
+    evaluator_prompts_after(session, steps).await.1
+}
+
+/// System and user prompts of the evaluator request that follows `steps`.
+async fn evaluator_prompts_after(session: &str, steps: Vec<LLMResponse>) -> (String, String) {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::PlanBuildEvaluate;
+    let mut runner = Box::pin(make_runner(&temp, cfg, session)).await;
+    runner
+        .enable_full_auto(&[
+            tools::TASK_TRACKER.into(),
+            tools::APPLY_PATCH.into(),
+            tools::EXEC_COMMAND.into(),
+        ])
+        .await;
+    runner.tool_registry.allow_all_tools().await.unwrap();
+    let mut plan = planner_response_json("pwd");
+    plan["items"][0].as_object_mut().unwrap().remove("verify");
+    let mut provider = RoleQueuedProvider::new();
+    provider.planner(json_response(plan));
+    for step in steps {
+        provider.build(step);
+    }
+    provider
+        .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update", "index":1, "status":"completed"})))
+        .build(text_response("The task is complete."))
+        .evaluator(json_response(evaluator_response_json("pass", "Evidence looks good.", 0)));
+    let recorded = provider.clone();
+    runner.provider_client = Box::new(provider);
+    let result = Box::pin(runner.execute_task(&task("Evaluator evidence", "exec-task"), &[]))
+        .await
+        .unwrap();
+    assert_eq!(result.outcome, TaskOutcome::Success, "{:?}", result.warnings);
+    let requests = recorded.recorded_requests();
+    let request = requests
+        .iter()
+        .find(|request| harness_role_of(request) == HarnessRole::Evaluator)
+        .expect("evaluator request");
+    let system = request.system_prompt.as_deref().expect("evaluator system prompt");
+    (system.to_string(), request.messages[0].content.as_text().into_owned())
+}
+
+fn patch(body: &str) -> LLMResponse {
+    tool_call_response(tools::APPLY_PATCH, json!({"input": format!("*** Begin Patch\n{body}\n*** End Patch")}))
+}
+
+/// The harness has no command to run when the plan names none. The evaluator
+/// must still see the check the agent ran and the files it changed.
+#[tokio::test]
+async fn evaluator_sees_the_agents_own_check_and_changed_files() {
+    let prompt = evaluator_prompt_after(
+        "evaluator-agent-evidence",
+        vec![
+            patch("*** Add File: main.rs\n+fn main() {}"),
+            patch("*** Add File: scratch.rs\n+fn scratch() {}"),
+            patch("*** Delete File: scratch.rs"),
+            tool_call_response(tools::EXEC_COMMAND, json!({"cmd":"rustc --version"})),
+        ],
+    )
+    .await;
+    assert!(
+        prompt.contains("- [PASS] rustc --version (exit 0, run by the agent after its last code change)"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("### main.rs\nfn main() {}"), "{prompt}");
+    assert!(prompt.contains("### scratch.rs\n(no longer present)"), "{prompt}");
+}
+
+/// The harness asks for a check when a project has none. The evaluator must not
+/// then fail the run because the contract named only the production file.
+#[tokio::test]
+async fn evaluator_is_told_that_an_added_test_is_in_scope() {
+    let (system, _) = evaluator_prompts_after(
+        "evaluator-added-test",
+        vec![
+            patch("*** Add File: main.rs\n+fn main() {}"),
+            tool_call_response(tools::EXEC_COMMAND, json!({"cmd":"rustc --version"})),
+        ],
+    )
+    .await;
+    assert!(
+        system.contains("test or check file the builder added to verify this change is in scope"),
+        "{system}"
+    );
+    assert!(system.contains("unless the user's request rules it out"), "{system}");
+}
+
+/// A check that ran before a later edit says nothing about the final code.
+#[tokio::test]
+async fn evaluator_is_not_given_a_check_that_predates_the_last_edit() {
+    let prompt = evaluator_prompt_after(
+        "evaluator-stale-evidence",
+        vec![
+            patch("*** Add File: main.rs\n+fn main() {}"),
+            tool_call_response(tools::EXEC_COMMAND, json!({"cmd":"rustc --version"})),
+            patch("*** Update File: main.rs\n@@\n-fn main() {}\n+fn main() { }"),
+            tool_call_response(tools::EXEC_COMMAND, json!({"cmd":"rustc --version --verbose"})),
+        ],
+    )
+    .await;
+    assert!(prompt.contains("- [PASS] rustc --version --verbose (exit 0, run by the agent"), "{prompt}");
+    assert!(!prompt.contains("[PASS] rustc --version ("), "{prompt}");
+}
+
+/// Without the file list the planner guesses a toolchain. A guessed command
+/// becomes a mandatory check that the project cannot run.
+#[tokio::test]
+async fn planner_and_replanner_see_the_projects_files() {
+    let temp = TempDir::new().unwrap();
+    let workspace = workspace_root(&temp);
+    fs::create_dir_all(workspace.join("lib")).unwrap();
+    fs::write(workspace.join("status_line.py"), "x = 1\n").unwrap();
+    fs::write(workspace.join("lib/tracker.py"), "y = 1\n").unwrap();
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "planner-files")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+    let mut provider = RoleQueuedProvider::new();
+    let done = || tool_call_response(tools::TASK_TRACKER, json!({"action":"update", "index":1, "status":"completed"}));
+    provider
+        .planner(json_response(planner_response_json("pwd")))
+        .build(done())
+        .build(text_response("The task is complete."))
+        .evaluator(json_response(evaluator_response_json("fail", "Needs work.", 1)))
+        .replanner(json_response(json!({"rationale":"Retry.", "new_tracker_items":[]})))
+        .build(text_response("The task is complete."))
+        .evaluator(json_response(evaluator_response_json("pass", "Good.", 0)));
+    let recorded = provider.clone();
+    runner.provider_client = Box::new(provider);
+    Box::pin(runner.execute_task(&task("Planner files", "exec-task"), &[]))
+        .await
+        .unwrap();
+
+    let requests = recorded.recorded_requests();
+    for role in [HarnessRole::Planner, HarnessRole::Replanner] {
+        let request = requests.iter().find(|request| harness_role_of(request) == role).unwrap();
+        let prompt = request.messages[0].content.as_text();
+        assert!(prompt.contains("- status_line.py\n"), "{prompt}");
+        assert!(prompt.contains("- lib/tracker.py\n"), "{prompt}");
+        let system = request.system_prompt.as_deref().unwrap();
+        assert!(system.contains("Never assume a language, test runner, or build tool"), "{system}");
+        assert!(system.contains("leave verify empty"), "{system}");
+        // A plan that guessed a file's role from its name had it deleted.
+        assert!(system.contains("A file name does not show what the file is for"), "{system}");
+        assert!(system.contains("unless the user's request names it"), "{system}");
+    }
+}

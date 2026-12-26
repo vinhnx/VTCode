@@ -162,7 +162,7 @@ impl AgentRunner {
             None,
         );
         event_recorder.tool_output_started(&tool_call_item.call_item_id, Some(call_id));
-        record_successful_tool_result(
+        let changed_paths = record_successful_tool_result(
             event_recorder,
             &tool_call_item.call_item_id,
             call_id,
@@ -170,6 +170,7 @@ impl AgentRunner {
             tool_args,
             &optimized_result,
         );
+        runtime.state.record_modified_files(&self._workspace, changed_paths);
 
         Ok(())
     }

@@ -580,6 +580,19 @@ impl AgentSessionState {
         }
     }
 
+    /// Remember files a tool reported changing, relative to the workspace where possible.
+    pub(crate) fn record_modified_files(&mut self, workspace: &std::path::Path, paths: Vec<String>) {
+        for path in paths {
+            let relative = std::path::Path::new(&path)
+                .strip_prefix(workspace)
+                .map(|relative| relative.to_string_lossy().into_owned())
+                .unwrap_or(path);
+            if !self.modified_files.contains(&relative) {
+                self.modified_files.push(relative);
+            }
+        }
+    }
+
     /// Push a tool error to both conversation (for Gemini) and messages.
     pub fn push_tool_error(
         &mut self,

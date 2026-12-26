@@ -61,12 +61,17 @@ pub(super) fn format_string_list(items: &[String]) -> String {
     }
 }
 
-pub(super) fn format_verification_results(results: &[VerificationResult]) -> String {
-    if results.is_empty() {
-        return "(no verification commands ran in the final acceptance pass)".to_string();
-    }
-
-    results
+/// Render the harness's final checks, then the agent's own checks that finished
+/// after its last code change and were not repeated by the harness.
+pub(super) fn format_verification_results(results: &[VerificationResult], agent_checks: &[(String, i64)]) -> String {
+    let agent_checks = agent_checks
+        .iter()
+        .filter(|(command, _)| !results.iter().any(|result| result.command == *command))
+        .map(|(command, exit_code)| {
+            let status = if *exit_code == 0 { "PASS" } else { "FAIL" };
+            format!("- [{status}] {command} (exit {exit_code}, run by the agent after its last code change)")
+        });
+    let lines: Vec<String> = results
         .iter()
         .map(|result| {
             let status = if result.success { "PASS" } else { "FAIL" };
@@ -81,6 +86,11 @@ pub(super) fn format_verification_results(results: &[VerificationResult]) -> Str
                 )
             }
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .chain(agent_checks)
+        .collect();
+    if lines.is_empty() {
+        "(no verification commands ran after the last code change)".to_string()
+    } else {
+        lines.join("\n")
+    }
 }

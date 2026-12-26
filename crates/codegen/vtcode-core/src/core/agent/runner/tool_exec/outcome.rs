@@ -8,6 +8,7 @@ use crate::core::agent::harness_kernel::{project_model_tool_result, reduce_tool_
 use crate::core::agent::runtime::AgentRuntime;
 use crate::exec::events::AppSandboxDeniedEvent;
 use crate::exec::events::ThreadEvent;
+use crate::exec::events::ThreadItemDetails;
 use crate::exec::events::ToolCallStatus;
 use crate::exec::events::ToolOutcome;
 use crate::exec::events::tool_outcome_from_status;
@@ -117,6 +118,7 @@ fn app_sandbox_denied_event(tool_name: &str, suppressed_apps: &[String]) -> Opti
     })))
 }
 
+/// Record the tool's output and file changes, and return the changed paths.
 pub(super) fn record_successful_tool_result(
     event_recorder: &mut ExecEventRecorder,
     call_item_id: &str,
@@ -124,7 +126,8 @@ pub(super) fn record_successful_tool_result(
     tool_name: &str,
     args: &serde_json::Value,
     output: &serde_json::Value,
-) {
+) -> Vec<String> {
+    let mut changed_paths = Vec::new();
     let payload = tool_output_payload_from_value(output);
     if let Some(denied) = app_sandbox_denied_event(tool_name, &payload.suppressed_apps) {
         event_recorder.record_thread_event(denied);
@@ -145,8 +148,14 @@ pub(super) fn record_successful_tool_result(
     event_recorder.record_exec_session_output(call_item_id, tool_name, args, output);
     if let Some(event) = crate::core::agent::events::file_change_completed_event(call_item_id, tool_name, args, output)
     {
+        if let ThreadEvent::ItemCompleted(completed) = &event
+            && let ThreadItemDetails::FileChange(change) = &completed.item.details
+        {
+            changed_paths.extend(change.changes.iter().map(|change| change.path.clone()));
+        }
         event_recorder.record_thread_event(event);
     }
+    changed_paths
 }
 
 #[allow(
@@ -187,7 +196,15 @@ pub(super) fn apply_tool_success(
         ToolCallStatus::Completed,
         None,
     );
-    record_successful_tool_result(event_recorder, &tool_call_item.call_item_id, call_id, name, args, &optimized_result);
+    let changed_paths = record_successful_tool_result(
+        event_recorder,
+        &tool_call_item.call_item_id,
+        call_id,
+        name,
+        args,
+        &optimized_result,
+    );
+    runtime.state.record_modified_files(&runner._workspace, changed_paths);
 }
 
 /// The outcome of evaluating whether a tool failure should halt further tool
