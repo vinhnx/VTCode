@@ -13,6 +13,11 @@ use crate::tools::mcp::{MCP_QUALIFIED_TOOL_PREFIX, legacy_mcp_tool_name, parse_c
 use crate::tools::tool_intent;
 use vtcode_config::core::permissions::{AgentPermissionsConfig, PermissionDefault, normalize_permission_rule};
 
+mod broad_rules;
+mod invalid_rules;
+use broad_rules::{command_is_broad_code_execution, is_broad_code_execution_allow_rule};
+pub use invalid_rules::invalid_permission_rules;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use = "permission decisions must be enforced"]
 pub enum PermissionRuleDecision {
@@ -163,12 +168,15 @@ pub fn evaluate_agent_permissions(
     current_dir: &Path,
     request: &PermissionRequest,
 ) -> ResolvedPermissionDecision {
-    let evaluator = PermissionRuleSet::from_agent_config(agent_permissions, workspace_root, current_dir);
+    let evaluator =
+        PermissionRuleSet::from_agent_config(agent_permissions, workspace_root, current_dir, false, request);
     evaluator.resolve(request, agent_permissions.default)
 }
 
 /// Evaluates a permission request by combining global and agent-level rules.
 /// Global deny is a hard ceiling; global ask forces a prompt unless the agent denies.
+/// When the active agent defaults to `auto` and `permissions.auto.drop_broad_allow_rules` is enabled,
+/// broad code-execution allow rules are ignored so shell and delegation calls still reach classifier review.
 pub fn evaluate_effective_permissions(
     global_config: &PermissionsConfig,
     agent_permissions: &AgentPermissionsConfig,
@@ -182,7 +190,16 @@ pub fn evaluate_effective_permissions(
         return ResolvedPermissionDecision::Deny;
     }
 
-    let agent_decision = evaluate_agent_permissions(agent_permissions, workspace_root, current_dir, request);
+    let drop_broad_allow_rules =
+        agent_permissions.default == PermissionDefault::Auto && global_config.auto_permission.drop_broad_allow_rules;
+    let agent = PermissionRuleSet::from_agent_config(
+        agent_permissions,
+        workspace_root,
+        current_dir,
+        drop_broad_allow_rules,
+        request,
+    );
+    let agent_decision = agent.resolve(request, agent_permissions.default);
     if global_matches.ask && agent_decision != ResolvedPermissionDecision::Deny {
         return ResolvedPermissionDecision::Ask;
     }
@@ -207,12 +224,28 @@ impl PermissionRuleSet {
         }
     }
 
-    fn from_agent_config(config: &AgentPermissionsConfig, workspace_root: &Path, current_dir: &Path) -> Self {
+    fn from_agent_config(
+        config: &AgentPermissionsConfig,
+        workspace_root: &Path,
+        current_dir: &Path,
+        drop_broad_allow_rules: bool,
+        request: &PermissionRequest,
+    ) -> Self {
+        let drop_allow_bucket = drop_broad_allow_rules
+            && matches!(&request.kind, PermissionRequestKind::Bash { command } if command_is_broad_code_execution(command));
         Self {
             deny: compile_rules(&config.deny, workspace_root, current_dir),
             ask: compile_rules(&config.ask, workspace_root, current_dir),
             auto: compile_rules(&config.auto, workspace_root, current_dir),
-            allow: compile_rules(&config.allow, workspace_root, current_dir),
+            allow: if drop_allow_bucket {
+                Vec::new()
+            } else if drop_broad_allow_rules {
+                compile_rules_filtered(&config.allow, workspace_root, current_dir, |rule| {
+                    !is_broad_code_execution_allow_rule(rule)
+                })
+            } else {
+                compile_rules(&config.allow, workspace_root, current_dir)
+            },
         }
     }
 
@@ -252,24 +285,22 @@ impl From<PermissionDefault> for ResolvedPermissionDecision {
     }
 }
 
-/// Returns the rules that fail to compile and therefore enforce nothing.
-///
-/// A rule that compiles to nothing (unparseable syntax, empty string) is
-/// silently dropped by `compile_rules` with only a warning log. Since a
-/// typo in `deny` usually means a missing denial, surface these at
-/// diagnostics/startup so they cannot weaken policy unnoticed.
-#[must_use = "invalid rules must be surfaced to the user"]
-pub fn invalid_permission_rules(rules: &[String], workspace_root: &Path, current_dir: &Path) -> Vec<String> {
-    rules
-        .iter()
-        .filter(|rule| CompiledPermissionRule::compile(rule, workspace_root, current_dir).is_none())
-        .cloned()
-        .collect()
+fn compile_rules(rules: &[String], workspace_root: &Path, current_dir: &Path) -> Vec<CompiledPermissionRule> {
+    compile_rules_filtered(rules, workspace_root, current_dir, |_| true)
 }
 
-fn compile_rules(rules: &[String], workspace_root: &Path, current_dir: &Path) -> Vec<CompiledPermissionRule> {
+fn compile_rules_filtered<F>(
+    rules: &[String],
+    workspace_root: &Path,
+    current_dir: &Path,
+    keep: F,
+) -> Vec<CompiledPermissionRule>
+where
+    F: Fn(&str) -> bool,
+{
     rules
         .iter()
+        .filter(|rule| keep(rule))
         .filter_map(|rule| {
             let compiled = CompiledPermissionRule::compile(rule, workspace_root, current_dir);
             if compiled.is_none() {

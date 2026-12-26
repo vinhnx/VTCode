@@ -66,6 +66,13 @@ trusted_services = []
 
 After repeated classifier denials, VT Code falls back to manual prompts where an interactive prompt is possible.
 
+When the active agent's `permissions.default` is `auto` and `drop_broad_allow_rules` is `true` (the default),
+broad code-execution allow rules from that agent — such as `bash`, `exec_command`, `bash(*)`,
+interpreter/nested-run patterns like `bash(python*)`, and delegation rules like `agent`, `spawn_agent`, or
+`spawn_background_subprocess` — are ignored so those calls still reach classifier review. Narrow rules such as
+`bash(cargo check *)` remain authoritative, and agents with other defaults are unaffected. Set
+`drop_broad_allow_rules = false` to keep broad allow rules authoritative in auto agents.
+
 The experimental, default-off `use_decisions_probe` option is also available in `/settings` → **Approvals & Security**
 for ordinary TUI sessions with either Build or Auto selected, plus an OpenAI-only `/model` follow-up when you pick a
 direct OpenAI API-key model at the standard endpoint while disabled. It requires the built-in direct OpenAI API-key provider

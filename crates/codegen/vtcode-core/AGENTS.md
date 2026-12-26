@@ -31,6 +31,7 @@
 - Force-cancel retains a session when direct-child termination is unconfirmed, because direct-child exit does not prove descendant cleanup.
 - Quit decisions use fallible `in_progress_exec_sessions_checked`: probe failures are errors, never an empty list masquerading as idle (the plain collector still skips failures for diagnostics).
 - Read-only intent skips the approval gate, so an allow-listed program name must never be able to write or execute.
+- Broad code-execution allow rules are filtered only inside `evaluate_effective_permissions` for `PermissionDefault::Auto` agents when `permissions.auto.drop_broad_allow_rules` is true; the matcher lives in `permissions/broad_rules.rs` and uses `glob::Pattern` for runtime-equivalent semantics. Do not duplicate the filter in binary/ACP paths, and preserve narrow rules plus non-auto agents such as Plan.
 - Classifiers recognize `bun x` (repo) plus `npx`/`npm` (foreign tolerance); never drop foreign forms.
 - Blocked-operation steering admission resolves follow-up receipts in memory but defers controls in arrival order; `Accepted` is not a durability acknowledgement, and stop must win over follow-ups in the same drained batch.
 

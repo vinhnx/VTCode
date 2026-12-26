@@ -8,6 +8,8 @@ use serde_json::json;
 use tempfile::TempDir;
 use vtcode_config::core::permissions::{AgentPermissionsConfig, PermissionDefault};
 
+mod broad_allow_rules;
+
 fn workspace_roots() -> (TempDir, std::path::PathBuf, std::path::PathBuf) {
     let temp = TempDir::new().expect("temp dir");
     let workspace = temp.path().join("workspace");
