@@ -32,13 +32,16 @@ async fn run(registry: &ToolRegistry, command: &str) -> i64 {
 #[cfg(unix)]
 #[tokio::test]
 async fn passing_project_check_script_verifies_an_edit_and_a_failing_one_does_not() {
-    let body = "import sys, app\nsys.exit(0 if app.LIMIT == 3 else 1)\n";
+    // Keep the passing edit a different size: Python bytecode caches validate
+    // source using its mtime and size, and consecutive writes can share an
+    // mtime tick on CI filesystems.
+    let body = "import sys, app\nsys.exit(0 if app.LIMIT == 300 else 1)\n";
     let (_dir, registry) = edited_workspace("check_limit.py", body).await;
 
     assert_eq!(run(&registry, "python3 check_limit.py").await, 1);
     assert!(registry.completion_verification_pending(), "a failing check must not verify the edit");
 
-    let fix = json!({"path":"app.py", "content":"LIMIT = 3\n", "mode":"overwrite"});
+    let fix = json!({"path":"app.py", "content":"LIMIT = 300\n", "mode":"overwrite"});
     registry.execute_tool(tools::WRITE_FILE, fix).await.unwrap();
     assert_eq!(run(&registry, "python3 check_limit.py").await, 0);
     assert!(!registry.completion_verification_pending(), "a passing check must verify the edit");
