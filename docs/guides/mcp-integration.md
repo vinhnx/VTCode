@@ -324,27 +324,23 @@ automation or IDE tooling.
 MCP access is gated by pattern-based allowlists. The defaults apply to every provider unless the provider supplies its
 own patterns. Provider-specific rules now fully override the defaults:
 
-- When a provider defines `tools`, `resources`, `prompts`, or `logging` patterns, only matches in that provider block
-  are accepted. Default rules are ignored for that provider.
+- When a provider defines `tools` or `resources` patterns, only matches in that provider block are accepted. Default
+  rules are ignored for that provider.
 - If a provider omits a rule set, VT Code falls back to the default patterns.
-- Configuration permissions (`configuration` maps) continue to support provider overrides via an explicit match or by
-  delegating to the default rules.
 
-Each allowlist key maps directly to the Model Context Protocol concepts described in the official specification (all
-cited in `llms.txt`):
+This behaviour avoids situations where a restrictive provider configuration is silently bypassed by broader default
+patterns.
+
+Two allowlist keys are enforced:
 
 - `tools` correspond to [tool definitions](https://modelcontextprotocol.io/specification/2025-06-18/server/tools.md),
   letting you scope remote execution entry points.
 - `resources` align with
   [resource handles](https://modelcontextprotocol.io/specification/2025-06-18/server/resources.md) exposed by a server.
-- `prompts` constrain
-  [server-authored prompt templates](https://modelcontextprotocol.io/specification/2025-06-18/server/prompts.md).
-- `logging` mirrors
-  [logging channels](https://modelcontextprotocol.io/specification/2025-06-18/server/utilities/logging.md) surfaced by
-  compliant servers.
 
-This behaviour avoids situations where a restrictive provider configuration is silently bypassed by broader default
-patterns.
+The `prompts`, `logging`, and `configuration` keys still parse so that existing files load, but VT Code does not enforce
+them. Do not rely on them as a restriction: VT Code does not request provider prompts, does not filter provider log
+messages by channel, and gives providers no way to modify its configuration.
 
 ### Example
 
@@ -364,8 +360,7 @@ In this configuration:
 - `context7` can access only `journals/*` resources.
 - Other providers continue to match `docs/*` through the default rule.
 
-Enable `enforce = true` when you want the rules to be mandatory; leaving it unset keeps legacy behaviour where allowlist
-checks are advisory only.
+The rules apply only with `enforce = true`. When it is unset, every tool and resource passes the allowlist.
 
 ## Inspecting resources and MCP Apps
 

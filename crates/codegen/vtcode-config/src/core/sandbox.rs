@@ -241,7 +241,7 @@ fn default_https_port() -> u16 {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SensitivePathsConfig {
-    /// Use default sensitive paths (SSH, AWS, etc.)
+    /// Use default sensitive paths (SSH, AWS, workspace `.env` files except `.env.example`/`.env.sample`/`.env.template`, etc.)
     #[serde(default = "default_true")]
     pub use_defaults: bool,
 

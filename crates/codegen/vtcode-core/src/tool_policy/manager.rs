@@ -1,3 +1,4 @@
+use std::collections::btree_map::Entry;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
@@ -8,7 +9,7 @@ use indexmap::IndexMap;
 
 use super::ToolPolicy;
 use super::alternative::AlternativeToolPolicyConfig;
-use super::mcp::{McpPolicyStore, mcp_standard_logging, parse_mcp_policy_key};
+use super::mcp::{McpPolicyStore, parse_mcp_policy_key};
 use super::model::{
     ApprovalCacheConfig, ApprovalCacheEntry, PermissionPromptHandler, ToolConstraints, ToolExecutionDecision,
     ToolPolicyConfig, epoch_secs_now,
@@ -411,19 +412,11 @@ impl ToolPolicyManager {
         // enforce-mode allowlist cannot permanently hide a connected provider.
         // Per-tool Prompt policies still gate execution after discovery.
         for provider in advertised_providers {
-            let rules =
-                self.config
-                    .mcp
-                    .allowlist
-                    .providers
-                    .entry(provider.clone())
-                    .or_insert_with(|| McpAllowListRules {
-                        tools: Some(vec!["*".to_string()]),
-                        logging: Some(mcp_standard_logging()),
-                        ..Default::default()
-                    });
-            if rules.logging.is_none() {
-                rules.logging = Some(mcp_standard_logging());
+            if let Entry::Vacant(entry) = self.config.mcp.allowlist.providers.entry(provider) {
+                entry.insert(McpAllowListRules {
+                    tools: Some(vec!["*".to_string()]),
+                    ..Default::default()
+                });
                 has_changes = true;
             }
         }

@@ -40,7 +40,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.credential_storage_mode` | `string` | no | `"file"` | Preferred storage backend for credentials (OAuth tokens, API keys, etc.) - `keyring`: Use OS-specific secure storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), with encrypted-file fallback when unavailable. - `file`: Use AES-256-GCM encrypted file with machine-derived key - `auto`: Try keyring first, fall back to file if unavailable |
 | `agent.custom_api_keys` | `object` | no | `-` | Provider/key identities captured from interactive configuration flows Note: Actual API keys are stored securely in the configured credential backend (OS keyring when available, otherwise encrypted file storage). Keys use `<provider>/<environment-variable>` identity keys and this field only tracks which identities have keys stored (for UI/migration purposes). The keys themselves are NOT serialized to the config file for security. |
 | `agent.custom_api_keys.*` | `string` | no | `-` | - |
-| `agent.default_model` | `string` | no | `"claude-opus-5-5"` | Default model for new conversations. |
+| `agent.default_model` | `string` | no | `"claude-opus-5-6"` | Default model for new conversations. |
 | `agent.enable_self_review` | `boolean` | no | `false` | Enable an extra self-review pass to refine final responses |
 | `agent.enable_split_tool_results` | `boolean` | no | `true` | Enable split tool results for massive token savings (Phase 4) When enabled, tools return dual-channel output: - llm_content: Concise summary sent to LLM (token-optimized, 53-95% reduction) - ui_content: Rich output displayed to user (full details preserved) Applies to: exec_command, code_search, apply_patch, and retained internal helpers Default: true (opt-out for compatibility), recommended for production use |
 | `agent.external_acp.args` | `array \| null` | no | `-` | Arguments that replace the preset's default arguments. Derived flags (sandbox, model, reasoning effort) are still appended unless already present. Repository-controlled configuration cannot set this. |
@@ -426,10 +426,10 @@ python3 scripts/generate_config_field_reference.py
 | `hooks.lifecycle.user_prompt_submit[].hooks[].timeout_seconds` | `integer \| null` | no | `null` | Optional execution timeout in seconds |
 | `hooks.lifecycle.user_prompt_submit[].hooks[].type` | `string` | no | `"command"` | Type of hook command (currently only 'command' is supported) |
 | `hooks.lifecycle.user_prompt_submit[].matcher` | `null \| string` | no | `null` | Optional regex matcher to filter when this group runs. Matched against context strings (e.g. tool name, project path). |
-| `mcp.allowlist.default.configuration` | `null \| object` | no | `null` | Configuration keys permitted for the provider grouped by category |
-| `mcp.allowlist.default.logging` | `array \| null` | no | `null` | Logging channels permitted for the provider |
+| `mcp.allowlist.default.configuration` | `null \| object` | no | `null` | Accepted for compatibility but not enforced: providers cannot modify VT Code configuration |
+| `mcp.allowlist.default.logging` | `array \| null` | no | `null` | Accepted for compatibility but not enforced: provider log messages are not filtered by channel |
 | `mcp.allowlist.default.logging[]` | `string` | no | `-` | - |
-| `mcp.allowlist.default.prompts` | `array \| null` | no | `null` | Prompt name patterns permitted for the provider |
+| `mcp.allowlist.default.prompts` | `array \| null` | no | `null` | Accepted for compatibility but not enforced: VT Code does not request provider prompts |
 | `mcp.allowlist.default.prompts[]` | `string` | no | `-` | - |
 | `mcp.allowlist.default.resources` | `array \| null` | no | `null` | Resource name patterns permitted for the provider |
 | `mcp.allowlist.default.resources[]` | `string` | no | `-` | - |
@@ -437,10 +437,10 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.allowlist.default.tools[]` | `string` | no | `-` | - |
 | `mcp.allowlist.enforce` | `boolean` | no | `false` | Whether to enforce allow list checks |
 | `mcp.allowlist.providers` | `object` | no | `{}` | Provider-specific allow list rules |
-| `mcp.allowlist.providers.*.configuration` | `null \| object` | no | `null` | Configuration keys permitted for the provider grouped by category |
-| `mcp.allowlist.providers.*.logging` | `array \| null` | no | `null` | Logging channels permitted for the provider |
+| `mcp.allowlist.providers.*.configuration` | `null \| object` | no | `null` | Accepted for compatibility but not enforced: providers cannot modify VT Code configuration |
+| `mcp.allowlist.providers.*.logging` | `array \| null` | no | `null` | Accepted for compatibility but not enforced: provider log messages are not filtered by channel |
 | `mcp.allowlist.providers.*.logging[]` | `string` | no | `-` | - |
-| `mcp.allowlist.providers.*.prompts` | `array \| null` | no | `null` | Prompt name patterns permitted for the provider |
+| `mcp.allowlist.providers.*.prompts` | `array \| null` | no | `null` | Accepted for compatibility but not enforced: VT Code does not request provider prompts |
 | `mcp.allowlist.providers.*.prompts[]` | `string` | no | `-` | - |
 | `mcp.allowlist.providers.*.resources` | `array \| null` | no | `null` | Resource name patterns permitted for the provider |
 | `mcp.allowlist.providers.*.resources[]` | `string` | no | `-` | - |
@@ -513,7 +513,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.191.1"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.195.0"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |
@@ -931,6 +931,9 @@ python3 scripts/generate_config_field_reference.py
 | `ui.status_line.mode` | `string` | no | `"auto"` | - |
 | `ui.status_line.refresh_interval_ms` | `integer` | no | `1000` | - |
 | `ui.status_line.show_clock` | `boolean` | no | `false` | Show the current system time (`HH:MM:SS`) on the status line (default: false). One per-turn timestamp footer (`ui.show_message_timestamps`) replaced the ticking clock; this remains as an opt-in for the old behavior. |
+| `ui.terminal_title.global_indicator` | `boolean` | no | `true` | Show the rotating loading indicator in the terminal title. Disable to suppress the tab spinner (footer shimmer is unaffected). |
+| `ui.terminal_title.items` | `array \| null` | no | `null` | Ordered title items; `None` resolves to `["spinner", "project"]` (spinner enabled by default), and an empty array disables VT Code-managed titles. |
+| `ui.terminal_title.items[]` | `string` | no | `-` | - |
 | `ui.thinking_display` | `string` | no | `"collapsed"` | Default collapse state of agent thinking/reasoning blocks ("collapsed" or "extended") |
 | `ui.tool_display_mode` | `string` | no | `"compact"` | Tool transition summary display mode Options: "expanded" (expanded summary layout) or "compact" (one compact summary per tool call) |
 | `ui.tool_output_max_lines` | `integer` | no | `30` | Maximum number of lines to display in tool output (prevents transcript flooding) |
@@ -941,6 +944,7 @@ python3 scripts/generate_config_field_reference.py
 | `ui.transcript_review.show_hints` | `boolean` | no | `true` | Show the click/keyboard affordance on compact command rows. |
 | `ui.transcript_review.show_shortcut_guide` | `boolean` | no | `true` | Show the keyboard guide footer inside Transcript Review. |
 | `ui.verb_callouts` | `boolean` | no | `true` | Phrase live tool callouts with the desktop verb headline (`Read main.rs`, `Ran cargo check`) instead of the raw tool name (`Running tool: read_file`). Enabled by default; disabling restores raw names. |
+| `ui.vim_mode` | `boolean` | no | `false` | Enable Vim-style prompt editing in the interactive terminal UI. |
 | `webmcp.allowed_origins` | `array` | no | `[]` | Exact browser origins allowed to pair. |
 | `webmcp.allowed_origins[]` | `string` | no | `-` | - |
 | `webmcp.allowed_roots` | `array` | no | `[]` | Explicit roots available to headless mode; the current bridge serves one root per process. |

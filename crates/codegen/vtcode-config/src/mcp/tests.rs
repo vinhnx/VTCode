@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::BTreeMap;
 
 #[test]
 fn test_mcp_config_defaults() {
@@ -81,32 +80,6 @@ fn test_allowlist_provider_override() {
 }
 
 #[test]
-fn test_allowlist_configuration_rules() {
-    let mut config = McpAllowListConfig {
-        enforce: true,
-        default: McpAllowListRules {
-            configuration: Some(BTreeMap::from([(
-                "ui".to_string(),
-                vec!["mode".to_string(), "max_events".to_string()],
-            )])),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-
-    let provider_rules = McpAllowListRules {
-        configuration: Some(BTreeMap::from([("provider".to_string(), vec!["max_concurrent_requests".to_string()])])),
-        ..Default::default()
-    };
-    config.providers.insert("time".to_string(), provider_rules);
-
-    assert!(config.is_configuration_allowed(None, "ui", "mode"));
-    assert!(!config.is_configuration_allowed(None, "ui", "show_provider_names"));
-    assert!(config.is_configuration_allowed(Some("time"), "provider", "max_concurrent_requests"));
-    assert!(!config.is_configuration_allowed(Some("time"), "provider", "retry_attempts"));
-}
-
-#[test]
 fn test_allowlist_resource_override() {
     let mut config = McpAllowListConfig {
         enforce: true,
@@ -129,27 +102,29 @@ fn test_allowlist_resource_override() {
     assert!(!config.is_resource_allowed("other", "journals/2023"));
 }
 
+/// Files written before these keys were declared unenforced must keep loading,
+/// and the keys must not change what the enforced ones allow.
 #[test]
-fn test_allowlist_logging_override() {
-    let mut config = McpAllowListConfig {
-        enforce: true,
-        default: McpAllowListRules {
-            logging: Some(vec!["info".to_string(), "debug".to_string()]),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
+fn unenforced_allowlist_keys_still_parse_without_affecting_tools() {
+    let config: McpAllowListConfig = toml::from_str(
+        r#"
+            enforce = true
 
-    let provider_rules = McpAllowListRules {
-        logging: Some(vec!["audit".to_string()]),
-        ..Default::default()
-    };
-    config.providers.insert("sequential".to_string(), provider_rules);
+            [default]
+            logging = ["mcp.tool_execution"]
 
-    assert!(config.is_logging_channel_allowed(Some("sequential"), "audit"));
-    assert!(!config.is_logging_channel_allowed(Some("sequential"), "info"));
-    assert!(config.is_logging_channel_allowed(Some("other"), "info"));
-    assert!(!config.is_logging_channel_allowed(Some("other"), "trace"));
+            [providers.context7]
+            tools = ["search_*"]
+            prompts = ["plan"]
+            logging = ["audit"]
+            configuration = { provider = ["max_concurrent_requests"] }
+        "#,
+    )
+    .expect("legacy allowlist parses");
+
+    assert!(config.is_tool_allowed("context7", "search_docs"));
+    assert!(!config.is_tool_allowed("context7", "plan"));
+    assert!(!config.is_tool_allowed("other", "mcp.tool_execution"));
 }
 
 #[test]

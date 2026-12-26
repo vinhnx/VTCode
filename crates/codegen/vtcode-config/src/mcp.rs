@@ -419,62 +419,6 @@ impl McpAllowListConfig {
         self.resolve_match(provider, resource, |rules| rules.resources.as_deref())
     }
 
-    /// Determine whether a logging channel is permitted
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "MCP logging and configuration allow-list rules are parsed but not enforced yet"
-        )
-    )]
-    fn is_logging_channel_allowed(&self, provider: Option<&str>, channel: &str) -> bool {
-        if !self.enforce {
-            return true;
-        }
-
-        if let Some(name) = provider
-            && let Some(rules) = self.providers.get(name)
-            && let Some(patterns) = &rules.logging
-        {
-            return pattern_matches(patterns, channel);
-        }
-
-        if let Some(patterns) = &self.default.logging
-            && pattern_matches(patterns, channel)
-        {
-            return true;
-        }
-
-        false
-    }
-
-    /// Determine whether a configuration key can be modified
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "MCP logging and configuration allow-list rules are parsed but not enforced yet"
-        )
-    )]
-    fn is_configuration_allowed(&self, provider: Option<&str>, category: &str, key: &str) -> bool {
-        if !self.enforce {
-            return true;
-        }
-
-        if let Some(name) = provider
-            && let Some(rules) = self.providers.get(name)
-            && let Some(result) = configuration_allowed(rules, category, key)
-        {
-            return result;
-        }
-
-        if let Some(result) = configuration_allowed(&self.default, category, key) {
-            return result;
-        }
-
-        false
-    }
-
     fn resolve_match<'a, F>(&'a self, provider: &str, candidate: &str, accessor: F) -> bool
     where
         F: Fn(&'a McpAllowListRules) -> Option<&'a [String]>,
@@ -495,25 +439,11 @@ impl McpAllowListConfig {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "MCP logging and configuration allow-list rules are parsed but not enforced yet"
-    )
-)]
-fn configuration_allowed(rules: &McpAllowListRules, category: &str, key: &str) -> Option<bool> {
-    rules
-        .configuration
-        .as_ref()
-        .and_then(|entries| entries.get(category).map(|patterns| pattern_matches(patterns, key)))
-}
-
 fn pattern_matches(patterns: &[String], candidate: &str) -> bool {
     patterns.iter().any(|pattern| wildcard_match(pattern, candidate))
 }
 
-/// Match a user-authored allow-list pattern against a tool/resource/prompt name.
+/// Match a user-authored allow-list pattern against a tool or resource name.
 ///
 /// Only `*` (any run of characters) and `?` (exactly one character) are
 /// metacharacters; every other character is literal and the whole pattern must
@@ -578,15 +508,15 @@ pub struct McpAllowListRules {
     #[serde(default)]
     pub resources: Option<Vec<String>>,
 
-    /// Prompt name patterns permitted for the provider
+    /// Accepted for compatibility but not enforced: VT Code does not request provider prompts
     #[serde(default)]
     pub prompts: Option<Vec<String>>,
 
-    /// Logging channels permitted for the provider
+    /// Accepted for compatibility but not enforced: provider log messages are not filtered by channel
     #[serde(default)]
     pub logging: Option<Vec<String>>,
 
-    /// Configuration keys permitted for the provider grouped by category
+    /// Accepted for compatibility but not enforced: providers cannot modify VT Code configuration
     #[serde(default)]
     pub configuration: Option<BTreeMap<String, Vec<String>>>,
 }
