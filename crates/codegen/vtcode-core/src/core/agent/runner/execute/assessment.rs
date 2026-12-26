@@ -27,6 +27,15 @@ use crate::exec::events::planning::{PlanningOutcome, PlanningRecoverySnapshot};
 use crate::llm::provider::{LLMResponse, ToolCall};
 use crate::utils::colors::style;
 
+/// How often one task may be asked to verify its own change before it ends
+/// unverified.
+const MAX_CORRECTIVE_CONTINUATIONS: u8 = 2;
+
+/// Ends every request for a check: removing a test is a code change, so a model
+/// that tidies its test away loses the result it was asked for.
+const KEEP_ADDED_TESTS: &str =
+    "Keep any test you add to the project: deleting it afterwards changes the code and cancels the result.";
+
 /// Mutable completion-gate state threaded through turn assessment.
 pub(super) struct CompletionGate<'a> {
     pub runtime: &'a mut AgentRuntime,
@@ -150,8 +159,19 @@ impl AgentRunner {
             if final_idle_reply {
                 runtime.state.idle_completion_assessed = true;
             }
+            // An answer given once the adopted checklist is complete finishes
+            // the run: asking again only makes the model repeat its checks.
+            let tracker_adopted = self.tool_registry.tracker_adopted_for_request();
+            let answers_finished_checklist = reply_is_answer
+                && tracker_adopted
+                && matches!(response.finish_reason, crate::llm::provider::FinishReason::Stop)
+                && continuation_controller
+                    .incomplete_tracker_labels(tracker_adopted)
+                    .await?
+                    .is_empty();
             if final_post
                 || final_idle_reply
+                || answers_finished_checklist
                 || (self.tool_registry.is_planning_active()
                     && matches!(response.finish_reason, crate::llm::provider::FinishReason::Stop))
                 || check_completion_candidate(response.content_text())
@@ -173,6 +193,9 @@ impl AgentRunner {
                 // Explicit tracker-required commands still run through the
                 // Verify arm below.
                 let verification_auto_execute = self.config().agent.harness.verification.auto_execute;
+                // Set when the harness has no command of its own to run, so the
+                // model has to name the check that fits its change.
+                let mut needs_model_verifier = false;
                 if verification_auto_execute
                     && self.tool_registry.completion_verification_pending()
                     && !matches!(assessment, CompletionAssessment::Continue { .. })
@@ -199,13 +222,16 @@ impl AgentRunner {
                             .into_iter()
                             .collect();
                     }
-                    if commands.is_empty() {
+                    if !commands.is_empty() {
+                        assessment = CompletionAssessment::Verify { commands };
+                    } else if *corrective_continuations_used < MAX_CORRECTIVE_CONTINUATIONS {
+                        needs_model_verifier = true;
+                    } else {
                         runtime.state.outcome =
                             TaskOutcome::failed(self.tool_registry.unverified_completion_reason(), vec![], None, None);
                         *should_write_blocked_handoff = true;
                         return Ok(CompletionGateFlow::Break);
                     }
-                    assessment = CompletionAssessment::Verify { commands };
                 }
 
                 // Embedder waiver (eval): outcome grading is external, so
@@ -216,15 +242,16 @@ impl AgentRunner {
                     assessment = CompletionAssessment::Accept;
                 }
 
-                // With auto_execute off, pending verification converts an
-                // accept into a corrective continuation instead of an
-                // instant unverified failure at finalize: the model runs
-                // the verifier itself, and finalize still fails closed if
-                // it never does within the turn budget.
-                if !verification_auto_execute
-                    && *corrective_continuations_used < 2
-                    && self.tool_registry.completion_verification_pending()
-                    && matches!(assessment, CompletionAssessment::Accept | CompletionAssessment::SkipAccept { .. })
+                // With auto_execute off, or with no command the harness could
+                // run itself, pending verification converts an accept into a
+                // corrective continuation instead of an instant unverified
+                // failure: the model runs the verifier itself, and the run
+                // still fails closed if it never does within the turn budget.
+                if needs_model_verifier
+                    || (!verification_auto_execute
+                        && *corrective_continuations_used < MAX_CORRECTIVE_CONTINUATIONS
+                        && self.tool_registry.completion_verification_pending()
+                        && matches!(assessment, CompletionAssessment::Accept | CompletionAssessment::SkipAccept { .. }))
                 {
                     // Bounded corrective continuations: if the model still
                     // finishes without evidence, finalize fails closed with
@@ -253,9 +280,12 @@ impl AgentRunner {
                         .or_else(|| crate::tools::tool_intent::default_verifier_for_workspace(&self._workspace));
                     let prompt = match verifier_hint {
                         Some(command) => format!(
-                            "Changed code has no current-generation verifier evidence. Run `{command}` (or an exact verifier for this change), observe terminal exit zero, then finish."
+                            "Changed code has no current-generation verifier evidence. Run `{command}` (or an exact verifier for this change), observe terminal exit zero, then finish. {KEEP_ADDED_TESTS}"
                         ),
-                        None => "Changed code has no current-generation verifier evidence. Run an exact verifier command for this change, observe terminal exit zero, then finish.".to_string(),
+                        None => format!(
+                            "Changed code has no current-generation verifier evidence. Run an exact verifier command for this change as a standalone command, such as {}, observe terminal exit zero, then finish. {KEEP_ADDED_TESTS}",
+                            crate::tools::tool_intent::GENERIC_VERIFIER_DESCRIPTION
+                        ),
                     };
                     assessment = CompletionAssessment::Continue {
                         reason: self.tool_registry.unverified_completion_reason(),

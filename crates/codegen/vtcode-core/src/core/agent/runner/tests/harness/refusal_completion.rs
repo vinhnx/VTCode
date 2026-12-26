@@ -73,7 +73,7 @@ async fn headless_changed_code_cannot_skip_verification_with_continuation_off_or
         cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
         cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
         cfg.agent.harness.verification.default_verifier_override = verifier.map(str::to_owned);
-        cfg.automation.full_auto.max_turns = 3;
+        cfg.automation.full_auto.max_turns = 5;
         let mut runner = Box::pin(make_runner(&temp, cfg, "short-edit")).await;
         runner.enable_full_auto(&[tools::APPLY_PATCH.into()]).await;
         runner.tool_registry.allow_all_tools().await.unwrap();
@@ -83,6 +83,9 @@ async fn headless_changed_code_cannot_skip_verification_with_continuation_off_or
                 json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
             ),
             text_response("Applied the requested change."),
+            // Only the run without a verifier asks again before it gives up.
+            text_response("The change is in place."),
+            text_response("Nothing else needs to change."),
         ]);
         runner.provider_client = Box::new(provider.clone());
         let result = Box::pin(runner.execute_task(&task("One code edit", "exec-task"), &[]))
@@ -279,6 +282,70 @@ async fn auto_execute_false_corrective_continuation_is_capped() {
         "corrective continuation must be capped, turns_executed={}",
         result.turns_executed
     );
+}
+
+/// A workspace without a project marker has no default verifier for the harness
+/// to run. The model must be asked for one instead of the run failing at once.
+#[tokio::test]
+async fn missing_default_verifier_asks_the_model_to_check_its_change() {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "no-default-verifier")).await;
+    runner
+        .enable_full_auto(&[tools::APPLY_PATCH.into(), tools::EXEC_COMMAND.into()])
+        .await;
+    runner.tool_registry.allow_all_tools().await.unwrap();
+    let provider = RecordingQueuedProvider::new(vec![
+        tool_call_response(
+            tools::APPLY_PATCH,
+            json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
+        ),
+        text_response("The task is complete."),
+        tool_call_response(tools::EXEC_COMMAND, json!({"cmd":"rustc --version"})),
+        text_response("The task is complete."),
+    ]);
+    runner.provider_client = Box::new(provider.clone());
+    let result = Box::pin(runner.execute_task(&task("No default verifier", "exec-task"), &[]))
+        .await
+        .unwrap();
+    assert_eq!(result.outcome, TaskOutcome::Success, "{:?}", result.outcome);
+    let requests = provider.recorded_requests();
+    assert_eq!(requests.len(), 4, "one reminder must buy exactly one check and one answer");
+    let reminder = requests[2]
+        .messages
+        .iter()
+        .map(|m| m.content.as_text())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(reminder.contains("Changed code has no current-generation verifier evidence"), "{reminder}");
+}
+
+/// The reminder is bounded: a model that never verifies still ends unverified.
+#[tokio::test]
+async fn missing_default_verifier_still_fails_when_the_model_never_checks() {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    let mut runner = Box::pin(make_runner(&temp, cfg, "no-default-verifier-capped")).await;
+    runner.enable_full_auto(&[tools::APPLY_PATCH.into()]).await;
+    runner.tool_registry.allow_all_tools().await.unwrap();
+    runner.provider_client = Box::new(QueuedProvider::new(vec![
+        tool_call_response(
+            tools::APPLY_PATCH,
+            json!({"input":"*** Begin Patch\n*** Add File: main.rs\n+fn main() {}\n*** End Patch"}),
+        ),
+        text_response("The task is complete."),
+        text_response("Everything is finished; the task is complete."),
+        text_response("Nothing is left to do. The task is complete."),
+    ]));
+    let result = Box::pin(runner.execute_task(&task("No default verifier", "exec-task"), &[]))
+        .await
+        .unwrap();
+    assert!(result.outcome.description().contains("Verification is still pending"), "{:?}", result.outcome);
+    assert_eq!(result.turns_executed, 4, "two reminders, then an unverified handoff");
 }
 
 /// Live exec audit: a headless run denied `apply_patch` (policy `prompt`, with

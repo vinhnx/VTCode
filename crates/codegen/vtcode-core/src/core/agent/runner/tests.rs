@@ -10,6 +10,7 @@ mod clearing;
 mod harness;
 mod loop_limits;
 mod output_limit;
+mod run_endings;
 mod runner_config;
 mod runtime_prompt;
 mod session_state;

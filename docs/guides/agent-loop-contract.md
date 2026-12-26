@@ -616,6 +616,13 @@ completion. Both are acknowledged only after the post-turn history checkpoint su
 
 Turn limits still surface through `thread.completed.subtype = "error_max_turns"`.
 
+A headless run with a limit of ten turns or more tells the model once when five turns are left: finish the remaining
+work, check changed code once if it has no passing check yet, and then answer. Planning turns do not get this note.
+
+A headless run also ends on the first finished answer after every step of the adopted task tracker is complete. The
+answer needs no fixed completion phrase, but a question, a report of open work, or an announcement of more work does not
+count. The verification and evaluator gates still decide whether the run succeeded.
+
 ## Hooks
 
 VT Code now supports `hooks.lifecycle.pre_compact`.

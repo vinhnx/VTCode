@@ -19,6 +19,22 @@ use super::pre_request::TurnRequestInputs;
 const IDLE_FOLLOW_UP_PROMPT: &str =
     "If work remains, continue with a tool call. If the request is complete, restate your final answer.";
 
+/// Turns left, counting the next request, when the model is told to finish.
+const LOW_TURNS_LEFT: usize = 5;
+
+/// Tells the model once that the turn limit is near, so finished work ends on
+/// an answer instead of another check. Runs too short to gain from it get none.
+fn low_turns_note(turn: usize, max_turns: usize) -> Option<String> {
+    let due = max_turns >= 2 * LOW_TURNS_LEFT && max_turns - LOW_TURNS_LEFT == turn;
+    due.then(|| {
+        format!(
+            "{LOW_TURNS_LEFT} of {max_turns} turns are left in this run. Finish the remaining work now. \
+             Check changed code once if it has no passing check yet, and do not repeat a check that already passed. \
+             When the work is complete, give your final answer."
+        )
+    })
+}
+
 /// Whether the next request would end on the model's own reply. Several
 /// providers reject that as assistant prefill, and none gains new input from
 /// it. An assistant message with tool calls is an in-flight call, not a reply.
@@ -143,6 +159,12 @@ impl AgentRunner {
             );
         } else if ends_on_assistant_reply(&runtime.state.messages) {
             runtime.state.add_synthetic_user_message(IDLE_FOLLOW_UP_PROMPT.to_string());
+        }
+        if !turn_inputs.tool_free_turn
+            && !self.tool_registry.is_planning_active()
+            && let Some(note) = low_turns_note(turn, self.max_turns)
+        {
+            runtime.state.add_synthetic_user_message(note);
         }
         Ok(PrepareOutcome::Proceed(PreparedTurn { turn_model, provider_name, turn_inputs }))
     }
