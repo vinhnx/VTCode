@@ -56,10 +56,8 @@ impl ToolRegistry {
         }
         match workspace_baseline {
             Some(baseline) if value.get("exit_code").and_then(Value::as_i64).is_some() => {
-                let after =
-                    super::workspace_fingerprint::WorkspaceFingerprint::capture(self.workspace_root().clone()).await;
-                let unchanged = after == Some(baseline);
-                self.observe_completion_mutation_with_workspace_proof(tool_name, args, &value, unchanged);
+                let no_code_changed = baseline.only_documents_changed_since(self.workspace_root().clone()).await;
+                self.observe_completion_mutation_with_workspace_proof(tool_name, args, &value, no_code_changed);
             }
             _ => self.observe_completion_mutation(tool_name, args, &value),
         }

@@ -22,7 +22,11 @@ fn python_verification_arguments(arguments: &[String]) -> bool {
         !matches!(word.as_str(), "-I" | "-E" | "-s" | "-S" | "-B" | "-O" | "-OO" | "-q" | "-u" | "-b" | "-bb" | "-v")
     });
     match target.map(String::as_str) {
-        Some("-m") => arguments.next().is_some_and(|module| module == "pytest"),
+        // `unittest` is the standard-library suite runner; the compile modules
+        // are Python's equivalent of `cargo check`.
+        Some("-m") => arguments
+            .next()
+            .is_some_and(|module| matches!(module.as_str(), "pytest" | "unittest" | "py_compile" | "compileall")),
         Some(script) => {
             // The known lint scripts stay read-only under trailing path
             // operands (`check_markdown.py README.md`); any flag keeps the
@@ -437,8 +441,7 @@ pub const VERIFIER_SHELL_FORM_NOTE: &str = "Cap output with `max_output_tokens`.
 /// command, because a single concrete fallback (such as a Cargo command in a
 /// Go or Node workspace) would direct the model to a verifier that does not
 /// exist.
-pub const GENERIC_VERIFIER_DESCRIPTION: &str =
-    "your project's build/test/lint command (e.g. `cargo check --locked`, `go test ./...`, `npm test`, or `pytest -q`)";
+pub const GENERIC_VERIFIER_DESCRIPTION: &str = "your project's build/test/lint command (e.g. `cargo check --locked`, `go test ./...`, `npm test`, `pytest -q`, or `python3 -m unittest`)";
 
 /// How harness text names the verifier to run: the resolved command in
 /// backticks, or [`GENERIC_VERIFIER_DESCRIPTION`] when none was resolved.

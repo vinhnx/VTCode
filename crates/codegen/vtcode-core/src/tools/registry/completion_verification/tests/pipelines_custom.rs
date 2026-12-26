@@ -111,7 +111,7 @@ async fn completion_verification_declared_custom_checks_do_not_invalidate_their_
 async fn completion_verification_undeclared_custom_commands_never_clear_debt_and_edits_still_create_it() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("verify.sh");
+    let script = dir.path().join("announce.sh");
     std::fs::write(&script, "#!/bin/sh\nprintf done\n").unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
     let editor = dir.path().join("edit.sh");
@@ -120,7 +120,7 @@ async fn completion_verification_undeclared_custom_commands_never_clear_debt_and
     let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
     registry.allow_all_tools().await.unwrap();
     let mut commands = registry.commands_config();
-    commands.allow_list.push("./verify.sh".into());
+    commands.allow_list.push("./announce.sh".into());
     commands.allow_list.push("./edit.sh".into());
     registry.apply_commands_config(&commands);
 
@@ -134,13 +134,14 @@ async fn completion_verification_undeclared_custom_commands_never_clear_debt_and
     assert!(registry.completion_verification_pending(), "source edit must create debt");
 
     // An undeclared custom command is not a verifier: exit 0 cannot clear debt.
+    // Project check scripts are the one exception; see `project_scripts`.
     let result = registry
-        .execute_tool(tools::EXEC_COMMAND, json!({"cmd":"./verify.sh"}))
+        .execute_tool(tools::EXEC_COMMAND, json!({"cmd":"./announce.sh"}))
         .await
         .unwrap();
     assert_eq!(result["exit_code"], 0, "{result}");
     assert!(registry.completion_verification_pending());
-    assert!(!registry.completion_verifier_passed("./verify.sh"));
+    assert!(!registry.completion_verifier_passed("./announce.sh"));
 }
 #[tokio::test]
 async fn completion_verification_accepts_empty_adapter_fields_but_rejects_effective_context() {

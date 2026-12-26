@@ -28,11 +28,34 @@ remain unchanged.
 When the static proof fails (`git commit`, `osascript`, a screenshot written to
 `/tmp`, an arbitrary script), the registry fingerprints the visible workspace
 (`tools/registry/workspace_fingerprint.rs`: every non-ignored file's relative
-path, size, and mtime, skipping `.git/`, `target/`, `.vtcode/` and other
-default-excluded directories) before and after the call. A terminal result with
-an unchanged fingerprint creates no debt; a changed, unavailable, or oversized
-(>50k files) fingerprint, or a still-running session, keeps the conservative
-debt. An unchanged workspace never turns an undeclared command into a verifier.
+path, size, and mtime, skipping `.git/`, `target/`, `.vtcode/`, other
+default-excluded directories, and Python tool caches such as `__pycache__/`)
+before and after the call. A terminal result creates no debt when the
+fingerprint is unchanged or only documents changed. Any other change, an
+unavailable or oversized (>50k files) fingerprint, or a still-running session
+keeps the conservative debt. An unchanged workspace never turns an undeclared command into a verifier.
+
+Documents are the same paths that file edits exempt. A new symlink counts as one
+only when everything it reaches is a document inside the workspace, ignored files
+included. A link to code, to an empty folder, or out of the workspace keeps the debt.
+
+A file that the run adds with `apply_patch` and later deletes the same way leaves no
+debt (`tools/registry/completion_verification/scratch.rs`). Any other code change in
+between keeps it. Checks that passed before the file was added count again. Deleting a
+file that was part of the checked code still cancels the result, and a declared
+tracker check stays due.
+
+One kind of undeclared command can verify: the project's own check script
+(`tools/registry/completion_verification/project_script.rs`). The file must be
+inside the workspace after resolving symlinks, its name must be `check` or
+`verify`, alone or followed by `_` or `-`, and it must run alone, without
+arguments. `test` names count too, except for Python, where running a
+pytest-style file directly exits 0 without running a test. The name only lets the exit status
+count. Shell classification, planning rules, and permissions treat the call as
+an arbitrary command, and a script that changes the workspace leaves
+verification pending. A script still running when its command returns also leaves
+it pending. The name does not show that the script checks anything useful, so
+the evaluator still judges the evidence.
 
 Verification evidence belongs to runtime state in the existing tool registry,
 separate from source inspection. Each verifier has a launch identity, mutation
@@ -134,6 +157,27 @@ rather than a failing assertion, both the in-turn coaching and the handoff say
 so explicitly — re-running the same command cannot fix the environment — and
 point at installing the toolchain or correcting the tracker's `verify` metadata.
 
+`python -m unittest`, `python -m py_compile`, and `python -m compileall` count as
+verifiers, like `pytest`. When a headless run has no required, configured, or
+detected verifier to execute, it asks the model to run one, at most twice per
+task, before it ends unverified.
+
+The headless planner has no tools, so its prompt lists the project's files and the
+checks its manifests imply. It plans a check only when those files support one;
+otherwise the agent picks the check, and completion still needs one to pass.
+
+The planner sees file names, not contents, so it must not guess what a file is for. It names a file to delete or change
+only when the request names it or evaluator feedback shows the need. Otherwise it states the outcome and the builder
+finds the place in the code.
+
+The headless evaluator receives the harness's own final checks, the agent's
+checks that finished after its last code change (with exit codes, failures
+included), and the files changed through file tools. Checks that predate the last
+change are left out, and edits made only by shell commands are not listed.
+Because the harness requires a check, the evaluator is told that a test or check
+file added to verify the change is in scope, even when the contract names only
+other files, unless the user's request rules it out.
+
 If no verifier is available or recovery budgets are exhausted, changes remain in
 place and the run returns the existing blocked/failure outcome with unverified
 status. Report the command, observed evidence, and blocker. A passing build
@@ -204,6 +248,10 @@ an answer at 05:20:22, a harness check, and another answer at 05:20:36. Its
 `grep --include=*.rs` inspection now has a generation-preservation regression;
 streamed and non-streamed completion tests assert one provider request and one
 rendered and canonical final answer across multiple mandatory checks.
+
+When the headless runner asks the model to run a check, the request also says to keep
+any test the model adds. Deleting that test is a code change, so it cancels the passing
+result.
 
 A failed or unavailable result ends that completion attempt.
 The interactive session may queue one corrective pass per genuine user request;

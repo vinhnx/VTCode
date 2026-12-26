@@ -504,6 +504,12 @@ fn expanded_verifiers_classify_as_verification() {
         "tsc --noEmit",
         "eslint src/",
         "python3 -m pytest",
+        "python3 -m unittest",
+        "python3 -m unittest discover -v",
+        "python -B -m unittest test_parser",
+        "uv run python -m unittest",
+        "python3 -m py_compile parser.py",
+        "python3 -m compileall -q src",
         "uv run pytest",
         "npm run lint",
     ] {
@@ -522,6 +528,10 @@ fn expanded_verifiers_classify_as_verification() {
         "ruff format src/",
         "bun install",
         "uv sync",
+        "python3 unittest",
+        "python3 -m unittest_helper",
+        "python3 -m http.server",
+        "python3 -c 'import unittest'",
     ] {
         assert_eq!(
             classify_shell_activity(tools::EXEC_COMMAND, &exec_command(command)),

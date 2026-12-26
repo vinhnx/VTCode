@@ -9,6 +9,10 @@ use super::ToolRegistry;
 use crate::config::constants::tools;
 use crate::tools::{command_args, tool_intent};
 
+mod project_script;
+mod results;
+mod scratch;
+
 const OPTIONAL_EVIDENCE_LIMIT: usize = 32;
 
 #[derive(Debug)]
@@ -52,14 +56,10 @@ pub(super) struct CompletionVerification {
     /// pending state must never trigger repository auto-verifiers or fail
     /// completion. Interactive runs never set this.
     waived: bool,
+    open_changes: scratch::OpenChanges,
 }
 
 impl CompletionVerification {
-    fn mutate(&mut self) {
-        self.generation = self.generation.saturating_add(1);
-        self.repeat_recovery_admissions.clear();
-    }
-
     fn launch(&mut self, command: String) -> u64 {
         self.next_identity = self.next_identity.saturating_add(1);
         // New launches supersede older evidence for the same command.
@@ -210,19 +210,6 @@ impl CompletionVerification {
         } else {
             self.required_commands.iter().all(|command| self.command_passed(command))
         }
-    }
-
-    fn pending(&self) -> bool {
-        if self.waived {
-            return false;
-        }
-        if !self.pending_mutation_sessions.is_empty() {
-            return true;
-        }
-        if self.generation == 0 {
-            return false;
-        }
-        !self.completion_checks_satisfied()
     }
 }
 
@@ -558,6 +545,7 @@ impl ToolRegistry {
         if tool_intent::classify_shell_activity(tools::UNIFIED_EXEC, &executed)
             != tool_intent::ShellActivity::Verification
             && !self.harness_context.completion_verification.lock().requires_command(&command)
+            && !self.is_undeclared_project_check(&command)
         {
             return None;
         }
@@ -667,18 +655,18 @@ impl ToolRegistry {
     }
 
     /// Observe a terminal command result whose workspace was fingerprinted
-    /// before and after execution. An unchanged workspace is evidence that the
-    /// command (VCS metadata, writes outside the workspace, OS automation)
-    /// changed no code, so it incurs no verification debt.
+    /// before and after execution. A workspace where at most documents changed is
+    /// evidence that the command (VCS metadata, writes outside the workspace, OS
+    /// automation, a moved or linked document) left the code alone: no debt.
     pub(super) fn observe_completion_mutation_with_workspace_proof(
         &self,
         name: &str,
         args: &Value,
         output: &Value,
-        workspace_unchanged: bool,
+        no_code_changed: bool,
     ) {
         let terminal = output.get("exit_code").and_then(Value::as_i64).is_some();
-        if workspace_unchanged
+        if no_code_changed
             && terminal
             && tool_intent::is_command_tool(name)
             && !tool_intent::activity::exec_output_has_changes(output)
@@ -745,7 +733,10 @@ impl ToolRegistry {
                 || tool_intent::shell_command_is_admitted_verification_attempt(&executed)
                 // Declared checks use the same eligibility rules as verifier launch.
                 // This affects accounting only; execution admission remains authoritative.
-                || self.completion_verifier_command(args).is_some()
+                // An undeclared project script that changed files is still an edit.
+                || self
+                    .completion_verifier_command(args)
+                    .is_some_and(|command| !self.is_undeclared_project_check(&command))
                 || (output.get("exit_code").and_then(Value::as_i64) != Some(0)
                     && command_args::session_id_text(output).is_none())
             {
@@ -776,7 +767,7 @@ impl ToolRegistry {
             None => {}
         }
         let mut state = self.harness_context.completion_verification.lock();
-        state.mutate();
+        state.mutate_with(name, output);
         if matches!(source, MutationEvidenceSource::Live)
             && tool_intent::is_command_tool(name)
             && output.get("exit_code").and_then(Value::as_i64).is_none()
