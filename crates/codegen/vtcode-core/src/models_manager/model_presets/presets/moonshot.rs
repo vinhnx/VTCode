@@ -53,11 +53,13 @@ pub(crate) fn moonshot_presets() -> Vec<ModelPreset> {
                 "Moonshot's fast, efficient K3 family model with 1M context, native image/video input, and always-on reasoning."
                     .to_string(),
             provider: Provider::Moonshot,
-            default_reasoning_effort: ReasoningEffortLevel::High,
+            default_reasoning_effort: ReasoningEffortLevel::Max,
             supported_reasoning_efforts: vec![
                 reasoning_preset(ReasoningEffortLevel::Low, "Fast, light reasoning"),
-                reasoning_preset(ReasoningEffortLevel::High, "Deep reasoning (default)"),
-                reasoning_preset(ReasoningEffortLevel::Max, "Maximum reasoning"),
+                reasoning_preset(ReasoningEffortLevel::Medium, "Balanced reasoning"),
+                reasoning_preset(ReasoningEffortLevel::High, "Deep reasoning"),
+                reasoning_preset(ReasoningEffortLevel::XHigh, "Extra-high reasoning for demanding tasks"),
+                reasoning_preset(ReasoningEffortLevel::Max, "Maximum reasoning (default)"),
             ],
             is_default: false,
             upgrade: None,

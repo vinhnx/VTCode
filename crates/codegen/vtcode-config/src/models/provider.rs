@@ -122,6 +122,20 @@ impl ProviderModelSupport for Provider {
         }
     }
 
+    fn supported_reasoning_efforts(&self, model: &str) -> &'static [&'static str] {
+        if let Some(entry) = model_catalog_entry(self.as_ref(), model) {
+            return entry.reasoning_efforts;
+        }
+        if *self == Provider::Moonshot {
+            return crate::constants::models::moonshot::reasoning_efforts_for(model);
+        }
+        if self.supports_reasoning_effort(model) {
+            GENERIC_REASONING_EFFORTS
+        } else {
+            &[]
+        }
+    }
+
     fn supports_persistent_reasoning(&self, model: &str) -> bool {
         // Native OpenAI only: gateway and OpenRouter routes for a persistent-
         // capable model do not advertise the mode until their endpoints

@@ -641,6 +641,27 @@ fn test_minimax_m31_flash_routes_and_reasoning_metadata() {
 }
 
 #[test]
+fn test_moonshot_reasoning_efforts_match_native_scale() {
+    assert!(ModelId::MoonshotKimiK32Flash.is_flash_variant());
+    assert!(ModelId::MoonshotKimiK32Flash.is_efficient_variant());
+    assert!(!ModelId::MoonshotKimiK3.is_flash_variant());
+    assert_eq!(
+        Provider::Moonshot.supported_reasoning_efforts(models::moonshot::KIMI_K3_2_FLASH),
+        ["low", "medium", "high", "xhigh", "max"]
+    );
+    assert_eq!(
+        Provider::Moonshot.supported_reasoning_efforts(models::moonshot::KIMI_K3_1_PRO),
+        ["low", "high", "max"]
+    );
+    assert_eq!(Provider::Moonshot.supported_reasoning_efforts(models::moonshot::KIMI_K3), ["low", "high", "max"]);
+    assert!(
+        Provider::Moonshot
+            .supported_reasoning_efforts(models::moonshot::KIMI_K2_5)
+            .is_empty()
+    );
+}
+
+#[test]
 fn test_merge_gateway_haiku_55_stays_out_of_reasoning() {
     // The gateway has no vendor serving reasoning jointly with tools for
     // `anthropic/claude-haiku-5-5`: every reasoning classifier must agree it

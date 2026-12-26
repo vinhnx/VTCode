@@ -468,8 +468,25 @@ mod tests {
     fn moonshot_presets_exist_and_default_to_kimi_k3() {
         let presets = presets::moonshot_presets();
         assert_eq!(presets.len(), 3);
-        assert!(presets.iter().any(|preset| preset.model == "kimi-k3.1-pro"));
-        assert!(presets.iter().any(|preset| preset.model == "kimi-k3.2-flash"));
+        let k32_flash = presets
+            .iter()
+            .find(|preset| preset.model == "kimi-k3.2-flash")
+            .expect("Kimi K3.2 Flash preset exists");
+        assert_eq!(k32_flash.default_reasoning_effort, ReasoningEffortLevel::Max);
+        assert_eq!(
+            k32_flash
+                .supported_reasoning_efforts
+                .iter()
+                .map(|preset| preset.effort)
+                .collect::<Vec<_>>(),
+            vec![
+                ReasoningEffortLevel::Low,
+                ReasoningEffortLevel::Medium,
+                ReasoningEffortLevel::High,
+                ReasoningEffortLevel::XHigh,
+                ReasoningEffortLevel::Max,
+            ]
+        );
 
         let default = presets
             .iter()

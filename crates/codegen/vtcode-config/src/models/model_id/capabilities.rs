@@ -266,6 +266,7 @@ impl ModelId {
                 | ModelId::MinimaxM31Flash
                 | ModelId::MergeGatewayMinimaxM31Flash
                 | ModelId::OpenRouterMinimaxM31FlashFree
+                | ModelId::MoonshotKimiK32Flash
         )
     }
 

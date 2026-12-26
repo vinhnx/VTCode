@@ -611,8 +611,10 @@ including tools like Claude Code.
   - `kimi-k3` — 2.8T parameter flagship with Delta Attention, native vision, 1M context
   - `kimi-k2.7-code` — most capable coding model with long-horizon coding breakthrough, 256K context
   - `kimi-k2.5` — enhanced reasoning model
+- **Reasoning effort:** `kimi-k3.2-flash` supports `low`, `medium`, `high`, `xhigh`, and `max` (default `max`);
+  `kimi-k3` and `kimi-k3.1-pro` support `low`, `high`, and `max` (default `max`)
 - **Default:** `kimi-k3`
-- **Features:** Streaming, tool calling, reasoning support, multimodal input (text, image, video)
+- **Features:** Streaming, tool calling, always-on reasoning with configurable effort, multimodal input (text, image, video)
 
 ## StepFun
 
