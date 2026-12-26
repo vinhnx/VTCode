@@ -453,7 +453,8 @@ impl AgentRunner {
             &prompt_context,
         )
         .await?;
-        let loop_detector = LoopDetector::with_max_repeated_calls(max_repeated_tool_calls);
+        let mut loop_detector = LoopDetector::with_max_repeated_calls(max_repeated_tool_calls);
+        loop_detector.enable_read_pause();
         let bootstrap_messages = bootstrap.messages.clone();
         let mut bootstrap = bootstrap;
         if bootstrap.metadata.is_none() {

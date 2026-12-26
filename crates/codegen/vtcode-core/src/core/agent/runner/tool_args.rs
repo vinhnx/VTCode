@@ -3,6 +3,7 @@ use super::constants::ROLE_USER;
 use crate::config::constants::tools;
 use crate::core::agent::session::AgentSessionState;
 use crate::core::agent::task::TaskOutcome;
+use crate::core::loop_detector::READ_PAUSE_PREFIX;
 use crate::llm::providers::gemini::wire::{Content, Part};
 use serde_json::Value;
 use std::path::Path;
@@ -18,35 +19,44 @@ fn push_loop_warning(session_state: &mut AgentSessionState, warning: String) {
     });
 }
 
+/// What loop detection decided about a call that has not run yet.
+pub(super) enum LoopCheck {
+    Proceed,
+    /// Answer the call with this reason instead of running it; the run goes on.
+    Skip(String),
+    /// A hard limit was exceeded for this reason.
+    Stop(String),
+}
+
 impl AgentRunner {
     /// Record a tool call for loop detection.
     ///
-    /// Returns the stop reason when a hard limit is exceeded. The caller must
+    /// On [`LoopCheck::Stop`] the caller must
     /// settle the turn's tool calls and then call [`Self::stop_for_loop`], so
     /// the stop message follows every tool response in the history.
-    pub(super) fn check_for_loop(
-        &self,
-        name: &str,
-        args: &Value,
-        session_state: &mut AgentSessionState,
-    ) -> Option<String> {
+    pub(super) fn check_for_loop(&self, name: &str, args: &Value, session_state: &mut AgentSessionState) -> LoopCheck {
         let (warning, hard_limit) = {
             let mut detector = self.loop_detector.lock();
             let warning = detector.record_call(name, args);
             let hard_limit = warning.is_some() && detector.is_hard_limit_exceeded(name);
             (warning, hard_limit)
         };
-        let warning = warning?;
+        let Some(warning) = warning else {
+            return LoopCheck::Proceed;
+        };
         if !self.quiet {
             tracing::warn!(?warning, "Loop detector warning");
         }
         if hard_limit {
-            return Some(warning);
+            return LoopCheck::Stop(warning);
+        }
+        if warning.starts_with(READ_PAUSE_PREFIX) {
+            return LoopCheck::Skip(warning);
         }
         // Inject soft loop warnings into conversation so the LLM sees them
         // and can self-correct (re-plan, use alternatives, synthesize).
         push_loop_warning(session_state, warning);
-        None
+        LoopCheck::Proceed
     }
 
     /// End tool use after a hard loop stop: the first one grants a tool-free

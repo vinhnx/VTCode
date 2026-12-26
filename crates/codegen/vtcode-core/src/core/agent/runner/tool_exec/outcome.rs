@@ -204,6 +204,9 @@ pub(super) fn apply_tool_success(
         args,
         &optimized_result,
     );
+    if !changed_paths.is_empty() {
+        runner.loop_detector.lock().record_edit_progress(name, args);
+    }
     runtime.state.record_modified_files(&runner._workspace, changed_paths);
 }
 

@@ -1,7 +1,8 @@
 //! Admission and batch layout for runner tool calls.
 
 use super::super::AgentRunner;
-use super::super::tool_rejection::{reject_denied_tool, reject_invalid_args, reject_policy_denied};
+use super::super::tool_args::LoopCheck;
+use super::super::tool_rejection::{reject_denied_tool, reject_invalid_args, reject_policy_denied, reject_unexecuted};
 use super::super::tool_types::{PreparedRunnerToolBatch, PreparedRunnerToolCall, RunnerCallAdmission};
 use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::harness_kernel::PreparedToolBatch;
@@ -114,10 +115,13 @@ impl AgentRunner {
             }
         };
 
-        if let Some(reason) =
-            self.check_for_loop(&prepared.canonical_name, &prepared.effective_args, &mut runtime.state)
-        {
-            return Ok(RunnerCallAdmission::StopTurn(reason));
+        match self.check_for_loop(&prepared.canonical_name, &prepared.effective_args, &mut runtime.state) {
+            LoopCheck::Proceed => {}
+            LoopCheck::Skip(reason) => {
+                reject_unexecuted(runtime, event_recorder, &prepared.canonical_name, &call.id, &reason, is_gemini);
+                return Ok(RunnerCallAdmission::Rejected);
+            }
+            LoopCheck::Stop(reason) => return Ok(RunnerCallAdmission::StopTurn(reason)),
         }
 
         if !self.is_valid_tool(&prepared.canonical_name).await {

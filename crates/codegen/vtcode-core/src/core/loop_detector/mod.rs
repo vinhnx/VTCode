@@ -11,6 +11,8 @@
 //! - `normalization` — pure helper functions: tool classification, argument
 //!   hashing/normalization, and read-target extraction. Kept separate so the
 //!   detector state and the normalization logic are independently testable.
+//! - `progress` — edits that landed and read pauses, which keep a working run
+//!   going.
 //! - `read_target` — same-target repetitive-read streak detection.
 
 use crate::config::constants::{defaults, tools};
@@ -19,8 +21,11 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 mod normalization;
+mod progress;
 mod read_target;
 use self::normalization::*;
+pub(crate) use self::progress::READ_PAUSE_PREFIX;
+use self::progress::{ReadPause, hash_exact_call};
 
 // Separate limits for different operation types to reduce false positives
 const MAX_READONLY_TOOL_CALLS: usize = 10; // read_file, grep_file, list_files
@@ -90,6 +95,9 @@ pub struct ToolCallRecord {
     /// detectors cannot disagree about what resets them.
     pub is_verification: bool,
     pub timestamp: Instant,
+    exact_hash: u64,
+    /// The call was an edit that changed files in a new way.
+    made_progress: bool,
 }
 
 #[derive(Debug)]
@@ -125,6 +133,9 @@ pub struct LoopDetector {
     /// Sliding window of composite (tool, args_hash) values for deduplication
     /// per Equation 18.15. Used to detect non-consecutive repeated actions.
     action_hash_window: VecDeque<u64>,
+    /// Exact hashes of edits that changed files since the last reset.
+    landed_edits: HashSet<u64>,
+    read_pause: ReadPause,
 }
 
 impl LoopDetector {
@@ -151,6 +162,8 @@ impl LoopDetector {
             is_subagent: false,
             is_read_only_agent: false,
             action_hash_window: VecDeque::with_capacity(DETECTION_WINDOW),
+            landed_edits: HashSet::new(),
+            read_pause: ReadPause::default(),
         }
     }
 
@@ -208,16 +221,8 @@ impl LoopDetector {
 
     fn record_call_inner(&mut self, tool_name: &str, args: &serde_json::Value) -> Option<String> {
         use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
 
-        let mut raw_hasher = DefaultHasher::new();
-        tool_name.hash(&mut raw_hasher);
-        if let Ok(bytes) = serde_json::to_vec(args) {
-            bytes.hash(&mut raw_hasher);
-        } else {
-            args.to_string().hash(&mut raw_hasher);
-        }
-        let raw_key = raw_hasher.finish();
+        let raw_key = hash_exact_call(tool_name, args);
 
         let args_hash = if let Some(&cached) = self.norm_cache.get(&raw_key) {
             cached
@@ -278,6 +283,8 @@ impl LoopDetector {
             read_target: read_target_for_tool_call(tool_name, args),
             is_verification: is_verification_cmd,
             timestamp: Instant::now(),
+            exact_hash: raw_key,
+            made_progress: false,
         };
 
         if self.recent_calls.len() >= DETECTION_WINDOW
@@ -329,6 +336,7 @@ impl LoopDetector {
             self.total_readonly_calls += 1;
         } else if is_mutating {
             self.readonly_streak = 0;
+            self.read_pause.lift();
         }
 
         // --- Global read-only budget ---
@@ -382,14 +390,7 @@ impl LoopDetector {
             && self.readonly_streak >= warning_streak
         {
             if self.readonly_streak >= hard_stop_streak {
-                let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
-                self.tool_counts.insert(tool_name.to_string(), hard_limit);
-                return Some(format!(
-                    "{HARD_STOP_PREFIX} {} consecutive read-only calls without an edit or command, \
-                     so further read-only calls are blocked. Write the final answer from the results already in \
-                     the conversation.",
-                    self.readonly_streak
-                ));
+                return Some(self.navigation_limit_message(tool_name));
             }
 
             let msg = format!(
@@ -471,12 +472,19 @@ impl LoopDetector {
     /// Effective repetition count for `tool_name`: shell and tracker tools
     /// multiplex distinct actions, so they count normalized repetitions of
     /// the latest call (updates to different tracker items are progress);
-    /// explicit operator limits retain their aggregate meaning.
+    /// explicit operator limits retain their aggregate meaning. Edits that
+    /// changed files in a new way are progress and do not count.
     fn effective_call_count(&self, tool_name: &str) -> usize {
-        if (is_command_tool_name(base_tool_name(tool_name)) || base_tool_name(tool_name) == tools::TASK_TRACKER)
-            && !self.custom_limits.contains_key(tool_name)
-            && !self.custom_limits.contains_key(base_tool_name(tool_name))
-        {
+        let base_name = base_tool_name(tool_name);
+        if self.custom_limits.contains_key(tool_name) || self.custom_limits.contains_key(base_name) {
+            return self.tool_counts.get(tool_name).copied().unwrap_or(0);
+        }
+        if is_write_tool_name(base_name) {
+            self.recent_calls
+                .iter()
+                .filter(|call| call.tool_name == tool_name && !call.made_progress)
+                .count()
+        } else if is_command_tool_name(base_name) || base_name == tools::TASK_TRACKER {
             self.recent_calls.back().map_or(0, |latest| {
                 self.recent_calls
                     .iter()
@@ -625,6 +633,8 @@ impl LoopDetector {
         self.readonly_streak = 0;
         self.total_readonly_calls = 0;
         self.readonly_budget_warned = false;
+        self.landed_edits.clear();
+        self.read_pause.lift();
     }
 
     /// Get limit for a specific tool.
@@ -668,7 +678,9 @@ impl LoopDetector {
             // hash identically and would trip a false HARD STOP.
             return false;
         }
-        !is_command_tool_name(base_name)
+        // The tracker answers a repeated update itself ("already matches"), so
+        // only the per-tool repetition limit bounds it.
+        !is_command_tool_name(base_name) && base_name != tools::TASK_TRACKER
     }
 
     /// Returns `true` when the command is a verification or file-read pattern

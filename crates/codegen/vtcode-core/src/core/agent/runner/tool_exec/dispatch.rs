@@ -378,6 +378,7 @@ impl AgentRunner {
         is_gemini: bool,
         previous_response_chain_present: bool,
     ) -> Result<BatchEnd> {
+        self.loop_detector.lock().begin_response();
         let mut pending: VecDeque<ToolCall> = tool_calls.into();
         let mut deferred: Option<PreparedRunnerToolCall> = None;
 

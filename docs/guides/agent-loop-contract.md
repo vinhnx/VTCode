@@ -461,6 +461,13 @@ Loop-family and repeated-shell keys retain a readable prefix plus a digest of th
 exceeds the prefix limit. Commands, paths, and search patterns that differ only after that limit must remain distinct;
 genuine repeats still advance the same streak. These keys control loop detection, not execution authorization.
 
+In the headless runner, progress does not count toward a loop limit. An edit that changes files in a way not made
+before is not counted; failed edits and undo/redo cycles are, and the sixth ends tool use. A repeated tracker update
+is answered by the tracker and only its sixth repeat stops the run. At seven consecutive read-only calls the runner
+pauses reading: those calls are answered without running until the agent edits a file or runs a command, and the third
+response in a row that keeps reading is a hard stop. Subagents keep the immediate stop at five reads, which their
+instructions announce. A limit set explicitly for a tool still counts every call.
+
 In the headless/subagent runner, the first hard loop stop grants one tool-free synthesis turn (`tool_choice: none`)
 so the run reports what it found; the run then ends `loop_detected` with that answer as its final agent message. A
 second hard stop ends immediately. Delegated subagents always run single-agent orchestration: the parent owns the
