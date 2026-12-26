@@ -5,6 +5,7 @@ use crate::compaction::memory_envelope::{MemoryEnvelopePlacement, local_compacti
 use crate::core::agent::compaction_checkpoint::write_compaction_checkpoint_async;
 use crate::core::agent::context_reset::maybe_write_reset_after_compaction_with_context_async;
 use crate::core::agent::conversation::conversation_from_messages;
+use crate::core::agent::harness_artifacts::{COMPACTION_SUMMARY_PATH, PROGRESS_SUMMARY_PATH};
 use crate::core::agent::session::AgentSessionState;
 use crate::core::agent::state::{
     clear_old_tool_results_with_recent_batches, invalidate_reasoning_details_after_request_edits,
@@ -155,10 +156,7 @@ impl AgentRunner {
         let workspace = self._workspace.clone();
         let mut checkpoint_paths = outcome.history_artifact_path.iter().cloned().collect::<Vec<_>>();
         if outcome.envelope.is_some() {
-            checkpoint_paths.extend([
-                "memories/progress.md".to_string(),
-                "memories/compaction_summary.md".to_string(),
-            ]);
+            checkpoint_paths.extend([PROGRESS_SUMMARY_PATH.to_string(), COMPACTION_SUMMARY_PATH.to_string()]);
         }
         match maybe_write_reset_after_compaction_with_context_async(
             workspace.as_path(),

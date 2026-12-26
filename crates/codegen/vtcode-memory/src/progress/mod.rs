@@ -170,7 +170,7 @@ impl ProgressLedger {
     }
 
     /// Render a compact, human-readable progress summary for durable memory
-    /// (e.g. `<workspace>/memories/progress.md`). Survives compaction and gives
+    /// (e.g. `<workspace>/.vtcode/tasks/progress.md`). Survives compaction and gives
     /// a resumed session an accurate picture of what is done. Includes handoff
     /// metadata when present so the next session can orient from this alone.
     #[must_use]

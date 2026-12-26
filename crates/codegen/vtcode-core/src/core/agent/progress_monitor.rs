@@ -18,6 +18,8 @@ use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 
 use tracing::warn;
+
+use crate::core::agent::harness_artifacts::PROGRESS_SUMMARY_PATH;
 use vtcode_memory::progress::{Milestone, MilestoneStatus, ProgressLedger, load_progress, save_progress};
 
 /// Guard-rail interface isolating the [`ProgressMonitor`] from persistence IO.
@@ -32,7 +34,7 @@ pub trait ProgressLedgerSink: Send + Sync {
     /// concern (typically logged, not propagated).
     fn persist(&self, ledger: &ProgressLedger);
 
-    /// Flush a human-readable checkpoint (e.g. `memories/progress.md`).
+    /// Flush a human-readable checkpoint (e.g. [`PROGRESS_SUMMARY_PATH`]).
     /// Default: no-op, so sinks that do not support checkpoints opt out cleanly.
     fn checkpoint(&self, _ledger: &ProgressLedger) {}
 }
@@ -46,7 +48,7 @@ impl ProgressLedgerSink for NullProgressSink {
 }
 
 /// Filesystem-backed sink: persists the ledger via `vtcode-memory` and
-/// checkpoints a markdown summary into the workspace's durable memory.
+/// checkpoints a markdown summary beside the other harness artifacts.
 #[derive(Debug, Clone)]
 pub struct SessionProgressSink {
     writer: PendingProgressWriter,
@@ -139,15 +141,15 @@ fn persist_pending_progress(workspace: &Path, pending: PendingProgress) {
     }
 
     if pending.checkpoint {
-        let path = workspace.join("memories").join("progress.md");
+        let path = workspace.join(PROGRESS_SUMMARY_PATH);
         if let Some(parent) = path.parent()
             && let Err(error) = std::fs::create_dir_all(parent)
         {
-            warn!(path = %parent.display(), error = %error, "failed to create memories dir");
+            warn!(path = %parent.display(), error = %error, "failed to create progress summary dir");
             return;
         }
         if let Err(error) = std::fs::write(&path, ledger.to_markdown()) {
-            warn!(path = %path.display(), error = %error, "failed to write progress memory");
+            warn!(path = %path.display(), error = %error, "failed to write progress summary");
         }
     }
 }
@@ -237,7 +239,7 @@ impl ProgressMonitor {
     }
 
     /// Flush a human-readable progress checkpoint through the sink (e.g. to
-    /// `memories/progress.md`) so a resumed or forked session can re-ground on
+    /// [`PROGRESS_SUMMARY_PATH`]) so a resumed or forked session can re-ground on
     /// what is actually done without waiting for compaction. This is the
     /// proactive-context-grounding half of long-horizon support (the other half
     /// is the compaction-time [`ProgressLedger`]).
@@ -354,5 +356,21 @@ mod tests {
         assert_eq!(pending.ledger.as_ref().map(|ledger| ledger.session_id.as_str()), Some("second"));
         assert!(pending.checkpoint);
         assert!(receiver.try_recv().is_err(), "coalescing should keep one signal queued");
+    }
+
+    #[test]
+    fn checkpoint_stays_inside_the_vtcode_directory() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let ledger = ProgressLedger::new("s4", "ship the parser");
+
+        persist_pending_progress(workspace.path(), PendingProgress { ledger: Some(ledger), checkpoint: true });
+
+        let summary = std::fs::read_to_string(workspace.path().join(".vtcode/tasks/progress.md")).expect("summary");
+        assert!(summary.contains("ship the parser"), "{summary}");
+        let entries: Vec<_> = std::fs::read_dir(workspace.path())
+            .expect("workspace entries")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(entries, [".vtcode"], "a checkpoint must not add files to the user's project");
     }
 }

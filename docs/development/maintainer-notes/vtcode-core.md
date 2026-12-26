@@ -31,6 +31,9 @@ UserPromptSubmit/Stop with stderr as the block reason; other non-zero exits only
   steering (routing text, guards) to a deferred tool aims the model at an uncallable tool. The
   always-eager core set in `is_core_tool_entry` is the fix point; `computer_use` stays eager for exactly this reason.
 
+- Runtime artifacts belong under `.vtcode/`, never beside the user's files. The progress and compaction summaries live
+  in `.vtcode/tasks/` (`PROGRESS_SUMMARY_PATH` and `COMPACTION_SUMMARY_PATH` in `harness_artifacts.rs`).
+
 - `read_file` and `list_files` have no public route. `SessionSurface::offers_file_read_tool` is the one switch for both
   offering and calling them, and only `ReadOnlyChild` answers yes. Child builders must call `set_read_only_child` before
   `build_universal_tools`; `runner/tests/child_tool_exposure.rs` checks that every offered tool is also callable.

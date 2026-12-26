@@ -238,7 +238,7 @@ list; canonical event references support local diagnostics.
 Preserve existing workspace edits during smoke tests; do not require a clean Git
 tree unless that is the intended task. Use a before/after baseline comparison to
 check preservation. Configured checks can create build artifacts, and the
-runtime can write `.vtcode/` metadata or `memories/progress.md`. Report these
+runtime can write `.vtcode/` metadata. Report these
 separately from requested edits. If your restriction forbids those runtime
 outputs too, report the conflict before implementing; do not skip required
 verification to force a successful result.

@@ -394,7 +394,7 @@ checks must be admitted by the current policy and must not mask failures with
 `echo` or `true`.
 
 Configured verification can update build artifacts. Runtime-owned outputs such
-as `.vtcode/` metadata and `memories/progress.md` must be disclosed separately
+as `.vtcode/` metadata must be disclosed separately
 from requested file edits. They are not evidence that no other files were
 touched. Explicit user restrictions still apply: a conflict with required
 runtime behavior must be reported before implementation, without silently

@@ -3,7 +3,7 @@
 //! Following the context engineering principle: "the summary should be written
 //! into a persistent artifact, such as progress.md, so that later sessions can
 //! read it." This module ensures that when compaction happens, the summary is
-//! written to `memories/progress.md` and `memories/compaction_summary.md` so
+//! written to `.vtcode/tasks/progress.md` and `.vtcode/tasks/compaction_summary.md` so
 //! that later sessions can orient from these artifacts.
 //!
 //! This bridges the gap between compaction (which compresses conversation history)
@@ -15,22 +15,25 @@ use anyhow::Context;
 use tracing::warn;
 
 use crate::compaction::memory_envelope::SessionMemoryEnvelope;
+use crate::core::agent::harness_artifacts::{COMPACTION_SUMMARY_PATH, PROGRESS_SUMMARY_PATH};
 
 /// Write compaction summary to persistent artifacts for later sessions.
 ///
 /// This is called after compaction completes to ensure the summary survives
 /// across sessions. It writes to:
-/// - `memories/progress.md` - human-readable progress summary
-/// - `memories/compaction_summary.md` - detailed compaction summary
+/// - [`PROGRESS_SUMMARY_PATH`] - human-readable progress summary
+/// - [`COMPACTION_SUMMARY_PATH`] - detailed compaction summary
 pub fn write_compaction_checkpoint(workspace_root: &Path, envelope: &SessionMemoryEnvelope) {
-    let memories_dir = workspace_root.join("memories");
-    if let Err(e) = std::fs::create_dir_all(&memories_dir) {
-        warn!(path = %memories_dir.display(), error = %e, "failed to create memories dir");
-        return;
+    let progress_path = workspace_root.join(PROGRESS_SUMMARY_PATH);
+    let summary_path = workspace_root.join(COMPACTION_SUMMARY_PATH);
+    for dir in [&progress_path, &summary_path].into_iter().filter_map(|path| path.parent()) {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            warn!(path = %dir.display(), error = %e, "failed to create checkpoint dir");
+            return;
+        }
     }
 
     // Write progress.md with the compaction summary
-    let progress_path = memories_dir.join("progress.md");
     let progress_content = format!(
         "# Session Progress\n\n\
          **Session:** {}\n\
@@ -69,7 +72,6 @@ pub fn write_compaction_checkpoint(workspace_root: &Path, envelope: &SessionMemo
     }
 
     // Write compaction_summary.md with the full summary
-    let summary_path = memories_dir.join("compaction_summary.md");
     let summary_content = format!(
         "# Compaction Summary\n\n\
          **Session:** {}\n\
@@ -126,5 +128,32 @@ pub async fn write_compaction_checkpoint_async(workspace_root: &Path, envelope: 
         .context("Compaction checkpoint task panicked")
     {
         warn!(error = %error, "failed to persist compaction checkpoint");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summaries_stay_inside_the_vtcode_directory() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let envelope = SessionMemoryEnvelope {
+            session_id: "s1".to_string(),
+            summary: "parser rewritten".to_string(),
+            ..SessionMemoryEnvelope::default()
+        };
+
+        write_compaction_checkpoint(workspace.path(), &envelope);
+
+        for name in ["progress.md", "compaction_summary.md"] {
+            let content = std::fs::read_to_string(workspace.path().join(".vtcode/tasks").join(name)).expect(name);
+            assert!(content.contains("parser rewritten"), "{name}: {content}");
+        }
+        let entries: Vec<_> = std::fs::read_dir(workspace.path())
+            .expect("workspace entries")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(entries, [".vtcode"], "a checkpoint must not add files to the user's project");
     }
 }

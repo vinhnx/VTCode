@@ -11,6 +11,13 @@ const CURRENT_EVALUATION_FILE: &str = "current_evaluation.md";
 const CURRENT_SPRINT_CONTRACT_FILE: &str = "current_sprint_contract.md";
 const CURRENT_OUTCOME_VERIFICATION_FILE: &str = "current_outcome_verification.md";
 const CURRENT_FEATURE_LIST_FILE: &str = "current_feature_list.md";
+
+/// Workspace-relative path of the human-readable progress checkpoint. It lives
+/// with the other harness artifacts so a run adds nothing to the user's project.
+pub const PROGRESS_SUMMARY_PATH: &str = ".vtcode/tasks/progress.md";
+/// Workspace-relative path of the detailed summary written after compaction.
+pub const COMPACTION_SUMMARY_PATH: &str = ".vtcode/tasks/compaction_summary.md";
+
 const SUMMARY_PREVIEW_CHARS: usize = 280;
 
 /// Return the path to the current task tracker file.

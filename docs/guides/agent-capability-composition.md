@@ -48,7 +48,7 @@ VT Code enforces this at several layers:
   verification commands pass.
 - **`ProgressMonitor`** (`crates/codegen/vtcode-core/src/core/agent/progress_monitor.rs`) mirrors the tracker into a
   durable `ProgressLedger`, records advance/stall signals each turn, and checkpoints a human-readable summary to
-  `memories/progress.md` (proactive context grounding, P3).
+  `.vtcode/tasks/progress.md` (proactive context grounding, P3).
 - **Stagnation / escalation** handling reroutes a stalled run toward compaction → replan → escalation.
 - **Budget guardrails** (`SessionBudget` in `usage_cost.rs`) pause or escalate long runs at cost thresholds so progress
   does not come at unbounded spend.
