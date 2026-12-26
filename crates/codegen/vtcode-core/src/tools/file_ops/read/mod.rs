@@ -19,7 +19,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 use video::is_video_path;
 
 pub(crate) const PATCH_READ_CACHE_NONCE: &str = "__vtcode_patch_read_nonce";
@@ -345,6 +345,10 @@ fn pty_session_id_from_tool_output_path(path: &Path) -> Option<String> {
 
 fn build_history_cache_key(path: &Path, metadata: &std::fs::Metadata, args: &Value) -> Option<String> {
     let modified = metadata.modified().ok()?;
+    // A just-written file can change again without a new modification time.
+    if !vtcode_commons::fs::mtime_is_settled(modified, SystemTime::now()) {
+        return None;
+    }
     let mtime = modified.duration_since(UNIX_EPOCH).ok()?.as_millis();
     let size = metadata.len();
 

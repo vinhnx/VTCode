@@ -409,13 +409,20 @@ async fn directory_listing_reflects_mutations_despite_cache() {
     fs::write(directory.join("a.txt"), "fixture").unwrap();
     let tool = make_tool(&workspace);
     let args = || json!({"path": "cache_freshness", "mode": "list", "max_items": 50});
+    // Pin one modification time: mutations inside one filesystem clock step
+    // share it, and the listing must still reflect each of them.
+    let modified = std::time::SystemTime::now();
+    let pin_modified = || fs::File::open(&directory).unwrap().set_modified(modified).unwrap();
 
+    pin_modified();
     assert_eq!(names(&tool.execute(args()).await.unwrap()), BTreeSet::from(["a.txt".to_string()]));
     fs::write(directory.join("b.txt"), "fixture").unwrap();
+    pin_modified();
     assert_eq!(
         names(&tool.execute(args()).await.unwrap()),
         BTreeSet::from(["a.txt".to_string(), "b.txt".to_string()])
     );
     fs::remove_file(directory.join("a.txt")).unwrap();
+    pin_modified();
     assert_eq!(names(&tool.execute(args()).await.unwrap()), BTreeSet::from(["b.txt".to_string()]));
 }

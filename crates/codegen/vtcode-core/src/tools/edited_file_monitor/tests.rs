@@ -360,8 +360,7 @@ async fn command_caused_same_size_write_is_adopted_by_mtime() -> Result<()> {
     monitor.track_read(&file).await?;
 
     let baseline = monitor.capture_command_write_baseline().await;
-    // Guarantee a distinct millisecond mtime while the size stays identical.
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    // Same size and no delay: the baseline itself must make the write visible.
     std::fs::write(&file, "bbbb\n")?;
 
     assert_eq!(monitor.adopt_command_caused_writes(baseline).await?, 1);

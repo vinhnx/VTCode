@@ -185,15 +185,19 @@ impl FileOpsTool {
 
         // Try to get result from cache first for directories. The key carries
         // the directory mtime (already fetched above) so any mutation that
-        // adds, removes, or renames a direct child invalidates the entry.
-        let dir_mtime_nanos = base_metadata
+        // adds, removes, or renames a direct child invalidates the entry. A
+        // directory that just changed is not cached: a further mutation could
+        // carry the same mtime.
+        let cache_key = base_metadata
             .as_ref()
+            .filter(|_| base_is_dir)
             .and_then(|metadata| metadata.modified().ok())
+            .filter(|modified| vtcode_commons::fs::mtime_is_settled(*modified, std::time::SystemTime::now()))
             .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|elapsed| elapsed.as_nanos())
-            .unwrap_or(0);
-        let cache_key = self.directory_cache_key(input, dir_mtime_nanos);
-        if base_is_dir && let Some(cached_result) = FILE_CACHE.get_directory(&cache_key).await {
+            .map(|elapsed| self.directory_cache_key(input, elapsed.as_nanos()));
+        if let Some(cache_key) = &cache_key
+            && let Some(cached_result) = FILE_CACHE.get_directory(cache_key).await
+        {
             return Ok(cached_result);
         }
 
@@ -372,7 +376,7 @@ impl FileOpsTool {
         let out = builder.build_json();
 
         // Cache the result for directories (TTL is 5 minutes in FILE_CACHE)
-        if base_is_dir {
+        if let Some(cache_key) = cache_key {
             FILE_CACHE.put_directory(cache_key, out.clone()).await;
         }
 

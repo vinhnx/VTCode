@@ -213,6 +213,13 @@ fn history_cache_key_varies_with_offset() {
     let file_path = history_dir.join("session_0001.jsonl");
     fs::write(&file_path, "line1\nline2\n").unwrap();
 
+    let args = json!({"offset_lines": 0, "page_size_lines": 1});
+    let fresh = fs::metadata(&file_path).unwrap();
+    assert_eq!(build_history_cache_key(&file_path, &fresh, &args), None, "a just-written file must not be cached");
+
+    let settled = SystemTime::now() - std::time::Duration::from_secs(60);
+    let file = fs::File::options().write(true).open(&file_path).unwrap();
+    file.set_modified(settled).unwrap();
     let metadata = fs::metadata(&file_path).unwrap();
     let key_a =
         build_history_cache_key(&file_path, &metadata, &json!({"offset_lines": 0, "page_size_lines": 1})).unwrap();

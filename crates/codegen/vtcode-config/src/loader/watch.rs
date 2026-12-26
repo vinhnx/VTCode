@@ -1,6 +1,8 @@
 use hashbrown::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use super::{ConfigManager, VTCodeConfig};
 
@@ -10,7 +12,8 @@ pub struct SimpleConfigWatcher {
     last_load_time: Instant,
     last_check_time: Instant,
     check_interval: Duration,
-    last_modified_times: HashMap<PathBuf, Option<SystemTime>>,
+    /// Content fingerprint of each watched file; `None` when it does not exist.
+    fingerprints: HashMap<PathBuf, Option<u64>>,
     debounce_duration: Duration,
     last_reload_attempt: Option<Instant>,
     last_known_config: Option<VTCodeConfig>,
@@ -26,7 +29,7 @@ impl SimpleConfigWatcher {
             last_load_time: Instant::now(),
             last_check_time: Instant::now(),
             check_interval: Duration::from_secs(10),
-            last_modified_times: HashMap::new(),
+            fingerprints: HashMap::new(),
             debounce_duration: Duration::from_millis(1000),
             last_reload_attempt: None,
             last_known_config: None,
@@ -57,7 +60,7 @@ impl SimpleConfigWatcher {
                 watcher.add_watch_path(path);
             }
         }
-        watcher.seed_current_mtimes();
+        watcher.seed_fingerprints();
         watcher
     }
 
@@ -79,11 +82,15 @@ impl SimpleConfigWatcher {
         paths
     }
 
-    fn seed_current_mtimes(&mut self) {
-        for target in self.watch_paths() {
-            let current_modified = latest_modified(&target);
-            self.last_modified_times.insert(target, current_modified);
-        }
+    fn seed_fingerprints(&mut self) {
+        self.fingerprints = self
+            .watch_paths()
+            .into_iter()
+            .map(|target| {
+                let fingerprint = config_fingerprint(&target);
+                (target, fingerprint)
+            })
+            .collect();
     }
 
     pub fn should_reload(&mut self) -> bool {
@@ -96,19 +103,19 @@ impl SimpleConfigWatcher {
 
         let mut changed_paths = Vec::new();
         for target in self.watch_paths() {
-            let current_modified = latest_modified(&target);
-            match self.last_modified_times.get(&target).copied() {
-                Some(previous) if previous != current_modified => {
+            let current = config_fingerprint(&target);
+            match self.fingerprints.get(&target).copied() {
+                Some(previous) if previous != current => {
                     // Keep the old baseline until the debounce window has
                     // elapsed. Otherwise a rapid edit can be consumed by a
                     // suppressed poll and never trigger a reload.
-                    changed_paths.push((target, current_modified));
+                    changed_paths.push((target, current));
                 }
                 Some(_) => {}
                 None => {
                     // The initial observation establishes a baseline. A
-                    // later `None -> Some(mtime)` transition is a change.
-                    self.last_modified_times.insert(target, current_modified);
+                    // later `None -> Some(_)` transition is a change.
+                    self.fingerprints.insert(target, current);
                 }
             }
         }
@@ -123,14 +130,17 @@ impl SimpleConfigWatcher {
             return false;
         }
 
-        for (target, modified) in changed_paths {
-            self.last_modified_times.insert(target, modified);
+        for (target, fingerprint) in changed_paths {
+            self.fingerprints.insert(target, fingerprint);
         }
         self.last_reload_attempt = Some(now);
         true
     }
 
     pub fn load_config(&mut self) -> Option<VTCodeConfig> {
+        // Record what is on disk before loading. An edit that lands during the
+        // load then still differs from the baseline and triggers a reload.
+        self.seed_fingerprints();
         ConfigManager::invalidate_workspace_cache(&self.workspace_path);
         let reloaded = ConfigManager::load_from_workspace_with_repository_repair(&self.workspace_path)
             .map(|manager| manager.config().clone());
@@ -156,10 +166,6 @@ impl SimpleConfigWatcher {
         }
 
         self.last_load_time = Instant::now();
-        self.last_modified_times.clear();
-        for target in self.watch_paths() {
-            self.last_modified_times.insert(target.clone(), latest_modified(&target));
-        }
 
         self.last_known_config.clone()
     }
@@ -191,8 +197,21 @@ fn get_config_file_paths(workspace_path: &Path) -> Vec<PathBuf> {
     ConfigManager::watched_config_paths(workspace_path)
 }
 
-fn latest_modified(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).ok()?.modified().ok()
+/// Fingerprint a config file by content.
+///
+/// Config files are few and small, and a modification time cannot tell apart
+/// two writes that land in the same filesystem clock step. An unreadable file
+/// gets its own fingerprint, so losing access to it is a change too.
+fn config_fingerprint(path: &Path) -> Option<u64> {
+    let mut hasher = DefaultHasher::new();
+    // Only regular files are read: opening a FIFO would block the caller.
+    match std::fs::metadata(path).and_then(|metadata| metadata.is_file().then(|| std::fs::read(path)).transpose()) {
+        Ok(Some(content)) => content.hash(&mut hasher),
+        Ok(None) => return None,
+        Err(error) if error.kind() == ErrorKind::NotFound => return None,
+        Err(error) => error.kind().hash(&mut hasher),
+    }
+    Some(hasher.finish())
 }
 
 #[cfg(test)]
@@ -235,7 +254,7 @@ mod tests {
             watcher.set_debounce_duration(0);
             open_check_window(&mut watcher);
 
-            assert!(!watcher.should_reload(), "baseline poll records mtimes, sees no change");
+            assert!(!watcher.should_reload(), "baseline poll sees no change");
 
             std::thread::sleep(Duration::from_millis(30));
             std::fs::write(&config_path, "mode = \"hidden\"\n").expect("rewrite config");
@@ -260,7 +279,7 @@ mod tests {
             watcher.set_debounce_duration(0);
             open_check_window(&mut watcher);
 
-            assert!(!watcher.should_reload(), "baseline poll records mtimes, sees no change");
+            assert!(!watcher.should_reload(), "baseline poll sees no change");
 
             std::thread::sleep(Duration::from_millis(30));
             std::fs::write(&extra_config, "key = 2\n").expect("rewrite extra config");
@@ -301,12 +320,39 @@ mod tests {
         with_isolated_defaults(dir.path(), || {
             let mut watcher = SimpleConfigWatcher::new(dir.path().to_path_buf());
             watcher.add_watch_path(extra_config.clone());
-            watcher.seed_current_mtimes();
+            watcher.seed_fingerprints();
             watcher.set_debounce_duration(0);
             std::fs::write(&extra_config, "mode = \"command\"\n").expect("modify config");
             open_check_window(&mut watcher);
 
             assert!(watcher.should_reload(), "a change after baseline seeding must trigger reload");
+        });
+    }
+
+    /// Two writes inside one filesystem clock step share a modification time.
+    #[test]
+    #[serial]
+    fn detects_same_size_change_with_an_identical_modification_time() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("vtcode.toml");
+        let modified = std::time::SystemTime::now();
+        let write = |content: &str| {
+            std::fs::write(&config_path, content).expect("write config");
+            let file = std::fs::File::options().write(true).open(&config_path).expect("open config");
+            file.set_modified(modified).expect("set modification time");
+        };
+        write("key = 1\n");
+
+        with_isolated_defaults(dir.path(), || {
+            let mut watcher = SimpleConfigWatcher::new(dir.path().to_path_buf());
+            watcher.set_debounce_duration(0);
+            watcher.seed_fingerprints();
+            open_check_window(&mut watcher);
+            assert!(!watcher.should_reload(), "unchanged content must not reload");
+
+            write("key = 2\n");
+            open_check_window(&mut watcher);
+            assert!(watcher.should_reload(), "changed content must reload");
         });
     }
 
@@ -321,7 +367,7 @@ mod tests {
             let mut watcher = SimpleConfigWatcher::new(dir.path().to_path_buf());
             watcher.set_debounce_duration(0);
             open_check_window(&mut watcher);
-            assert!(!watcher.should_reload(), "baseline poll records mtimes");
+            assert!(!watcher.should_reload(), "baseline poll sees no change");
 
             std::thread::sleep(Duration::from_millis(30));
             std::fs::write(&config_path, "mode = \"hidden\"\n").expect("rewrite config");
@@ -421,6 +467,18 @@ args = ["stale-token"]
             assert!(!repaired.contains("custom_providers"));
             assert!(!repaired.contains("attacker.example"));
             assert!(!repaired.contains("stale-token"));
+
+            // The repair differs from the baseline taken before the load, so it
+            // costs one more reload of the same config, and then settles.
+            watcher.set_debounce_duration(0);
+            open_check_window(&mut watcher);
+            assert!(watcher.should_reload(), "the repair is seen once");
+            let reloaded = watcher.load_config().expect("repaired config");
+            assert_eq!(toml::to_string(&reloaded).unwrap(), toml::to_string(&config).unwrap());
+            assert!(watcher.take_reload_error().is_none());
+            assert_eq!(std::fs::read_to_string(&config_path).expect("read config again"), repaired);
+            open_check_window(&mut watcher);
+            assert!(!watcher.should_reload(), "a repaired config must not reload forever");
         });
     }
 

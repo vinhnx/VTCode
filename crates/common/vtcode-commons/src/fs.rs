@@ -12,11 +12,46 @@ use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 use tokio::fs;
 
 use crate::image::has_supported_image_extension;
 
 pub mod bound_file;
+
+/// Coarsest modification-time step among supported filesystems (FAT stores two
+/// seconds; ext4 advances with the kernel tick, a few milliseconds).
+const MTIME_SETTLE: Duration = Duration::from_secs(2);
+
+/// Upper bound of the kernel tick that local Linux filesystems stamp files
+/// with (10 ms at the lowest common tick rate), doubled for scheduling slack.
+const MTIME_TICK: Duration = Duration::from_millis(20);
+
+/// Block until a new write must get a later modification time than `newest`.
+///
+/// Call this between recording modification times and starting something whose
+/// writes they must reveal. It returns at once unless `newest` is under one
+/// tick old, and never blocks for longer than one tick. Filesystems with a
+/// coarser clock, such as FAT, are not covered.
+pub fn wait_out_mtime_tick(newest: SystemTime) {
+    // A time in the future cannot be waited out, so it gets no wait.
+    if let Ok(age) = SystemTime::now().duration_since(newest)
+        && let Some(remaining) = MTIME_TICK.checked_sub(age)
+    {
+        std::thread::sleep(remaining);
+    }
+}
+
+/// Whether a modification time read at `observed_at` can later prove that the
+/// file has not changed since.
+///
+/// Two writes inside one clock step carry the same modification time. Until the
+/// step has passed, an equal time does not mean equal content, so a cache keyed
+/// by it must not reuse the entry. A time in the future is never settled.
+#[must_use]
+pub fn mtime_is_settled(modified: SystemTime, observed_at: SystemTime) -> bool {
+    observed_at.duration_since(modified).is_ok_and(|age| age >= MTIME_SETTLE)
+}
 
 /// Ensure a directory exists, creating it if necessary
 pub async fn ensure_dir_exists(path: &Path) -> Result<()> {
@@ -87,7 +122,7 @@ fn atomic_temp_path(path: &Path) -> PathBuf {
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("vtcode-atomic-write");
-    let nanos = std::time::SystemTime::now()
+    let nanos = SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
@@ -418,6 +453,30 @@ mod tests {
         rename_synced(&source, &destination).expect("rename across dirs");
         assert!(!source.exists());
         assert_eq!(std::fs::read_to_string(&destination).expect("read"), "payload");
+    }
+
+    #[test]
+    fn mtime_settles_only_after_the_clock_step_and_never_in_the_future() {
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        assert!(!mtime_is_settled(modified, modified));
+        assert!(!mtime_is_settled(modified, modified + Duration::from_millis(1_999)));
+        assert!(mtime_is_settled(modified, modified + Duration::from_secs(2)));
+        assert!(!mtime_is_settled(modified, modified - Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn waits_out_only_a_current_mtime_tick() {
+        let modified = SystemTime::now();
+        wait_out_mtime_tick(modified);
+        assert!(modified.elapsed().expect("clock moved forward") >= MTIME_TICK);
+
+        // Neither an old nor a future time may block; both would exceed this bound.
+        let started = std::time::Instant::now();
+        for _ in 0..1_000 {
+            wait_out_mtime_tick(modified);
+            wait_out_mtime_tick(modified + Duration::from_secs(3_600));
+        }
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

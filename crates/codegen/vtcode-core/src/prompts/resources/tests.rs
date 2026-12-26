@@ -1,5 +1,4 @@
 use super::*;
-use serial_test::serial;
 
 async fn discover_with_roots(workspace: &Path, home: Option<&Path>) -> Vec<PromptTemplate> {
     discover_prompt_templates_with_options(PromptResourceOptions {
@@ -31,66 +30,88 @@ async fn find_with_roots(workspace: &Path, home: Option<&Path>, name: &str) -> O
     .await
 }
 
-#[tokio::test]
-#[serial]
-async fn system_layers_reuse_process_wide_cache_until_cleared() {
-    clear_prompt_resource_caches();
-
-    let workspace = tempfile::TempDir::new().expect("workspace");
-    let home = tempfile::TempDir::new().expect("home");
-    let workspace_prompts = workspace.path().join(PROMPTS_DIR);
-    std::fs::create_dir_all(&workspace_prompts).expect("workspace prompts");
-    std::fs::write(workspace_prompts.join(SYSTEM_PROMPT_FILENAME), "workspace system override")
-        .expect("write workspace system");
-
-    let first = layers_with_roots(workspace.path(), Some(home.path())).await;
-    assert_eq!(first.override_body.as_deref(), Some("workspace system override"));
-
-    std::fs::remove_file(workspace_prompts.join(SYSTEM_PROMPT_FILENAME)).expect("remove workspace system");
-
-    let second = layers_with_roots(workspace.path(), Some(home.path())).await;
-    assert_eq!(second.override_body.as_deref(), Some("workspace system override"));
-
-    clear_prompt_resource_caches();
-
-    let third = layers_with_roots(workspace.path(), Some(home.path())).await;
-    assert_eq!(third.override_body, None);
+/// Write `content` with a modification time old enough for the cache to trust.
+fn write_aged(path: &Path, content: &str, age_secs: u64) {
+    std::fs::write(path, content).expect("write prompt resource");
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .expect("open prompt resource")
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age_secs))
+        .expect("set modification time");
 }
 
 #[tokio::test]
-#[serial]
-async fn prompt_template_discovery_reuses_process_wide_cache_until_cleared() {
-    clear_prompt_resource_caches();
-
+async fn system_layers_follow_replaced_and_deleted_override() {
     let workspace = tempfile::TempDir::new().expect("workspace");
-    let home = tempfile::TempDir::new().expect("home");
-    let workspace_templates = workspace.path().join(PROMPTS_DIR).join(TEMPLATES_DIR);
-    std::fs::create_dir_all(&workspace_templates).expect("workspace templates");
-    std::fs::write(workspace_templates.join("cache-test.md"), "# Cache test\n\nBody")
-        .expect("write workspace template");
+    let prompts = workspace.path().join(PROMPTS_DIR);
+    std::fs::create_dir_all(&prompts).expect("workspace prompts");
+    let system = prompts.join(SYSTEM_PROMPT_FILENAME);
+    let body = async || layers_with_roots(workspace.path(), None).await.override_body;
 
-    let first = discover_with_roots(workspace.path(), Some(home.path())).await;
-    assert!(first.iter().any(|template| template.name == "cache-test"));
+    write_aged(&system, "first", 60);
+    assert_eq!(body().await.as_deref(), Some("first"));
 
-    std::fs::remove_file(workspace_templates.join("cache-test.md")).expect("remove workspace template");
+    // Restoring a backup can move the modification time backwards.
+    write_aged(&system, "older", 600);
+    assert_eq!(body().await.as_deref(), Some("older"));
 
-    let second = discover_with_roots(workspace.path(), Some(home.path())).await;
-    assert!(!second.iter().any(|template| template.name == "cache-test"));
-    assert!(
-        find_with_roots(workspace.path(), Some(home.path()), "cache-test")
+    std::fs::remove_file(&system).expect("remove override");
+    assert_eq!(body().await, None);
+}
+
+#[tokio::test]
+async fn templates_follow_in_place_edits_and_deletion() {
+    let workspace = tempfile::TempDir::new().expect("workspace");
+    let templates = workspace.path().join(PROMPTS_DIR).join(TEMPLATES_DIR);
+    std::fs::create_dir_all(&templates).expect("workspace templates");
+    let path = templates.join("cache-test.md");
+    let body = async || {
+        find_with_roots(workspace.path(), None, "cache-test")
             .await
-            .is_none()
-    );
+            .map(|template| template.body)
+    };
 
-    clear_prompt_resource_caches();
+    write_aged(&path, "first", 60);
+    assert_eq!(body().await.as_deref(), Some("first"));
 
-    let third = discover_with_roots(workspace.path(), Some(home.path())).await;
-    assert!(!third.iter().any(|template| template.name == "cache-test"));
-    assert!(
-        find_with_roots(workspace.path(), Some(home.path()), "cache-test")
+    // An in-place edit leaves the directory's modification time unchanged.
+    write_aged(&path, "second", 30);
+    std::fs::File::open(&templates)
+        .expect("open templates")
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
+        .expect("age templates directory");
+    assert_eq!(body().await.as_deref(), Some("second"));
+    write_aged(&path, "third", 20);
+    assert_eq!(body().await.as_deref(), Some("third"));
+
+    std::fs::remove_file(&path).expect("remove template");
+    assert_eq!(body().await, None);
+}
+
+/// A linked template is read through the link, so edits to its target count.
+#[cfg(unix)]
+#[tokio::test]
+async fn templates_follow_edits_behind_a_symlink() {
+    let workspace = tempfile::TempDir::new().expect("workspace");
+    let templates = workspace.path().join(PROMPTS_DIR).join(TEMPLATES_DIR);
+    std::fs::create_dir_all(&templates).expect("workspace templates");
+    let target = workspace.path().join("shared.md");
+    write_aged(&target, "first", 60);
+    std::os::unix::fs::symlink(&target, templates.join("linked.md")).expect("link template");
+    std::fs::File::open(&templates)
+        .expect("open templates")
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
+        .expect("age templates directory");
+    let body = async || {
+        find_with_roots(workspace.path(), None, "linked")
             .await
-            .is_none()
-    );
+            .map(|template| template.body)
+    };
+
+    assert_eq!(body().await.as_deref(), Some("first"));
+    write_aged(&target, "second", 30);
+    assert_eq!(body().await.as_deref(), Some("second"));
 }
 
 #[tokio::test]
@@ -220,112 +241,8 @@ fn template_expansion_supports_positional_and_all_arguments() {
     );
 }
 
-struct TestEntry {
-    timestamp: SystemTime,
-    expired: bool,
-}
-
-impl ExpirableCacheEntry for TestEntry {
-    fn is_expired(&self) -> bool {
-        self.expired
-    }
-
-    fn timestamp(&self) -> SystemTime {
-        self.timestamp
-    }
-}
-
-fn full_live_cache(now: SystemTime) -> HashMap<u32, TestEntry> {
-    (0..PROMPT_RESOURCE_CACHE_MAX_ENTRIES as u32)
-        .map(|i| {
-            (
-                i,
-                TestEntry {
-                    // Key 0 is newest, the last key is oldest.
-                    timestamp: now - Duration::from_secs((i + 1) as u64 * 60),
-                    expired: false,
-                },
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn evict_if_full_removes_oldest_live_entry_at_budget() {
-    let now = SystemTime::now();
-    let mut cache = full_live_cache(now);
-    assert_eq!(cache.len(), PROMPT_RESOURCE_CACHE_MAX_ENTRIES);
-
-    evict_if_full(&mut cache, &u32::MAX);
-    assert_eq!(cache.len(), PROMPT_RESOURCE_CACHE_MAX_ENTRIES - 1);
-    // Oldest (last key) evicted, newest (key 0) retained.
-    assert!(!cache.contains_key(&(PROMPT_RESOURCE_CACHE_MAX_ENTRIES as u32 - 1)));
-    assert!(cache.contains_key(&0));
-}
-
-#[test]
-fn evict_if_full_prefers_expired_over_oldest_live_and_keeps_present_keys() {
-    let now = SystemTime::now();
-    let mut cache = full_live_cache(now);
-    // Expire the newest entry: it must go before the oldest live one.
-    cache.insert(0, TestEntry { timestamp: now, expired: true });
-
-    evict_if_full(&mut cache, &u32::MAX);
-    assert!(!cache.contains_key(&0));
-    assert!(cache.contains_key(&(PROMPT_RESOURCE_CACHE_MAX_ENTRIES as u32 - 1)));
-
-    // A present key at full budget means in-place update: no eviction.
-    let mut full = full_live_cache(now);
-    evict_if_full(&mut full, &0);
-    assert_eq!(full.len(), PROMPT_RESOURCE_CACHE_MAX_ENTRIES);
-
-    // Under budget: no-op for a new key.
-    full.remove(&0);
-    evict_if_full(&mut full, &u32::MAX);
-    assert_eq!(full.len(), PROMPT_RESOURCE_CACHE_MAX_ENTRIES - 1);
-    assert!(full.contains_key(&1));
-}
-
-#[test]
-fn newest_mtime_is_order_independent_and_ignores_missing_paths() {
-    let dir = tempfile::TempDir::new().expect("tempdir");
-    let older = dir.path().join("older.md");
-    let newer = dir.path().join("newer.md");
-    std::fs::write(&older, "old").expect("write older");
-    std::fs::write(&newer, "new").expect("write newer");
-    let base = SystemTime::now();
-    std::fs::File::options()
-        .write(true)
-        .open(&older)
-        .expect("open older")
-        .set_modified(base - Duration::from_secs(100))
-        .expect("set older mtime");
-    std::fs::File::options()
-        .write(true)
-        .open(&newer)
-        .expect("open newer")
-        .set_modified(base)
-        .expect("set newer mtime");
-    let missing = dir.path().join("missing.md");
-
-    // Newer file wins regardless of argument order.
-    let forward = newest_mtime([older.as_path(), newer.as_path()]);
-    let reversed = newest_mtime([newer.as_path(), older.as_path()]);
-    assert_eq!(forward, reversed);
-    assert!(forward > base - Duration::from_secs(100));
-
-    // Missing paths never contribute: same result with or without them,
-    // and a lone missing path degrades to UNIX_EPOCH.
-    assert_eq!(newest_mtime([missing.as_path(), older.as_path(), newer.as_path()]), forward);
-    assert_eq!(newest_mtime([missing.as_path()]), SystemTime::UNIX_EPOCH);
-    assert_eq!(newest_mtime(Vec::<&Path>::new()), SystemTime::UNIX_EPOCH);
-}
-
 #[tokio::test]
-#[serial]
 async fn explicit_system_prompt_file_takes_precedence_over_system_md_layers() {
-    clear_prompt_resource_caches();
-
     let workspace = tempfile::TempDir::new().expect("workspace");
     let home = tempfile::TempDir::new().expect("home");
     let workspace_prompts = workspace.path().join(PROMPTS_DIR);

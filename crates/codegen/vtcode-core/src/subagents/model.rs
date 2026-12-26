@@ -579,14 +579,21 @@ mod memory_cache_tests {
 
         let path = memory_file(&workspace);
         std::fs::create_dir_all(path.parent().expect("memory parent")).expect("memory directory");
-        std::fs::write(&path, "# Reviewer Memory\n\n- old guidance\n").expect("old memory");
+        // Same size and modification time: metadata alone cannot show the edit.
+        let modified = std::time::SystemTime::now();
+        let write = |content: &str| {
+            std::fs::write(&path, content).expect("write memory");
+            let file = std::fs::File::options().write(true).open(&path).expect("open memory");
+            file.set_modified(modified).expect("set modification time");
+        };
+        write("# Reviewer Memory\n\n- old guidance\n");
         primary_memory_cache().force_metadata_poll();
         let first = load_primary_memory_appendix(workspace.path(), "reviewer", Some(SubagentMemoryScope::Project))
             .expect("first memory")
             .expect("memory appendix");
         assert!(first.contains("old guidance"));
 
-        std::fs::write(&path, "# Reviewer Memory\n\n- new guidance\n").expect("new memory");
+        write("# Reviewer Memory\n\n- new guidance\n");
         primary_memory_cache().force_metadata_poll();
         let second = load_primary_memory_appendix(workspace.path(), "reviewer", Some(SubagentMemoryScope::Project))
             .expect("updated memory")

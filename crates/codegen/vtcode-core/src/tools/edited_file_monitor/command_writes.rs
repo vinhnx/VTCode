@@ -16,7 +16,7 @@
 
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::{EditedFileMonitor, snapshot_path_sync};
 
@@ -122,7 +122,7 @@ impl EditedFileMonitor {
         }
 
         let entries = match tokio::task::spawn_blocking(move || {
-            entries
+            let entries = entries
                 .into_iter()
                 .map(|(path, monitor_fresh, known)| {
                     let metadata = read_disk_metadata(&path).ok();
@@ -143,7 +143,18 @@ impl EditedFileMonitor {
                         });
                     CommandWriteBaselineEntry { path, metadata, adoptable }
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            // A same-size write in the tick of an earlier one would be
+            // invisible, and later reported as an external conflict.
+            if let Some(newest) = entries
+                .iter()
+                .filter_map(|entry| entry.metadata.as_ref()?.modified_nanos)
+                .max()
+                .and_then(|nanos| u64::try_from(nanos).ok())
+            {
+                vtcode_commons::fs::wait_out_mtime_tick(UNIX_EPOCH + Duration::from_nanos(newest));
+            }
+            entries
         })
         .await
         {

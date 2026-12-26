@@ -1,26 +1,24 @@
 //! Shared prompt resource discovery for system prompt layers and prompt templates.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{OnceLock, RwLock};
-use std::time::{Duration, SystemTime};
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 use tokio::fs;
 use tracing::warn;
 use vtcode_commons::VtCodePaths;
 
+use super::resource_cache::{ResourceCache, fingerprint_files, fingerprint_markdown_directories};
+
 const PROMPTS_DIR: &str = ".vtcode/prompts";
 const TEMPLATES_DIR: &str = "templates";
 const SYSTEM_PROMPT_FILENAME: &str = "system.md";
 const APPEND_SYSTEM_PROMPT_FILENAME: &str = "append-system.md";
-const PROMPT_RESOURCE_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
-const PROMPT_RESOURCE_CACHE_MAX_ENTRIES: usize = 32;
 
-static SYSTEM_PROMPT_LAYERS_CACHE: OnceLock<RwLock<HashMap<PromptResourceCacheKey, CachedSystemPromptLayers>>> =
+static SYSTEM_PROMPT_LAYERS_CACHE: OnceLock<ResourceCache<PromptResourceCacheKey, SystemPromptLayers>> =
     OnceLock::new();
-static PROMPT_TEMPLATES_CACHE: OnceLock<RwLock<HashMap<PromptResourceCacheKey, CachedPromptTemplates>>> =
-    OnceLock::new();
+static PROMPT_TEMPLATES_CACHE: OnceLock<ResourceCache<PromptResourceCacheKey, Vec<PromptTemplate>>> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptTemplate {
@@ -73,45 +71,6 @@ impl PromptResourceCacheKey {
     }
 }
 
-#[derive(Clone)]
-struct CachedPromptTemplates {
-    templates: Vec<PromptTemplate>,
-    timestamp: SystemTime,
-    source_mtime: SystemTime,
-    source_paths: (PathBuf, Option<PathBuf>),
-}
-
-impl CachedPromptTemplates {
-    fn is_expired(&self) -> bool {
-        self.timestamp.elapsed().unwrap_or(PROMPT_RESOURCE_CACHE_TTL) > PROMPT_RESOURCE_CACHE_TTL
-    }
-
-    fn is_source_stale(&self) -> bool {
-        let mut check: Vec<&Path> = vec![self.source_paths.0.as_path()];
-        if let Some(ref h) = self.source_paths.1 {
-            check.push(h.as_path());
-        }
-        newest_mtime(check) > self.source_mtime
-    }
-}
-
-#[derive(Clone)]
-struct CachedSystemPromptLayers {
-    layers: SystemPromptLayers,
-    timestamp: SystemTime,
-    source_mtime: SystemTime,
-}
-
-impl CachedSystemPromptLayers {
-    fn is_expired(&self) -> bool {
-        self.timestamp.elapsed().unwrap_or(PROMPT_RESOURCE_CACHE_TTL) > PROMPT_RESOURCE_CACHE_TTL
-    }
-
-    fn is_source_stale(&self, check_paths: &[&Path]) -> bool {
-        newest_mtime(check_paths.iter().copied()) > self.source_mtime
-    }
-}
-
 fn normalize_cache_path(path: &Path) -> PathBuf {
     dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
@@ -124,179 +83,6 @@ pub(crate) fn user_prompts_dir(home: &Path) -> PathBuf {
         return prompt_dir;
     }
     home.join(PROMPTS_DIR)
-}
-
-/// Newest mtime across `paths`; missing or unreadable paths are ignored
-/// (they contribute `UNIX_EPOCH`, never the maximum).
-fn newest_mtime<'a>(paths: impl IntoIterator<Item = &'a Path>) -> SystemTime {
-    let mut newest = SystemTime::UNIX_EPOCH;
-    for path in paths {
-        if let Ok(metadata) = std::fs::metadata(path) {
-            if let Ok(mtime) = metadata.modified() {
-                newest = newest.max(mtime);
-            }
-        }
-    }
-    newest
-}
-
-fn system_prompt_layers_cache() -> &'static RwLock<HashMap<PromptResourceCacheKey, CachedSystemPromptLayers>> {
-    SYSTEM_PROMPT_LAYERS_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
-}
-
-fn prompt_templates_cache() -> &'static RwLock<HashMap<PromptResourceCacheKey, CachedPromptTemplates>> {
-    PROMPT_TEMPLATES_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
-}
-
-/// Entry contract for the bounded prompt-resource caches: expiry drives
-/// reads, and expiry plus insertion age drive eviction.
-trait ExpirableCacheEntry {
-    fn is_expired(&self) -> bool;
-    fn timestamp(&self) -> SystemTime;
-}
-
-impl ExpirableCacheEntry for CachedSystemPromptLayers {
-    fn is_expired(&self) -> bool {
-        self.is_expired()
-    }
-
-    fn timestamp(&self) -> SystemTime {
-        self.timestamp
-    }
-}
-
-impl ExpirableCacheEntry for CachedPromptTemplates {
-    fn is_expired(&self) -> bool {
-        self.is_expired()
-    }
-
-    fn timestamp(&self) -> SystemTime {
-        self.timestamp
-    }
-}
-
-/// Read-through guard shared by both caches: expired entries miss.
-fn get_cached<K, V>(cache: &RwLock<HashMap<K, V>>, key: &K, what: &str) -> Option<V>
-where
-    K: Eq + std::hash::Hash,
-    V: ExpirableCacheEntry + Clone,
-{
-    match cache.read() {
-        Ok(cache) => cache.get(key).filter(|cached| !cached.is_expired()).cloned(),
-        Err(_) => {
-            warn!("{what} cache lock poisoned while reading cache");
-            None
-        }
-    }
-}
-
-/// Make room for `key` when the cache is full: purge expired entries first,
-/// then evict the oldest. No-op when under budget or when `key` is present.
-fn evict_if_full<K, V>(cache: &mut HashMap<K, V>, key: &K)
-where
-    K: Eq + std::hash::Hash + Clone,
-    V: ExpirableCacheEntry,
-{
-    if cache.len() < PROMPT_RESOURCE_CACHE_MAX_ENTRIES || cache.contains_key(key) {
-        return;
-    }
-    let expired: Vec<K> = cache
-        .iter()
-        .filter(|(_, value)| value.is_expired())
-        .map(|(cache_key, _)| cache_key.clone())
-        .collect();
-    for cache_key in expired {
-        cache.remove(&cache_key);
-    }
-
-    if cache.len() >= PROMPT_RESOURCE_CACHE_MAX_ENTRIES {
-        let oldest_key = cache
-            .iter()
-            .min_by_key(|(_, value)| value.timestamp())
-            .map(|(cache_key, _)| cache_key.clone());
-        if let Some(oldest_key) = oldest_key {
-            cache.remove(&oldest_key);
-        }
-    }
-}
-
-fn get_cached_system_prompt_layers(key: &PromptResourceCacheKey) -> Option<CachedSystemPromptLayers> {
-    get_cached(system_prompt_layers_cache(), key, "system prompt layers")
-}
-
-fn cache_system_prompt_layers(key: PromptResourceCacheKey, layers: &SystemPromptLayers) {
-    match system_prompt_layers_cache().write() {
-        Ok(mut cache) => {
-            evict_if_full(&mut cache, &key);
-
-            let mut source_paths = vec![
-                key.workspace_root.join(PROMPTS_DIR).join(SYSTEM_PROMPT_FILENAME),
-                key.workspace_root.join(PROMPTS_DIR).join(APPEND_SYSTEM_PROMPT_FILENAME),
-            ];
-            if let Some(ref home) = key.home_dir {
-                let prompt_dir = user_prompts_dir(home);
-                source_paths.push(prompt_dir.join(SYSTEM_PROMPT_FILENAME));
-                source_paths.push(prompt_dir.join(APPEND_SYSTEM_PROMPT_FILENAME));
-            }
-            if let Some(ref prompt_file) = key.system_prompt_file {
-                source_paths.push(prompt_file.clone());
-            }
-            let source_mtime = newest_mtime(source_paths.iter().map(PathBuf::as_path));
-
-            cache.insert(
-                key,
-                CachedSystemPromptLayers {
-                    layers: layers.clone(),
-                    timestamp: SystemTime::now(),
-                    source_mtime,
-                },
-            );
-        }
-        Err(_) => warn!("system prompt layers cache lock poisoned while writing cache"),
-    }
-}
-
-fn get_cached_prompt_templates(key: &PromptResourceCacheKey) -> Option<CachedPromptTemplates> {
-    get_cached(prompt_templates_cache(), key, "prompt templates")
-}
-
-fn cache_prompt_templates(key: PromptResourceCacheKey, templates: &[PromptTemplate]) {
-    match prompt_templates_cache().write() {
-        Ok(mut cache) => {
-            evict_if_full(&mut cache, &key);
-
-            let source_paths = (
-                key.workspace_root.join(PROMPTS_DIR).join(TEMPLATES_DIR),
-                key.home_dir.as_ref().map(|h| user_prompts_dir(h).join(TEMPLATES_DIR)),
-            );
-            let mut mtime_paths = vec![source_paths.0.clone()];
-            if let Some(ref p) = source_paths.1 {
-                mtime_paths.push(p.clone());
-            }
-            let source_mtime = newest_mtime(mtime_paths.iter().map(PathBuf::as_path));
-
-            cache.insert(
-                key,
-                CachedPromptTemplates {
-                    templates: templates.to_vec(),
-                    timestamp: SystemTime::now(),
-                    source_mtime,
-                    source_paths,
-                },
-            );
-        }
-        Err(_) => warn!("prompt templates cache lock poisoned while writing cache"),
-    }
-}
-
-#[cfg(test)]
-fn clear_prompt_resource_caches() {
-    if let Ok(mut cache) = system_prompt_layers_cache().write() {
-        cache.clear();
-    }
-    if let Ok(mut cache) = prompt_templates_cache().write() {
-        cache.clear();
-    }
 }
 
 pub async fn resolve_system_prompt_layers(workspace_root: &Path) -> SystemPromptLayers {
@@ -453,32 +239,32 @@ impl<'a> PromptResourceOptions<'a> {
     }
 }
 
+/// Every file that can contribute a layer, present or not.
+fn system_prompt_sources(options: &PromptResourceOptions<'_>) -> Vec<PathBuf> {
+    let prompt_dirs = options
+        .home_dir
+        .as_deref()
+        .map(user_prompts_dir)
+        .into_iter()
+        .chain([options.workspace_root.join(PROMPTS_DIR)]);
+    prompt_dirs
+        .flat_map(|directory| [SYSTEM_PROMPT_FILENAME, APPEND_SYSTEM_PROMPT_FILENAME].map(|name| directory.join(name)))
+        .chain(options.system_prompt_file.clone())
+        .collect()
+}
+
 async fn resolve_system_prompt_layers_with_options(options: PromptResourceOptions<'_>) -> SystemPromptLayers {
+    let cache = SYSTEM_PROMPT_LAYERS_CACHE.get_or_init(ResourceCache::default);
     let cache_key = PromptResourceCacheKey::new(&options);
-    if let Some(cached) = get_cached_system_prompt_layers(&cache_key) {
-        let check_paths = [
-            options.workspace_root.join(PROMPTS_DIR).join(SYSTEM_PROMPT_FILENAME),
-            options
-                .home_dir
-                .as_ref()
-                .map(|h| user_prompts_dir(h).join(SYSTEM_PROMPT_FILENAME))
-                .unwrap_or_default(),
-            options.workspace_root.join(PROMPTS_DIR).join(APPEND_SYSTEM_PROMPT_FILENAME),
-            options
-                .home_dir
-                .as_ref()
-                .map(|h| user_prompts_dir(h).join(APPEND_SYSTEM_PROMPT_FILENAME))
-                .unwrap_or_default(),
-            options.system_prompt_file.clone().unwrap_or_default(),
-        ];
-        let check_refs: Vec<_> = check_paths.iter().map(|p| p.as_path()).collect();
-        if !cached.is_source_stale(&check_refs) {
-            return cached.layers;
-        }
+    let sources = system_prompt_sources(&options);
+    // Taken before loading, so an edit during the load invalidates the entry.
+    let fingerprint = fingerprint_files(&sources.iter().map(PathBuf::as_path).collect::<Vec<_>>());
+    if let Some(cached) = cache.get_if_unchanged(&cache_key, &fingerprint) {
+        return cached.as_ref().clone();
     }
 
     let layers = resolve_system_prompt_layers_uncached(&options).await;
-    cache_system_prompt_layers(cache_key, &layers);
+    cache.insert(cache_key, layers.clone(), fingerprint);
     layers
 }
 
@@ -524,15 +310,24 @@ async fn resolve_system_prompt_layers_uncached(options: &PromptResourceOptions<'
 }
 
 async fn discover_prompt_templates_with_options(options: PromptResourceOptions<'_>) -> Vec<PromptTemplate> {
+    let cache = PROMPT_TEMPLATES_CACHE.get_or_init(ResourceCache::default);
     let cache_key = PromptResourceCacheKey::new(&options);
-    if let Some(cached) = get_cached_prompt_templates(&cache_key) {
-        if !cached.is_source_stale() {
-            return cached.templates;
-        }
+    let directories: Vec<PathBuf> = options
+        .home_dir
+        .as_deref()
+        .map(user_prompts_dir)
+        .into_iter()
+        .chain([options.workspace_root.join(PROMPTS_DIR)])
+        .map(|directory| directory.join(TEMPLATES_DIR))
+        .collect();
+    // Taken before loading, so an edit during the load invalidates the entry.
+    let fingerprint = fingerprint_markdown_directories(&directories.iter().map(PathBuf::as_path).collect::<Vec<_>>());
+    if let Some(cached) = cache.get_if_unchanged(&cache_key, &fingerprint) {
+        return cached.as_ref().clone();
     }
 
     let templates = discover_prompt_templates_uncached(&options).await;
-    cache_prompt_templates(cache_key, &templates);
+    cache.insert(cache_key, templates.clone(), fingerprint);
     templates
 }
 
