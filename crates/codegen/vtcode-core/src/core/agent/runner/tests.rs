@@ -8,6 +8,7 @@ pub use shared::*;
 mod child_tool_exposure;
 mod clearing;
 mod harness;
+mod output_limit;
 mod runner_config;
 mod runtime_prompt;
 mod session_state;

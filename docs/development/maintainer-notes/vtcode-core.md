@@ -31,6 +31,10 @@ UserPromptSubmit/Stop with stderr as the block reason; other non-zero exits only
   steering (routing text, guards) to a deferred tool aims the model at an uncallable tool. The
   always-eager core set in `is_core_tool_entry` is the fix point; `computer_use` stays eager for exactly this reason.
 
+- Headless turns send no output-token limit when the model reasons, because thinking counts against that limit and a
+  small one ends the turn before any tool call. `runner/execute/pre_request.rs` keeps the fixed limits for turns with
+  little or no reasoning. Context budgeting then reserves `DEFAULT_OUTPUT_RESERVE_TOKENS`.
+
 - Runtime artifacts belong under `.vtcode/`, never beside the user's files. The progress and compaction summaries live
   in `.vtcode/tasks/` (`PROGRESS_SUMMARY_PATH` and `COMPACTION_SUMMARY_PATH` in `harness_artifacts.rs`).
 

@@ -70,15 +70,20 @@ impl AgentRunner {
         } else {
             self.verbosity
         };
-        let max_tokens = sampling_overrides
-            .max_tokens
-            .or(Some(if self.tool_registry.is_planning_active() {
-                4096
-            } else if is_simple_task {
-                800
-            } else {
-                2000
-            }));
+        // Thinking counts against the output limit, so a small fixed limit can
+        // end a reasoning turn before it acts. Leave the limit to the provider
+        // there, as the interactive runloop does.
+        let turn_reasons = self.provider_client.supports_reasoning(turn_model)
+            && !matches!(turn_reasoning, Some(ReasoningEffortLevel::None | ReasoningEffortLevel::Minimal));
+        let max_tokens = sampling_overrides.max_tokens.or(if turn_reasons {
+            None
+        } else if self.tool_registry.is_planning_active() {
+            Some(4096)
+        } else if is_simple_task {
+            Some(800)
+        } else {
+            Some(2000)
+        });
 
         let provider_kind = turn_model
             .parse::<ModelId>()
