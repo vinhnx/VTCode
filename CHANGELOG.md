@@ -5,6 +5,75 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.194.1 - 2026-12-26
+
+### Highlights
+
+#### Bug Fixes
+
+- Open sidebar in zen, add container dividers, align transcript (d9fab286)
+- Show and match the command that really runs (bffd8035)
+- Report each failure or blocked turn once (a4acb058)
+- Give the start screen a folder action and align small details (45b6cb7c)
+- Keep a queued prompt running after a blocked turn (3e5c8586)
+- Show a failed request once and in plain text (9dc5819a)
+- Keep send in the corner when the composer footer wraps (ed252f51)
+- Keep a recorded default theme when saving other settings (d063bb65)
+- Keep saved shell approvals to what was reviewed (17ade6ff)
+- Submit HITL choice on click (dc2073c7)
+- Address PTY and supply-chain gates (1216d7ba)
+- Submit choices on click and list late edits (3f45752f)
+- Enforce broad allow rule filtering in auto mode (a9981553)
+- Keep progress summaries out of the project (40644501)
+- Send no output limit on headless reasoning turns (6ff2f032)
+- Recognize finished verification (bbeae753)
+- Do not reuse command output after files may have changed (ab2b6f0e)
+- Ground the headless planner and evaluator (ba7d7414)
+- Stop loops without stopping progress (7791a634)
+- End headless runs on a finished answer (5dfea399)
+
+#### Documentation
+
+- Convert issue templates to YAML forms (19352525) (@vinhnx)
+- Remove stale Vim mode statement (123c2e49) (@vinhnx)
+- Correct workspace count and tighten overview (f6402dcf)
+- Tighten overview, trust levels, and desktop wording (3ae7ee4a)
+- Wrap two lines over the markdown length limit (50d93f68)
+- Publish the agent-loop comparison (c49babaf)
+
+#### Features
+
+- Give the terminal and Mac app one Noir look (9c42d411)
+- Raise the composer and separate the layers (df4eb6b3)
+- Simplify the sidebar and flatten Settings (edc5edfe)
+- Let terminal lists lead with content (37f81032)
+- Quiet key hints and clearer setting names (0e348e07)
+- Give every panel equal edges and refine Settings (f7b92d99)
+- Blend the window into one surface (b234a089)
+- Prefix commands in output viewer (0d1f9bec)
+- Say what activity rows did, without icons (25e8d9a3)
+- Share activity counting between terminal and desktop (27c836bc)
+- Show one changes card per turn and link to its edits (48750f5f)
+- Align Kimi K3.2 Flash with API docs (ff072bc8)
+
+### Other Changes
+
+#### Performance
+
+- Stream desktop text as deltas and cut transcript redraw cost (cd61b703)
+- Do repeated file, config and git work once (187b2608)
+- Stop scanning fonts on each Appearance frame (81f31e22)
+- Narrow content search and harden streamed sanitizers (b7b9c277)
+
+#### Refactors
+
+- Split validator and negotiation modules (33c27433)
+- Move the trust consent dialog into its own module (3a6d16d9)
+
+#### Tests
+
+- Add the agent-loop eval (150701a5)
+
 ## 0.194.0 - 2026-12-24
 
 ### Highlights
