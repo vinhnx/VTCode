@@ -156,6 +156,18 @@ Smoke went 11/12 → 12/12 and skill-trigger 3/9 → 9/9 after harness fixes (se
 the eval guide for the diagnosis). Per-task numbers and caveats:
 [Measured results](./docs/guides/eval.md#measured-results).
 
+Agent-loop comparison (2026-12-26, same model, unreleased build): 20 small
+coding tasks, three attempts each, graded by hidden checks.
+
+| Build | Passed | Passed and reported `success` | Cost |
+| ----- | ------ | ----------------------------- | ---- |
+| Before the fixes | 28/60 | 5/60 | $0.60 (+1 unpriced) |
+| After the fixes | 59/60 | 57/60 | $1.27 |
+
+The fixes were developed against these same tasks, so this measures the
+improvement on them, not general coding ability. Failures and caveats:
+[Agent-loop comparison](./docs/guides/eval.md#agent-loop-comparison).
+
 ## Desktop app
 
 Native macOS app (macOS 15+, Apple Silicon or Intel) sharing the CLI runloop,

@@ -116,6 +116,47 @@ executor now waives completion verification (`disable_completion_verification`, 
 grading outcomes purely via probes and process expectations. The initial-run zeros above are retained as the
 before picture.
 
+### Agent-loop comparison
+
+Run on 2026-12-26 with `meta` / `muse-ember-1.1` at `max` effort. The [agent-loop eval](../../scripts/evals/README.md#agent-loop-eval)
+gives `vtcode exec` 20 small tasks in throwaway repositories, three attempts each, and grades the result with hidden
+checks. Every build starts from commit `81a5027c7d83`; only VT Code changed between them.
+
+| Build | Passed | Passed and reported `success` | Wrong `success` | Mean time | Mean tool calls | Cost |
+| ----- | ------ | ----------------------------- | --------------- | --------- | --------------- | ---- |
+| Baseline | 28/60 | 5/60 | 0 | 49 s | 8.2 | $0.60 (+1 unpriced) |
+| v1 | 33/60 | 3/60 | 3 | 74 s | 13.4 | $1.04 |
+| v2 | 57/60 | 4/60 | 0 | 83 s | 15.5 | $1.20 |
+| v9 | 57/60 | 55/60 | 2 | 81 s | 14.7 | $1.29 |
+| v10 | 59/60 | 57/60 | 0 | 80 s | 14.8 | $1.27 |
+
+"Passed" means the hidden check succeeds and no unrelated file changed. "Wrong `success`" counts runs that reported
+`success` but failed the check. v3 to v8 ran only on selected cases, so they have no comparable total.
+
+What changed:
+
+- **v1:** headless turns that reason no longer send a 2,000-token output limit.
+- **v2:** progress and compaction summaries stay in `.vtcode/` instead of adding files to the project.
+- **v3 to v9:** finished work is recognized: more commands count as checks, the evaluator sees the agent's own checks,
+  loop limits ignore real progress, and a run ends on its final answer.
+- **v10:** the planner no longer guesses what a file is for from its name, and command output is not reused after files
+  may have changed.
+
+The three v10 attempts that did not both pass and report `success`:
+
+- `canonical-skills`: failed. Policy refused `mkdir`, `cp`, and `ln`, and the agent reached the 30-turn limit.
+- `resume-plan`: passed the check, but reached the turn limit before finishing.
+- `lost-approval`: passed the check, but VT Code did not accept `python3 test_overlays.py` as verification.
+
+Caveats:
+
+- The fixes were developed against these same 20 tasks. The totals show improvement on them, not general coding ability,
+  and there is no held-out set.
+- Three attempts per task on one model is a small sample. The difference between v9 and v10 is within noise.
+- Runs after the fixes cost about twice as much and take longer, because the agent now finishes the work.
+- The `table-alignment` check first rejected correct answers that used the other Unicode form of a name. It was corrected
+  during this work and all builds were regraded with it, which changed one v2 and two v9 attempts from fail to pass.
+
 ## Related
 
 - [docs/development/preview-budget-blocked-replan.md](../development/preview-budget-blocked-replan.md) — an example of a
