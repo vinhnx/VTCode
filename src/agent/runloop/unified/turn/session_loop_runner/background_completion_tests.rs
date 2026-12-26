@@ -113,7 +113,7 @@ async fn returned_exec_and_write_stdin_results_are_latched_without_history() {
         run
     } else {
         registry
-            .execute_tool("write_stdin", serde_json::json!({"session_id":id,"chars":"","yield_time_ms":1000}))
+            .execute_tool("write_stdin", serde_json::json!({"session_id":id,"chars":"","yield_time_ms":20000}))
             .await
             .unwrap()
     };

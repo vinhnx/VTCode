@@ -146,11 +146,20 @@ fn native_payload_keeps_wire_prefix_byte_stable_across_grown_history() {
 
 #[test]
 fn native_payload_omits_callable_tools_for_tool_choice_none() {
+    // Building an HTTP client dominates provider construction, so every route
+    // shares one.
+    let http_client = reqwest::Client::new();
     for (model, stream) in models::merge_gateway::SUPPORTED_MODELS
         .iter()
         .flat_map(|model| [(*model, false), (*model, true)])
     {
-        let provider = MergeGatewayProvider::with_model("test-key".to_string(), model.to_string());
+        let provider = MergeGatewayProvider::new_with_client(
+            "test-key".to_string(),
+            model.to_string(),
+            http_client.clone(),
+            urls::MERGE_GATEWAY_NATIVE_API_BASE.to_string(),
+            TimeoutsConfig::default(),
+        );
         let mut request = LLMRequest {
             model: model.to_string(),
             messages: vec![Message::user("Summarize the conversation.".to_string())].into(),

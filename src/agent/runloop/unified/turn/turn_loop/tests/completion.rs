@@ -567,7 +567,7 @@ async fn session_shaped_external_limit_local_check_and_awaited_timer_finish_once
                     "apply_patch",
                     json!({"input":"*** Begin Patch\n*** Update File: README.md\n@@\n-# Before\n+# After\n*** End Patch"}),
                 )),
-                3 => Some(("exec_command", json!({"cmd":"./verify.sh", "yield_time_ms":1000}))),
+                3 => Some(("exec_command", json!({"cmd":"./verify.sh", "yield_time_ms":20000}))),
                 4 => Some(("exec_command", json!({"cmd":"sleep 0.1", "background":true, "yield_time_ms":1}))),
                 5 => {
                     let output = request
@@ -581,7 +581,7 @@ async fn session_shaped_external_limit_local_check_and_awaited_timer_finish_once
                             serde_json::from_str::<serde_json::Value>(message.content.as_text().as_ref()).ok()
                         })
                         .expect("timer launch result");
-                    Some(("write_stdin", json!({"session_id":output["session_id"],"chars":"","yield_time_ms":1000})))
+                    Some(("write_stdin", json!({"session_id":output["session_id"],"chars":"","yield_time_ms":20000})))
                 }
                 6 => None,
                 _ => panic!(

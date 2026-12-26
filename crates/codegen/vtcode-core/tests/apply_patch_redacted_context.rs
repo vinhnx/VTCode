@@ -14,7 +14,7 @@ async fn redacted_shell_read_followed_by_patch_produces_safe_diagnosis() {
     registry.initialize_async().await.unwrap();
     registry.allow_all_tools().await.unwrap();
     let read = registry
-        .execute_tool("exec_command", json!({"cmd":"sed -n '1,3p' sample.txt", "yield_time_ms":1000}))
+        .execute_tool("exec_command", json!({"cmd":"sed -n '1,3p' sample.txt", "yield_time_ms":20000}))
         .await
         .unwrap();
     assert_eq!(read["exit_code"], 0, "{read}");

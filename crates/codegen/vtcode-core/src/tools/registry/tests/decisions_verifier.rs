@@ -81,7 +81,7 @@ async fn filtered_verifier_reports_checker_and_filter_failures_without_masking()
             ),
         )?;
         let command = format!("python3 scripts/check_markdown.py 2>&1 | {filter}");
-        let mut args = json!({"cmd":command, "yield_time_ms":1000});
+        let mut args = json!({"cmd":command, "yield_time_ms":20000});
         if raw_alias {
             args["raw_command"] = json!(command);
         }
@@ -114,7 +114,7 @@ async fn public_pipe_stdin_defaults_to_eof_and_opt_in_accepts_input() -> Result<
             tools::EXEC_COMMAND,
             json!({
                 "cmd": "if read value; then printf 'unexpected:%s' \"$value\"; else printf 'stdin-eof'; fi",
-                "shell": "/bin/sh", "yield_time_ms": 1000,
+                "shell": "/bin/sh", "yield_time_ms": 20000,
             }),
         )
         .await?;
@@ -136,7 +136,7 @@ async fn public_pipe_stdin_defaults_to_eof_and_opt_in_accepts_input() -> Result<
         .execute_tool(
             tools::WRITE_STDIN,
             json!({
-                "session_id": session_id, "chars": "hello\n", "yield_time_ms": 1000,
+                "session_id": session_id, "chars": "hello\n", "yield_time_ms": 20000,
             }),
         )
         .await?;

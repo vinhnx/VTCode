@@ -30,7 +30,7 @@ async fn harness_exec_reuses_public_output_normalization() -> Result<()> {
             "action": "run",
             "command": "printf vtcode",
             "tty": false,
-            "yield_time_ms": 1000
+            "yield_time_ms": 20000
         }))
         .await?;
 
@@ -303,7 +303,7 @@ async fn pipe_run_with_monitor_filter_attaches_only_matches() -> Result<()> {
             "action": "run",
             "command": "printf 'ok one\\nerror: bad\\nok two\\n'",
             "tty": false,
-            "yield_time_ms": 1000,
+            "yield_time_ms": 20000,
             "monitor_filter": "error"
         }))
         .await?;
@@ -320,7 +320,7 @@ async fn pipe_run_with_monitor_filter_attaches_only_matches() -> Result<()> {
             "action": "run",
             "command": "printf 'ok one\\nerror: bad\\nok two\\n'",
             "tty": false,
-            "yield_time_ms": 1000
+            "yield_time_ms": 20000
         }))
         .await?;
     assert!(plain.get("monitor_digest").is_none(), "unfiltered runs must omit the digest: {plain}");

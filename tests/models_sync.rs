@@ -2,118 +2,22 @@
     missing_docs,
     reason = "Intentional compatibility, platform, test, or API-shape suppression."
 )]
-/// Integration test to ensure constants.rs stays in sync with docs/models.json
-/// This test enforces the "Always check ./docs/models.json" rule from the project guidelines.
-use hashbrown::HashSet;
+//! Consistency checks between the curated model constants and `docs/models.json`.
+//!
+//! The two lists are deliberately not equal. `SUPPORTED_MODELS` is the curated picker list, while the catalog also
+//! carries metadata for models that the picker omits, and local providers list models that the catalog does not
+//! describe. What must hold is that every catalog provider resolves to constants and has a usable default.
 use serde_json::Value;
 use std::fs;
 use vtcode_core::config::constants::{model_helpers, models};
 
 #[test]
-#[ignore = "requires models.json to match constants"]
-fn constants_cover_models_json() {
-    let json = fs::read_to_string("docs/models.json")
-        .expect("Failed to read docs/models.json. Make sure you're running tests from the project root.");
+fn every_catalog_provider_resolves_to_a_usable_default() {
+    let json = fs::read_to_string("docs/models.json").expect("read docs/models.json from the workspace root");
+    let catalog: Value = serde_json::from_str(&json).expect("docs/models.json is valid JSON");
+    let providers = catalog.as_object().expect("docs/models.json is an object");
 
-    let models_data: Value = serde_json::from_str(&json).expect("Failed to parse docs/models.json as valid JSON");
-
-    let providers = models_data.as_object().expect("docs/models.json should be a JSON object");
-
-    // Track which providers we validate to ensure we don't miss any
-    let mut validated_providers = HashSet::new();
-
-    for (provider_name, provider_spec) in providers {
-        let provider_models = provider_spec.get("models").and_then(|m| m.as_object());
-
-        if provider_models.is_none() {
-            continue; // Skip providers without models section
-        }
-
-        let provider_models = provider_models.unwrap();
-        let model_ids_from_json: HashSet<&str> = provider_models.keys().map(|s| s.as_str()).collect();
-
-        // Check our supported providers
-        let constants_models = match provider_name.as_str() {
-            "openai" => {
-                let _inserted = validated_providers.insert("openai");
-                Some(models::openai::SUPPORTED_MODELS)
-            }
-            "anthropic" => {
-                let _inserted = validated_providers.insert("anthropic");
-                Some(models::anthropic::SUPPORTED_MODELS)
-            }
-            "google" => {
-                let _inserted = validated_providers.insert("google");
-                Some(models::google::SUPPORTED_MODELS)
-            }
-            "openrouter" => {
-                let _inserted = validated_providers.insert("openrouter");
-                Some(models::openrouter::SUPPORTED_MODELS)
-            }
-            "deepseek" => {
-                let _inserted = validated_providers.insert("deepseek");
-                Some(models::deepseek::SUPPORTED_MODELS)
-            }
-            "zai" => {
-                let _inserted = validated_providers.insert("zai");
-                Some(models::zai::SUPPORTED_MODELS)
-            }
-            "vercel" => {
-                let _inserted = validated_providers.insert("vercel");
-                Some(models::vercel::SUPPORTED_MODELS)
-            }
-            _ => None, // Skip providers we don't have constants for yet
-        };
-
-        if let Some(constants_models) = constants_models {
-            let model_ids_from_constants: HashSet<&str> = constants_models.iter().copied().collect();
-
-            // Check for missing models in constants
-            let missing_in_constants: Vec<_> = model_ids_from_json.difference(&model_ids_from_constants).collect();
-
-            // Check for extra models in constants (not in JSON)
-            let extra_in_constants: Vec<_> = model_ids_from_constants.difference(&model_ids_from_json).collect();
-
-            assert!(
-                missing_in_constants.is_empty(),
-                "Missing models in constants.rs for provider '{provider_name}': {missing_in_constants:?}\n\
-                 Add these models to models::{provider_name}::SUPPORTED_MODELS in crates/codegen/vtcode-core/src/config/constants.rs"
-            );
-
-            assert!(
-                extra_in_constants.is_empty(),
-                "Extra models in constants.rs for provider '{provider_name}' not found in docs/models.json: {extra_in_constants:?}\n\
-                 Remove these models from models::{provider_name}::SUPPORTED_MODELS or add them to docs/models.json"
-            );
-
-            // Validate that model_helpers functions work correctly
-            for &model_id in constants_models {
-                assert!(
-                    model_helpers::is_valid(provider_name, model_id),
-                    "Model validation failed for {provider_name}:{model_id} - model_helpers::is_valid should return true"
-                );
-            }
-
-            // Validate default model
-            let default_model = model_helpers::default_for(provider_name)
-                .unwrap_or_else(|| panic!("No default model found for provider '{provider_name}'"));
-
-            assert!(
-                model_helpers::is_valid(provider_name, default_model),
-                "Default model '{default_model}' for provider '{provider_name}' is not in the supported models list"
-            );
-
-            assert!(
-                constants_models.contains(&default_model),
-                "Default model '{default_model}' for provider '{provider_name}' is not in SUPPORTED_MODELS"
-            );
-
-            println!("[SUCCESS] Provider '{}': {} models validated", provider_name, constants_models.len());
-        }
-    }
-
-    // Ensure we validated the expected providers
-    let expected_providers = [
+    for expected in [
         "openai",
         "anthropic",
         "google",
@@ -121,15 +25,26 @@ fn constants_cover_models_json() {
         "deepseek",
         "zai",
         "vercel",
-    ];
-    for expected in &expected_providers {
-        assert!(
-            validated_providers.contains(expected),
-            "Expected to validate provider '{expected}' but it was not found in docs/models.json or was skipped"
-        );
+    ] {
+        assert!(providers.contains_key(expected), "docs/models.json lost provider '{expected}'");
     }
 
-    println!("[SUCCESS] All {} providers validated against docs/models.json", validated_providers.len());
+    for (provider, spec) in providers {
+        let catalog_models = spec
+            .get("models")
+            .and_then(Value::as_object)
+            .unwrap_or_else(|| panic!("provider '{provider}' has no models object"));
+        assert!(!catalog_models.is_empty(), "provider '{provider}' has no catalog models");
+
+        let supported = model_helpers::supported_for(provider)
+            .unwrap_or_else(|| panic!("catalog provider '{provider}' has no SUPPORTED_MODELS"));
+        let default = model_helpers::default_for(provider)
+            .unwrap_or_else(|| panic!("catalog provider '{provider}' has no DEFAULT_MODEL"));
+        assert!(supported.contains(&default), "default '{default}' is not in SUPPORTED_MODELS for '{provider}'");
+        for model in supported {
+            assert!(model_helpers::is_valid(provider, model), "'{provider}' rejects its own model '{model}'");
+        }
+    }
 }
 
 #[test]

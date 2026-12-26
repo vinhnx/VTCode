@@ -369,7 +369,7 @@ async fn source_inspection_shell_reads_use_cwd_and_credit_verbatim_lines() {
     let (dir, registry) = fixture().await;
     std::fs::create_dir(dir.path().join("nested")).unwrap();
     std::fs::write(dir.path().join("nested/sample.md"), "different\nbody\n").unwrap();
-    let args = json!({"cmd":"sed -n '1,1p' sample.md", "workdir":"nested", "yield_time_ms":1000});
+    let args = json!({"cmd":"sed -n '1,1p' sample.md", "workdir":"nested", "yield_time_ms":20000});
     let output = registry.execute_tool(tools::EXEC_COMMAND, args.clone()).await.unwrap();
     assert_eq!(output["exit_code"], 0, "{output}");
     registry.reconcile_source_inspection(&pair("shell-read", tools::EXEC_COMMAND, &args, &output));
@@ -394,12 +394,12 @@ async fn complete_shell_read_refreshes_conflict_baseline_but_partial_and_stale_r
         let monitor = registry.edited_file_monitor_ref();
         monitor.track_read(&path).await.unwrap();
         std::fs::write(&path, "changed\nsecond\n").unwrap();
-        let partial = json!({"cmd":"sed -n '1,1p' sample.md", "yield_time_ms":1000});
+        let partial = json!({"cmd":"sed -n '1,1p' sample.md", "yield_time_ms":20000});
         let output = registry.execute_tool(tools::EXEC_COMMAND, partial).await.unwrap();
         assert_eq!(output["exit_code"], 0, "{output}");
         assert!(monitor.detect_conflict(&path, None, None).await.unwrap().is_some());
 
-        let full = json!({"cmd":"cat sample.md", "yield_time_ms":1000});
+        let full = json!({"cmd":"cat sample.md", "yield_time_ms":20000});
         let output = registry.execute_tool(tools::EXEC_COMMAND, full.clone()).await.unwrap();
         assert_eq!(output["exit_code"], 0, "{output}");
         assert!(monitor.detect_conflict(&path, None, None).await.unwrap().is_none(), "{output}");
@@ -591,7 +591,7 @@ async fn source_inspection_pure_move_maps_partial_coverage_without_crediting_uns
 #[tokio::test]
 async fn source_inspection_trusted_user_command_uses_normal_dispatch_and_cannot_be_reused() {
     let (dir, registry) = fixture().await;
-    let args = json!({"cmd":"printf generated > generated.txt", "yield_time_ms":1000});
+    let args = json!({"cmd":"printf generated > generated.txt", "yield_time_ms":20000});
     let denied = registry.execute_tool(tools::EXEC_COMMAND, args.clone()).await.unwrap();
     assert!(denied.to_string().contains("source_inspection_shell_write"), "{denied}");
     assert!(!dir.path().join("generated.txt").exists());

@@ -74,6 +74,25 @@ impl LiveSession {
         result
     }
 
+    /// Wait until the rebuilt runloop finishes initialization. An exit accepted
+    /// earlier ends the session without an exit-time persist, because the
+    /// session-start checkpoint already holds the resumed thread.
+    async fn wait_for_real_runtime_ready(&self) {
+        let stop = self
+            .context
+            .state
+            .lock()
+            .await
+            .runtime
+            .as_ref()
+            .expect("rebuilt runtime")
+            .stop
+            .clone();
+        timeout(Duration::from_secs(20), stop_requests::wait_for_host_turns_ready(&stop))
+            .await
+            .expect("rebuilt runloop finishes initialization");
+    }
+
     async fn shutdown_real_runtime(&self) {
         timeout(Duration::from_secs(20), shutdown_current_session(&self.context, false))
             .await
@@ -223,6 +242,10 @@ fn config_options_switch_preserves_full_thread_history_and_single_lineage() {
         let snapshot: ConfigurationSnapshot = serde_json::from_value(result).expect("snapshot");
         assert_eq!(snapshot.session_options.as_ref().expect("options").mode, "plan");
         assert_eq!(live.context.state.lock().await.session_id.as_deref(), Some("live-session"), "thread keeps its id");
+        // Ready first: otherwise the exit can land during initialization, after
+        // the start checkpoint but before any exit-time persist, and the marker
+        // legitimately survives.
+        live.wait_for_real_runtime_ready().await;
         // Overwrite the seed with a marker: the rebooted runloop holds the
         // resumed history in memory, so its exit-time persist must replace the
         // marker with the full thread. A dropped resume (or no persist at all)

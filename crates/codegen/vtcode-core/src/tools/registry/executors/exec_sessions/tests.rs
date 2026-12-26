@@ -11,6 +11,10 @@ use crate::tools::types::VTCodeExecSession;
 async fn pipe_environment_uses_configured_search_paths_and_overrides() -> anyhow::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
+    // The call returns as soon as the child exits. This only bounds a loaded
+    // host, where a short window would report a still-running session.
+    const EXIT_WAIT_MS: u64 = 20_000;
+
     let workspace = tempfile::tempdir()?;
     let bin = workspace.path().join("bin");
     std::fs::create_dir(&bin)?;
@@ -38,7 +42,7 @@ async fn pipe_environment_uses_configured_search_paths_and_overrides() -> anyhow
     let result = registry
         .execute_tool(
             crate::config::constants::tools::EXEC_COMMAND,
-            json!({"cmd": "python3", "shell": "/bin/sh", "yield_time_ms": 1000}),
+            json!({"cmd": "python3", "shell": "/bin/sh", "yield_time_ms": EXIT_WAIT_MS}),
         )
         .await?;
     assert_eq!(result["exit_code"], 0, "{result}");
@@ -46,11 +50,42 @@ async fn pipe_environment_uses_configured_search_paths_and_overrides() -> anyhow
     let overridden = registry
         .execute_tool(
             crate::config::constants::tools::EXEC_COMMAND,
-            json!({"cmd": "python3", "shell": "/bin/sh", "env": {"PATH": override_bin}, "yield_time_ms": 1000}),
+            json!({"cmd": "python3", "shell": "/bin/sh", "env": {"PATH": override_bin}, "yield_time_ms": EXIT_WAIT_MS}),
         )
         .await?;
     assert_eq!(overridden["exit_code"], 0, "{overridden}");
     assert_eq!(overridden["output"], "override-probe-ok");
+    Ok(())
+}
+
+/// Pins the contract the `workdir` schema description states to the model.
+#[tokio::test]
+#[cfg(unix)]
+async fn each_command_starts_in_the_workspace_root_regardless_of_an_earlier_cd() -> anyhow::Result<()> {
+    let workspace = tempfile::tempdir()?;
+    std::fs::create_dir(workspace.path().join("Nested"))?;
+    let registry = super::ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let mut config = registry.commands_config();
+    config.allow_list.extend(["cd".to_string(), "pwd".to_string()]);
+    registry.apply_commands_config(&config);
+    registry.allow_all_tools().await?;
+
+    let mut directories = Vec::new();
+    for args in [
+        json!({"cmd": "cd Nested && pwd", "shell": "/bin/sh", "yield_time_ms": 20_000}),
+        json!({"cmd": "pwd", "shell": "/bin/sh", "yield_time_ms": 20_000}),
+        json!({"cmd": "pwd", "shell": "/bin/sh", "workdir": "Nested", "yield_time_ms": 20_000}),
+    ] {
+        let result = registry
+            .execute_tool(crate::config::constants::tools::EXEC_COMMAND, args)
+            .await?;
+        assert_eq!(result["exit_code"], 0, "{result}");
+        let output = result["output"].as_str().expect("pwd output").trim();
+        directories.push(vtcode_commons::canonicalize(output)?);
+    }
+
+    let root = vtcode_commons::canonicalize(workspace.path())?;
+    assert_eq!(directories, [root.join("Nested"), root.clone(), root.join("Nested")]);
     Ok(())
 }
 

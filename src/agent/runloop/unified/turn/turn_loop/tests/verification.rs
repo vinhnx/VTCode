@@ -588,7 +588,7 @@ async fn recovery_sequence_keeps_one_draft_and_one_physical_checker() {
         timer
     } else {
         registry
-            .execute_tool("write_stdin", json!({"session_id":timer_id,"chars":"","yield_time_ms":1000}))
+            .execute_tool("write_stdin", json!({"session_id":timer_id,"chars":"","yield_time_ms":20000}))
             .await
             .unwrap()
     };

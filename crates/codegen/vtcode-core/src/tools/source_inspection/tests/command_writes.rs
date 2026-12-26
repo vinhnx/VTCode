@@ -7,7 +7,7 @@ async fn command_caused_write_refreshes_conflict_baseline() {
     let monitor = registry.edited_file_monitor_ref();
     monitor.track_read(&path).await.unwrap();
 
-    let rewrite = json!({"cmd":"printf 'rewritten\\nby command\\n' > sample.md", "yield_time_ms":1000});
+    let rewrite = json!({"cmd":"printf 'rewritten\\nby command\\n' > sample.md", "yield_time_ms":20000});
     let output = {
         let _exemption = registry.trusted_user_command_exemption(&rewrite).unwrap();
         registry.execute_tool(tools::EXEC_COMMAND, rewrite).await.unwrap()
@@ -27,7 +27,7 @@ async fn unrelated_mutating_command_does_not_clear_external_edit_conflict() {
     monitor.track_read(&path).await.unwrap();
     std::fs::write(&path, "external edit\n").unwrap();
 
-    let unrelated = json!({"cmd":"printf 'scratch\\n' > scratch.txt", "yield_time_ms":1000});
+    let unrelated = json!({"cmd":"printf 'scratch\\n' > scratch.txt", "yield_time_ms":20000});
     let output = {
         let _exemption = registry.trusted_user_command_exemption(&unrelated).unwrap();
         registry.execute_tool(tools::EXEC_COMMAND, unrelated).await.unwrap()

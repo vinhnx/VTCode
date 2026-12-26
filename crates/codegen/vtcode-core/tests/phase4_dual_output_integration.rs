@@ -72,7 +72,7 @@ async fn test_shell_listing_dual_output_integration() -> Result<()> {
     // Test: Execute a shell listing with dual output
     let args = json!({
         "cmd": "find src/tools -maxdepth 2 -type f | sort | head -n 20",
-        "yield_time_ms": 1000
+        "yield_time_ms": 20000
     });
 
     let result = registry
@@ -118,7 +118,7 @@ async fn test_file_inspection_dual_output() -> Result<()> {
     // Test: Inspect a file through exec_command.
     let args = json!({
         "cmd": "sed -n '1,120p' README.md",
-        "yield_time_ms": 1000
+        "yield_time_ms": 20000
     });
 
     let result = registry
@@ -170,7 +170,7 @@ async fn test_exec_command_dual_output() -> Result<()> {
     // Test: Execute exec_command with BashSummarizer
     let args = json!({
         "cmd": "ls -la src/tools",
-        "yield_time_ms": 1000
+        "yield_time_ms": 20000
     });
 
     let result = registry
