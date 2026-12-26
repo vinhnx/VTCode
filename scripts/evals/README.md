@@ -159,3 +159,25 @@ python3 -m unittest discover -s scripts/evals -p test_component_ablation.py
 Twelve attempts are diagnostic, not statistical proof. An unengaged arm (no clearing diagnostics, or no wire-tool
 evidence) cannot establish a component effect. Report correctness, engagement, tokens, and priced cost together,
 and keep the honest sample-size label when comparing arms.
+
+## Agent-loop eval
+
+`agent_loop/` runs 20 small tasks through the real `vtcode exec`, each in a throwaway repository, and grades what the
+agent leaves behind. Use it to compare VT Code builds with the model held fixed. [CASES.md](agent_loop/CASES.md) lists
+every prompt and hidden check.
+
+```bash
+uv run scripts/evals/agent_loop/runner.py --variant v1 --binary <path-to-vtcode> --reps 3 --max-usd 2
+```
+
+- Runs are paid and need `META_API_KEY`. No new attempt starts after `--max-usd`; running attempts can pass it.
+- The agent runs in full-auto mode as the current user, without a sandbox.
+- `passed` means the hidden check succeeds (`solved`) and no unrelated file changed (`in_scope`).
+- Hitting the output limit, or sending a request the provider rejects as malformed, counts as a failure. Timeouts and
+  provider outages go to `errors.jsonl` and are retried on the next run.
+- After the runner or cases change, a person must review them and pass `--approve-harness` once.
+- Results are written to `.claude/hillclimb/agent-loop/<variant>/`, which git ignores.
+
+After editing a case, run `uv run scripts/evals/agent_loop/cases.py --write`. It checks every case against a correct, a
+wrong and an empty solution and regenerates `CASES.md`. `uv run scripts/evals/agent_loop/test_runner.py` tests the runner
+without spending anything.

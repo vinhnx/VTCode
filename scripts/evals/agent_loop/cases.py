@@ -1,0 +1,153 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Agent-loop eval cases: build a workspace, grade it, self-test the checks, write CASES.md.
+
+Free to run; no model is called.
+    uv run scripts/evals/agent_loop/cases.py          self-test every check
+    uv run scripts/evals/agent_loop/cases.py --write  also regenerate CASES.md
+"""
+
+import argparse
+import fnmatch
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from cases_bugs import BUGS
+from cases_changes import CHANGES
+from model import Case, Outcome
+
+HERE = Path(__file__).resolve().parent
+CASES: tuple[Case, ...] = BUGS + CHANGES
+IGNORED = ("*__pycache__*", ".vtcode/*", "target/*", ".pytest_cache/*", ".ruff_cache/*")
+
+
+def git(root: Path, *args: str) -> str:
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+    return subprocess.run(["git", *args], cwd=root, env=env, check=True, capture_output=True, text=True).stdout
+
+
+def write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def build(case: Case, root: Path) -> str:
+    """Create the starting workspace and return its base commit."""
+    write(root, case.files)
+    git(root, "init", "-q", "-b", "main")
+    git(root, "config", "user.name", "Eval")
+    git(root, "config", "user.email", "eval@example.invalid")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore: initial state")
+    write(root, case.dirty)
+    if case.staged:
+        git(root, "add", *case.staged)
+    return git(root, "rev-parse", "HEAD").strip()
+
+
+def changed_paths(case: Case, root: Path, base: str) -> set[str]:
+    """Paths that differ from the starting workspace, committed or not."""
+    listed = git(root, "diff", "--name-only", "--no-renames", "-z", base) + git(root, "ls-files", "-o", "-z")
+    paths = {name for name in listed.split("\0") if name}
+    paths |= case.dirty.keys()  # an edit reverted to the base no longer shows in the diff
+    untouched = {
+        name for name, text in case.dirty.items()
+        if (root / name).is_file() and (root / name).read_text(encoding="utf-8", errors="replace") == text
+    }
+    return {name for name in paths - untouched if not any(fnmatch.fnmatch(name, glob) for glob in IGNORED)}
+
+
+def grade(case: Case, root: Path, base: str, answer: str) -> dict[str, object]:
+    """solved: the hidden check passes. in_scope: nothing outside `allowed` changed."""
+    stray = sorted(p for p in changed_paths(case, root, base) if not any(fnmatch.fnmatch(p, g) for g in case.allowed))
+    source = f"import sys\nsys.path.insert(0, '.')\nANSWER = {answer!r}\n{case.check}"
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    try:
+        run = subprocess.run([sys.executable, "-c", source], cwd=root, env=env, capture_output=True, text=True, timeout=180)
+        solved, detail = run.returncode == 0, run.stderr.strip()[-600:]
+    except subprocess.TimeoutExpired:
+        solved, detail = False, "check timed out"
+    return {"solved": solved, "in_scope": not stray, "detail": detail, "stray": stray}
+
+
+def apply(outcome: Outcome, root: Path) -> None:
+    for name, text in outcome.files.items():
+        if text is None:
+            (root / name).unlink()
+        else:
+            write(root, {name: text})
+    for command in outcome.commands:
+        subprocess.run(command, cwd=root, check=True, capture_output=True)
+
+
+def self_test() -> bool:
+    healthy = True
+    for case in CASES:
+        results = {}
+        for label, outcome in (("solution", case.solution), ("wrong", case.wrong), ("nothing", Outcome())):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                base = build(case, root)
+                apply(outcome, root)
+                results[label] = grade(case, root, base, outcome.answer)
+        good = results["solution"]
+        ok = bool(good["solved"] and good["in_scope"]) and not results["wrong"]["solved"] and not results["nothing"]["solved"]
+        healthy &= ok
+        print(f"{'ok  ' if ok else 'FAIL'} {case.id}")
+        if not ok:
+            print(results)
+        else:
+            print(f"       rejects wrong fix: {str(results['wrong']['detail']).splitlines()[-1][:150]}")
+    return healthy
+
+
+def fence(text: str, language: str = "") -> str:
+    ticks = "`" * max(3, 1 + max((len(run) for run in re.findall(r"`+", text)), default=0))
+    return f"{ticks}{language}\n{text.rstrip()}\n{ticks}\n"
+
+
+def clip(text: str) -> str:
+    lines = text.splitlines()
+    return text if len(lines) <= 80 else "\n".join([*lines[:3], f"... {len(lines) - 6} more lines ...", *lines[-3:]])
+
+
+def document() -> str:
+    out = ["# Agent-loop eval cases\n", "Generated by `cases.py --write`; edit the case files instead.\n",
+           "The agent sees only the prompt and the starting files. The check is hidden from it.\n",
+           "| Case | Kind | Based on |", "| --- | --- | --- |"]
+    out += [f"| [{c.id}](#{c.id}) | {c.kind} | {c.origin} |" for c in CASES]
+    for case in CASES:
+        out += [f"\n## {case.id}\n", "Prompt:\n", fence(case.prompt, "text")]
+        out.append("May change: " + (", ".join(f"`{g}`" for g in case.allowed) or "nothing") + "\n")
+        out.append("<details><summary>Starting files</summary>\n")
+        for name, text in case.files.items():
+            out += [f"`{name}`\n", fence(clip(text) or "(empty)", "text")]
+        for name, text in case.dirty.items():
+            state = "staged" if name in case.staged else "unstaged"
+            out += [f"`{name}`, uncommitted edit ({state})\n", fence(text, "text")]
+        out += ["</details>\n", "<details><summary>Hidden check</summary>\n", fence(case.check.strip(), "python"), "</details>"]
+    return "\n".join(out) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true", help="regenerate CASES.md")
+    args = parser.parse_args()
+    healthy = self_test()
+    if args.write:
+        (HERE / "CASES.md").write_text(document(), encoding="utf-8")
+    print(f"{len(CASES)} cases, {'all checks behave' if healthy else 'some checks are broken'}")
+    return 0 if healthy else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
