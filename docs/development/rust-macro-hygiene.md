@@ -62,7 +62,9 @@ Ask, for every `macro_rules!` that is exported or used across modules:
 | `impl_llm_client!` | `vtcode-llm/src/providers/common.rs` | crate-local, cross-module | fixed: `super::common::` → `crate::providers::common::` |
 | `impl_inline_control_methods!` | `vtcode-ui/.../control_commands.rs` | crate-local, cross-module | types reachable via `$crate`; `vtcode_commons::` is an absolute crate path ✅ |
 | `file_err!` / `ctx_err!` | `vtcode-commons/src/errors.rs` | exported | pure `format!`; shape tests added |
-| `benchmark!` | `vtcode-core/src/core/performance_profiler.rs` | exported, unused | `std::` paths are call-site-independent; revisit if revived |
+
+`benchmark!` was an exported but unused macro in `vtcode-core/src/core/performance_profiler.rs`; removed 2026-12-26
+rather than keeping a macro with no caller. Reintroduce a plain helper instead if benchmarking is revived.
 
 ## Note on lint coverage
 

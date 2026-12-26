@@ -31,7 +31,7 @@
 - Native frame/input latency uses the default-off `frame-metrics` feature plus `VTCODE_DESKTOP_FRAME_METRICS=1`; GPUI owns the histograms and the desktop workflow logs `desktop frame metrics window` snapshots. Keep the profiler feature out of default builds.
 - `process_drained_event` runs `notify_*` hooks before `handle_backend_event`; hooks read state the handler clears, so never reorder them.
 - GPUI content can cover a `NativeView`, and the native view is hidden when it is not painted; paint it once per frame. WebKit does not run under `cfg(test)`, so check page work in the real app.
-- Never rebuild rio-vt palettes per frame (uncached regex); tables are statics, rows virtualize, custom buttons fix height.
+- Never rebuild rio-vt palettes per frame (uncached regex) or rescan installed fonts (each scan enumerates every font descriptor); tables are statics, rows virtualize, custom buttons fix height, and the Appearance font row reads the family `apply_typography` resolved (`appearance_font_row` counts scans).
 - Transcript rows share one title spine (`themes/layout.rs` tokens); never retier one row alone. Plan rail, themes, dismiss guards, login, handoff, ceilings: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-desktop.md#gotchas).
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-desktop.md) — read the relevant section (button roles for UI changes)

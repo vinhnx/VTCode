@@ -16,13 +16,18 @@
 //! byte offsets of the match and of the line it sits on. That keeps the
 //! result shape identical to ripgrep's `--json` stream, which the tool layer
 //! still consumes.
+//!
+//! Each file is matched line by line. A whole-file search runs first and
+//! narrows that matching to the lines it touched, so a hit-poor file costs one
+//! vectorised pass instead of one regex start per line (see `scan_file`).
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::result::Result;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use regex::Regex;
+use memchr::{memchr, memchr_iter, memrchr};
+use regex::{Regex, RegexBuilder};
 
 mod glob;
 
@@ -229,6 +234,12 @@ impl SearchRequest {
     /// Returns `Err` when the pattern is not a valid regular expression. A
     /// literal pattern always compiles.
     pub fn compile(&self) -> Result<Regex, regex::Error> {
+        Regex::new(&self.effective_pattern())
+    }
+
+    /// The pattern as the matcher sees it: escaped for literal mode and
+    /// prefixed with `(?i)` when the match is case-insensitive.
+    fn effective_pattern(&self) -> Cow<'_, str> {
         let mut pattern: Cow<'_, str> = match self.mode {
             MatchMode::Literal => Cow::Owned(regex::escape(&self.pattern)),
             MatchMode::Regex => Cow::Borrowed(&self.pattern),
@@ -243,7 +254,7 @@ impl SearchRequest {
         if insensitive {
             pattern = Cow::Owned(format!("(?i){pattern}"));
         }
-        Regex::new(&pattern)
+        pattern
     }
 }
 
@@ -257,10 +268,10 @@ pub enum SearchError {
 
 /// Runs `request` against the tree and returns the matching lines.
 ///
-/// The walk stops once `request.max_results` matches have been collected, so a
-/// broad pattern over a large tree does not scan the whole repository.
+/// The scan stops once `request.max_results` matches have been collected, so a
+/// broad pattern over a large tree is not matched against every file.
 pub fn search(request: &SearchRequest) -> Result<Vec<LineMatch>, SearchError> {
-    let matcher = request.compile()?;
+    let scanner = Scanner::compile(&request.effective_pattern())?;
 
     // The candidate files are sorted before scanning so that a capped result
     // set is a stable, path-ordered prefix rather than whichever files the
@@ -272,15 +283,15 @@ pub fn search(request: &SearchRequest) -> Result<Vec<LineMatch>, SearchError> {
     // scan it parallelizes.
     let workers = crate::walk::default_parallel_threads();
     let mut matches = if workers <= 1 || candidates.len() < PARALLEL_MIN_CANDIDATES {
-        scan_serial(&candidates, &matcher, request)
+        scan_serial(&candidates, &scanner, request)
     } else {
-        scan_windowed(&candidates, &matcher, request, workers)
+        scan_parallel(&candidates, &scanner, request, workers)
     };
 
     // Sorting by path makes a capped result set a stable prefix rather than
-    // whatever order the directory walk happened to produce. The windowed
-    // scan may overshoot `max_results` inside its last window, so truncate
-    // after sorting to keep exactly that prefix.
+    // whatever order the directory walk happened to produce. The parallel
+    // scan may overshoot `max_results` by the files its workers were still
+    // holding, so truncate after sorting to keep exactly that prefix.
     matches.sort_by(|left, right| {
         left.path
             .cmp(&right.path)
@@ -308,75 +319,78 @@ fn cap_for(request: &SearchRequest, remaining: usize) -> usize {
 }
 
 /// Scans candidates in path order until `max_results` matches are collected.
-fn scan_serial(candidates: &[PathBuf], matcher: &Regex, request: &SearchRequest) -> Vec<LineMatch> {
+fn scan_serial(candidates: &[PathBuf], scanner: &Scanner, request: &SearchRequest) -> Vec<LineMatch> {
     let mut matches = Vec::new();
     for path in candidates {
         let remaining = request.max_results.saturating_sub(matches.len());
         if remaining == 0 {
             break;
         }
-        matches.extend(scan_one(path, matcher, cap_for(request, remaining), request.files_with_matches));
+        matches.extend(scan_one(path, scanner, cap_for(request, remaining), request.files_with_matches));
     }
     matches
 }
 
-/// Scans candidates in parallel windows of path-sorted files.
+/// Scans candidates in parallel until `max_results` matches are collected.
 ///
 /// Workers pull file indexes from a shared cursor, so one large file cannot
-/// strand the rest of a window on idle threads. Each window applies one
-/// per-file cap computed at its start; the overshoot that allows is trimmed
-/// by the sort-and-truncate in [`search`], which keeps the result identical
-/// to the serial prefix while preserving the early stop between windows.
-fn scan_windowed(candidates: &[PathBuf], matcher: &Regex, request: &SearchRequest, workers: usize) -> Vec<LineMatch> {
-    let mut matches = Vec::new();
-    for window in candidates.chunks(workers.saturating_mul(64).max(1)) {
-        let remaining = request.max_results.saturating_sub(matches.len());
-        if remaining == 0 {
-            break;
+/// strand the rest of the search on idle threads, and they stop pulling once
+/// the completed count reaches `max_results`. Every file gets the per-file cap
+/// a serial scan starts with, which is never below the cap that scan would
+/// have reached it with, and a claimed file always finishes, so the scanned
+/// files are a path-ordered prefix holding a superset of the serial matches.
+/// The sort-and-truncate in [`search`] therefore returns exactly the serial
+/// prefix.
+fn scan_parallel(candidates: &[PathBuf], scanner: &Scanner, request: &SearchRequest, workers: usize) -> Vec<LineMatch> {
+    let per_file_cap = cap_for(request, request.max_results);
+    let cursor = AtomicUsize::new(0);
+    let collected = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let (cursor, collected) = (&cursor, &collected);
+            handles.push(scope.spawn(move || {
+                let mut local = Vec::new();
+                while collected.load(Ordering::Relaxed) < request.max_results {
+                    let index = cursor.fetch_add(1, Ordering::Relaxed);
+                    let Some(path) = candidates.get(index) else {
+                        break;
+                    };
+                    let found = scan_one(path, scanner, per_file_cap, request.files_with_matches);
+                    let _ = collected.fetch_add(found.len(), Ordering::Relaxed);
+                    local.extend(found);
+                }
+                local
+            }));
         }
-        let per_file_cap = cap_for(request, remaining);
-        let cursor = AtomicUsize::new(0);
-        let window_matches = std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers);
-            for _ in 0..workers {
-                let cursor = &cursor;
-                handles.push(scope.spawn(move || {
-                    let mut local = Vec::new();
-                    loop {
-                        let index = cursor.fetch_add(1, Ordering::Relaxed);
-                        let Some(path) = window.get(index) else {
-                            break;
-                        };
-                        local.extend(scan_one(path, matcher, per_file_cap, request.files_with_matches));
-                    }
-                    local
-                }));
-            }
-            // A panicking worker must fail the search, not silently drop the
-            // files it scanned: resume the unwind on this thread.
-            handles
-                .into_iter()
-                .flat_map(|handle| match handle.join() {
-                    Ok(local) => local,
-                    Err(payload) => std::panic::resume_unwind(payload),
-                })
-                .collect::<Vec<_>>()
-        });
-        matches.extend(window_matches);
-    }
-    matches
+        // A panicking worker must fail the search, not silently drop the
+        // files it scanned: resume the unwind on this thread.
+        handles
+            .into_iter()
+            .flat_map(|handle| match handle.join() {
+                Ok(local) => local,
+                Err(payload) => std::panic::resume_unwind(payload),
+            })
+            .collect::<Vec<_>>()
+    })
 }
+
+/// Files read by [`scan_one`] in tests, for assertions on how far a scan got.
+#[cfg(test)]
+static FILES_READ: AtomicUsize = AtomicUsize::new(0);
 
 /// Reads and scans one candidate file, applying the caller's per-file cap.
 ///
 /// In path-only mode one hit per file is enough, so only the first match is
 /// kept; that record is the file's first real match, so every field stays
 /// truthful instead of pointing at a fabricated offset.
-fn scan_one(path: &Path, matcher: &Regex, per_file_cap: usize, files_with_matches: bool) -> Vec<LineMatch> {
+fn scan_one(path: &Path, scanner: &Scanner, per_file_cap: usize, files_with_matches: bool) -> Vec<LineMatch> {
+    #[cfg(test)]
+    let _ = FILES_READ.fetch_add(1, Ordering::Relaxed);
     let Ok(content) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
-    let file_matches = scan_file(path, &content, matcher, per_file_cap);
+    let file_matches = scan_file(path, &content, scanner, per_file_cap);
     if files_with_matches {
         file_matches.into_iter().next().into_iter().collect()
     } else {
@@ -454,44 +468,205 @@ fn is_identifier_char(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-/// Scans one file's content, returning its matching lines.
-fn scan_file(path: &Path, content: &str, matcher: &Regex, max_per_file: usize) -> Vec<LineMatch> {
-    let mut matches = Vec::new();
-    // The offsets are reported relative to the file, not the line, so a caller
-    // can compare a hit against a declaration range in the same file.
-    let mut line_start = 0usize;
+/// A compiled pattern matched line by line, plus the whole-file search that
+/// narrows those lines to candidates.
+struct Scanner {
+    /// Matches one line at a time and decides every reported match.
+    line: Regex,
+    /// Multi-line search over the whole file. A line can hold a match only
+    /// where this search found something overlapping it.
+    ///
+    /// `None` when the pattern's anchors bind to the whole file instead of
+    /// each line, or when the multi-line build fails; both keep the plain
+    /// per-line scan.
+    candidates: Option<Regex>,
+}
 
-    for (index, line) in content.split_inclusive('\n').enumerate() {
-        let line_without_newline = line.trim_end_matches(['\n', '\r']);
-        for found in matcher.find_iter(line_without_newline) {
-            let matched_text = found.as_str();
-            // The column counts bytes from the start of the line, matching
-            // `rg --column`, so the column indexes into the line text.
-            let column = found.start() + 1;
-            let before = line_without_newline
-                .get(..found.start())
-                .and_then(|text| text.chars().next_back());
-            let after = line_without_newline.get(found.end()..).and_then(|text| text.chars().next());
-            let word_bounded = !before.is_some_and(is_identifier_char) && !after.is_some_and(is_identifier_char);
-            matches.push(LineMatch {
-                path: path.to_path_buf(),
-                line: index + 1,
-                column,
-                line_start,
-                byte_start: line_start + found.start(),
-                byte_end: line_start + found.end(),
-                line_text: line_without_newline.to_string(),
-                matched_text: matched_text.to_string(),
-                word_bounded,
-            });
-            if matches.len() >= max_per_file {
-                return matches;
+impl Scanner {
+    fn compile(pattern: &str) -> Result<Self, regex::Error> {
+        let line = Regex::new(pattern)?;
+        let candidates = if binds_to_whole_text(pattern) {
+            None
+        } else {
+            // The multi-line build accepts exactly the patterns the line build
+            // did, so a failure here is only ever a reason to fall back.
+            RegexBuilder::new(pattern).multi_line(true).crlf(true).build().ok()
+        };
+        Ok(Self { line, candidates })
+    }
+}
+
+/// Whether `\A`, `\z`, or a switched-off `m` flag would bind an anchor to the
+/// whole file where per-line matching finds it on every line.
+///
+/// Verbose mode counts too: it allows spaces inside a flag group, which this
+/// scan does not parse. Erring towards `true` only gives up the narrowing.
+fn binds_to_whole_text(pattern: &str) -> bool {
+    if pattern.contains("\\A") || pattern.contains("\\z") {
+        return true;
+    }
+    let bytes = pattern.as_bytes();
+    bytes.windows(2).enumerate().any(|(start, window)| {
+        if window != b"(?" {
+            return false;
+        }
+        // Flags run from `(?` to the group's `:` or `)`; a `-` turns the
+        // letters after it off.
+        let mut enabled = true;
+        bytes
+            .get(start + 2..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|byte| byte.is_ascii_alphabetic() || **byte == b'-')
+            .any(|byte| {
+                if *byte == b'-' {
+                    enabled = false;
+                } else if (!enabled && *byte == b'm') || (enabled && *byte == b'x') {
+                    return true;
+                }
+                false
+            })
+    })
+}
+
+/// Matched lines after which a candidate run this dense finishes the file line
+/// by line instead.
+const DENSE_MATCHED_LINES: usize = 256;
+
+/// Scans one file's content, returning its matching lines.
+///
+/// Matching stays line by line and decides every reported match. The whole
+/// file search only narrows the work: a line can hold a match only where that
+/// search found something overlapping it, so the lines it skips are never
+/// matched. One search per file lets the regex engine's vectorised literal
+/// prefilter run across the whole buffer, where a search per line pays the
+/// engine's start cost on every line.
+fn scan_file(path: &Path, content: &str, scanner: &Scanner, max_per_file: usize) -> Vec<LineMatch> {
+    let mut matches = Vec::new();
+    let Some(candidates) = scanner.candidates.as_ref() else {
+        scan_lines(&mut matches, path, content, scanner, 1, 0, max_per_file);
+        return matches;
+    };
+
+    let bytes = content.as_bytes();
+    // The first line not yet matched line by line: its number and its start.
+    let (mut line_number, mut cursor) = (1, 0);
+    // Lines stepped over and lines matched so far, which decide the bail-out.
+    let (mut passed, mut matched) = (0, 0);
+    let mut dense = false;
+    for found in candidates.find_iter(content) {
+        if matched >= DENSE_MATCHED_LINES && matched * 2 >= passed {
+            dense = true;
+            break;
+        }
+        let start = found.start();
+        // Step over the lines before the one holding the match. A match that
+        // begins on a handled line still reaches the loop below, because it
+        // may end on the start of the next one.
+        if start >= cursor {
+            let before = bytes.get(cursor..start).unwrap_or_default();
+            let skipped = memchr_iter(b'\n', before).count();
+            if skipped > 0 {
+                cursor += memrchr(b'\n', before).map_or(0, |at| at + 1);
+                line_number += skipped;
+                passed += skipped;
             }
         }
-        line_start += line.len();
+        // The iterator drops an empty match that sits at the end of the
+        // previous one. A match ending on a line start therefore hides the
+        // empty match that begins the next line, so that line is a candidate
+        // too.
+        let ends_on_line_start = found.end() > found.start() && bytes.get(found.end() - 1) == Some(&b'\n');
+        let last = if ends_on_line_start {
+            found.end()
+        } else {
+            found.end().max(found.start() + 1) - 1
+        };
+        // `cursor < len` keeps every step a real line: a position after the
+        // final line terminator (an empty match at the end of the file)
+        // begins none.
+        while cursor < bytes.len() && cursor <= last {
+            let rest = bytes.get(cursor..).unwrap_or_default();
+            let end = memchr(b'\n', rest).map_or(bytes.len(), |at| cursor + at + 1);
+            matched += 1;
+            passed += 1;
+            let Some(raw) = content.get(cursor..end) else {
+                break;
+            };
+            if !push_line_matches(&mut matches, path, &scanner.line, raw, line_number, cursor, max_per_file) {
+                return matches;
+            }
+            cursor = end;
+            line_number += 1;
+        }
     }
-
+    // A pattern that hits most of the lines gains nothing from candidates:
+    // finish the file line by line.
+    if dense {
+        scan_lines(&mut matches, path, content, scanner, line_number, cursor, max_per_file);
+    }
     matches
+}
+
+/// Matches every line from the one starting at `cursor` on, line by line.
+/// `first_line` is that line's number.
+fn scan_lines(
+    matches: &mut Vec<LineMatch>,
+    path: &Path,
+    content: &str,
+    scanner: &Scanner,
+    first_line: usize,
+    cursor: usize,
+    max_per_file: usize,
+) {
+    let mut line_start = cursor;
+    for (offset, raw) in content.get(cursor..).unwrap_or_default().split_inclusive('\n').enumerate() {
+        if !push_line_matches(matches, path, &scanner.line, raw, first_line + offset, line_start, max_per_file) {
+            return;
+        }
+        line_start += raw.len();
+    }
+}
+
+/// Matches one line and records its matches, returning `false` once the
+/// file's cap is reached.
+fn push_line_matches(
+    matches: &mut Vec<LineMatch>,
+    path: &Path,
+    line: &Regex,
+    raw: &str,
+    line_number: usize,
+    line_start: usize,
+    max_per_file: usize,
+) -> bool {
+    let line_without_newline = raw.trim_end_matches(['\n', '\r']);
+    for found in line.find_iter(line_without_newline) {
+        // The offsets are reported relative to the file, not the line, so a
+        // caller can compare a hit against a declaration range in the same
+        // file. The column counts bytes from the start of the line, matching
+        // `rg --column`, so the column indexes into the line text.
+        let column = found.start() + 1;
+        let before = line_without_newline
+            .get(..found.start())
+            .and_then(|text| text.chars().next_back());
+        let after = line_without_newline.get(found.end()..).and_then(|text| text.chars().next());
+        let word_bounded = !before.is_some_and(is_identifier_char) && !after.is_some_and(is_identifier_char);
+        matches.push(LineMatch {
+            path: path.to_path_buf(),
+            line: line_number,
+            column,
+            line_start,
+            byte_start: line_start + found.start(),
+            byte_end: line_start + found.end(),
+            line_text: line_without_newline.to_string(),
+            matched_text: found.as_str().to_string(),
+            word_bounded,
+        });
+        if matches.len() >= max_per_file {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

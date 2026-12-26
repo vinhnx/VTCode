@@ -61,6 +61,12 @@ impl OutputProcessor {
         }
         pages
     }
+
+    /// End of capture: release what the stripper still holds, so a dangling
+    /// escape does not take the line break it executed with it.
+    pub(super) fn finish(&mut self) -> String {
+        self.ansi.finish()
+    }
 }
 
 /// Add `more` where `pages` end. Live output arrives a few lines at a time,
@@ -80,7 +86,13 @@ pub(super) fn join_pages(pages: &mut Vec<gpui_kit::SharedString>, more: Vec<gpui
 pub(super) fn output_pages(chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString> {
     let raw = chunks.iter().map(|chunk| chunk.as_str()).collect::<String>();
     let human = human_output_text(&raw);
-    OutputProcessor::default().append(&[human.into()])
+    let mut processor = OutputProcessor::default();
+    let mut pages = processor.append(&[human.into()]);
+    let held = processor.finish();
+    if !held.is_empty() {
+        join_pages(&mut pages, vec![held.into()]);
+    }
+    pages
 }
 
 #[cfg(test)]

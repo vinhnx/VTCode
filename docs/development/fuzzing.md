@@ -12,6 +12,9 @@ Current fuzz targets focus on security parser surfaces in `vtcode-core`:
 - `exec_policy_command_validation`: `exec_policy::command_validation::validate_command`
 - `unified_path_validation`: `vtcode_commons::paths::ensure_path_within_workspace_resolved` (the symlink-aware
   containment primitive composed by `tools/file_ops/path_policy.rs`)
+- `untrusted_byte_streams`: the `vtcode_commons` parsers of streamed bytes from a process, terminal, or model
+  (`utf8_stream::Utf8StreamDecoder`, `ansi::AnsiStripStream`, `sanitizer::StreamingSecretRedactor`, and
+  `clipboard_5522::parse_read_packet`)
 
 Stable-toolchain generative tests (no nightly required) live next to the code:
 
@@ -30,6 +33,11 @@ Stable-toolchain generative tests (no nightly required) live next to the code:
 - `dangerous_commands`: classification is deterministic; encoded PowerShell is both dangerous and approval-gated; a
   dangerous parsed sub-command taints its `bash -c/-lc/-ilc` wrapper and unparseable inline scripts fail closed.
 - `unified_path_validation`: an `Ok` resolved path must stay inside the canonicalized workspace root.
+- `untrusted_byte_streams`: fed one byte or character at a time, each parser must return what it returns for the
+  whole input in one call (`from_utf8_lossy`, `strip_ansi`, `redact_secrets`), so the result never depends on where a
+  read landed. A release build aborts on the first panic, so these inputs must only ever produce output or an error.
+  The redactor's bounds (a run or whitespace over 64 KiB, an open generic more than 32 look-aheads back) all lie
+  beyond `MAX_INPUT_BYTES`, so equality is exact for every input the target accepts.
 - `vtcode-diff`: applying hunks must reconstruct both sides across all algorithms, and `format -> from_unified` must
   preserve the applied result.
 
@@ -49,6 +57,11 @@ cargo install cargo-fuzz --locked
 # Install nightly toolchain (keeps stable as default)
 rustup toolchain install nightly
 ```
+
+The nightly must be at least as new as the pinned stable toolchain: the fuzz crate builds the workspace crates as path
+dependencies, and an older nightly's cargo rejects their manifest inheritance (`default-features = false cannot
+override workspace's default-features`). If `cargo +nightly fuzz` fails that way, run `rustup update nightly` or pick
+an installed dated nightly with `cargo +nightly-YYYY-MM-DD fuzz`.
 
 ## Basic Commands
 
@@ -71,6 +84,7 @@ Other targets:
 cargo +nightly fuzz run exec_policy_parser -- -max_total_time=60
 cargo +nightly fuzz run exec_policy_command_validation -- -max_total_time=60
 cargo +nightly fuzz run unified_path_validation -- -max_total_time=60
+cargo +nightly fuzz run untrusted_byte_streams -- -max_total_time=60
 ```
 
 ## Corpus and Artifacts

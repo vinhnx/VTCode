@@ -162,3 +162,6 @@ pub use vtcode_paths::{
 
 /// Canonical runtime diagnostic sanitization.
 pub mod diagnostics;
+
+#[cfg(test)]
+mod stream_generative_tests;

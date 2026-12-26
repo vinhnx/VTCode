@@ -10,9 +10,13 @@ use super::*;
 const ALPHABET: [&str; 9] = ["a", "b", "/", " ", "é", "日", "👋", "\t", "."];
 
 /// Deterministic SplitMix64 so failures reproduce without new dependencies.
-struct SwarmRng(u64);
+pub(crate) struct SwarmRng(u64);
 
 impl SwarmRng {
+    pub(crate) fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
     fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut value = self.0;
@@ -22,20 +26,25 @@ impl SwarmRng {
     }
 
     /// Samples `[low, high)`; `high` must exceed `low`.
-    fn range(&mut self, low: usize, high: usize) -> usize {
+    pub(crate) fn range(&mut self, low: usize, high: usize) -> usize {
         let span = u64::try_from(high - low).expect("range width fits in u64");
         low + usize::try_from(self.next_u64() % span).expect("remainder is below a usize span")
     }
 
-    /// Picks a non-empty random subset of `ALPHABET` into the reused buffer.
-    fn swarm_alphabet(&mut self, pick: &mut Vec<&'static str>) {
+    /// Picks a non-empty random subset of `all` into the reused buffer.
+    pub(crate) fn swarm<T: Copy>(&mut self, all: &[T], pick: &mut Vec<T>) {
         pick.clear();
-        pick.extend(ALPHABET);
+        pick.extend_from_slice(all);
         for index in (1..pick.len()).rev() {
             pick.swap(index, self.range(0, index + 1));
         }
         let keep = self.range(1, pick.len() + 1);
         pick.truncate(keep);
+    }
+
+    /// Picks a non-empty random subset of `ALPHABET` into the reused buffer.
+    fn swarm_alphabet(&mut self, pick: &mut Vec<&'static str>) {
+        self.swarm(&ALPHABET, pick);
     }
 
     fn gen_text(&mut self, alphabet: &[&str], max_chars: usize, out: &mut String) {
@@ -52,7 +61,7 @@ fn chars(text: &str) -> usize {
 
 /// Runs `check` on 4096 swarmed texts plus hand-picked boundary seeds.
 fn for_each_text(seed: u64, mut check: impl FnMut(&str, usize)) {
-    let mut rng = SwarmRng(seed);
+    let mut rng = SwarmRng::new(seed);
     let mut alphabet = Vec::with_capacity(ALPHABET.len());
     let mut text = String::with_capacity(64);
     for seed_text in [
@@ -166,7 +175,7 @@ fn head_tail_truncate_respects_budget_and_passthrough() {
 
 #[test]
 fn wrap_text_words_lines_fit_and_preserve_content() {
-    let mut rng = SwarmRng(6);
+    let mut rng = SwarmRng::new(6);
     let mut alphabet = Vec::with_capacity(ALPHABET.len());
     let mut text = String::with_capacity(64);
     for _ in 0..4096 {

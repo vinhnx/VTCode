@@ -341,18 +341,6 @@ impl ResourceMonitor {
     }
 }
 
-/// Macro for easy benchmarking
-#[macro_export]
-macro_rules! benchmark {
-    ($profiler:expr, $name:expr, $code:block) => {{
-        let start = std::time::Instant::now();
-        let result = $code;
-        let duration = start.elapsed();
-        $profiler.record_operation($name, duration).await?;
-        result
-    }};
-}
-
 /// Utility functions for common benchmarking scenarios
 pub struct BenchmarkUtils;
 

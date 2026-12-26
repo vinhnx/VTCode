@@ -350,22 +350,12 @@ impl ConfigManager {
             ConfigLayerSource::Workspace { file: workspace_config_path.clone() },
         );
 
-        // Load all layers concurrently. Each load is independent I/O, so
-        // spawning threads overlaps the disk reads and canonicalization
-        // syscalls. The results are collected in source order to preserve
-        // layer precedence.
-        let raw_layers: Vec<Option<ConfigLayerEntry>> = std::thread::scope(|s| {
-            let handles = layer_sources
-                .into_iter()
-                .map(|source| s.spawn(move || Self::load_optional_layer(source)))
-                .collect::<Vec<_>>();
-            // Join every handle first: `scope` re-panics if any panicked thread is left unjoined.
-            let joined = handles.into_iter().map(|h| h.join()).collect::<Vec<_>>();
-            joined
-                .into_iter()
-                .map(|r| r.map_err(|_payload| anyhow::anyhow!("config layer loader thread panicked")))
-                .collect::<Result<Vec<_>>>()
-        })?;
+        // Load the layers in source order to preserve layer precedence. Most
+        // layers are absent, so a load is usually one failing open: measured
+        // on an Apple-silicon Mac, starting and joining six scoped threads
+        // cost about 40 µs more than the loads they would overlap.
+        let raw_layers: Vec<Option<ConfigLayerEntry>> =
+            layer_sources.into_iter().map(Self::load_optional_layer).collect();
 
         let mut layer_stack = ConfigLayerStack::default();
         for layer in raw_layers.into_iter().flatten() {

@@ -51,3 +51,10 @@ path = "fuzz_targets/exec_policy_command_validation.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "untrusted_byte_streams"
+path = "fuzz_targets/untrusted_byte_streams.rs"
+test = false
+doc = false
+bench = false

@@ -32,6 +32,28 @@ documentation and intentionally excludes private items. Private-item documentati
 implementation details that are not part of the contributor-facing API artifact. Maintainers who need internal API
 inspection can opt in with `cargo doc --workspace --no-deps --document-private-items`.
 
+### Search a buffer once, then match only the lines it touched
+
+A regex engine pays a start cost on every search. Restarting it per line spends more on those starts than on matching,
+and its vectorised literal prefilter never sees a long run of bytes. The native content search (`content_search` in
+`vtcode-commons`) therefore runs one multi-line search per file and matches line by line only the lines that search
+touched. Matching itself stays line by line, so the results are identical to a per-line scan. On 16 MB of Rust source
+(434k lines) a hit-poor literal pattern went from 10.8 ms to 0.43 ms and `pub fn` (3k hits) from 11.1 ms to 0.9 ms;
+patterns without a literal gained nothing, and a pattern that hits most lines falls back to the per-line scan. Prefer
+this shape over a search per line, row, or record whenever the items are short and numerous.
+
+### Start workers once per operation and let them see the stop condition
+
+Starting a thread costs about 20 µs. A pool started once per chunk pays that on every chunk, and a stop condition
+that is only checked between chunks runs on past the result. `content_search::scan_parallel` starts its workers once
+per search, hands out files from a shared cursor, and each worker checks a shared match count before taking the next
+file. It replaced a design that started eight threads for every window of 512 files: a capped search over this
+repository now reads 122 files instead of 512 for a `fn` definition and 35 instead of 512 for a `use` import, 13–22%
+faster end to end, and a full scan of 5,460 files is 3% faster, which is the thread starts it no longer pays. Results
+stay the path-ordered prefix a serial scan returns, which `parallel_scan_returns_the_serial_prefix_for_every_cap`
+pins. Keep a threshold such as `PARALLEL_MIN_CANDIDATES` below which the work stays on the calling thread, and count
+thread starts as part of the work's cost.
+
 ### Bounded I/O on the agent hot path
 
 Prompt checkpoint preparation and dirty-worktree inspection run concurrently on the blocking pool. Hot checkpoint
@@ -582,6 +604,10 @@ Cold CLI handoffs validate the workspace once in the existing background selecti
 - **Join independent disk I/O.** `initialize_dot_folder`, `init_global_guardian`, `determine_theme`, and
   `resolve_runtime_provider_auth` only depend on config that is already resolved; run them through `tokio::join!` so
   their disk reads overlap instead of running serially.
+- **Do not thread work that is one syscall.** Config layer loading started six scoped threads to read six files, but
+  most layers are absent and each of those loads is one failing `open`: measured on an Apple-silicon Mac, the thread
+  starts and joins cost about 40 µs more than the reads they overlapped (140 µs against 98 µs for a plain loop).
+  Overlap reads with threads only when each read is itself worth a thread.
 - **Gate inits behind `command_skips_provider_auth`.** Commands that never run tools (Login, Logout, Auth, ToolPolicy,
   AppServer, Notify, Pods, Schedule) do not need the guardian, file/command caches, gatekeeper, session-archive, or
   perf-telemetry init — skip them entirely.

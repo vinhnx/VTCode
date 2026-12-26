@@ -18,6 +18,11 @@
 //! `ghs_`-prefixed JWTs (~520 chars, two dots) must not be subject to length
 //! assumptions and must be redacted even without a `Bearer` prefix.
 
+mod streaming;
+
+use streaming::STREAMING_REDACTION_CARRY_BYTES;
+pub use streaming::StreamingSecretRedactor;
+
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -223,6 +228,58 @@ fn is_code_expression_value(value: &str) -> bool {
 /// sparing the match leaves the rest of the line untouched by the regex
 /// anyway. Accepted recall trade-off mirrors [`is_code_expression_value`]:
 /// an opaque value shaped exactly like a balanced generic type passes.
+///
+/// The peek stops at a token an earlier pass replaced. A generic that only
+/// closes beyond a credential is not code, and the look-ahead runs on text
+/// the earlier passes have shrunk: measured past a replaced token, its reach
+/// would no longer be the 512 characters of input that
+/// [`StreamingSecretRedactor`] holds back.
+/// Characters the look-ahead that balances a generic type walks from a value.
+/// [`StreamingSecretRedactor`] holds a value this long while its generic is open.
+const GENERIC_LOOK_AHEAD_CHARS: usize = 512;
+
+/// How the look-ahead that balances the `<...>` a value opens ends.
+#[derive(Debug, PartialEq, Eq)]
+enum GenericWalk {
+    /// A `>` closed it, at this byte offset in the walked text.
+    Closed(usize),
+    /// Still open where the walked text ends.
+    Open,
+    /// Stopped first: a line break outside the generic, a replaced token, a
+    /// stray `>`, or the end of the look-ahead.
+    Stopped,
+}
+
+/// Walk from the start of a value as far as the generic it opens is balanced.
+fn walk_generic(tail: &str) -> GenericWalk {
+    let mut depth = 0i32;
+    let mut remaining = GENERIC_LOOK_AHEAD_CHARS;
+    for (index, character) in tail.char_indices() {
+        if tail.get(index..).is_some_and(|rest| rest.starts_with(REDACTED_SECRET_MARKER)) {
+            return GenericWalk::Stopped;
+        }
+        match character {
+            '<' => depth += 1,
+            '>' => {
+                depth -= 1;
+                if depth == 0 {
+                    return GenericWalk::Closed(index + character.len_utf8());
+                }
+                if depth < 0 {
+                    return GenericWalk::Stopped;
+                }
+            }
+            '\n' if depth == 0 => return GenericWalk::Stopped,
+            _ => {}
+        }
+        remaining -= 1;
+        if remaining == 0 {
+            return GenericWalk::Stopped;
+        }
+    }
+    GenericWalk::Open
+}
+
 fn spaced_generic_value<'haystack>(
     haystack: &'haystack str,
     value: &regex::Match<'haystack>,
@@ -231,26 +288,9 @@ fn spaced_generic_value<'haystack>(
         return None;
     }
     let tail = haystack.get(value.start()..)?;
-    let mut depth = 0i32;
-    let mut close_end = None;
-    for (index, character) in tail.char_indices().take(512) {
-        match character {
-            '<' => depth += 1,
-            '>' => {
-                depth -= 1;
-                if depth == 0 {
-                    close_end = Some(index + character.len_utf8());
-                    break;
-                }
-                if depth < 0 {
-                    break;
-                }
-            }
-            '\n' if depth == 0 => break,
-            _ => {}
-        }
-    }
-    let close_end = close_end?;
+    let GenericWalk::Closed(close_end) = walk_generic(tail) else {
+        return None;
+    };
     let mut end = close_end;
     for character in tail.get(close_end..)?.chars() {
         if matches!(character, ',' | ';' | '?') {
@@ -358,15 +398,37 @@ pub fn join_sanitized_truncated(items: &[String], max_items: usize, max_item_cha
 /// assert_eq!(output, "Found key: [REDACTED_SECRET]");
 /// ```
 pub fn redact_secrets(input: String) -> String {
-    let r1 = OPENAI_KEY_REGEX.replace_all(&input, REDACTED_SECRET_MARKER);
-    let r2 = AWS_ACCESS_KEY_ID_REGEX.replace_all(&r1, REDACTED_SECRET_MARKER);
-    let r2 = GOOGLE_API_KEY_REGEX.replace_all(&r2, REDACTED_SECRET_MARKER);
-    let r3 = GITHUB_APP_TOKEN_REGEX.replace_all(&r2, REDACTED_SECRET_MARKER);
-    let r4 = GITHUB_TOKEN_REGEX.replace_all(&r3, REDACTED_SECRET_MARKER);
+    redact_assignments(&redact_tokens(input))
+}
+
+/// Replace every token shaped like a known credential. Runs before
+/// [`redact_assignments`], which must see the tokens it replaced.
+fn redact_tokens(input: String) -> String {
+    let mut redacted: std::borrow::Cow<'_, str> = std::borrow::Cow::Borrowed(&input);
     let bearer_replacement = format!("Bearer {REDACTED_SECRET_MARKER}");
-    let r5 = BEARER_TOKEN_REGEX.replace_all(&r4, bearer_replacement.as_str());
-    let haystack: &str = &r5;
-    let r6 = SECRET_ASSIGNMENT_REGEX.replace_all(haystack, |caps: &regex::Captures| {
+    let passes: [(&Regex, &str); 6] = [
+        (&OPENAI_KEY_REGEX, REDACTED_SECRET_MARKER),
+        (&AWS_ACCESS_KEY_ID_REGEX, REDACTED_SECRET_MARKER),
+        (&GOOGLE_API_KEY_REGEX, REDACTED_SECRET_MARKER),
+        (&GITHUB_APP_TOKEN_REGEX, REDACTED_SECRET_MARKER),
+        (&GITHUB_TOKEN_REGEX, REDACTED_SECRET_MARKER),
+        (&BEARER_TOKEN_REGEX, &bearer_replacement),
+    ];
+    for (pattern, replacement) in passes {
+        if let std::borrow::Cow::Owned(next) = pattern.replace_all(&redacted, replacement) {
+            redacted = std::borrow::Cow::Owned(next);
+        }
+    }
+    // Nothing matched: hand the input back without copying it.
+    match redacted {
+        std::borrow::Cow::Owned(next) => next,
+        std::borrow::Cow::Borrowed(_) => input,
+    }
+}
+
+/// Replace the value of every secret assignment that is not a code expression.
+fn redact_assignments(haystack: &str) -> String {
+    let redacted = SECRET_ASSIGNMENT_REGEX.replace_all(haystack, |caps: &regex::Captures| {
         let spared = caps[3].is_empty()
             && (is_code_expression_value(&caps[4])
                 || caps
@@ -379,12 +441,9 @@ pub fn redact_secrets(input: String) -> String {
             format!("{}{}{}{}", &caps[1], &caps[2], &caps[3], REDACTED_SECRET_MARKER)
         }
     });
-    // `into_owned` clones only when the final result is `Borrowed` (no regex
-    // matched at all); when any redaction occurred it moves the owned string
-    // without an extra allocation. Do NOT short-circuit on `Cow::Borrowed` —
-    // the final Cow is `Borrowed` whenever the *last* regex doesn't match,
-    // even if earlier regexes did, which would silently discard redactions.
-    r6.into_owned()
+    // `into_owned` clones only when no assignment matched; when one was
+    // redacted it moves the owned string without an extra allocation.
+    redacted.into_owned()
 }
 
 /// Redact secrets in every string of a JSON value, in place.
@@ -428,41 +487,6 @@ pub fn sanitize_provider_diagnostic(input: impl AsRef<[u8]>) -> String {
     let content_limit = PROVIDER_DIAGNOSTIC_MAX_BYTES.saturating_sub(PROVIDER_DIAGNOSTIC_TRUNCATION_MARKER.len());
     let end = redacted.floor_char_boundary(content_limit);
     format!("{}{}", redacted.get(..end).unwrap_or(&redacted), PROVIDER_DIAGNOSTIC_TRUNCATION_MARKER)
-}
-
-/// Incrementally redact streamed output without retaining the full stream.
-///
-/// A bounded suffix is held between chunks so a secret split at an IO
-/// boundary is still matched by the same redaction rules as a complete line.
-#[derive(Debug, Default)]
-pub struct StreamingSecretRedactor {
-    pending: String,
-}
-
-const STREAMING_REDACTION_CARRY_BYTES: usize = 1_024;
-
-impl StreamingSecretRedactor {
-    /// Redact and return the safe prefix of `chunk`. The returned string may
-    /// be empty while the bounded carry window is being filled.
-    pub fn push(&mut self, chunk: &str) -> String {
-        self.pending.push_str(chunk);
-        if self.pending.len() <= STREAMING_REDACTION_CARRY_BYTES {
-            if !self.pending.contains('\n') {
-                return String::new();
-            }
-        }
-
-        let carry_split = self.pending.len().saturating_sub(STREAMING_REDACTION_CARRY_BYTES);
-        let line_split = self.pending.rfind('\n').map(|index| index + 1).unwrap_or(0);
-        let split_at = self.pending.floor_char_boundary(carry_split.max(line_split));
-        let prefix: String = self.pending.drain(..split_at).collect();
-        redact_secrets(prefix)
-    }
-
-    /// Redact and return the final carried suffix.
-    pub fn finish(self) -> String {
-        redact_secrets(self.pending)
-    }
 }
 
 #[allow(

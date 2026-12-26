@@ -1,3 +1,4 @@
+use super::streaming::{MAX_GENERIC_HOLD_BYTES, STREAMING_REDACTION_CARRY_BYTES};
 use super::*;
 
 #[test]
@@ -388,6 +389,92 @@ fn redacts_secrets_split_across_stream_chunks() {
 }
 
 #[test]
+fn streaming_redaction_matches_one_shot_past_the_carry_window() {
+    // A line longer than the carry window is released before it ends, so a
+    // secret in it must be redacted with its surroundings wherever the cut
+    // falls. The lead-in lengths sweep the cut across a bearer token, a glued
+    // assignment and one with spaces around its separator, for every chunk
+    // size; the trailer keeps them a window away from the end.
+    let token = "t".repeat(40);
+    for chunk_len in [1usize, 7, 41, 64, 300, 1024, 5000] {
+        for lead_in in (600..720).step_by(16) {
+            let line = format!(
+                "{}Authorization: Bearer {token} api_key=sk-live0123456789abcdef token : hunter2secret {}",
+                "x".repeat(lead_in),
+                "y".repeat(1500)
+            );
+            let mut redactor = StreamingSecretRedactor::default();
+            let mut output = String::new();
+            let mut rest = line.as_str();
+            while !rest.is_empty() {
+                let (chunk, tail) = rest.split_at(rest.floor_char_boundary(chunk_len));
+                output.push_str(&redactor.push(chunk));
+                rest = tail;
+            }
+            output.push_str(&redactor.finish());
+
+            assert_eq!(
+                output,
+                redact_secrets(line.clone()),
+                "chunks of {chunk_len} bytes after {lead_in} bytes of lead-in"
+            );
+        }
+    }
+}
+
+#[test]
+fn streaming_redaction_keeps_a_value_assigned_on_the_next_line() {
+    // YAML-style output puts the value after the key's line end, which is
+    // where the last complete line would otherwise be released.
+    let text = "config:\n  password:\n    hunter2secret\nnext: value\n";
+    let mut redactor = StreamingSecretRedactor::default();
+    let mut output = redactor.push("config:\n  password:\n");
+    output.push_str(&redactor.push("    hunter2secret\nnext: value\n"));
+    output.push_str(&redactor.finish());
+
+    assert_eq!(output, redact_secrets(text.to_string()));
+    assert!(!output.contains("hunter2secret"));
+}
+
+#[test]
+fn streaming_redaction_spares_a_code_value_like_one_shot() {
+    // A code-shaped value is spared only once its generic is complete, so a
+    // cut at the space inside `Option<HashMap<String, u8>>` must wait.
+    let line = format!("{}token: Option<HashMap<String, u8>>, {}", "z".repeat(1030), "w".repeat(1500));
+    for chunk_len in [1usize, 64, 1024] {
+        let mut redactor = StreamingSecretRedactor::default();
+        let mut output = String::new();
+        let mut rest = line.as_str();
+        while !rest.is_empty() {
+            let (chunk, tail) = rest.split_at(rest.floor_char_boundary(chunk_len));
+            output.push_str(&redactor.push(chunk));
+            rest = tail;
+        }
+        output.push_str(&redactor.finish());
+
+        assert_eq!(output, line, "chunks of {chunk_len} bytes");
+    }
+}
+
+#[test]
+fn streaming_redaction_redacts_a_token_longer_than_the_carry_window() {
+    // A JWT-style bearer token outlives the carry window: its head is
+    // redacted long before its tail arrives, and the tail must not slip out.
+    let token = "eyJhbGciOiJIUzI1NiJ9.".to_string() + &"A".repeat(3000);
+    let text = format!("Authorization: Bearer {token}\nnext line\n");
+    let mut redactor = StreamingSecretRedactor::default();
+    let mut output = String::new();
+    for chunk in text.as_bytes().chunks(64) {
+        output.push_str(&redactor.push(std::str::from_utf8(chunk).expect("ASCII")));
+    }
+    output.push_str(&redactor.finish());
+
+    assert_eq!(output, redact_secrets(text.clone()));
+    assert!(!output.contains("AAAAAAAAAA"), "no run of the token's tail survives");
+    assert!(output.contains("next line"));
+}
+
+#[test]
 fn terminal_text_neutralizes_controls_and_bounds_length() {
     assert_eq!(sanitize_terminal_text("", 8), "");
     assert_eq!(sanitize_terminal_text("abc", 8), "abc");
@@ -488,4 +575,155 @@ fn sanitize_terminal_block_keeps_layout_but_neutralizes_controls_and_bidi() {
     );
     let long = "x".repeat(10_000);
     assert_eq!(sanitize_terminal_block(&long), long);
+}
+
+#[test]
+fn streaming_redaction_waits_for_a_generic_closed_on_a_later_line() {
+    // The closing `>` of a code-shaped value can be on the next line. One-shot
+    // redaction spares the value only as a whole, so a cut at the line break
+    // in between has to wait for it. Found by the `untrusted_byte_streams` fuzzer.
+    let text = "i_key = sk-live0123456789abcdef\ntoken: Option<Hashn<HashMap<String, uMap<Str8>ing, >,\nu8>>,\n";
+    for chunk_len in [1usize, 7, 64] {
+        let mut redactor = StreamingSecretRedactor::default();
+        let mut output = String::new();
+        let mut rest = text;
+        while !rest.is_empty() {
+            let (chunk, tail) = rest.split_at(rest.floor_char_boundary(chunk_len));
+            output.push_str(&redactor.push(chunk));
+            rest = tail;
+        }
+        output.push_str(&redactor.finish());
+
+        assert_eq!(output, redact_secrets(text.to_string()), "chunks of {chunk_len} bytes");
+        assert!(output.contains("Option<Hashn<HashMap<String, uMap<Str8>ing, >,\nu8>>,"), "the value is spared");
+    }
+}
+
+/// Feed `text` one character at a time and return how many bytes were released
+/// before `finish`, with the whole output.
+fn streamed_by_characters(text: &str) -> (usize, String) {
+    let mut redactor = StreamingSecretRedactor::default();
+    let mut output = String::new();
+    for character in text.chars() {
+        output.push_str(&redactor.push(&character.to_string()));
+    }
+    let released = output.len();
+    output.push_str(&redactor.finish());
+    (released, output)
+}
+
+#[test]
+fn streaming_redaction_holds_every_shape_of_head_at_every_boundary() {
+    // The head a cut must not follow is whatever runs the secret still needs:
+    // the key and a separator of its own, `Bearer` and its token, or a key
+    // whose quoted value comes on the next line.
+    let value = "hunter2secretvalue";
+    for text in [
+        format!("token : {value}\n"),
+        format!("Bearer {value}\n"),
+        format!("password:\n  \"{value}\"\n"),
+    ] {
+        let (_, output) = streamed_by_characters(&text);
+
+        assert_eq!(output, redact_secrets(text.clone()), "{text:?}");
+    }
+}
+
+#[test]
+fn streaming_redaction_holds_a_key_of_any_length() {
+    // A key is recognised by its keyword, which lies further back than any
+    // fixed-size head once the key is long enough. The cut then fell between
+    // the separator and the value, and the value went out on its own.
+    let text = format!("token{} = {} {}", "a".repeat(1000), "v".repeat(1000), "t".repeat(100) + "\n");
+    let (_, output) = streamed_by_characters(&text);
+
+    assert_eq!(output, redact_secrets(text.clone()));
+    assert!(!output.contains("vvvv"), "the value must not be released on its own");
+}
+
+#[test]
+fn streaming_redaction_holds_a_bearer_token_behind_long_whitespace() {
+    // `Bearer\s+` spans any amount of whitespace, so the hold for the token
+    // must too.
+    let text = format!("Bearer{}{}\n", " ".repeat(1200), "t".repeat(40));
+    let (_, output) = streamed_by_characters(&text);
+
+    assert_eq!(output, "Bearer [REDACTED_SECRET]\n");
+}
+
+#[test]
+fn streaming_redaction_is_not_held_by_comparisons() {
+    // None of these `<` is ever closed, and none lies in a value that starts
+    // as a generic type. Holding the stream for them held everything back
+    // until the end.
+    for line in [
+        "if a < b and c < d then\n",
+        "if (a<b&&c<d){return e;}\n",
+        "x < y; cost > budget\n",
+    ] {
+        let text = line.repeat(300);
+        let (released, output) = streamed_by_characters(&text);
+
+        assert_eq!(output, redact_secrets(text.clone()));
+        assert!(
+            released >= text.len() - 2 * STREAMING_REDACTION_CARRY_BYTES,
+            "{line:?}: {released} of {} bytes released before the end",
+            text.len()
+        );
+    }
+}
+
+#[test]
+fn streaming_redaction_bounds_the_hold_on_generics_that_never_close() {
+    // Each value here starts like a generic type that never closes, so any of
+    // them could still be spared as code. Past `MAX_RELEASE_PASSES`
+    // look-aheads the redactor gives up on them and redacts.
+    let text = "x = aaaa<bbbb\n".repeat(15_000);
+    let mut redactor = StreamingSecretRedactor::default();
+    let mut output = String::new();
+    for chunk in text.as_bytes().chunks(4096) {
+        output.push_str(&redactor.push(std::str::from_utf8(chunk).expect("ASCII")));
+    }
+    let released = output.len();
+    output.push_str(&redactor.finish());
+
+    assert_eq!(output, redact_secrets(text.clone()));
+    assert!(
+        released >= text.len() - MAX_GENERIC_HOLD_BYTES - 4 * STREAMING_REDACTION_CARRY_BYTES,
+        "{released} of {} bytes released before the end",
+        text.len()
+    );
+}
+
+#[test]
+fn streaming_redaction_holds_a_generic_after_an_assignment_separator() {
+    // The code-shaped value starts after `=`, not after whitespace: the
+    // stream has to recognize the `<` in `password=B<...` as opening a generic
+    // that closes on the next line. Found by the generative stream test.
+    let text = "password=B<ing.._\n>";
+    let (_, output) = streamed_by_characters(text);
+
+    assert_eq!(output, text);
+}
+
+#[test]
+fn streaming_redaction_redacts_a_generic_that_closes_beyond_a_replaced_token() {
+    // The look-ahead that balances a generic runs on text the earlier passes
+    // have shrunk. Measured past a replaced 300-character bearer token it
+    // reached `>`s more than 512 characters of input away, so one-shot
+    // redaction spared a value the stream had already had to redact. Found by
+    // the `untrusted_byte_streams` fuzzer.
+    let text = format!(
+        "i_key = sk-live0123456789abcdef\ntoken: Option<Hash\n  Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.{}\n{}\nu8>>\n",
+        "A".repeat(300),
+        "y".repeat(300)
+    );
+    let one_shot = redact_secrets(text.clone());
+    assert!(
+        one_shot.contains("token: [REDACTED_SECRET]\n"),
+        "a generic that closes beyond a credential is not code: {one_shot}"
+    );
+
+    let (_, output) = streamed_by_characters(&text);
+    assert_eq!(output, one_shot);
 }

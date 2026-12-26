@@ -845,6 +845,6 @@ pub fn compact_reasoning_text(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod generative_tests;
+pub(crate) mod generative_tests;
 #[cfg(test)]
 mod tests;
