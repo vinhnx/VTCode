@@ -351,7 +351,7 @@ below based on the topic area.
 
 - **File**: `docs/development/fuzzing.md`
   - **Content**: Fuzzing Guide
-  - **Topics**: Scope, Oracles, Fuzzer-first fixes, Basic Commands, Corpus and Artifacts
+  - **Topics**: Scope, Oracles, Fuzzer-first fixes, Fuzz script, Basic Commands
   - **User Questions**: "What can you tell me about Fuzzing Guide?", "How does Scope work?", "How does Oracles work?"
 
 - **File**: `docs/development/desktop-gpui-kit-review.md`
@@ -836,7 +836,7 @@ below based on the topic area.
 - **File**: `docs/guides/full-automation.md`
   - **Content**: Full Automation
   - **Topics**: Activation Checklist, Runtime Behaviour, Experimental Decisions Probe, Customising The Allow-List,
-    Propose/Verify Sub-agent
+    Change verification
   - **User Questions**: "What can you tell me about Full Automation?", "How does Activation Checklist work?", "How does
     Runtime Behaviour work?"
 

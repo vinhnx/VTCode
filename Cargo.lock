@@ -449,12 +449,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917"
 dependencies = [
  "clipboard-win",
- "image",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "parking_lot 0.12.5",
  "percent-encoding",
@@ -5828,7 +5825,6 @@ dependencies = [
  "qoi",
  "ravif",
  "rayon",
- "rgb",
  "tiff",
  "zune-core",
  "zune-jpeg",
@@ -7751,8 +7747,6 @@ dependencies = [
 [[package]]
 name = "openai-harmony"
 version = "0.0.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e77e82af451fc95deeb728a40b84db8ee82d341e136c268de415123a560b9b72"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7760,7 +7754,6 @@ dependencies = [
  "clap",
  "fancy-regex 0.13.0",
  "futures",
- "image",
  "regex",
  "reqwest 0.12.28",
  "rustc-hash 1.1.0",
@@ -12182,7 +12175,6 @@ dependencies = [
  "anyhow",
  "async-stream",
  "axum",
- "base64 0.23.1",
  "chrono",
  "clap",
  "futures",
@@ -12250,7 +12242,6 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "dbus-secret-service-keyring-store",
- "dirs 7.0.0",
  "fs2",
  "hostname",
  "keyring-core",
@@ -12279,7 +12270,6 @@ dependencies = [
  "bytes",
  "hashbrown 0.17.2",
  "libc",
- "memchr",
  "nix 0.32.0",
  "parking_lot 0.13.0",
  "path-clean",
@@ -12405,8 +12395,6 @@ dependencies = [
 name = "vtcode-core"
 version = "0.195.0"
 dependencies = [
- "anstream",
- "anstyle",
  "anyhow",
  "arc-swap",
  "assert_fs",
@@ -12472,7 +12460,6 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
- "unicode-width",
  "url",
  "uuid",
  "vtcode-a2a",
@@ -12839,7 +12826,6 @@ dependencies = [
  "anyhow",
  "arboard",
  "arc-swap",
- "base64 0.23.1",
  "better-panic",
  "catppuccin",
  "chrono",
@@ -12851,7 +12837,6 @@ dependencies = [
  "hotpath",
  "human-panic",
  "humantime",
- "image",
  "insta",
  "line-clipping",
  "pulldown-cmark",

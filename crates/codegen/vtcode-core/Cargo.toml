@@ -72,12 +72,9 @@ serde-saphyr = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 # ANSI styling
-anstyle = { workspace = true }
-anstream = { workspace = true }
 colorchoice-clap = "1.0"
 quick_cache = "0.7"
 roff = "1.1"
-unicode-width = { workspace = true }
 # Keep the optional SQLite feature on the stable toolchain: rusqlite 0.40
 # requires libsqlite3-sys 0.38, which uses unstable cfg_select.
 rusqlite = { version = "0.43", features = ["bundled"], optional = true }

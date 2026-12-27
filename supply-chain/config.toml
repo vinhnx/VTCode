@@ -19,6 +19,9 @@ audit-as-crates-io = false
 [policy.mac-notification-sys]
 audit-as-crates-io = true
 
+[policy.openai-harmony]
+audit-as-crates-io = true
+
 [policy.simdutf]
 audit-as-crates-io = true
 

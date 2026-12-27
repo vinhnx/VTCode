@@ -31,7 +31,8 @@ workspace = true
 
 # Override sections to consolidate duplicate dependencies
 [workspace.dependencies]
-arboard = { version = "3.6.1", features = ["wayland-data-control"] }
+# Text only: `image-data`, a default feature, would add TIFF support to `image`.
+arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }
 base64 = "0.23.0"
 crossterm = "0.29"
 schemars = "1.2"
@@ -219,6 +220,9 @@ gpui-component = { path = "patches/gpui-component" }
 # Patched filesnap 0.5.1: gix 0.90.0 for GHSA-q54r-jf2p-rfr2 (see
 # patches/filesnap/PATCH.md). Drop when upstream requires gix >= 0.90.0.
 filesnap = { path = "patches/filesnap" }
+# Patched openai-harmony 0.0.8: without its unused `image` dependency, which
+# turned on every image format (see patches/openai-harmony/PATCH.md).
+openai-harmony = { path = "patches/openai-harmony" }
 vtcode-diff = { path = "crates/common/vtcode-diff" }
 vtcode-commons = { path = "crates/common/vtcode-commons" }
 vtcode-acp = { path = "crates/codegen/vtcode-acp" }

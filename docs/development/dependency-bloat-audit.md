@@ -78,7 +78,7 @@ re-tune profiles without re-measuring; this audit targets the dependency graph i
 | `glob` (vtcode-core) | Distinct API from `ignore` (Pattern/MatchOptions semantics); replacement is non-trivial. |
 | `iana-time-zone` (vtcode-mcp) | Direct usage (`get_timezone()`); depending on chrono's transitive would be unsound. |
 | `rmcp` client+server, `axum`/webmcp stack | Product surface (MCP client, WebMCP server, desktop-server mode). |
-| `openai-harmony` | Only codec for OpenAI gpt-oss harmony encoding; `default = []` so its deps (clap, image, bstr, reqwest 0.12 blocking, fancy-regex 0.13) are mandatory upstream. |
+| `openai-harmony` | Only codec for OpenAI gpt-oss harmony encoding; `default = []` so its deps (clap, bstr, reqwest 0.12 blocking, fancy-regex 0.13) are mandatory upstream. The unused `image` dependency is removed in `patches/openai-harmony`. |
 | `mimalloc` / `tikv-jemallocator` | Allocator design (mutually exclusive cargo features) — the reason `unused_dependencies` stays `warn`, not `deny`. |
 | `[patch.crates-io]` vendored patches | Intentional, each with `patches/<crate>/PATCH.md` rationale. |
 
@@ -137,7 +137,7 @@ test/example-only use, optional-feature enablement, and CI feature legs
 (`clippy --all-features`, desktop gate, `docs.rs all-features`) before its
 verdict. Apparent-but-false leads found and rejected this round include
 `tokio/test-util` (dev-dependency only) and format-trimming `image`
-(clipboard `image::open` accepts user files in any format).
+(clipboard `image::open` accepted user files in any format; that code is gone, see the 2026-12-27 update).
 
 | Dependency | Verdict |
 | --- | --- |
@@ -146,7 +146,7 @@ verdict. Apparent-but-false leads found and rejected this round include
 | `rig` / `rig-core` | KEEP. Request/response types used in `vtcode-llm` builders. |
 | `jsonschema` | KEEP. Tool-argument validation in `vtcode-core` + MCP. |
 | `rmcp` (client+server) | KEEP. MCP product surface; unification means per-crate feature trims save nothing in the CLI graph. |
-| `image` jpeg/png/gif/webp | KEEP all formats (see false-warning note above). |
+| `image` jpeg/png/gif/webp | KEEP these four. The other formats came from `openai-harmony` and `arboard` defaults and are now off (2026-12-27 update). |
 | `better-panic` + `human-panic` + `color-eyre` | KEEP all three; each has call sites in `vtcode-ui` panic hook. |
 | `rusqlite` (`bundled`, optional) | KEEP. Behind `vtcode-core/sqlite`, enabled by no shipped edge; zero linked cost today. |
 | `walkdir` (vtcode-memory) | KEEP. Two real call sites; swapping to `ignore` would heavyen the published crate for ~0 linked saving. |
@@ -239,9 +239,23 @@ copy), so the packaged verification build cannot resolve it; in-tree
 
 | Candidate | Verdict |
 | --- | --- |
-| `arboard` `default-features = false` (drop `image-data`) | REJECT. `vtcode-ui` clipboard paste calls `Clipboard::get_image()` (`session/clipboard_image.rs:340`), which is gated by `image-data`. Trimming would break a product path for zero shipped saving (`image` is already a direct dep of the same crates). |
+| `arboard` `default-features = false` (drop `image-data`) | REJECT, reversed on 2026-12-27 because the image paste code is gone. `vtcode-ui` clipboard paste calls `Clipboard::get_image()` (`session/clipboard_image.rs:340`), which is gated by `image-data`. Trimming would break a product path for zero shipped saving (`image` is already a direct dep of the same crates). |
 | Feature-gate `vtcode-commons` `http`/`tokens` (drop `reqwest`/`tiktoken` for minimal consumers) | REJECT for now. `http` is used by core, llm, config, auth, a2a, mcp, and root; `http_body` by core, llm, auth, a2a, and root; `tokens` by core, llm, and root — the shipped binary's union enables all three regardless, so unification makes the shipped saving exactly zero while churning every manifest. Revisit only if a genuinely HTTP-free consumer of commons appears. |
 | `axum` defaults (`form`, `query`, `matched-path`, `original-uri`, `tower-log`) off | DEFER. Consumers declare only partial subsets (`json`/`macros`, `ws`) and still rely on defaults elsewhere (`vtcode-auth` uses the `Query` extractor at `oauth_server.rs:280` and needs `http1`/`tokio` for `axum::serve` at `:187`); trimming is per-consumer archaeology across six manifests for code the shipped binary already dead-strips. Revisit if the axum surface grows. |
+
+## Update (2026-12-27): `image` formats
+
+The workspace asks `image` for JPEG, PNG, GIF, and WebP, but the CLI binary was built with every format. Cargo merges
+features across the build, and two dependencies turned the rest on:
+
+- `openai-harmony` depends on `image` with default features and never uses it. `patches/openai-harmony` removes it.
+- `arboard` enables TIFF through its default `image-data` feature. Its only user, image paste in `vtcode-ui`, was removed
+  in `9bd28f461`, so the workspace now sets `default-features = false`.
+
+Measured on macOS arm64, stripped release build: 32,811,528 to 32,147,192 bytes (-664 KB, 2.0%).
+
+The desktop app still builds every format, because `gpui` needs them. Check the CLI with
+`cargo tree --locked -e features -p vtcode -i image --depth 1`.
 
 ## Ongoing policy
 
