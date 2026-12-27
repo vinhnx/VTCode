@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// # Example
 ///
 /// ```toml
-/// [providers.openai]
+/// [provider_overrides.openai]
 /// models = [
 ///     "ft:gpt-5.4:my-org:custom-model:v1",
 ///     "my-custom-model",
@@ -29,9 +29,10 @@ pub struct ProviderOverrideConfig {
 
     /// Optional base URL override for the provider endpoint.
     ///
-    /// When set, custom models from this override are routed to the
-    /// specified endpoint instead of the provider's default. Values from
-    /// repository-controlled workspace/project layers are rejected.
+    /// When set, every request to this provider goes to the specified
+    /// endpoint. It wins over the provider's base URL environment variable.
+    /// Values from repository-controlled workspace/project layers are
+    /// rejected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
 
@@ -52,19 +53,19 @@ impl ProviderOverrideConfig {
         for model in &self.models {
             let trimmed = model.trim();
             if trimmed.is_empty() {
-                return Err(format!("providers[{provider_name}]: `models` entries must not be empty"));
+                return Err(format!("provider_overrides[{provider_name}]: `models` entries must not be empty"));
             }
             if !seen.insert(trimmed.to_lowercase()) {
-                return Err(format!("providers[{provider_name}]: duplicate model `{trimmed}`"));
+                return Err(format!("provider_overrides[{provider_name}]: duplicate model `{trimmed}`"));
             }
         }
         if let Some(base_url) = &self.base_url {
             if base_url.trim().is_empty() {
-                return Err(format!("providers[{provider_name}]: `base_url` must not be empty"));
+                return Err(format!("provider_overrides[{provider_name}]: `base_url` must not be empty"));
             }
             if let Err(error) = vtcode_commons::validation::validate_secure_http_url(
                 base_url,
-                &format!("providers[{provider_name}].base_url"),
+                &format!("provider_overrides[{provider_name}].base_url"),
             ) {
                 return Err(format!("{error:#}"));
             }
@@ -72,12 +73,12 @@ impl ProviderOverrideConfig {
         if let Some(api_key_env) = &self.api_key_env
             && api_key_env.trim().is_empty()
         {
-            return Err(format!("providers[{provider_name}]: `api_key_env` must not be empty"));
+            return Err(format!("provider_overrides[{provider_name}]: `api_key_env` must not be empty"));
         }
         if let Some(api_key_env) = &self.api_key_env
             && let Err(err) = crate::auth::CredentialIdentity::new(provider_name, api_key_env)
         {
-            return Err(format!("providers[{provider_name}]: invalid `api_key_env`: {err}"));
+            return Err(format!("provider_overrides[{provider_name}]: invalid `api_key_env`: {err}"));
         }
         Ok(())
     }

@@ -367,3 +367,31 @@ fn apply_stream_delta_handles_rewrites() {
     assert_eq!(GeminiProvider::apply_stream_delta(&mut acc, "Hello"), None);
     assert_eq!(acc, "Hello");
 }
+
+#[test]
+fn rate_limit_reports_the_server_wait_and_stays_retryable() {
+    use reqwest::header::{HeaderMap, HeaderValue, RETRY_AFTER};
+
+    let body = json!({"error": {
+        "code": 429,
+        "message": "You exceeded your current quota.",
+        "status": "RESOURCE_EXHAUSTED",
+        "details": [
+            {"@type": "type.googleapis.com/google.rpc.Help"},
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "34.07s"}
+        ]
+    }})
+    .to_string();
+    let mut with_header = HeaderMap::new();
+    with_header.insert(RETRY_AFTER, HeaderValue::from_static("12"));
+
+    for (headers, body, expected) in [
+        (&HeaderMap::new(), body.as_str(), Some("34.07")),
+        (&with_header, body.as_str(), Some("12")),
+        (&HeaderMap::new(), "Too many requests", None),
+    ] {
+        let error = GeminiProvider::handle_http_error(reqwest::StatusCode::TOO_MANY_REQUESTS, headers, body);
+        assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), expected);
+        assert_eq!(vtcode_commons::ErrorCategory::from(&error), vtcode_commons::ErrorCategory::RateLimit);
+    }
+}

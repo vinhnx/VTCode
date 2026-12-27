@@ -215,17 +215,13 @@ pub(super) async fn sync_copilot_runtime_if_active(ctx: &mut SlashCommandContext
         COPILOT_PROVIDER,
         ProviderConfig {
             api_key: Some(String::new()),
-            copilot_auth: ctx.vt_cfg.as_ref().map(|cfg| cfg.auth.copilot.clone()),
-            base_url: None,
             model: Some(ctx.config.model.clone()),
             prompt_cache: Some(ctx.config.prompt_cache.clone()),
-            timeouts: None,
-            openai: ctx.vt_cfg.as_ref().map(|cfg| cfg.provider.openai.clone()),
-            anthropic: configured_anthropic_config(ctx.vt_cfg.as_ref()),
-            openrouter: None,
             model_behavior: ctx.config.model_behavior.clone(),
             workspace_root: Some(ctx.config.workspace.clone()),
-        },
+            ..Default::default()
+        }
+        .with_optional_settings(COPILOT_PROVIDER, ctx.vt_cfg.as_ref()),
     )?;
     *ctx.provider_client = provider;
     ctx.config.api_key.clear();

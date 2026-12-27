@@ -12,15 +12,19 @@ use vtcode_config::TimeoutsConfig;
 pub struct HttpClientFactory;
 
 impl HttpClientFactory {
-    /// Create an HTTP client for standard LLM API requests.
+    /// Create the HTTP client a provider uses for both streaming and
+    /// non-streaming completions.
     ///
-    /// The request budget comes from `default_ceiling_seconds`; the connect phase
-    /// comes from `http_connect_seconds`, so a slow or high-latency link can be
-    /// tuned independently of how long a completion may run.
+    /// `default_ceiling_seconds` bounds silence, so a hung request still fails
+    /// on the ordinary budget; `streaming_ceiling_seconds` bounds the whole
+    /// exchange, so a stream that keeps producing output is not cut off early.
+    /// The connect phase comes from `http_connect_seconds`.
     pub fn for_llm(config: &TimeoutsConfig) -> Client {
-        vtcode_commons::http::create_origin_bound_client_with_timeouts(
+        let idle = Self::llm_timeout(config);
+        vtcode_commons::http::create_origin_bound_completion_client(
             Self::connect_timeout(config),
-            Self::llm_timeout(config),
+            idle,
+            Self::streaming_timeout(config).max(idle),
         )
     }
 
@@ -53,16 +57,20 @@ impl HttpClientFactory {
     /// Uses the `streaming_ceiling_seconds` from TimeoutsConfig.
     /// Streaming requests typically take longer as they wait for incremental output.
     pub fn for_streaming(config: &TimeoutsConfig) -> Client {
+        vtcode_commons::http::create_origin_bound_streaming_client_with_timeouts(
+            Self::connect_timeout(config),
+            Self::streaming_timeout(config),
+        )
+    }
+
+    fn streaming_timeout(config: &TimeoutsConfig) -> Duration {
         let timeout_secs = if config.streaming_ceiling_seconds > 0 {
             config.streaming_ceiling_seconds
         } else {
             600 // 10 minutes fallback for streaming
         };
 
-        vtcode_commons::http::create_origin_bound_streaming_client_with_timeouts(
-            Self::connect_timeout(config),
-            Duration::from_secs(timeout_secs),
-        )
+        Duration::from_secs(timeout_secs)
     }
 
     /// Create a default HTTP client with reasonable defaults.
@@ -263,5 +271,69 @@ mod tests {
         server_task.await.expect("server completes");
         assert_eq!(hits.load(Ordering::SeqCst), 2, "both hops must reach the same origin");
         assert_eq!(authed.load(Ordering::SeqCst), 2, "credentials stay attached within the origin");
+    }
+
+    /// Serve one response whose body arrives as `chunks` pieces, `gap` apart.
+    async fn serve_paced_body(chunks: usize, gap: Duration) -> std::net::SocketAddr {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind listener");
+        let addr = listener.local_addr().expect("listener addr");
+        let _server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept client");
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).await;
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {chunks}\r\nconnection: close\r\n\r\n");
+            drop(stream.write_all(head.as_bytes()).await);
+            for _ in 0..chunks {
+                tokio::time::sleep(gap).await;
+                drop(stream.write_all(b"x").await);
+            }
+        });
+        addr
+    }
+
+    async fn read_paced_body(config: &TimeoutsConfig, chunks: usize, gap: Duration) -> anyhow::Result<String> {
+        let addr = serve_paced_body(chunks, gap).await;
+        let response = HttpClientFactory::for_llm(config).get(format!("http://{addr}/")).send().await?;
+        let limit = vtcode_commons::http_body::API_BODY_LIMIT_BYTES;
+        Ok(vtcode_commons::http_body::read_text_limited(response, limit).await?)
+    }
+
+    /// One client serves streaming and non-streaming calls, so a stream that
+    /// keeps producing output must outlive `default_ceiling_seconds`.
+    #[tokio::test]
+    async fn for_llm_keeps_an_active_stream_past_the_default_ceiling() {
+        let config = TimeoutsConfig {
+            default_ceiling_seconds: 1,
+            streaming_ceiling_seconds: 30,
+            ..Default::default()
+        };
+        let body = read_paced_body(&config, 6, Duration::from_millis(300))
+            .await
+            .expect("active stream");
+        assert_eq!(body, "xxxxxx");
+    }
+
+    #[tokio::test]
+    async fn for_llm_stops_a_silent_response_at_the_default_ceiling() {
+        let config = TimeoutsConfig {
+            default_ceiling_seconds: 1,
+            streaming_ceiling_seconds: 30,
+            ..Default::default()
+        };
+        let started = std::time::Instant::now();
+        assert!(read_paced_body(&config, 1, Duration::from_secs(20)).await.is_err());
+        assert!(started.elapsed() < Duration::from_secs(10), "silence must not wait for the streaming ceiling");
+    }
+
+    #[tokio::test]
+    async fn for_llm_stops_an_active_stream_at_the_streaming_ceiling() {
+        let config = TimeoutsConfig {
+            default_ceiling_seconds: 1,
+            streaming_ceiling_seconds: 2,
+            ..Default::default()
+        };
+        assert!(read_paced_body(&config, 20, Duration::from_millis(300)).await.is_err());
     }
 }

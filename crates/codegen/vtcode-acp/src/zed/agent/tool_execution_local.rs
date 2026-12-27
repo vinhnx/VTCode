@@ -9,6 +9,7 @@ use crate::tooling::{
     TOOL_LIST_FILES_SUMMARY_MAX_ITEMS, TOOL_LIST_FILES_URI_ARG, TOOL_READ_FILE_LIMIT_ARG, TOOL_READ_FILE_LINE_ARG,
 };
 use crate::zed::connection::ConnectionHandle;
+use crate::zed::types::SessionHandle;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -42,7 +43,7 @@ impl ZedAgent {
         };
         let workspace = &self.config.workspace;
         let request = build_permission_request(workspace, workspace, tool_name, Some(args));
-        if evaluate_effective_permissions(&self.permissions_config, agent_permissions, workspace, workspace, &request)
+        if evaluate_effective_permissions(&self.settings.permissions, agent_permissions, workspace, workspace, &request)
             == ResolvedPermissionDecision::Deny
         {
             return Err(format!("Tool '{tool_name}' is denied by primary agent '{primary_agent}' permissions"));
@@ -99,6 +100,36 @@ impl ZedAgent {
             }
             (None, None) => ToolExecutionReport::failure(tool_name, "Tool execution finished without output or error"),
         }
+    }
+
+    /// Stop the foreground commands of a cancelled prompt.
+    ///
+    /// Dropping a tool call only abandons the wait; the process belongs to the
+    /// registry. Background commands are the user's and keep running.
+    pub(super) async fn stop_prompt_commands(&self, session: &SessionHandle) {
+        let ids = match session.commands.lock() {
+            Ok(mut commands) => std::mem::take(&mut *commands),
+            Err(_) => return,
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let running = self.local_tool_registry.in_progress_foreground_exec_sessions(usize::MAX).await;
+        let stops = running
+            .iter()
+            .map(|command| command.id.as_str())
+            .filter(|id| ids.contains(*id))
+            .map(|id| async move {
+                let manager = self.local_tool_registry.exec_session_manager();
+                let stopped = match manager.force_terminate_session(id).await {
+                    Ok(()) => self.local_tool_registry.close_harness_exec_session(id).await,
+                    Err(error) => Err(error),
+                };
+                if let Err(error) = stopped {
+                    warn!(command_session = id, %error, "Failed to stop the command of a cancelled prompt");
+                }
+            });
+        drop(futures::future::join_all(stops).await);
     }
 
     /// Reserve the registry's one-shot approval for a call the ACP client just granted.

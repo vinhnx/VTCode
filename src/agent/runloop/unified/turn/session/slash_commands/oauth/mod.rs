@@ -1,6 +1,5 @@
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
-use crate::agent::runloop::unified::session_setup::configured_anthropic_config;
 use anstyle::{AnsiColor, Color, Effects, Style as AnsiStyle};
 use anyhow::Result;
 use vtcode_auth::{AuthCredentialsStoreMode, AuthStatus};

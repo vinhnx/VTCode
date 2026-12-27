@@ -51,7 +51,7 @@ impl DynamicModelRegistry {
             ..Self::default()
         };
         let (endpoints, mut cache_store) =
-            tokio::join!(ProviderEndpointConfig::gather(workspace), CachedDynamicModelStore::load());
+            tokio::join!(ProviderEndpointConfig::gather(vt_cfg), CachedDynamicModelStore::load());
         let workspace_root = Arc::new(
             workspace
                 .map(Path::to_path_buf)

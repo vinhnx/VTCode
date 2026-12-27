@@ -13,16 +13,8 @@ pub(super) struct HttpFetchFailure {
 }
 
 pub(super) fn retry_after_ms(value: &str) -> Option<u64> {
-    if let Ok(seconds) = value.trim().parse::<u64>() {
-        return Some(seconds.saturating_mul(1000));
-    }
-    let deadline = chrono::DateTime::parse_from_rfc2822(value).ok()?;
-    Some(
-        (deadline.with_timezone(&chrono::Utc) - chrono::Utc::now())
-            .num_milliseconds()
-            .max(0)
-            .cast_unsigned(),
-    )
+    let delay = crate::retry_after::parse_retry_after_header(value)?;
+    Some(u64::try_from(delay.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Build a structured error response for a failed `web_fetch` call.

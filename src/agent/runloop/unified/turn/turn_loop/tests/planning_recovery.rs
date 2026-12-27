@@ -46,6 +46,7 @@ pub(super) enum Reply {
     RepairedDraft,
     Cancel,
     ProviderFailure,
+    LongRateLimit,
 }
 
 pub(super) struct PlanningRecoveryProvider {
@@ -78,6 +79,19 @@ impl uni::LLMProvider for PlanningRecoveryProvider {
                 metadata: None,
             });
         }
+        if matches!(reply, Reply::LongRateLimit) {
+            return Err(uni::LLMError::RateLimit {
+                metadata: Some(vtcode_commons::llm::LLMErrorMetadata::new(
+                    "OpenAI",
+                    Some(429),
+                    None,
+                    None,
+                    None,
+                    Some("3600".into()),
+                    None,
+                )),
+            });
+        }
         if matches!(reply, Reply::Cancel) {
             self.cancellation.as_ref().expect("cancellation state").request_local_cancel();
             return Err(uni::LLMError::Provider {
@@ -90,7 +104,9 @@ impl uni::LLMProvider for PlanningRecoveryProvider {
             Reply::ApprovalOnly => Some("The plan is ready. Please approve implementation.".into()),
             Reply::InvalidDraft => Some(format!("<proposed_plan>\n{RETAINED_DRAFT}\n</proposed_plan>")),
             Reply::RepairedDraft => Some(format!("<proposed_plan>\n{REPAIRED_DRAFT}\n</proposed_plan>")),
-            Reply::Cancel | Reply::ProviderFailure => panic!("failures must return before response assembly"),
+            Reply::Cancel | Reply::ProviderFailure | Reply::LongRateLimit => {
+                panic!("failures must return before response assembly")
+            }
         };
         let tool_calls = matches!(reply, Reply::NativeToolCall).then(|| {
             vec![uni::ToolCall::function(
@@ -505,6 +521,31 @@ async fn planning_recovery_transport_retries_share_the_three_actual_dispatch_all
             );
         }
     }
+}
+
+/// A wait past the automatic limit must hand off to the user instead of
+/// spending the remaining allowance on requests that are certain to fail.
+#[tokio::test]
+async fn planning_recovery_long_rate_limit_waits_for_input_after_one_request() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+    backing.activate_planning_for_test();
+    backing.activate_tool_free_recovery_for_test("Planning research guard reached.");
+    let harness = backing.enable_harness_emitter();
+    let requests = install_script(&mut backing, &[Reply::LongRateLimit, Reply::RepairedDraft]);
+    let mut history = retained_history();
+    let mut renderer = AnsiRenderer::stdout();
+    let mut ctx = backing.turn_loop_context();
+    ctx.renderer = &mut renderer;
+    let outcome = run_turn_loop(&mut history, ctx).await.expect("bounded rate-limit handoff");
+
+    assert_tool_free(&requests, 1);
+    assert!(
+        matches!(outcome.result, TurnLoopResult::Blocked { reason: Some(reason) } if reason == "planning awaiting input")
+    );
+    let saved = checkpoints(&harness);
+    let last = saved.last().expect("awaiting-input checkpoint");
+    assert_eq!(last.outcome, PlanningOutcome::AwaitingInput);
+    assert_eq!(last.best_draft.as_deref(), Some(RETAINED_DRAFT.trim()));
 }
 
 pub(super) struct RecoveryModalFixture {

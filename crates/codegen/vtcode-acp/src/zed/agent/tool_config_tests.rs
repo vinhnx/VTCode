@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
-use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_config::{SubagentDiscoveryInput, discover_subagents};
 use vtcode_core::config::constants::tools;
 use vtcode_core::config::core::PromptCachingConfig;
@@ -16,7 +15,7 @@ use vtcode_core::config::tool_call_delay_for_rate;
 use vtcode_core::config::types::{
     AgentConfig as CoreAgentConfig, ModelSelectionSource, ReasoningEffortLevel, UiSurfacePreference,
 };
-use vtcode_core::config::{AgentClientProtocolZedConfig, CommandsConfig, ToolProfile, ToolsConfig};
+use vtcode_core::config::{ToolProfile, ToolsConfig, VTCodeConfig};
 use vtcode_core::core::agent::snapshots::{DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS};
 use vtcode_core::llm::provider::{MessageRole, ToolDefinition};
 
@@ -47,30 +46,15 @@ async fn build_agent_with_tools_config(workspace: &Path, tools_config: ToolsConf
         model_behavior: None,
     };
 
-    let mut zed_config = AgentClientProtocolZedConfig::default();
-    zed_config.tools.list_files = true;
-    zed_config.tools.read_file = false;
-
     let mut discovery_input = SubagentDiscoveryInput::new(workspace.to_path_buf());
     discovery_input.include_user_agents = false;
     let discovered = discover_subagents(&discovery_input).expect("discover primary agents");
     let primary_agents = PrimaryAgentCatalog::from_specs_with_default(&discovered.effective, "build");
 
-    ZedAgent::new(
-        core_config,
-        false,
-        AuthCredentialsStoreMode::default(),
-        zed_config,
-        tools_config,
-        CommandsConfig::default(),
-        String::new(),
-        Some("Zed".to_string()),
-        primary_agents,
-        vtcode_config::SandboxConfig::default(),
-        vtcode_config::core::permissions::PermissionsConfig::default(),
-        Vec::new(),
-    )
-    .await
+    let mut settings = Box::new(VTCodeConfig { tools: tools_config, ..VTCodeConfig::default() });
+    settings.acp.zed.tools.list_files = true;
+    settings.acp.zed.tools.read_file = false;
+    ZedAgent::new(core_config, settings, String::new(), Some("Zed".to_string()), primary_agents).await
 }
 
 #[test]

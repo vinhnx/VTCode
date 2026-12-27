@@ -29,7 +29,7 @@
 
 use super::super::constants::*;
 use super::super::helpers::{agent_implementation_info, text_chunk};
-use super::super::types::{PlanProgress, ToolRuntime};
+use super::super::types::{PlanProgress, SessionHandle, ToolRuntime};
 use super::ZedAgent;
 use crate::acp;
 use crate::acp::Error as SdkError;
@@ -49,9 +49,11 @@ use serde_json::json;
 use std::sync::Arc;
 use tracing::warn;
 use vtcode_core::config::api_keys::{ApiKeySources, get_api_key_with_mode};
+use vtcode_core::error::{ErrorCode, VtCodeError};
 use vtcode_core::llm::factory::ProviderConfig;
 use vtcode_core::llm::factory::create_provider_with_config;
-use vtcode_core::llm::provider::{LLMProvider, LLMRequest, LLMStreamEvent, Message};
+use vtcode_core::llm::provider::{LLMError, LLMProvider, LLMRequest, LLMStreamEvent, Message};
+use vtcode_core::retry::{RetryEvent, run_with_retry, task_retry_policy};
 
 /// Register every SACP `AgentToClient` request/notification handler that the
 /// vtcode bridge implements. The agent must be `Send + Sync + 'static` so
@@ -321,7 +323,7 @@ async fn handle_logout(request_cx: Responder<LogoutResponse>) -> Result<(), SdkE
 
 async fn handle_cancel(agent: Arc<ZedAgent>, notif: CancelNotification) -> Result<(), SdkError> {
     if let Some(session) = agent.session_handle(&notif.session_id) {
-        session.cancel_flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        session.cancel.cancel();
     }
     Ok(())
 }
@@ -340,10 +342,17 @@ async fn handle_prompt(
     // was registered globally by `run_acp_agent` — we do not re-wrap
     // `cx` into a new handle here, that would race with concurrent
     // prompts on the agent's internal `Mutex<Option<Arc<ConnectionHandle>>>`.
+    //
+    // Begin the prompt here, not in the spawned task: a cancel that arrives
+    // before that task first runs would otherwise count as an earlier one.
+    let session = agent.session_handle(&req.session_id).map(SessionHandle::begin_prompt);
     cx.spawn({
         let agent = Arc::clone(&agent);
         async move {
-            let result = run_prompt(agent, req).await;
+            let result = run_prompt(Arc::clone(&agent), session.clone(), req).await;
+            if let Some(session) = session.filter(|session| session.cancel.is_cancelled()) {
+                agent.stop_prompt_commands(&session).await;
+            }
             if let Err(error) = request_cx.respond_with_result(result) {
                 warn!(%error, "Failed to send prompt response");
             }
@@ -354,12 +363,35 @@ async fn handle_prompt(
     Ok(())
 }
 
-async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptResponse, SdkError> {
-    let Some(session) = agent.session_handle(&args.session_id) else {
+/// Send a model request, and resend it while the failure is transient.
+async fn with_retry<T, F, Fut>(max_retries: u32, mut send: F) -> Result<T, SdkError>
+where
+    F: FnMut() -> Fut + Send,
+    Fut: Future<Output = Result<T, LLMError>> + Send,
+{
+    run_with_retry(
+        &task_retry_policy(max_retries),
+        &mut send,
+        |_, event| {
+            if let RetryEvent::Backoff { attempt, error, delay, .. } = event {
+                warn!(attempt = attempt + 1, %error, ?delay, "Model request failed; retrying");
+            }
+        },
+        |send| Box::pin(async move { send().await }),
+        |_| VtCodeError::execution(ErrorCode::LLMProviderError, "the model request was not sent"),
+    )
+    .await
+    .map_err(|error| SdkError::internal_error().data(error.to_string()))
+}
+
+async fn run_prompt(
+    agent: Arc<ZedAgent>,
+    session: Option<SessionHandle>,
+    args: PromptRequest,
+) -> Result<PromptResponse, SdkError> {
+    let Some(session) = session else {
         return Err(SdkError::invalid_params().data(json!({ "reason": "unknown_session" })));
     };
-
-    session.cancel_flag.store(false, std::sync::atomic::Ordering::Relaxed);
 
     let user_message = agent.resolve_prompt(&args.session_id, &args.prompt).await?;
 
@@ -372,6 +404,7 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
 
     let provider = build_session_provider(&agent, &session_provider_name, &session_model)?;
 
+    let max_retries = agent.settings.agent.max_task_retries;
     let supports_streaming = provider.supports_streaming();
     let reasoning_effort = if session_reasoning_effort == vtcode_core::config::types::ReasoningEffortLevel::None {
         None
@@ -380,7 +413,7 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
             provider.as_ref(),
             &session_model,
             session_reasoning_effort,
-            agent.allow_reasoning_effort_downgrade,
+            agent.settings.agent.allow_reasoning_effort_downgrade,
         )
         .map_err(|error| {
             SdkError::invalid_params().data(json!({
@@ -442,20 +475,25 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
             ..Default::default()
         };
 
-        let mut stream = provider
-            .stream(request)
-            .await
-            .map_err(|err| SdkError::internal_error().data(err.to_string()))?;
+        // Only opening the stream is retried: after the first event, the
+        // client has already shown part of the answer.
+        let opening = with_retry(max_retries, || provider.stream(request.clone()));
+        let Some(opened) = session.cancel.race(opening).await else {
+            return Ok(PromptResponse::new(acp::StopReason::Cancelled));
+        };
+        let mut stream = opened?;
 
         drop(agent.advance_plan_to_response(&args.session_id, &mut plan).await);
 
-        while let Some(event) = stream.next().await {
-            let event = event.map_err(|err| SdkError::internal_error().data(err.to_string()))?;
-
-            if session.cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+        loop {
+            let Some(next) = session.cancel.race(stream.next()).await else {
                 stop_reason = acp::StopReason::Cancelled;
                 break;
-            }
+            };
+            let Some(event) = next else {
+                break;
+            };
+            let event = event.map_err(|err| SdkError::internal_error().data(err.to_string()))?;
 
             match event {
                 LLMStreamEvent::Token { delta } => {
@@ -512,11 +550,6 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
         }
     } else {
         loop {
-            if session.cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
-                stop_reason = acp::StopReason::Cancelled;
-                break;
-            }
-
             let request = LLMRequest {
                 messages: Arc::new(messages.clone()),
                 model: session_model.clone(),
@@ -526,15 +559,12 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
                 ..Default::default()
             };
 
-            let response = provider
-                .generate(request)
-                .await
-                .map_err(|err| SdkError::internal_error().data(err.to_string()))?;
-
-            if session.cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+            let answer = with_retry(max_retries, || provider.generate(request.clone()));
+            let Some(response) = session.cancel.race(answer).await else {
                 stop_reason = acp::StopReason::Cancelled;
                 break;
-            }
+            };
+            let response = response?;
 
             if tools_allowed && let Some(tool_calls) = response.tool_calls.clone().filter(|calls| !calls.is_empty()) {
                 if plan.start_context() {
@@ -557,7 +587,7 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
                 for result in tool_results {
                     agent.push_message(&session, Message::tool_response(result.tool_call_id, result.llm_response));
                 }
-                if session.cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                if session.cancel.is_cancelled() {
                     stop_reason = acp::StopReason::Cancelled;
                     break;
                 }
@@ -577,7 +607,7 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
             if let Some(content) = &response.content {
                 if !content.is_empty() {
                     drop(agent.advance_plan_to_response(&args.session_id, &mut plan).await);
-                    if session.cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                    if session.cancel.is_cancelled() {
                         stop_reason = acp::StopReason::Cancelled;
                         break;
                     }
@@ -592,7 +622,7 @@ async fn run_prompt(agent: Arc<ZedAgent>, args: PromptRequest) -> Result<PromptR
             }
 
             if let Some(reasoning) = response.reasoning.filter(|reasoning| !reasoning.is_empty()) {
-                if session.cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                if session.cancel.is_cancelled() {
                     stop_reason = acp::StopReason::Cancelled;
                     break;
                 }
@@ -636,8 +666,9 @@ pub(super) fn build_session_provider(
     // selection-time filtering — so prompts and compaction can never route
     // session content to an excluded provider, and no credential is loaded
     // for one.
-    if !agent.providers_whitelist.is_empty()
+    if !agent.settings.providers_whitelist.is_empty()
         && !agent
+            .settings
             .providers_whitelist
             .iter()
             .any(|allowed| allowed.eq_ignore_ascii_case(provider_name))
@@ -649,24 +680,20 @@ pub(super) fn build_session_provider(
     let api_key = if provider_name.eq_ignore_ascii_case(&agent.config.provider) && !agent.config.api_key.is_empty() {
         agent.config.api_key.clone()
     } else {
-        get_api_key_with_mode(provider_name, &ApiKeySources::default(), agent.credential_storage_mode)
+        get_api_key_with_mode(provider_name, &ApiKeySources::default(), agent.settings.agent.credential_storage_mode)
             .unwrap_or_default()
     };
     create_provider_with_config(
         provider_name,
         ProviderConfig {
             api_key: Some(api_key),
-            copilot_auth: None,
-            base_url: None,
             model: Some(model.to_string()),
             prompt_cache: Some(agent.config.prompt_cache.clone()),
-            timeouts: None,
-            openai: None,
-            anthropic: None,
-            openrouter: None,
             model_behavior: agent.config.model_behavior.clone(),
             workspace_root: Some(agent.config.workspace.clone()),
-        },
+            ..Default::default()
+        }
+        .with_settings(provider_name, &agent.settings),
     )
     .map_err(|err| SdkError::internal_error().data(err.to_string()))
 }

@@ -21,7 +21,6 @@ pub(crate) use crate::agent::runloop::unified::model_switch_compaction::ModelSwi
 use crate::agent::runloop::welcome::SessionBootstrap;
 
 use crate::agent::runloop::ui::build_inline_header_context;
-use crate::agent::runloop::unified::session_setup::configured_anthropic_config;
 
 fn service_tier_message_label(service_tier: Option<vtcode_config::OpenAIServiceTier>) -> &'static str {
     match service_tier {
@@ -394,7 +393,7 @@ async fn resolve_runtime_api_key(
 /// Provider client configuration for a model picked mid-session. It carries
 /// the same workspace provider sections as the startup client
 /// (`session_setup::create_provider_client`), with the picker's OpenAI service
-/// tier applied on top.
+/// tier and Anthropic speed applied on top.
 fn selected_provider_config(
     selection: &ModelSelectionResult,
     auth_cfg: &VTCodeConfig,
@@ -405,32 +404,21 @@ fn selected_provider_config(
     if selection.service_tier_supported {
         openai.service_tier = selection.service_tier;
     }
-    let mut anthropic = configured_anthropic_config(Some(auth_cfg));
-    if let Some(speed) = selection.anthropic_speed
-        && let Some(anthropic) = anthropic.as_mut()
-    {
+    let mut anthropic = auth_cfg.provider.anthropic.clone();
+    if let Some(speed) = selection.anthropic_speed {
         anthropic.speed = Some(speed);
     }
     ProviderConfig {
         api_key: Some(api_key.to_string()),
-        copilot_auth: Some(auth_cfg.auth.copilot.clone()),
-        base_url: (selection.provider == "anthropic")
-            .then(|| {
-                auth_cfg
-                    .provider_overrides
-                    .get("anthropic")
-                    .and_then(|config| config.base_url.clone())
-            })
-            .flatten(),
         model: Some(selection.model.clone()),
         prompt_cache: Some(config.prompt_cache.clone()),
-        timeouts: None,
         openai: Some(openai),
-        anthropic,
-        openrouter: Some(auth_cfg.provider.openrouter.clone()),
+        anthropic: Some(anthropic),
         model_behavior: config.model_behavior.clone(),
         workspace_root: Some(config.workspace.clone()),
+        ..Default::default()
     }
+    .with_settings(&selection.provider, auth_cfg)
 }
 
 #[cfg(test)]

@@ -88,8 +88,10 @@ impl OllamaClient {
     /// Start a model pull and return a stream of events.
     async fn pull_model_stream(&self, model: &str) -> io::Result<BoxStream<'static, OllamaPullEvent>> {
         let url = format!("{}/api/pull", self.host_root.trim_end_matches('/'));
-        let resp = self
-            .client
+        // A pull moves gigabytes and can go quiet while Ollama verifies the
+        // digest, so neither the metadata budget nor an idle limit fits. The
+        // connect phase stays bounded, and dropping the future cancels the pull.
+        let resp = vtcode_commons::http::create_origin_bound_streaming_client()
             .post(url)
             .json(&serde_json::json!({"model": model, "stream": true}))
             .send()
@@ -101,6 +103,7 @@ impl OllamaClient {
         }
 
         let mut stream = resp.bytes_stream();
+        let mut decoder = crate::providers::shared::Utf8StreamDecoder::new();
         let mut buf = String::new();
         // Persistent cursor over complete lines, mirroring the shared SSE
         // pump: resumes past the retained tail instead of rescanning from
@@ -109,52 +112,53 @@ impl OllamaClient {
         let mut offset = 0usize;
 
         let s = async_stream::stream! {
-            while let Some(chunk) = stream.next().await {
-                match chunk {
-                    Ok(bytes) => {
-                        if let Ok(text) = std::str::from_utf8(&bytes) {
-                            buf.push_str(text);
-                            // Offset cursor over complete lines, compacted once
-                            // per chunk after the loop (shared SSE pump pattern).
-                            // The parsed `Value` is owned, so no borrow of `buf`
-                            // is live across a `yield`.
-                            while let Some(rel_pos) = buf[offset..].find('\n') {
-                                let pos = offset + rel_pos;
-                                let text = buf[offset..pos].trim();
-                                offset = pos + 1;
-                                if text.is_empty() { continue; }
-                                if let Ok(value) = serde_json::from_str::<JsonValue>(text) {
-                                    for ev in super::parser::pull_events_from_value(&value) {
-                                        yield ev;
-                                    }
-                                    if let Some(err_msg) = value.get("error").and_then(|e| e.as_str()) {
-                                        yield OllamaPullEvent::Error(err_msg.to_string());
-                                        return;
-                                    }
-                                }
-                            }
-                            crate::providers::shared::drain_consumed_sse_string(&mut buf, &mut offset);
-                            // Fail closed when the retained tail tops the shared
-                            // SSE bound, so a peer that never emits a newline
-                            // cannot grow memory for the pull lifetime. The pull
-                            // stream carries no `Result`, so overflow surfaces
-                            // as an error event like a server-side failure.
-                            // Measured on the retained tail so a
-                            // not-yet-compacted consumed prefix cannot trip it.
-                            if let Err(overflow) =
-                                crate::providers::shared::check_sse_tail_bound(buf.len() - offset)
-                            {
-                                yield OllamaPullEvent::Error(format!(
-                                    "Ollama pull stream error: {overflow}"
-                                ));
-                                return;
-                            }
-                        }
+            loop {
+                let ended = match stream.next().await {
+                    Some(Ok(bytes)) => {
+                        buf.push_str(&decoder.push_cow(&bytes));
+                        false
                     }
-                    Err(_) => {
-                        // Connection error: end the stream.
+                    Some(Err(err)) => {
+                        yield OllamaPullEvent::Error(format!("Ollama pull connection failed: {err}"));
                         return;
                     }
+                    // The last line may arrive without its newline.
+                    None => {
+                        buf.push('\n');
+                        true
+                    }
+                };
+                // Offset cursor over complete lines, compacted once
+                // per chunk after the loop (shared SSE pump pattern).
+                // The parsed `Value` is owned, so no borrow of `buf`
+                // is live across a `yield`.
+                while let Some(rel_pos) = buf[offset..].find('\n') {
+                    let pos = offset + rel_pos;
+                    let text = buf[offset..pos].trim();
+                    offset = pos + 1;
+                    if text.is_empty() { continue; }
+                    if let Ok(value) = serde_json::from_str::<JsonValue>(text) {
+                        for ev in super::parser::pull_events_from_value(&value) {
+                            yield ev;
+                        }
+                        if let Some(err_msg) = value.get("error").and_then(|e| e.as_str()) {
+                            yield OllamaPullEvent::Error(err_msg.to_string());
+                            return;
+                        }
+                    }
+                }
+                if ended { return; }
+                crate::providers::shared::drain_consumed_sse_string(&mut buf, &mut offset);
+                // Fail closed when the retained tail tops the shared
+                // SSE bound, so a peer that never emits a newline
+                // cannot grow memory for the pull lifetime. The pull
+                // stream carries no `Result`, so overflow surfaces
+                // as an error event like a server-side failure.
+                // Measured on the retained tail so a
+                // not-yet-compacted consumed prefix cannot trip it.
+                if let Err(overflow) = crate::providers::shared::check_sse_tail_bound(buf.len() - offset) {
+                    yield OllamaPullEvent::Error(format!("Ollama pull stream error: {overflow}"));
+                    return;
                 }
             }
         };
@@ -199,14 +203,16 @@ impl OllamaClient {
 
 #[cfg(test)]
 mod tests {
+    use futures::StreamExt;
+
+    use super::OllamaClient;
+    use crate::providers::ollama::pull::OllamaPullEvent;
+
     #[tokio::test]
     async fn pull_stream_fails_closed_on_boundary_less_tail() {
-        use futures::StreamExt;
         use wiremock::matchers::{method, path};
         use wiremock::{Mock, ResponseTemplate};
 
-        use super::OllamaClient;
-        use crate::providers::ollama::pull::OllamaPullEvent;
         use crate::providers::shared::MAX_SSE_TAIL_BYTES;
         use crate::providers::test_support::start_mock_server_or_skip;
 
@@ -244,5 +250,71 @@ mod tests {
             }
         }
         assert!(saw_overflow, "boundary-less tail past the cap must trip");
+    }
+
+    /// Serve one raw `/api/pull` response after the `/api/tags` probe, writing
+    /// each body part separately so the client sees them as distinct chunks.
+    async fn pull_events(body_parts: Vec<&'static [u8]>, content_length: usize) -> Vec<OllamaPullEvent> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let address = listener.local_addr().expect("address");
+        let server = tokio::spawn(async move {
+            let (mut probe, _) = listener.accept().await.expect("probe");
+            let mut request = [0_u8; 4096];
+            assert_ne!(probe.read(&mut request).await.expect("read probe"), 0);
+            probe
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"models\":[]}")
+                .await
+                .expect("write probe");
+            drop(probe);
+
+            let (mut pull, _) = listener.accept().await.expect("pull");
+            assert_ne!(pull.read(&mut request).await.expect("read pull"), 0);
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {content_length}\r\nConnection: close\r\n\r\n");
+            pull.write_all(head.as_bytes()).await.expect("write head");
+            for part in body_parts {
+                pull.write_all(part).await.expect("write part");
+                pull.flush().await.expect("flush part");
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        });
+
+        let client = OllamaClient::try_from_base_url(&format!("http://{address}"))
+            .await
+            .expect("client should probe");
+        let stream = client.pull_model_stream("test-model").await.expect("pull should start");
+        let events = stream.collect().await;
+        server.await.expect("server");
+        events
+    }
+
+    #[tokio::test]
+    async fn pull_stream_keeps_a_character_split_across_chunks() {
+        // "é" is C3 A9; the chunk boundary falls between its two bytes.
+        let parts: Vec<&'static [u8]> = vec![b"{\"error\":\"mod\xC3", b"\xA9le missing\"}\n"];
+        let length = parts.iter().map(|part| part.len()).sum();
+        let events = pull_events(parts, length).await;
+        assert!(
+            matches!(events.last(), Some(OllamaPullEvent::Error(message)) if message == "modéle missing"),
+            "{events:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn pull_stream_reads_a_final_line_without_a_newline() {
+        let parts: Vec<&'static [u8]> = vec![b"{\"status\":\"success\"}"];
+        let length = parts.iter().map(|part| part.len()).sum();
+        let events = pull_events(parts, length).await;
+        assert!(events.iter().any(|event| matches!(event, OllamaPullEvent::Success)), "{events:?}");
+    }
+
+    #[tokio::test]
+    async fn pull_stream_reports_a_dropped_connection() {
+        let events = pull_events(vec![b"{\"status\":\"pulling manifest\"}\n"], 4096).await;
+        assert!(
+            matches!(events.last(), Some(OllamaPullEvent::Error(message)) if message.contains("connection")),
+            "{events:?}"
+        );
     }
 }

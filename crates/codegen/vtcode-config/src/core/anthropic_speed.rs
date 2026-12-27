@@ -70,9 +70,7 @@ impl VTCodeConfig {
             && self.custom_provider(provider).is_none()
             && AnthropicSpeed::supports_model(model)
             && AnthropicSpeed::is_native_endpoint(&AnthropicSpeed::resolve_base_url(
-                self.provider_overrides
-                    .get("anthropic")
-                    .and_then(|config| config.base_url.as_deref()),
+                self.configured_base_url(provider).as_deref(),
             ))
     }
 }

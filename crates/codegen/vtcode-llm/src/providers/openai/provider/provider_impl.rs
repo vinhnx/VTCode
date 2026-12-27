@@ -268,7 +268,7 @@ impl provider::LLMProvider for OpenAIProvider {
             let headers = response.headers().clone();
             let error_text = crate::providers::common::read_provider_error_body(response).await;
             if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &error_text));
+                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
             }
             let formatted_error = error_display::format_llm_error(
                 "OpenAI",
@@ -316,7 +316,7 @@ impl provider::LLMProvider for OpenAIProvider {
             let headers = response.headers().clone();
             let error_text = crate::providers::common::read_provider_error_body(response).await;
             if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &error_text));
+                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
             }
             let formatted_error = error_display::format_llm_error(
                 "OpenAI",

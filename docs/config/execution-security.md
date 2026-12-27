@@ -45,6 +45,19 @@ http_request_seconds = 30
 http_download_seconds = 300
 ```
 
+Model requests over HTTP use two of these ceilings. `default_ceiling_seconds` limits silence: the wait for the first
+byte and each gap in a response. `streaming_ceiling_seconds` limits the whole response, so a long answer that keeps
+arriving is not cut off at the default ceiling. For these requests, `0` selects the built-in 180 and 600 second limits.
+
+When a provider rate-limits a request, VT Code waits at least as long as the provider asks (`Retry-After`, or
+`retryDelay` from Gemini) before it retries. If the provider asks for more than 60 seconds, VT Code stops and shows the
+error instead. This also applies when the limit is hit after tools have run: the tool output is kept, and typing
+`continue` resumes.
+
+VT Code sends model and other HTTP requests through the proxy named in `HTTPS_PROXY`, `HTTP_PROXY`, or `ALL_PROXY`
+(uppercase or lowercase) and connects directly to hosts in `NO_PROXY`. On macOS, VT Code does not read the proxy from
+System Settings, loopback addresses always connect directly, and SOCKS proxies are ignored with a warning in the log.
+
 The three `http_*` keys are the override for "my connection is slower than the
 author's": they also read `VTCODE_HTTP_CONNECT_TIMEOUT_SECS`,
 `VTCODE_HTTP_REQUEST_TIMEOUT_SECS`, and `VTCODE_HTTP_DOWNLOAD_TIMEOUT_SECS` when

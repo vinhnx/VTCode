@@ -152,7 +152,7 @@ async fn generate_surfaces_provider_error_body() {
         .expect_err("HTTP 400 should fail");
 
     assert!(error.to_string().contains("StepFun"), "error should name the provider: {error}");
-    assert!(error.to_string().contains("400"), "error should include the status: {error}");
+    assert_eq!(error.metadata().and_then(|meta| meta.status), Some(400), "{error:?}");
 }
 
 #[tokio::test]
@@ -568,4 +568,36 @@ fn validate_request_rejects_unknown_models() {
         })
         .expect_err("unknown model should be rejected");
     assert!(error.to_string().contains("not-a-stepfun-model"));
+}
+
+#[tokio::test]
+async fn rate_limits_are_typed_and_keep_the_retry_after_header() {
+    use crate::provider::LLMError;
+
+    let Some(server) = start_mock_server_or_skip().await else {
+        return;
+    };
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "17"))
+        .mount(&server)
+        .await;
+
+    let provider =
+        StepFunProvider::from_config(Some("test-key".to_string()), None, Some(server.uri()), None, None, None, None);
+    let request = LLMRequest {
+        model: provider.model.clone(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        ..Default::default()
+    };
+    let generated = provider.generate(request.clone()).await.expect_err("generate must fail");
+    let Err(streamed) = provider.stream(request.clone()).await else {
+        panic!("stream must fail");
+    };
+    let Err(normalized) = provider.stream_normalized(request).await else {
+        panic!("normalized stream must fail");
+    };
+    for error in [generated, streamed, normalized] {
+        assert!(matches!(error, LLMError::RateLimit { .. }), "{error:?}");
+        assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"), "{error:?}");
+    }
 }

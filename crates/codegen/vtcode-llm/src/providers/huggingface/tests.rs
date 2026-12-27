@@ -73,3 +73,42 @@ fn format_for_chat_completions_keeps_apply_patch_as_function_tool() {
     assert_eq!(payload["tools"][0]["type"], "function");
     assert_eq!(payload["tools"][0]["function"]["name"], "apply_patch");
 }
+
+#[tokio::test]
+async fn rate_limits_are_typed_and_keep_the_retry_after_header() {
+    use crate::provider::{LLMError, LLMProvider};
+
+    let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+        return;
+    };
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(wiremock::ResponseTemplate::new(429).insert_header("retry-after", "17"))
+        .mount(&server)
+        .await;
+
+    let provider = HuggingFaceProvider::from_config(
+        Some("test-key".to_string()),
+        None,
+        Some(server.uri()),
+        None,
+        None,
+        None,
+        None,
+    );
+    let request = LLMRequest {
+        model: provider.model.clone(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        ..Default::default()
+    };
+    let generated = provider.generate(request.clone()).await.expect_err("generate must fail");
+    let Err(streamed) = provider.stream(request.clone()).await else {
+        panic!("stream must fail");
+    };
+    let Err(normalized) = provider.stream_normalized(request).await else {
+        panic!("normalized stream must fail");
+    };
+    for error in [generated, streamed, normalized] {
+        assert!(matches!(error, LLMError::RateLimit { .. }), "{error:?}");
+        assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"), "{error:?}");
+    }
+}

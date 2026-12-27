@@ -78,7 +78,7 @@ impl OllamaProvider {
     }
 
     fn with_model(api_key: String, model: String) -> Self {
-        Self::with_model_internal(model, None, Some(api_key), None)
+        Self::with_model_internal(model, None, Some(api_key), TimeoutsConfig::default(), None)
     }
 
     pub fn from_config(
@@ -86,12 +86,12 @@ impl OllamaProvider {
         model: Option<String>,
         base_url: Option<String>,
         _prompt_cache: Option<PromptCachingConfig>,
-        _timeouts: Option<TimeoutsConfig>,
+        timeouts: Option<TimeoutsConfig>,
         _anthropic: Option<AnthropicConfig>,
         model_behavior: Option<ModelConfig>,
     ) -> Self {
         let resolved_model = resolve_model(model, models::ollama::DEFAULT_MODEL);
-        Self::with_model_internal(resolved_model, base_url, api_key, model_behavior)
+        Self::with_model_internal(resolved_model, base_url, api_key, timeouts.unwrap_or_default(), model_behavior)
     }
 
     fn normalize_api_key(api_key: Option<String>) -> Option<String> {
@@ -109,6 +109,7 @@ impl OllamaProvider {
         model: String,
         base_url: Option<String>,
         api_key: Option<String>,
+        timeouts: TimeoutsConfig,
         model_behavior: Option<ModelConfig>,
     ) -> Self {
         let normalized_api_key = Self::normalize_api_key(api_key);
@@ -127,7 +128,7 @@ impl OllamaProvider {
         let effective_api_key = if target_is_local { None } else { normalized_api_key };
 
         Self {
-            http_client: vtcode_commons::http::create_default_client(),
+            http_client: crate::http_client::HttpClientFactory::for_llm(&timeouts),
             base_url: resolved_base,
             model,
             api_key: effective_api_key,

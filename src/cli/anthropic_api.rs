@@ -3,19 +3,14 @@ use anyhow::Result;
 #[cfg(feature = "anthropic-api")]
 pub(super) async fn handle_anthropic_api_command(
     core_cfg: vtcode_core::config::types::AgentConfig,
+    vt_cfg: &vtcode_core::config::VTCodeConfig,
     port: u16,
     host: String,
 ) -> Result<()> {
     use std::net::SocketAddr;
     use vtcode_core::llm::providers::anthropic::api::{AnthropicApiServerState, create_router};
 
-    let provider = vtcode_core::llm::factory::create_provider_for_model(
-        &core_cfg.model,
-        core_cfg.api_key.clone(),
-        None,
-        core_cfg.model_behavior.clone(),
-    )
-    .map_err(|e| anyhow::anyhow!("Failed to create LLM provider: {e}"))?;
+    let provider = crate::agent::runloop::unified::session_setup::create_provider_client(&core_cfg, Some(vt_cfg))?;
 
     let state = AnthropicApiServerState::new(std::sync::Arc::from(provider), core_cfg.model.clone());
     let app = create_router(state);
@@ -43,6 +38,7 @@ pub(super) async fn handle_anthropic_api_command(
 #[cfg(not(feature = "anthropic-api"))]
 pub(super) async fn handle_anthropic_api_command(
     _core_cfg: vtcode_core::config::types::AgentConfig,
+    _vt_cfg: &vtcode_core::config::VTCodeConfig,
     _port: u16,
     _host: String,
 ) -> Result<()> {

@@ -84,7 +84,11 @@ impl GeminiProvider {
     /// Handle HTTP response errors and convert to appropriate LLMError.
     /// Uses shared rate limit detection from error_handling module.
     #[inline]
-    pub(super) fn handle_http_error(status: reqwest::StatusCode, error_text: &str) -> LLMError {
+    pub(super) fn handle_http_error(
+        status: reqwest::StatusCode,
+        headers: &reqwest::header::HeaderMap,
+        error_text: &str,
+    ) -> LLMError {
         let status_code = status.as_u16();
 
         // Handle authentication errors
@@ -100,7 +104,7 @@ impl GeminiProvider {
 
         // Handle rate limit and quota errors using shared detection
         if is_rate_limit_error(status_code, error_text) {
-            return LLMError::RateLimit { metadata: None };
+            return transient_rate_limit_error("Gemini", status, headers, retry_info_delay(error_text));
         }
 
         // Handle invalid request errors
@@ -113,4 +117,18 @@ impl GeminiProvider {
         let formatted_error = error_display::format_llm_error("Gemini", &format!("HTTP {status}: {error_text}"));
         LLMError::Provider { message: formatted_error, metadata: None }
     }
+}
+
+/// Seconds from the `google.rpc.RetryInfo` detail of a Gemini error body.
+///
+/// Gemini reports the wait there (`"retryDelay": "34.07s"`) rather than in a
+/// `Retry-After` header.
+fn retry_info_delay(error_text: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(error_text).ok()?;
+    let delay = body
+        .pointer("/error/details")?
+        .as_array()?
+        .iter()
+        .find_map(|detail| detail.get("retryDelay")?.as_str())?;
+    delay.strip_suffix('s').map(str::to_owned)
 }

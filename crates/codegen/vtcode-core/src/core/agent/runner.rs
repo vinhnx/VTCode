@@ -331,17 +331,12 @@ impl AgentRunner {
         };
         let provider_config = ProviderConfig {
             api_key: Some(api_key.clone()),
-            copilot_auth: Some(session_config.effective().auth.copilot.clone()),
-            base_url: None,
             model: Some(model.to_string()),
             prompt_cache: Some(session_config.effective().prompt_cache.clone()),
-            timeouts: None,
-            openai: Some(session_config.effective().provider.openai.clone()),
-            anthropic: Some(session_config.effective().provider.anthropic.clone()),
-            openrouter: Some(session_config.effective().provider.openrouter.clone()),
-            model_behavior: Some(session_config.effective().model.clone()),
             workspace_root: Some(workspace.clone()),
-        };
+            ..Default::default()
+        }
+        .with_settings(&provider_name, session_config.effective());
 
         let client: AnyClient = Box::new(ProviderClientAdapter::new(
             create_provider_with_config(&provider_name, provider_config.clone())

@@ -33,7 +33,7 @@ pub(super) use tool_free::{
 
 pub(super) use failure::{
     PlanRecoveryEventContext, PostToolFailureRecovery, has_tool_response_since, is_misconfiguration_error,
-    is_provider_context_capacity_failure, misconfiguration_guidance,
+    is_provider_context_capacity_failure, misconfiguration_guidance, recovery_retry_allowed,
 };
 
 pub(in crate::agent::runloop::unified::turn::turn_loop) const POST_TOOL_TOOL_ENABLED_RETRY_FAILED_REASON: &str = "Post-tool recovery could not confirm the requested work after one bounded tool-enabled retry. The completed tool outputs and resume handoff were retained; retry from the pending step.";
@@ -50,8 +50,7 @@ fn planning_synthesis_retry_allowed(
 ) -> bool {
     tool_free_recovery
         && planning_active
-        && vtcode_commons::classify_anyhow_error(err).is_retryable()
-        && !is_misconfiguration_error(err)
+        && recovery_retry_allowed(err)
         && harness_state.recovery_retry_count() < MAX_PLANNING_SYNTHESIS_RECOVERY_RETRIES
         && !harness_state.wall_clock_exhausted_emitted
         && !harness_state.wall_clock_exhausted()
@@ -196,8 +195,11 @@ fn maybe_recover_after_post_tool_llm_failure_with_progress(
     let misconfiguration = is_misconfiguration_error(err);
     let context_capacity_failure = is_provider_context_capacity_failure(failure_stage, err);
     let retry_scheduled = allow_tool_free_retry || allow_tool_enabled_retry;
+    let retry_allowed = recovery_retry_allowed(err);
     let transient_hint = if err_cat.is_retryable() && !misconfiguration && !context_capacity_failure {
-        if retry_scheduled {
+        if !retry_allowed {
+            " (transient; the provider asked for a longer wait)"
+        } else if retry_scheduled {
             " (transient; bounded retry scheduled)"
         } else {
             " (transient; retry budget exhausted)"
@@ -210,10 +212,10 @@ fn maybe_recover_after_post_tool_llm_failure_with_progress(
         None => follow_up_failure_status_line(transient_hint),
     };
     let should_retry_tool_enabled =
-        !misconfiguration && allow_tool_enabled_retry && (err_cat.is_retryable() || context_capacity_failure);
+        !misconfiguration && allow_tool_enabled_retry && (retry_allowed || context_capacity_failure);
     let should_retry_tool_free = !misconfiguration
         && allow_tool_free_retry
-        && (err_cat.is_retryable() || matches!(err_cat, ErrorCategory::ExecutionError));
+        && (retry_allowed || matches!(err_cat, ErrorCategory::ExecutionError));
     // Strict 2-line TUI diagnostic contract: status + one action. Category and
     // tip text fold into the action or drop; forensics stay out of the
     // transcript.

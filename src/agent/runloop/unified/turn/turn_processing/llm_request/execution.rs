@@ -6,6 +6,7 @@ use super::metrics::emit_llm_retry_metrics;
 use super::snapshot::TurnRequestSnapshot;
 use super::*;
 use vtcode_core::core::agent::runtime::RuntimeControl;
+use vtcode_core::retry::{MAX_RETRY_AFTER_WAIT, provider_retry_after};
 
 /// A fully assembled provider request plus its per-turn snapshot context.
 pub(super) struct AssembledLlmRequest {
@@ -36,6 +37,8 @@ pub(super) struct LlmRetryState {
     pub(super) last_error_retryable: Option<bool>,
     pub(super) last_error_preview: Option<String>,
     pub(super) last_error_category: Option<vtcode_commons::ErrorCategory>,
+    /// Wait the provider asked for in the last error (`Retry-After`).
+    pub(super) last_retry_after: Option<Duration>,
     pub(super) attempt: usize,
     pub(super) recovery_dispatches: usize,
     #[cfg(debug_assertions)]
@@ -67,6 +70,7 @@ impl LlmRetryState {
             last_error_retryable: None,
             last_error_preview: None,
             last_error_category: None,
+            last_retry_after: None,
             attempt: 0,
             recovery_dispatches: 0,
             #[cfg(debug_assertions)]
@@ -219,7 +223,9 @@ pub(super) async fn admit_attempt(
             Some(vtcode_commons::ErrorCategory::Timeout) => (1000, 15_000),
             _ => (500, 10_000),
         };
-        let delay = calculate_backoff(state.attempt - 1, base_ms, max_ms);
+        // A provider hint is a floor: retrying sooner is certain to fail.
+        let delay =
+            calculate_backoff(state.attempt - 1, base_ms, max_ms).max(state.last_retry_after.unwrap_or_default());
         let delay_secs = delay.as_secs_f64();
         let reason_hint = state
             .last_error_category
@@ -407,6 +413,7 @@ pub(super) async fn apply_attempt_outcome(
             state.last_error_retryable = Some(is_retryable);
             state.last_error_preview = Some(compact_error_message(&msg, 180));
             state.last_error_category = Some(category);
+            state.last_retry_after = provider_retry_after(&err);
 
             tracing::warn!(
                 target: "vtcode.llm.retry",
@@ -426,6 +433,7 @@ pub(super) async fn apply_attempt_outcome(
                 state.dropped_previous_response_id_for_retry = true;
                 state.last_error_retryable = Some(true);
                 state.last_error_category = None;
+                state.last_retry_after = None;
                 ctx.session_stats
                     .clear_previous_response_chain_for(&turn_snapshot.provider_name, &request.model);
                 // Retry immediately on the same logical state.attempt. A stale
@@ -487,6 +495,21 @@ pub(super) async fn apply_attempt_outcome(
                     category = %category.user_label(),
                     "Permanent error detected; skipping remaining retries"
                 );
+                state.llm_result = Err(err);
+                prep.spinner.finish();
+                return Ok(AttemptContinuation::Break);
+            }
+
+            if let Some(wait) = state.last_retry_after.filter(|wait| *wait > MAX_RETRY_AFTER_WAIT) {
+                state.last_error_retryable = Some(false);
+                crate::agent::runloop::unified::turn::turn_helpers::display_status(
+                    ctx.renderer,
+                    &format!(
+                        "{} asked for a {}s wait before the next request, so VT Code did not retry.",
+                        turn_snapshot.provider_name,
+                        wait.as_secs()
+                    ),
+                )?;
                 state.llm_result = Err(err);
                 prep.spinner.finish();
                 return Ok(AttemptContinuation::Break);

@@ -112,7 +112,9 @@ impl RetryPolicy {
             };
         }
 
-        let delay = retry_after.unwrap_or_else(|| self.delay_for_attempt(attempt_index));
+        // The hint is a floor. It can be zero, for example when a `Retry-After`
+        // date has already passed, and must not remove the backoff.
+        let delay = self.delay_for_attempt(attempt_index).max(retry_after.unwrap_or_default());
         RetryDecision {
             category,
             retryable: true,
@@ -290,6 +292,17 @@ mod tests {
         assert!(decision.retryable);
         assert_eq!(decision.delay, Some(Duration::from_secs(7)));
         assert_eq!(decision.retry_after, Some(Duration::from_secs(7)));
+    }
+
+    #[test]
+    fn retry_after_shorter_than_the_backoff_does_not_shorten_it() {
+        let policy = RetryPolicy::from_retries(3, Duration::from_secs(1), Duration::from_secs(8), 2.0);
+
+        // Attempt 1 backs off for 2s. Zero is what a `Retry-After` date in the past yields.
+        for (hint, expected) in [(0, 2), (1, 2), (3, 3)] {
+            let decision = policy.decision_for_category(ErrorCategory::RateLimit, 1, Some(Duration::from_secs(hint)));
+            assert_eq!(decision.delay, Some(Duration::from_secs(expected)), "Retry-After {hint}s");
+        }
     }
 
     #[test]

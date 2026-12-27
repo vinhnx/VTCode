@@ -258,12 +258,57 @@ fn apply_platform_proxy_policy(builder: ClientBuilder) -> ClientBuilder {
     #[cfg(target_os = "macos")]
     {
         // Avoid system proxy discovery on macOS because it can panic in restricted environments.
-        builder.no_proxy()
+        // `no_proxy` also drops the proxy environment variables, so add those back explicitly.
+        environment_proxies(|name| std::env::var(name).ok())
+            .into_iter()
+            .fold(builder.no_proxy(), ClientBuilder::proxy)
     }
     #[cfg(not(target_os = "macos"))]
     {
         builder
     }
+}
+
+/// Loopback hosts never go through a proxy: local model servers are unreachable from one.
+#[cfg(any(target_os = "macos", test))]
+const LOOPBACK_NO_PROXY: &str = "localhost,127.0.0.0/8,::1";
+
+/// Proxies named by `HTTPS_PROXY`, `HTTP_PROXY`, and `ALL_PROXY`, honoring `NO_PROXY`.
+///
+/// Each name is also read in lowercase. Unusable values are skipped with a warning that leaves the
+/// value out, because proxy URLs can carry credentials.
+#[cfg(any(target_os = "macos", test))]
+fn environment_proxies(lookup: impl Fn(&str) -> Option<String>) -> Vec<reqwest::Proxy> {
+    let read = |name: &str| {
+        [name.to_owned(), name.to_ascii_lowercase()]
+            .iter()
+            .find_map(|name| lookup(name).filter(|value| !value.trim().is_empty()))
+    };
+    let bypass = match read("NO_PROXY") {
+        Some(hosts) => format!("{hosts},{LOOPBACK_NO_PROXY}"),
+        None => LOOPBACK_NO_PROXY.to_owned(),
+    };
+    let proxy = |name: &'static str, build: fn(String) -> reqwest::Result<reqwest::Proxy>| {
+        let (source, value) = read(name)
+            .map(|value| (name, value))
+            .or_else(|| read("ALL_PROXY").map(|value| ("ALL_PROXY", value)))?;
+        let value = value.trim();
+        // The `socks` feature is off, and reqwest would treat the proxy as an HTTP one.
+        let proxy = (!value.to_ascii_lowercase().starts_with("socks"))
+            .then(|| build(value.to_owned()).ok())
+            .flatten();
+        if proxy.is_none() {
+            tracing::warn!(variable = source, "Ignoring an unsupported or invalid proxy; use an http or https URL");
+        }
+        proxy.map(|proxy| proxy.no_proxy(reqwest::NoProxy::from_string(&bypass)))
+    };
+    [
+        proxy("HTTPS_PROXY", reqwest::Proxy::https::<String>),
+        proxy("HTTP_PROXY", reqwest::Proxy::http::<String>),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Try to build an HTTP client, returning an error if both primary and fallback builders fail.
@@ -397,39 +442,59 @@ fn no_redirect_builder() -> ClientBuilder {
     apply_platform_proxy_policy(ClientBuilder::new()).redirect(reqwest::redirect::Policy::none())
 }
 
+/// Build an origin-bound client, retrying with the default budgets before degrading to a bare one.
+///
+/// `configure` layers pool, keepalive, and idle settings on the timed builder. Every fallback keeps
+/// the redirect policy: a timeout misconfiguration must not silently re-enable following.
+fn build_origin_bound_client(
+    connect_timeout: Duration,
+    request_timeout: Duration,
+    configure: impl Fn(ClientBuilder) -> ClientBuilder,
+) -> Client {
+    let build = |connect: Duration, request: Duration| configure(origin_bound_builder(connect, request)).build();
+    build(connect_timeout, request_timeout).unwrap_or_else(|primary_err| {
+        build(DEFAULT_CONNECT_TIMEOUT, DEFAULT_REQUEST_TIMEOUT).unwrap_or_else(|fallback_err| {
+            tracing::error!(
+                primary_error = %primary_err,
+                fallback_error = %fallback_err,
+                "Origin-bound HTTP client creation failed; falling back to a bare origin-bound client"
+            );
+            ClientBuilder::new()
+                .redirect(same_origin_redirect_policy())
+                .build()
+                .unwrap_or_else(|_| Client::new())
+        })
+    })
+}
+
+/// Pool and keepalive settings for LLM completions: they are long-lived and sequential per
+/// provider, so a deeper pool than one idle connection per host only holds stale sockets.
+fn completion_pool_settings(builder: ClientBuilder) -> ClientBuilder {
+    builder
+        .pool_idle_timeout(Some(Duration::from_secs(90)))
+        .pool_max_idle_per_host(1)
+        .tcp_keepalive(Some(Duration::from_secs(60)))
+}
+
 /// Create an origin-bound HTTP client with custom connect and request timeouts.
 ///
 /// Credentials never leave the configured origin: same-origin redirects are followed while
-/// cross-origin targets stop (see [`same_origin_redirect_policy`]). The fallback path keeps
-/// the same policy — a timeout misconfiguration must not silently re-enable following.
+/// cross-origin targets stop (see [`same_origin_redirect_policy`]).
 pub fn create_origin_bound_client_with_timeouts(connect_timeout: Duration, request_timeout: Duration) -> Client {
-    let build = |connect: Duration, request: Duration| origin_bound_builder(connect, request).build();
-    match build(connect_timeout, request_timeout) {
-        Ok(client) => client,
-        Err(primary_err) => {
-            let defaults = HttpTimeouts::default();
-            let fallback = match (defaults.connect, defaults.request) {
-                (Some(connect), Some(request)) => build(connect, request),
-                _ => apply_platform_proxy_policy(ClientBuilder::new())
-                    .redirect(same_origin_redirect_policy())
-                    .build(),
-            };
-            match fallback {
-                Ok(client) => client,
-                Err(fallback_err) => {
-                    tracing::error!(
-                        primary_error = %primary_err,
-                        fallback_error = %fallback_err,
-                        "Origin-bound HTTP client creation failed; falling back to a bare origin-bound client"
-                    );
-                    ClientBuilder::new()
-                        .redirect(same_origin_redirect_policy())
-                        .build()
-                        .unwrap_or_else(|_| Client::new())
-                }
-            }
-        }
-    }
+    build_origin_bound_client(connect_timeout, request_timeout, |builder| builder)
+}
+
+/// Create an origin-bound client that serves both streaming and non-streaming completions.
+///
+/// `idle_timeout` bounds silence: the wait for response headers and each gap between body chunks.
+/// `total_timeout` bounds the whole exchange. One total deadline cannot do both jobs, because the
+/// value that catches a hung server quickly also cuts off a healthy long stream.
+pub fn create_origin_bound_completion_client(
+    connect_timeout: Duration,
+    idle_timeout: Duration,
+    total_timeout: Duration,
+) -> Client {
+    build_origin_bound_client(connect_timeout, total_timeout, |builder| builder.read_timeout(idle_timeout))
 }
 
 /// Build an origin-bound client without a fallback that could enable redirects.
@@ -503,48 +568,12 @@ pub fn create_origin_bound_streaming_client() -> Client {
 /// Create an origin-bound streaming client with explicit connect and request budgets.
 ///
 /// Same credential-replay rationale as [`create_origin_bound_streaming_client`], for callers
-/// whose request budget comes from their own config rather than the installed defaults. The
-/// pool keeps one idle connection for up to 90s per host: streaming completions are long-lived
-/// and sequential per provider, so a deeper pool only holds stale sockets. The fallback path
-/// keeps the same redirect policy — a timeout misconfiguration must not silently re-enable
-/// following.
+/// whose request budget comes from their own config rather than the installed defaults.
 pub fn create_origin_bound_streaming_client_with_timeouts(
     connect_timeout: Duration,
     request_timeout: Duration,
 ) -> Client {
-    let build = |connect: Duration, request: Duration| {
-        origin_bound_builder(connect, request)
-            .pool_idle_timeout(Some(Duration::from_secs(90)))
-            .pool_max_idle_per_host(1)
-            .tcp_keepalive(Some(Duration::from_secs(60)))
-            .build()
-    };
-    match build(connect_timeout, request_timeout) {
-        Ok(client) => client,
-        Err(primary_err) => {
-            let defaults = HttpTimeouts::default();
-            let fallback = match (defaults.connect, defaults.request) {
-                (Some(connect), Some(request)) => build(connect, request),
-                _ => apply_platform_proxy_policy(ClientBuilder::new())
-                    .redirect(same_origin_redirect_policy())
-                    .build(),
-            };
-            match fallback {
-                Ok(client) => client,
-                Err(fallback_err) => {
-                    tracing::error!(
-                        primary_error = %primary_err,
-                        fallback_error = %fallback_err,
-                        "Origin-bound streaming HTTP client creation failed; falling back to a bare origin-bound client"
-                    );
-                    ClientBuilder::new()
-                        .redirect(same_origin_redirect_policy())
-                        .build()
-                        .unwrap_or_else(|_| Client::new())
-                }
-            }
-        }
-    }
+    build_origin_bound_client(connect_timeout, request_timeout, completion_pool_settings)
 }
 
 /// Create an HTTP client optimized for streaming.

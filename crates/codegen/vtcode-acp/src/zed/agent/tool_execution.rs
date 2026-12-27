@@ -7,11 +7,14 @@ use crate::tooling::{SupportedTool, ToolDescriptor};
 use crate::zed::connection::ConnectionHandle;
 use anyhow::Result;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 use vtcode_core::config::constants::tools;
 use vtcode_core::llm::provider::ToolCall as ProviderToolCall;
+use vtcode_core::tools::ToolInvocationId;
+use vtcode_core::tools::command_args::session_id_text;
+use vtcode_core::tools::tool_intent::is_command_run_tool_call;
 
 use super::super::types::{SessionHandle, ToolCallResult};
 
@@ -90,7 +93,7 @@ impl ZedAgent {
         self.send_update(session_id, acp::SessionUpdate::ToolCall(initial_call.clone()))
             .await?;
 
-        let cancel_active = session.cancel_flag.load(Ordering::Relaxed);
+        let cancel_active = session.cancel.is_cancelled();
         let mut permission_granted = false;
         let permission_override = if let (false, Some(descriptor), Ok(args_value)) =
             (cancel_active, tool_descriptor, args_value_result.as_ref())
@@ -113,7 +116,7 @@ impl ZedAgent {
             None
         };
 
-        let cancel_after_permission = session.cancel_flag.load(Ordering::Relaxed);
+        let cancel_after_permission = session.cancel.is_cancelled();
         if tool_descriptor.is_some() && permission_override.is_none() && !cancel_after_permission {
             let in_progress_fields = acp::ToolCallUpdateFields::default().status(acp::ToolCallStatus::InProgress);
             let progress_update = acp::ToolCallUpdate::new(call_id.clone(), in_progress_fields);
@@ -147,7 +150,7 @@ impl ZedAgent {
             }
         };
 
-        if session.cancel_flag.load(Ordering::Relaxed) && matches!(report.status, acp::ToolCallStatus::Completed) {
+        if session.cancel.is_cancelled() && matches!(report.status, acp::ToolCallStatus::Completed) {
             report = ToolExecutionReport::cancelled(&func_ref.name);
         }
 
@@ -233,8 +236,26 @@ impl ZedAgent {
                         return ToolExecutionReport::failure(tool_name, "session state unavailable");
                     }
                 };
-                self.execute_local_tool(tool_name, args, call_id, permission_granted, &primary_agent)
-                    .await
+                let args = with_command_session_id(tool_name, args);
+                if let Some(id) = session_id_text(&args)
+                    && let Ok(mut commands) = session.commands.lock()
+                {
+                    let _new = commands.insert(id.to_owned());
+                }
+                let edits_files = matches!(
+                    self.acp_tool_registry.tool_kind_for_call(tool_name, Some(&args)),
+                    acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move
+                );
+                let execution =
+                    Box::pin(self.execute_local_tool(tool_name, &args, call_id, permission_granted, &primary_agent));
+                if edits_files {
+                    // Dropping an edit could leave a file half changed. Edits are short, so let them finish.
+                    return execution.await;
+                }
+                match session.cancel.race(execution).await {
+                    Some(report) => report,
+                    None => ToolExecutionReport::cancelled(tool_name),
+                }
             }
         }
     }
@@ -280,6 +301,22 @@ impl ZedAgent {
                 .unwrap_or_else(|message| ToolExecutionReport::failure(tools::LIST_FILES, &message)),
         }
     }
+}
+
+/// Name the session of a command run up front.
+///
+/// The registry otherwise reports the id only when the run returns, and a
+/// cancelled run never returns: its process would keep running unowned.
+fn with_command_session_id<'a>(tool_name: &str, args: &'a Value) -> Cow<'a, Value> {
+    if !is_command_run_tool_call(tool_name, args) || session_id_text(args).is_some() {
+        return Cow::Borrowed(args);
+    }
+    let mut args = args.clone();
+    if let Some(fields) = args.as_object_mut() {
+        let id = format!("run-{}", ToolInvocationId::new().short());
+        drop(fields.insert("session_id".to_string(), Value::String(id)));
+    }
+    Cow::Owned(args)
 }
 
 #[cfg(test)]

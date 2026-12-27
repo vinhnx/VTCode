@@ -681,3 +681,46 @@ async fn streaming_service_tier_retry_preserves_transport_fallback_and_required_
         }
     }
 }
+
+#[tokio::test]
+async fn rate_limits_keep_the_retry_after_header_on_every_http_path() {
+    let Some(server) = start_mock_server_or_skip().await else {
+        return;
+    };
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("retry-after", "17")
+                .set_body_json(json!({"error": {"message": "Rate limit reached"}})),
+        )
+        .mount(&server)
+        .await;
+
+    // The Responses API and Chat Completions branches build errors separately.
+    for model in [models::openai::GPT_5, "chat-only-model"] {
+        let mut provider = OpenAIProvider::new_with_client(
+            "test-key".to_string(),
+            model.to_string(),
+            reqwest::Client::builder().no_proxy().build().expect("test client"),
+            server.uri(),
+            TimeoutsConfig::default(),
+        );
+        provider.responses_url = Arc::from(format!("{}/responses", server.uri()));
+        let request = provider::LLMRequest {
+            model: model.to_string(),
+            messages: vec![provider::Message::user("hello".to_string())].into(),
+            ..Default::default()
+        };
+        let generated = provider.generate(request.clone()).await.expect_err("generate must fail");
+        let Err(streamed) = provider.stream_request(request.clone()).await else {
+            panic!("stream must fail");
+        };
+        let Err(normalized) = provider.stream_normalized_request(request).await else {
+            panic!("normalized stream must fail");
+        };
+        for error in [generated, streamed, normalized] {
+            assert!(matches!(error, provider::LLMError::RateLimit { .. }), "{model}: {error:?}");
+            assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"), "{model}: {error:?}");
+        }
+    }
+}

@@ -5,6 +5,7 @@ use crate::error_display;
 use crate::provider::{LLMError, LLMErrorMetadata};
 use crate::providers::common::{extract_header, read_provider_error_body};
 use reqwest::Response;
+use reqwest::header::HeaderMap;
 use serde_json::Value;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 
@@ -49,7 +50,7 @@ pub(crate) async fn handle_anthropic_http_error(response: Response) -> Result<Re
     }
 
     let status = response.status();
-    let metadata = extract_response_metadata(&response);
+    let metadata = extract_response_metadata(response.headers());
     let error_text = read_provider_error_body(response).await;
     Err(parse_api_error_with_metadata("Anthropic", status, &error_text, metadata))
 }
@@ -66,7 +67,7 @@ pub(crate) async fn handle_openai_http_error(
     }
 
     let status = response.status();
-    let metadata = extract_response_metadata(&response);
+    let metadata = extract_response_metadata(response.headers());
     let error_text = read_provider_error_body(response).await;
 
     // Universal diagnostic logging — helps debug post-tool follow-up failures
@@ -117,9 +118,43 @@ pub(crate) fn format_parse_error(provider: &str, error: &impl std::fmt::Display)
 /// - HuggingFace: `{"error": "..."}`
 ///
 /// Falls back to raw body if JSON parsing fails.
+///
+/// `headers` supply the request id and the `Retry-After` hint the retry loops
+/// honor, so callers must capture them before they consume the body.
 #[cold]
-pub(crate) fn parse_api_error(provider_name: &'static str, status: reqwest::StatusCode, body: &str) -> LLMError {
-    parse_api_error_with_metadata(provider_name, status, body, ApiResponseMetadata::default())
+pub(crate) fn parse_api_error(
+    provider_name: &'static str,
+    status: reqwest::StatusCode,
+    headers: &HeaderMap,
+    body: &str,
+) -> LLMError {
+    parse_api_error_with_metadata(provider_name, status, body, extract_response_metadata(headers))
+}
+
+/// Rate-limit error for providers whose quota wording also covers short
+/// per-minute limits.
+///
+/// The body is left out of the metadata on purpose: the shared classifier reads
+/// "quota" as permanent exhaustion, which would stop retries that can succeed.
+#[cold]
+pub(crate) fn transient_rate_limit_error(
+    provider_name: &'static str,
+    status: reqwest::StatusCode,
+    headers: &HeaderMap,
+    body_retry_after: Option<String>,
+) -> LLMError {
+    let metadata = extract_response_metadata(headers);
+    LLMError::RateLimit {
+        metadata: Some(LLMErrorMetadata::new(
+            provider_name,
+            Some(status.as_u16()),
+            None,
+            metadata.request_id,
+            metadata.organization_id,
+            metadata.retry_after.or(body_retry_after),
+            None,
+        )),
+    }
 }
 
 #[cold]
@@ -301,8 +336,7 @@ pub fn extract_human_error_message(body: &str) -> String {
     body.to_string()
 }
 
-fn extract_response_metadata(response: &Response) -> ApiResponseMetadata {
-    let headers = response.headers();
+fn extract_response_metadata(headers: &HeaderMap) -> ApiResponseMetadata {
     ApiResponseMetadata {
         request_id: extract_header(headers, &["request-id", "x-request-id", "openai-request-id"]),
         organization_id: extract_header(
@@ -340,6 +374,7 @@ mod tests {
         let error = parse_api_error(
             "OpenAI",
             reqwest::StatusCode::TOO_MANY_REQUESTS,
+            &HeaderMap::new(),
             r#"{"error":{"message":"Project rate limit exceeded for this model.","type":"rate_limit_error"}}"#,
         );
 
@@ -359,6 +394,7 @@ mod tests {
         let error = parse_api_error(
             "Moonshot",
             reqwest::StatusCode::UNAUTHORIZED,
+            &HeaderMap::new(),
             r#"{"error":{"message":"Invalid Authentication","type":"invalid_authentication_error"}}"#,
         );
 
@@ -422,6 +458,7 @@ mod tests {
         let err = parse_api_error(
             "StepFun",
             reqwest::StatusCode::UNAUTHORIZED,
+            &HeaderMap::new(),
             r#"{"error":{"message":"Incorrect API key provided"}}"#,
         );
         match err {
@@ -438,6 +475,7 @@ mod tests {
         let err = parse_api_error(
             "Moonshot",
             reqwest::StatusCode::UNAUTHORIZED,
+            &HeaderMap::new(),
             r#"{"error":{"message":"Invalid API key"}}"#,
         );
         match err {
@@ -454,8 +492,12 @@ mod tests {
 
     #[test]
     fn qwen_401_includes_platform_url_and_no_cli_hint() {
-        let err =
-            parse_api_error("Qwen", reqwest::StatusCode::UNAUTHORIZED, r#"{"error":{"message":"Invalid API key"}}"#);
+        let err = parse_api_error(
+            "Qwen",
+            reqwest::StatusCode::UNAUTHORIZED,
+            &HeaderMap::new(),
+            r#"{"error":{"message":"Invalid API key"}}"#,
+        );
         match err {
             LLMError::Authentication { message, .. } => {
                 assert!(message.contains("https://dashscope.console.aliyun.com"), "missing platform URL: {message}");
@@ -470,6 +512,7 @@ mod tests {
         let err = parse_api_error(
             "OpenAI",
             reqwest::StatusCode::UNAUTHORIZED,
+            &HeaderMap::new(),
             r#"{"error":{"message":"Incorrect API key provided"}}"#,
         );
         match err {

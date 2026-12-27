@@ -3,13 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_config::types::{
     AgentConfig as CoreAgentConfig, ModelSelectionSource, ReasoningEffortLevel, UiSurfacePreference,
 };
-use vtcode_config::{
-    AgentClientProtocolZedConfig, CommandsConfig, SubagentDiscoveryInput, ToolsConfig, discover_subagents,
-};
+use vtcode_config::{CommandsConfig, SubagentDiscoveryInput, VTCodeConfig, discover_subagents};
 use vtcode_core::config::core::PromptCachingConfig;
 use vtcode_core::core::agent::snapshots::{DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS};
 
@@ -78,19 +75,12 @@ pub(super) async fn build_agent_with_policies(
     let discovered = discover_subagents(&discovery_input).expect("discover primary agents");
     let primary_agents = PrimaryAgentCatalog::from_specs_with_default(&discovered.effective, default_primary_agent);
 
-    ZedAgent::new(
-        core_config,
-        false,
-        AuthCredentialsStoreMode::default(),
-        AgentClientProtocolZedConfig::default(),
-        ToolsConfig::default(),
-        commands_config,
-        String::new(),
-        Some("Zed".to_string()),
-        primary_agents,
-        sandbox_config,
-        permissions_config,
+    let settings = Box::new(VTCodeConfig {
+        commands: commands_config,
+        sandbox: sandbox_config,
+        permissions: permissions_config,
         providers_whitelist,
-    )
-    .await
+        ..VTCodeConfig::default()
+    });
+    ZedAgent::new(core_config, settings, String::new(), Some("Zed".to_string()), primary_agents).await
 }

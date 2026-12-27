@@ -1,7 +1,7 @@
 use super::AgentRunner;
 use crate::core::agent::task::{ContextItem, Task, TaskResults};
 use crate::error::{ErrorCode, Result as VtCodeResult, VtCodeError};
-use crate::retry::{RetryEvent, RetryPolicy, run_with_retry};
+use crate::retry::{RetryEvent, run_with_retry, task_retry_policy};
 use tracing::{info, warn};
 use vtcode_commons::diagnostics::{Diagnostic, DiagnosticSeverity, redact_diagnostic};
 
@@ -65,10 +65,7 @@ impl AgentRunner {
         contexts: &[ContextItem],
         max_retries: u32,
     ) -> VtCodeResult<TaskResults> {
-        use std::time::Duration;
-
-        let policy = RetryPolicy::from_retries(max_retries, Duration::from_secs(2), Duration::from_secs(30), 2.0)
-            .with_jitter(RetryPolicy::DEFAULT_JITTER);
+        let policy = task_retry_policy(max_retries);
         let metrics = self.tool_registry.metrics_collector();
         let task_id = task.id.clone();
         let mut ctx = AgentRetryContext {

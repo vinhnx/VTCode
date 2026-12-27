@@ -225,11 +225,8 @@ pub(super) fn select_model(
         .or_else(|| {
             provider_enum.map(|provider| {
                 vt_cfg
-                    .and_then(|cfg| cfg.provider_overrides.get(provider.as_ref()))
-                    .and_then(|override_config| override_config.api_key_env.as_deref())
-                    .filter(|configured| !configured.trim().is_empty())
-                    .unwrap_or(provider.default_api_key_env())
-                    .to_string()
+                    .and_then(|cfg| cfg.configured_api_key_env(provider.as_ref()))
+                    .unwrap_or_else(|| provider.default_api_key_env().to_string())
             })
         })
         .unwrap_or_else(|| derive_env_key(&provider_lower));

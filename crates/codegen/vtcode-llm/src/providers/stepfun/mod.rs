@@ -19,10 +19,10 @@ use crate::provider::{
     MessageContent, MessageRole, ToolChoice, ToolDefinition, Usage,
 };
 use crate::providers::common::{
-    ensure_model, impl_llm_client, override_base_url, parse_json_response, read_provider_error_body,
-    resolve_env_api_key, resolve_model, sampling_param_f64, validate_supported_models,
+    ensure_model, impl_llm_client, override_base_url, parse_json_response, resolve_env_api_key, resolve_model,
+    sampling_param_f64, validate_supported_models,
 };
-use crate::providers::error_handling::format_network_error;
+use crate::providers::error_handling::{format_network_error, handle_openai_http_error};
 use crate::providers::openai::tool_serialization::sanitize_openai_function_parameters;
 use crate::providers::shared::{
     ResponsesNormalizedStreamOptions, StreamAggregator, Utf8StreamDecoder, create_responses_normalized_stream,
@@ -252,12 +252,7 @@ impl StepFunProvider {
             .await
             .map_err(|error| format_network_error(PROVIDER_NAME, &error))?;
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = read_provider_error_body(response).await;
-            let formatted_error = error_display::format_llm_error(PROVIDER_NAME, &format!("HTTP {status}: {body}"));
-            return Err(LLMError::Provider { message: formatted_error, metadata: None });
-        }
+        let response = handle_openai_http_error(response, PROVIDER_NAME, LEGACY_API_KEY_ENV).await?;
 
         let json = parse_json_response(response, PROVIDER_NAME).await?;
         Self::parse_response(json, model)
@@ -277,12 +272,7 @@ impl StepFunProvider {
             .await
             .map_err(|error| format_network_error(PROVIDER_NAME, &error))?;
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = read_provider_error_body(response).await;
-            let formatted_error = error_display::format_llm_error(PROVIDER_NAME, &format!("HTTP {status}: {body}"));
-            return Err(LLMError::Provider { message: formatted_error, metadata: None });
-        }
+        let response = handle_openai_http_error(response, PROVIDER_NAME, LEGACY_API_KEY_ENV).await?;
 
         let stream = try_stream! {
             let mut body_stream = response.bytes_stream();
@@ -516,12 +506,7 @@ impl LLMProvider for StepFunProvider {
             .await
             .map_err(|error| format_network_error(PROVIDER_NAME, &error))?;
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = read_provider_error_body(response).await;
-            let formatted_error = error_display::format_llm_error(PROVIDER_NAME, &format!("HTTP {status}: {body}"));
-            return Err(LLMError::Provider { message: formatted_error, metadata: None });
-        }
+        let response = handle_openai_http_error(response, PROVIDER_NAME, LEGACY_API_KEY_ENV).await?;
 
         let emit_reasoning = self.supports_reasoning(&model);
         Ok(create_responses_normalized_stream(

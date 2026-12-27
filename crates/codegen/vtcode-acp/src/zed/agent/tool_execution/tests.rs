@@ -124,6 +124,44 @@ fn repro_commands_config() -> CommandsConfig {
     commands
 }
 
+/// A half-applied edit is worse than a late one, so only other tools stop.
+#[tokio::test]
+async fn a_cancel_abandons_a_command_but_not_a_file_edit() {
+    let temp = TempDir::new().unwrap();
+    let agent = build_agent(temp.path()).await;
+    let session_id = agent.register_session();
+    let session = agent.session_handle(&session_id).expect("registered session").begin_prompt();
+    session.cancel.cancel();
+
+    let (agent_channel, client_channel) = Channel::duplex();
+    let agent_task = Agent.v1().connect_with(agent_channel, async move |cx: ConnectionTo<Client>| {
+        let client = ConnectionHandle::new(cx);
+        for (tool, args) in [
+            (tools::EXEC_COMMAND, json!({ "cmd": "touch ran.txt" })),
+            (tools::APPLY_PATCH, json!({ "input": PATCH_ADD_FILE })),
+        ] {
+            let run = agent.execute_descriptor(
+                ToolDescriptor::Local,
+                tool,
+                &client,
+                &session_id,
+                &session,
+                "call-1",
+                &args,
+                true,
+            );
+            drop(Box::pin(run).await);
+        }
+        Ok(())
+    });
+    let (agent_result, client_result) = tokio::join!(agent_task, Client.v1().connect_to(client_channel));
+    agent_result.expect("agent duplex connection should complete");
+    client_result.expect("client duplex connection should complete");
+
+    assert_eq!(std::fs::read_to_string(temp.path().join("hello.txt")).expect("patched file"), "hello\n");
+    assert!(!temp.path().join("ran.txt").exists());
+}
+
 #[tokio::test]
 async fn granted_client_permission_runs_prompt_policy_tool() {
     let (temp, llm_response) = run_apply_patch_call(ClientAnswer::Allow).await;

@@ -935,3 +935,26 @@ async fn stream_normalized_fails_closed_on_boundary_less_tail() {
     }
     assert!(saw_overflow, "boundary-less tail past the cap must trip");
 }
+
+#[tokio::test]
+async fn rate_limit_keeps_the_retry_after_header() {
+    let Some(server) = start_mock_server_or_skip().await else {
+        return;
+    };
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "17"))
+        .mount(&server)
+        .await;
+
+    let model = "moonshotai/kimi-latest";
+    let error = test_provider(&server.uri(), model)
+        .generate(LLMRequest {
+            model: model.to_string(),
+            messages: vec![Message::user("hi".to_string())].into(),
+            ..Default::default()
+        })
+        .await
+        .expect_err("429 must fail");
+    assert!(matches!(error, LLMError::RateLimit { .. }), "{error:?}");
+    assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"));
+}

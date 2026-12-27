@@ -14,89 +14,18 @@ provider = "anthropic"  # available: openai, anthropic, google, meta, deepseek, 
 default_model = "claude-sonnet-5"  # overrides the default model for the selected provider
 ```
 
-### agent.provider_settings
+### Provider endpoints and keys
 
-This option lets you customize the settings for different AI providers.
-
-For example, if you wanted to add custom API endpoints or settings for a provider:
-
-```toml
-[agent.provider_settings.openai]
-name = "OpenAI"
-base_url = "https://api.openai.com/v1"
-env_key = "OPENAI_API_KEY"
-# Extra query params that need to be added to the URL
-query_params = {}
-
-[agent.provider_settings.anthropic]
-name = "Anthropic"
-base_url = "https://api.anthropic.com/v1"
-env_key = "ANTHROPIC_API_KEY"
-
-[agent.provider_settings.google]
-name = "Google Gemini"
-base_url = "https://generativelanguage.googleapis.com/v1beta"
-env_key = "GOOGLE_GEMINI_API_KEY"
-# Note: Google's API uses a different format
-query_params = { key = "$GOOGLE_GEMINI_API_KEY" }
-
-[agent.provider_settings.ollama]
-name = "Ollama"
-base_url = "http://localhost:11434"
-# No API key required for local Ollama instance
-# Optional generation controls: OLLAMA_NUM_CTX=65536, OLLAMA_KEEP_ALIVE=10m
-
-[agent.provider_settings.nvidia]
-name = "NVIDIA NIM"
-base_url = "https://integrate.api.nvidia.com/v1"
-env_key = "NVIDIA_API_KEY"
-
-[agent.provider_settings.merge-gateway]
-name = "Merge Gateway"
-base_url = "https://api-gateway.merge.dev/v1"
-env_key = "MERGE_GATEWAY_API_KEY"
-# Native Responses is the default; an explicit /v1/openai base URL keeps Chat Completions compatibility.
-# Override the endpoint with MERGE_GATEWAY_BASE_URL when using a proxy.
-# The default model is default_routing; explicit provider/model routes are also valid.
-
-[agent.provider_settings.meta]
-name = "Meta AI"
-base_url = "https://api.meta.ai/v1"
-env_key = "META_API_KEY"
-
-[agent.provider_settings.vercel]
-name = "Vercel AI Gateway"
-base_url = "https://ai-gateway.vercel.sh/v1"
-env_key = "AI_GATEWAY_API_KEY"
-# OpenAI Chat Completions compatible; override the endpoint with VERCEL_AI_GATEWAY_BASE_URL.
-```
-
-Note this makes it possible to use VT Code with non-default models, so long as they are properly configured with the
-correct API endpoints and authentication.
-
-Or a third-party provider (using a distinct environment variable for the API key):
+Each built-in provider has a default endpoint and a default API key variable. To change either one, use
+[`provider_overrides`](#provider_overrides-built-in-providers):
 
 ```toml
-[agent.provider_settings.mistral]
-name = "Mistral"
-base_url = "https://api.mistral.ai/v1"
-env_key = "MISTRAL_API_KEY"
+[provider_overrides.anthropic]
+base_url = "https://gateway.example.com/v1"
+api_key_env = "GATEWAY_API_KEY"
 ```
 
-It is also possible to configure a provider to include extra HTTP headers with a request. These can be hardcoded values
-(`http_headers`) or values read from environment variables (`env_http_headers`):
-
-```toml
-[agent.provider_settings.example]
-# name, base_url, ...
-# This will add the HTTP header `X-Example-Header` with value `example-value`
-# to each request to the model provider.
-http_headers = { "X-Example-Header" = "example-value" }
-# This will add the HTTP header `X-Example-Features` with the value of the
-# `EXAMPLE_FEATURES` environment variable to each request to the model provider
-# _if_ the environment variable is set and its value is non-empty.
-env_http_headers = { "X-Example-Features" = "EXAMPLE_FEATURES" }
-```
+For a service that is not built in, use [`custom_providers`](#custom_providers).
 
 ### Codex app-server sidecar
 
@@ -254,21 +183,20 @@ again with `vtcode secret add`.
 These entries are editable from `/config`, and they show up in the model picker using `display_name` so you can toggle
 between multiple custom endpoints without losing track of the active one.
 
-### providers (model list overrides)
+### provider_overrides (built-in providers)
 
-Use `[providers.<name>]` to extend a built-in provider's model list with additional custom models. This is useful when
-you want to add models to an existing provider (e.g., OpenAI, Anthropic) without creating an entirely new custom
-provider.
+Use `[provider_overrides.<name>]` to add models to a built-in provider (e.g., OpenAI, Anthropic), or to change its
+endpoint or API key variable, without creating an entirely new custom provider.
 
 ```toml
-[providers.openai]
+[provider_overrides.openai]
 models = ["ft:gpt-5.4:my-org:custom-model:v1"]
 base_url = "https://custom-endpoint.example.com"   # optional
 api_key_env = "OPENAI_API_KEY"                       # optional
 ```
 
-Each `[providers.<name>]` section supports. Its `api_key_env` override also becomes the credential identity used by
-model availability, the picker, and the runtime:
+The `api_key_env` override also becomes the credential identity used by model availability, the picker, and the
+runtime.
 
 For the same trust-boundary reason, endpoint and credential overrides are accepted only from system/user configuration,
 an explicitly selected config file, or explicit runtime flags. A repository-controlled workspace or project file cannot
@@ -277,7 +205,7 @@ set `base_url` or `api_key_env`; model-list-only overrides remain available ther
 | Field         | Type       | Required | Description                                                      |
 | ------------- | ---------- | -------- | ---------------------------------------------------------------- |
 | `models`      | `string[]` | Yes      | List of model identifiers to add to the provider's model picker. |
-| `base_url`    | `string`   | No       | Override the provider's default API endpoint.                    |
+| `base_url`    | `string`   | No       | Send every request to this provider to this endpoint.            |
 | `api_key_env` | `string`   | No       | Override the provider's default API key environment variable.    |
 
 The provider key must match a built-in provider (e.g., `openai`, `anthropic`). Custom
@@ -286,14 +214,14 @@ models appear in the `/model` picker alongside the provider's built-in entries.
 #### Example: Adding fine-tuned models to OpenAI
 
 ```toml
-[providers.openai]
+[provider_overrides.openai]
 models = ["ft:gpt-5.4:my-org:custom-model:v1"]
 ```
 
 #### Example: Overriding the OpenAI endpoint
 
 ```toml
-[providers.openai]
+[provider_overrides.openai]
 models = ["gpt-5.6-sol", "claude-sonnet-5"]
 base_url = "https://my-proxy.example.com/v1"
 api_key_env = "OPENAI_API_KEY"

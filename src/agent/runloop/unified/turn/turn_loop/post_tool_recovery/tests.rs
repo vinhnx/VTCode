@@ -6,6 +6,8 @@ use crate::agent::runloop::unified::planning_workflow::{persist_plan_draft, pers
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use vtcode_commons::llm::LLMError;
 
+mod rate_limit;
+
 fn transient_err() -> anyhow::Error {
     anyhow::Error::new(LLMError::Network {
         message: "simulated network blip".to_string(),

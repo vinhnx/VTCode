@@ -52,7 +52,6 @@ use crate::agent::runloop::unified::turn::primary_agent_runtime::apply_primary_a
 use crate::startup::take_desktop_suggest_notice;
 use crate::updater::{Updater, append_notice_highlight};
 use vtcode_config::MiMoAuthMethod;
-use vtcode_config::core::AnthropicConfig;
 use vtcode_config::models::detect_mimo_auth_method;
 
 use super::session_mode::active_primary_agent_from_specs_for_mode;
@@ -546,35 +545,15 @@ pub(crate) fn create_provider_client(
         &provider_name,
         ProviderConfig {
             api_key: Some(config.api_key.clone()),
-            copilot_auth: vt_cfg.map(|cfg| cfg.auth.copilot.clone()),
-            base_url: (provider_name == "anthropic")
-                .then(|| {
-                    vt_cfg
-                        .and_then(|cfg| cfg.provider_overrides.get("anthropic"))
-                        .and_then(|config| config.base_url.clone())
-                })
-                .flatten(),
             model: Some(config.model.clone()),
             prompt_cache: Some(config.prompt_cache.clone()),
-            timeouts: None,
-            openai: vt_cfg.map(|cfg| cfg.provider.openai.clone()),
-            anthropic: configured_anthropic_config(vt_cfg),
-            openrouter: vt_cfg.map(|cfg| cfg.provider.openrouter.clone()),
-            model_behavior: config.model_behavior.clone().or_else(|| vt_cfg.map(|cfg| cfg.model.clone())),
+            model_behavior: config.model_behavior.clone(),
             workspace_root: Some(config.workspace.clone()),
-        },
+            ..Default::default()
+        }
+        .with_optional_settings(&provider_name, vt_cfg),
     )
     .context("Failed to initialize provider client")
-}
-
-/// `[provider.anthropic]` settings for a runtime provider client.
-///
-/// The startup client and every client rebuilt mid-session (model switch, API
-/// key update, OAuth sync) read the Anthropic section through this helper, so a
-/// rebuilt client keeps the thinking, advisor, fallback, and budget settings
-/// the startup client had instead of silently reverting to defaults.
-pub(crate) fn configured_anthropic_config(vt_cfg: Option<&VTCodeConfig>) -> Option<AnthropicConfig> {
-    vt_cfg.map(|cfg| cfg.provider.anthropic.clone())
 }
 
 pub(crate) fn active_deferred_tool_policy(

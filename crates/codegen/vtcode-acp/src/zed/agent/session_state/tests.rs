@@ -530,7 +530,7 @@ async fn reasoning_detection_uses_the_session_credential_backend() {
         Vec::new(),
     )
     .await;
-    let storage_mode = agent.credential_storage_mode;
+    let storage_mode = agent.settings.agent.credential_storage_mode;
 
     for provider in Provider::all_providers() {
         for model in ModelId::models_for_provider(provider) {

@@ -21,6 +21,39 @@ use vtcode_commons::misconfiguration::detect_misconfiguration;
 
 pub use vtcode_commons::retry::{RetryDecision, RetryPolicy};
 
+/// Longest server-requested wait an automatic retry honors.
+///
+/// A longer `Retry-After` ends the retry loop: retrying sooner is certain to
+/// fail, and waiting that long looks like a hang.
+pub const MAX_RETRY_AFTER_WAIT: Duration = Duration::from_secs(60);
+
+/// The wait a provider asked for, read through any `.context(...)` layers.
+#[must_use]
+pub fn provider_retry_after(error: &anyhow::Error) -> Option<Duration> {
+    error
+        .downcast_ref::<LLMError>()?
+        .metadata()
+        .and_then(retry_after_from_llm_metadata)
+}
+
+/// Whether the provider asked for a longer wait than automatic retries honor.
+///
+/// Every layer that could resend a failed request checks this, so an outer
+/// recovery pass does not undo the request loop's decision to stop.
+#[must_use]
+pub fn retry_after_exceeds_limit(error: &anyhow::Error) -> bool {
+    provider_retry_after(error).is_some_and(|wait| wait > MAX_RETRY_AFTER_WAIT)
+}
+
+/// The backoff for resending work that failed on a transient provider error.
+///
+/// `max_retries` is `agent.max_task_retries`. Every surface without its own
+/// request loop uses this one curve.
+pub fn task_retry_policy(max_retries: u32) -> RetryPolicy {
+    RetryPolicy::from_retries(max_retries, Duration::from_secs(2), Duration::from_secs(30), 2.0)
+        .with_jitter(RetryPolicy::DEFAULT_JITTER)
+}
+
 /// Domain-aware retry decisions layered over the shared [`RetryPolicy`].
 ///
 /// Import this trait to call the `decision_for_*` / `step_for_*` methods on
@@ -197,7 +230,9 @@ fn decision_for_category_with_tool(
     retry_after: Option<Duration>,
     tool_name: Option<&str>,
 ) -> RetryDecision {
-    if is_non_retryable_command_timeout(category, tool_name) {
+    if is_non_retryable_command_timeout(category, tool_name)
+        || retry_after.is_some_and(|wait| wait > MAX_RETRY_AFTER_WAIT)
+    {
         return RetryDecision {
             category,
             retryable: false,
@@ -427,6 +462,30 @@ mod tests {
         assert!(decision.retryable);
         assert_eq!(decision.retry_after, Some(Duration::from_secs(7)));
         assert_eq!(decision.delay, Some(Duration::from_secs(7)));
+    }
+
+    #[test]
+    fn retry_after_beyond_the_wait_limit_stops_retries() {
+        let policy = RetryPolicy::from_retries(3, Duration::from_secs(1), Duration::from_secs(8), 2.0);
+        for (header, retryable) in [("60", true), ("61", false)] {
+            let err = LLMError::RateLimit {
+                metadata: Some(LLMErrorMetadata::new(
+                    "Anthropic",
+                    Some(429),
+                    None,
+                    None,
+                    None,
+                    Some(header.to_string()),
+                    None,
+                )),
+            };
+            let decision = policy.decision_for_llm_error(&err, 0);
+            assert_eq!(decision.retryable, retryable, "Retry-After {header}");
+            assert_eq!(decision.delay.is_some(), retryable, "Retry-After {header}");
+
+            let wrapped = anyhow::Error::new(err).context("request failed");
+            assert_eq!(provider_retry_after(&wrapped), header.parse().ok().map(Duration::from_secs));
+        }
     }
 
     #[test]

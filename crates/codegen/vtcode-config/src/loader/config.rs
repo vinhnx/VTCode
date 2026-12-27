@@ -460,11 +460,32 @@ impl VTCodeConfig {
             return Some(custom_provider.resolved_api_key_env());
         }
 
+        self.provider_override(name)
+            .and_then(|provider_override| provider_override.api_key_env.clone())
+            .filter(|api_key_env| !api_key_env.trim().is_empty())
+    }
+
+    /// Return the endpoint configured for a built-in provider.
+    ///
+    /// A custom provider carries its own endpoint, so it never takes one from
+    /// a built-in override with the same name.
+    pub fn configured_base_url(&self, name: &str) -> Option<String> {
+        if self.custom_provider(name).is_some() {
+            return None;
+        }
+        self.provider_override(name)
+            .and_then(|provider_override| provider_override.base_url.as_deref())
+            .map(str::trim)
+            .filter(|base_url| !base_url.is_empty())
+            .map(str::to_owned)
+    }
+
+    fn provider_override(&self, name: &str) -> Option<&ProviderOverrideConfig> {
+        let known = Provider::from_str(name).ok();
         self.provider_overrides
             .iter()
-            .find(|(provider, _)| provider.eq_ignore_ascii_case(name))
-            .and_then(|(_, provider_override)| provider_override.api_key_env.clone())
-            .filter(|api_key_env| !api_key_env.trim().is_empty())
+            .find(|(key, _)| key.eq_ignore_ascii_case(name) || known.is_some_and(|provider| provider.name_matches(key)))
+            .map(|(_, provider_override)| provider_override)
     }
 
     /// Get the display name for any provider key, falling back to the raw key

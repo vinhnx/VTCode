@@ -495,7 +495,7 @@ impl OpenAIProvider {
                     self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
                     return self.generate_chat_completions(&request).await;
                 } else if is_rate_limit_error(status.as_u16(), &error_text) {
-                    return Err(parse_api_error("OpenAI", status, &error_text));
+                    return Err(parse_api_error("OpenAI", status, &headers, &error_text));
                 } else {
                     let formatted_error = error_display::format_llm_error(
                         "OpenAI",
@@ -575,7 +575,7 @@ impl OpenAIProvider {
             }
 
             if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &error_text));
+                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
             }
 
             let formatted_error = error_display::format_llm_error(

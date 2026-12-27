@@ -15,7 +15,7 @@ use vtcode_core::utils::session_archive::find_session_by_identifier;
 
 use super::super::constants::SESSION_PREFIX;
 use super::super::helpers::session_config_options;
-use super::super::types::{SessionData, SessionHandle};
+use super::super::types::{CancelSignal, SessionData, SessionHandle};
 
 impl ZedAgent {
     fn session_reasoning_effort_for_thread(
@@ -87,7 +87,7 @@ impl ZedAgent {
         // platform default here would hide thought levels when the operator
         // configured a different storage mode, even though the same model is
         // selectable and usable in this session.
-        ModelResolver::resolve_with_mode(Some(provider), model, &[], None, self.credential_storage_mode)
+        ModelResolver::resolve_with_mode(Some(provider), model, &[], None, self.settings.agent.credential_storage_mode)
             .map(|resolved| resolved.reasoning_supported())
             .unwrap_or(false)
     }
@@ -111,7 +111,8 @@ impl ZedAgent {
                 model,
                 last_tool_call_at: None,
             })),
-            cancel_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            cancel: CancelSignal::new(),
+            commands: Arc::default(),
         }
     }
 
@@ -208,8 +209,9 @@ impl ZedAgent {
     /// An empty whitelist admits every registered provider, matching the
     /// interactive startup validation and the provider factory gate.
     fn provider_is_whitelisted(&self, provider: &str) -> bool {
-        self.providers_whitelist.is_empty()
+        self.settings.providers_whitelist.is_empty()
             || self
+                .settings
                 .providers_whitelist
                 .iter()
                 .any(|allowed| allowed.eq_ignore_ascii_case(provider))
@@ -491,7 +493,7 @@ impl ZedAgent {
                 "reason": "unknown_session",
             })));
         };
-        session.cancel_flag.store(true, Ordering::Relaxed);
+        session.cancel.cancel();
         drop(self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&args.session_id));
         Ok(acp::CloseSessionResponse::new())
     }
@@ -510,7 +512,7 @@ impl ZedAgent {
                 "reason": "unknown_session",
             })));
         };
-        session.cancel_flag.store(true, Ordering::Relaxed);
+        session.cancel.cancel();
         drop(self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&args.session_id));
         Ok(acp::DeleteSessionResponse::new())
     }

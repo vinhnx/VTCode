@@ -116,7 +116,7 @@ impl OpenAIProvider {
             }
 
             if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &error_text));
+                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
             }
 
             let formatted_error = error_display::format_llm_error(
@@ -206,7 +206,7 @@ impl OpenAIProvider {
             }
 
             if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &error_text));
+                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
             }
 
             let formatted_error = error_display::format_llm_error(
@@ -354,7 +354,7 @@ impl OpenAIProvider {
             };
 
         if is_rate_limit_error(status.as_u16(), &error_text) {
-            return Err(parse_api_error("OpenAI", status, &error_text));
+            return Err(parse_api_error("OpenAI", status, &headers, &error_text));
         }
 
         let formatted_error = error_display::format_llm_error(

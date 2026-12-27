@@ -51,3 +51,9 @@ pub(crate) fn is_misconfiguration_error(err: &anyhow::Error) -> bool {
 pub(crate) fn is_transient_recovery_error(err: &anyhow::Error) -> bool {
     vtcode_commons::classify_anyhow_error(err).is_retryable() && !is_misconfiguration_error(err)
 }
+
+/// Whether recovery may resend the request now. A transient failure is not
+/// enough: a provider that asked for a long wait rejects an immediate resend.
+pub(crate) fn recovery_retry_allowed(err: &anyhow::Error) -> bool {
+    is_transient_recovery_error(err) && !vtcode_core::retry::retry_after_exceeds_limit(err)
+}

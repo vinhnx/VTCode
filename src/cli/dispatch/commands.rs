@@ -257,7 +257,7 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
             dispatch_plugins_command(startup, plugins_cmd).await?;
         }
         Commands::AnthropicApi { port, host } => {
-            handle_anthropic_api_command(core_cfg.clone(), port, host).await?;
+            handle_anthropic_api_command(core_cfg.clone(), &startup.config, port, host).await?;
         }
         Commands::Update {
             check,

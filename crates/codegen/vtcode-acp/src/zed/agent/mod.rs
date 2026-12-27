@@ -7,10 +7,9 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::warn;
-use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_core::config::ToolDocumentationMode;
+use vtcode_core::config::VTCodeConfig;
 use vtcode_core::config::types::{AgentConfig as CoreAgentConfig, CapabilityLevel};
-use vtcode_core::config::{AgentClientProtocolZedConfig, CommandsConfig, ToolsConfig};
 use vtcode_core::core::threads::ThreadManager;
 use vtcode_core::tools::file_ops::FileOpsTool;
 use vtcode_core::tools::grep_file::GrepSearchManager;
@@ -39,8 +38,7 @@ mod updates;
 /// `cx.spawn` tasks and held inside the global connection registry.
 pub(crate) struct ZedAgent {
     config: CoreAgentConfig,
-    allow_reasoning_effort_downgrade: bool,
-    credential_storage_mode: AuthCredentialsStoreMode,
+    settings: Box<VTCodeConfig>,
     system_prompt: String,
     sessions: Arc<Mutex<HashMap<acp::SessionId, SessionHandle>>>,
     next_session_id: AtomicU64,
@@ -54,29 +52,18 @@ pub(crate) struct ZedAgent {
     title: Option<String>,
     primary_agents: PrimaryAgentCatalog,
     tool_call_delay: Option<Duration>,
-    permissions_config: vtcode_config::core::permissions::PermissionsConfig,
-    providers_whitelist: Vec<String>,
 }
 
 impl ZedAgent {
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "constructor mirrors the interactive session wiring one config per policy area"
-    )]
     pub(crate) async fn new(
         config: CoreAgentConfig,
-        allow_reasoning_effort_downgrade: bool,
-        credential_storage_mode: AuthCredentialsStoreMode,
-        zed_config: AgentClientProtocolZedConfig,
-        tools_config: ToolsConfig,
-        commands_config: CommandsConfig,
+        settings: Box<VTCodeConfig>,
         system_prompt: String,
         title: Option<String>,
         primary_agents: PrimaryAgentCatalog,
-        sandbox_config: vtcode_config::SandboxConfig,
-        permissions_config: vtcode_config::core::permissions::PermissionsConfig,
-        providers_whitelist: Vec<String>,
     ) -> Self {
+        let zed_config = &settings.acp.zed;
+        let tools_config = &settings.tools;
         let read_file_enabled = zed_config.tools.read_file;
         let workspace_root = config.workspace.clone();
         let tool_call_delay = tools_config.tool_call_delay();
@@ -89,14 +76,14 @@ impl ZedAgent {
         let list_files_enabled = file_ops_tool.is_some();
         let core_tool_registry = CoreToolRegistry::new(config.workspace.clone()).await;
         if let Err(error) = core_tool_registry
-            .apply_tool_runtime_config(&commands_config, &tools_config)
+            .apply_tool_runtime_config(&settings.commands, tools_config)
             .await
         {
             warn!(%error, "Failed to apply tools configuration to ACP tool registry");
         }
         // Approved local commands must run under the operator's sandbox;
         // without this the registry launches processes unsandboxed.
-        core_tool_registry.apply_sandbox_config(&sandbox_config);
+        core_tool_registry.apply_sandbox_config(&settings.sandbox);
         let local_definitions = core_tool_registry
             .model_tools(
                 SessionToolsConfig::full_public(
@@ -119,8 +106,7 @@ impl ZedAgent {
 
         Self {
             config,
-            allow_reasoning_effort_downgrade,
-            credential_storage_mode,
+            settings,
             system_prompt,
             sessions: Arc::new(Mutex::new(HashMap::with_capacity(10))),
             next_session_id: AtomicU64::new(0),
@@ -134,8 +120,6 @@ impl ZedAgent {
             title,
             primary_agents,
             tool_call_delay,
-            permissions_config,
-            providers_whitelist,
         }
     }
 

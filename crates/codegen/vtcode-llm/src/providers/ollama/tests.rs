@@ -775,3 +775,85 @@ async fn show_capabilities_select_exact_model_thinking_levels() {
     let payload = serde_json::to_value(provider.build_payload(&request, false).expect("payload")).expect("json");
     assert_eq!(payload["think"], "medium");
 }
+
+/// Shrink the metadata budget so a slow response proves which budget applies.
+fn install_one_second_request_budget() {
+    vtcode_commons::http::install_http_timeouts(vtcode_commons::http::HttpTimeouts::from_seconds(5, 1, 300));
+}
+
+#[tokio::test]
+async fn generation_outlives_the_metadata_request_budget() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+        return;
+    };
+    install_one_second_request_budget();
+    Mock::given(method("GET"))
+        .and(path("/api/tags"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"models": [{"name": "test-model"}]})))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/chat"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(std::time::Duration::from_secs(2))
+                .set_body_json(json!({"message": {"role": "assistant", "content": "slow answer"}, "done": true})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let provider = OllamaProvider::from_config(
+        None,
+        Some("test-model".to_string()),
+        Some(server.uri()),
+        None,
+        Some(TimeoutsConfig::default()),
+        None,
+        None,
+    );
+    let response = provider
+        .generate(LLMRequest {
+            model: "test-model".to_string(),
+            messages: vec![Message::user("hello".to_string())].into(),
+            ..Default::default()
+        })
+        .await
+        .expect("a slow local model must be allowed to answer");
+    assert_eq!(response.content.as_deref(), Some("slow answer"));
+}
+
+#[tokio::test]
+async fn model_pull_outlives_the_metadata_request_budget() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    let Some(server) = crate::providers::test_support::start_mock_server_or_skip().await else {
+        return;
+    };
+    install_one_second_request_budget();
+    Mock::given(method("GET"))
+        .and(path("/api/tags"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"models": []})))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/pull"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(std::time::Duration::from_secs(2))
+                .set_body_string("{\"status\":\"success\"}\n"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client = OllamaClient::try_from_base_url(&server.uri()).await.expect("probe");
+    client
+        .pull_with_reporter("test-model", &mut CliPullProgressReporter::new())
+        .await
+        .expect("a multi-gigabyte pull must outlive the metadata budget");
+}

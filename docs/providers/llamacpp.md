@@ -94,13 +94,13 @@ substitution to the discovered model happens only for empty/default requests whe
 ```toml
 [agent]
 provider = "llamacpp"
+default_model = "inkling-2-mini"
 
-[providers.llamacpp]
+[provider_overrides.llamacpp]
 base_url = "http://localhost:9931/v1"
-model = "inkling-2-mini"
 ```
 
-If `model` points at a local `.gguf` path, VT Code also treats it as a managed-start hint.
+If the model points at a local `.gguf` path, VT Code also treats it as a managed-start hint.
 
 ## Reasoning, tools, and structured output
 

@@ -254,25 +254,13 @@ pub fn create_provider_for_model_route(
         &route.provider_name,
         ProviderConfig {
             api_key,
-            copilot_auth: vt_cfg.map(|cfg| cfg.auth.copilot.clone()),
-            base_url: route
-                .provider_name
-                .eq_ignore_ascii_case("anthropic")
-                .then(|| {
-                    vt_cfg
-                        .and_then(|cfg| cfg.provider_overrides.get("anthropic"))
-                        .and_then(|config| config.base_url.clone())
-                })
-                .flatten(),
             model: Some(route.model.clone()),
             prompt_cache: Some(runtime_config.prompt_cache.clone()),
-            timeouts: None,
-            openai: vt_cfg.map(|cfg| cfg.provider.openai.clone()),
-            anthropic: vt_cfg.map(|cfg| cfg.provider.anthropic.clone()),
-            openrouter: vt_cfg.map(|cfg| cfg.provider.openrouter.clone()),
             model_behavior: runtime_config.model_behavior.clone(),
             workspace_root: Some(runtime_config.workspace.clone()),
-        },
+            ..Default::default()
+        }
+        .with_optional_settings(&route.provider_name, vt_cfg),
     )
     .with_context(|| {
         format!("Failed to initialize lightweight provider '{}' for model '{}'", route.provider_name, route.model)

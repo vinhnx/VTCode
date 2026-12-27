@@ -1,6 +1,7 @@
 //! Ask command implementation - single prompt without tools
 
 use crate::cli::input_hardening::validate_agent_safe_text;
+use crate::config::loader::VTCodeConfig;
 use crate::config::types::AgentConfig;
 use crate::llm::collect_single_response;
 use crate::llm::factory::{ProviderConfig, create_provider_with_config, infer_provider_from_model};
@@ -15,6 +16,7 @@ use std::sync::Arc;
 pub async fn handle_ask_command(
     config: AgentConfig,
     prompt: Vec<String>,
+    vt_cfg: Option<&VTCodeConfig>,
     options: crate::cli::AskCommandOptions,
 ) -> Result<()> {
     let prompt_text = prompt.join(" ");
@@ -47,17 +49,12 @@ pub async fn handle_ask_command(
         &provider_name,
         ProviderConfig {
             api_key: Some(config.api_key.clone()),
-            copilot_auth: None,
-            base_url: None,
             model: Some(request.model.clone()),
-            prompt_cache: None,
-            timeouts: None,
-            openai: None,
-            anthropic: None,
-            openrouter: None,
             model_behavior: config.model_behavior.clone(),
             workspace_root: Some(config.workspace.clone()),
-        },
+            ..Default::default()
+        }
+        .with_optional_settings(&provider_name, vt_cfg),
     )?;
     let backend_kind = provider.name().to_string();
     let response = collect_single_response(provider.as_ref(), request).await?;

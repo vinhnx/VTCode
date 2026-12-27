@@ -98,13 +98,12 @@ with `provider = "merge-gateway"`, even when it is not in `docs/models.json`.
 
 ## Configuration examples
 
-Provider settings can make the endpoint and credential identity explicit:
+Provider overrides can make the endpoint and credential identity explicit:
 
 ```toml
-[agent.provider_settings.merge-gateway]
-name = "Merge Gateway"
+[provider_overrides.merge-gateway]
 base_url = "https://api-gateway.merge.dev/v1"
-env_key = "MERGE_GATEWAY_API_KEY"
+api_key_env = "MERGE_GATEWAY_API_KEY"
 ```
 
 The environment variables are:

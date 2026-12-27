@@ -124,7 +124,7 @@ impl MergeGatewayCatalogClient {
         base_url: impl Into<String>,
         timeouts: Option<TimeoutsConfig>,
     ) -> Result<Self> {
-        let http_client = build_http_client(timeouts.as_ref())?;
+        let http_client = build_http_client(timeouts.as_ref());
         Self::try_from_parts(api_key.into(), base_url.into(), http_client)
     }
 
@@ -241,7 +241,7 @@ impl MergeGatewayCatalogClient {
     }
 }
 
-fn build_http_client(timeouts: Option<&TimeoutsConfig>) -> Result<Client> {
+fn build_http_client(timeouts: Option<&TimeoutsConfig>) -> Client {
     let request_timeout = timeouts
         .and_then(|config| config.ceiling_duration(config.default_ceiling_seconds))
         .unwrap_or_else(|| Duration::from_secs(DEFAULT_REQUEST_TIMEOUT_SECS));
@@ -251,11 +251,7 @@ fn build_http_client(timeouts: Option<&TimeoutsConfig>) -> Result<Client> {
         .and_then(|config| config.ceiling_duration(config.http_connect_seconds))
         .unwrap_or_else(|| Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS));
 
-    Client::builder()
-        .timeout(request_timeout)
-        .connect_timeout(connect_timeout)
-        .build()
-        .context("failed to build Merge Gateway catalog HTTP client")
+    vtcode_commons::http::create_origin_bound_client_with_timeouts(connect_timeout, request_timeout)
 }
 
 fn build_wire_query(filters: &MergeCatalogFilters, cursor: Option<&str>) -> MergeModelsListQuery {

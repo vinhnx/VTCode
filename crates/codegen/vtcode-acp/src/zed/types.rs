@@ -1,7 +1,8 @@
 use crate::acp;
+use std::collections::BTreeSet;
 use std::mem::discriminant;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
+use tokio::sync::watch;
 use tokio::time::Instant;
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::core::threads::ThreadRuntimeHandle;
@@ -141,12 +142,65 @@ pub(crate) struct ToolCallResult {
 
 /// Per-session handle. `Arc`-shared so the agent can hand a clone to a
 /// spawned task that drives the prompt loop. The data is `Send + Sync`
-/// (backed by `Mutex`/`AtomicBool`) so it can travel across the
+/// (backed by `Mutex`/[`CancelSignal`]) so it can travel across the
 /// `LocalSet`-less task boundary that SACP's `cx.spawn` enforces.
 #[derive(Clone)]
 pub(crate) struct SessionHandle {
     pub(crate) data: Arc<Mutex<SessionData>>,
-    pub(crate) cancel_flag: Arc<AtomicBool>,
+    pub(crate) cancel: CancelSignal,
+    /// Ids of the command sessions this prompt started or waited for. All
+    /// sessions share one tool registry, so a cancel needs them to leave the
+    /// commands of other prompts running.
+    pub(crate) commands: Arc<Mutex<BTreeSet<String>>>,
+}
+
+impl SessionHandle {
+    /// The handle one prompt works through. Cancels sent before this call do not
+    /// affect it; every later one does.
+    pub(crate) fn begin_prompt(mut self) -> Self {
+        self.cancel.seen = *self.cancel.count.borrow();
+        self.commands = Arc::default();
+        self
+    }
+}
+
+/// Session cancellation that a waiting task can observe.
+///
+/// A plain flag is only seen between steps, so a cancel would wait for the
+/// model to answer. [`CancelSignal::race`] drops the pending work instead.
+///
+/// The session counts its cancels, and each prompt compares that count with the
+/// one it started from. A flag that the next prompt clears would lose a cancel
+/// the previous prompt has not observed yet.
+#[derive(Clone)]
+pub(crate) struct CancelSignal {
+    count: Arc<watch::Sender<u64>>,
+    seen: u64,
+}
+
+impl CancelSignal {
+    pub(crate) fn new() -> Self {
+        Self { count: Arc::new(watch::Sender::new(0)), seen: 0 }
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.count.send_modify(|count| *count += 1);
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        *self.count.borrow() != self.seen
+    }
+
+    /// Run `work` until it finishes or the prompt is cancelled. `None` means
+    /// cancelled; `work` is dropped, which aborts an in-flight request.
+    pub(crate) async fn race<F: Future>(&self, work: F) -> Option<F::Output> {
+        let mut receiver = self.count.subscribe();
+        tokio::select! {
+            biased;
+            _ = receiver.wait_for(|count| *count != self.seen) => None,
+            output = work => Some(output),
+        }
+    }
 }
 
 pub(crate) struct SessionData {
@@ -157,4 +211,32 @@ pub(crate) struct SessionData {
     pub(crate) provider: String,
     pub(crate) model: String,
     pub(crate) last_tool_call_at: Option<Instant>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CancelSignal;
+    use std::future::{pending, ready};
+    use std::time::Duration;
+    use tokio::time::timeout;
+
+    #[tokio::test]
+    async fn cancel_interrupts_pending_work() {
+        let signal = CancelSignal::new();
+        let waiting = signal.clone();
+        let task = tokio::spawn(async move { waiting.race(pending::<()>()).await });
+        tokio::task::yield_now().await;
+        signal.cancel();
+        let outcome = timeout(Duration::from_secs(5), task).await.expect("cancel must wake the task");
+        assert_eq!(outcome.expect("task"), None);
+    }
+
+    #[tokio::test]
+    async fn cancel_wins_over_work_that_is_already_done() {
+        let signal = CancelSignal::new();
+        assert_eq!(signal.race(ready(7)).await, Some(7));
+        signal.cancel();
+        assert!(signal.is_cancelled());
+        assert_eq!(signal.race(ready(7)).await, None);
+    }
 }

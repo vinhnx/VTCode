@@ -23,10 +23,9 @@ works across vendors with zero token markup and automatic failover.
    api_key_env = "AI_GATEWAY_API_KEY"
 
    # Optional: make the endpoint and credential identity explicit
-   [agent.provider_settings.vercel]
-   name = "Vercel AI Gateway"
+   [provider_overrides.vercel]
    base_url = "https://ai-gateway.vercel.sh/v1"
-   env_key = "AI_GATEWAY_API_KEY"
+   api_key_env = "AI_GATEWAY_API_KEY"
    ```
 
 The default endpoint is:

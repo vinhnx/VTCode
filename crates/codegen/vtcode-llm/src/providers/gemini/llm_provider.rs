@@ -70,11 +70,12 @@ impl GeminiProvider {
         }
 
         let status = response.status();
+        let headers = response.headers().clone();
         let error_text = crate::providers::common::read_provider_error_body(response).await;
         if gemini_request.cached_content.is_none()
             || !explicit_cache::is_stale_cache_error(status.as_u16(), &error_text)
         {
-            return Err(Self::handle_http_error(status, &error_text));
+            return Err(Self::handle_http_error(status, &headers, &error_text));
         }
 
         self.explicit_cache.clear();
@@ -85,8 +86,9 @@ impl GeminiProvider {
         }
 
         let retry_status = retry.status();
+        let retry_headers = retry.headers().clone();
         let retry_error_text = crate::providers::common::read_provider_error_body(retry).await;
-        Err(Self::handle_http_error(retry_status, &retry_error_text))
+        Err(Self::handle_http_error(retry_status, &retry_headers, &retry_error_text))
     }
 }
 
@@ -157,8 +159,9 @@ impl LLMProvider for GeminiProvider {
 
             if !response.status().is_success() {
                 let status = response.status();
+                let headers = response.headers().clone();
                 let error_text = crate::providers::common::read_provider_error_body(response).await;
-                return Err(Self::handle_http_error(status, &error_text));
+                return Err(Self::handle_http_error(status, &headers, &error_text));
             }
 
             let interaction_response: Interaction =
@@ -200,8 +203,9 @@ impl LLMProvider for GeminiProvider {
 
             if !response.status().is_success() {
                 let status = response.status();
+                let headers = response.headers().clone();
                 let error_text = crate::providers::common::read_provider_error_body(response).await;
-                return Err(Self::handle_http_error(status, &error_text));
+                return Err(Self::handle_http_error(status, &headers, &error_text));
             }
 
             let stream = {

@@ -6,8 +6,7 @@
 
 use crate::error_display::format_llm_error;
 use crate::provider::{
-    LLMError, LLMErrorMetadata, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, MessageRole,
-    ToolDefinition,
+    LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, MessageRole, ToolDefinition,
 };
 use crate::providers::shared::{
     NoopStreamTelemetry, StreamTelemetry, Utf8StreamDecoder, function_output_value_from_message_content,
@@ -15,9 +14,8 @@ use crate::providers::shared::{
 use async_stream::try_stream;
 use async_trait::async_trait;
 use futures::StreamExt;
-use reqwest::{Client as HttpClient, Response, StatusCode};
+use reqwest::{Client as HttpClient, Response};
 use serde_json::{Value, json};
-use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{AnthropicConfig, ModelConfig, PromptCachingConfig};
@@ -26,10 +24,11 @@ use super::common::{
     assistant_interleaved_history_text, ensure_model, impl_llm_client, is_minimax_m2_model, map_finish_reason_common,
     normalize_reasoning_detail_objects, override_base_url, parse_response_openai_format, resolve_model,
 };
-use super::error_handling::format_network_error;
+use super::error_handling::{format_network_error, handle_openai_http_error};
 
 const PROVIDER_NAME: &str = "HuggingFace";
 const PROVIDER_KEY: &str = "huggingface";
+const API_KEY_ENV: &str = "HF_TOKEN";
 const JSON_INSTRUCTION: &str = "Return JSON that matches the provided schema.";
 mod responses_format;
 
@@ -350,35 +349,13 @@ impl HuggingFaceProvider {
         false
     }
 
-    fn format_error(&self, status: StatusCode, body: &str) -> LLMError {
-        let message = format!("HuggingFace API error ({status}): {body}");
-
-        LLMError::Provider {
-            message: format_llm_error(PROVIDER_NAME, &message),
-            metadata: Some(LLMErrorMetadata::new(
-                PROVIDER_NAME,
-                Some(status.as_u16()),
-                None,
-                None,
-                None,
-                None,
-                Some(sanitize_provider_diagnostic(body.as_bytes())),
-            )),
-        }
-    }
-
     async fn parse_response(
         &self,
         response: Response,
         model: String,
         use_responses_api: bool,
     ) -> Result<LLMResponse, LLMError> {
-        let status = response.status();
-
-        if !status.is_success() {
-            let body = crate::providers::common::read_provider_error_body(response).await;
-            return Err(self.format_error(status, &body));
-        }
+        let response = handle_openai_http_error(response, PROVIDER_NAME, API_KEY_ENV).await?;
 
         let json: Value = crate::providers::common::parse_json_response_typed(response, PROVIDER_NAME).await?;
 
@@ -521,11 +498,7 @@ impl LLMProvider for HuggingFaceProvider {
             .await
             .map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = crate::providers::common::read_provider_error_body(response).await;
-            return Err(self.format_error(status, &body));
-        }
+        let response = handle_openai_http_error(response, PROVIDER_NAME, API_KEY_ENV).await?;
 
         self.create_stream(response, model, use_responses_api).await
     }

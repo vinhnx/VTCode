@@ -21,7 +21,7 @@ pub(crate) async fn handle_ask_single_command(
     } else if core_cfg.provider.eq_ignore_ascii_case(crate::codex_app_server::CODEX_PROVIDER) {
         crate::codex_app_server::handle_codex_ask_command(core_cfg, prompt_vec, vt_cfg.as_ref(), options).await
     } else {
-        vtcode_core::commands::ask::handle_ask_command(core_cfg, prompt_vec, options).await
+        vtcode_core::commands::ask::handle_ask_command(core_cfg, prompt_vec, vt_cfg.as_ref(), options).await
     }
 }
 

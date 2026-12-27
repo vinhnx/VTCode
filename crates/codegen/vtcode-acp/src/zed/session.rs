@@ -54,10 +54,6 @@ pub async fn run_acp_agent(config: &CoreAgentConfig, vt_cfg: &VTCodeConfig, titl
     } else {
         String::new()
     };
-    let tools_config = vt_cfg.tools.clone();
-    let commands_config = vt_cfg.commands.clone();
-    let credential_storage_mode = vt_cfg.agent.credential_storage_mode;
-    let allow_reasoning_effort_downgrade = vt_cfg.agent.allow_reasoning_effort_downgrade;
     let discovered = discover_subagents(&SubagentDiscoveryInput::new(config.workspace.clone()))
         .context("Failed to discover primary agents for ACP bridge")?;
     let primary_agents =
@@ -65,31 +61,12 @@ pub async fn run_acp_agent(config: &CoreAgentConfig, vt_cfg: &VTCodeConfig, titl
 
     let local_set = tokio::task::LocalSet::new();
     let config_clone = config.clone();
-    let zed_config_clone = zed_config.clone();
     let title_clone = title.clone();
-    let sandbox_config = vt_cfg.sandbox.clone();
-    let permissions_config = vt_cfg.permissions.clone();
-    let providers_whitelist = vt_cfg.providers_whitelist.clone();
+    let settings = Box::new(vt_cfg.clone());
 
     let result = local_set
         .run_until(Box::pin(async move {
-            let tools_config_clone = tools_config.clone();
-            let commands_config_clone = commands_config.clone();
-            let agent = ZedAgent::new(
-                config_clone,
-                allow_reasoning_effort_downgrade,
-                credential_storage_mode,
-                zed_config_clone,
-                tools_config_clone,
-                commands_config_clone,
-                system_prompt,
-                title_clone,
-                primary_agents,
-                sandbox_config,
-                permissions_config,
-                providers_whitelist,
-            )
-            .await;
+            let agent = ZedAgent::new(config_clone, settings, system_prompt, title_clone, primary_agents).await;
             let agent: Arc<ZedAgent> = Arc::new(agent);
 
             // Build the SACP agent-side connection, then attach the

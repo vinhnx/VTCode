@@ -36,36 +36,22 @@ Set your Hugging Face API key as an environment variable:
 export HF_TOKEN="hf_your_token_here"
 ```
 
-Or add it to your `vtcode.toml` configuration file:
+Then select the provider and a model in `vtcode.toml`. Keep the token out of that file:
 
 ```toml
-[llm]
+[agent]
 provider = "huggingface"
-api_key = "hf_your_token_here"
-model = "zai-org/GLM-4.7:zai-org"
+default_model = "zai-org/GLM-4.7:zai-org"
 ```
 
-### Step 3: Configure Inference Provider
+### Step 3: Use a Dedicated Endpoint (optional)
 
-VT Code supports multiple Hugging Face Inference Provider types:
-
-#### Using Hugging Face Inference API
-
-```toml
-[llm]
-provider = "huggingface"
-base_url = "https://api-inference.huggingface.co/v1"
-model = "zai-org/GLM-4.7:zai-org"
-```
-
-#### Using Hugging Face Dedicated Endpoints
+Requests go to the Hugging Face Inference Providers router by default. To use a dedicated endpoint, set its URL in your
+user configuration:
 
 ```toml
-[llm]
-provider = "huggingface"
-base_url = "https://your-endpoint-name.endpoints.huggingface.cloud"
-model = "your-model-name"
-api_key = "hf_your_token_here"
+[provider_overrides.huggingface]
+base_url = "https://your-endpoint-name.endpoints.huggingface.cloud/v1"
 ```
 
 ### Step 4: Run VT Code with HF Provider
@@ -103,20 +89,6 @@ Get streaming output for better user experience:
 
 ```bash
 cargo run -- ask "Generate a Rust function for..." --stream
-```
-
-### Multi-Provider Failover
-
-Configure multiple providers for redundancy:
-
-```toml
-[[llm.providers]]
-name = "huggingface-main"
-base_url = "https://api-inference.huggingface.co/v1"
-
-[[llm.providers]]
-name = "huggingface-backup"
-base_url = "https://backup-endpoint.huggingface.cloud"
 ```
 
 ## Common Use Cases

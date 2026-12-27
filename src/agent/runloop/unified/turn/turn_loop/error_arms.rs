@@ -176,10 +176,13 @@ pub(super) async fn handle_llm_request_error(
             .recovery
             .record_response_class(vtcode_core::exec::events::planning::PlanningResponseClass::ProviderFailure);
         turn_processing_ctx.persist_planning_recovery().await?;
-        match turn_processing_ctx
-            .recover_planning_failure(&error_message_for_user(err), None)
-            .await?
-        {
+        let detail = error_message_for_user(err);
+        let outcome = if vtcode_core::retry::retry_after_exceeds_limit(err) {
+            turn_processing_ctx.await_planning_recovery_input(&detail).await?
+        } else {
+            turn_processing_ctx.recover_planning_failure(&detail, None).await?
+        };
+        match outcome {
             TurnHandlerOutcome::Continue => return Ok(ControlFlow::Continue(())),
             TurnHandlerOutcome::Break(outcome) => {
                 return Ok(ControlFlow::Break(outcome));

@@ -522,3 +522,70 @@ fn redirect_target_allowed_keeps_credentials_within_origin() {
         assert!(!redirect_target_allowed(&next, &previous), "must stop {previous} -> {next}");
     }
 }
+
+/// Accept one connection and return the first line the client sends.
+fn first_request_line(listener: std::net::TcpListener) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        use std::io::{BufRead, Write};
+        let (stream, _) = listener.accept().expect("connection");
+        let mut line = String::new();
+        let read = std::io::BufReader::new(&stream).read_line(&mut line).expect("request line");
+        assert_ne!(read, 0, "client closed without a request");
+        (&stream)
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .expect("response");
+        line
+    })
+}
+
+fn client_with_environment(variables: &[(&str, String)]) -> Client {
+    let lookup = |name: &str| variables.iter().find(|(key, _)| *key == name).map(|(_, value)| value.clone());
+    environment_proxies(lookup)
+        .into_iter()
+        .fold(ClientBuilder::new().no_proxy().timeout(Duration::from_secs(5)), ClientBuilder::proxy)
+        .build()
+        .expect("client")
+}
+
+#[tokio::test]
+async fn environment_proxy_carries_remote_requests() {
+    for (name, url, expected) in [
+        ("HTTP_PROXY", "http://remote.invalid/path", "GET http://remote.invalid/path HTTP/1.1"),
+        ("all_proxy", "http://remote.invalid/path", "GET http://remote.invalid/path HTTP/1.1"),
+        ("https_proxy", "https://remote.invalid/path", "CONNECT remote.invalid:443 HTTP/1.1"),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        let server = first_request_line(listener);
+        let client = client_with_environment(&[(name, format!("http://{address}"))]);
+        // The stub proxy cannot complete a TLS tunnel, so only the request it received matters.
+        drop(client.get(url).send().await);
+        assert_eq!(server.join().expect("server").trim_end(), expected, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn loopback_requests_bypass_the_environment_proxy() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let address = listener.local_addr().expect("address");
+    let server = first_request_line(listener);
+    let client = client_with_environment(&[
+        ("HTTP_PROXY", "http://proxy.invalid:9".to_owned()),
+        ("NO_PROXY", "internal.example".to_owned()),
+    ]);
+    let response = client
+        .get(format!("http://{address}/tags"))
+        .send()
+        .await
+        .expect("direct request");
+    assert_eq!(response.status(), 204);
+    assert_eq!(server.join().expect("server").trim_end(), "GET /tags HTTP/1.1");
+}
+
+#[test]
+fn unsupported_proxies_are_skipped() {
+    let count = |value: &str| environment_proxies(|name| (name == "ALL_PROXY").then(|| value.to_owned())).len();
+    assert_eq!(count("http://proxy.example:3128"), 2);
+    assert_eq!(count("socks5://proxy.example:1080"), 0);
+    assert_eq!(count("  "), 0);
+}
