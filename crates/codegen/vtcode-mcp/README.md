@@ -1,7 +1,7 @@
 # vtcode-mcp
 
-Model Context Protocol (MCP) client, connection pooling, and tool discovery for VT Code. Extracted from `vtcode-core` to
-isolate the MCP subsystem into an independently compilable crate.
+Model Context Protocol (MCP) client, provider connections, and tool discovery for VT Code. Extracted from `vtcode-core`
+to isolate the MCP subsystem into an independently compilable crate.
 
 <!-- cargo-rdme start -->
 
@@ -22,7 +22,6 @@ implementations.
 | Module                 | Purpose                                              |
 | ---------------------- | ---------------------------------------------------- |
 | `client`               | MCP client lifecycle and provider management         |
-| `connection_pool`      | Parallel provider startup with bounded concurrency   |
 | `errors`               | MCP-specific error types                             |
 | `provider`             | MCP provider connection and interaction              |
 | `rmcp_client`          | Low-level rmcp protocol adapter                      |

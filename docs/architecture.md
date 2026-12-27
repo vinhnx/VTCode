@@ -247,7 +247,7 @@ New reusable logic belongs in an existing small crate (or a new one) rather than
 | `vtcode-eval`               | Agent evaluation framework: pass@k/pass^k metrics and outcome verification.                 |
 | `vtcode-safety`             | Command safety detection, execution policies, sandboxing.                                   |
 | `vtcode-a2a`                | Agent2Agent (A2A) protocol client and server.                                               |
-| `vtcode-mcp`                | Model Context Protocol client, connection pooling, tool discovery.                          |
+| `vtcode-mcp`                | Model Context Protocol client, provider connections, tool discovery.                        |
 | `vtcode-desktop-protocol`   | Versioned JSON-RPC protocol shared by desktop hosts.                                        |
 | `vtcode-desktop`            | Local macOS desktop workspace (non-publishable GPUI app).                                   |
 | `xtask`                     | Release packaging automation.                                                               |

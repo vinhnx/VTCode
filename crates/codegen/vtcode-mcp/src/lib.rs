@@ -18,7 +18,6 @@
 //! [openai/codex]: https://github.com/openai/codex
 
 mod client;
-pub mod connection_pool;
 pub mod errors;
 mod provider;
 mod rmcp_client;

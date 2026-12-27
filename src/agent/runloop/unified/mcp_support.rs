@@ -47,13 +47,10 @@ pub(crate) async fn display_mcp_config_summary(
         }
 
         if mcp_cfg.server.enabled {
-            renderer.line(MessageStyle::Info, "  MCP server exposure: enabled")?;
             renderer.line(
-                MessageStyle::Info,
-                &format!("    bind: {}:{}", mcp_cfg.server.bind_address, mcp_cfg.server.port),
+                MessageStyle::Warning,
+                "  [mcp.server] has no effect; run `vtcode webmcp serve --mcp` to expose search and fetch",
             )?;
-        } else {
-            renderer.line(MessageStyle::Info, "  MCP server exposure: disabled")?;
         }
 
         if mcp_cfg.allowlist.enforce {
@@ -68,18 +65,6 @@ pub(crate) async fn display_mcp_config_summary(
             )?;
         } else {
             renderer.line(MessageStyle::Info, "  allow list: not enforced")?;
-        }
-
-        if mcp_cfg.security.auth_enabled {
-            renderer.line(
-                MessageStyle::Info,
-                &format!(
-                    "  server auth: enabled (env: {})",
-                    mcp_cfg.security.api_key_env.as_deref().unwrap_or("<unset>")
-                ),
-            )?;
-        } else {
-            renderer.line(MessageStyle::Info, "  server auth: disabled")?;
         }
     } else {
         match session_bootstrap.mcp_enabled {

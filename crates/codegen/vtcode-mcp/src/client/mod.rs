@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
 use chrono::Utc;
+use futures::future::join_all;
 use parking_lot::RwLock;
 use rmcp::model::CallToolResult;
 use rustc_hash::FxHashMap;
@@ -8,23 +9,25 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use tokio::sync::Semaphore;
 use tracing::{info, warn};
 use vtcode_commons::fs::{ensure_dir_exists, write_file_with_context};
 use vtcode_config::mcp::{McpAllowListConfig, McpClientConfig, McpProviderConfig, McpTransportConfig, McpUiAppsTier};
 
+use self::connection::{ConnectTrigger, describe_failure};
 use super::McpSandboxContext;
 use super::{
     McpClientStatus, McpElicitationHandler, McpProvider, McpResourceData, McpResourceInfo, McpToolExecutor,
     McpToolInfo, format_tool_markdown, reject_unsupported_ui_apps_tier, sanitize_filename,
 };
-use crate::connection_pool::McpConnectionPool;
 
 mod connection;
 mod status;
 
 pub(super) struct McpClientState {
     providers: FxHashMap<String, Arc<McpProvider>>,
+    /// Failure text by server name, for servers that startup could not connect.
+    startup_failures: BTreeMap<String, String>,
     allowlist: McpAllowListConfig,
     tool_provider_index: FxHashMap<String, String>,
     resource_provider_index: FxHashMap<String, String>,
@@ -59,6 +62,7 @@ impl McpClient {
             config,
             state: RwLock::new(McpClientState {
                 providers: FxHashMap::default(),
+                startup_failures: BTreeMap::new(),
                 allowlist,
                 tool_provider_index: FxHashMap::default(),
                 resource_provider_index: FxHashMap::default(),
@@ -74,6 +78,14 @@ impl McpClient {
         self.elicitation_handler = Some(handler);
     }
 
+    /// Why each server that failed in [`Self::initialize`] and has not been
+    /// connected since is unavailable. Each text names its server, and is
+    /// redacted and bounded.
+    #[must_use]
+    pub fn startup_failures(&self) -> Vec<String> {
+        self.state.read().startup_failures.values().cloned().collect()
+    }
+
     /// MCP Apps presentation tier from `[mcp.ui].apps`.
     ///
     /// Execution consults this before enriching results: `Off` refuses app UI
@@ -82,17 +94,6 @@ impl McpClient {
     #[must_use]
     pub fn ui_apps_tier(&self) -> McpUiAppsTier {
         self.config.ui.apps
-    }
-
-    /// Resolve `(connection timeout, tool timeout)` in seconds.
-    ///
-    /// `connection_timeout_seconds` bounds the connect-and-handshake phase and
-    /// `request_timeout_seconds` the per-tool call budget. They are distinct on
-    /// purpose: a provider that never finishes connecting must fail on the short
-    /// connection key, not consume the tool budget. Both clamp to at least one
-    /// second so a `0` cannot produce an instantly-failing deadline.
-    fn pool_timeouts(&self) -> (u64, u64) {
-        (self.config.connection_timeout_seconds.max(1), self.config.request_timeout_seconds.max(1))
     }
 
     /// Establish connections to all configured providers and complete the
@@ -106,33 +107,39 @@ impl McpClient {
 
         info!("Initializing MCP client with {} configured providers", self.config.providers.len());
 
-        let max_connections = self.config.max_concurrent_connections.max(1);
-        let (connection_timeout_seconds, tool_timeout_seconds) = self.pool_timeouts();
-        let pool = McpConnectionPool::new(max_connections, connection_timeout_seconds);
-        let tool_timeout = Some(Duration::from_secs(tool_timeout_seconds));
-        let allowlist_snapshot = self.state.read().allowlist.clone();
-
-        let provider_configs: Vec<McpProviderConfig> =
-            self.config.providers.iter().filter(|c| c.enabled).cloned().collect();
-
-        let results = pool
-            .initialize_providers_parallel(
-                provider_configs,
-                self.elicitation_handler.clone(),
-                self.sandbox_context.clone(),
-                tool_timeout,
-                &allowlist_snapshot,
-                self.config.ui.apps.advertises_ui_extension(),
-            )
-            .await
-            .map_err(|e| anyhow::anyhow!("MCP connection pool initialization failed: {e}"))?;
+        let permits = Semaphore::new(self.config.max_concurrent_connections.max(1));
+        let connections = self
+            .config
+            .providers
+            .iter()
+            .filter(|config| config.enabled)
+            .map(async |config| {
+                let result = async {
+                    let _permit = permits.acquire().await?;
+                    self.connect_and_initialize_provider(config, ConnectTrigger::Startup).await
+                }
+                .await;
+                (config, result)
+            });
 
         let mut initialized = FxHashMap::default();
-        for (name, provider) in results {
-            drop(initialized.insert(name, provider));
+        let mut failures = BTreeMap::new();
+        for (config, result) in join_all(connections).await {
+            match result {
+                Ok(provider) => drop(initialized.insert(provider.name.clone(), Arc::new(provider))),
+                Err(err) => {
+                    let failure = describe_failure(config, &err);
+                    warn!("MCP provider is unavailable: {failure}");
+                    drop(failures.insert(config.name.clone(), failure));
+                }
+            }
         }
 
-        self.state.write().providers = initialized;
+        {
+            let mut state = self.state.write();
+            state.providers = initialized;
+            state.startup_failures = failures;
+        }
         info!("MCP client initialization complete. Active providers: {}", self.state.read().providers.len());
 
         Ok(())

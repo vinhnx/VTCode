@@ -2,7 +2,6 @@ use anyhow::{Context, Result};
 use std::fmt::{self, Display};
 use std::sync::{Arc, RwLock as StdRwLock};
 use tokio::sync::{Mutex, RwLock};
-use tokio::time::{Duration, timeout};
 use tracing::{error, info, warn};
 use vtcode_core::config::mcp::McpClientConfig;
 use vtcode_core::exec_policy::{AskForApproval, RejectConfig};
@@ -311,38 +310,30 @@ impl AsyncMcpManager {
             warn!("MCP configuration validation error: {e}");
         }
 
-        // Get startup timeout from config, default to 30 seconds
-        let startup_timeout_secs = config.startup_timeout_seconds.unwrap_or(30);
-        let startup_timeout = Duration::from_secs(startup_timeout_secs);
-
         let mut client = McpClient::with_sandbox_context(config, sandbox_context);
 
         // Set up elicitation handler
         use crate::agent::runloop::mcp_elicitation::InteractiveMcpElicitationHandler;
         client.set_elicitation_handler(Arc::new(InteractiveMcpElicitationHandler::new(approval_policy)));
 
-        // Initialize with timeout
-        match timeout(startup_timeout, client.initialize()).await {
-            Ok(Ok(())) => {
-                info!("MCP client initialized successfully");
+        // The client gives every provider its own deadlines. An overall one here
+        // would let a single hung server take the healthy ones down with it.
+        client.initialize().await.context("MCP client initialization failed")?;
+        info!("MCP client initialized successfully");
 
-                // Add event reporting for tools
-                if let Ok(mcp_tools) = client.list_tools().await {
-                    info!("Found {} MCP tools", mcp_tools.len());
-                    for mcp_tool in mcp_tools {
-                        let mut event = McpEvent::new(mcp_tool.provider.clone(), mcp_tool.name.clone(), None);
-                        event.success(None);
-                        (*event_callback)(event);
-                    }
-                } else {
-                    warn!("Failed to discover MCP tools after initialization");
-                }
-
-                Ok(client)
+        // Add event reporting for tools
+        if let Ok(mcp_tools) = client.list_tools().await {
+            info!("Found {} MCP tools", mcp_tools.len());
+            for mcp_tool in mcp_tools {
+                let mut event = McpEvent::new(mcp_tool.provider.clone(), mcp_tool.name.clone(), None);
+                event.success(None);
+                (*event_callback)(event);
             }
-            Ok(Err(e)) => Err(e).context("MCP client initialization failed"),
-            Err(_) => Err(anyhow::anyhow!("MCP client initialization timed out after {startup_timeout_secs} seconds")),
+        } else {
+            warn!("Failed to discover MCP tools after initialization");
         }
+
+        Ok(client)
     }
 
     /// Get current status
@@ -414,6 +405,7 @@ impl Drop for AsyncMcpManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use vtcode_core::config::mcp::McpClientConfig;
     use vtcode_core::exec_policy::RejectConfig;
 
@@ -439,6 +431,41 @@ mod tests {
 
         let error_status = McpInitStatus::Error { message: "Connection failed".to_string() };
         assert_eq!(error_status.to_string(), "MCP error: Connection failed");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_hung_server_leaves_the_client_ready_whatever_the_startup_timeout() {
+        use vtcode_core::config::mcp::{McpProviderConfig, McpStdioServerConfig, McpTransportConfig};
+
+        // Zero turns the global deadline off, so only the per-provider one applies.
+        for (startup_timeout_seconds, startup_timeout_ms) in [(Some(1), None), (Some(0), Some(300))] {
+            let config = McpClientConfig {
+                enabled: true,
+                startup_timeout_seconds,
+                providers: vec![McpProviderConfig {
+                    name: "hung".to_string(),
+                    transport: McpTransportConfig::Stdio(McpStdioServerConfig {
+                        command: "sleep".to_string(),
+                        args: vec!["60".to_string()],
+                        working_directory: None,
+                    }),
+                    startup_timeout_ms,
+                    ..McpProviderConfig::default()
+                }],
+                ..McpClientConfig::default()
+            };
+            let client = AsyncMcpManager::initialize_mcp_client(
+                config,
+                Arc::new(StdRwLock::new(AskForApproval::OnRequest)),
+                Arc::new(|_event| {}),
+                None,
+            )
+            .await
+            .expect("a hung server must not fail the whole client");
+            assert_eq!(client.get_status().active_connections, 0);
+            assert_eq!(client.startup_failures().len(), 1, "the user must learn which server is missing");
+        }
     }
 
     #[tokio::test]

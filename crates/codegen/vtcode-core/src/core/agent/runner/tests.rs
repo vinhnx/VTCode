@@ -9,6 +9,8 @@ mod child_tool_exposure;
 mod clearing;
 mod harness;
 mod loop_limits;
+#[cfg(unix)]
+mod mcp_attach;
 mod output_limit;
 mod run_endings;
 mod runner_config;

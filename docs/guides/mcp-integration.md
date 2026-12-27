@@ -65,9 +65,9 @@ defaults compiled into `vtcode-config`, summarised in the following table:
 | Key                            | Default                                                             | Purpose                                                                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enabled`                      | `false`                                                             | Turns all MCP wiring on or off at once.                                                                                                         |
-| `max_concurrent_connections`   | `5`                                                                 | Global connection pool shared across providers.                                                                                                 |
+| `max_concurrent_connections`   | `5`                                                                 | Providers that connect at the same time at startup.                                                                                             |
 | `request_timeout_seconds`      | `30`                                                                | Envelope timeout for lifecycle requests (mirrors MCP [Lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle.md)). |
-| `retry_attempts`               | `3`                                                                 | Retry budget for transport failures before surfacing an error.                                                                                  |
+| `retry_attempts`               | `3`                                                                 | Retries when a server is connected on demand. Startup makes one attempt per server.                                                             |
 | `startup_timeout_seconds`      | `null`                                                              | Optional provider start handshake timeout; inherits `request_timeout_seconds` when unset.                                                       |
 | `tool_timeout_seconds`         | `null`                                                              | Optional per-tool guard for long-running operations.                                                                                            |
 | `experimental_use_rmcp_client` | `true`                                                              | Enables the Rust MCP client so HTTP/streamable transports are available.                                                                        |
@@ -95,7 +95,11 @@ allowed_http_endpoints = ["https://mcp.example.com/api"]
 `startup_timeout_seconds` defaults to `None`, which falls back to the global `request_timeout_seconds` value. Setting it
 to `0` disables the startup timeout entirely—handy for first-run bun downloads. `tool_timeout_seconds` behaves the same
 way for individual tool calls. When `mcp.requirements.enforce = true`, providers whose stdio `command` or HTTP
-`endpoint` is not allowlisted are skipped during MCP initialization.
+`endpoint` is not allowlisted are skipped during MCP initialization. Each provider has its own startup deadline. It
+covers the handshake and, separately, the first tool listing, so a server that hangs is skipped with a warning and the
+others stay available. `/mcp` and `/doctor` report why a server is missing until it connects. With the deadline
+disabled, startup waits for that server, and no MCP tools appear until it answers; set `startup_timeout_ms` on the slow
+provider instead when you can.
 
 ### UI configuration
 
@@ -283,41 +287,21 @@ than instructions. Disabling the provider returns VT Code to its built-in sessio
 
 ## Security and validation
 
-VT Code exposes additional security gates through the `[mcp.security]` table. Enable authentication and tighten rate
-limits or validation rules when running sensitive providers. These settings mirror the guidance in the MCP
-[security best practices](https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices.md)
-chapter:
+VT Code checks the arguments of every MCP tool call against `[mcp.security.validation]`:
 
 ```toml
-[mcp.security]
-auth_enabled = true
-api_key_env = "VT_MCP_API_KEY"
-
-[mcp.security.rate_limit]
-requests_per_minute = 120
-concurrent_requests = 6
-
 [mcp.security.validation]
-schema_validation_enabled = true
 path_traversal_protection = true
 max_argument_size = 262144
 ```
 
-The same structure powers the optional embedded MCP server (`vtcode` as a provider). Combine the security block with the
-`[mcp.server]` table to expose curated tools over SSE or HTTP. Ensure your tool list lines up with the
-[server tools contract](https://modelcontextprotocol.io/specification/2025-06-18/server/tools.md):
+These settings are still accepted but have no effect, so do not rely on them:
 
-```toml
-[mcp.server]
-enabled = true
-bind_address = "127.0.0.1"
-port = 3030
-transport = "sse"
-exposed_tools = ["read_file"]
-```
-
-`vtcode-config` re-exports serde schemas for these tables, making it straightforward to validate configuration files in
-automation or IDE tooling.
+- `mcp.security.rate_limit`. To cap parallel calls, set `max_concurrent_requests` on each provider.
+- `mcp.security.validation.schema_validation_enabled`. The MCP server validates its own arguments.
+- `[mcp.server]`, `mcp.security.auth_enabled`, and `mcp.security.api_key_env`. VT Code does not host a general-purpose
+  MCP server. For the read-only `search` and `fetch` surface, run `vtcode webmcp serve --mcp`; see the
+  [interop guide](./mcp-interop.md#client-maintainers-connect-your-mcp-client-to-vt-code).
 
 ## Allowlist Behaviour
 

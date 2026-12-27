@@ -25,6 +25,22 @@ fn mcp_diagnostic(phase: &str, error: &str) -> vtcode_commons::diagnostics::Diag
     })
 }
 
+/// One diagnostic for every server that startup could not connect.
+///
+/// A later diagnostic replaces an earlier one with the same correlation id, so
+/// the servers share one, and it differs from the id of catalog errors.
+fn mcp_startup_diagnostic(failures: &[String]) -> vtcode_commons::diagnostics::Diagnostic {
+    use vtcode_commons::diagnostics::{Diagnostic, DiagnosticSeverity, redact_diagnostic};
+    redact_diagnostic(&Diagnostic {
+        severity: DiagnosticSeverity::Warning,
+        code: "mcp.startup_failed".into(),
+        summary: format!("{} MCP server(s) did not start. Use /mcp to see why.", failures.len()),
+        agent_details: serde_json::json!({ "phase": "startup", "errors": failures }).to_string(),
+        correlation_id: "mcp:startup".into(),
+        actions: Vec::new(),
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshDecision {
     None,
@@ -67,6 +83,10 @@ pub(crate) async fn handle_mcp_updates(
     if !*mcp_catalog_initialized {
         match mcp_manager.get_status().await {
             McpInitStatus::Ready { client } => {
+                let failures = client.startup_failures();
+                if !failures.is_empty() {
+                    renderer.diagnostic(&mcp_startup_diagnostic(&failures))?;
+                }
                 tool_registry.set_mcp_client(Arc::clone(&client)).await;
                 match tool_registry.refresh_mcp_tools().await {
                     Ok(()) => match tool_registry.list_mcp_tools().await {
@@ -159,7 +179,7 @@ pub(crate) async fn handle_mcp_updates(
 
 #[cfg(test)]
 mod tests {
-    use super::{RefreshDecision, decide_refresh_action, mcp_diagnostic};
+    use super::{RefreshDecision, decide_refresh_action, mcp_diagnostic, mcp_startup_diagnostic};
 
     #[test]
     fn mcp_diagnostic_correlates_failure_and_redacts_details() {
@@ -169,6 +189,20 @@ mod tests {
         assert!(!failed.agent_details.contains("mcp-private-secret"));
         assert!(failed.summary.contains("/mcp"));
         assert_eq!(failed.severity, vtcode_commons::diagnostics::DiagnosticSeverity::Warning);
+    }
+
+    #[test]
+    fn startup_diagnostic_names_every_server_and_survives_a_catalog_error() {
+        let failures = [
+            "server 'a' timed out".to_string(),
+            "server 'b' password=mcp-private-secret".to_string(),
+        ];
+        let startup = mcp_startup_diagnostic(&failures);
+        assert!(startup.agent_details.contains("'a'"), "{}", startup.agent_details);
+        assert!(startup.agent_details.contains("'b'"), "{}", startup.agent_details);
+        assert!(!startup.agent_details.contains("mcp-private-secret"));
+        assert!(startup.summary.contains('2') && startup.summary.contains("/mcp"), "{}", startup.summary);
+        assert_ne!(startup.correlation_id, mcp_diagnostic("initial_catalog", "late error").correlation_id);
     }
 
     #[test]

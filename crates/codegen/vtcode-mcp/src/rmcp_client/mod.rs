@@ -97,7 +97,7 @@ pub(crate) fn auto_lifecycle_mode() -> ClientLifecycleMode {
 /// JSON-RPC error carries the non-correlated id `"server-error"`, surfacing in
 /// rmcp as `UncorrelatedErrorResponse { expected: 0, received: "server-error" }`
 /// with the real validation payload discarded. Capping here keeps every
-/// handshake path (`connect_server`, pool startup) on a version
+/// handshake path (`connect_server`, session startup) on a version
 /// legacy servers accept; negotiation can still settle lower.
 fn clamp_initialize_protocol_version(version: rmcp::model::ProtocolVersion) -> rmcp::model::ProtocolVersion {
     if version > stable_protocol_version() {
@@ -373,7 +373,8 @@ impl RmcpClient {
         })
     }
 
-    fn redacted_endpoint_for_log(url: &str) -> String {
+    /// The endpoint without user info, query and fragment, which can hold credentials.
+    pub(crate) fn redacted_endpoint_for_log(url: &str) -> String {
         let Ok(mut parsed) = Url::parse(url) else {
             return "<invalid>".to_string();
         };

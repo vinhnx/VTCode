@@ -1,72 +1,138 @@
 //! Provider connection, retry, timeout, and initialize-handshake helpers for [`McpClient`].
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, bail};
 use rmcp::model::{ClientCapabilities, InitializeRequestParams, RootsCapabilities};
 use std::time::Duration;
 use tracing::warn;
-use vtcode_config::mcp::{McpAllowListConfig, McpProviderConfig, McpTransportConfig};
+use url::Url;
+use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
+use vtcode_config::mcp::{McpProviderConfig, McpTransportConfig};
 
 use super::McpClient;
-use crate::{McpProvider, apply_ui_extension_gate};
+use crate::{McpProvider, RmcpClient, apply_ui_extension_gate};
+
+/// Who asked for a provider connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ConnectTrigger {
+    /// Session startup, for every enabled provider.
+    Startup,
+    /// An explicit `connect_server` call.
+    Requested,
+}
+
+/// Describe a failed connection for the log, the transcript, and status output.
+///
+/// HTTP errors quote the endpoint, whose user info and query can hold
+/// credentials that the pattern-based redaction does not recognize.
+pub(super) fn describe_failure(provider_config: &McpProviderConfig, err: &anyhow::Error) -> String {
+    let mut text = format!("{err:#}");
+    if let McpTransportConfig::Http(http) = &provider_config.transport
+        && !http.endpoint.is_empty()
+    {
+        let redacted = RmcpClient::redacted_endpoint_for_log(&http.endpoint);
+        text = text.replace(&http.endpoint, &redacted);
+        // The HTTP client quotes its own normalized form, with the user info moved to a header.
+        if let Ok(mut url) = Url::parse(&http.endpoint) {
+            text = text.replace(url.as_str(), &redacted);
+            if url.set_username("").is_ok() && url.set_password(None).is_ok() {
+                text = text.replace(url.as_str(), &redacted);
+            }
+        }
+    }
+    sanitize_provider_diagnostic(text)
+}
 
 impl McpClient {
+    /// Connect one provider, complete its handshake, and warm its tool cache.
+    ///
+    /// Startup and `connect_server` both come through here, so the admission
+    /// rules and timeouts cannot differ between them. Only `connect_server`
+    /// retries: at startup a broken provider must not hold up the others.
     pub(super) async fn connect_and_initialize_provider(
         &self,
         provider_config: &McpProviderConfig,
-        allowlist_snapshot: &McpAllowListConfig,
-        tool_timeout: Option<Duration>,
+        trigger: ConnectTrigger,
     ) -> Result<McpProvider> {
-        let total_attempts = self.provider_retry_attempts();
-        let mut last_error: Option<anyhow::Error> = None;
-
-        for attempt_idx in 0..total_attempts {
-            let attempt_number = attempt_idx + 1;
-            match self
-                .connect_and_initialize_provider_once(provider_config, allowlist_snapshot, tool_timeout)
-                .await
-            {
-                Ok(provider) => return Ok(provider),
-                Err(err) => {
-                    if attempt_number == total_attempts {
-                        return Err(err);
-                    }
-
-                    let retries_remaining = total_attempts - attempt_number;
-                    warn!(
-                        provider = provider_config.name.as_str(),
-                        attempt = attempt_number,
-                        retries_remaining,
-                        error = %err,
-                        "MCP provider initialization failed; retrying"
-                    );
-                    last_error = Some(err);
-                    tokio::time::sleep(Self::provider_retry_delay(attempt_idx)).await;
-                }
-            }
+        if let Some(reason) = self.admission_refusal(provider_config) {
+            bail!("Cannot connect MCP server '{}': {reason}", provider_config.name);
         }
 
-        Err(last_error.unwrap_or_else(|| anyhow!("Failed to initialize MCP provider '{}'", provider_config.name)))
+        let retries = match trigger {
+            ConnectTrigger::Startup => 0,
+            ConnectTrigger::Requested => self.provider_retries(),
+        };
+        let mut attempt = 0;
+        let provider = loop {
+            match self.connect_and_initialize_provider_once(provider_config, trigger).await {
+                Ok(provider) => break provider,
+                Err(err) if attempt >= retries => return Err(err),
+                Err(err) => {
+                    warn!(
+                        provider = provider_config.name.as_str(),
+                        attempt = attempt + 1,
+                        retries_remaining = retries - attempt,
+                        error = describe_failure(provider_config, &err),
+                        "MCP provider initialization failed; retrying"
+                    );
+                    tokio::time::sleep(Self::provider_retry_delay(attempt)).await;
+                    attempt += 1;
+                }
+            }
+        };
+
+        let allowlist = self.state.read().allowlist.clone();
+        // The first listing belongs to startup, so it gets the startup deadline.
+        // The tool timeout can be long or off, and a server that never answers
+        // here would block every later listing too.
+        let listing = provider.cached_tools_or_refresh_shared(&allowlist, None);
+        let listed = match self.resolve_startup_timeout(provider_config) {
+            Some(deadline) => tokio::time::timeout(deadline, listing)
+                .await
+                .with_context(|| format!("Timed out listing the tools of MCP provider '{}'", provider_config.name))?,
+            None => listing.await,
+        };
+        if let Err(err) = listed {
+            let failure = describe_failure(provider_config, &err);
+            warn!("Connected MCP server '{}' but failed to refresh tools: {failure}", provider_config.name);
+        }
+        Ok(provider)
     }
 
-    pub(super) async fn connect_and_initialize_provider_once(
+    async fn connect_and_initialize_provider_once(
         &self,
         provider_config: &McpProviderConfig,
-        allowlist_snapshot: &McpAllowListConfig,
-        tool_timeout: Option<Duration>,
+        trigger: ConnectTrigger,
     ) -> Result<McpProvider> {
-        let provider = McpProvider::connect(
+        let connect = McpProvider::connect(
             provider_config.clone(),
             self.elicitation_handler.clone(),
             self.sandbox_context.clone(),
-        )
-        .await
-        .with_context(|| format!("Failed to connect to MCP provider '{}'", provider_config.name))?;
-        let provider_startup_timeout = self.resolve_startup_timeout(provider_config);
+        );
+        let provider = tokio::time::timeout(self.connection_timeout(), connect)
+            .await
+            .with_context(|| format!("Timed out connecting to MCP provider '{}'", provider_config.name))?
+            .with_context(|| format!("Failed to connect to MCP provider '{}'", provider_config.name))?;
         provider
-            .initialize(self.build_initialize_params(), provider_startup_timeout, tool_timeout, allowlist_snapshot)
+            .initialize(self.build_initialize_params(trigger), self.resolve_startup_timeout(provider_config))
             .await
             .with_context(|| format!("Failed to initialize MCP provider '{}'", provider_config.name))?;
         Ok(provider)
+    }
+
+    /// Bounds the connect phase. It clamps to one second so that `0` cannot
+    /// produce an instantly-failing deadline.
+    pub(super) fn connection_timeout(&self) -> Duration {
+        Duration::from_secs(self.config.connection_timeout_seconds.max(1))
+    }
+
+    /// Why the configuration forbids connecting this provider, if it does.
+    pub(super) fn admission_refusal(&self, provider_config: &McpProviderConfig) -> Option<String> {
+        if let Some(reason) = self.requirement_mismatch_reason(provider_config) {
+            return Some(reason);
+        }
+        let http_disabled = matches!(provider_config.transport, McpTransportConfig::Http(_))
+            && !self.config.experimental_use_rmcp_client;
+        http_disabled.then(|| "HTTP servers need `experimental_use_rmcp_client = true`".to_owned())
     }
 
     pub(super) fn startup_timeout(&self) -> Option<Duration> {
@@ -77,7 +143,7 @@ impl McpClient {
         }
     }
 
-    pub(super) fn requirement_mismatch_reason(&self, provider_config: &McpProviderConfig) -> Option<String> {
+    fn requirement_mismatch_reason(&self, provider_config: &McpProviderConfig) -> Option<String> {
         let requirements = &self.config.requirements;
         if !requirements.enforce {
             return None;
@@ -103,7 +169,8 @@ impl McpClient {
                 {
                     None
                 } else {
-                    Some(format!("HTTP endpoint '{}' is not allowlisted", http.endpoint))
+                    let endpoint = RmcpClient::redacted_endpoint_for_log(&http.endpoint);
+                    Some(format!("HTTP endpoint '{endpoint}' is not allowlisted"))
                 }
             }
         }
@@ -121,8 +188,8 @@ impl McpClient {
         }
     }
 
-    pub(super) fn provider_retry_attempts(&self) -> usize {
-        self.config.retry_attempts.try_into().unwrap_or(usize::MAX).saturating_add(1)
+    pub(super) fn provider_retries(&self) -> usize {
+        self.config.retry_attempts.try_into().unwrap_or(usize::MAX)
     }
 
     #[must_use]
@@ -156,15 +223,19 @@ impl McpClient {
         }
     }
 
-    pub(super) fn build_initialize_params(&self) -> InitializeRequestParams {
+    /// Startup does not offer `roots` or `elicitation`: the first would give every
+    /// configured server the workspace path, and the interactive handler declines
+    /// all requests in TUI mode, so servers do better with their own fallback.
+    pub(super) fn build_initialize_params(&self, trigger: ConnectTrigger) -> InitializeRequestParams {
         let mut capabilities = ClientCapabilities::default();
-        {
+        let requested = trigger == ConnectTrigger::Requested;
+        if requested {
             let mut roots_cap = RootsCapabilities::default();
             roots_cap.list_changed = Some(true);
             capabilities.roots = Some(roots_cap);
         }
 
-        if self.elicitation_handler.is_some() {
+        if requested && self.elicitation_handler.is_some() {
             // Elicitation is now a first-class capability in rmcp
             capabilities.elicitation = Some(
                 rmcp::model::ElicitationCapability::new()

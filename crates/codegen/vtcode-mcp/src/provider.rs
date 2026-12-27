@@ -155,8 +155,6 @@ impl McpProvider {
         &self,
         params: InitializeRequestParams,
         startup_timeout: Option<Duration>,
-        _tool_timeout: Option<Duration>,
-        _allowlist: &McpAllowListConfig,
     ) -> Result<()> {
         let client = self.client.load_full();
         let result = client.initialize(params, startup_timeout, self.handshake_lifecycle()).await?;

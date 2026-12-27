@@ -95,13 +95,9 @@ async fn attach_mcp_client(
     };
 
     let mut client = crate::mcp::McpClient::with_sandbox_context(config.mcp.clone(), sandbox_context);
-    let startup_timeout = std::time::Duration::from_secs(config.mcp.startup_timeout_seconds.unwrap_or(30));
-    let result = tokio::time::timeout(startup_timeout, client.initialize()).await;
-    match result {
-        Ok(Ok(())) => {}
-        Ok(Err(err)) => return Err(err).context("MCP client initialization failed"),
-        Err(_) => anyhow::bail!("MCP client initialization timed out after {} seconds", startup_timeout.as_secs()),
-    }
+    // The client gives every provider its own deadlines. An overall one here
+    // would let a single hung server take the healthy ones down with it.
+    client.initialize().await.context("MCP client initialization failed")?;
 
     let client = Arc::new(client);
     tool_registry.set_mcp_client(client).await;

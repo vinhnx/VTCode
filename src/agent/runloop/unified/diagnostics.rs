@@ -38,6 +38,30 @@ enum DoctorCheckOutcome {
     Fail(String),
 }
 
+/// Report connected MCP servers, and why each server that startup could not connect is missing.
+fn check_mcp_connections(status: &vtcode_core::mcp::McpClientStatus, failures: &[String]) -> DoctorCheckOutcome {
+    use vtcode_commons::sanitizer::join_sanitized_truncated;
+
+    let active = status.active_connections;
+    if failures.is_empty() {
+        return DoctorCheckOutcome::Pass(format!(
+            "{} configured, {active} active connection(s)",
+            status.configured_providers.len()
+        ));
+    }
+    // The renderer shows the first line and folds the rest into the details.
+    let detail = format!(
+        "{active} active connection(s), {} server(s) unavailable. Use /mcp to see why.\n{}",
+        failures.len(),
+        join_sanitized_truncated(failures, 5, 300)
+    );
+    if active == 0 {
+        DoctorCheckOutcome::Fail(detail)
+    } else {
+        DoctorCheckOutcome::Warn(detail)
+    }
+}
+
 /// Validate permission rules compile; unparseable rules enforce nothing.
 ///
 /// A typo in `deny` silently weakens policy (the runtime keeps only a warning
@@ -328,12 +352,7 @@ pub(crate) async fn run_checkup_diagnostics(
                     let status = manager.get_status().await;
                     match status {
                         McpInitStatus::Ready { client } => {
-                            let runtime_status = client.get_status();
-                            DoctorCheckOutcome::Pass(format!(
-                                "{} configured, {} active connection(s)",
-                                runtime_status.configured_providers.len(),
-                                runtime_status.active_connections
-                            ))
+                            check_mcp_connections(&client.get_status(), &client.startup_failures())
                         }
                         McpInitStatus::Initializing { progress } => {
                             DoctorCheckOutcome::Warn(format!("Initializing: {progress}"))
@@ -693,9 +712,32 @@ fn detect_command_version(command: &str, args: &[&str]) -> std::result::Result<S
 #[cfg(test)]
 mod tests {
     use super::{
-        api_key_env_hint, canonical_provider_name, format_invalid_rules, managed_auth_guidance,
-        provider_requires_api_key,
+        DoctorCheckOutcome, api_key_env_hint, canonical_provider_name, check_mcp_connections, format_invalid_rules,
+        managed_auth_guidance, provider_requires_api_key,
     };
+
+    #[test]
+    fn mcp_check_passes_only_when_every_server_started() {
+        let status = |active: usize| vtcode_core::mcp::McpClientStatus {
+            enabled: true,
+            provider_count: active,
+            active_connections: active,
+            configured_providers: (0..active).map(|index| format!("server-{index}")).collect(),
+        };
+        let failures = ["server 'a' timed out".to_string(), "server 'b' exited".to_string()];
+        assert!(matches!(check_mcp_connections(&status(1), &[]), DoctorCheckOutcome::Pass(_)));
+        let DoctorCheckOutcome::Warn(partial) = check_mcp_connections(&status(1), &failures) else {
+            panic!("a missing server must warn");
+        };
+        let DoctorCheckOutcome::Fail(none) = check_mcp_connections(&status(0), &failures) else {
+            panic!("no working server must fail");
+        };
+        for detail in [partial, none] {
+            assert!(detail.contains("'a' timed out") && detail.contains("'b' exited"), "{detail}");
+            let headline = detail.lines().next().unwrap_or_default();
+            assert!(headline.contains("2 server(s) unavailable") && headline.len() <= 180, "{headline}");
+        }
+    }
 
     #[test]
     fn canonical_provider_keeps_openresponses_runtime_adapter() {

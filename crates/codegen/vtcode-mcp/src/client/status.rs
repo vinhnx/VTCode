@@ -83,31 +83,16 @@ impl McpClient {
             bail!("MCP server '{server_name}' is configured but disabled");
         }
 
-        if let Some(reason) = self.requirement_mismatch_reason(&provider_config) {
-            bail!("Cannot connect MCP server '{}': {}", provider_config.name, reason);
-        }
-
-        if matches!(provider_config.transport, McpTransportConfig::Http(_)) && !self.config.experimental_use_rmcp_client
-        {
-            bail!(
-                "Cannot connect MCP HTTP server '{}' while experimental_use_rmcp_client is disabled",
-                provider_config.name
-            );
-        }
-
-        let allowlist_snapshot = self.state.read().allowlist.clone();
-        let tool_timeout = self.tool_timeout();
         let provider = self
-            .connect_and_initialize_provider(&provider_config, &allowlist_snapshot, tool_timeout)
+            .connect_and_initialize_provider(&provider_config, ConnectTrigger::Requested)
             .await?;
-
-        if let Err(err) = provider.cached_tools_or_refresh_shared(&allowlist_snapshot, tool_timeout).await {
-            warn!("Connected MCP server '{}' but failed to refresh tools: {err}", server_name);
-        } else if let Some(cache) = provider.cached_tools_shared().await {
+        if let Some(cache) = provider.cached_tools_shared().await {
             self.record_tool_provider(&provider.name, &cache);
         }
 
-        drop(self.state.write().providers.insert(provider.name.clone(), Arc::new(provider)));
+        let mut state = self.state.write();
+        drop(state.startup_failures.remove(server_name));
+        drop(state.providers.insert(provider.name.clone(), Arc::new(provider)));
         Ok(())
     }
 

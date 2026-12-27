@@ -1,5 +1,10 @@
 use super::McpClient;
+use super::connection::ConnectTrigger;
+use crate::{ElicitationAction, McpElicitationHandler, McpElicitationRequest, McpElicitationResponse};
+use anyhow::Result;
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
+use std::time::Duration;
 use vtcode_config::mcp::{
     McpClientConfig, McpHttpServerConfig, McpProviderConfig, McpRequirementsConfig, McpStdioServerConfig,
     McpTransportConfig, McpUiAppsTier,
@@ -38,7 +43,7 @@ fn requirements_allow_matching_stdio_command() {
         ..McpProviderConfig::default()
     };
 
-    assert!(client.requirement_mismatch_reason(&provider).is_none());
+    assert!(client.admission_refusal(&provider).is_none());
 }
 
 #[test]
@@ -56,7 +61,7 @@ fn requirements_block_unmatched_stdio_command() {
 
     assert!(
         client
-            .requirement_mismatch_reason(&provider)
+            .admission_refusal(&provider)
             .is_some_and(|reason| reason.contains("not allowlisted"))
     );
 }
@@ -75,7 +80,7 @@ fn requirements_block_unmatched_http_endpoint() {
 
     assert!(
         client
-            .requirement_mismatch_reason(&provider)
+            .admission_refusal(&provider)
             .is_some_and(|reason| reason.contains("not allowlisted"))
     );
 }
@@ -279,13 +284,37 @@ fn build_initialize_params_advertises_ui_extension_only_when_interactive() {
         let mut config = base_config();
         config.ui.apps = tier;
         let client = McpClient::new(config);
-        let params = client.build_initialize_params();
+        let params = client.build_initialize_params(ConnectTrigger::Startup);
         let has_ui = params
             .capabilities
             .extensions
             .as_ref()
             .is_some_and(|extensions| extensions.contains_key("io.modelcontextprotocol/ui"));
         assert_eq!(has_ui, advertised, "{tier:?} tier");
+    }
+}
+
+struct DecliningHandler;
+
+#[async_trait::async_trait]
+impl McpElicitationHandler for DecliningHandler {
+    async fn handle_elicitation(&self, _: &str, _: McpElicitationRequest) -> Result<McpElicitationResponse> {
+        Ok(McpElicitationResponse {
+            action: ElicitationAction::Decline,
+            content: None,
+            meta: None,
+        })
+    }
+}
+
+#[test]
+fn startup_offers_neither_roots_nor_elicitation() {
+    let mut client = McpClient::new(base_config());
+    client.set_elicitation_handler(Arc::new(DecliningHandler));
+    for (trigger, offered) in [(ConnectTrigger::Startup, false), (ConnectTrigger::Requested, true)] {
+        let capabilities = client.build_initialize_params(trigger).capabilities;
+        assert_eq!(capabilities.roots.is_some(), offered, "roots, {trigger:?}");
+        assert_eq!(capabilities.elicitation.is_some(), offered, "elicitation, {trigger:?}");
     }
 }
 
@@ -323,28 +352,35 @@ async fn connect_server_rejects_interactive_tier_before_lookup() {
 }
 
 #[test]
-fn pool_timeouts_keep_connection_and_tool_budgets_separate() {
-    // Regression: the pool used to be built from `request_timeout_seconds`, so
-    // the documented `connection_timeout_seconds` key was silently ignored and a
-    // provider that never finished connecting burned the whole tool budget.
-    // `request_timeout_seconds` still drives the per-tool budget via
-    // `tool_timeout()`, so the two keys now govern distinct phases.
+fn connection_and_tool_budgets_stay_separate() {
+    // Regression: startup once used `request_timeout_seconds` for both phases,
+    // so a provider that never connected burned the whole tool budget.
     let config = McpClientConfig {
         connection_timeout_seconds: 7,
         request_timeout_seconds: 45,
         ..base_config()
     };
-    assert_eq!(McpClient::new(config).pool_timeouts(), (7, 45));
+    let client = McpClient::new(config);
+    assert_eq!(client.connection_timeout(), Duration::from_secs(7));
+    assert_eq!(client.tool_timeout(), Some(Duration::from_secs(45)));
 }
 
 #[test]
-fn pool_timeouts_clamp_zero_to_one_second() {
-    let config = McpClientConfig {
-        connection_timeout_seconds: 0,
-        request_timeout_seconds: 0,
-        ..base_config()
-    };
-    assert_eq!(McpClient::new(config).pool_timeouts(), (1, 1));
+fn zero_connection_timeout_clamps_to_one_second() {
+    let config = McpClientConfig { connection_timeout_seconds: 0, ..base_config() };
+    assert_eq!(McpClient::new(config).connection_timeout(), Duration::from_secs(1));
+}
+
+#[test]
+fn zero_startup_timeout_means_no_deadline() {
+    let mut config = McpClientConfig { startup_timeout_seconds: Some(0), ..base_config() };
+    let mut provider = McpProviderConfig::default();
+    assert_eq!(McpClient::new(config.clone()).resolve_startup_timeout(&provider), None);
+
+    config.startup_timeout_seconds = Some(9);
+    assert_eq!(McpClient::new(config.clone()).resolve_startup_timeout(&provider), Some(Duration::from_secs(9)));
+    provider.startup_timeout_ms = Some(0);
+    assert_eq!(McpClient::new(config).resolve_startup_timeout(&provider), None);
 }
 
 #[test]
@@ -363,4 +399,205 @@ fn provider_retry_delay_is_capped_exponential_with_jitter() {
             "attempt {attempt} escaped the cap: {delay:?}"
         );
     }
+}
+
+#[cfg(unix)]
+fn shell_provider(name: &str, script: &str) -> McpProviderConfig {
+    McpProviderConfig {
+        name: name.to_string(),
+        transport: McpTransportConfig::Stdio(McpStdioServerConfig {
+            command: "/bin/sh".to_string(),
+            args: vec!["-c".to_string(), script.to_string()],
+            working_directory: None,
+        }),
+        ..McpProviderConfig::default()
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn initialize_never_spawns_a_stdio_command_outside_the_requirements() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let marker = dir.path().join("spawned");
+    let provider = shell_provider("blocked", &format!("touch '{}'", marker.display()));
+
+    let mut config = base_config();
+    config.providers = vec![provider.clone()];
+    let mut client = McpClient::new(config);
+    client.initialize().await.expect("a blocked provider does not fail startup");
+    assert!(!marker.exists(), "a command outside the allowlist was spawned");
+
+    // The same provider does run once its command is allowed, so the marker is a real signal.
+    let mut config = base_config();
+    config.requirements.allowed_stdio_commands = vec!["/bin/sh".to_string()];
+    config.providers = vec![provider];
+    let mut client = McpClient::new(config);
+    client.initialize().await.expect("a failed handshake does not fail startup");
+    assert!(marker.exists(), "an allowed command must be spawned");
+}
+
+#[tokio::test]
+async fn initialize_makes_no_http_connection_that_the_configuration_forbids() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    listener.set_nonblocking(true).expect("nonblocking listener");
+    let endpoint = format!("http://{}/mcp", listener.local_addr().expect("local address"));
+    let provider = McpProviderConfig {
+        name: "remote".to_string(),
+        transport: McpTransportConfig::Http(McpHttpServerConfig {
+            endpoint: endpoint.clone(),
+            ..McpHttpServerConfig::default()
+        }),
+        startup_timeout_ms: Some(500),
+        ..McpProviderConfig::default()
+    };
+
+    // Reachable only when the endpoint is allowed and the HTTP client is on.
+    for (allowed, http_enabled) in [(false, true), (true, false), (true, true)] {
+        let mut config = base_config();
+        config.experimental_use_rmcp_client = http_enabled;
+        if allowed {
+            config.requirements.allowed_http_endpoints = vec![endpoint.clone()];
+        }
+        config.providers = vec![provider.clone()];
+        let mut client = McpClient::new(config);
+        client.initialize().await.expect("an unusable provider does not fail startup");
+        assert_eq!(listener.accept().is_ok(), allowed && http_enabled, "allowed={allowed} http_enabled={http_enabled}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn initialize_applies_the_global_startup_timeout_to_a_silent_provider() {
+    let config = McpClientConfig {
+        enabled: true,
+        startup_timeout_seconds: Some(1),
+        providers: vec![shell_provider("silent", "exec sleep 60")],
+        ..McpClientConfig::default()
+    };
+    let mut client = McpClient::new(config);
+    tokio::time::timeout(Duration::from_secs(20), client.initialize())
+        .await
+        .expect("a silent provider must not hang startup")
+        .expect("a silent provider does not fail startup");
+    assert_eq!(client.get_status().active_connections, 0);
+}
+
+/// Script for a stdio server that completes the handshake and offers one tool,
+/// `ping`. With `lists_tools` off it never answers the listing.
+#[cfg(unix)]
+fn ping_server(lists_tools: bool) -> String {
+    let listing = if lists_tools { "tools/list" } else { "never/sent" };
+    r#"while read -r line; do
+    id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+    case "$line" in
+    *'"server/discover"'*) body='"error":{"code":-32601,"message":"Method not found"}' ;;
+    *'"initialize"'*) body='"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}' ;;
+    *'"LISTING"'*) body='"result":{"tools":[{"name":"ping","inputSchema":{"type":"object"}}]}' ;;
+    *) continue ;;
+    esac
+    printf '{"jsonrpc":"2.0","id":%s,%s}\n' "$id" "$body"
+done"#
+        .replace("LISTING", listing)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_that_never_lists_its_tools_does_not_withhold_the_others() {
+    let config = McpClientConfig {
+        enabled: true,
+        startup_timeout_seconds: Some(2),
+        // Zero lets a tool call run without a limit. It must not reach startup.
+        tool_timeout_seconds: Some(0),
+        providers: vec![
+            shell_provider("mute", &ping_server(false)),
+            shell_provider("healthy", &ping_server(true)),
+        ],
+        ..McpClientConfig::default()
+    };
+    let mut client = McpClient::new(config);
+    let tools = tokio::time::timeout(Duration::from_secs(20), async {
+        client.initialize().await.expect("a mute server does not fail startup");
+        client.list_tools().await.expect("list tools")
+    })
+    .await
+    .expect("a mute server must not hang startup");
+
+    let names: Vec<_> = tools.iter().map(|tool| tool.name.as_str()).collect();
+    assert_eq!(names, ["ping"]);
+    assert_eq!(client.get_status().configured_providers, ["healthy"]);
+    let failures = client.startup_failures();
+    assert!(matches!(failures.as_slice(), [failure] if failure.contains("'mute'")), "{failures:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_leaves_the_startup_failures_once_it_connects() {
+    let workspace = tempfile::tempdir().expect("workspace");
+    let ready = workspace.path().join("ready");
+    let script = format!("[ -e '{}' ] || exit 1\n{}", ready.display(), ping_server(true));
+    let config = McpClientConfig {
+        enabled: true,
+        startup_timeout_seconds: Some(5),
+        providers: vec![shell_provider("late", &script), shell_provider("broken", "exit 1")],
+        ..McpClientConfig::default()
+    };
+    let mut client = McpClient::new(config);
+    client.initialize().await.expect("failed servers do not fail startup");
+    assert_eq!(client.startup_failures().len(), 2);
+
+    std::fs::write(&ready, "").expect("let the server start");
+    client.connect_server("late").await.expect("the server starts now");
+    let failures = client.startup_failures();
+    assert!(matches!(failures.as_slice(), [failure] if failure.contains("'broken'")), "{failures:?}");
+}
+
+#[tokio::test]
+async fn startup_failures_do_not_repeat_credentials_from_the_endpoint() {
+    // Nothing listens here once the listener is dropped, so an allowed server fails to connect.
+    let address = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("reserve a loopback port");
+    let endpoint = format!("http://user:pass-word@{address}/mcp?key=a)b'opaque#frag");
+    for enforce in [true, false] {
+        let mut config = base_config();
+        config.requirements.enforce = enforce;
+        config.providers = vec![McpProviderConfig {
+            name: "remote".to_string(),
+            transport: McpTransportConfig::Http(McpHttpServerConfig {
+                endpoint: endpoint.clone(),
+                ..McpHttpServerConfig::default()
+            }),
+            startup_timeout_ms: Some(5_000),
+            ..McpProviderConfig::default()
+        }];
+        let mut client = McpClient::new(config);
+        client.initialize().await.expect("an unusable server does not fail startup");
+
+        let failures = client.startup_failures().join("\n");
+        assert!(failures.contains(&format!("http://{address}/mcp")), "enforce={enforce}: {failures}");
+        for secret in ["user", "pass-word", "opaque", "frag"] {
+            assert!(!failures.contains(secret), "enforce={enforce}: {failures}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_server_without_an_endpoint_fails_with_a_readable_reason() {
+    let config = McpClientConfig {
+        enabled: true,
+        providers: vec![McpProviderConfig {
+            name: "remote".to_string(),
+            transport: McpTransportConfig::Http(McpHttpServerConfig {
+                endpoint: String::new(),
+                ..McpHttpServerConfig::default()
+            }),
+            startup_timeout_ms: Some(5_000),
+            ..McpProviderConfig::default()
+        }],
+        ..McpClientConfig::default()
+    };
+    let mut client = McpClient::new(config);
+    client.initialize().await.expect("an unusable server does not fail startup");
+    let failures = client.startup_failures();
+    assert!(matches!(failures.as_slice(), [failure] if failure.contains("'remote'")), "{failures:?}");
 }

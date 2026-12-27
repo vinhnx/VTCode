@@ -1,18 +1,18 @@
 # vtcode-mcp
 
-Model Context Protocol (MCP) client, connection pooling, and tool discovery for VT Code.
+Model Context Protocol (MCP) client, provider connections, and tool discovery for VT Code.
 
 ## Overview
 
 Layer 1 crate that provides MCP integration, enabling VT Code to connect to MCP servers for extended tool capabilities.
-Includes connection pooling, tool discovery, and schema validation.
+Includes provider startup, tool discovery, and schema validation.
 
 ## Module Groups
 
 | Area      | Modules                                                     | Description                               |
 | --------- | ----------------------------------------------------------- | ----------------------------------------- |
 | Client    | `client.rs`, `provider.rs`, `rmcp_client.rs`                | MCP client implementations                |
-| Transport | `rmcp_transport.rs`, `connection_pool.rs`                   | Transport layer and connection management |
+| Transport | `rmcp_transport.rs`                                         | Transport layer                           |
 | Discovery | `tool_discovery.rs`                                         | Tool discovery                            |
 | Types     | `types.rs`, `traits.rs`, `errors.rs`                        | Type definitions                          |
 | Utils     | `utils.rs`                                                  | Utility functions                         |
@@ -23,10 +23,11 @@ Includes connection pooling, tool discovery, and schema validation.
 
 The MCP client handles communication with MCP servers, including request/response handling and protocol negotiation.
 
-### Connection Pool
+### Provider startup
 
-`connection_pool.rs` starts configured providers in parallel with bounded concurrency and a per-provider connect
-timeout. Providers that disconnect mid-session are not reconnected.
+`McpClient::initialize` starts configured providers in parallel, up to `max_concurrent_connections` at a time. Startup
+and `connect_server` share one connect path in `client/connection.rs`, which applies `mcp.requirements` and the timeouts
+to each provider. Providers that disconnect mid-session are not reconnected.
 
 ### Tool Discovery
 

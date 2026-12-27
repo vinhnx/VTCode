@@ -3,6 +3,7 @@ use chrono::{DateTime, Local};
 use hashbrown::HashSet;
 use std::fmt::Write;
 
+use vtcode_commons::sanitizer::sanitize_terminal_text;
 use vtcode_core::config::mcp::McpTransportConfig;
 use vtcode_core::tools::registry::ToolRegistry;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -86,6 +87,11 @@ pub(crate) async fn display_mcp_status(
                         MessageStyle::Status,
                         &format!("  • Configured providers: {}", runtime_status.configured_providers.join(", ")),
                     )?;
+                }
+
+                for failure in client.startup_failures() {
+                    let failure = sanitize_terminal_text(&failure, 400);
+                    renderer.line(MessageStyle::Status, &format!("  • Unavailable: {failure}"))?;
                 }
 
                 match tool_registry.list_mcp_tools().await {
@@ -304,9 +310,69 @@ pub(crate) async fn refresh_mcp_tools(renderer: &mut AnsiRenderer, tool_registry
 
 #[cfg(test)]
 mod tests {
-    use super::group_mcp_tools_by_provider_preserving_order;
+    use super::{AsyncMcpManager, McpInitStatus, display_mcp_status, group_mcp_tools_by_provider_preserving_order};
+    use crate::agent::runloop::mcp_events::McpPanelState;
+    use crate::agent::runloop::welcome::SessionBootstrap;
     use serde_json::json;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use vtcode_core::config::mcp::{McpClientConfig, McpProviderConfig, McpStdioServerConfig, McpTransportConfig};
+    use vtcode_core::exec_policy::AskForApproval;
     use vtcode_core::mcp::McpToolInfo;
+    use vtcode_core::tools::registry::ToolRegistry;
+    use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
+    use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
+
+    #[tokio::test]
+    async fn status_names_every_server_that_did_not_start() {
+        let provider = |name: &str| McpProviderConfig {
+            name: name.to_string(),
+            transport: McpTransportConfig::Stdio(McpStdioServerConfig {
+                command: "vtcode-test-command-that-does-not-exist".to_string(),
+                args: Vec::new(),
+                working_directory: None,
+            }),
+            ..McpProviderConfig::default()
+        };
+        let config = McpClientConfig {
+            enabled: true,
+            providers: vec![provider("first"), provider("second")],
+            ..McpClientConfig::default()
+        };
+        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, Arc::new(|_event| {}));
+        manager.start_initialization().expect("start initialization");
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while !matches!(manager.get_status().await, McpInitStatus::Ready { .. }) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("failed servers leave the client ready");
+
+        let workspace = tempfile::tempdir().expect("workspace");
+        let mut registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+        let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
+        let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        display_mcp_status(
+            &mut renderer,
+            &SessionBootstrap::default(),
+            &mut registry,
+            Some(&manager),
+            &McpPanelState::new(5, false),
+        )
+        .await
+        .expect("render status");
+
+        let mut lines = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            if let InlineCommand::AppendLine { segments, .. } = command {
+                lines.push(segments.iter().map(|segment| segment.text.as_str()).collect::<String>());
+            }
+        }
+        for name in ["'first'", "'second'"] {
+            assert!(lines.iter().any(|line| line.contains("Unavailable") && line.contains(name)), "{lines:?}");
+        }
+    }
 
     fn mock_tool(provider: &str, name: &str) -> McpToolInfo {
         McpToolInfo {
