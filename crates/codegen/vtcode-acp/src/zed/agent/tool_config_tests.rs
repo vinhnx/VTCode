@@ -236,6 +236,7 @@ async fn local_tool_execution_uses_registry_request_path() {
                 "cmd": "printf sample.txt",
             }),
             "call-local-list",
+            None,
             false,
             "build",
         )
@@ -254,7 +255,7 @@ async fn local_tool_execution_reports_registry_failure() {
     let agent = build_agent(temp.path()).await;
 
     let report = agent
-        .execute_local_tool("unknown_tool", &json!({}), "call-local-missing", false, "build")
+        .execute_local_tool("unknown_tool", &json!({}), "call-local-missing", None, false, "build")
         .await;
 
     assert_eq!(report.status, crate::acp::ToolCallStatus::Failed);

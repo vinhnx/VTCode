@@ -9,6 +9,7 @@
 use super::exec_support::validate_exec_session_id;
 use crate::config::PtyConfig;
 use crate::exec::code_executor::Language;
+use crate::tools::registry::execution_attempts::COMMAND_SESSION_ID;
 use crate::tools::shell::resolve_fallback_shell;
 use anyhow::{Context, Result, anyhow};
 use hashbrown::HashMap;
@@ -320,11 +321,11 @@ fn generate_session_id(prefix: &str) -> String {
 }
 
 pub(super) fn resolve_exec_run_session_id(payload: &serde_json::Map<String, Value>) -> Result<String> {
-    crate::tools::command_args::session_id_text_from_payload(payload)
-        .map(|session_id| validate_exec_session_id(session_id, "exec_command run"))
-        .transpose()?
-        .map(str::to_string)
-        .map_or_else(|| Ok(generate_session_id("run")), Ok)
+    if let Some(requested) = crate::tools::command_args::session_id_text_from_payload(payload) {
+        return validate_exec_session_id(requested, "exec_command run").map(str::to_string);
+    }
+    let assigned = COMMAND_SESSION_ID.try_with(Clone::clone).ok().flatten();
+    Ok(assigned.unwrap_or_else(|| generate_session_id("run")))
 }
 
 #[cfg(test)]

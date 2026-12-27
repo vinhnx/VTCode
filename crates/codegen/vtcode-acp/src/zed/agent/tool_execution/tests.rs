@@ -162,6 +162,116 @@ async fn a_cancel_abandons_a_command_but_not_a_file_edit() {
     assert!(!temp.path().join("ran.txt").exists());
 }
 
+/// The id that lets a cancel stop a command must not hide a repeated command.
+#[tokio::test]
+async fn a_repeated_command_reuses_its_recent_result() {
+    let temp = TempDir::new().unwrap();
+    std::fs::write(temp.path().join("note.txt"), "remember\n").unwrap();
+    let agent = build_agent(temp.path()).await;
+    let session_id = agent.register_session();
+    let session = agent.session_handle(&session_id).expect("registered session").begin_prompt();
+
+    let (agent_channel, client_channel) = Channel::duplex();
+    let (result_tx, result_rx) = oneshot::channel();
+    let agent_task = Agent.v1().connect_with(agent_channel, async move |cx: ConnectionTo<Client>| {
+        let client = ConnectionHandle::new(cx);
+        let args = json!({ "cmd": "cat note.txt" });
+        let mut reports = Vec::new();
+        for call_id in ["call-1", "call-2", "call-3"] {
+            let run = agent.execute_descriptor(
+                ToolDescriptor::Local,
+                tools::EXEC_COMMAND,
+                &client,
+                &session_id,
+                &session,
+                call_id,
+                &args,
+                true,
+            );
+            reports.push(Box::pin(run).await.llm_response);
+        }
+        drop(result_tx.send(reports));
+        Ok(())
+    });
+    let (agent_result, client_result) = tokio::join!(agent_task, Client.v1().connect_to(client_channel));
+    agent_result.expect("agent duplex connection should complete");
+    client_result.expect("client duplex connection should complete");
+
+    let reports = result_rx.await.expect("reports");
+    assert!(reports[0].contains("remember"), "{}", reports[0]);
+    assert!(!reports[0].contains("reused_recent_result"), "{}", reports[0]);
+    assert!(reports[2].contains("reused_recent_result"), "{}", reports[2]);
+}
+
+/// An editor that never answers must not keep a cancelled prompt open.
+#[tokio::test]
+async fn a_cancel_ends_a_wait_for_the_client() {
+    for silent_on_permission in [true, false] {
+        let temp = TempDir::new().unwrap();
+        std::fs::write(temp.path().join("note.txt"), "remember\n").unwrap();
+        let path = temp.path().join("note.txt");
+        let agent = build_agent(temp.path()).await;
+        let session_id = agent.register_session();
+        let session = agent.session_handle(&session_id).expect("registered session").begin_prompt();
+        let cancel = session.cancel.clone();
+
+        let (agent_channel, client_channel) = Channel::duplex();
+        let (result_tx, result_rx) = oneshot::channel();
+        let agent_task = Agent.v1().connect_with(agent_channel, async move |cx: ConnectionTo<Client>| {
+            agent.attach_client(ConnectionHandle::new(cx));
+            let args = json!({ "path": path }).to_string();
+            let call = ProviderToolCall::function("call-1".to_string(), tools::READ_FILE.to_string(), args);
+            let run = Box::pin(agent.execute_tool_calls(&session, &session_id, std::slice::from_ref(&call)));
+            drop(result_tx.send(tokio::time::timeout(std::time::Duration::from_secs(5), run).await));
+            Ok(())
+        });
+
+        let unanswered = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let unread = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cancel_read = cancel.clone();
+        let client_task = Client
+            .v1()
+            .on_receive_request(
+                async move |_request: RequestPermissionRequest, responder, _connection| {
+                    if silent_on_permission {
+                        unanswered.lock().unwrap().push(responder);
+                        cancel.cancel();
+                        return Ok(());
+                    }
+                    responder.respond(RequestPermissionResponse::new(RequestPermissionOutcome::Selected(
+                        SelectedPermissionOutcome::new(TOOL_PERMISSION_ALLOW_OPTION_ID),
+                    )))
+                },
+                on_receive_request!(),
+            )
+            .on_receive_request(
+                async move |_request: acp::ReadTextFileRequest, responder, _connection| {
+                    unread.lock().unwrap().push(responder);
+                    cancel_read.cancel();
+                    Ok(())
+                },
+                on_receive_request!(),
+            )
+            .on_receive_notification(
+                async move |_notification: SessionNotification, _connection: ConnectionTo<Agent>| {
+                    Ok::<(), acp::Error>(())
+                },
+                on_receive_notification!(),
+            )
+            .connect_to(client_channel);
+        let (agent_result, client_result) = tokio::join!(agent_task, client_task);
+        agent_result.expect("agent duplex connection should complete");
+        client_result.expect("client duplex connection should complete");
+
+        let results = result_rx
+            .await
+            .expect("agent should report")
+            .expect("the cancel must end the wait")
+            .expect("tool call loop should not fail");
+        assert!(results[0].llm_response.contains("cancelled"), "{}", results[0].llm_response);
+    }
+}
+
 #[tokio::test]
 async fn granted_client_permission_runs_prompt_policy_tool() {
     let (temp, llm_response) = run_apply_patch_call(ClientAnswer::Allow).await;
@@ -245,6 +355,7 @@ async fn pty_exec_session_accepts_write_stdin() {
                 "yield_time_ms": 500,
             }),
             "call-1",
+            None,
             true,
             "build",
         )
@@ -264,6 +375,7 @@ async fn pty_exec_session_accepts_write_stdin() {
                 "yield_time_ms": 5_000,
             }),
             "call-2",
+            None,
             true,
             "build",
         )

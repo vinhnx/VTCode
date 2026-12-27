@@ -6,6 +6,7 @@ use crate::config::constants::model_helpers;
 use crate::config::loader::VTCodeConfig;
 use crate::config::models::{ModelId, Provider, model_catalog_entry};
 use crate::config::types::AgentConfig as RuntimeAgentConfig;
+use crate::core::agent::config::provider_api_key;
 use crate::llm::factory::{ProviderConfig, create_provider_with_config, infer_provider_from_model};
 use crate::llm::provider::LLMProvider;
 use vtcode_config::auth::AuthCredentialsStoreMode;
@@ -248,8 +249,7 @@ pub fn create_provider_for_model_route(
     runtime_config: &RuntimeAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
 ) -> Result<Box<dyn LLMProvider>> {
-    let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
-    let api_key = resolve_api_key_for_model_route_with_mode(route, runtime_config, storage_mode);
+    let api_key = route_api_key(route, runtime_config, vt_cfg)?;
     create_provider_with_config(
         &route.provider_name,
         ProviderConfig {
@@ -280,15 +280,33 @@ pub fn resolve_api_key_for_model_route_with_mode(
     runtime_config: &RuntimeAgentConfig,
     storage_mode: AuthCredentialsStoreMode,
 ) -> Option<String> {
-    if route
+    main_route_api_key(route, runtime_config).or_else(|| {
+        get_api_key_in_workspace_with_mode(&route.provider_name, Some(&runtime_config.workspace), storage_mode).ok()
+    })
+}
+
+/// The runtime key, when the route targets the main model's provider.
+fn main_route_api_key(route: &ModelRoute, runtime_config: &RuntimeAgentConfig) -> Option<String> {
+    (route
         .provider_name
         .eq_ignore_ascii_case(main_model_route(runtime_config).provider_name.as_str())
-        && !runtime_config.api_key.trim().is_empty()
-    {
-        return Some(runtime_config.api_key.clone());
-    }
+        && !runtime_config.api_key.trim().is_empty())
+    .then(|| runtime_config.api_key.clone())
+}
 
-    get_api_key_in_workspace_with_mode(&route.provider_name, Some(&runtime_config.workspace), storage_mode).ok()
+/// The key for a route under the user's configuration.
+fn route_api_key(
+    route: &ModelRoute,
+    runtime_config: &RuntimeAgentConfig,
+    vt_cfg: Option<&VTCodeConfig>,
+) -> Result<Option<String>> {
+    let Some(config) = vt_cfg else {
+        return Ok(resolve_api_key_for_model_route(route, runtime_config));
+    };
+    match main_route_api_key(route, runtime_config) {
+        Some(key) => Ok(Some(key)),
+        None => provider_api_key(config, &route.provider_name, &route.model, &runtime_config.workspace),
+    }
 }
 
 fn feature_uses_shared_model(
@@ -468,6 +486,37 @@ mod tests {
             .expect("server task");
         assert!(request.starts_with("POST /gateway/v1/messages HTTP/1.1\r\n"), "{request}");
         assert!(request.to_ascii_lowercase().contains("x-api-key: fixture-anthropic-key\r\n"));
+    }
+
+    /// The configured endpoint must get its own key, never the vendor's.
+    #[test]
+    fn an_overridden_route_uses_its_configured_key() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        std::fs::write(
+            workspace.path().join(".env"),
+            "MISTRAL_API_KEY=vendor-key\nVTCODE_TEST_ROUTE_GATEWAY_KEY=gateway-key\n",
+        )
+        .expect("workspace dotenv");
+        let mut runtime = runtime_config();
+        runtime.workspace = workspace.path().to_path_buf();
+        let route = ModelRoute {
+            provider_name: "mistral".to_string(),
+            model: "mistral-small".to_string(),
+        };
+        let mut config = VTCodeConfig::default();
+        config.agent.credential_storage_mode = AuthCredentialsStoreMode::File;
+        let entry = config.provider_overrides.entry("mistral".to_string()).or_default();
+        entry.api_key_env = Some("VTCODE_TEST_ROUTE_GATEWAY_KEY".to_string());
+        let key = route_api_key(&route, &runtime, Some(&config)).expect("gateway key");
+        assert_eq!(key.as_deref(), Some("gateway-key"));
+
+        // Providers read the vendor's variable when they get no key, so a
+        // missing gateway key has to stop the route before one is built.
+        std::fs::write(workspace.path().join(".env"), "MISTRAL_API_KEY=vendor-key\n").expect("workspace dotenv");
+        let error = create_provider_for_model_route(&route, &runtime, Some(&config))
+            .err()
+            .expect("missing gateway key");
+        assert!(format!("{error:#}").contains("VTCODE_TEST_ROUTE_GATEWAY_KEY"), "{error:#}");
     }
 
     #[test]

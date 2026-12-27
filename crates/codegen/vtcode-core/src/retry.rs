@@ -45,12 +45,17 @@ pub fn retry_after_exceeds_limit(error: &anyhow::Error) -> bool {
     provider_retry_after(error).is_some_and(|wait| wait > MAX_RETRY_AFTER_WAIT)
 }
 
+/// Longest task-retry count any surface honors: six sends in all, the cap the
+/// main turn loop applies to the same setting. An unbounded count turns a
+/// persistent rate limit into an hours-long retry loop.
+pub const MAX_TASK_RETRIES: u32 = 5;
+
 /// The backoff for resending work that failed on a transient provider error.
 ///
-/// `max_retries` is `agent.max_task_retries`. Every surface without its own
-/// request loop uses this one curve.
+/// `max_retries` is `agent.max_task_retries`, clamped to [`MAX_TASK_RETRIES`].
+/// Every surface without its own request loop uses this one curve.
 pub fn task_retry_policy(max_retries: u32) -> RetryPolicy {
-    RetryPolicy::from_retries(max_retries, Duration::from_secs(2), Duration::from_secs(30), 2.0)
+    RetryPolicy::from_retries(max_retries.min(MAX_TASK_RETRIES), Duration::from_secs(2), Duration::from_secs(30), 2.0)
         .with_jitter(RetryPolicy::DEFAULT_JITTER)
 }
 
@@ -486,6 +491,13 @@ mod tests {
             let wrapped = anyhow::Error::new(err).context("request failed");
             assert_eq!(provider_retry_after(&wrapped), header.parse().ok().map(Duration::from_secs));
         }
+    }
+
+    #[test]
+    fn task_retry_policy_bounds_a_huge_configured_count() {
+        let policy = task_retry_policy(1000);
+        assert!(policy.decision_for_category(ErrorCategory::RateLimit, 4, None).retryable);
+        assert!(!policy.decision_for_category(ErrorCategory::RateLimit, 5, None).retryable);
     }
 
     #[test]

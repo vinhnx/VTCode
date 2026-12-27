@@ -61,6 +61,7 @@ impl ZedAgent {
         tool_name: &str,
         args: &Value,
         call_id: &str,
+        command_id: Option<String>,
         permission_granted: bool,
         primary_agent: &str,
     ) -> ToolExecutionReport {
@@ -80,7 +81,9 @@ impl ZedAgent {
             self.preapprove_granted_local_tool(tool_name).await;
         }
 
-        let policy = ExecutionPolicySnapshot::default().with_invocation_id(Some(call_id.to_string()));
+        let policy = ExecutionPolicySnapshot::default()
+            .with_invocation_id(Some(call_id.to_string()))
+            .with_command_session_id(command_id);
         let request = ToolExecutionRequest::new(tool_name, args.clone()).with_policy(policy);
         let outcome = self.local_tool_registry.execute_public_tool_request(request).await;
         match (outcome.output, outcome.error) {

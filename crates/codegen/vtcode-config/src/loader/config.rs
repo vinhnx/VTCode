@@ -481,10 +481,17 @@ impl VTCodeConfig {
     }
 
     fn provider_override(&self, name: &str) -> Option<&ProviderOverrideConfig> {
-        let known = Provider::from_str(name).ok();
+        // An exact key wins over an alias key: with both spellings configured,
+        // map order alone would hand one provider the other's entry.
+        if let Some((_, provider_override)) =
+            self.provider_overrides.iter().find(|(key, _)| key.eq_ignore_ascii_case(name))
+        {
+            return Some(provider_override);
+        }
+        let known = Provider::from_str(name).ok()?;
         self.provider_overrides
             .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name) || known.is_some_and(|provider| provider.name_matches(key)))
+            .find(|(key, _)| known.name_matches(key))
             .map(|(_, provider_override)| provider_override)
     }
 

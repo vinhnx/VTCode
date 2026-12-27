@@ -7,7 +7,6 @@ use crate::tooling::{SupportedTool, ToolDescriptor};
 use crate::zed::connection::ConnectionHandle;
 use anyhow::Result;
 use serde_json::Value;
-use std::borrow::Cow;
 use std::sync::Arc;
 use tokio::time::Instant;
 use vtcode_core::config::constants::tools;
@@ -44,7 +43,8 @@ impl ZedAgent {
         let mut results = Vec::with_capacity(calls.len());
 
         for call in calls {
-            self.pace_tool_call(session).await;
+            // A cancelled wait needs no handling: the call below reports it.
+            let _paced = session.cancel.race(self.pace_tool_call(session)).await;
             results.push(self.execute_tool_call(session, session_id, call, client.as_ref()).await?);
         }
 
@@ -98,16 +98,21 @@ impl ZedAgent {
         let permission_override = if let (false, Some(descriptor), Ok(args_value)) =
             (cancel_active, tool_descriptor, args_value_result.as_ref())
         {
-            let outcome = self
-                .request_tool_permission(
+            let answer = session
+                .cancel
+                .race(self.request_tool_permission(
                     client,
                     session_id,
                     &initial_call,
                     descriptor,
                     PermissionToolContext::new(&func_ref.name, kind, initial_call.title.as_str()),
                     args_value,
-                )
-                .await?;
+                ))
+                .await;
+            let outcome = match answer {
+                Some(outcome) => outcome?,
+                None => Some(ToolExecutionReport::cancelled(&func_ref.name)),
+            };
             // `None` means the client answered the permission request with an
             // allow option; the registry policy gate still needs that approval.
             permission_granted = outcome.is_none();
@@ -228,7 +233,12 @@ impl ZedAgent {
         permission_granted: bool,
     ) -> ToolExecutionReport {
         match descriptor {
-            ToolDescriptor::Acp(tool) => self.execute_acp_tool(tool, client, session_id, args).await,
+            // These only read, so abandoning one is safe.
+            ToolDescriptor::Acp(tool) => session
+                .cancel
+                .race(self.execute_acp_tool(tool, client, session_id, args))
+                .await
+                .unwrap_or_else(|| ToolExecutionReport::cancelled(tool_name)),
             ToolDescriptor::Local => {
                 let primary_agent = match session.data.lock() {
                     Ok(data) => data.primary_agent.clone(),
@@ -236,18 +246,24 @@ impl ZedAgent {
                         return ToolExecutionReport::failure(tool_name, "session state unavailable");
                     }
                 };
-                let args = with_command_session_id(tool_name, args);
-                if let Some(id) = session_id_text(&args)
+                let command_id = command_session_id(tool_name, args);
+                if let Some(id) = command_id.as_deref().or_else(|| session_id_text(args))
                     && let Ok(mut commands) = session.commands.lock()
                 {
                     let _new = commands.insert(id.to_owned());
                 }
                 let edits_files = matches!(
-                    self.acp_tool_registry.tool_kind_for_call(tool_name, Some(&args)),
+                    self.acp_tool_registry.tool_kind_for_call(tool_name, Some(args)),
                     acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move
                 );
-                let execution =
-                    Box::pin(self.execute_local_tool(tool_name, &args, call_id, permission_granted, &primary_agent));
+                let execution = Box::pin(self.execute_local_tool(
+                    tool_name,
+                    args,
+                    call_id,
+                    command_id,
+                    permission_granted,
+                    &primary_agent,
+                ));
                 if edits_files {
                     // Dropping an edit could leave a file half changed. Edits are short, so let them finish.
                     return execution.await;
@@ -303,20 +319,13 @@ impl ZedAgent {
     }
 }
 
-/// Name the session of a command run up front.
+/// An id for the session of a command run, chosen up front.
 ///
 /// The registry otherwise reports the id only when the run returns, and a
 /// cancelled run never returns: its process would keep running unowned.
-fn with_command_session_id<'a>(tool_name: &str, args: &'a Value) -> Cow<'a, Value> {
-    if !is_command_run_tool_call(tool_name, args) || session_id_text(args).is_some() {
-        return Cow::Borrowed(args);
-    }
-    let mut args = args.clone();
-    if let Some(fields) = args.as_object_mut() {
-        let id = format!("run-{}", ToolInvocationId::new().short());
-        drop(fields.insert("session_id".to_string(), Value::String(id)));
-    }
-    Cow::Owned(args)
+fn command_session_id(tool_name: &str, args: &Value) -> Option<String> {
+    (is_command_run_tool_call(tool_name, args) && session_id_text(args).is_none())
+        .then(|| format!("run-{}", ToolInvocationId::new().short()))
 }
 
 #[cfg(test)]

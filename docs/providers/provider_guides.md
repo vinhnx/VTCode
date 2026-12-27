@@ -578,6 +578,8 @@ including tools like Claude Code.
   - `ANTHROPIC_BASE_URL=http://localhost:11434`
   - `ANTHROPIC_API_KEY=ollama` (required but ignored)
 - **Features:** Streaming, tool calling, vision support, multi-turn conversations
+- **Access:** The server uses your configured provider credential and has no authentication, so keep it on the default
+  `127.0.0.1`. Pages in a browser cannot call it from another origin.
 
 ## Z.AI (ZAI)
 

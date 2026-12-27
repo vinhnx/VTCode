@@ -48,7 +48,7 @@ use futures::StreamExt;
 use serde_json::json;
 use std::sync::Arc;
 use tracing::warn;
-use vtcode_core::config::api_keys::{ApiKeySources, get_api_key_with_mode};
+use vtcode_core::core::agent::config::provider_api_key;
 use vtcode_core::error::{ErrorCode, VtCodeError};
 use vtcode_core::llm::factory::ProviderConfig;
 use vtcode_core::llm::factory::create_provider_with_config;
@@ -678,15 +678,15 @@ pub(super) fn build_session_provider(
         );
     }
     let api_key = if provider_name.eq_ignore_ascii_case(&agent.config.provider) && !agent.config.api_key.is_empty() {
-        agent.config.api_key.clone()
+        Some(agent.config.api_key.clone())
     } else {
-        get_api_key_with_mode(provider_name, &ApiKeySources::default(), agent.settings.agent.credential_storage_mode)
-            .unwrap_or_default()
+        provider_api_key(&agent.settings, provider_name, model, &agent.config.workspace)
+            .map_err(|err| SdkError::internal_error().data(err.to_string()))?
     };
     create_provider_with_config(
         provider_name,
         ProviderConfig {
-            api_key: Some(api_key),
+            api_key,
             model: Some(model.to_string()),
             prompt_cache: Some(agent.config.prompt_cache.clone()),
             model_behavior: agent.config.model_behavior.clone(),

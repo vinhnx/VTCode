@@ -18,7 +18,6 @@ use axum::{
 use futures::StreamExt;
 use std::sync::Arc;
 use tokio_stream::wrappers::ReceiverStream;
-use tower_http::cors::CorsLayer;
 
 type AnthropicSseEvent = Result<Event, axum::Error>;
 type AnthropicSseSender = tokio::sync::mpsc::Sender<AnthropicSseEvent>;
@@ -39,11 +38,13 @@ impl AnthropicApiServerState {
 }
 
 /// Create the Anthropic API router
+///
+/// It sends no CORS headers: requests spend the user's provider credential, so
+/// a website open in the user's browser must not be able to call it.
 pub fn create_router(state: AnthropicApiServerState) -> Router {
     Router::new()
         .route("/v1/messages", axum::routing::post(messages_handler))
         .with_state(state)
-        .layer(CorsLayer::permissive())
 }
 
 fn merge_header_betas(request: &mut AnthropicMessagesRequest, headers: &HeaderMap) {

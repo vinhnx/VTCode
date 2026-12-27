@@ -147,7 +147,7 @@ mod tests {
         DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS,
     };
 
-    fn runtime_config() -> CoreAgentConfig {
+    pub(super) fn runtime_config() -> CoreAgentConfig {
         CoreAgentConfig {
             model: vtcode_core::config::constants::models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
             api_key: "test-key".to_string(),

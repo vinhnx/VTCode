@@ -170,9 +170,13 @@ async fn native_dispatch_does_not_fallback_on_other_http_errors_for_any_entrypoi
             let provider = test_provider(&server.uri());
             Mock::given(method("POST"))
                 .and(path("/responses"))
-                .respond_with(ResponseTemplate::new(status).set_body_json(json!({
-                    "error": {"message": "native endpoint diagnostic"}
-                })))
+                .respond_with(
+                    ResponseTemplate::new(status)
+                        .insert_header("retry-after", "17")
+                        .set_body_json(json!({
+                            "error": {"message": "native endpoint diagnostic"}
+                        })),
+                )
                 .expect(1)
                 .mount(&server)
                 .await;
@@ -181,6 +185,7 @@ async fn native_dispatch_does_not_fallback_on_other_http_errors_for_any_entrypoi
                 .await
                 .expect_err("HTTP error surfaces");
             assert!(matches!(&error, LLMError::Provider { .. }), "retain the existing error variant");
+            assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"), "{error:?}");
             let diagnostic = error.to_string();
             assert!(diagnostic.contains(&format!("HTTP {status}")), "{diagnostic}");
             assert!(diagnostic.contains("native endpoint diagnostic"), "{diagnostic}");
@@ -188,6 +193,28 @@ async fn native_dispatch_does_not_fallback_on_other_http_errors_for_any_entrypoi
             assert_eq!(requests.len(), 1, "{entrypoint:?} must not replay status {status}");
             assert_eq!(requests[0].url.path(), "/responses");
         }
+    }
+}
+
+#[tokio::test]
+async fn legacy_rate_limits_keep_the_retry_after_header() {
+    for entrypoint in NATIVE_ENTRYPOINTS {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/responses"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "17"))
+            .mount(&server)
+            .await;
+
+        let error = collect_entrypoint_text(&test_provider(&server.uri()), entrypoint)
+            .await
+            .expect_err("429 must fail");
+        assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"), "{error:?}");
     }
 }
 

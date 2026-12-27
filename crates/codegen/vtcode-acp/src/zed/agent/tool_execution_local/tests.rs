@@ -15,7 +15,7 @@ fn patch_args() -> Value {
 async fn run_apply_patch(workspace: &TempDir, permission_granted: bool) -> ToolExecutionReport {
     let agent = build_agent(workspace.path()).await;
     agent
-        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", permission_granted, "build")
+        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", None, permission_granted, "build")
         .await
 }
 
@@ -67,7 +67,7 @@ async fn configured_deny_policy_outranks_client_permission() {
         .expect("deny policy should persist in the workspace");
 
     let report = agent
-        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", true, "build")
+        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", None, true, "build")
         .await;
 
     assert!(
@@ -91,7 +91,7 @@ async fn read_only_primary_agent_blocks_mutating_local_call() {
     let agent = build_agent_with_default_primary_agent(temp.path(), "plan").await;
 
     let report = agent
-        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", true, "plan")
+        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", None, true, "plan")
         .await;
 
     assert!(
@@ -128,7 +128,7 @@ async fn denied_effective_permissions_block_local_call_for_build_agent() {
     .await;
 
     let report = agent
-        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", true, "build")
+        .execute_local_tool(tools::APPLY_PATCH, &patch_args(), "call-1", None, true, "build")
         .await;
 
     assert!(

@@ -295,7 +295,12 @@ impl OpenRouterProvider {
             sanitize_provider_diagnostic(fallback_text.as_bytes()),
         );
         let formatted_error = error_display::format_llm_error("OpenRouter", &combined_error);
-        Err(LLMError::Provider { message: formatted_error, metadata: None })
+        Err(crate::providers::error_handling::provider_http_error(
+            "OpenRouter",
+            fallback_status,
+            &fallback_headers,
+            formatted_error,
+        ))
     }
 
     /// Attempt a feature-specific fallback when the provider rejects a request.

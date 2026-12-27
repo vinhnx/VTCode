@@ -157,6 +157,32 @@ pub(crate) fn transient_rate_limit_error(
     }
 }
 
+/// HTTP error that keeps the provider's own wording, with the status and
+/// headers that retry decisions need.
+#[cold]
+pub(crate) fn provider_http_error(
+    provider_name: &'static str,
+    status: reqwest::StatusCode,
+    headers: &HeaderMap,
+    message: String,
+) -> LLMError {
+    let metadata = extract_response_metadata(headers);
+    // The text goes into the metadata too: only it tells an exhausted quota
+    // from a short rate limit when both are a 429.
+    LLMError::Provider {
+        message: message.clone(),
+        metadata: Some(LLMErrorMetadata::new(
+            provider_name,
+            Some(status.as_u16()),
+            None,
+            metadata.request_id,
+            metadata.organization_id,
+            metadata.retry_after,
+            Some(message),
+        )),
+    }
+}
+
 #[cold]
 fn parse_api_error_with_metadata(
     provider_name: &'static str,

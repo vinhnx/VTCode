@@ -299,10 +299,16 @@ impl OllamaProvider {
 
         if !response.status().is_success() {
             let status = response.status();
+            let headers = response.headers().clone();
             let body = crate::providers::common::read_provider_error_body(response).await;
             let error_message =
                 Self::extract_error(&body).unwrap_or_else(|| format!("Ollama request failed ({status}): {body}"));
-            return Err(LLMError::Provider { message: error_message, metadata: None });
+            return Err(crate::providers::error_handling::provider_http_error(
+                "Ollama",
+                status,
+                &headers,
+                error_message,
+            ));
         }
 
         let parsed: OllamaChatResponse =

@@ -857,3 +857,42 @@ async fn model_pull_outlives_the_metadata_request_budget() {
         .await
         .expect("a multi-gigabyte pull must outlive the metadata budget");
 }
+
+#[tokio::test]
+async fn rate_limits_keep_the_retry_after_header() {
+    use vtcode_commons::ErrorCategory;
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "models": [{ "name": "test-model" }] })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("retry-after", "17")
+                .set_body_json(json!({ "error": "you have reached your weekly usage limit" })),
+        )
+        .mount(&server)
+        .await;
+    let provider =
+        OllamaProvider::from_config(None, Some("test-model".to_string()), Some(server.uri()), None, None, None, None);
+    let request = || LLMRequest {
+        model: "test-model".to_string(),
+        messages: vec![Message::user("hi".to_string())].into(),
+        ..Default::default()
+    };
+
+    let generated = provider.generate(request()).await.expect_err("429 must fail");
+    let streamed = match provider.stream(request()).await {
+        Ok(mut stream) => stream.next().await.expect("one event").expect_err("429 must fail"),
+        Err(error) => error,
+    };
+    for error in [generated, streamed] {
+        assert_eq!(error.metadata().and_then(|meta| meta.retry_after.as_deref()), Some("17"), "{error:?}");
+        // Only the text says that a retry cannot succeed.
+        assert_eq!(ErrorCategory::from(&error), ErrorCategory::ResourceExhausted, "{error:?}");
+    }
+}

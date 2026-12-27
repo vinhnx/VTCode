@@ -35,7 +35,6 @@ sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
 tokio-stream = { workspace = true, optional = true }
-tower-http = { workspace = true, optional = true }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
 tracing = { workspace = true }
 url = { workspace = true }
@@ -67,7 +66,7 @@ wiremock = "0.6.5"
 default = []
 http-server = ["dep:tokio-stream"]
 copilot = ["dep:portable-pty"]
-anthropic-api = ["dep:axum", "dep:tower-http", "dep:tokio-stream"]
+anthropic-api = ["dep:axum", "dep:tokio-stream"]
 profiling = ["dep:hotpath", "hotpath/hotpath", "hotpath/hotpath-cpu", "hotpath/futures"]
 # profiling — function timing + CPU sampling + future poll instrumentation
 

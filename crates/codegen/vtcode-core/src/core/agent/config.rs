@@ -1,9 +1,12 @@
+use anyhow::{Result, bail};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::cli::args::Cli;
 pub use crate::config::api_keys::api_key_env_var;
-use crate::config::api_keys::{resolve_agent_api_key_env, resolve_api_key_env};
+use crate::config::api_keys::{
+    get_api_key_in_workspace_with_mode, resolve_agent_api_key_env, resolve_api_key_env, resolve_credential_with_mode,
+};
 use crate::config::constants::defaults;
 use crate::config::loader::VTCodeConfig;
 use crate::config::models::Provider;
@@ -65,6 +68,61 @@ pub fn runtime_api_key_env(config: &VTCodeConfig, provider: &str) -> String {
     } else {
         api_key_env_var(provider)
     }
+}
+
+/// Whether `provider` authenticates without an API key, as startup allows:
+/// harness routes authenticate in the vendor binary, managed-auth providers
+/// in their own CLI, and local servers need no key unless one is configured.
+/// Ollama is the exception for its cloud models, which its constructor sends
+/// to the cloud endpoint (`:cloud`/`-cloud` names, as in the model resolver).
+fn provider_needs_no_key(provider: &str, model: &str) -> bool {
+    if vtcode_commons::provider::is_harness_route(provider) {
+        return true;
+    }
+    let Ok(resolved) = Provider::from_str(provider) else {
+        return false;
+    };
+    resolved.uses_managed_auth()
+        || (resolved.is_local()
+            && !(resolved == Provider::Ollama && (model.contains(":cloud") || model.contains("-cloud"))))
+}
+
+/// The API key `provider` uses under `config`, for a provider other than the
+/// one the runtime started with. `None` means the provider needs none, or
+/// reports the missing key itself.
+///
+/// # Errors
+///
+/// Fails when a built-in provider's configured `api_key_env` has no value. The
+/// provider would otherwise read its default variable, and the vendor's key
+/// would go to the configured endpoint. Providers that need no key return
+/// `Ok(None)` instead; their constructors read no default variable.
+pub fn provider_api_key(
+    config: &VTCodeConfig,
+    provider: &str,
+    model: &str,
+    workspace: &Path,
+) -> Result<Option<String>> {
+    let custom = config.custom_provider(provider);
+    if custom.is_some_and(|custom| custom.uses_command_auth()) {
+        // A key would take precedence over the configured command.
+        return Ok(None);
+    }
+
+    let storage_mode = config.agent.credential_storage_mode;
+    let key_env = runtime_api_key_env(config, provider);
+    if key_env == api_key_env_var(provider) {
+        return Ok(get_api_key_in_workspace_with_mode(provider, Some(workspace), storage_mode)
+            .inspect_err(|error| tracing::debug!(provider, %error, "No API key resolved"))
+            .ok());
+    }
+
+    let key = resolve_credential_with_mode(provider, &key_env, Some(workspace), storage_mode)?
+        .and_then(|credential| credential.secret);
+    if key.is_none() && custom.is_none() && !provider_needs_no_key(provider, model) {
+        bail!("API key not found for provider '{provider}': its configured `api_key_env` {key_env} is not set");
+    }
+    Ok(key)
 }
 
 /// Build a fully resolved [`AgentConfig`] from CLI arguments, workspace config,
@@ -186,6 +244,68 @@ mod tests {
     use super::*;
     use clap::Parser;
     use vtcode_commons::canonicalize;
+
+    #[test]
+    fn a_stray_key_does_not_replace_a_custom_auth_command() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        std::fs::write(workspace.path().join(".env"), "CORPGATE_API_KEY=stray-key\n").expect("workspace dotenv");
+        let resolve = |auth: &str| {
+            let config: VTCodeConfig = toml::from_str(&format!(
+                "[[custom_providers]]\nname = \"corpgate\"\ndisplay_name = \"Corp\"\n\
+                 base_url = \"https://corp.example/v1\"\nmodel = \"m\"\n{auth}"
+            ))
+            .expect("config");
+            provider_api_key(&config, "corpgate", "m", workspace.path()).expect("resolved")
+        };
+
+        assert_eq!(resolve("").as_deref(), Some("stray-key"));
+        assert_eq!(resolve("[custom_providers.auth]\ncommand = \"print-token\"\n"), None);
+    }
+
+    #[test]
+    fn keyless_providers_do_not_fail_when_their_configured_env_is_unset() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let mut config = VTCodeConfig::default();
+        config.agent.credential_storage_mode = vtcode_config::auth::AuthCredentialsStoreMode::File;
+        config.provider_overrides.entry("lmstudio".to_owned()).or_default().api_key_env =
+            Some("VTCODE_TEST_LMSTUDIO_GATEWAY_KEY".to_owned());
+        config
+            .provider_overrides
+            .entry("ollama-cloud".to_owned())
+            .or_default()
+            .api_key_env = Some("VTCODE_TEST_OLLAMA_CLOUD_KEY".to_owned());
+        config.provider_overrides.entry("ollama".to_owned()).or_default().api_key_env =
+            Some("VTCODE_TEST_OLLAMA_GATEWAY_KEY".to_owned());
+        config.agent.provider = "copilot".to_owned();
+        config.agent.api_key_env = "VTCODE_TEST_COPILOT_KEY".to_owned();
+
+        // Local and managed-auth providers start without a key, so an unset
+        // configured variable must not fail their routes either.
+        assert_eq!(
+            provider_api_key(&config, "lmstudio", "some-local-model", workspace.path()).expect("lmstudio key"),
+            None
+        );
+        assert_eq!(provider_api_key(&config, "copilot", "", workspace.path()).expect("copilot key"), None);
+        assert_eq!(provider_api_key(&config, "ollama", "llama3.1", workspace.path()).expect("ollama key"), None);
+
+        // A configured key still reaches a local provider that requires one.
+        std::fs::write(workspace.path().join(".env"), "VTCODE_TEST_LMSTUDIO_GATEWAY_KEY=local-key\n")
+            .expect("workspace dotenv");
+        assert_eq!(
+            provider_api_key(&config, "lmstudio", "some-local-model", workspace.path())
+                .expect("lmstudio key")
+                .as_deref(),
+            Some("local-key")
+        );
+
+        // Ollama Cloud is not local: its missing configured key still fails,
+        // as does an Ollama cloud model, which goes to the cloud endpoint.
+        let error = provider_api_key(&config, "ollama-cloud", "", workspace.path()).expect_err("missing cloud key");
+        assert!(format!("{error:#}").contains("VTCODE_TEST_OLLAMA_CLOUD_KEY"), "{error:#}");
+        let error = provider_api_key(&config, "ollama", "gpt-oss:120b-cloud", workspace.path())
+            .expect_err("missing ollama cloud-model key");
+        assert!(format!("{error:#}").contains("VTCODE_TEST_OLLAMA_GATEWAY_KEY"), "{error:#}");
+    }
 
     #[test]
     fn provider_resolution_prefers_configured_provider_for_config_model() {

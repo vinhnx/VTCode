@@ -70,12 +70,18 @@ impl OpenResponsesProvider {
 
         if !response.status().is_success() {
             let status = response.status();
+            let headers = response.headers().clone();
             let body = crate::providers::common::read_provider_error_body(response).await;
             let formatted_error = error_display::format_llm_error(
                 "OpenResponses",
                 &format!("Compaction endpoint error (HTTP {status}): {body}"),
             );
-            return Err(LLMError::Provider { message: formatted_error, metadata: None });
+            return Err(crate::providers::error_handling::provider_http_error(
+                "OpenResponses",
+                status,
+                &headers,
+                formatted_error,
+            ));
         }
 
         let json: Value = crate::providers::common::parse_json_response_typed(response, "OpenResponses").await?;

@@ -100,6 +100,18 @@ mod tests {
     }
 
     #[test]
+    fn an_exact_override_key_wins_over_an_alias_key() {
+        let mut settings = VTCodeConfig::default();
+        settings.provider_overrides.entry("gemini".to_string()).or_default().base_url =
+            Some("https://gemini.example".to_string());
+        settings.provider_overrides.entry("google".to_string()).or_default().base_url =
+            Some("https://google.example".to_string());
+
+        assert_eq!(settings.configured_base_url("google").as_deref(), Some("https://google.example"));
+        assert_eq!(settings.configured_base_url("gemini").as_deref(), Some("https://gemini.example"));
+    }
+
+    #[test]
     fn anthropic_endpoint_stays_with_anthropic_and_explicit_values_win() {
         assert_eq!(ProviderConfig::default().with_settings("openai", &settings()).base_url, None);
 

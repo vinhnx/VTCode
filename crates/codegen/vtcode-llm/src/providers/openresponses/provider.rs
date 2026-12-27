@@ -97,9 +97,15 @@ impl OpenResponsesProvider {
 
         if !response.status().is_success() && response.status() != reqwest::StatusCode::NOT_FOUND {
             let status = response.status();
+            let headers = response.headers().clone();
             let body = crate::providers::common::read_provider_error_body(response).await;
             let formatted_error = error_display::format_llm_error("OpenResponses", &format!("HTTP {status}: {body}"));
-            return Err(LLMError::Provider { message: formatted_error, metadata: None });
+            return Err(crate::providers::error_handling::provider_http_error(
+                "OpenResponses",
+                status,
+                &headers,
+                formatted_error,
+            ));
         }
 
         Ok(response)

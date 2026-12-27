@@ -412,6 +412,43 @@ async fn provider_whitelist_blocks_excluded_selection_and_construction() {
     assert!(error.contains("providers_whitelist"), "{error}");
 }
 
+/// The configured endpoint must get its own key, never the vendor's.
+#[tokio::test]
+async fn a_switched_provider_sends_its_configured_key() {
+    use tokio::io::AsyncReadExt;
+    use vtcode_core::llm::provider::{LLMRequest, Message};
+
+    let temp = TempDir::new().unwrap();
+    fs::write(temp.path().join(".env"), "ANTHROPIC_API_KEY=vendor-key\nVTCODE_TEST_ACP_GATEWAY_KEY=gateway-key\n")
+        .unwrap();
+    let gateway = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut agent = build_agent(temp.path()).await;
+    let entry = agent.settings.provider_overrides.entry("anthropic".to_string()).or_default();
+    entry.base_url = Some(format!("http://{}/v1", gateway.local_addr().unwrap()));
+    entry.api_key_env = Some("VTCODE_TEST_ACP_GATEWAY_KEY".to_string());
+
+    // The agent starts on OpenAI, so this session switched away from it.
+    let provider = build_session_provider(&agent, "anthropic", "claude-sonnet-5-5").expect("provider");
+    let request = provider.generate(LLMRequest {
+        model: "claude-sonnet-5-5".to_string(),
+        messages: vec![Message::user("hello".to_string())].into(),
+        ..Default::default()
+    });
+    let received = async {
+        let (mut connection, _) = gateway.accept().await.unwrap();
+        let mut head = Vec::new();
+        while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+            assert_ne!(connection.read_buf(&mut head).await.unwrap(), 0);
+        }
+        String::from_utf8_lossy(&head).to_ascii_lowercase()
+    };
+    let head = tokio::select! {
+        head = received => head,
+        result = request => panic!("the request must reach the gateway: {result:?}"),
+    };
+    assert!(head.contains("x-api-key: gateway-key\r\n"), "{head}");
+}
+
 #[tokio::test]
 async fn model_select_options_expose_the_full_builtin_catalog_for_every_provider() {
     let temp = TempDir::new().unwrap();

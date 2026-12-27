@@ -211,11 +211,14 @@ fn maybe_recover_after_post_tool_llm_failure_with_progress(
         Some(guidance) => format!("{} {}", follow_up_failure_status_line(transient_hint), guidance.user_message()),
         None => follow_up_failure_status_line(transient_hint),
     };
-    let should_retry_tool_enabled =
-        !misconfiguration && allow_tool_enabled_retry && (retry_allowed || context_capacity_failure);
+    let should_retry_tool_enabled = !misconfiguration
+        && allow_tool_enabled_retry
+        && (retry_allowed || context_capacity_failure)
+        && !vtcode_core::retry::retry_after_exceeds_limit(err);
     let should_retry_tool_free = !misconfiguration
         && allow_tool_free_retry
-        && (retry_allowed || matches!(err_cat, ErrorCategory::ExecutionError));
+        && (retry_allowed || matches!(err_cat, ErrorCategory::ExecutionError))
+        && !vtcode_core::retry::retry_after_exceeds_limit(err);
     // Strict 2-line TUI diagnostic contract: status + one action. Category and
     // tip text fold into the action or drop; forensics stay out of the
     // transcript.

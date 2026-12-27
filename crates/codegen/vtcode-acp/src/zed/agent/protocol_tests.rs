@@ -292,7 +292,7 @@ async fn cancel_stops_the_command_the_prompt_is_running() {
         let registry = &agent.local_tool_registry;
         let other = json!({ "command": "sleep 60", "yield_time_ms": 250 });
         let started = agent
-            .execute_local_tool("exec_command", &other, "call-other", true, "build")
+            .execute_local_tool("exec_command", &other, "call-other", None, true, "build")
             .await;
         assert!(started.llm_response.contains("session_id"), "{}", started.llm_response);
         let others: Vec<_> = registry.in_progress_exec_sessions(8).await.into_iter().map(|s| s.id).collect();

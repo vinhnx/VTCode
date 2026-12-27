@@ -50,8 +50,8 @@ impl DynamicModelRegistry {
             seen_model_ids: static_index.values().flatten().cloned().collect(),
             ..Self::default()
         };
-        let (endpoints, mut cache_store) =
-            tokio::join!(ProviderEndpointConfig::gather(vt_cfg), CachedDynamicModelStore::load());
+        let endpoints = ProviderEndpointConfig::gather(vt_cfg);
+        let mut cache_store = CachedDynamicModelStore::load().await;
         let workspace_root = Arc::new(
             workspace
                 .map(Path::to_path_buf)

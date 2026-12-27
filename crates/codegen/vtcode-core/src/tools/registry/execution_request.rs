@@ -38,6 +38,10 @@ pub struct ExecutionPolicySnapshot {
     pub prevalidated: bool,
     /// Optional invocation id for cross-surface correlation.
     pub invocation_id: Option<String>,
+    /// Session id for the command this call starts, so that the caller can stop
+    /// it without waiting for the result. It stays out of the arguments, whose
+    /// equality is how repeated calls are recognized.
+    pub command_session_id: Option<String>,
     /// How command_session should settle before returning.
     pub exec_settlement_mode: ExecSettlementMode,
     /// Whether caller already completed safety gateway admission.
@@ -54,6 +58,7 @@ impl Default for ExecutionPolicySnapshot {
             retry_jitter: 0.0,
             prevalidated: false,
             invocation_id: None,
+            command_session_id: None,
             exec_settlement_mode: ExecSettlementMode::Manual,
             safety_prevalidated: false,
         }
@@ -76,6 +81,12 @@ impl ExecutionPolicySnapshot {
     #[must_use]
     pub fn with_invocation_id(mut self, invocation_id: Option<String>) -> Self {
         self.invocation_id = invocation_id;
+        self
+    }
+
+    #[must_use]
+    pub fn with_command_session_id(mut self, command_session_id: Option<String>) -> Self {
+        self.command_session_id = command_session_id;
         self
     }
 
