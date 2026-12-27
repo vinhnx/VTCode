@@ -224,6 +224,16 @@ class ScopeTests(unittest.TestCase):
         self.assertIn(shared.group(1), CHECK)
         self.assertIn("(package(vtcode-core) & binary(/pty_tests/))", CHECK)
 
+    def test_windows_builds_exactly_the_smoke_binaries_it_filters_for(self):
+        # A binary in the filter but not in the target list would silently stop running.
+        smoke = job(CI, "platform-smoke")
+        built = re.findall(r"--test (\w+)", smoke)
+        filtered = re.findall(r"binary\(/(\w+)/\)", smoke)
+        self.assertTrue(built)
+        self.assertEqual(sorted(built), sorted(filtered))
+        for name in built:
+            self.assertTrue((ROOT / f"tests/{name}.rs").is_file(), name)
+
     def test_only_main_saves_rust_caches(self):
         # The 10 GB cache limit is shared, and only its own pull request can read what a pull request saves.
         for text in (CI, DESKTOP):

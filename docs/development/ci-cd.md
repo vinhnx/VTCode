@@ -407,7 +407,8 @@ passed. If `scope` fails, the jobs run as if everything had changed.
 - **platform-smoke**: a bounded Windows (`windows-latest`) nextest run. `main` runs it when Rust changed. Pull requests
   run it only for sandbox, terminal and process code, `Cargo.lock` (`PLATFORM_PREFIXES` in `scripts/ci_scope.py`), or
   `ci.yml`. One nextest run covers the sandbox path-policy tests (`vtcode-safety::sandboxing::policy`) and the
-  platform-neutral TUI and tool-schema snapshot binaries in `vtcode`, so they share one build.
+  platform-neutral TUI and tool-schema snapshot binaries in `vtcode`, so they share one build. The command names those
+  targets, because a filter alone still compiles and links every test binary in the package.
 
 There is no macOS job here; see [macOS checks](#macos-checks).
 
