@@ -1,8 +1,8 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vtcode_core::command_safety::dangerous_commands::{command_might_be_dangerous, command_requires_approval};
-use vtcode_core::command_safety::shell_parser::parse_shell_commands;
+use vtcode_safety::command_safety::dangerous_commands::{command_might_be_dangerous, command_requires_approval};
+use vtcode_safety::command_safety::shell_parser::parse_shell_commands;
 
 const MAX_TOKENS: usize = 8;
 const MAX_INPUT_BYTES: usize = 128;

@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use vtcode_core::command_safety::shell_parser::{
+use vtcode_safety::command_safety::shell_parser::{
     parse_bash_lc_commands, parse_shell_commands, parse_shell_commands_tree_sitter,
 };
 
@@ -58,9 +58,11 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
-    let bash_lc = vec!["bash".to_string(), "-lc".to_string(), script.clone()];
+    // `--` ends option parsing: without it bash reads a script that starts with
+    // `-` or `+` as another option, and the wrapper rightly finds no script.
+    let bash_lc = vec!["bash".to_string(), "-lc".to_string(), "--".to_string(), script.clone()];
     let bash_lc_result = parse_bash_lc_commands(&bash_lc);
-    // Oracle: `parse_bash_lc_commands(["bash", "-lc", script])` delegates to
+    // Oracle: `parse_bash_lc_commands(["bash", "-lc", "--", script])` delegates to
     // `parse_shell_commands(script)` and maps `Ok -> Some`, `Err -> None`.
     match &lenient {
         Ok(commands) => match &bash_lc_result {

@@ -46,8 +46,13 @@ fn setup_workspace(root: &Path) {
     }
 }
 
-fn canonical_or_fallback(path: &Path) -> PathBuf {
-    canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+/// Canonicalizes the deepest ancestor of `path` that exists. The input may name
+/// a file that does not exist, and the temporary directory can itself sit behind
+/// a symlink (`/var` on macOS), so an unresolved path must not reach the check.
+fn canonical_existing_ancestor(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|ancestor| canonicalize(ancestor).ok())
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 fuzz_target!(|data: &[u8]| {
@@ -70,8 +75,8 @@ fuzz_target!(|data: &[u8]| {
         &workspace_root,
     ));
     if let Ok(resolved) = result {
-        let canonical_root = canonical_or_fallback(&workspace_root);
-        let canonical_resolved = canonical_or_fallback(&resolved);
+        let canonical_root = canonical_existing_ancestor(&workspace_root);
+        let canonical_resolved = canonical_existing_ancestor(&resolved);
         assert!(
             canonical_resolved.starts_with(&canonical_root),
             "resolved path escaped workspace: {} -> {}",

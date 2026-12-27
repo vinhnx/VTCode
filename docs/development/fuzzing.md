@@ -4,7 +4,7 @@ This guide describes local fuzz testing for VT Code with `cargo-fuzz`.
 
 ## Scope
 
-Current fuzz targets focus on security parser surfaces in `vtcode-core`:
+Current fuzz targets focus on security parser surfaces in `vtcode-safety` and `vtcode-commons`:
 
 - `shell_parser`: `command_safety::shell_parser` parsing paths
 - `dangerous_commands`: `command_safety::dangerous_commands` classification invariants
@@ -28,11 +28,12 @@ Stable-toolchain generative tests (no nightly required) live next to the code:
 `no-panic` alone rarely finds logic bugs. Prefer differential oracles:
 
 - `shell_parser`: lenient `parse_shell_commands` must equal strict `parse_shell_commands_tree_sitter` whenever the
-  strict parse is non-empty; `parse_bash_lc_commands(["bash", "-lc", script])` must equal `parse_shell_commands(script)`
-  (`Ok -> Some`, `Err -> None`).
+  strict parse is non-empty; `parse_bash_lc_commands(["bash", "-lc", "--", script])` must equal
+  `parse_shell_commands(script)` (`Ok -> Some`, `Err -> None`).
 - `dangerous_commands`: classification is deterministic; encoded PowerShell is both dangerous and approval-gated; a
   dangerous parsed sub-command taints its `bash -c/-lc/-ilc` wrapper and unparseable inline scripts fail closed.
-- `unified_path_validation`: an `Ok` resolved path must stay inside the canonicalized workspace root.
+- `unified_path_validation`: the deepest existing ancestor of an `Ok` path must stay inside the canonicalized
+  workspace root.
 - `untrusted_byte_streams`: fed one byte or character at a time, each parser must return what it returns for the
   whole input in one call (`from_utf8_lossy`, `strip_ansi`, `redact_secrets`), so the result never depends on where a
   read landed. A release build aborts on the first panic, so these inputs must only ever produce output or an error.
@@ -62,6 +63,17 @@ The nightly must be at least as new as the pinned stable toolchain: the fuzz cra
 dependencies, and an older nightly's cargo rejects their manifest inheritance (`default-features = false cannot
 override workspace's default-features`). If `cargo +nightly fuzz` fails that way, run `rustup update nightly` or pick
 an installed dated nightly with `cargo +nightly-YYYY-MM-DD fuzz`.
+
+## Fuzz script
+
+`scripts/fuzz-test.sh` runs the property and unit suites. `--all` adds every `cargo-fuzz` target and `--cargo-fuzz`
+runs only those. The targets are built once and run in parallel for `FUZZ_SECONDS` each (default 30), and new inputs
+are not written to the tracked corpus. The script exits non-zero when any step fails. Set `FUZZ_TOOLCHAIN` when the
+default `nightly` is older than the pinned toolchain:
+
+```bash
+FUZZ_TOOLCHAIN=nightly-YYYY-MM-DD ./scripts/fuzz-test.sh --all
+```
 
 ## Basic Commands
 
