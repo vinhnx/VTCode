@@ -4,33 +4,28 @@ use serde::{Deserialize, Serialize};
 
 /// Configuration for async (out-of-band) approval of tool execution requests.
 ///
-/// When enabled, approval requests that exceed the auto-approve threshold are
-/// written to a blocker file instead of blocking on terminal input.  A
-/// notification command (e.g. email, Slack webhook) can be configured to
-/// alert the user.  The user can then approve or reject via the CLI.
+/// Accepted for compatibility but has no effect: nothing reads this section, so
+/// approval requests are never deferred, auto-approved by cost, or timed out.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AsyncApprovalConfig {
-    /// Master switch.  Default: false (opt-in).
+    /// Accepted for compatibility but has no effect: out-of-band approval is not implemented.
     #[serde(default = "default_async_approval_enabled")]
     enabled: bool,
 
-    /// Maximum time in seconds before a deferred approval is auto-denied.
+    /// Accepted for compatibility but has no effect: see `enabled`.
     #[serde(default = "default_async_approval_timeout_secs")]
     timeout_secs: u64,
 
-    /// Optional command invoked with the blocker file path as argument when
-    /// an approval request is deferred (e.g. `/usr/local/bin/notify-approval`).
+    /// Accepted for compatibility but has no effect: see `enabled`.
     #[serde(default)]
     notify_command: Option<String>,
 
-    /// Auto-approve tool calls whose estimated cost is below this threshold (USD).
-    /// Set to 0.0 to require approval for everything.
+    /// Accepted for compatibility but has no effect: nothing is auto-approved by cost.
     #[serde(default = "default_async_approval_auto_approve_below")]
     auto_approve_below_usd: f64,
 
-    /// When set, auto-approve after this many seconds if no explicit answer.
-    /// The blocker file is updated with the auto-approval decision.
+    /// Accepted for compatibility but has no effect: nothing is auto-approved by time.
     #[serde(default)]
     auto_approve_timeout_secs: Option<u64>,
 }

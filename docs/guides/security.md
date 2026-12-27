@@ -142,7 +142,7 @@ authentication method, such as an SSH identity file.
 
 MCP stdio providers inherit the session sandbox through the public `McpSandboxContext` API. `McpClient::new` remains
 available for library callers that intentionally manage their own process isolation, while the application constructs
-the context and passes it through initial connections, connection pools, and reconnects. MCP stderr is bounded and
+the context and passes it through startup and requested connections. MCP stderr is bounded and
 secret-redacted before it is logged.
 
 Workspace-local directories that another tool executes or reads as configuration stay read-only under a restrictive

@@ -56,10 +56,8 @@ pub struct FullAutoConfig {
     #[serde(default)]
     pub profile_path: Option<PathBuf>,
 
-    /// Run a read-only verifier sub-agent after each mutating tool call.
-    /// When enabled, the harness spawns a verifier that re-reads the diff
-    /// and either approves or rejects the change before it is committed.
-    /// This doubles cost on mutating calls but catches propose-side errors.
+    /// Accepted for compatibility but has no effect: no verifier runs after
+    /// mutating tool calls.
     #[serde(default)]
     verify_mutations: bool,
 }

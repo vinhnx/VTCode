@@ -348,7 +348,7 @@ closed. Interpreter inline-code flags—Python `-c`, Node/Ruby/Perl/AppleScript 
 encoded-command forms—are code-execution boundaries and require an enforceable sandbox policy or approval.
 
 MCP stdio launches use the same `SandboxManager` transformation through `McpSandboxContext`; the context is inherited by
-initial connections, pool workers, and reconnects. `McpClient::new` remains a compatibility constructor for unsandboxed
+startup and requested connections. `McpClient::new` remains a compatibility constructor for unsandboxed
 library callers. MCP stderr is capped and secret-redacted before logging.
 
 The platform contract is intentionally conservative. Linux restrictive policies are enforced by the built-in launcher
@@ -439,24 +439,12 @@ still rejected, and explicitly selected config files are never modified.
 
 ## Audit & Logging
 
-The permission system logs all decisions for security and debugging:
+VT Code does not write an audit log of permission decisions. `permissions.audit_enabled` and
+`permissions.audit_directory` control the file-conflict log only (`<state>/audit/file-conflicts-*.log`). The other
+`permissions.log_*`, `cache_*`, and `resolve_commands` settings are accepted for compatibility but have no effect.
 
-```toml
-[permissions]
-enabled = true
-audit_enabled = true
-audit_directory = "<state>/audit"
-log_allowed_commands = true
-log_denied_commands = true
-cache_ttl_seconds = 300
-```
-
-**Audit logs track:**
-
-- Allowed commands executed
-- Blocked/denied commands attempted
-- Permission decision cache hits
-- Command resolution paths
+To review which commands ran in a session, use the session events and the trajectory log. See
+[Privacy boundaries](./privacy-boundaries.md).
 
 ## Usage with the VT Code Agent
 

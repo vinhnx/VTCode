@@ -129,7 +129,8 @@ edge meets the title text. "Edited" rows use the same `gap::TITLE` rhythm and mo
 ## Changed-files card
 
 One renderer, `view/transcript_changes_card.rs`, draws the one card that sums up a turn once it ends. A running
-turn draws no card for its applied edits; only a failed patch shows its own at once. The card has a canvas fill, a hairline border, `rounded_lg` corners, and one content inset:
+turn draws no card for its applied edits; only a failed patch shows its own at once. The card has a canvas fill, a
+hairline border, `rounded_lg` corners, and one content inset:
 
 - The header has `padding::CHANGE_CARD_SPINE` (12px). The rows sit `padding::CARD_INSET` (4px) inside the card and their
   `.small()` ghost buttons add `ROW_INSET`, so the title and the file icons share the same spine.

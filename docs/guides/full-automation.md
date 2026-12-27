@@ -143,29 +143,11 @@ Tips:
   by command safety, so the dedicated web tools are the only network path. A denied web tool reports the exact
   `[automation.full_auto] allowed_tools` entry to add.
 
-## Propose/Verify Sub-agent
+## Change verification
 
-When `automation.full_auto.verify_mutations` is enabled, every call to `SubagentController::verify_proposed_change()`
-spawns a fresh read-only verifier sub-agent that re-reads the affected files and approves or rejects the change before
-it is committed. The verifier runs with no shared context from the proposer, preventing confirmation bias.
-
-```toml
-[automation.full_auto]
-enabled = true
-verify_mutations = true
-```
-
-The verifier is gated behind this flag because it roughly doubles the token cost on mutating calls. Default: `false`.
-
-When enabled, the propose/verify cycle works as follows:
-
-1. The proposer sub-agent makes a change (file edit, shell command, etc.).
-2. The caller invokes `verify_proposed_change()` with a diff description and affected file paths.
-3. A verifier sub-agent (falling back to the `explorer` agent if no `verifier` agent is defined) reads the files and
-   returns `VerificationResult { approved, issues, reasoning }`.
-4. If rejected, the caller can retry the mutation up to N times.
-
-See [Loop Engineering](../loop-engineering.md) for the full design.
+`automation.full_auto.verify_mutations` is accepted for compatibility but has no effect: no verifier runs after mutating
+tool calls. Agents that run in a git worktree are different: VT Code checks their diff with fixed rules before it merges
+the worktree. See [Loop Engineering](../loop-engineering.md).
 
 ## Orchestrated Harness
 

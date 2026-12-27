@@ -27,26 +27,25 @@ pub struct SecurityConfig {
     #[serde(default = "default_true")]
     pub human_in_the_loop: bool,
 
-    /// Require a successful write tool before accepting claims like
-    /// "I've updated the file" as applied. When true, such claims are
-    /// treated as proposals unless a write tool executed successfully.
+    /// Accepted for compatibility but has no effect: VT Code does not check
+    /// claims like "I've updated the file" against write tool results.
     #[serde(default = "default_true")]
     require_write_tool_for_claims: bool,
 
-    /// Automatically apply detected patch blocks in assistant replies
-    /// when no write tool was executed. Defaults to false for safety.
+    /// Accepted for compatibility but has no effect: VT Code never applies
+    /// patch blocks from assistant replies.
     #[serde(default)]
     auto_apply_detected_patches: bool,
 
-    /// Enable zero-trust checks between components.
+    /// Accepted for compatibility but has no effect: no such checks exist.
     #[serde(default = "default_true")]
     pub zero_trust_mode: bool,
 
-    /// Encrypt payloads passed across executors.
+    /// Accepted for compatibility but has no effect: payloads are not encrypted.
     #[serde(default = "default_true")]
     encrypt_payloads: bool,
 
-    /// Enable runtime integrity tagging for critical paths.
+    /// Accepted for compatibility but has no effect: no integrity tags are made.
     #[serde(default = "default_true")]
     pub integrity_checks: bool,
 

@@ -23,7 +23,6 @@ src/
 ├── lib.rs                    # Public surface and re-exports
 ├── client/                   # McpClient: provider lifecycle and tool calls
 ├── provider.rs               # Single provider connection
-├── connection_pool.rs        # Parallel provider startup
 ├── errors.rs                 # Error types and handling
 ├── rmcp_client/              # rmcp protocol adapter, elicitation, logging
 ├── rmcp_transport.rs         # Transport layer (stdio, HTTP, child process)

@@ -42,8 +42,7 @@ impl SubagentController {
     /// Uses `WorktreeReconciler::reconcile` in a single `spawn_blocking` call
     /// with the canonical [`HeuristicDiffVerifier`](crate::git::HeuristicDiffVerifier).
     /// This avoids borrowing `&self` across spawn boundaries, which would make
-    /// the parent `tokio::spawn` future non-Send due to the recursive spawn
-    /// chain through `verify_proposed_change`.
+    /// the parent `tokio::spawn` future non-Send due to the recursive spawn chain.
     pub(super) async fn run_worktree_reconciliation(&self, child_id: &str, wt_path: &std::path::Path, wt_name: &str) {
         let ws = self.config.workspace_root.clone();
         let wt_name_owned = wt_name.to_string();

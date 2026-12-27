@@ -90,7 +90,7 @@ This documentation is organized to support different user personas and use cases
 
 VT Code has undergone significant improvements:
 
-- **Loop Engineering** - Worktree isolation for parallel agents, propose/verify sub-agent separation, durable loop state
+- **Loop Engineering** - Worktree isolation for parallel agents, diff checks before merge, durable loop state
   persistence (`.vtcode/state/`), and token-cost guardrails. See [Loop Engineering](./loop-engineering.md).
 
 - **Agent Plugins** - Support for the [Agent Plugins](https://agent-plugins.org/specification) portable package format:

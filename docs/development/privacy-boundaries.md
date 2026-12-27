@@ -31,7 +31,6 @@ error-only with no file layer by default; `RUST_LOG` / `debug.enable_tracing` op
 | Session events | `<ws>/.vtcode/sessions/<id>/events.jsonl` | Tool outputs redacted at producer | `history.persistence = "none"` uses an ephemeral live-event sink; otherwise 50 sessions / 30 days |
 | Checkpoints | `<ws>/.vtcode/checkpoints/turn_*.json` | Same as conversation prefix | Disable checkpoints (loses rewind) |
 | Debug logs | `<state>/sessions/debug-*.log` | Producers redacted; 7d / 50MB rotation | Unset `RUST_LOG`, keep `debug.enable_tracing = false` |
-| Permission audit | `<state>/audit/permissions-*.log` | Command subjects/reasons secret-redacted; 90-day retention | `permissions.audit_enabled = false` |
 | File-conflict audit | `<state>/audit/file-conflicts-*.log` | Paths, sizes, hashes only; 30-day retention | `permissions.audit_enabled = false` |
 | Crash reports | `<state>/crash-reports/crash-*.toml` | Cause/backtrace secret-redacted; home paths replaced with `~`; 0600 files; 7-day retention | n/a (local file only) |
 | Code Mode audit | `<ws>/.vtcode/logs/code_mode_audit.jsonl` | Opt-in only; code/args secret-redacted; 0600 file | `tools.code_mode.audit_enabled = false` (default) |

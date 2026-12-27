@@ -13,8 +13,8 @@ to completion" invariant is exercised at scale.
 1. **Worktree isolation.** Each spawned sub-agent with `isolation = "worktree"` gets its own git worktree under
    `.vtcode/worktrees/`. File mutations stay in the child's working tree until explicitly merged, so parallel loop runs
    never collide on the working tree.
-2. **Propose / verify separation.** `SubagentController::verify_proposed_change()` spawns a read-only verifier that
-   re-reads affected files and approves or rejects the change. The verifier shares no context with the proposer.
+2. **Check before merge.** `HeuristicDiffVerifier` checks a worktree's diff with fixed rules and can reject it before
+   the merge. No verifier sub-agent runs.
 3. **Loop state persistence.** `crates/codegen/vtcode-core/src/loop_state.rs` captures the durable state a loop
    scheduler reads on resume: current step index, last artifact path, and status. State lives under
    `.vtcode/state/loop-{id}.json`.

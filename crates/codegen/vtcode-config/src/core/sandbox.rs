@@ -51,7 +51,7 @@ pub struct SandboxConfig {
     #[serde(default)]
     pub seccomp: SeccompConfig,
 
-    /// External sandbox configuration (Docker, MicroVM, etc.)
+    /// External sandbox configuration. Not implemented: with `default_policy = "external"`, commands are refused
     #[serde(default)]
     pub external: ExternalSandboxConfig,
 }
@@ -94,7 +94,7 @@ pub enum SandboxPolicy {
     WorkspaceWrite,
     /// Full access - dangerous, requires explicit approval
     DangerFullAccess,
-    /// External sandbox (Docker, MicroVM)
+    /// External sandbox (Docker, MicroVM). Not implemented: commands are refused
     External,
 }
 
@@ -361,7 +361,7 @@ pub enum SeccompProfilePreset {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct ExternalSandboxConfig {
-    /// Type of external sandbox
+    /// Type of external sandbox. Not implemented: with `default_policy = "external"`, commands are refused
     #[serde(default)]
     pub sandbox_type: ExternalSandboxType,
 
@@ -394,15 +394,15 @@ pub enum ExternalSandboxType {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct DockerSandboxConfig {
-    /// Docker image to use
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default = "default_docker_image")]
     image: String,
 
-    /// Memory limit for container
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default)]
     memory_limit: String,
 
-    /// CPU limit for container
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default)]
     cpu_limit: String,
 }
@@ -461,23 +461,23 @@ impl fmt::Display for MicroVmProvider {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct MicroVMSandboxConfig {
-    /// VMM to use (firecracker, cloud-hypervisor)
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default)]
     vmm: MicroVmProvider,
 
-    /// Kernel image path
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default)]
     kernel_path: String,
 
-    /// Root filesystem path
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default)]
     rootfs_path: String,
 
-    /// Memory size in MB
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default = "default_microvm_memory")]
     memory_mb: u64,
 
-    /// Number of vCPUs
+    /// Accepted for compatibility but has no effect: see `sandbox.external`
     #[serde(default = "default_vcpus")]
     vcpus: u32,
 }

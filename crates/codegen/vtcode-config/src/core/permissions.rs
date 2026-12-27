@@ -251,7 +251,7 @@ pub fn normalize_permission_rule(raw: &str) -> String {
     normalize_tool_name_to_semantic(trimmed)
 }
 
-/// Permission system configuration - Controls command resolution, audit logging, and caching
+/// Permission rules, the default permission mode, and the file-conflict audit log
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PermissionsConfig {
@@ -276,41 +276,41 @@ pub struct PermissionsConfig {
     #[serde(default)]
     pub deny: Vec<String>,
 
-    /// Enable the enhanced permission system (resolver + audit logger + cache)
+    /// Accepted for compatibility but has no effect: permission rules always apply.
     #[serde(default = "default_enabled")]
     pub enabled: bool,
 
-    /// Enable command resolution to actual paths (helps identify suspicious commands)
+    /// Accepted for compatibility but has no effect: commands are not resolved to paths here.
     #[serde(default = "default_resolve_commands")]
     pub resolve_commands: bool,
 
-    /// Enable audit logging of all permission decisions
+    /// Write an audit log of file edits that conflict with changes on disk.
+    /// Permission decisions are not logged.
     #[serde(default = "default_audit_enabled")]
     pub audit_enabled: bool,
 
-    /// Directory for audit logs (created if not exists)
+    /// Directory for the file-conflict audit log (created if not exists)
     /// Defaults to the VT Code state directory's `audit` subdirectory.
     #[serde(default = "default_audit_directory")]
     pub audit_directory: String,
 
-    /// Log allowed commands to audit trail
+    /// Accepted for compatibility but has no effect: allowed commands are not audited.
     #[serde(default = "default_log_allowed_commands")]
     pub log_allowed_commands: bool,
 
-    /// Log denied commands to audit trail
+    /// Accepted for compatibility but has no effect: denied commands are not audited.
     #[serde(default = "default_log_denied_commands")]
     pub log_denied_commands: bool,
 
-    /// Log permission prompts (when user is asked for confirmation)
+    /// Accepted for compatibility but has no effect: prompts are not audited.
     #[serde(default = "default_log_permission_prompts")]
     pub log_permission_prompts: bool,
 
-    /// Enable permission decision caching to avoid redundant evaluations
+    /// Accepted for compatibility but has no effect: decisions are not cached by this setting.
     #[serde(default = "default_cache_enabled")]
     pub cache_enabled: bool,
 
-    /// Cache time-to-live in seconds (how long to cache decisions)
-    /// Default: 300 seconds (5 minutes)
+    /// Accepted for compatibility but has no effect: see `cache_enabled`.
     #[serde(default = "default_cache_ttl_seconds")]
     pub cache_ttl_seconds: u64,
 

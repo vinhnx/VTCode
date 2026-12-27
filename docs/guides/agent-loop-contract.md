@@ -738,8 +738,8 @@ The subagent layer now supports loop-engineering primitives:
 
 - **Worktree isolation**: set `isolation = "worktree"` on an agent spec to run the child in a git worktree under
   `.vtcode/worktrees/`. The child's file mutations stay in its own working tree until explicitly merged.
-- **Propose/verify separation**: `SubagentController::verify_proposed_change()` spawns a read-only verifier sub-agent
-  that re-reads affected files and approves or rejects the change. The verifier has no shared context with the proposer.
+- **Worktree reconciliation**: before a child's worktree is merged, `HeuristicDiffVerifier` checks its diff with fixed
+  rules and can reject it. No verifier sub-agent runs.
 - **Loop run state**: `crates/codegen/vtcode-core/src/loop_state.rs` persists step index, cumulative cost, and status to
   `.vtcode/state/loop-<id>.json` so a scheduler can resume across invocations.
 - **Loop memory**: `crates/codegen/vtcode-core/src/loop_memory.rs` provides an append-only store for agent notes and

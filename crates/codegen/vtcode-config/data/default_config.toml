@@ -259,12 +259,6 @@ session_max_requests = 12
 # Require human confirmation for potentially dangerous actions
 human_in_the_loop = true
 
-# Require explicit write tool usage for claims about file modifications
-require_write_tool_for_claims = true
-
-# Auto-apply patches without prompting (DANGEROUS - disable for safety)
-auto_apply_detected_patches = false
-
 # UI configuration - Terminal and display settings
 [ui]
 # Enable reduced-motion presentation explicitly. When omitted, VT Code honors

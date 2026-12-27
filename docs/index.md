@@ -58,7 +58,7 @@ Last reviewed: 2026-11-06
 - [HOVER Validation](development/hypothesis-revision-validation.md) - HOVER acceptance, deterministic checks, live
   replay pilot.
 - [Roadmap](project/roadmap.md) - Planned work.
-- [Loop Engineering](loop-engineering.md) - Worktree isolation, propose/verify sub-agents, loop state, cost guardrails.
+- [Loop Engineering](loop-engineering.md) - Worktree isolation, diff checks before merge, loop state, cost guardrails.
 
 ## Module Documentation
 

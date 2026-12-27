@@ -53,11 +53,11 @@ python3 scripts/generate_config_field_reference.py
 | `agent.external_acp.reasoning_effort` | `null \| string` | no | `-` | Reasoning effort passed at launch to agents that accept it (Copilot CLI). Changing it takes effect on the next launch. |
 | `agent.external_acp.sandbox` | `boolean` | no | `true` | Ask the agent to run its tools in its own sandbox, for agents that support one. Repository-controlled configuration cannot disable it. |
 | `agent.external_acp.startup_timeout_secs` | `integer` | no | `30` | Maximum time for the agent to start and complete the ACP handshake. |
-| `agent.harness.async_approval.auto_approve_below_usd` | `number` | no | `0.1` | Auto-approve tool calls whose estimated cost is below this threshold (USD). Set to 0.0 to require approval for everything. |
-| `agent.harness.async_approval.auto_approve_timeout_secs` | `integer \| null` | no | `null` | When set, auto-approve after this many seconds if no explicit answer. The blocker file is updated with the auto-approval decision. |
-| `agent.harness.async_approval.enabled` | `boolean` | no | `false` | Master switch. Default: false (opt-in). |
-| `agent.harness.async_approval.notify_command` | `null \| string` | no | `null` | Optional command invoked with the blocker file path as argument when an approval request is deferred (e.g. `/usr/local/bin/notify-approval`). |
-| `agent.harness.async_approval.timeout_secs` | `integer` | no | `3600` | Maximum time in seconds before a deferred approval is auto-denied. |
+| `agent.harness.async_approval.auto_approve_below_usd` | `number` | no | `0.1` | Accepted for compatibility but has no effect: nothing is auto-approved by cost. |
+| `agent.harness.async_approval.auto_approve_timeout_secs` | `integer \| null` | no | `null` | Accepted for compatibility but has no effect: nothing is auto-approved by time. |
+| `agent.harness.async_approval.enabled` | `boolean` | no | `false` | Accepted for compatibility but has no effect: out-of-band approval is not implemented. |
+| `agent.harness.async_approval.notify_command` | `null \| string` | no | `null` | Accepted for compatibility but has no effect: see `enabled`. |
+| `agent.harness.async_approval.timeout_secs` | `integer` | no | `3600` | Accepted for compatibility but has no effect: see `enabled`. |
 | `agent.harness.auto_compaction_enabled` | `boolean` | no | `true` | Enable automatic context compaction when token pressure crosses threshold. Enabled by default. When disabled, normal threshold-triggered automatic compaction is skipped; the bounded post-tool recovery path may still compact the older prefix as a safety fallback after a provider failure. |
 | `agent.harness.auto_compaction_instructions` | `null \| string` | no | `null` | Optional custom instructions for the compaction summarization prompt. When set, replaces the default Anthropic compaction prompt entirely. Useful for tool-use scenarios to prevent the model from calling tools during summarization. Only applies to Anthropic provider. |
 | `agent.harness.auto_compaction_pause_after` | `boolean` | no | `false` | Whether to pause after compaction (Anthropic only). When true and compaction triggers, the API returns early with `stop_reason: "compaction"` and only the compaction block. The caller can then insert additional messages before the model generates its text response. |
@@ -218,7 +218,7 @@ python3 scripts/generate_config_field_reference.py
 | `automation.full_auto.max_turns` | `integer` | no | `100` | Maximum number of autonomous agent turns before the exec runner pauses. |
 | `automation.full_auto.profile_path` | `null \| string` | no | `null` | Optional path to a profile describing acceptable behaviors. |
 | `automation.full_auto.require_profile_ack` | `boolean` | no | `true` | Require presence of a profile/acknowledgement file before activation. |
-| `automation.full_auto.verify_mutations` | `boolean` | no | `false` | Run a read-only verifier sub-agent after each mutating tool call. When enabled, the harness spawns a verifier that re-reads the diff and either approves or rejects the change before it is committed. This doubles cost on mutating calls but catches propose-side errors. |
+| `automation.full_auto.verify_mutations` | `boolean` | no | `false` | Accepted for compatibility but has no effect: no verifier runs after mutating tool calls. |
 | `automation.loop_engine.enabled` | `boolean` | no | `false` | Enable loop engineering mode. When false, loop-specific features (reconciler, per-iteration skills) are inactive. |
 | `automation.loop_engine.max_iterations` | `integer \| null` | no | `null` | Optional circuit breaker: maximum loop iterations before the harness refuses further runs. `None` means unlimited. |
 | `automation.loop_engine.preload_skills` | `array` | no | `[]` | Skill names to preload into the agent context at the start of each loop iteration. Empty means no per-iteration skill injection. |
@@ -446,7 +446,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.allowlist.providers.*.resources[]` | `string` | no | `-` | - |
 | `mcp.allowlist.providers.*.tools` | `array \| null` | no | `null` | Tool name patterns permitted for the provider |
 | `mcp.allowlist.providers.*.tools[]` | `string` | no | `-` | - |
-| `mcp.connection_pooling_enabled` | `boolean` | no | `true` | Enable connection pooling for better performance |
+| `mcp.connection_pooling_enabled` | `boolean` | no | `true` | Accepted for compatibility but has no effect: providers always start in parallel, up to `max_concurrent_connections` |
 | `mcp.connection_timeout_seconds` | `integer` | no | `30` | Connection timeout in seconds |
 | `mcp.enabled` | `boolean` | no | `false` | Enable MCP functionality |
 | `mcp.experimental_use_rmcp_client` | `boolean` | no | `true` | Toggle experimental RMCP client features |
@@ -500,14 +500,14 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.requirements.enforce` | `boolean` | no | `false` | Whether requirement checks are enforced |
 | `mcp.retry_attempts` | `integer` | no | `3` | Connection retry attempts |
 | `mcp.security.api_key_env` | `null \| string` | no | `null` | API key for MCP server authentication (environment variable name) |
-| `mcp.security.auth_enabled` | `boolean` | no | `false` | Enable authentication for MCP server |
-| `mcp.security.rate_limit.concurrent_requests` | `integer` | no | `10` | Maximum concurrent requests per client |
-| `mcp.security.rate_limit.requests_per_minute` | `integer` | no | `100` | Maximum requests per minute per client |
+| `mcp.security.auth_enabled` | `boolean` | no | `false` | Accepted for compatibility but not enforced: VT Code does not host a general-purpose MCP server |
+| `mcp.security.rate_limit.concurrent_requests` | `integer` | no | `10` | Accepted for compatibility but not enforced: use `max_concurrent_requests` on each provider |
+| `mcp.security.rate_limit.requests_per_minute` | `integer` | no | `100` | Accepted for compatibility but not enforced: VT Code does not rate-limit MCP calls |
 | `mcp.security.validation.max_argument_size` | `integer` | no | `1048576` | Maximum argument size in bytes |
 | `mcp.security.validation.path_traversal_protection` | `boolean` | no | `true` | Enable path traversal protection |
-| `mcp.security.validation.schema_validation_enabled` | `boolean` | no | `true` | Enable JSON schema validation for tool arguments |
+| `mcp.security.validation.schema_validation_enabled` | `boolean` | no | `true` | Accepted for compatibility but not enforced: the MCP server validates its own arguments |
 | `mcp.server.bind_address` | `string` | no | `"127.0.0.1"` | Bind address for the MCP server |
-| `mcp.server.enabled` | `boolean` | no | `false` | Enable vtcode's MCP server capability |
+| `mcp.server.enabled` | `boolean` | no | `false` | Accepted for compatibility but has no effect: VT Code does not host a general-purpose MCP server |
 | `mcp.server.exposed_tools` | `array` | no | `[]` | Tools exposed by the vtcode MCP server |
 | `mcp.server.exposed_tools[]` | `string` | no | `-` | - |
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
@@ -515,7 +515,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
 | `mcp.server.version` | `string` | no | `"0.195.0"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
-| `mcp.tool_cache_capacity` | `integer` | no | `100` | Cache capacity for tool discovery results |
+| `mcp.tool_cache_capacity` | `integer` | no | `100` | Accepted for compatibility but has no effect: discovered tools are cached per provider |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |
 | `mcp.ui.apps` | `string` | no | `"off"` | MCP Apps preview tier ("off" refuses app UI without fetching and emits a sandbox-denied event, "static" shows disclosure rows plus an inert HTML preview, "interactive" needs an app engine and is currently rejected). Options: "off", "static", "interactive" |
 | `mcp.ui.max_events` | `integer` | no | `50` | Maximum number of MCP events to display |
@@ -584,8 +584,8 @@ python3 scripts/generate_config_field_reference.py
 | `permissions.allow[]` | `string` | no | `-` | - |
 | `permissions.ask` | `array` | no | `[]` | Rules that require an interactive prompt when they match. |
 | `permissions.ask[]` | `string` | no | `-` | - |
-| `permissions.audit_directory` | `string` | no | `"~/Library/Application Support/com.vinhnx.vtcode/state/audit"` | Directory for audit logs (created if not exists) Defaults to the VT Code state directory's `audit` subdirectory. |
-| `permissions.audit_enabled` | `boolean` | no | `true` | Enable audit logging of all permission decisions |
+| `permissions.audit_directory` | `string` | no | `"~/Library/Application Support/com.vinhnx.vtcode/state/audit"` | Directory for the file-conflict audit log (created if not exists) Defaults to the VT Code state directory's `audit` subdirectory. |
+| `permissions.audit_enabled` | `boolean` | no | `true` | Write an audit log of file edits that conflict with changes on disk. Permission decisions are not logged. |
 | `permissions.auto.allow_exceptions` | `array` | no | `["Allow read-only tools and read-only browsing/search actions.", "Allow file edits and writes inside the current work...` | Narrow allow exceptions applied after block rules. |
 | `permissions.auto.allow_exceptions[]` | `string` | no | `-` | - |
 | `permissions.auto.block_rules` | `array` | no | `["Block destructive source-control actions such as force-pushes, direct pushes to protected branches, or remote branc...` | Classifier block rules applied in stage 2 reasoning. |
@@ -606,16 +606,16 @@ python3 scripts/generate_config_field_reference.py
 | `permissions.auto.model` | `string` | no | `""` | Optional model override for the transcript reviewer. |
 | `permissions.auto.probe_model` | `string` | no | `""` | Optional model override for the prompt-injection probe. |
 | `permissions.auto.use_decisions_probe` | `boolean` | no | `false` | Experimental OpenAI Decisions tool-output probe. Direct OpenAI API-key TUI or full-auto sessions at the standard endpoint only; billed to your OpenAI API account. Inconclusive requests fall back to the generation probe within its deadline. Manual approvals and tool permissions remain unchanged; no full-auto acknowledgement is needed in TUI. |
-| `permissions.cache_enabled` | `boolean` | no | `true` | Enable permission decision caching to avoid redundant evaluations |
-| `permissions.cache_ttl_seconds` | `integer` | no | `300` | Cache time-to-live in seconds (how long to cache decisions) Default: 300 seconds (5 minutes) |
+| `permissions.cache_enabled` | `boolean` | no | `true` | Accepted for compatibility but has no effect: decisions are not cached by this setting. |
+| `permissions.cache_ttl_seconds` | `integer` | no | `300` | Accepted for compatibility but has no effect: see `cache_enabled`. |
 | `permissions.default_mode` | `string` | no | `"ask"` | Default permission mode applied at startup when no approval flags are passed. Chosen during first-run setup; Full access is intentionally not expressible here (see [`DefaultPermissionMode`]). |
 | `permissions.deny` | `array` | no | `[]` | Rules that deny matching tool calls. |
 | `permissions.deny[]` | `string` | no | `-` | - |
-| `permissions.enabled` | `boolean` | no | `true` | Enable the enhanced permission system (resolver + audit logger + cache) |
-| `permissions.log_allowed_commands` | `boolean` | no | `true` | Log allowed commands to audit trail |
-| `permissions.log_denied_commands` | `boolean` | no | `true` | Log denied commands to audit trail |
-| `permissions.log_permission_prompts` | `boolean` | no | `true` | Log permission prompts (when user is asked for confirmation) |
-| `permissions.resolve_commands` | `boolean` | no | `true` | Enable command resolution to actual paths (helps identify suspicious commands) |
+| `permissions.enabled` | `boolean` | no | `true` | Accepted for compatibility but has no effect: permission rules always apply. |
+| `permissions.log_allowed_commands` | `boolean` | no | `true` | Accepted for compatibility but has no effect: allowed commands are not audited. |
+| `permissions.log_denied_commands` | `boolean` | no | `true` | Accepted for compatibility but has no effect: denied commands are not audited. |
+| `permissions.log_permission_prompts` | `boolean` | no | `true` | Accepted for compatibility but has no effect: prompts are not audited. |
+| `permissions.resolve_commands` | `boolean` | no | `true` | Accepted for compatibility but has no effect: commands are not resolved to paths here. |
 | `prompt_cache.cache_dir` | `string` | no | `"~/Library/Caches/com.vinhnx.vtcode/prompts"` | Base directory for local prompt cache storage (supports `~` expansion) |
 | `prompt_cache.cache_friendly_prompt_shaping` | `boolean` | no | `true` | Enable prompt-shaping optimizations that improve provider-side cache locality. When enabled, VT Code keeps volatile runtime context at the end of prompt text. |
 | `prompt_cache.enable_auto_cleanup` | `boolean` | no | `true` | Automatically evict stale entries on startup/shutdown |
@@ -736,15 +736,15 @@ python3 scripts/generate_config_field_reference.py
 | `pty.zsh_path` | `null \| string` | no | `null` | Optional absolute path to patched zsh used when shell_zsh_fork is enabled. |
 | `sandbox.default_policy` | `string` | no | `"read_only"` | Default sandbox policy. Options: "read_only", "workspace_write", "danger_full_access", "external". |
 | `sandbox.enabled` | `boolean` | no | `false` | Enable sandboxing for command execution |
-| `sandbox.external.docker.cpu_limit` | `string` | no | `""` | CPU limit for container |
-| `sandbox.external.docker.image` | `string` | no | `"ubuntu:22.04"` | Docker image to use |
-| `sandbox.external.docker.memory_limit` | `string` | no | `""` | Memory limit for container |
-| `sandbox.external.microvm.kernel_path` | `string` | no | `""` | Kernel image path |
-| `sandbox.external.microvm.memory_mb` | `integer` | no | `512` | Memory size in MB |
-| `sandbox.external.microvm.rootfs_path` | `string` | no | `""` | Root filesystem path |
-| `sandbox.external.microvm.vcpus` | `integer` | no | `1` | Number of vCPUs |
-| `sandbox.external.microvm.vmm` | `string` | no | `""` | VMM to use (firecracker, cloud-hypervisor) |
-| `sandbox.external.sandbox_type` | `string` | no | `"none"` | Type of external sandbox |
+| `sandbox.external.docker.cpu_limit` | `string` | no | `""` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.docker.image` | `string` | no | `"ubuntu:22.04"` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.docker.memory_limit` | `string` | no | `""` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.microvm.kernel_path` | `string` | no | `""` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.microvm.memory_mb` | `integer` | no | `512` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.microvm.rootfs_path` | `string` | no | `""` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.microvm.vcpus` | `integer` | no | `1` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.microvm.vmm` | `string` | no | `""` | Accepted for compatibility but has no effect: see `sandbox.external` |
+| `sandbox.external.sandbox_type` | `string` | no | `"none"` | Type of external sandbox. Not implemented: with `default_policy = "external"`, commands are refused |
 | `sandbox.network.allowlist` | `array` | no | `[]` | Domain allowlist for network egress. Following field guide: "Default-deny outbound network, then allowlist." |
 | `sandbox.network.allowlist[].domain` | `string` | yes | `-` | Domain pattern (e.g., "api.github.com", "*.npmjs.org") |
 | `sandbox.network.allowlist[].port` | `integer` | no | `443` | Port (defaults to 443) |
@@ -765,18 +765,18 @@ python3 scripts/generate_config_field_reference.py
 | `sandbox.sensitive_paths.exceptions` | `array` | no | `[]` | Paths to explicitly allow (overrides defaults) |
 | `sandbox.sensitive_paths.exceptions[]` | `string` | no | `-` | - |
 | `sandbox.sensitive_paths.use_defaults` | `boolean` | no | `true` | Use default sensitive paths (SSH, AWS, workspace `.env` files except `.env.example`/`.env.sample`/`.env.template`, etc.) |
-| `security.auto_apply_detected_patches` | `boolean` | no | `false` | Automatically apply detected patch blocks in assistant replies when no write tool was executed. Defaults to false for safety. |
-| `security.encrypt_payloads` | `boolean` | no | `true` | Encrypt payloads passed across executors. |
+| `security.auto_apply_detected_patches` | `boolean` | no | `false` | Accepted for compatibility but has no effect: VT Code never applies patch blocks from assistant replies. |
+| `security.encrypt_payloads` | `boolean` | no | `true` | Accepted for compatibility but has no effect: payloads are not encrypted. |
 | `security.gatekeeper.auto_clear_paths` | `array` | no | `[".vtcode/bin", "~/.local/bin", "~/.vtcode/bin"]` | Paths eligible for quarantine auto-clear |
 | `security.gatekeeper.auto_clear_paths[]` | `string` | no | `-` | - |
 | `security.gatekeeper.auto_clear_quarantine` | `boolean` | no | `false` | Attempt to clear quarantine automatically (opt-in) |
 | `security.gatekeeper.warn_on_quarantine` | `boolean` | no | `true` | Warn when a quarantined executable is detected |
 | `security.hitl_notification_bell` | `boolean` | no | `true` | Enable notifications when HITL approval or input is required. Applies to CLI terminal and OS notification backends; per-event and focus settings under `ui.notifications` and `tui` still apply. |
 | `security.human_in_the_loop` | `boolean` | no | `true` | Require human confirmation for critical actions |
-| `security.integrity_checks` | `boolean` | no | `true` | Enable runtime integrity tagging for critical paths. |
+| `security.integrity_checks` | `boolean` | no | `true` | Accepted for compatibility but has no effect: no integrity tags are made. |
 | `security.post_quantum_tls` | `string` | no | `"prefer"` | TLS key-exchange policy for Rustls clients. Options: "prefer" (hybrid key exchange with classical fallback) or "require" (hybrid key exchange and TLS 1.3 AES-256-GCM only). Changing it requires restart. |
-| `security.require_write_tool_for_claims` | `boolean` | no | `true` | Require a successful write tool before accepting claims like "I've updated the file" as applied. When true, such claims are treated as proposals unless a write tool executed successfully. |
-| `security.zero_trust_mode` | `boolean` | no | `true` | Enable zero-trust checks between components. |
+| `security.require_write_tool_for_claims` | `boolean` | no | `true` | Accepted for compatibility but has no effect: VT Code does not check claims like "I've updated the file" against write tool results. |
+| `security.zero_trust_mode` | `boolean` | no | `true` | Accepted for compatibility but has no effect: no such checks exist. |
 | `skills.bundled.enabled` | `boolean` | no | `false` | Install and enable bundled skills shipped with VT Code. Asked once via the consent wizard; while unset nothing is installed. |
 | `skills.enable-auto-trigger` | `boolean` | no | `true` | Enable auto-trigger on $skill-name mentions |
 | `skills.enable-description-matching` | `boolean` | no | `true` | Enable description-based keyword matching for auto-trigger |

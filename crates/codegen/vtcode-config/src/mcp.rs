@@ -66,11 +66,12 @@ pub struct McpClientConfig {
     #[serde(default = "default_experimental_use_rmcp_client")]
     pub experimental_use_rmcp_client: bool,
 
-    /// Enable connection pooling for better performance
+    /// Accepted for compatibility but has no effect: providers always start in parallel, up to
+    /// `max_concurrent_connections`
     #[serde(default = "default_connection_pooling_enabled")]
     pub connection_pooling_enabled: bool,
 
-    /// Cache capacity for tool discovery results
+    /// Accepted for compatibility but has no effect: discovered tools are cached per provider
     #[serde(default = "default_tool_cache_capacity")]
     pub tool_cache_capacity: usize,
 
@@ -91,7 +92,7 @@ pub struct McpClientConfig {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct McpSecurityConfig {
-    /// Enable authentication for MCP server
+    /// Accepted for compatibility but not enforced: VT Code does not host a general-purpose MCP server
     #[serde(default = "default_mcp_auth_enabled")]
     pub auth_enabled: bool,
 
@@ -123,11 +124,11 @@ impl Default for McpSecurityConfig {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct McpRateLimitConfig {
-    /// Maximum requests per minute per client
+    /// Accepted for compatibility but not enforced: VT Code does not rate-limit MCP calls
     #[serde(default = "default_requests_per_minute")]
     requests_per_minute: u32,
 
-    /// Maximum concurrent requests per client
+    /// Accepted for compatibility but not enforced: use `max_concurrent_requests` on each provider
     #[serde(default = "default_concurrent_requests")]
     concurrent_requests: u32,
 }
@@ -145,7 +146,7 @@ impl Default for McpRateLimitConfig {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct McpValidationConfig {
-    /// Enable JSON schema validation for tool arguments
+    /// Accepted for compatibility but not enforced: the MCP server validates its own arguments
     #[serde(default = "default_schema_validation_enabled")]
     schema_validation_enabled: bool,
 
@@ -525,7 +526,7 @@ pub struct McpAllowListRules {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct McpServerConfig {
-    /// Enable vtcode's MCP server capability
+    /// Accepted for compatibility but has no effect: VT Code does not host a general-purpose MCP server
     #[serde(default = "default_mcp_server_enabled")]
     pub enabled: bool,
 

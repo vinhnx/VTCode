@@ -1,7 +1,7 @@
 # MCP Interop for Client and Server Maintainers
 
 VT Code speaks the [Model Context Protocol](https://modelcontextprotocol.io/llms.txt) on both sides: it is an **MCP
-client** that connects to your MCP server, and it exposes **MCP server surfaces** that your MCP client can connect to.
+client** that connects to your MCP server, and it exposes a read-only **MCP server** that your MCP client can connect to.
 This page is written for maintainers of other MCP servers and MCP clients who want to interoperate with VT Code or
 contribute interoperability fixes. For user-facing configuration walk-throughs, see the
 [MCP Integration Guide](./mcp-integration.md).
@@ -11,7 +11,6 @@ contribute interoperability fixes. For user-facing configuration walk-throughs, 
 | Surface | Direction | Transports | Source |
 | --- | --- | --- | --- |
 | MCP client (`[mcp.providers]`) | VT Code → server | `stdio`, HTTP with server-sent events (Streamable HTTP) | `crates/codegen/vtcode-mcp` (rmcp-based client) |
-| Embedded MCP server (`[mcp.server]`) | client → VT Code | SSE or HTTP on loopback, with an explicit tool allowlist | `crates/codegen/vtcode-config/src/mcp.rs` (`McpServerConfig`) |
 | Read-only remote MCP (`webmcp`) | client → VT Code | Streamable HTTP at `/mcp`, legacy HTTP+SSE at `/sse/` | `crates/codegen/vtcode-webmcp/src/remote_mcp.rs` |
 
 ## Server maintainers: register your MCP server in VT Code
@@ -29,7 +28,7 @@ current MCP `protocol_version` and SSE streaming works without patches; pin the 
 
 ## Client maintainers: connect your MCP client to VT Code
 
-Two opt-in server surfaces accept external MCP clients.
+One opt-in server surface accepts external MCP clients.
 
 ### Read-only search/fetch surface (`vtcode webmcp serve --mcp`)
 
@@ -40,21 +39,7 @@ advertises `/.well-known/oauth-protected-resource` but does not implement OAuth 
 limits (20 results, 256 scanned files, 16 MiB content by default), and the proxy contract are documented in the
 [WebMCP guide → read-only remote MCP surface](../user-guide/webmcp.md#use-the-read-only-remote-mcp-surface).
 
-### Embedded MCP server (`[mcp.server]`)
-
-For a general-purpose surface, enable the `[mcp.server]` table to expose selected built-in tools over SSE or HTTP:
-
-```toml
-[mcp.server]
-enabled = true
-bind_address = "127.0.0.1"
-port = 3030
-transport = "sse"
-exposed_tools = ["read_file"]
-```
-
-Only tool names listed in `exposed_tools` are reachable, and the `[mcp.security]` table adds authentication, rate
-limits, and argument validation. See [MCP Integration Guide → Security and validation](./mcp-integration.md#security-and-validation).
+The `[mcp.server]` configuration table is accepted for compatibility, but no server reads it.
 
 ## Interop conventions VT Code follows
 
@@ -78,7 +63,7 @@ These behaviors are deliberate contract, maintained by tests; interop fixes shou
 
 | Area                                  | Location                                                        |
 | ------------------------------------- | --------------------------------------------------------------- |
-| Client and connection pooling         | `crates/codegen/vtcode-mcp/src/` (`client.rs`, `provider.rs`)   |
+| Client and provider startup           | `crates/codegen/vtcode-mcp/src/` (`client.rs`, `provider.rs`)   |
 | Transports                            | `crates/codegen/vtcode-mcp/src/rmcp_transport.rs`               |
 | Tool discovery and caching            | `crates/codegen/vtcode-mcp/src/tool_discovery.rs`               |
 | Read-only server surface              | `crates/codegen/vtcode-webmcp/src/remote_mcp.rs`                |

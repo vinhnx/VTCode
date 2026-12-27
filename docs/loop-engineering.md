@@ -30,8 +30,7 @@ External scheduler
 ```
 
 The verify closure runs synchronously inside `spawn_blocking` to avoid `Send` constraint issues with the recursive spawn
-chain. The full verifier sub-agent path (`verify_proposed_change`) is available for non-reconciliation verification
-flows.
+chain. It applies fixed rules to the diff; no verifier sub-agent runs.
 
 ## Configuration
 
