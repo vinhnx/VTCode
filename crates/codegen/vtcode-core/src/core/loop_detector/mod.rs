@@ -46,8 +46,9 @@ const SLIDING_WINDOW_MAX_REPEATS: usize = 3;
 /// Prevents the agent from alternating between different read-only tools to
 /// evade per-tool limits. Fires a hard stop when exhausted.
 ///
-/// Also referenced by `prompts::harness_limits` to advertise the budget in the
-/// system prompt; harness_limits imports this const, so there is no second copy.
+/// Legacy-path only: the unified runloop uses churn-based recovery instead of
+/// feeding this detector, so `prompts::harness_limits` does not advertise this
+/// budget (a too-small advertised cap makes capable models stop early).
 pub(crate) const MAX_TOTAL_READONLY_CALLS: usize = 30;
 
 /// Subagent-specific read-only budget. Subagents should do focused work and

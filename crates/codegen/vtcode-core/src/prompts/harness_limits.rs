@@ -1,4 +1,3 @@
-use crate::core::loop_detector::MAX_TOTAL_READONLY_CALLS;
 use crate::prompts::sections::{SectionBoundaryMode, remove_prompt_section, trim_trailing_newlines};
 use std::fmt::Write as _;
 
@@ -27,11 +26,15 @@ pub fn append_fresh_harness_limits_section(prompt: &mut String, max_tool_wall_cl
         format!("{max_tool_wall_clock_secs} seconds")
     };
 
+    // Advertise only limits the unified harness actually enforces. A small
+    // unenforced global read-only budget made the model wrap up early on
+    // legitimate wide exploration instead of using the churn-based recovery
+    // policy; real, enforced limits stay here and in the trailing wall-clock
+    // remainder line.
     let section = format!(
         "[Harness Limits]\n\
          - max_tool_wall_clock_secs: {max_tool_wall_clock_label} (per turn; run long builds with exec_command, then call write_stdin next_wait_args with action:\"wait\" verbatim)\n\
          - max_tool_retries: {max_tool_retries}\n\
-         - max_readonly_tool_calls: {MAX_TOTAL_READONLY_CALLS} (global budget across all read-only tools; produce output before exhausting)\n\
          - max_same_file_path_reads: {MAX_SAME_FILE_PATH_READS} (per file path per turn; read a file once in full rather than paginating)\n\
          - long commands: set yield_time_ms above {long_run_yield_ms} on the initial run for a single-call long run (long-run ceiling applies), or reuse next_wait_args in write_stdin to block until exit or deadline"
     );
@@ -79,8 +82,10 @@ mod tests {
         assert_eq!(prompt.matches("[Harness Limits]").count(), 1);
         assert!(prompt.contains("- max_tool_wall_clock_secs: 180"));
         assert!(prompt.contains("- max_tool_retries: 2"));
-        assert!(prompt.contains("- max_readonly_tool_calls: 30"));
         assert!(prompt.contains("- max_same_file_path_reads: 6"));
+        // The legacy LoopDetector's global read-only budget is not enforced by
+        // the unified runloop; advertising it made the model stop early.
+        assert!(!prompt.contains("max_readonly_tool_calls"));
         assert!(prompt.contains("single-call long run"));
         // The removed tool-call and tool-loop budgets must never re-enter the
         // shipped prompt surface.
@@ -111,7 +116,7 @@ mod tests {
         assert_eq!(prompt.matches("[Harness Limits]").count(), 1);
         assert!(prompt.contains("[Additional Context]\nKeep this section"));
         assert!(prompt.contains("- max_tool_retries: 3"));
-        assert!(prompt.contains("- max_readonly_tool_calls: 30"));
+        assert!(prompt.contains("- max_same_file_path_reads: 6"));
     }
 
     #[test]
