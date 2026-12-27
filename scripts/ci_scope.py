@@ -82,7 +82,8 @@ PLATFORM_PREFIXES = (
 
 def cannot_reach_rust(path: str) -> bool:
     """True when no Rust build, lint or test can depend on ``path``."""
-    if path in EMBEDDED_DOCS:
+    # Vendored crates are upstream code, which may embed its own README.
+    if path in EMBEDDED_DOCS or path.startswith("patches/"):
         return False
     if path.startswith("apps/") or path in {".github/workflows/webmcp.yml", "CHANGELOG.md"}:
         return True

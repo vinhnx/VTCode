@@ -79,6 +79,7 @@ class ScopeTests(unittest.TestCase):
             "crates/codegen/vtcode-config/data/default_config.toml",
             "crates/codegen/vtcode-skills/src/skills/assets/samples/README.md",
             "tests/fixtures/README.md",
+            "patches/openai-harmony/README.md",
             "scripts/common.sh",
             ".github/workflows/deny.yml",
         ):
