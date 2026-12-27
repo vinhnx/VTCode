@@ -86,9 +86,7 @@ impl WorkspaceFingerprint {
         tokio::task::spawn_blocking(move || {
             let baseline = Self::capture_blocking(&root)?;
             // A same-size write in the tick of an earlier one would be invisible.
-            if let Some(newest) = baseline.files.values().filter_map(|state| state.modified).max() {
-                vtcode_commons::fs::wait_out_mtime_tick(newest);
-            }
+            vtcode_commons::fs::wait_out_mtime_tick(baseline.files.values().filter_map(|state| state.modified));
             Some(baseline)
         })
         .await

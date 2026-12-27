@@ -146,14 +146,10 @@ impl EditedFileMonitor {
                 .collect::<Vec<_>>();
             // A same-size write in the tick of an earlier one would be
             // invisible, and later reported as an external conflict.
-            if let Some(newest) = entries
-                .iter()
-                .filter_map(|entry| entry.metadata.as_ref()?.modified_nanos)
-                .max()
-                .and_then(|nanos| u64::try_from(nanos).ok())
-            {
-                vtcode_commons::fs::wait_out_mtime_tick(UNIX_EPOCH + Duration::from_nanos(newest));
-            }
+            vtcode_commons::fs::wait_out_mtime_tick(entries.iter().filter_map(|entry| {
+                let nanos = u64::try_from(entry.metadata.as_ref()?.modified_nanos?).ok()?;
+                Some(UNIX_EPOCH + Duration::from_nanos(nanos))
+            }));
             entries
         })
         .await

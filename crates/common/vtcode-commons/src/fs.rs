@@ -27,15 +27,18 @@ const MTIME_SETTLE: Duration = Duration::from_secs(2);
 /// with (10 ms at the lowest common tick rate), doubled for scheduling slack.
 const MTIME_TICK: Duration = Duration::from_millis(20);
 
-/// Block until a new write must get a later modification time than `newest`.
+/// Block until a new write must get a later modification time than every one of
+/// the `recorded` times that has already passed.
 ///
 /// Call this between recording modification times and starting something whose
-/// writes they must reveal. It returns at once unless `newest` is under one
+/// writes they must reveal. It returns at once unless one of them is under one
 /// tick old, and never blocks for longer than one tick. Filesystems with a
 /// coarser clock, such as FAT, are not covered.
-pub fn wait_out_mtime_tick(newest: SystemTime) {
-    // A time in the future cannot be waited out, so it gets no wait.
-    if let Ok(age) = SystemTime::now().duration_since(newest)
+pub fn wait_out_mtime_tick(recorded: impl IntoIterator<Item = SystemTime>) {
+    // A time in the future cannot be waited out. It is skipped one by one, so
+    // that a single misdated file does not hide one that was just written.
+    let now = SystemTime::now();
+    if let Some(age) = recorded.into_iter().filter_map(|time| now.duration_since(time).ok()).min()
         && let Some(remaining) = MTIME_TICK.checked_sub(age)
     {
         std::thread::sleep(remaining);
@@ -467,16 +470,24 @@ mod tests {
     #[test]
     fn waits_out_only_a_current_mtime_tick() {
         let modified = SystemTime::now();
-        wait_out_mtime_tick(modified);
+        wait_out_mtime_tick([modified]);
         assert!(modified.elapsed().expect("clock moved forward") >= MTIME_TICK);
 
         // Neither an old nor a future time may block; both would exceed this bound.
         let started = std::time::Instant::now();
         for _ in 0..1_000 {
-            wait_out_mtime_tick(modified);
-            wait_out_mtime_tick(modified + Duration::from_secs(3_600));
+            wait_out_mtime_tick([modified]);
+            wait_out_mtime_tick([modified + Duration::from_secs(3_600)]);
         }
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_future_dated_file_does_not_cancel_the_wait_for_a_current_one() {
+        let modified = SystemTime::now();
+        let hour = Duration::from_secs(3_600);
+        wait_out_mtime_tick([modified - hour, modified, modified + hour]);
+        assert!(modified.elapsed().expect("clock moved forward") >= MTIME_TICK);
     }
 
     #[test]
