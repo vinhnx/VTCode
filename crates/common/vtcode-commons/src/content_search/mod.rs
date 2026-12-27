@@ -229,14 +229,6 @@ impl SearchRequest {
         self
     }
 
-    /// Compiles the request's pattern into a matcher.
-    ///
-    /// Returns `Err` when the pattern is not a valid regular expression. A
-    /// literal pattern always compiles.
-    pub fn compile(&self) -> Result<Regex, regex::Error> {
-        Regex::new(&self.effective_pattern())
-    }
-
     /// The pattern as the matcher sees it: escaped for literal mode and
     /// prefixed with `(?i)` when the match is case-insensitive.
     fn effective_pattern(&self) -> Cow<'_, str> {

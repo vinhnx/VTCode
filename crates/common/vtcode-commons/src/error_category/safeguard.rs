@@ -57,12 +57,6 @@ impl SafeguardDenial {
 }
 
 impl SafeguardDenial {
-    /// A mutating or unavailable tool refused in the read-only Planning workflow.
-    #[must_use]
-    pub fn planning_workflow(message: impl Into<String>) -> anyhow::Error {
-        anyhow::Error::new(Self::new(SafeguardKind::PlanningWorkflow, message))
-    }
-
     /// The safety gateway's validation failed.
     #[must_use]
     pub fn safety_validation(message: impl Into<String>) -> anyhow::Error {

@@ -1,6 +1,6 @@
 //! Splits a script into the commands a saved approval can cover.
 
-use super::{BashNode, BashTree, scanner_crash_shape};
+use super::{BashNode, BashTree};
 
 /// The exact source text of every command `script` runs, or `None` when the
 /// commands alone do not describe it.
@@ -12,9 +12,6 @@ use super::{BashNode, BashTree, scanner_crash_shape};
 /// grammar additions closed by default. Text is never unquoted, so a quoted
 /// operator (`'&&'`) stays an argument and `'$(x)'` never matches `$(x)`.
 pub fn approvable_commands(script: &str) -> Option<Vec<String>> {
-    if scanner_crash_shape(script) {
-        return None;
-    }
     let tree = BashTree::parse(script).ok()?;
     if tree.has_error() {
         return None;
@@ -27,9 +24,6 @@ pub fn approvable_commands(script: &str) -> Option<Vec<String>> {
 /// nothing, so a saved shorter command can stand for it. More commands, a file
 /// redirection, an environment prefix, or a substitution need their own review.
 pub fn is_plain_command(script: &str) -> bool {
-    if scanner_crash_shape(script) {
-        return false;
-    }
     let Ok(tree) = BashTree::parse(script) else {
         return false;
     };

@@ -232,8 +232,13 @@ fn has_misread_heredoc_delimiter(node: BashNode<'_>) -> bool {
     node.children().into_iter().any(has_misread_heredoc_delimiter)
 }
 
-// Avoid a known upstream Bash external scanner crash (tree-sitter-bash #337).
-// Check at the parser boundary so every AST consumer gets an ordinary error.
+/// Whether `script` has the shape that crashes the Bash external scanner.
+///
+/// Upstream tree-sitter-bash #337: the scanner SIGSEGVs when a `{` is followed
+/// anywhere later in the input by a 4-byte UTF-8 lead byte (0xF0..=0xF7), such
+/// as `{` + U+2FA8E. That kills the whole process instead of returning an
+/// error. The check sits at the parser boundary so every AST consumer gets an
+/// ordinary error.
 fn scanner_crash_shape(script: &str) -> bool {
     let mut saw_open_brace = false;
     for byte in script.as_bytes() {
