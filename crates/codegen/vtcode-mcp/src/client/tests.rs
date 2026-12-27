@@ -91,7 +91,7 @@ async fn list_servers_includes_configured_provider_metadata() {
     config.providers = vec![McpProviderConfig {
         name: "calendar".to_string(),
         transport: McpTransportConfig::Http(McpHttpServerConfig {
-            endpoint: "https://user:pass-word@calendar.example/mcp?key=opaque".to_string(),
+            endpoint: "https://user:pass-word@calendar.example/s/path-token/mcp?key=opaque".to_string(),
             ..McpHttpServerConfig::default()
         }),
         ..McpProviderConfig::default()
@@ -105,7 +105,7 @@ async fn list_servers_includes_configured_provider_metadata() {
     assert_eq!(servers[0]["connection_state"], "disconnected");
     assert_eq!(servers[0]["transport"], "http");
     // The model reads this list, so the endpoint must not carry its credentials.
-    assert_eq!(servers[0]["target"], "https://calendar.example/mcp");
+    assert_eq!(servers[0]["target"], "https://calendar.example/...");
     assert!(
         servers[0]["negotiated_protocol_version"].is_null(),
         "disconnected servers have no negotiated version"
@@ -558,7 +558,7 @@ async fn startup_failures_do_not_repeat_credentials_from_the_endpoint() {
     let address = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
         .expect("reserve a loopback port");
-    let endpoint = format!("http://user:pass-word@{address}/mcp?key=a)b'opaque#frag");
+    let endpoint = format!("http://user:pass-word@{address}/s/path-token/mcp?key=a)b'opaque#frag");
     for enforce in [true, false] {
         let mut config = base_config();
         config.requirements.enforce = enforce;
@@ -575,8 +575,8 @@ async fn startup_failures_do_not_repeat_credentials_from_the_endpoint() {
         client.initialize().await.expect("an unusable server does not fail startup");
 
         let failures = client.startup_failures().join("\n");
-        assert!(failures.contains(&format!("http://{address}/mcp")), "enforce={enforce}: {failures}");
-        for secret in ["user", "pass-word", "opaque", "frag"] {
+        assert!(failures.contains(&format!("http://{address}/...")), "enforce={enforce}: {failures}");
+        for secret in ["user", "pass-word", "path-token", "opaque", "frag"] {
             assert!(!failures.contains(secret), "enforce={enforce}: {failures}");
         }
     }

@@ -345,7 +345,7 @@ mod tests {
             mcp_providers: Some(vec![McpProviderConfig {
                 name: "remote".to_string(),
                 transport: McpTransportConfig::Http(McpHttpServerConfig {
-                    endpoint: "https://user:pass-word@mcp.example/v1?key=opaque".to_string(),
+                    endpoint: "https://user:pass-word@mcp.example/s/path-token/v1?key=opaque".to_string(),
                     ..McpHttpServerConfig::default()
                 }),
                 ..McpProviderConfig::default()
@@ -359,8 +359,13 @@ mod tests {
             .expect("render providers");
 
         let text = appended_lines(&mut commands).join("\n");
-        assert!(text.contains("https://mcp.example/v1"), "{text}");
-        assert!(!text.contains("pass-word") && !text.contains("opaque"), "{text}");
+        assert!(text.contains("https://mcp.example/..."), "{text}");
+        assert!(
+            ["pass-word", "path-token", "opaque"]
+                .iter()
+                .all(|secret| !text.contains(secret)),
+            "{text}"
+        );
     }
 
     #[tokio::test]

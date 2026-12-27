@@ -85,7 +85,7 @@ pub(crate) fn create_env_for_mcp_server(extra_env: Option<HashMap<OsString, OsSt
         .collect()
 }
 
-/// The endpoint without user info, query and fragment, which can hold credentials.
+/// The scheme, host and port of the endpoint; every other part can hold credentials.
 ///
 /// Use it wherever an endpoint reaches a log, the transcript, or the model.
 #[must_use]

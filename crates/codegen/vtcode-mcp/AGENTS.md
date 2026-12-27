@@ -14,7 +14,7 @@
 
 - `rmcp-reqwest` is a renamed `reqwest` with rustls features -- not the same as the workspace `reqwest`. `DEFAULT_ENV_VARS` is platform-conditional (`#[cfg(unix)]` / `#[cfg(windows)]`). `McpSandboxContext` is optional for unsandboxed `McpClient::new`; session setup must pass it through every stdio launch, whose stderr is bounded and redacted. Providers are not reconnected mid-session.
 - HTTP OAuth token resolution must include the actual configured endpoint so a token cannot be reused for a different MCP resource; remote HTTP endpoints are rejected, and loopback HTTP is the only plaintext exception.
-- Server log notifications and endpoint diagnostics must be bounded and secret-redacted before tracing; never log raw payloads or URL userinfo/query/fragment.
+- Server log notifications and endpoint diagnostics must be bounded and secret-redacted before tracing; never log raw payloads or URL userinfo/path/query/fragment (hosted servers put tokens in the path).
 - `list_changed` refreshes are burst-coalesced and token-bucket limited; throttled notifications must retain a dirty bit for one refresh after refill.
 - LLM-visible tool/resource/prompt lists must be deterministic: sorted in `provider.rs` (`filter_*_sorted`), providers iterated via `providers_sorted_by_name` in `client/`; on name collisions the first provider by name wins.
 - Shell-based transport tests are Unix-only. Reap dump-producing children under a timeout before reading their files; file existence does not prove complete output.

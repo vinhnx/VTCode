@@ -12,13 +12,23 @@ fn peer_cache_config_is_bounded_fail_closed_and_partitioned() {
 }
 
 #[test]
-fn endpoint_logging_removes_userinfo_query_and_fragment() {
+fn endpoint_logging_keeps_only_the_origin() {
     let redacted = RmcpClient::redacted_endpoint_for_log(
-        "https://user:password@example.com/mcp?access_token=secret-value#fragment",
+        "https://user:password@example.com:8443/s/path-token/mcp?access_token=secret-value#fragment",
     );
-    assert_eq!(redacted, "https://example.com/mcp");
-    assert!(!redacted.contains("password"));
-    assert!(!redacted.contains("secret-value"));
+    assert_eq!(redacted, "https://example.com:8443/...");
+    assert_eq!(RmcpClient::redacted_endpoint_for_log("https://example.com"), "https://example.com/");
+}
+
+#[test]
+fn redaction_covers_a_path_and_query_that_the_server_echoes() {
+    let page = "HTTP 404: Cannot POST /s/path-token-123/mcp?key=opaque";
+    let redacted = RmcpClient::redact_endpoint(page.to_string(), "https://example.com/s/path-token-123/mcp?key=opaque");
+    assert_eq!(redacted, "HTTP 404: Cannot POST /...");
+
+    // A short path is a plain route. Replacing it would garble unrelated text.
+    let text = "HTTP 415: expected text/application, see /apps";
+    assert_eq!(RmcpClient::redact_endpoint(text.to_string(), "https://example.com/app"), text);
 }
 
 #[test]
@@ -350,7 +360,7 @@ async fn request_errors_do_not_repeat_credentials_from_the_endpoint() {
 
     let client = RmcpClient::new_streamable_http_client(
         "remote".to_string(),
-        &format!("http://user:pass-word@{address}/mcp?key=opaque#frag"),
+        &format!("http://user:pass-word@{address}/s/path-token/mcp?key=opaque#frag"),
         None,
         HeaderMap::new(),
         None,
@@ -372,8 +382,8 @@ async fn request_errors_do_not_repeat_credentials_from_the_endpoint() {
     server.abort();
 
     let text = format!("{err:#}");
-    assert!(text.contains(&format!("http://{address}/mcp")), "{text}");
-    for secret in ["user", "pass-word", "opaque", "frag"] {
+    assert!(text.contains(&format!("http://{address}/...")), "{text}");
+    for secret in ["user", "pass-word", "path-token", "opaque", "frag"] {
         assert!(!text.contains(secret), "{text}");
     }
 }

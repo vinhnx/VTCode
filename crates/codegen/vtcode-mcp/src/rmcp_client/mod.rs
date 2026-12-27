@@ -120,6 +120,9 @@ use elicitation::{ElicitationClientService, LoggingClientHandler};
 #[cfg(test)]
 pub(crate) use elicitation::{build_elicitation_validator, directory_to_file_uri, validate_elicitation_payload};
 
+/// Shortest endpoint path that is redacted where it appears without its host.
+const MIN_ECHOED_PATH_LEN: usize = 16;
+
 pub(crate) struct RmcpClient {
     provider_name: String,
     /// The configured URL (HTTP transports only), so that errors can leave out its credentials.
@@ -376,7 +379,10 @@ impl RmcpClient {
         })
     }
 
-    /// The endpoint without user info, query and fragment, which can hold credentials.
+    /// The scheme, host and port of the endpoint, with `/...` for a path.
+    ///
+    /// Every other part can hold credentials: hosted servers commonly put an
+    /// access token in the path, where nothing tells it apart from a route.
     pub(crate) fn redacted_endpoint_for_log(url: &str) -> String {
         let Ok(mut parsed) = Url::parse(url) else {
             return "<invalid>".to_string();
@@ -386,13 +392,17 @@ impl RmcpClient {
         }
         parsed.set_query(None);
         parsed.set_fragment(None);
+        if parsed.path() != "/" {
+            parsed.set_path("/...");
+        }
         sanitize_provider_diagnostic(parsed.to_string())
     }
 
     /// Replace every spelling of `endpoint` in `text` with its redacted form.
     ///
-    /// HTTP errors quote the URL, whose user info and query can hold credentials
-    /// that the pattern-based redaction does not recognize.
+    /// HTTP errors quote the URL, and a server's error page can echo the path and
+    /// query. Both can hold credentials that the pattern-based redaction does not
+    /// recognize.
     pub(crate) fn redact_endpoint(mut text: String, endpoint: &str) -> String {
         if endpoint.is_empty() {
             return text;
@@ -404,6 +414,13 @@ impl RmcpClient {
             text = text.replace(url.as_str(), &redacted);
             if url.set_username("").is_ok() && url.set_password(None).is_ok() {
                 text = text.replace(url.as_str(), &redacted);
+            }
+            if let Some(query) = url.query().filter(|query| !query.is_empty()) {
+                text = text.replace(&format!("?{query}"), "");
+            }
+            // A short path such as `/mcp` holds no token and can match unrelated text.
+            if url.path().len() >= MIN_ECHOED_PATH_LEN {
+                text = text.replace(url.path(), "/...");
             }
         }
         text
