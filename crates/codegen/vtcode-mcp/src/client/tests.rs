@@ -91,7 +91,7 @@ async fn list_servers_includes_configured_provider_metadata() {
     config.providers = vec![McpProviderConfig {
         name: "calendar".to_string(),
         transport: McpTransportConfig::Http(McpHttpServerConfig {
-            endpoint: "https://calendar.example/mcp".to_string(),
+            endpoint: "https://user:pass-word@calendar.example/mcp?key=opaque".to_string(),
             ..McpHttpServerConfig::default()
         }),
         ..McpProviderConfig::default()
@@ -104,6 +104,7 @@ async fn list_servers_includes_configured_provider_metadata() {
     assert_eq!(servers[0]["connected"], false);
     assert_eq!(servers[0]["connection_state"], "disconnected");
     assert_eq!(servers[0]["transport"], "http");
+    // The model reads this list, so the endpoint must not carry its credentials.
     assert_eq!(servers[0]["target"], "https://calendar.example/mcp");
     assert!(
         servers[0]["negotiated_protocol_version"].is_null(),

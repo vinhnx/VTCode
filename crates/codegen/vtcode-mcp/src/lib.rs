@@ -85,6 +85,14 @@ pub(crate) fn create_env_for_mcp_server(extra_env: Option<HashMap<OsString, OsSt
         .collect()
 }
 
+/// The endpoint without user info, query and fragment, which can hold credentials.
+///
+/// Use it wherever an endpoint reaches a log, the transcript, or the model.
+#[must_use]
+pub fn redacted_endpoint(url: &str) -> String {
+    RmcpClient::redacted_endpoint_for_log(url)
+}
+
 /// Validate MCP configuration settings
 pub fn validate_mcp_config(config: &vtcode_config::mcp::McpClientConfig) -> Result<()> {
     // Validate server configuration if enabled

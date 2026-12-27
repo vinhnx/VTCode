@@ -4,7 +4,6 @@ use anyhow::{Context, Result, bail};
 use rmcp::model::{ClientCapabilities, InitializeRequestParams, RootsCapabilities};
 use std::time::Duration;
 use tracing::warn;
-use url::Url;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_config::mcp::{McpProviderConfig, McpTransportConfig};
 
@@ -21,23 +20,10 @@ pub(super) enum ConnectTrigger {
 }
 
 /// Describe a failed connection for the log, the transcript, and status output.
-///
-/// HTTP errors quote the endpoint, whose user info and query can hold
-/// credentials that the pattern-based redaction does not recognize.
 pub(super) fn describe_failure(provider_config: &McpProviderConfig, err: &anyhow::Error) -> String {
     let mut text = format!("{err:#}");
-    if let McpTransportConfig::Http(http) = &provider_config.transport
-        && !http.endpoint.is_empty()
-    {
-        let redacted = RmcpClient::redacted_endpoint_for_log(&http.endpoint);
-        text = text.replace(&http.endpoint, &redacted);
-        // The HTTP client quotes its own normalized form, with the user info moved to a header.
-        if let Ok(mut url) = Url::parse(&http.endpoint) {
-            text = text.replace(url.as_str(), &redacted);
-            if url.set_username("").is_ok() && url.set_password(None).is_ok() {
-                text = text.replace(url.as_str(), &redacted);
-            }
-        }
+    if let McpTransportConfig::Http(http) = &provider_config.transport {
+        text = RmcpClient::redact_endpoint(text, &http.endpoint);
     }
     sanitize_provider_diagnostic(text)
 }

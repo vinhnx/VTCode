@@ -39,7 +39,7 @@ impl McpClient {
             let connected = provider.is_some();
             let (transport, target) = match &provider_config.transport {
                 McpTransportConfig::Stdio(stdio) => ("stdio", Value::String(stdio.command.clone())),
-                McpTransportConfig::Http(http) => ("http", Value::String(http.endpoint.clone())),
+                McpTransportConfig::Http(http) => ("http", Value::String(crate::redacted_endpoint(&http.endpoint))),
             };
 
             servers.push(json!({

@@ -122,6 +122,8 @@ pub(crate) use elicitation::{build_elicitation_validator, directory_to_file_uri,
 
 pub(crate) struct RmcpClient {
     provider_name: String,
+    /// The configured URL (HTTP transports only), so that errors can leave out its credentials.
+    endpoint: Option<String>,
     state: Mutex<ClientState>,
     elicitation_handler: Option<Arc<dyn McpElicitationHandler>>,
     list_changed_state: Arc<ListChangedState>,
@@ -364,6 +366,7 @@ impl RmcpClient {
 
         Ok(Self {
             provider_name,
+            endpoint: None,
             state: Mutex::new(ClientState::Connecting {
                 transport: Some(PendingTransport::ChildProcess(Box::new(transport))),
             }),
@@ -384,6 +387,35 @@ impl RmcpClient {
         parsed.set_query(None);
         parsed.set_fragment(None);
         sanitize_provider_diagnostic(parsed.to_string())
+    }
+
+    /// Replace every spelling of `endpoint` in `text` with its redacted form.
+    ///
+    /// HTTP errors quote the URL, whose user info and query can hold credentials
+    /// that the pattern-based redaction does not recognize.
+    pub(crate) fn redact_endpoint(mut text: String, endpoint: &str) -> String {
+        if endpoint.is_empty() {
+            return text;
+        }
+        let redacted = Self::redacted_endpoint_for_log(endpoint);
+        text = text.replace(endpoint, &redacted);
+        // The HTTP client quotes its own normalized form, with the user info moved to a header.
+        if let Ok(mut url) = Url::parse(endpoint) {
+            text = text.replace(url.as_str(), &redacted);
+            if url.set_username("").is_ok() && url.set_password(None).is_ok() {
+                text = text.replace(url.as_str(), &redacted);
+            }
+        }
+        text
+    }
+
+    /// Turn a transport or server error into one that does not quote the endpoint's credentials.
+    fn request_error(&self, err: &dyn std::fmt::Display) -> anyhow::Error {
+        let text = err.to_string();
+        anyhow!(match &self.endpoint {
+            Some(endpoint) => Self::redact_endpoint(text, endpoint),
+            None => text,
+        })
     }
 
     pub(super) async fn new_streamable_http_client(
@@ -432,6 +464,7 @@ impl RmcpClient {
         let transport = StreamableHttpClientTransport::with_client(http_client, config);
         Ok(Self {
             provider_name,
+            endpoint: Some(url.to_string()),
             state: Mutex::new(ClientState::Connecting {
                 transport: Some(PendingTransport::StreamableHttp(Box::new(transport))),
             }),
@@ -489,9 +522,10 @@ impl RmcpClient {
         let service = match timeout {
             Some(duration) => time::timeout(duration, transport_future)
                 .await
-                .with_context(|| format!("Timed out establishing {service_label} MCP transport"))??,
-            None => transport_future.await?,
-        };
+                .with_context(|| format!("Timed out establishing {service_label} MCP transport"))?,
+            None => transport_future.await,
+        }
+        .map_err(|err| self.request_error(&err))?;
 
         let initialize_result = service
             .peer()
@@ -514,14 +548,14 @@ impl RmcpClient {
     pub(super) async fn list_all_tools(&self, timeout: Option<Duration>) -> Result<Vec<Tool>> {
         let service = self.service().await?;
         let rmcp_future = service.peer().list_all_tools();
-        let tools = run_with_timeout(rmcp_future, timeout, "tools/list").await?;
+        let tools = self.run_with_timeout(rmcp_future, timeout, "tools/list").await?;
         Ok(tools)
     }
 
     pub(super) async fn list_all_resources(&self, timeout: Option<Duration>) -> Result<Vec<Resource>> {
         let service = self.service().await?;
         let rmcp_future = service.peer().list_all_resources();
-        let resources = run_with_timeout(rmcp_future, timeout, "resources/list").await?;
+        let resources = self.run_with_timeout(rmcp_future, timeout, "resources/list").await?;
         Ok(resources)
     }
 
@@ -532,7 +566,7 @@ impl RmcpClient {
     async fn list_all_resource_templates(&self, timeout: Option<Duration>) -> Result<Vec<ResourceTemplate>> {
         let service = self.service().await?;
         let rmcp_future = service.peer().list_all_resource_templates();
-        let templates = run_with_timeout(rmcp_future, timeout, "resources/templates/list").await?;
+        let templates = self.run_with_timeout(rmcp_future, timeout, "resources/templates/list").await?;
         Ok(templates)
     }
 
@@ -542,7 +576,7 @@ impl RmcpClient {
         timeout: Option<Duration>,
     ) -> Result<CallToolResult> {
         let service = self.service().await?;
-        let result = run_with_timeout(service.call_tool(params), timeout, "tools/call").await?;
+        let result = self.run_with_timeout(service.call_tool(params), timeout, "tools/call").await?;
         Ok(result)
     }
 
@@ -552,7 +586,9 @@ impl RmcpClient {
         timeout: Option<Duration>,
     ) -> Result<ReadResourceResult> {
         let service = self.service().await?;
-        let result = run_with_timeout(service.peer().read_resource(params), timeout, "resources/read").await?;
+        let result = self
+            .run_with_timeout(service.peer().read_resource(params), timeout, "resources/read")
+            .await?;
         Ok(result)
     }
 
@@ -592,6 +628,19 @@ impl RmcpClient {
         }
     }
 
+    async fn run_with_timeout<F, T>(&self, fut: F, timeout: Option<Duration>, label: &str) -> Result<T>
+    where
+        F: Future<Output = Result<T, service::ServiceError>>,
+    {
+        let result = match timeout {
+            Some(duration) => time::timeout(duration, fut)
+                .await
+                .with_context(|| anyhow!("Timed out awaiting {label} after {duration:?}"))?,
+            None => fut.await,
+        };
+        result.map_err(|err| self.request_error(&format_args!("{label} failed: {err}")))
+    }
+
     pub(super) fn take_tool_list_changed(&self) -> bool {
         self.list_changed_state.take_tools_changed()
     }
@@ -607,20 +656,6 @@ impl Drop for RmcpClient {
         if let Some(task) = self.stderr_task.take() {
             task.abort();
         }
-    }
-}
-
-async fn run_with_timeout<F, T>(fut: F, timeout: Option<Duration>, label: &str) -> Result<T>
-where
-    F: Future<Output = Result<T, service::ServiceError>>,
-{
-    if let Some(duration) = timeout {
-        let result = time::timeout(duration, fut)
-            .await
-            .with_context(|| anyhow!("Timed out awaiting {label} after {duration:?}"))?;
-        result.map_err(|err| anyhow!("{label} failed: {err}"))
-    } else {
-        fut.await.map_err(|err| anyhow!("{label} failed: {err}"))
     }
 }
 

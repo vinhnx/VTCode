@@ -220,7 +220,8 @@ pub(crate) async fn display_mcp_providers(
                 }
             }
             McpTransportConfig::Http(http) => {
-                renderer.line(MessageStyle::Info, &format!("    transport: http · {}", http.endpoint))?;
+                let endpoint = vtcode_core::mcp::redacted_endpoint(&http.endpoint);
+                renderer.line(MessageStyle::Info, &format!("    transport: http · {endpoint}"))?;
                 if let Some(env) = &http.api_key_env {
                     renderer.line(MessageStyle::Info, &format!("    bearer token env: {env}"))?;
                 }
@@ -310,18 +311,57 @@ pub(crate) async fn refresh_mcp_tools(renderer: &mut AnsiRenderer, tool_registry
 
 #[cfg(test)]
 mod tests {
-    use super::{AsyncMcpManager, McpInitStatus, display_mcp_status, group_mcp_tools_by_provider_preserving_order};
+    use super::{
+        AsyncMcpManager, McpInitStatus, display_mcp_providers, display_mcp_status,
+        group_mcp_tools_by_provider_preserving_order,
+    };
     use crate::agent::runloop::mcp_events::McpPanelState;
     use crate::agent::runloop::welcome::SessionBootstrap;
     use serde_json::json;
     use std::sync::Arc;
     use std::time::Duration;
-    use vtcode_core::config::mcp::{McpClientConfig, McpProviderConfig, McpStdioServerConfig, McpTransportConfig};
+    use vtcode_core::config::mcp::{
+        McpClientConfig, McpHttpServerConfig, McpProviderConfig, McpStdioServerConfig, McpTransportConfig,
+    };
     use vtcode_core::exec_policy::AskForApproval;
     use vtcode_core::mcp::McpToolInfo;
     use vtcode_core::tools::registry::ToolRegistry;
     use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
     use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
+
+    fn appended_lines(commands: &mut tokio::sync::mpsc::UnboundedReceiver<InlineCommand>) -> Vec<String> {
+        let mut lines = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            if let InlineCommand::AppendLine { segments, .. } = command {
+                lines.push(segments.iter().map(|segment| segment.text.as_str()).collect::<String>());
+            }
+        }
+        lines
+    }
+
+    #[tokio::test]
+    async fn provider_list_shows_the_endpoint_without_its_credentials() {
+        let bootstrap = SessionBootstrap {
+            mcp_providers: Some(vec![McpProviderConfig {
+                name: "remote".to_string(),
+                transport: McpTransportConfig::Http(McpHttpServerConfig {
+                    endpoint: "https://user:pass-word@mcp.example/v1?key=opaque".to_string(),
+                    ..McpHttpServerConfig::default()
+                }),
+                ..McpProviderConfig::default()
+            }]),
+            ..SessionBootstrap::default()
+        };
+        let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
+        let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        display_mcp_providers(&mut renderer, &bootstrap, None)
+            .await
+            .expect("render providers");
+
+        let text = appended_lines(&mut commands).join("\n");
+        assert!(text.contains("https://mcp.example/v1"), "{text}");
+        assert!(!text.contains("pass-word") && !text.contains("opaque"), "{text}");
+    }
 
     #[tokio::test]
     async fn status_names_every_server_that_did_not_start() {
@@ -363,12 +403,7 @@ mod tests {
         .await
         .expect("render status");
 
-        let mut lines = Vec::new();
-        while let Ok(command) = commands.try_recv() {
-            if let InlineCommand::AppendLine { segments, .. } = command {
-                lines.push(segments.iter().map(|segment| segment.text.as_str()).collect::<String>());
-            }
-        }
+        let lines = appended_lines(&mut commands);
         for name in ["'first'", "'second'"] {
             assert!(lines.iter().any(|line| line.contains("Unavailable") && line.contains(name)), "{lines:?}");
         }

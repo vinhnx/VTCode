@@ -311,3 +311,69 @@ proptest! {
         }
     }
 }
+
+#[tokio::test]
+async fn request_errors_do_not_repeat_credentials_from_the_endpoint() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let address = listener.local_addr().expect("address");
+    // Completes the handshake, then drops every connection that asks for more.
+    let server = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let text = loop {
+                let read = stream.read(&mut chunk).await.unwrap_or(0);
+                request.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&request).into_owned();
+                if read == 0 || text.starts_with("GET") || text.trim_end().ends_with("}") {
+                    break text;
+                }
+            };
+            let reply = if text.contains("notifications/initialized") {
+                "HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_string()
+            } else if text.contains("\"initialize\"") {
+                let body = r#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}"#;
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            } else if text.starts_with("GET") {
+                "HTTP/1.1 405 Method Not Allowed\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_string()
+            } else {
+                continue;
+            };
+            drop(stream.write_all(reply.as_bytes()).await);
+        }
+    });
+
+    let client = RmcpClient::new_streamable_http_client(
+        "remote".to_string(),
+        &format!("http://user:pass-word@{address}/mcp?key=opaque#frag"),
+        None,
+        HeaderMap::new(),
+        None,
+    )
+    .await
+    .expect("client builds");
+    let params = InitializeRequestParams::new(
+        rmcp::model::ClientCapabilities::default(),
+        super::super::utils::build_client_implementation(),
+    );
+    let handshake = client
+        .initialize(params, Some(Duration::from_secs(10)), ClientLifecycleMode::Initialize)
+        .await;
+    assert!(handshake.is_ok(), "{handshake:?}");
+    let err = client
+        .list_all_tools(Some(Duration::from_secs(10)))
+        .await
+        .expect_err("the server drops the request");
+    server.abort();
+
+    let text = format!("{err:#}");
+    assert!(text.contains(&format!("http://{address}/mcp")), "{text}");
+    for secret in ["user", "pass-word", "opaque", "frag"] {
+        assert!(!text.contains(secret), "{text}");
+    }
+}
