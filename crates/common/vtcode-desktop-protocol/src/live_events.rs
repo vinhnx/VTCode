@@ -341,7 +341,7 @@ impl LiveEventReceiver {
     /// Receive the next entry, waiting while the queue is empty. Cancel safe.
     ///
     /// A text delta that directly follows another waits for
-    /// [`TEXT_DELTA_INTERVAL`] unless a later event is already queued.
+    /// `TEXT_DELTA_INTERVAL` unless a later event is already queued.
     /// Returns `None` once every sender was dropped and the queue drained.
     pub async fn recv_live(&self) -> Option<LiveEvent> {
         loop {
