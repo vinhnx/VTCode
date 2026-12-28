@@ -20,15 +20,14 @@ pub(crate) fn highlight_diff_content(
     // Reset first so no prior SGR state bleeds into this run.
     out.push_str(&Reset.to_string());
 
-    if word_ranges.is_empty() || word_bg.is_none() {
+    let Some(word_bg) = word_bg.filter(|_| !word_ranges.is_empty()) else {
         out.push_str(&style.render().to_string());
         out.push_str(content);
         out.push_str(&Reset.to_string());
         return Some(out);
-    }
+    };
 
     // Two-level: line tint on unchanged spans; stronger chip on changed.
-    let word_bg = word_bg.expect("checked above");
     let mut cursor = 0usize;
     for &(start, end) in word_ranges {
         let start = start.min(content.len());

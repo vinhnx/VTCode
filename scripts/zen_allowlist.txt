@@ -46,7 +46,6 @@ vtcode-core/src/components/execution.rs:84 | key iterated from map.keys() must e
 vtcode-core/src/core/agent/session/mod.rs:479 | delta >= 0 checked above
 vtcode-core/src/core/agent/session/mod.rs:598 | serde_json::to_string on Value; infallible
 vtcode-core/src/core/loop_detector/normalization.rs:76 | tokens.len() >= 2 checked above
-src/agent/runloop/tool_output/streams/diff_format.rs:40 | word background checked above
 src/agent/runloop/unified/plan_blocks/mod.rs:474 | cursor is on a character boundary
 src/agent/runloop/unified/plan_blocks/mod.rs:736 | cursor is on a character boundary
 src/agent/runloop/unified/settings_interactive/path.rs:68 | position should remain on a character boundary
@@ -91,7 +90,7 @@ src/agent/runloop/prompt.rs:85 | fallback_to_main_model() should succeed when ca
 src/agent/runloop/unified/turn/turn_loop/settings.rs:27 | settings context exists while applying selection
 src/agent/runloop/unified/turn/turn_loop/settings.rs:31 | live config exists while applying selection
 src/cli/exec/prep.rs:247 | required stdin prompt should always produce content in interactive mode
-vtcode-ui/src/theme/runtime.rs:28 | DEFAULT_THEME_ID is a built-in theme; always exists
+vtcode-ui/src/theme/runtime.rs:29 | DEFAULT_THEME_ID is a built-in theme; always exists
 vtcode-ui/src/tui/core_tui/session/list_panel.rs:274 | show_divider implies divider_style is Some
 
 # from_utf8 on validated SSE buffer segments.
