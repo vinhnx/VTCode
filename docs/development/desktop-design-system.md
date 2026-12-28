@@ -40,7 +40,9 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.
 - `effective_sidebar_width` is the only sidebar width that layout may use. It clamps the saved width so the conversation
   keeps `CONVERSATION_MIN_WIDTH`; the saved preference does not change.
-- A hover peek floats over the conversation as an opaque, occluding overlay. It never changes the main column width.
+- A hover peek floats over the conversation as an opaque, occluding overlay. It never changes the main column width;
+  it opens at least the default sidebar width and scales with `PEEK_SIDEBAR_WIDTH_SHARE`, capped at `MAX_PANE_WIDTH`,
+  so a narrowly pinned sidebar does not shrink the preview.
 - The thread list keeps room for `MIN_VISIBLE_THREAD_ROWS`; projects beyond `MAX_INLINE_PROJECT_ROWS` move to the picker.
 - The sidebar lists each thing once. A project shown under Pinned is left out of Projects until Pinned is folded, and a
   group heading appears only when there are two or more groups. The folder opener and the tag filter are icon buttons in

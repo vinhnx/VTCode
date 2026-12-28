@@ -317,6 +317,39 @@ fn a_hover_peek_floats_over_a_still_conversation(cx: &mut TestAppContext) {
     }
 }
 
+/// A narrowly pinned sidebar does not shrink the hover preview: the peek
+/// scales with the window from the standard sidebar width and leaves the
+/// saved width untouched.
+#[gpui_kit::test]
+fn a_hover_peek_adapts_to_the_window_width(cx: &mut TestAppContext) {
+    let share = super::super::PEEK_SIDEBAR_WIDTH_SHARE;
+    let default_width = crate::desktop::preferences::DEFAULT_SIDEBAR_WIDTH;
+    for (window_width, expected) in [(900., default_width), (1920., 1920. * share)] {
+        let (window, view) = open_desktop_sized(cx, window_width, 900.);
+        seed_titled_thread(&view, cx);
+        view.update(cx, |view, _| {
+            view.pane_layout.sidebar_open = false;
+            view.pane_layout.sidebar_width = super::super::MIN_PANE_WIDTH;
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.hover("nav-home", cx);
+            window.render_frame(cx);
+            let width = window.find("project-thread-sidebar").bounds().size.width.as_f32();
+            assert!(
+                (width - expected).abs() < 1.,
+                "{window_width}px window: peek opened at {width}px, expected {expected}px"
+            );
+            assert_eq!(
+                view.read(cx).pane_layout.sidebar_width.to_bits(),
+                super::super::MIN_PANE_WIDTH.to_bits(),
+                "the saved width stays untouched"
+            );
+        })
+        .unwrap();
+    }
+}
+
 /// Leaving Zen puts the rail under a resting pointer. That is not a request
 /// for the preview; a real move onto Home still is.
 #[gpui_kit::test]

@@ -355,6 +355,10 @@ const MAIN_COLUMN_DETAILS_BREAKPOINT: f32 = 760.;
 const NAVIGATION_RAIL_WIDTH: f32 = 48.;
 /// The rail plus its 1px divider: the room navigation always takes.
 const NAVIGATION_LANE_WIDTH: f32 = NAVIGATION_RAIL_WIDTH + 1.;
+/// Share of the window width the floating hover preview aims for, clamped by
+/// the standard sidebar width bounds. The preview has no splitter while open,
+/// so it scales with the window instead of inheriting a narrowly pinned width.
+const PEEK_SIDEBAR_WIDTH_SHARE: f32 = 0.2;
 /// Space between the title bar and the first row of a navigation on the left.
 /// The rail and the sidebar share it, so Home and New thread stay on one line.
 const LEFT_NAVIGATION_TOP_INSET: f32 = 8.;

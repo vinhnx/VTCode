@@ -84,12 +84,18 @@ impl DesktopView {
 
     /// The saved sidebar width, narrowed so the conversation keeps its floor.
     /// The preference is untouched, so widening the window restores it.
+    /// A hover preview floats over the conversation and scales with the window
+    /// from the standard sidebar width, so a narrow pinned sidebar stays usable.
     pub(super) fn effective_sidebar_width(&self, window: &Window) -> f32 {
-        let room = window.viewport_size().width.as_f32()
-            - NAVIGATION_LANE_WIDTH
-            - SIDEBAR_RESIZE_SLOP
-            - side_pane_state::CONVERSATION_MIN_WIDTH;
-        self.pane_layout.sidebar_width.min(room).max(MIN_PANE_WIDTH)
+        let viewport = window.viewport_size().width.as_f32();
+        let room = viewport - NAVIGATION_LANE_WIDTH - SIDEBAR_RESIZE_SLOP - side_pane_state::CONVERSATION_MIN_WIDTH;
+        let width = self.pane_layout.sidebar_width.min(room).max(MIN_PANE_WIDTH);
+        if !self.pane_layout.peeking() {
+            return width;
+        }
+        let adaptive = (viewport * PEEK_SIDEBAR_WIDTH_SHARE).clamp(preferences::DEFAULT_SIDEBAR_WIDTH, MAX_PANE_WIDTH);
+        let available = (viewport - NAVIGATION_LANE_WIDTH - SIDEBAR_RESIZE_SLOP).max(MIN_PANE_WIDTH);
+        width.max(adaptive).min(available)
     }
 
     /// Window width left for the main column beside the navigation. A hover

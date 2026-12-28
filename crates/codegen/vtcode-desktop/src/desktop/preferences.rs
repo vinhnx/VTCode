@@ -28,7 +28,7 @@ use super::localization::UiLanguage;
 use super::themes;
 
 const MAX_RECENT_WORKSPACES: usize = 8;
-const DEFAULT_SIDEBAR_WIDTH: f32 = 270.0;
+pub(super) const DEFAULT_SIDEBAR_WIDTH: f32 = 270.0;
 pub(super) const MIN_PANE_WIDTH: f32 = 180.0;
 pub(super) const MAX_PANE_WIDTH: f32 = 560.0;
 pub(super) const DEFAULT_SIDE_PANE_WIDTH: f32 = 440.0;
