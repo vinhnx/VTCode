@@ -168,7 +168,9 @@ pub(crate) fn provider_http_error(
 ) -> LLMError {
     let metadata = extract_response_metadata(headers);
     // The text goes into the metadata too: only it tells an exhausted quota
-    // from a short rate limit when both are a 429.
+    // from a short rate limit when both are a 429. Sanitize once here so no
+    // caller can put a raw provider body (and its secrets) into either field.
+    let message = sanitize_provider_diagnostic(message.as_bytes());
     LLMError::Provider {
         message: message.clone(),
         metadata: Some(LLMErrorMetadata::new(
@@ -376,6 +378,27 @@ fn extract_response_metadata(headers: &HeaderMap) -> ApiResponseMetadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_http_error_redacts_secrets_from_message_and_metadata() {
+        let error = provider_http_error(
+            "Ollama",
+            reqwest::StatusCode::BAD_GATEWAY,
+            &HeaderMap::new(),
+            "upstream rejected token: abcdefgh".to_string(),
+        );
+
+        let debug = format!("{error:?}");
+        match error {
+            LLMError::Provider { message, metadata } => {
+                assert!(message.contains("[REDACTED_SECRET]"), "{message}");
+                assert!(!message.contains("abcdefgh"), "{message}");
+                assert_eq!(metadata.as_ref().and_then(|meta| meta.message.as_deref()), Some(message.as_str()));
+                assert!(!debug.contains("abcdefgh"), "{debug}");
+            }
+            other => panic!("expected provider error, got {other:?}"),
+        }
+    }
 
     #[test]
     fn test_rate_limit_detection() {
