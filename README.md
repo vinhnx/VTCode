@@ -14,19 +14,17 @@
 [![Desktop: macOS 15+](https://img.shields.io/badge/Desktop-macOS_15%2B-383B73?style=flat-square&logo=apple)](#desktop-app)
 [![Desktop: Apple Silicon cask](https://img.shields.io/badge/Desktop-Apple_Silicon_cask-30363D?style=flat-square)](#desktop-app)
 
-<p>
-  <a href="./resources/videos/vtcode-mac-film.mp4"><img src="./resources/videos/vtcode-mac-film-poster.jpg"
-    width="960" alt="VT Code Desktop app running an agent coding task (plays the film)" loading="lazy" /></a>
-  <br />
-  <sub>Desktop app</sub>
-  <br />
-  <a href="./resources/videos/vtcode-cli-film.mp4"><img src="./resources/videos/vtcode-cli-film-poster.jpg"
-    width="960" alt="VT Code terminal TUI running an agent coding task (plays the film)" loading="lazy" /></a>
-  <br />
-  <sub>Terminal TUI</sub>
-</p>
-
 </div>
+
+<!-- markdownlint-disable-next-line MD034 -->
+https://github.com/user-attachments/assets/0c4fc383-a19f-4476-83b5-7c6baad1f0f8
+
+<p align="center"><sub>Desktop app</sub></p>
+
+<!-- markdownlint-disable-next-line MD034 -->
+https://github.com/user-attachments/assets/f372bbef-4e2e-4c48-a7e3-8997e44e58e1
+
+<p align="center"><sub>Terminal TUI</sub></p>
 
 ## Overview
 
