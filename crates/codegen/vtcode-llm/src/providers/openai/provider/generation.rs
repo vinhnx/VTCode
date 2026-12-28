@@ -7,7 +7,6 @@ use super::super::types::ResponsesApiState;
 use super::OpenAIProvider;
 use crate::error_display;
 use crate::provider;
-use crate::provider::LLMProvider;
 use crate::providers::error_handling::{is_rate_limit_error, parse_api_error};
 use crate::providers::shared::parse_compacted_output_messages;
 use futures::StreamExt;
@@ -365,10 +364,6 @@ impl OpenAIProvider {
         }
 
         let model = request.model.clone();
-
-        if !self.supports_parallel_tool_config(&request.model) {
-            request.parallel_tool_config = None;
-        }
 
         // Check if this is a harmony model (GPT-OSS)
         if Self::uses_harmony(&request.model) {

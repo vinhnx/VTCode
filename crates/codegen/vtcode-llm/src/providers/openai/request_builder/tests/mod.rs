@@ -12,7 +12,6 @@ fn base_context<'a>(default_responses_include: Option<&'a [String]>) -> Response
     ResponsesRequestContext {
         supports_tools: false,
         supports_allowed_tools: false,
-        supports_parallel_tool_config: false,
         supports_temperature: true,
         supports_reasoning_effort: true,
         supported_reasoning_efforts: &["low", "medium", "high", "xhigh", "max"],
@@ -77,7 +76,6 @@ fn chat_context() -> ChatRequestContext<'static> {
         model: "custom-chat-model",
         is_native_openai: true,
         supports_tools: false,
-        supports_parallel_tool_config: false,
         supports_temperature: true,
         prompt_cache_key: None,
         default_service_tier: None,

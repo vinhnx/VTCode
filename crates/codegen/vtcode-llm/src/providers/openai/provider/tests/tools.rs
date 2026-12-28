@@ -368,3 +368,26 @@ fn responses_payload_keeps_distinct_remote_mcp_tools() {
             .any(|t| t.get("server_label").and_then(Value::as_str) == Some("docs"))
     );
 }
+
+#[test]
+fn anthropic_parallel_tool_config_never_reaches_openai() {
+    // The headless runner sets this for every provider that advertises parallel
+    // tools. OpenAI rejects it with 400 `unknown_parameter`, which ended every
+    // delegated agent on its first request.
+    let model = models::openai::DEFAULT_MODEL;
+    let provider = OpenAIProvider::with_model(String::new(), model.to_owned());
+    assert!(provider.supports_parallel_tool_config(model), "batching guidance stays on");
+
+    let mut request = sample_request(model);
+    request.parallel_tool_calls = Some(true);
+    request.parallel_tool_config = Some(Box::new(provider::ParallelToolConfig::anthropic_optimized()));
+    for payload in [
+        provider
+            .convert_to_openai_responses_format(&request)
+            .expect("responses payload"),
+        provider.convert_to_openai_format(&request).expect("chat payload"),
+    ] {
+        assert_absent(&payload, "parallel_tool_config");
+        assert_eq!(payload["parallel_tool_calls"], true);
+    }
+}

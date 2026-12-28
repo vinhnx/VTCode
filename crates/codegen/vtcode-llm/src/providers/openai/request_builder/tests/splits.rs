@@ -93,6 +93,55 @@ fn responses_splits_mid_history_system_and_dynamics_without_panicking() {
 }
 
 #[test]
+fn responses_reminder_states_repeated_system_notices_once() {
+    // Harness notices are appended per event, and the reminder tail is resent
+    // uncached on every request, so identical copies only cost tokens.
+    let request = gpt56_request(vec![
+        provider::Message::user("fix it".to_string()),
+        provider::Message::system("verifier failed".to_string()),
+        provider::Message::system("handoff active".to_string()),
+        provider::Message::system("verifier failed".to_string()),
+        provider::Message::system("verifier failed again".to_string()),
+    ]);
+
+    let payload = build_responses_request(&request, &cache_ctx()).expect("request should build");
+    let input = payload.get("input").and_then(Value::as_array).expect("input");
+    let reminder = input
+        .last()
+        .and_then(|item| item.pointer("/content/0/text"))
+        .and_then(Value::as_str)
+        .expect("reminder text");
+
+    // The latest copy keeps its position, so the newest instruction still wins.
+    assert!(
+        reminder.ends_with("handoff active\n\nverifier failed\n\nverifier failed again"),
+        "unexpected reminder: {reminder}"
+    );
+    assert_eq!(reminder.matches("verifier failed").count(), 2);
+}
+
+#[test]
+fn responses_folded_transcript_keeps_repeated_entries() {
+    // Folded assistant and tool text is conversation evidence, not a notice.
+    let request = gpt56_request(vec![
+        provider::Message::user("go".to_string()),
+        provider::Message::assistant("same text".to_string()),
+        provider::Message::assistant("same text".to_string()),
+    ]);
+    let mut context = cache_ctx();
+    context.include_structured_history_in_input = false;
+
+    let payload = build_responses_request(&request, &context).expect("request should build");
+    let input = payload.get("input").and_then(Value::as_array).expect("input");
+    let reminder = input
+        .last()
+        .and_then(|item| item.pointer("/content/0/text"))
+        .and_then(Value::as_str)
+        .expect("reminder text");
+    assert_eq!(reminder.matches("same text").count(), 2);
+}
+
+#[test]
 fn responses_all_dynamic_system_prompt_keeps_contract_addendum() {
     use std::sync::Arc;
 

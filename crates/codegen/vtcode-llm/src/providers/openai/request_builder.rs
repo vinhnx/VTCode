@@ -23,7 +23,6 @@ pub(crate) struct ChatRequestContext<'a> {
     pub model: &'a str,
     pub is_native_openai: bool,
     pub supports_tools: bool,
-    pub supports_parallel_tool_config: bool,
     pub supports_temperature: bool,
     pub prompt_cache_key: Option<&'a str>,
     pub default_service_tier: Option<&'a str>,
@@ -33,7 +32,6 @@ pub(crate) struct ChatRequestContext<'a> {
 pub(crate) struct ResponsesRequestContext<'a> {
     pub supports_tools: bool,
     pub supports_allowed_tools: bool,
-    pub supports_parallel_tool_config: bool,
     pub supports_temperature: bool,
     pub supports_reasoning_effort: bool,
     pub supported_reasoning_efforts: &'a [&'a str],

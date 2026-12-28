@@ -209,13 +209,6 @@ pub(crate) fn build_chat_request(
         {
             openai_request["parallel_tool_calls"] = Value::Bool(parallel);
         }
-
-        if ctx.supports_parallel_tool_config
-            && let Some(config) = &request.parallel_tool_config
-            && let Ok(config_value) = serde_json::to_value(config)
-        {
-            openai_request["parallel_tool_config"] = config_value;
-        }
     }
 
     Ok(openai_request)

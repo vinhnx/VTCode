@@ -11,6 +11,7 @@ use crate::providers::openai::types::{InstructionSegmentKind, OpenAIResponsesPay
 use crate::providers::shared::split_dynamic_prompt_suffix;
 use crate::system_prompt::{default_system_prompt, openai_gpt6_contract_addendum, openai_gpt56_contract_addendum};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// Trailing reminder label for relocated volatile prompt content.
 ///
@@ -296,7 +297,16 @@ fn separate_dynamic_instructions(
     // leave the cached prefix. Volatile segments keep their wire order.
     let mut stable_parts: Vec<String> = Vec::with_capacity(segments.len());
     let mut volatile_parts: Vec<String> = Vec::new();
-    for (kind, text) in &segments {
+    // The harness appends one notice per event, and this tail is resent
+    // uncached on every request, so an identical system notice is stated once,
+    // at its latest position. Folded history is conversation, never deduped.
+    let latest_notice: HashMap<&str, usize> = segments
+        .iter()
+        .enumerate()
+        .filter(|(_, (kind, _))| *kind == InstructionSegmentKind::HistorySystem)
+        .map(|(index, (_, text))| (text.as_str(), index))
+        .collect();
+    for (index, (kind, text)) in segments.iter().enumerate() {
         match kind {
             InstructionSegmentKind::SystemPrompt => {
                 let (stable, dynamic) = split_dynamic_prompt_suffix(text);
@@ -307,9 +317,12 @@ fn separate_dynamic_instructions(
                     volatile_parts.push(dynamic);
                 }
             }
-            InstructionSegmentKind::HistorySystem | InstructionSegmentKind::FoldedHistory => {
-                volatile_parts.push(text.clone());
+            InstructionSegmentKind::HistorySystem => {
+                if latest_notice.get(text.as_str()) == Some(&index) {
+                    volatile_parts.push(text.clone());
+                }
             }
+            InstructionSegmentKind::FoldedHistory => volatile_parts.push(text.clone()),
         }
     }
 

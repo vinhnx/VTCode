@@ -263,6 +263,29 @@ mod tests {
     }
 
     #[test]
+    fn disabling_parallel_tool_use_reaches_providers_without_the_anthropic_field() {
+        let converted = |tool_choice: Value| {
+            let request: AnthropicMessagesRequest = serde_json::from_value(json!({
+                "model": "gpt-test",
+                "max_tokens": 1024,
+                "messages": [{ "role": "user", "content": "hello" }],
+                "tool_choice": tool_choice,
+            }))
+            .expect("compat request");
+            convert_anthropic_to_llm_request(request).expect("converted request")
+        };
+
+        let disabled = converted(json!({ "type": "auto", "disable_parallel_tool_use": true }));
+        assert_eq!(disabled.parallel_tool_calls, Some(false));
+        assert!(
+            disabled
+                .parallel_tool_config
+                .is_some_and(|config| config.disable_parallel_tool_use)
+        );
+        assert_eq!(converted(json!({ "type": "auto" })).parallel_tool_calls, None);
+    }
+
+    #[test]
     fn updates_display_is_only_forwarded_to_models_that_accept_it() {
         use crate::providers::anthropic::request_builder::{RequestBuilderContext, convert_to_anthropic_format};
         use vtcode_config::core::{AnthropicConfig, AnthropicPromptCacheSettings};
@@ -553,7 +576,8 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
         stream: request.stream,
         output_format,
         tool_choice,
-        parallel_tool_calls: None,
+        // Providers other than Anthropic only read the plain flag.
+        parallel_tool_calls: parallel_tool_config.as_ref().map(|config| !config.disable_parallel_tool_use),
         parallel_tool_config,
         reasoning_effort: None,
         persistent_deadline_unix_secs: None,

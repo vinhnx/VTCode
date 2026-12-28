@@ -117,8 +117,8 @@ impl provider::LLMProvider for OpenAIProvider {
     fn supports_parallel_tool_config(&self, _model: &str) -> bool {
         // `parallel_tool_calls` is API-native on Chat Completions and
         // Responses (builders forward it when set and disable it for
-        // custom tools), and no caller sets `parallel_tool_config`, so
-        // declaring support changes guidance only. Without it the prompt
+        // custom tools). `parallel_tool_config` is Anthropic-only and never
+        // sent, so this changes guidance only. Without it the prompt
         // strips the batch-independent-calls line and models default to
         // serial rounds, re-paying full history each time.
         true

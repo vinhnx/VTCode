@@ -9,7 +9,6 @@ use super::super::types::ResponsesApiState;
 use super::OpenAIProvider;
 use super::generation::{log_service_tier_rejection, payload_service_tier, payload_uses_flex_service_tier};
 use crate::error_display;
-use crate::provider::LLMProvider;
 use crate::provider::{self, LLMNormalizedStream};
 use crate::providers::error_handling::{is_rate_limit_error, parse_api_error};
 use crate::providers::shared::{ResponsesNormalizedStreamOptions, create_responses_normalized_stream};
@@ -58,9 +57,6 @@ impl OpenAIProvider {
         mut request: provider::LLMRequest,
     ) -> Result<LLMNormalizedStream, provider::LLMError> {
         crate::providers::common::ensure_model(&mut request, &self.model);
-        if !self.supports_parallel_tool_config(&request.model) {
-            request.parallel_tool_config = None;
-        }
 
         let responses_state = self.responses_api_state(&request.model);
         if !should_prefer_responses_stream(responses_state) {
@@ -140,9 +136,6 @@ impl OpenAIProvider {
         use_websocket: bool,
     ) -> Result<provider::LLMStream, provider::LLMError> {
         crate::providers::common::ensure_model(&mut request, &self.model);
-        if !self.supports_parallel_tool_config(&request.model) {
-            request.parallel_tool_config = None;
-        }
 
         let responses_state = self.responses_api_state(&request.model);
 

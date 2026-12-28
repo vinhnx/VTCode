@@ -615,7 +615,6 @@ impl OpenAIProvider {
             model: &self.model,
             is_native_openai,
             supports_tools: self.supports_tools(&request.model),
-            supports_parallel_tool_config: self.supports_parallel_tool_config(&request.model),
             supports_temperature: Self::supports_temperature_parameter(&request.model),
             prompt_cache_key,
             default_service_tier,
@@ -649,7 +648,6 @@ impl OpenAIProvider {
         let ctx = request_builder::ResponsesRequestContext {
             supports_tools: self.supports_tools(&request.model),
             supports_allowed_tools: self.supports_responses_allowed_tools(&request.model),
-            supports_parallel_tool_config: self.supports_parallel_tool_config(&request.model),
             supports_temperature: Self::supports_temperature_parameter(&request.model),
             supports_reasoning_effort: self.supports_reasoning_effort(&request.model),
             supported_reasoning_efforts: self.supported_reasoning_efforts(&request.model),

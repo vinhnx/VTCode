@@ -316,14 +316,6 @@ fn build_responses_request_from_history(
         {
             openai_request["parallel_tool_calls"] = Value::Bool(parallel);
         }
-
-        // Only add parallel_tool_config when tools are present
-        if ctx.supports_parallel_tool_config
-            && let Some(config) = &request.parallel_tool_config
-            && let Ok(config_value) = serde_json::to_value(config)
-        {
-            openai_request["parallel_tool_config"] = config_value;
-        }
     }
 
     // Persistent reasoning (OpenAI experimental, 24h deadline) replaces the
