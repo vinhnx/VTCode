@@ -470,7 +470,9 @@ impl TaskTrackerTool {
 
         if index == 0 {
             if new_status != Some(TaskStatus::Completed) {
-                bail!("index 0 is reserved for checklist-level completion; individual item indices are 1-indexed");
+                bail!(
+                    "index 0 is reserved for checklist-level completion and requires status 'completed'; individual item indices are 1-indexed"
+                );
             }
 
             if let Some(outcome) = normalize_optional_text(args.outcome.as_deref()) {

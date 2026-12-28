@@ -444,3 +444,15 @@ async fn metadata_only_update_keeps_the_current_status() {
         assert!(error.to_string().contains("'status' is required"), "{error}");
     }
 }
+
+#[tokio::test]
+async fn checklist_level_update_without_a_status_names_the_status_it_needs() {
+    let (_temp, _state, tool) = setup_tracker(false).await;
+    tool.execute(json!({"action":"create", "items":initial_items()})).await.unwrap();
+
+    let error = tool
+        .execute(json!({"action":"update", "index":0, "outcome":"All done"}))
+        .await
+        .expect_err("index 0 only accepts completion");
+    assert!(error.to_string().contains("requires status 'completed'"), "{error}");
+}
