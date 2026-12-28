@@ -1,13 +1,12 @@
 use anyhow::Result;
 use serde_json::Value;
-use vtcode_commons::diff_paths::language_hint_from_path;
 use vtcode_commons::preview;
 use vtcode_core::config::ToolOutputMode;
 use vtcode_core::config::constants::tools;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::render_tree_detail;
-use super::streams::{diff_language_hint_from_content, render_diff_content_block_with_language, strip_ansi_codes};
+use super::streams::{render_diff_content_block, strip_ansi_codes};
 use super::styles::{GitStyles, LsStyles};
 use vtcode_core::tools::file_ops::{canonical_diff_previews, diff_preview_user_message};
 pub(crate) use vtcode_diff::format_numbered_unified_diff as format_diff_content_lines_with_numbers;
@@ -270,7 +269,6 @@ fn render_diff_entry_details(
         // Empty non-`is_empty` previews render no body here, but fall through
         // to the truncation notice below so omission metadata is preserved.
     } else {
-        let path = diff_path(diff);
         let trimmed = strip_redundant_file_headers(diff_content);
         // Header-only previews (no hunks/bodies) carry no visible changes.
         // Render a friendly row instead of echoing the duplicated `---`/`+++`
@@ -278,7 +276,7 @@ fn render_diff_entry_details(
         if trimmed.trim().is_empty() {
             render_tree_detail(renderer, "no changes")?;
         } else {
-            render_diff_content(renderer, trimmed.as_str(), path, git_styles, ls_styles)?;
+            render_diff_content(renderer, trimmed.as_str(), get_string(diff, "path"), git_styles, ls_styles)?;
         }
     }
 
@@ -630,33 +628,29 @@ fn shorten_path(path: &str, max_len: usize) -> String {
 
 /// Render diff bodies with the design-system diff treatment.
 ///
-/// `file_path` supplies the syntax language hint (`rs`, `ts`, …) so diff
-/// bodies keep the soft add/delete row tint plus stronger intraline chips
-/// while code tokens carry syntax foregrounds. Prose (`md`/`txt`) and unknown
-/// extensions stay solid-tinted by design; ANSI16 and no-color remain
+/// Bodies keep the soft add/delete row tint plus stronger intraline chips, and
+/// changed text shares its marker's foreground; ANSI16 and no-color remain
 /// foreground-only. File headers are stripped by the caller, so this starts
-/// at the first hunk — no duplicated `---`/`+++` rows. When the path carries
-/// no extension (e.g. `Makefile`, fallback `"file"`), fall back to inferring
-/// from the diff headers so pathless previews keep their syntax.
+/// at the first hunk — no duplicated `---`/`+++` rows. `file_path` names the
+/// file for the full review instead.
 fn render_diff_content(
     renderer: &mut AnsiRenderer,
     diff_content: &str,
-    file_path: &str,
+    file_path: Option<&str>,
     git_styles: &GitStyles,
     ls_styles: &LsStyles,
 ) -> Result<()> {
     let plain_diff = strip_ansi_codes(diff_content);
-    let language = language_hint_from_path(file_path).or_else(|| diff_language_hint_from_content(plain_diff.as_ref()));
-    render_diff_content_block_with_language(
+    render_diff_content_block(
         renderer,
         plain_diff.as_ref(),
+        file_path,
         Some(tools::WRITE_FILE),
         git_styles,
         ls_styles,
         MessageStyle::ToolDetail,
         ToolOutputMode::Compact,
         usize::MAX,
-        language.as_deref(),
     )
 }
 

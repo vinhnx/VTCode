@@ -25,6 +25,7 @@ fn diff_stream_preview_keeps_head_tail_and_omission_marker() {
     render_diff_content_block(
         &mut renderer,
         &diff,
+        None,
         Some("apply_patch"),
         &GitStyles::new(),
         &LsStyles::from_env(),
@@ -55,6 +56,7 @@ async fn safety_capped_diff_body_advertises_expand_and_records_anchor() {
     render_diff_content_block(
         &mut renderer,
         &diff,
+        None,
         Some("apply_patch"),
         &GitStyles::new(),
         &LsStyles::from_env(),
@@ -76,7 +78,7 @@ async fn safety_capped_diff_body_advertises_expand_and_records_anchor() {
 fn format_diff_line_styles_gutter_for_additions() {
     let style = anstyle::Style::new().fg_color(Some(anstyle::Color::Ansi(AnsiColor::Green)));
     let mut buf = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax(
+    let rendered = format_diff_line_with_gutter(
         &test_diff_line(DiffDisplayKind::Addition, None, Some(1377), "let x = 1;"),
         Some(style),
         5,
@@ -92,7 +94,7 @@ fn format_diff_line_styles_gutter_for_additions() {
 #[test]
 fn format_diff_line_preserves_code_indentation() {
     let mut buf = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax(
+    let rendered = format_diff_line_with_gutter(
         &test_diff_line(DiffDisplayKind::Addition, None, Some(1384), "    line,"),
         None,
         5,
@@ -106,7 +108,7 @@ fn format_diff_line_preserves_code_indentation() {
 #[test]
 fn format_diff_line_keeps_blank_line_spacing() {
     let mut buf = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax(
+    let rendered = format_diff_line_with_gutter(
         &test_diff_line(DiffDisplayKind::Addition, None, Some(42), ""),
         None,
         5,
@@ -120,7 +122,7 @@ fn format_diff_line_keeps_blank_line_spacing() {
 #[test]
 fn format_diff_line_clears_reused_buffer_for_metadata() {
     let mut buf = String::new();
-    let _ = format_diff_line_with_gutter_and_syntax(
+    let _ = format_diff_line_with_gutter(
         &test_diff_line(DiffDisplayKind::Addition, None, Some(1), "let x = 1;"),
         None,
         5,
@@ -128,7 +130,7 @@ fn format_diff_line_clears_reused_buffer_for_metadata() {
         &GitStyles::new(),
         &mut buf,
     );
-    let rendered = format_diff_line_with_gutter_and_syntax(
+    let rendered = format_diff_line_with_gutter(
         &test_diff_line(DiffDisplayKind::Metadata, None, None, "diff --git a/src/lib.rs b/src/lib.rs"),
         None,
         5,
@@ -142,7 +144,7 @@ fn format_diff_line_clears_reused_buffer_for_metadata() {
 #[test]
 fn format_diff_line_keeps_markdown_bullet_distinct_from_marker() {
     let mut buf = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax(
+    let rendered = format_diff_line_with_gutter(
         &test_diff_line(DiffDisplayKind::Addition, None, Some(53), "- **Agent-first by design*: prose"),
         None,
         5,
@@ -163,7 +165,7 @@ fn format_diff_line_truncates_long_addition() {
     // Simulate a chip that would be invalid after truncation.
     line.changed = vec![(0, long_text.len())];
     let word_bg = Some(anstyle::Color::Rgb(anstyle::RgbColor(36, 100, 70)));
-    let rendered = format_diff_line_with_gutter_and_syntax(&line, None, 5, word_bg, &GitStyles::new(), &mut buf);
+    let rendered = format_diff_line_with_gutter(&line, None, 5, word_bg, &GitStyles::new(), &mut buf);
     let stripped = strip_ansi_codes(rendered);
     assert!(
         vtcode_commons::preview::display_width(&stripped) <= MAX_LINE_LENGTH + gutter_width,
@@ -175,25 +177,25 @@ fn format_diff_line_truncates_long_addition() {
 }
 #[test]
 fn diff_bodies_stay_solid_no_syntax_brightness() {
-    let bg = Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45)));
-    let rendered = highlight_diff_content("- **bold** and `code`", bg, &[], None).expect("solid body");
+    let tint = anstyle::Style::new().bg_color(Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45))));
+    let rendered = highlight_diff_content("- **bold** and `code`", tint, &[], None).expect("solid body");
     // Solid tint only: no bright syntax SGR, no bold, no extra fg.
     assert!(rendered.contains("48;2;20;58;45"));
     assert!(!rendered.contains("38;2;"));
     assert!(!rendered.contains("\u{1b}[1m"));
     assert!(!rendered.contains("\u{1b}[91m"));
     assert!(!rendered.contains("\u{1b}[92m"));
-    assert!(highlight_diff_content("plain", None, &[], None).is_none());
+    assert!(highlight_diff_content("plain", anstyle::Style::new(), &[], None).is_none());
 }
 #[test]
-fn diff_language_hint_infers_extension_from_headers() {
-    let diff = "diff --git a/src/main.rs b/src/main.rs\n@@ -1 +1 @@\n-old\n+new\n";
-    assert_eq!(diff_language_hint_from_content(diff).as_deref(), Some("rs"));
-    let markers = "--- a/app.ts\n+++ b/app.ts\n@@ -1 +1 @@\n-old\n+new\n";
-    assert_eq!(diff_language_hint_from_content(markers).as_deref(), Some("ts"));
-    assert_eq!(diff_language_hint_from_content("@@ -1 +1 @@\n-old\n+new\n"), None);
-    let patch = "*** Begin Patch\n*** Update File: src/main.rs\n@@\n-old\n+new\n";
-    assert_eq!(diff_language_hint_from_content(patch).as_deref(), Some("rs"));
-    let quoted = "diff --git \"a/my file.rs\" \"b/my file.rs\"\n@@ -1 +1 @@\n-old\n+new\n";
-    assert_eq!(diff_language_hint_from_content(quoted).as_deref(), Some("rs"));
+fn diff_review_path_comes_from_git_marker_and_patch_headers() {
+    for (diff, path) in [
+        ("diff --git a/src/main.rs b/src/main.rs\n@@ -1 +1 @@\n-old\n+new\n", "src/main.rs"),
+        ("--- a/app.ts\n+++ b/app.ts\n@@ -1 +1 @@\n-old\n+new\n", "app.ts"),
+        ("*** Update File: src/lib.rs\n@@\n-old\n+new\n", "src/lib.rs"),
+        ("diff --git \"a/my file.rs\" \"b/my file.rs\"\n@@ -1 +1 @@\n-old\n+new\n", "my file.rs"),
+        ("@@ -1 +1 @@\n-old\n+new\n", "diff"),
+    ] {
+        assert_eq!(resolve_diff_review_path(diff), path);
+    }
 }

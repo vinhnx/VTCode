@@ -33,21 +33,24 @@ impl InlineSink {
 
     pub(super) fn inline_style_from_ratatui(&self, style: RatatuiStyle, fallback: &InlineTextStyle) -> InlineTextStyle {
         let mut resolved = fallback.clone();
-        // Keep transcript segments theme-dynamic by default. Only persist a
-        // foreground color when ANSI parsing produced a color different from the
-        // logical fallback for this message kind.
-        resolved.color = None;
-        if let Some(color) = style.fg.and_then(Self::ansi_from_ratatui_color)
-            && Some(color) != fallback.color
-        {
-            resolved.color = Some(color);
-        }
         // Explicit backgrounds (e.g. diff add/del/hunk tints, already chosen
         // for the detected theme at render time) must survive: without them
         // ANSI-rendered diff rows lose their tint and render half-painted.
         if let Some(bg) = style.bg.and_then(Self::ansi_from_ratatui_color) {
             resolved.bg_color = Some(bg);
         }
+
+        // Keep transcript segments theme-dynamic by default. Only persist a
+        // foreground color when ANSI parsing produced a color different from the
+        // logical fallback for this message kind, or when the text sits on its
+        // own background: a foreground picked for a tint must not be swapped
+        // for the theme foreground.
+        let explicit = style.fg.and_then(Self::ansi_from_ratatui_color);
+        resolved.color = if resolved.bg_color.is_some() {
+            explicit.or(fallback.color)
+        } else {
+            explicit.filter(|color| Some(*color) != fallback.color)
+        };
 
         let added = style.add_modifier;
 

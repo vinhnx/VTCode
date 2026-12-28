@@ -1,27 +1,46 @@
 use std::path::Path;
 
 /// Parse `diff --git a/... b/...` line and return normalized new path.
+///
+/// Git leaves spaces unquoted here, so the line is split at the ` b/` that
+/// makes both names equal, then at the last ` b/`, then at whitespace.
 pub fn parse_diff_git_path(line: &str) -> Option<String> {
-    let mut parts = line.split_whitespace();
-    if parts.next()? != "diff" || parts.next()? != "--git" {
-        return None;
+    let names = line.trim().strip_prefix("diff --git ")?.trim();
+    if let Some(quoted) = names.strip_suffix('"') {
+        let (_, new_path) = quoted.rsplit_once('"')?;
+        return normalize_diff_path(new_path, "b/");
     }
-    let _old = parts.next()?;
-    let new_path = parts.next()?;
-    Some(new_path.trim_start_matches("b/").to_string())
+    let splits = || names.match_indices(" b/").map(|(index, _)| names.split_at(index));
+    let new_path = splits()
+        .find(|(old, new)| old.strip_prefix("a/") == new.strip_prefix(" b/"))
+        .or_else(|| splits().last())
+        .map(|(_, new)| new.trim_start())
+        .or_else(|| names.split_whitespace().nth(1))?;
+    normalize_diff_path(new_path, "b/")
 }
 
 /// Parse unified diff marker line (`---`/`+++`) and return normalized path.
 pub fn parse_diff_marker_path(line: &str) -> Option<String> {
-    let trimmed = line.trim_start();
-    if !(is_diff_old_file_marker_line(trimmed) || is_diff_new_file_marker_line(trimmed)) {
+    let trimmed = line.trim();
+    let (name, side) = if let Some(name) = trimmed.strip_prefix("--- ") {
+        (name, "a/")
+    } else {
+        (trimmed.strip_prefix("+++ ")?, "b/")
+    };
+    // A tab ends the name: a timestamp follows, or nothing when Git marks a
+    // name that contains spaces.
+    let name = name.split('\t').next().unwrap_or(name).trim();
+    let name = name.strip_prefix('"').and_then(|name| name.strip_suffix('"')).unwrap_or(name);
+    if name == "/dev/null" {
         return None;
     }
-    let path = trimmed.split_whitespace().nth(1)?;
-    if path == "/dev/null" {
-        return None;
-    }
-    Some(path.trim_start_matches("a/").trim_start_matches("b/").to_string())
+    normalize_diff_path(name, side)
+}
+
+/// Drops the one `a/` or `b/` that Git adds; folders of that name stay.
+fn normalize_diff_path(path: &str, side: &str) -> Option<String> {
+    let path = path.strip_prefix(side).unwrap_or(path);
+    (!path.is_empty()).then(|| path.to_owned())
 }
 
 /// Convert file path to language hint based on extension.
@@ -208,6 +227,27 @@ mod tests {
     fn parses_marker_path() {
         assert_eq!(parse_diff_marker_path("+++ b/src/main.rs").as_deref(), Some("src/main.rs"));
         assert_eq!(parse_diff_marker_path("--- /dev/null"), None);
+    }
+
+    #[test]
+    fn keeps_spaces_quotes_and_leading_a_or_b_folders_in_paths() {
+        for (line, expected) in [
+            ("diff --git a/my file.rs b/my file.rs", "my file.rs"),
+            ("diff --git \"a/tab\\tname.rs\" \"b/tab\\tname.rs\"", "tab\\tname.rs"),
+            ("diff --git a/old name.rs b/new name.rs", "new name.rs"),
+            ("diff --git a/b/lib.rs b/b/lib.rs", "b/lib.rs"),
+            ("diff --git src/x.rs src/x.rs", "src/x.rs"),
+        ] {
+            assert_eq!(parse_diff_git_path(line).as_deref(), Some(expected), "{line}");
+        }
+        for (line, expected) in [
+            ("+++ b/my file.rs\t", "my file.rs"),
+            ("--- \"a/my file.rs\"", "my file.rs"),
+            ("--- a/b/lib.rs", "b/lib.rs"),
+            ("+++ src/x.rs\t2026-01-02 03:04:05", "src/x.rs"),
+        ] {
+            assert_eq!(parse_diff_marker_path(line).as_deref(), Some(expected), "{line}");
+        }
     }
 
     #[test]

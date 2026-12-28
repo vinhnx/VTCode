@@ -153,6 +153,7 @@ pub(crate) async fn render_stream_section(
         render_diff_content_block(
             renderer,
             normalized_content.as_ref(),
+            None,
             tool_name,
             git_styles,
             ls_styles,

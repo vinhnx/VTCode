@@ -422,18 +422,17 @@ pub(crate) fn is_turn_handoff(message: &str) -> bool {
 /// untrusted diff bytes are ANSI-stripped before styling so browser-supplied
 /// file content cannot inject terminal sequences.
 pub(crate) fn display_turn_handoff(renderer: &mut AnsiRenderer, message: &str) -> Result<()> {
-    let styled = styled_turn_handoff(message, renderer.capabilities().supports_color());
+    let styled = styled_turn_handoff_with(
+        message,
+        renderer.capabilities().supports_color(),
+        &GitStyles::for_renderer(renderer),
+        &LsStyles::from_env(),
+    );
     renderer.line(MessageStyle::User, styled.as_deref().unwrap_or(message))
 }
 
 /// Shape a handoff for display, or `None` when `message` does not carry the
 /// well-formed authoritative-diff block and must keep its original rendering.
-fn styled_turn_handoff(message: &str, color_enabled: bool) -> Option<Cow<'_, str>> {
-    let git_styles = GitStyles::new();
-    let ls_styles = LsStyles::from_env();
-    styled_turn_handoff_with(message, color_enabled, &git_styles, &ls_styles)
-}
-
 fn styled_turn_handoff_with<'a>(
     message: &'a str,
     color_enabled: bool,

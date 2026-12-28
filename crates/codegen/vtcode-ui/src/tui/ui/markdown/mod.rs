@@ -105,6 +105,10 @@ pub struct RenderMarkdownOptions {
     /// Visual weight applied to fenced code blocks. Secondary surfaces use
     /// [`CodeBlockWeight::Muted`] so evidence recedes behind its summary.
     pub code_block_weight: CodeBlockWeight,
+    /// Set when the lines are printed straight onto the terminal background
+    /// instead of a surface painted with the active theme. Diff tints then
+    /// follow the terminal's light/dark scheme.
+    pub on_terminal_background: bool,
 }
 
 /// Highlight configuration for TUI-rendered markdown code blocks.

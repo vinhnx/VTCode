@@ -939,3 +939,29 @@ pub(super) fn is_timestamp_footer(text: &str) -> bool {
 mod turn_footer;
 
 mod silent_host;
+
+#[test]
+fn convert_plain_lines_keeps_a_foreground_chosen_for_its_own_background() {
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let sink = InlineSink::new(InlineHandle::new_for_tests(sender), SyntaxHighlightingConfig::default());
+    let green = AnsiColorEnum::Rgb(RgbColor(85, 255, 85));
+    let fallback = InlineTextStyle { color: Some(green), ..InlineTextStyle::default() };
+
+    let (converted, _) = sink.convert_plain_lines(
+        "\u{1b}[38;2;85;255;85m\u{1b}[48;2;20;58;45m+\u{1b}[0m\u{1b}[38;2;85;255;85mplain\u{1b}[0m",
+        &fallback,
+    );
+
+    let segments = &converted[0];
+    assert_eq!(segments[0].text, "+");
+    assert_eq!(segments[0].style.color, Some(green), "a tinted marker must not fall back to the theme foreground");
+    assert_eq!(segments[1].text, "plain");
+    assert_eq!(segments[1].style.color, None, "untinted text stays theme-dynamic");
+
+    // A row without its own escapes inherits the tint, so it needs the color too.
+    let tint = AnsiColorEnum::Rgb(RgbColor(20, 58, 45));
+    let tinted = InlineTextStyle { bg_color: Some(tint), ..fallback };
+    let (converted, _) = sink.convert_plain_lines("+ row", &tinted);
+    assert_eq!(converted[0][0].style.bg_color, Some(tint));
+    assert_eq!(converted[0][0].style.color, Some(green));
+}

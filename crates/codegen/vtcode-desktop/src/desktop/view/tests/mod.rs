@@ -815,6 +815,7 @@ mod settings_navigation;
 mod settings_panes;
 mod settings_spacing;
 mod settled_submission;
+mod shared_patches;
 mod shortcuts_editor;
 mod side_pane;
 mod side_pane_cover;

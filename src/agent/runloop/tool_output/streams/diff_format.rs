@@ -2,35 +2,26 @@
 
 use super::*;
 
+/// Paint `content` in `style`, with `word_bg` behind the changed `word_ranges`.
 pub(crate) fn highlight_diff_content(
     content: &str,
-    bg: Option<anstyle::Color>,
+    style: AnsiStyle,
     word_ranges: &[(usize, usize)],
     word_bg: Option<anstyle::Color>,
 ) -> Option<String> {
-    highlight_diff_content_with_foreground(content, bg, word_ranges, word_bg, None)
-}
-
-fn highlight_diff_content_with_foreground(
-    content: &str,
-    bg: Option<anstyle::Color>,
-    word_ranges: &[(usize, usize)],
-    word_bg: Option<anstyle::Color>,
-    foreground: Option<anstyle::Color>,
-) -> Option<String> {
-    // ANSI16/no-color mode passes `bg: None`, so there is no tint or word
+    // ANSI16/no-color styles have no background, so there is no tint or word
     // chip to paint. Return `None` so the caller falls through to the
     // foreground fallback body style.
     if content.is_empty() {
         return None;
     }
-    let bg = bg?;
+    style.get_bg_color()?;
     let mut out = String::with_capacity(content.len() + 16);
     // Reset first so no prior SGR state bleeds into this run.
     out.push_str(&Reset.to_string());
 
     if word_ranges.is_empty() || word_bg.is_none() {
-        out.push_str(&AnsiStyle::new().fg_color(foreground).bg_color(Some(bg)).render().to_string());
+        out.push_str(&style.render().to_string());
         out.push_str(content);
         out.push_str(&Reset.to_string());
         return Some(out);
@@ -43,157 +34,24 @@ fn highlight_diff_content_with_foreground(
         let start = start.min(content.len());
         let end = end.min(content.len()).max(start);
         if start > cursor {
-            out.push_str(&AnsiStyle::new().fg_color(foreground).bg_color(Some(bg)).render().to_string());
+            out.push_str(&style.render().to_string());
             out.push_str(&content[cursor..start]);
             out.push_str(&Reset.to_string());
         }
         if end > start {
-            out.push_str(
-                &AnsiStyle::new()
-                    .fg_color(foreground)
-                    .bg_color(Some(word_bg))
-                    .render()
-                    .to_string(),
-            );
+            out.push_str(&style.bg_color(Some(word_bg)).render().to_string());
             out.push_str(&content[start..end]);
             out.push_str(&Reset.to_string());
         }
         cursor = end.max(cursor);
     }
     if cursor < content.len() {
-        out.push_str(&AnsiStyle::new().fg_color(foreground).bg_color(Some(bg)).render().to_string());
+        out.push_str(&style.render().to_string());
         out.push_str(&content[cursor..]);
         out.push_str(&Reset.to_string());
     }
     Some(out)
 }
-/// Syntax segments for a diff body line, or `None` when solid tint applies.
-///
-/// Prose (`md`/`txt`), unknown/plain grammars, and foreground-less results
-/// stay solid so the add/del row tint carries the semantics. Reuses the
-/// markdown pipeline's brightened `highlight_line_for_diff` so ANSI rows meet
-/// the same WCAG contrast as markdown diff rows on the same tint.
-pub(crate) fn syntax_segments_for_diff_body(content: &str, language: Option<&str>) -> Option<Vec<(AnsiStyle, String)>> {
-    let hint = language.map(str::trim).filter(|hint| !hint.is_empty())?;
-    if is_prose_language_hint(Some(hint)) {
-        return None;
-    }
-    if std::ptr::eq(
-        vtcode_ui::tui::ui::syntax_highlight::find_syntax_by_token(hint),
-        vtcode_ui::tui::ui::syntax_highlight::find_syntax_plain_text(),
-    ) {
-        return None;
-    }
-    let segments = vtcode_ui::tui::ui::markdown::highlight_line_for_diff(content, Some(hint))?;
-    if segments.is_empty() {
-        return None;
-    }
-    let reconstructed: String = segments.iter().map(|(_, text)| text.as_str()).collect();
-    if reconstructed != content {
-        return None;
-    }
-    // Require at least one explicit foreground; otherwise the grammar added
-    // no semantic value and the solid tint is more legible.
-    if segments
-        .iter()
-        .all(|(style, text)| style.get_fg_color().is_none() || text.trim().is_empty())
-    {
-        return None;
-    }
-    Some(segments)
-}
-
-/// Layer syntax foregrounds over the diff row tint + intraline chips.
-///
-/// Keeps the row background (`bg`) and stronger changed-span background
-/// (`word_bg`) while preserving per-token syntax foregrounds. Falls back to
-/// `foreground` when a syntax segment carries no explicit color.
-pub(crate) fn highlight_diff_body_with_syntax(
-    content: &str,
-    language: Option<&str>,
-    bg: Option<anstyle::Color>,
-    word_ranges: &[(usize, usize)],
-    word_bg: Option<anstyle::Color>,
-    foreground: Option<anstyle::Color>,
-) -> Option<String> {
-    let bg = bg?;
-    if content.is_empty() {
-        return None;
-    }
-    let segments = syntax_segments_for_diff_body(content, language)?;
-    let mut out = String::with_capacity(content.len() + segments.len() * 16);
-    out.push_str(&Reset.to_string());
-    let mut cursor = 0usize;
-    for (style, text) in &segments {
-        let segment_len = text.len();
-        let segment_end = cursor.saturating_add(segment_len);
-        let mut boundaries = Vec::with_capacity(word_ranges.len() * 2 + 2);
-        boundaries.push(0);
-        boundaries.push(segment_len);
-        for &(start, end) in word_ranges {
-            if start < segment_end && end > cursor {
-                let local_start = start.max(cursor).saturating_sub(cursor).min(segment_len);
-                let local_end = end.min(segment_end).saturating_sub(cursor).min(segment_len);
-                boundaries.push(local_start);
-                boundaries.push(local_end);
-            }
-        }
-        boundaries.sort_unstable();
-        boundaries.dedup();
-        for pair in boundaries.windows(2) {
-            let start = pair[0];
-            let end = pair[1];
-            if start >= end {
-                continue;
-            }
-            // Clamp to UTF-8 boundaries instead of dropping bytes: word ranges
-            // from `vtcode-diff` are byte-safe today, but clamping keeps the
-            // row lossless if a producer ever emits a mid-char offset.
-            let start = text.floor_char_boundary(start).min(text.len());
-            let end = text.ceil_char_boundary(end).min(text.len());
-            if start >= end {
-                continue;
-            }
-            let global_start = cursor.saturating_add(start);
-            let global_end = cursor.saturating_add(end);
-            let changed = word_bg.is_some()
-                && word_ranges
-                    .iter()
-                    .any(|&(range_start, range_end)| global_start < range_end && global_end > range_start);
-            let background = if changed { word_bg } else { Some(bg) };
-            let mut effective = *style;
-            if effective.get_fg_color().is_none() {
-                effective = effective.fg_color(foreground);
-            }
-            effective = effective.bg_color(background);
-            out.push_str(&effective.render().to_string());
-            out.push_str(&text[start..end]);
-            out.push_str(&Reset.to_string());
-        }
-        cursor = segment_end;
-    }
-    Some(out)
-}
-
-pub(crate) fn semantic_diff_line_style(
-    line: &DiffDisplayLine,
-    style: Option<AnsiStyle>,
-    git_styles: &GitStyles,
-) -> Option<AnsiStyle> {
-    let mut style = style?;
-    if style.get_fg_color().is_none() {
-        let foreground = match line.kind {
-            DiffDisplayKind::Addition => Some(git_styles.addition_fg),
-            DiffDisplayKind::Deletion => Some(git_styles.deletion_fg),
-            _ => None,
-        };
-        if let Some(foreground) = foreground {
-            style = style.fg_color(Some(foreground));
-        }
-    }
-    Some(style)
-}
-
 pub(crate) fn diff_display_text(line: &DiffDisplayLine, line_number_width: usize, show_gutter: bool) -> String {
     if show_gutter || !line.kind.is_diff() {
         return line.numbered_text(line_number_width);
@@ -238,7 +96,7 @@ pub(crate) fn should_show_diff_gutter(
 }
 
 #[cfg(test)]
-pub(crate) fn format_diff_line_with_gutter_and_syntax<'a>(
+pub(crate) fn format_diff_line_with_gutter<'a>(
     line: &DiffDisplayLine,
     base_style: Option<AnsiStyle>,
     line_number_width: usize,
@@ -246,7 +104,7 @@ pub(crate) fn format_diff_line_with_gutter_and_syntax<'a>(
     git_styles: &GitStyles,
     out: &'a mut String,
 ) -> &'a str {
-    format_diff_line_with_gutter_and_syntax_to_width(
+    format_diff_line_with_gutter_to_width(
         line,
         base_style,
         line_number_width,
@@ -254,7 +112,6 @@ pub(crate) fn format_diff_line_with_gutter_and_syntax<'a>(
         git_styles,
         None,
         true,
-        None,
         false,
         out,
     )
@@ -264,7 +121,7 @@ pub(crate) fn format_diff_line_with_gutter_and_syntax<'a>(
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
-pub(crate) fn format_diff_line_with_gutter_and_syntax_to_width<'a>(
+pub(crate) fn format_diff_line_with_gutter_to_width<'a>(
     line: &DiffDisplayLine,
     base_style: Option<AnsiStyle>,
     line_number_width: usize,
@@ -272,7 +129,6 @@ pub(crate) fn format_diff_line_with_gutter_and_syntax_to_width<'a>(
     git_styles: &GitStyles,
     target_width: Option<usize>,
     show_gutter: bool,
-    language: Option<&str>,
     wrap_for_reflow: bool,
     out: &'a mut String,
 ) -> &'a str {
@@ -360,17 +216,7 @@ pub(crate) fn format_diff_line_with_gutter_and_syntax_to_width<'a>(
         _ => line.new_line.or(line.old_line),
     }
     .unwrap_or_default();
-    let mut body_style = base_style.unwrap_or_else(|| AnsiStyle::new().bg_color(bg));
-    if !show_gutter && body_style.get_fg_color().is_none() {
-        let foreground = match marker {
-            '+' => Some(git_styles.addition_fg),
-            '-' => Some(git_styles.deletion_fg),
-            _ => None,
-        };
-        if let Some(foreground) = foreground {
-            body_style = body_style.fg_color(Some(foreground));
-        }
-    }
+    let body_style = base_style.unwrap_or_default();
 
     if show_gutter {
         let _ = write!(out, "{}", marker_style.render());
@@ -392,24 +238,14 @@ pub(crate) fn format_diff_line_with_gutter_and_syntax_to_width<'a>(
     }
     // Gutter is 1 (sign) + number_width + 3 (` │ `); compact rows use one
     // marker cell only.
-    // Color-capable rows use a neutral foreground on the row tint; ANSI16
-    // falls back to the bright body foreground. Skip chips on truncated rows — `changed` offsets are into the original
+    // Skip chips on truncated rows — `changed` offsets are into the original
     // text and would highlight the wrong slice after ellipsis truncation.
     let word_ranges: &[(usize, usize)] = if matches!(marker, '+' | '-') && !content.is_empty() && !truncated {
         &line.changed
     } else {
         &[]
     };
-    let fallback_fg = (!show_gutter).then(|| body_style.get_fg_color()).flatten();
-    // Syntax foregrounds layer over the row tint; prose and unknown grammars
-    // fall back to the solid tint so add/del semantics stay scannable.
-    let highlighted = if matches!(marker, '+' | '-') && !truncated {
-        highlight_diff_body_with_syntax(content, language, bg, word_ranges, word_bg, fallback_fg)
-            .or_else(|| highlight_diff_content_with_foreground(content, bg, word_ranges, word_bg, fallback_fg))
-    } else {
-        highlight_diff_content_with_foreground(content, bg, word_ranges, word_bg, fallback_fg)
-    };
-    if let Some(highlighted) = highlighted {
+    if let Some(highlighted) = highlight_diff_content(content, body_style, word_ranges, word_bg) {
         out.push_str(&highlighted);
     } else {
         let _ = write!(out, "{}", body_style.render());

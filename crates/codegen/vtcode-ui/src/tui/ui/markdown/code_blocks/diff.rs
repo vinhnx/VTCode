@@ -83,21 +83,6 @@ pub(crate) fn normalize_diff_lines(code: &str) -> Vec<String> {
     output
 }
 
-pub(super) fn render_diff_code_block(
-    code: &str,
-    theme_styles: &ThemeStyles,
-    base_style: Style,
-    prefix_segments: &[MarkdownSegment],
-) -> Vec<MarkdownLine> {
-    render_diff_code_block_with_context(
-        code,
-        theme_styles,
-        base_style,
-        prefix_segments,
-        current_diff_render_style_context(),
-    )
-}
-
 pub(crate) fn render_diff_code_block_with_context(
     code: &str,
     theme_styles: &ThemeStyles,

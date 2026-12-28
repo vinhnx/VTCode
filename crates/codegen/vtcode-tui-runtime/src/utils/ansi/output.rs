@@ -586,7 +586,7 @@ impl AnsiRenderer {
             base_style,
             &styles,
             highlight_cfg,
-            RenderMarkdownOptions::default(),
+            RenderMarkdownOptions { on_terminal_background: true, ..Default::default() },
         );
         if lines.is_empty() {
             lines.push(MarkdownLine::default());

@@ -7,6 +7,7 @@
 pub use vtcode_commons::diff_theme::{
     DiffColorLevel, DiffTheme, diff_add_bg, diff_add_fg, diff_add_word_bg, diff_del_bg, diff_del_fg, diff_del_word_bg,
     diff_gutter_bg_add_light, diff_gutter_bg_del_light, diff_gutter_fg, diff_gutter_fg_light, diff_hunk_bg,
+    diff_meta_fg,
 };
 pub use vtcode_commons::styling::DiffColorPalette;
 
@@ -67,9 +68,25 @@ impl DiffRenderStyleContext {
     }
 }
 
-/// Resolve the current terminal and syntax-theme styling into one context.
+/// Diff palette for surfaces that paint the active theme's background.
+///
+/// [`DiffTheme::detect`] reports the terminal's own scheme, which is right only
+/// for output printed straight onto the terminal background.
+pub fn active_diff_theme() -> DiffTheme {
+    if crate::theme::active_theme_is_light() {
+        DiffTheme::Light
+    } else {
+        DiffTheme::Dark
+    }
+}
+
+/// Resolve the active theme and syntax-theme styling into one context.
 pub(crate) fn current_diff_render_style_context() -> DiffRenderStyleContext {
-    let theme = DiffTheme::detect();
+    diff_render_style_context(active_diff_theme())
+}
+
+/// Resolve `theme` against the terminal's color level and the syntax theme.
+pub(crate) fn diff_render_style_context(theme: DiffTheme) -> DiffRenderStyleContext {
     let level = DiffColorLevel::detect();
     diff_render_style_context_for(theme, level, scope_backgrounds_for_level(level))
 }
@@ -211,8 +228,10 @@ pub(crate) fn style_sign(kind: DiffLineType, style_context: DiffRenderStyleConte
 
 /// Hunk header (`@@ -old +new @@`): bold cyan metadata with no row tint.
 pub(crate) fn style_hunk_header(style_context: DiffRenderStyleContext) -> RatatuiStyle {
-    let _ = style_context;
-    RatatuiStyle::default().fg(RatatuiColor::Cyan).add_modifier(Modifier::BOLD)
+    let color = diff_meta_fg(style_context.theme, style_context.level);
+    RatatuiStyle::default()
+        .fg(ratatui_color_from_anstyle(color))
+        .add_modifier(Modifier::BOLD)
 }
 
 /// File header for `--- a/path` (red) and `+++ b/path` (green): bold
@@ -233,6 +252,20 @@ pub(crate) fn style_file_header_old(style_context: DiffRenderStyleContext) -> Ra
 /// `+++ b/path` header: bold green on the addition tint.
 pub(crate) fn style_file_header_new(style_context: DiffRenderStyleContext) -> RatatuiStyle {
     style_file_header(DiffLineType::Insert, style_context)
+}
+
+/// Style for the source text of a row.
+///
+/// Changed text takes the foreground of its `+`/`-` marker, which is
+/// contrast-checked against the row tint and the changed-span chip. Syntax
+/// foregrounds are chosen for the theme background, so callers layer them on
+/// untinted context rows only.
+pub(crate) fn style_source_text(kind: DiffLineType, context: DiffRenderStyleContext) -> RatatuiStyle {
+    let mut style = style_content(kind, context);
+    if kind != DiffLineType::Context {
+        style.fg = style_sign(kind, context).fg;
+    }
+    style
 }
 
 /// Content style for plain (non-syntax-highlighted) diff lines.
@@ -279,9 +312,8 @@ pub(crate) fn style_sign_ansi(kind: DiffLineType, style_context: DiffRenderStyle
 /// Hunk header for `anstyle` rendering: bold cyan metadata without a
 /// background.
 pub(crate) fn style_hunk_header_ansi(style_context: DiffRenderStyleContext) -> AnstyleStyle {
-    let _ = style_context;
     AnstyleStyle::new()
-        .fg_color(Some(AnstyleColor::Ansi(anstyle::AnsiColor::Cyan)))
+        .fg_color(Some(diff_meta_fg(style_context.theme, style_context.level)))
         .effects(anstyle::Effects::BOLD)
 }
 
@@ -464,6 +496,15 @@ mod tests {
     }
 
     #[test]
+    fn hunk_header_is_readable_on_light_theme_backgrounds() {
+        let ctx = test_style_context(DiffTheme::Light, DiffColorLevel::TrueColor);
+        let foreground = test_color_rgb(style_hunk_header(ctx).fg.expect("hunk foreground"));
+        for background in [(255, 255, 255), (246, 241, 229)] {
+            assert!(contrast_ratio(foreground, background) >= 4.5, "{foreground:?} on {background:?}");
+        }
+    }
+
+    #[test]
     fn file_headers_use_red_green_bold_without_background() {
         let ctx = test_style_context(DiffTheme::Dark, DiffColorLevel::TrueColor);
         let old = style_file_header_old(ctx);
@@ -603,5 +644,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    #[serial_test::serial(theme_runtime)]
+    fn palette_follows_the_painted_theme_not_the_terminal_scheme() {
+        use crate::theme::{active_theme_id, clear_preview_theme, set_active_theme, set_preview_theme};
+        use vtcode_commons::ansi_capabilities::{ColorScheme, set_color_scheme_override};
+
+        let original = active_theme_id();
+        set_active_theme("noir").expect("built-in dark theme");
+        set_color_scheme_override(Some(ColorScheme::Light));
+        let dark_theme = current_diff_render_style_context().theme();
+        set_preview_theme("vitesse-light").expect("built-in light theme");
+        let light_preview = current_diff_render_style_context().theme();
+        clear_preview_theme();
+        set_active_theme("vitesse-light").expect("built-in light theme");
+        set_color_scheme_override(Some(ColorScheme::Dark));
+        let light_theme = current_diff_render_style_context().theme();
+        set_color_scheme_override(None);
+        set_active_theme(&original).expect("restore the previously active theme");
+
+        assert_eq!(dark_theme, DiffTheme::Dark);
+        assert_eq!(light_preview, DiffTheme::Light);
+        assert_eq!(light_theme, DiffTheme::Light);
     }
 }

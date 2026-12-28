@@ -1,0 +1,8 @@
+diff --git a/bad.rs b/bad.rs
+index 1111111..2222222 100644
+--- a/bad.rs
++++ b/bad.rs
+@@ -1 +1 @@
+-old
++new
++beyond the declared count

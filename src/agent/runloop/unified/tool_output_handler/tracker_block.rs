@@ -97,6 +97,7 @@ pub(super) fn task_tracker_block_segments(lines: &[TrackerLine]) -> Vec<Vec<Inli
         disable_code_block_table_reparse: false,
         table_max_width: None,
         code_block_weight: CodeBlockWeight::Primary,
+        on_terminal_background: false,
     };
     lines
         .iter()

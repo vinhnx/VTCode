@@ -30,6 +30,7 @@ fn render_markdown_with_table_width(markdown: &str, table_max_width: usize) -> V
             disable_code_block_table_reparse: false,
             table_max_width: Some(table_max_width),
             code_block_weight: CodeBlockWeight::Primary,
+            ..Default::default()
         },
     )
 }

@@ -292,9 +292,10 @@ below based on the topic area.
 
 - **File**: `docs/development/diff-preview.md`
   - **Content**: Diff Preview Architecture
-  - **Topics**: Turn aggregation, event fields, and themes, Readability: wrap and expand
-  - **User Questions**: "What can you tell me about Diff Preview Architecture?", "How does Turn aggregation, event
-    fields, and themes work?", "How does Readability: wrap and expand work?"
+  - **Topics**: Semantics shared with the desktop, Turn aggregation, event fields, and themes, Readability: wrap and
+    expand
+  - **User Questions**: "What can you tell me about Diff Preview Architecture?", "How does Semantics shared with the
+    desktop work?", "How does Turn aggregation, event fields, and themes work?"
 
 - **File**: `docs/development/web-search.md`
   - **Content**: DuckDuckGo web search integration

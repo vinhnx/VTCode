@@ -1,0 +1,14 @@
+diff --git a/old name.rs b/new name.rs
+similarity index 90%
+rename from old name.rs
+rename to new name.rs
+index 1111111..2222222 100644
+--- a/old name.rs
++++ b/new name.rs
+@@ -7,2 +7,2 @@
+ same
+-before
++after
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755

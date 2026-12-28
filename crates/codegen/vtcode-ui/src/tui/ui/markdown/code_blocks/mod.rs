@@ -3,8 +3,9 @@ use super::{CODE_LINE_NUMBER_MIN_WIDTH, CodeBlockWeight, MarkdownLine, MarkdownS
 use crate::tui::ui::syntax_highlight;
 use crate::tui::ui::theme::ThemeStyles;
 use crate::tui::utils::diff_styles::{
-    DiffLineType, current_diff_render_style_context, diff_add_fg, diff_del_fg, style_content_ansi,
-    style_file_header_new_ansi, style_file_header_old_ansi, style_hunk_header_ansi, style_sign_ansi,
+    DiffLineType, DiffTheme, current_diff_render_style_context, diff_add_fg, diff_del_fg, diff_render_style_context,
+    style_content_ansi, style_file_header_new_ansi, style_file_header_old_ansi, style_hunk_header_ansi,
+    style_sign_ansi,
 };
 use anstyle::{Color as AnstyleColor, Effects, Style};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
@@ -39,9 +40,9 @@ mod diff;
 mod diff_summary;
 
 pub use diff::highlight_line_for_diff;
-use diff::*;
+pub(crate) use diff::render_diff_code_block_with_context;
 #[cfg(test)]
-pub(crate) use diff::{normalize_diff_lines, render_diff_code_block_with_context, render_diff_content_segments};
+pub(crate) use diff::{normalize_diff_lines, render_diff_content_segments};
 use diff_summary::{diff_path_for_language, format_diff_summary, parse_diff_summary_line};
 
 #[derive(Clone, Debug)]
@@ -142,8 +143,7 @@ fn render_code_block_state(
         env.theme_styles,
         env.base_style,
         &prefix,
-        env.render_options.preserve_code_indentation,
-        env.render_options.code_block_weight,
+        env.render_options,
     )
 }
 
@@ -178,15 +178,26 @@ fn highlight_code_block(
     theme_styles: &ThemeStyles,
     base_style: Style,
     prefix_segments: &[MarkdownSegment],
-    preserve_code_indentation: bool,
-    code_block_weight: CodeBlockWeight,
+    render_options: RenderMarkdownOptions,
 ) -> Vec<MarkdownLine> {
     let mut lines = Vec::new();
+    let RenderMarkdownOptions { preserve_code_indentation, code_block_weight, .. } = render_options;
 
     let normalized_code = normalize_code_indentation(code, language, preserve_code_indentation);
     let code_to_display = &normalized_code;
     if is_diff_language(language) || (language.is_none() && looks_like_diff_content(code_to_display)) {
-        return render_diff_code_block(code_to_display, theme_styles, base_style, prefix_segments);
+        let style_context = if render_options.on_terminal_background {
+            diff_render_style_context(DiffTheme::detect())
+        } else {
+            current_diff_render_style_context()
+        };
+        return render_diff_code_block_with_context(
+            code_to_display,
+            theme_styles,
+            base_style,
+            prefix_segments,
+            style_context,
+        );
     }
     let use_line_numbers = language.is_some_and(|lang| !lang.trim().is_empty()) && !is_diff_language(language);
 

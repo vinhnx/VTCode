@@ -33,58 +33,64 @@ fn pad_diff_row_to_width(line: &mut Line<'static>, max_width: usize) {
     line.spans.push(Span::styled(" ".repeat(padding), Style::default().bg(bg)));
 }
 
-impl Session {
-    fn wrapped_diff_continuation_prefix(line_text: &str) -> Option<String> {
-        let trimmed = line_text.trim_start();
-        if is_diff_deletion_line(trimmed) || is_diff_addition_line(trimmed) {
-            let marker_pos = line_text.find(['-', '+'])?;
-            let marker_end = marker_pos + 1;
-            let after = line_text.get(marker_end..)?;
-            let extra_space = after.chars().take_while(|c| *c == ' ').count();
-            let end = marker_end + extra_space;
-            return line_text.get(..end).map(ToOwned::to_owned);
-        }
+/// Narrowest source column a wrapped diff row may have: one wide glyph.
+const MIN_WRAPPED_DIFF_BODY_WIDTH: usize = 2;
 
-        // Numbered diff line: "<line_no><spaces><+|-><spaces><code>"
-        let mut idx = 0usize;
-        for ch in line_text.chars() {
-            if ch == ' ' {
-                idx += ch.len_utf8();
-            } else {
-                break;
-            }
+/// Byte offset at which the source text of a diff row starts.
+///
+/// Covers the numbered gutter (`+12 │ `, also on untinted context rows), the
+/// separated `12 + ` form, the marker-only shape, and the blank marker cell of
+/// compact tinted rows.
+/// `None` for rows that are not part of a diff.
+fn diff_source_offset(spans: &[Span<'_>], line_text: &str) -> Option<usize> {
+    let trimmed = line_text.trim_start_matches(' ');
+    let unmarked = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    let numbered = unmarked.trim_start_matches(' ');
+    let after_number = numbered.trim_start_matches(|character: char| character.is_ascii_digit());
+    if after_number.len() < numbered.len() {
+        if let Some(source) = after_number.strip_prefix(" │ ") {
+            return Some(line_text.len() - source.len());
         }
-
-        let rest = line_text.get(idx..)?;
-        let digits_len = rest.chars().take_while(|c| c.is_ascii_digit()).count();
-        if digits_len == 0 {
-            return None;
+        let separated = after_number.trim_start_matches(' ');
+        if separated.len() < after_number.len()
+            && let Some(source) = separated.strip_prefix(['+', '-']).filter(|source| source.starts_with(' '))
+        {
+            return Some(line_text.len() - source.trim_start_matches(' ').len());
         }
-        let mut offset = idx + rest.chars().take(digits_len).map(char::len_utf8).sum::<usize>();
-        let after_digits = line_text.get(offset..)?;
-        let space_after_digits = after_digits.chars().take_while(|c| *c == ' ').count();
-        if space_after_digits == 0 {
-            return None;
-        }
-        offset += after_digits.chars().take(space_after_digits).map(char::len_utf8).sum::<usize>();
-
-        let marker = line_text.get(offset..)?.chars().next()?;
-        if !matches!(marker, '+' | '-') {
-            return None;
-        }
-        offset += marker.len_utf8();
-
-        let after_marker = line_text.get(offset..)?;
-        let space_after_marker = after_marker.chars().take_while(|c| *c == ' ').count();
-        if space_after_marker == 0 {
-            return None;
-        }
-        offset += after_marker.chars().take(space_after_marker).map(char::len_utf8).sum::<usize>();
-
-        let prefix_width = text_utils::display_width(line_text.get(..offset)?);
-        Some(" ".repeat(prefix_width))
     }
+    if !is_diff_row(spans) {
+        return None;
+    }
+    if is_diff_addition_line(trimmed) || is_diff_deletion_line(trimmed) {
+        return Some(line_text.len() - unmarked.len());
+    }
+    (line_text.starts_with(' ') && diff_row_bg(spans).is_some()).then_some(1)
+}
 
+/// Split `spans` at byte `offset` of their joined text.
+///
+/// `offset` must be a character boundary of that text.
+fn split_spans_at(spans: Vec<Span<'static>>, offset: usize) -> (Vec<Span<'static>>, Vec<Span<'static>>) {
+    let mut head = Vec::new();
+    let mut tail = Vec::new();
+    let mut start = 0usize;
+    for span in spans {
+        let end = start + span.content.len();
+        if end <= offset {
+            head.push(span);
+        } else if start >= offset {
+            tail.push(span);
+        } else {
+            let (before, after) = span.content.split_at(offset - start);
+            head.push(Span::styled(before.to_owned(), span.style));
+            tail.push(Span::styled(after.to_owned(), span.style));
+        }
+        start = end;
+    }
+    (head, tail)
+}
+
+impl Session {
     /// Wrap content without block borders (no leading/trailing `│`).
     ///
     /// Tool blocks render borderless so task trees and command summaries never
@@ -113,27 +119,32 @@ impl Session {
             return vec![Line::from(spans)];
         }
 
-        let diff_continuation_prefix = content
-            .first()
-            .and_then(|span| {
-                let text: &str = span.content.as_ref();
-                Self::wrapped_diff_continuation_prefix(text)
-            })
-            .or_else(|| {
-                // Compact tinted rows omit the visible +/- gutter; hang under
-                // the marker cell so wrap does not start at the row edge.
-                if diff_row_bg(&content).is_some() {
-                    Some(" ".to_owned())
-                } else {
-                    None
-                }
-            });
         // Wrapping removes the original marker from continuation fragments,
         // so keep the source row's tint before turning the spans into lines.
         let content_diff_bg = diff_row_bg(&content);
 
         let line_text = content.iter().map(|span| span.content.as_ref()).collect::<String>();
-        let tree_continuation_prefix = text_utils::compact_tree_continuation_prefix(&line_text);
+        // Wrap only the source text of a diff row, with the gutter width
+        // reserved, so continuation rows hang under the source and never grow
+        // past the viewport, where their last cells would be clipped.
+        let diff_hang = diff_source_offset(&content, &line_text).and_then(|offset| {
+            let gutter_width = text_utils::display_width(&line_text[..offset]);
+            let body_width = max_width.saturating_sub(first_prefix_width + gutter_width);
+            (body_width >= MIN_WRAPPED_DIFF_BODY_WIDTH).then_some((offset, gutter_width, body_width))
+        });
+        let (mut diff_gutter, content, content_width) = match diff_hang {
+            Some((offset, _, body_width)) => {
+                let (gutter, body) = split_spans_at(content, offset);
+                (gutter, body, body_width)
+            }
+            None => (Vec::new(), content, content_width),
+        };
+        let diff_continuation = diff_hang.map(|(_, width, _)| " ".repeat(first_prefix_width + width));
+        let continuation_prefix = diff_continuation.as_deref().unwrap_or(continuation_prefix);
+        let tree_continuation_prefix = diff_hang
+            .is_none()
+            .then(|| text_utils::compact_tree_continuation_prefix(&line_text))
+            .flatten();
         let content_line = Line::from(content);
         // URL-aware wrapping historically reused the first span's style for
         // every fragment. That makes a path-bearing command header inherit
@@ -163,14 +174,9 @@ impl Session {
             let active_prefix = if idx == 0 { first_prefix } else { continuation_prefix };
             let mut new_spans = vec![Span::styled(active_prefix.to_owned(), gutter_style)];
 
-            // For diff lines, preserve hanging indent/prefix on continuation lines.
-            if idx > 0
-                && let Some(ref prefix) = diff_continuation_prefix
-            {
-                // Keep the continuation marker at the same contrast as the
-                // row gutter; terminal-dependent DIM can make it disappear
-                // against the stronger intraline background.
-                new_spans.push(Span::styled(prefix.clone(), gutter_style));
+            // The gutter was held back from wrapping; it belongs to the first row.
+            if idx == 0 {
+                new_spans.append(&mut diff_gutter);
             }
 
             new_spans.append(&mut line.spans);
@@ -655,106 +661,4 @@ fn line_is_tool_command_header(line: &Line<'_>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tui::core::InlineTheme;
-    use unicode_width::UnicodeWidthStr;
-
-    fn span(text: &str, bg: Option<Color>) -> Span<'static> {
-        let mut style = Style::default();
-        if let Some(bg) = bg {
-            style = style.bg(bg);
-        }
-        Span::styled(text.to_owned(), style)
-    }
-
-    fn fg_span(text: &str, fg: Color) -> Span<'static> {
-        Span::styled(text.to_owned(), Style::default().fg(fg))
-    }
-
-    #[test]
-    fn diff_row_bg_detects_body_and_headers() {
-        let add_bg = Some(Color::Rgb(20, 58, 45));
-        assert_eq!(diff_row_bg(&[span("+ 12 │ + new", add_bg)]), add_bg);
-        assert_eq!(diff_row_bg(&[span("- 10 │ - old", add_bg)]), add_bg);
-        assert_eq!(diff_row_bg(&[span(" 11 │ ctx", add_bg)]), add_bg);
-        assert_eq!(diff_row_bg(&[span("--- a/README.md", add_bg)]), add_bg);
-        assert_eq!(diff_row_bg(&[span("+++ b/README.md", add_bg)]), add_bg);
-        assert_eq!(diff_row_bg(&[span("@@ -100 +100 @@", add_bg)]), add_bg);
-    }
-
-    #[test]
-    fn diff_row_bg_ignores_unstyled_or_non_diff_text() {
-        assert_eq!(diff_row_bg(&[span("hello world", None)]), None);
-        assert_eq!(diff_row_bg(&[span("bolt normal output", Some(Color::Black))]), None);
-    }
-
-    #[test]
-    fn diff_row_bg_ignores_side_by_side_divider_tint() {
-        let left_bg = Some(Color::Rgb(70, 38, 42));
-        let right_bg = Some(Color::Rgb(20, 58, 45));
-        let spans = vec![
-            span("- 10 │ old", left_bg),
-            Span::raw("│"),
-            span("+ 10 │ new", right_bg),
-        ];
-
-        assert_eq!(diff_row_bg(&spans), None);
-        assert_eq!(
-            diff_row_bg(&[
-                span("- 10 │ old", left_bg),
-                Span::styled("│", Style::default().bg(Color::Reset)),
-            ]),
-            None
-        );
-    }
-
-    #[test]
-    fn is_diff_row_detects_foreground_only_headers_and_bodies() {
-        assert!(is_diff_row(&[fg_span("--- a/README.md", Color::LightRed)]));
-        assert!(is_diff_row(&[fg_span("+++ b/README.md", Color::LightGreen)]));
-        assert!(is_diff_row(&[fg_span("@@ -100 +100 @@", Color::Cyan)]));
-        assert!(is_diff_row(&[fg_span("+ new line", Color::LightGreen)]));
-        assert!(is_diff_row(&[fg_span("- old line", Color::Rgb(255, 180, 180))]));
-        assert!(is_diff_row(&[fg_span("+ light insertion", Color::Rgb(0, 92, 43))]));
-        assert!(is_diff_row(&[fg_span("- light deletion", Color::Rgb(140, 20, 25))]));
-        assert!(!is_diff_row(&[fg_span("- bullet item", Color::Gray)]));
-        assert!(!is_diff_row(&[span("plain tool output", None)]));
-    }
-
-    #[test]
-    fn pad_diff_row_extends_tint_to_full_width() {
-        let bg = Some(Color::Rgb(20, 58, 45));
-        let mut line = Line::from(vec![span("+ 1 │ hi", bg), span("", bg)]);
-        pad_diff_row_to_width(&mut line, 20);
-        let width: usize = line.spans.iter().map(Span::width).sum();
-        assert_eq!(width, 20);
-        assert_eq!(line.spans.last().and_then(|s| s.style.bg), bg);
-    }
-
-    #[test]
-    fn pad_diff_row_leaves_non_diff_lines_alone() {
-        let mut line = Line::from(vec![span("plain tool output", None)]);
-        pad_diff_row_to_width(&mut line, 40);
-        assert_eq!(line.spans.len(), 1);
-        assert_eq!(UnicodeWidthStr::width(line.spans[0].content.as_ref()), "plain tool output".len());
-    }
-
-    #[test]
-    fn wrapped_diff_continuations_keep_the_source_row_tint() {
-        let session = Session::new(InlineTheme::default(), None, 20);
-        let row_bg = Color::Rgb(20, 58, 45);
-        let content = vec![Span::styled(
-            "+fn main() { this line is long enough to wrap without a space after the marker",
-            Style::default().bg(row_bg),
-        )];
-
-        let wrapped = session.wrap_block_lines_no_right_border("", "", content, 20, Style::default());
-
-        assert!(wrapped.len() > 1);
-        for line in wrapped {
-            assert!(line.spans.iter().any(|span| span.style.bg == Some(row_bg)));
-            assert_eq!(line.spans.iter().map(Span::width).sum::<usize>(), 20);
-        }
-    }
-}
+mod tests;

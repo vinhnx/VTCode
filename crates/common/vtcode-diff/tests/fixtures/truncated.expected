@@ -1,0 +1,4 @@
+file long.rs +1 -1
+new 10 start
+old 11 gone
+new 11 here

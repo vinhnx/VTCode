@@ -1,0 +1,10 @@
+diff --git a/note.md b/note.md
+index 1111111..2222222 100644
+--- a/note.md
++++ b/note.md
+@@ -1,2 +1,2 @@
+ title
+-old end
+\ No newline at end of file
++new end
+\ No newline at end of file

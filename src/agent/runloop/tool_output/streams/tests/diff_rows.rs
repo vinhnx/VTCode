@@ -1,49 +1,18 @@
 use super::*;
 
 #[test]
-fn per_file_language_tracking_switches_grammars() {
-    let git_line = DiffDisplayLine::body(
-        DiffDisplayKind::Metadata,
-        None,
-        None,
-        "diff --git a/src/main.rs b/src/main.rs".to_string(),
-    );
-    assert_eq!(language_hint_for_display_line(&git_line).as_deref(), Some("rs"));
-    let marker_line = DiffDisplayLine::body(DiffDisplayKind::Metadata, None, None, "+++ b/app.ts".to_string());
-    assert_eq!(language_hint_for_display_line(&marker_line).as_deref(), Some("ts"));
-    let hunk = DiffDisplayLine::body(DiffDisplayKind::HunkHeader, None, None, "@@ -1 +1 @@".to_string());
-    assert_eq!(language_hint_for_display_line(&hunk), None);
-}
-#[test]
-fn syntax_segments_skip_prose_and_plain_but_keep_code() {
-    assert!(syntax_segments_for_diff_body("fn main() {}", Some("rs")).is_some());
-    assert!(syntax_segments_for_diff_body("hello", Some("md")).is_none());
-    assert!(syntax_segments_for_diff_body("hello", Some("txt")).is_none());
-    assert!(syntax_segments_for_diff_body("hello", None).is_none());
-    assert!(syntax_segments_for_diff_body("", Some("rs")).is_none());
-}
-#[test]
-fn rust_diff_body_layers_syntax_over_row_tint() {
-    let bg = Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45)));
-    let word_bg = Some(anstyle::Color::Rgb(anstyle::RgbColor(36, 100, 70)));
-    let content = "fn main() { let value = 2; }";
-    let rendered = highlight_diff_body_with_syntax(content, Some("rs"), bg, &[], word_bg, None).expect("syntax body");
-    assert!(rendered.contains("48;2;20;58;45"), "row tint must survive syntax: {rendered:?}");
-    assert!(rendered.contains("38;2;"), "syntax foreground must layer over tint: {rendered:?}");
-    // ANSI16/no-color has no tint, so syntax must fall back to solid handling.
-    assert!(highlight_diff_body_with_syntax(content, Some("rs"), None, &[], word_bg, None).is_none());
-    assert!(highlight_diff_body_with_syntax(content, Some("md"), bg, &[], word_bg, None).is_none());
-}
-#[test]
 fn word_chips_apply_stronger_bg_on_changed_spans() {
     let content = "let a = 1;";
     let word_bg = Some(anstyle::Color::Rgb(anstyle::RgbColor(36, 100, 70)));
-    let line_bg = Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45)));
-    let rendered = highlight_diff_content(content, line_bg, &[(8, 9)], word_bg).expect("rendered");
+    let style = anstyle::Style::new()
+        .fg_color(Some(anstyle::Color::Rgb(anstyle::RgbColor(85, 255, 85))))
+        .bg_color(Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45))));
+    let rendered = highlight_diff_content(content, style, &[(8, 9)], word_bg).expect("rendered");
     assert!(rendered.contains("48;2;36;100;70"));
     assert!(rendered.contains("48;2;20;58;45"));
-    // Default fg on both spans: no bright syntax leak.
-    assert!(!rendered.contains("38;2;"));
+    // The row, the chip, and the tail all share one foreground.
+    assert_eq!(rendered.matches("38;2;").count(), 3, "{rendered:?}");
+    assert_eq!(rendered.matches("38;2;85;255;85").count(), 3, "{rendered:?}");
 }
 #[test]
 fn inline_diff_uses_shared_accessible_marker_gutter_and_two_level_palette() {
@@ -51,7 +20,7 @@ fn inline_diff_uses_shared_accessible_marker_gutter_and_two_level_palette() {
     let mut line = test_diff_line(DiffDisplayKind::Addition, None, Some(7), "let value = 2;");
     line.changed = vec![(4, 9)];
     let mut buffer = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax(
+    let rendered = format_diff_line_with_gutter(
         &line,
         git.add,
         3,
@@ -71,7 +40,7 @@ fn inline_diff_row_tint_reaches_the_requested_width() {
     let git = GitStyles::new_for(DiffTheme::Dark, DiffColorLevel::TrueColor);
     let line = test_diff_line(DiffDisplayKind::Addition, None, Some(7), "let value = 2;");
     let mut buffer = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax_to_width(
+    let rendered = format_diff_line_with_gutter_to_width(
         &line,
         git.add,
         3,
@@ -79,7 +48,6 @@ fn inline_diff_row_tint_reaches_the_requested_width() {
         &git,
         Some(48),
         true,
-        None,
         false,
         &mut buffer,
     );
@@ -95,7 +63,7 @@ fn compact_diff_row_drops_the_visible_gutter_but_keeps_semantic_styling() {
     let mut line = test_diff_line(DiffDisplayKind::Addition, None, Some(7), "changed");
     line.changed = vec![(0, line.text.len())];
     let mut buffer = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax_to_width(
+    let rendered = format_diff_line_with_gutter_to_width(
         &line,
         git.add,
         5,
@@ -103,7 +71,6 @@ fn compact_diff_row_drops_the_visible_gutter_but_keeps_semantic_styling() {
         &git,
         Some(28),
         false,
-        None,
         false,
         &mut buffer,
     );
@@ -123,7 +90,7 @@ fn compact_diff_row_truncates_before_applying_color() {
     let git = GitStyles::new_for(DiffTheme::Dark, DiffColorLevel::TrueColor);
     let line = test_diff_line(DiffDisplayKind::Addition, None, Some(7), &"changed ".repeat(20));
     let mut buffer = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax_to_width(
+    let rendered = format_diff_line_with_gutter_to_width(
         &line,
         git.add,
         5,
@@ -131,7 +98,6 @@ fn compact_diff_row_truncates_before_applying_color() {
         &git,
         Some(28),
         false,
-        None,
         false,
         &mut buffer,
     );
@@ -172,6 +138,7 @@ fn narrow_inline_diff_rows_emit_full_logical_bodies_for_reflow() {
     render_diff_content_block(
         &mut renderer,
         &diff,
+        None,
         Some("apply_patch"),
         &git,
         &LsStyles::from_env(),
@@ -195,7 +162,7 @@ fn wrap_for_reflow_keeps_long_diff_bodies_whole() {
     let long_text = format!("| {} | {} |", "What can go wrong", "How VT Code responds".repeat(4));
     let line = test_diff_line(DiffDisplayKind::Addition, None, Some(83), &long_text);
     let mut buffer = String::new();
-    let rendered = format_diff_line_with_gutter_and_syntax_to_width(
+    let rendered = format_diff_line_with_gutter_to_width(
         &line,
         git.add,
         3,
@@ -203,7 +170,6 @@ fn wrap_for_reflow_keeps_long_diff_bodies_whole() {
         &git,
         Some(28),
         true,
-        None,
         true,
         &mut buffer,
     );
@@ -214,4 +180,74 @@ fn wrap_for_reflow_keeps_long_diff_bodies_whole() {
         vtcode_commons::preview::display_width(&stripped) > 28,
         "wrap mode logical row may exceed measured width: {stripped:?}"
     );
+}
+#[test]
+#[serial_test::serial]
+fn transcript_changed_text_shares_the_marker_foreground() {
+    use vtcode_commons::color_policy::{
+        ColorOutputPolicy, ColorOutputPolicySource, current_color_output_policy, set_color_output_policy,
+    };
+    use vtcode_commons::ui_protocol::DiffPreviewMode;
+
+    // The test process has no terminal, so color has to be asked for.
+    let original_policy = current_color_output_policy();
+    set_color_output_policy(ColorOutputPolicy {
+        enabled: true,
+        source: ColorOutputPolicySource::CliColorAlways,
+    });
+
+    let diff = "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -1 +1 @@\n-let old = 1;\n+let new = 2;\n";
+    for theme in [DiffTheme::Light, DiffTheme::Dark] {
+        let git = GitStyles::new_for(theme, DiffColorLevel::TrueColor);
+        for (mode, width) in [
+            (DiffPreviewMode::Inline, 100),
+            (DiffPreviewMode::Inline, 24),
+            (DiffPreviewMode::SideBySide, 100),
+        ] {
+            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+            let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+            renderer.set_diff_preview_mode(mode);
+            renderer.set_table_max_width(Some(width));
+            render_diff_content_block(
+                &mut renderer,
+                diff,
+                None,
+                Some("apply_patch"),
+                &git,
+                &LsStyles::from_env(),
+                MessageStyle::ToolDetail,
+                ToolOutputMode::Full,
+                100,
+            )
+            .expect("diff should render");
+
+            let mut segments = Vec::new();
+            while let Ok(command) = receiver.try_recv() {
+                if let vtcode_tui_runtime::ui::InlineCommand::AppendLine { segments: row, .. } = command {
+                    segments.extend(row);
+                }
+            }
+            for (token, foreground) in [
+                ("let", None),
+                ("old", Some(git.deletion_fg)),
+                ("new", Some(git.addition_fg)),
+                ("+", Some(git.addition_fg)),
+            ] {
+                let matching: Vec<_> = segments
+                    .iter()
+                    .filter(|segment| segment.style.bg_color.is_some() && segment.text.contains(token))
+                    .collect();
+                assert!(token == "+" && width == 24 || !matching.is_empty(), "{mode:?} {width}: no {token:?}");
+                for segment in matching {
+                    let color = segment.style.color;
+                    let expected = foreground.map_or_else(
+                        || color == Some(git.deletion_fg) || color == Some(git.addition_fg),
+                        |foreground| color == Some(foreground),
+                    );
+                    assert!(expected, "{theme:?} {mode:?} {width}: {token:?} drawn as {color:?}");
+                }
+            }
+        }
+    }
+    set_color_output_policy(original_policy);
 }

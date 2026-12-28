@@ -170,6 +170,17 @@ pub fn diff_gutter_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
     }
 }
 
+/// Foreground for hunk headers and other diff metadata: cyan, darkened on light
+/// themes where the terminal's own cyan is too pale to read.
+pub fn diff_meta_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
+    match level {
+        DiffColorLevel::TrueColor | DiffColorLevel::Ansi256 if theme.is_light() => {
+            capability_color((0, 90, 105), theme, level)
+        }
+        _ => Color::Ansi(AnsiColor::Cyan),
+    }
+}
+
 // ── Soft diff backgrounds ─────────────────────────────────────────────────
 
 /// Get background color for addition lines based on theme and color level.

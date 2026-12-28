@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::utils::diff_styles::active_diff_theme;
 
 #[test]
 fn markdown_diff_code_block_stores_line_background() {
@@ -191,7 +192,7 @@ fn markdown_diff_header_styles_are_classified() {
     let metadata = anstyle::Color::Ansi(anstyle::AnsiColor::BrightBlack);
     let cyan = anstyle::Color::Ansi(anstyle::AnsiColor::Cyan);
     let detected_level = DiffColorLevel::detect();
-    let detected_theme = DiffTheme::detect();
+    let detected_theme = active_diff_theme();
     let deletion = diff_del_fg(detected_theme, detected_level);
     let insertion = diff_add_fg(detected_theme, detected_level);
 
@@ -514,4 +515,30 @@ fn test_highlight_line_for_diff_strips_background_colors() {
     let segments =
         highlight_line_for_diff("let changed = true;", Some("rust")).expect("highlighting should return segments");
     assert!(segments.iter().all(|(style, _)| style.get_bg_color().is_none()));
+}
+#[test]
+#[serial_test::serial(theme_runtime)]
+fn diff_palette_follows_the_surface_the_block_is_painted_on() {
+    use vtcode_commons::ansi_capabilities::{ColorScheme, set_color_scheme_override};
+
+    let markdown = "```diff\n-old\n+new\n```\n";
+    let marker_color = |on_terminal_background: bool| {
+        let options = RenderMarkdownOptions { on_terminal_background, ..Default::default() };
+        render_markdown_to_lines_with_options(markdown, Style::default(), &theme::active_styles(), None, options)
+            .iter()
+            .flat_map(|line| line.segments.iter())
+            .find(|segment| segment.text == "+")
+            .and_then(|segment| segment.style.get_fg_color())
+    };
+    let original = theme::active_theme_id();
+    theme::set_active_theme("noir").expect("built-in dark theme");
+    set_color_scheme_override(Some(ColorScheme::Light));
+    let painted = marker_color(false);
+    let printed = marker_color(true);
+    set_color_scheme_override(None);
+    theme::set_active_theme(&original).expect("restore the previously active theme");
+
+    let level = DiffColorLevel::detect();
+    assert_eq!(painted, Some(diff_add_fg(DiffTheme::Dark, level)));
+    assert_eq!(printed, Some(diff_add_fg(DiffTheme::Light, level)));
 }

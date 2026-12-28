@@ -10,7 +10,6 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
 };
-use std::collections::HashMap;
 use vtcode_commons::ui_protocol::DiffPreviewMode as DiffLayoutMode;
 use vtcode_diff::{
     DiffCell, DiffDisplayKind, DiffDisplayLine, DiffLayout, DiffRow, DiffRowKind, LayoutOptions,
@@ -19,11 +18,10 @@ use vtcode_diff::{
 
 use super::Session;
 use crate::tui::core_tui::app::types::{DiffPreviewMode, DiffPreviewState, TrustMode};
-use crate::tui::core_tui::style::{ratatui_color_from_ansi, ratatui_style_from_ansi};
+use crate::tui::core_tui::style::ratatui_style_from_ansi;
 use crate::tui::utils::diff_styles::{
-    DiffColorLevel, DiffColorPalette, DiffLineType, current_diff_render_style_context, style_content,
-    style_file_header_new, style_file_header_old, style_gutter, style_hunk_header, style_line_bg, style_sign,
-    style_word_bg,
+    DiffColorLevel, DiffLineType, current_diff_render_style_context, style_file_header_new, style_file_header_old,
+    style_gutter, style_hunk_header, style_line_bg, style_sign, style_source_text, style_word_bg,
 };
 
 pub(crate) fn render_diff_preview(session: &Session, frame: &mut Frame<'_>, area: Rect) {
@@ -34,9 +32,9 @@ pub(crate) fn render_diff_preview(session: &Session, frame: &mut Frame<'_>, area
     // Clear the full overlay area so empty side-by-side cells cannot show
     // through to the transcript underneath.
     frame.render_widget(Clear, area);
-
-    let palette = DiffColorPalette::default();
-    let counts = preview.document.stats;
+    // Diff colors are chosen for the theme background, so paint it: the
+    // terminal's own background may be the opposite brightness.
+    frame.render_widget(Block::new().style(session.core.styles.default_style()), area);
 
     let [header, content, controls] = area
         .try_layout(&Layout::vertical([Constraint::Length(2), Constraint::Min(5), Constraint::Length(4)]))
@@ -44,7 +42,7 @@ pub(crate) fn render_diff_preview(session: &Session, frame: &mut Frame<'_>, area
 
     let configured_layout = session.core.appearance.diff_preview_mode;
     let layout_mode = effective_diff_layout(configured_layout, content.width);
-    render_file_header(frame, header, preview, &palette, counts.additions, counts.deletions, layout_mode);
+    render_file_header(frame, header, preview, layout_mode);
     // Remaining-row disclosure reuses the same laid-out rows as painting so a
     // frame never runs `layout_display_lines` twice for the same viewport.
     let remaining_rows = match layout_mode {
@@ -70,16 +68,11 @@ fn should_show_inline_gutter(
     style_context.level() == DiffColorLevel::Ansi16 || diff_gutter_fits(width, line_number_width)
 }
 
-fn render_file_header(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    preview: &DiffPreviewState,
-    palette: &DiffColorPalette,
-    additions: usize,
-    deletions: usize,
-    layout_mode: DiffLayoutMode,
-) {
-    let header_style = Style::default().fg(ratatui_color_from_ansi(palette.header_fg));
+fn render_file_header(frame: &mut Frame<'_>, area: Rect, preview: &DiffPreviewState, layout_mode: DiffLayoutMode) {
+    let style_context = current_diff_render_style_context();
+    let header_style = style_hunk_header(style_context);
+    let additions = preview.count(DiffDisplayKind::Addition);
+    let deletions = preview.count(DiffDisplayKind::Deletion);
     // Keep the (+N -N) counts visible: truncate the path to the width left
     // after the action label, counts, and optional layout badge.
     let badge_width = usize::from(layout_mode == DiffLayoutMode::SideBySide) * "  [side-by-side]".chars().count();
@@ -94,9 +87,9 @@ fn render_file_header(
         Span::styled(header_action_label(preview.mode), header_style),
         Span::styled(file_path, header_style),
         Span::styled(" (", header_style),
-        Span::styled(format!("+{additions}"), Style::default().fg(ratatui_color_from_ansi(palette.added_fg))),
+        Span::styled(format!("+{additions}"), style_file_header_new(style_context)),
         Span::styled(" ", header_style),
-        Span::styled(format!("-{deletions}"), Style::default().fg(ratatui_color_from_ansi(palette.removed_fg))),
+        Span::styled(format!("-{deletions}"), style_file_header_old(style_context)),
         Span::styled(")", header_style),
     ];
     if layout_mode == DiffLayoutMode::SideBySide {
@@ -137,8 +130,7 @@ fn render_diff_content(frame: &mut Frame<'_>, area: Rect, preview: &DiffPreviewS
         },
     );
     let total_rows = rows.len();
-    let mut syntax_offsets = HashMap::new();
-    let mut active_syntax_key = None;
+    let mut syntax_cursor = SyntaxCursor::new(preview, preview.scroll_offset);
     for row in &rows {
         if lines.len() >= max_display {
             break;
@@ -164,8 +156,7 @@ fn render_diff_content(frame: &mut Frame<'_>, area: Rect, preview: &DiffPreviewS
             DiffRowKind::Context | DiffRowKind::Addition | DiffRowKind::Deletion => {
                 if let Some(cell) = row.left.as_ref() {
                     let display_line = display_line_from_cell(cell);
-                    let (syntax, offset) =
-                        syntax_for_cell(preview, cell, row.continuation, &mut active_syntax_key, &mut syntax_offsets);
+                    let (syntax, offset) = syntax_cursor.advance(row);
                     lines.push(build_inline_diff_line(
                         &display_line,
                         syntax,
@@ -287,10 +278,7 @@ fn render_diff_content_side_by_side(frame: &mut Frame<'_>, area: Rect, preview: 
     let mut left_lines: Vec<Line> = Vec::new();
     let mut right_lines: Vec<Line> = Vec::new();
     let mut full_width_lines: Vec<(usize, Line)> = Vec::new();
-    let mut left_syntax_offsets = HashMap::new();
-    let mut right_syntax_offsets = HashMap::new();
-    let mut left_active_syntax_key = None;
-    let mut right_active_syntax_key = None;
+    let mut syntax_cursor = SyntaxCursor::new(preview, preview.display_lines.len() - display_lines.len());
 
     for row in &rows {
         if left_lines.len() >= max_display {
@@ -317,17 +305,13 @@ fn render_diff_content_side_by_side(frame: &mut Frame<'_>, area: Rect, preview: 
             continue;
         }
 
+        // Unchanged rows show the same text in both panes.
+        let (syntax, offset) = syntax_cursor.advance(row);
+
         // Left pane
         match &row.left {
             Some(cell) => {
                 let line = display_line_from_cell(cell);
-                let (syntax, offset) = syntax_for_cell(
-                    preview,
-                    cell,
-                    row.continuation,
-                    &mut left_active_syntax_key,
-                    &mut left_syntax_offsets,
-                );
                 left_lines.push(build_side_pane_line(&line, syntax, offset, style_context, left_w as usize));
             }
             _ => {
@@ -340,13 +324,6 @@ fn render_diff_content_side_by_side(frame: &mut Frame<'_>, area: Rect, preview: 
         match &row.right {
             Some(cell) => {
                 let line = display_line_from_cell(cell);
-                let (syntax, offset) = syntax_for_cell(
-                    preview,
-                    cell,
-                    row.continuation,
-                    &mut right_active_syntax_key,
-                    &mut right_syntax_offsets,
-                );
                 right_lines.push(build_side_pane_line(&line, syntax, offset, style_context, right_w as usize));
             }
             _ => {
@@ -438,37 +415,51 @@ fn display_line_from_cell(cell: &DiffCell) -> DiffDisplayLine {
     }
 }
 
-type DiffLineKey = (DiffDisplayKind, Option<u32>, Option<u32>);
-
-fn syntax_for_cell<'a>(
+/// Pairs laid-out rows with the cached syntax of the lines they came from.
+///
+/// Rows follow `display_lines` order, so scanning forward tells apart lines
+/// that carry the same numbers in different files.
+struct SyntaxCursor<'a> {
     preview: &'a DiffPreviewState,
-    cell: &DiffCell,
-    continuation: bool,
-    active_key: &mut Option<DiffLineKey>,
-    offsets: &mut HashMap<DiffLineKey, usize>,
-) -> (Option<&'a [(AnsiStyle, String)]>, usize) {
-    let kind = match cell.marker {
-        '+' => DiffDisplayKind::Addition,
-        '-' => DiffDisplayKind::Deletion,
-        ' ' if cell.old_line.is_some() || cell.new_line.is_some() => DiffDisplayKind::Context,
-        _ => return (None, 0),
-    };
-    let key = if continuation {
-        *active_key
-    } else {
-        Some((kind, cell.old_line, cell.new_line))
-    };
-    let Some(key) = key else {
-        return (None, 0);
-    };
-    let offset = offsets.get(&key).copied().unwrap_or_default();
-    let text_len = cell.segments.iter().map(|segment| segment.text.len()).sum::<usize>();
-    offsets.insert(key, offset.saturating_add(text_len));
-    *active_key = Some(key);
-    (preview.syntax_segments(key.0, key.1, key.2), offset)
+    next: usize,
+    current: Option<usize>,
+    offset: usize,
 }
 
-/// Build a single pane line with a complete row tint (gutter + content + pad).
+impl<'a> SyntaxCursor<'a> {
+    fn new(preview: &'a DiffPreviewState, first_line: usize) -> Self {
+        Self {
+            preview,
+            next: first_line,
+            current: None,
+            offset: 0,
+        }
+    }
+
+    /// Syntax for `row` and the byte offset of the row within its source line.
+    fn advance(&mut self, row: &DiffRow) -> (Option<&'a [(AnsiStyle, String)]>, usize) {
+        let Some(cell) = row.left.as_ref().filter(|_| row.kind == DiffRowKind::Context) else {
+            return (None, 0);
+        };
+        if !row.continuation {
+            let lines = self.preview.display_lines.get(self.next..).unwrap_or_default();
+            self.current = lines
+                .iter()
+                .position(|line| {
+                    line.kind == DiffDisplayKind::Context
+                        && line.old_line == cell.old_line
+                        && line.new_line == cell.new_line
+                })
+                .map(|found| self.next + found);
+            self.next = self.current.map_or(self.next, |index| index + 1);
+            self.offset = 0;
+        }
+        let offset = self.offset;
+        self.offset += cell.segments.iter().map(|segment| segment.text.len()).sum::<usize>();
+        (self.current.and_then(|index| self.preview.syntax_segments(index)), offset)
+    }
+}
+
 fn build_side_pane_line(
     display_line: &DiffDisplayLine,
     syntax: Option<&[(AnsiStyle, String)]>,
@@ -509,14 +500,8 @@ fn build_inline_diff_line(
     let gutter_style = style_gutter(line_type, style_context);
     let sign_style = style_sign(line_type, style_context);
     let line_bg = style_line_bg(line_type, style_context);
-    let mut content_style = style_content(line_type, style_context);
-    if !show_gutter && let Some(foreground) = style_sign(line_type, style_context).fg {
-        // With the compact presentation there is no +/- marker left to carry
-        // the semantic cue. Keep a contrast-safe add/delete foreground as the
-        // fallback while preserving any syntax foregrounds on highlighted
-        // spans.
-        content_style = content_style.fg(foreground);
-    }
+    let content_style = style_source_text(line_type, style_context);
+    let syntax = syntax.filter(|_| line_type == DiffLineType::Context);
     let word_bg = style_word_bg(line_type, style_context).bg;
 
     let mut spans = Vec::with_capacity(4);
@@ -575,7 +560,8 @@ fn build_side_pane_spans(
 
     let gutter_style = style_gutter(line_type, style_context);
     let sign_style = style_sign(line_type, style_context);
-    let content_style = style_content(line_type, style_context);
+    let content_style = style_source_text(line_type, style_context);
+    let syntax = syntax.filter(|_| line_type == DiffLineType::Context);
     let line_bg = style_line_bg(line_type, style_context);
     let word_bg = style_word_bg(line_type, style_context).bg;
 
@@ -764,13 +750,10 @@ fn render_controls(frame: &mut Frame<'_>, area: Rect, preview: &DiffPreviewState
 }
 
 fn control_lines(preview: &DiffPreviewState) -> Vec<Line<'static>> {
-    let action_key_style = |color: Color| -> Style { Style::default().fg(color).add_modifier(Modifier::BOLD) };
-
-    let key_green = Color::LightGreen;
-    let key_red = Color::LightRed;
-    let key_cyan = Color::LightCyan;
-    let key_yellow = Color::Yellow;
-    let muted = Color::Gray;
+    let style_context = current_diff_render_style_context();
+    let confirm_key = style_file_header_new(style_context);
+    let cancel_key = style_file_header_old(style_context);
+    let other_key = style_hunk_header(style_context);
 
     match preview.mode {
         DiffPreviewMode::EditApproval => {
@@ -783,55 +766,55 @@ fn control_lines(preview: &DiffPreviewState) -> Vec<Line<'static>> {
 
             vec![
                 Line::from(vec![
-                    Span::styled("Enter", action_key_style(key_green)),
+                    Span::styled("Enter", confirm_key),
                     Span::raw(" Apply  "),
-                    Span::styled("Esc", action_key_style(key_red)),
+                    Span::styled("Esc", cancel_key),
                     Span::raw(" Reject  "),
-                    Span::styled("Tab", action_key_style(key_yellow)),
+                    Span::styled("Tab", other_key),
                     Span::raw("/"),
-                    Span::styled("S-Tab", action_key_style(key_yellow)),
+                    Span::styled("S-Tab", other_key),
                     Span::raw(" Nav"),
                 ]),
                 Line::from(vec![
-                    Span::styled("1", action_key_style(key_cyan)),
+                    Span::styled("1", other_key),
                     Span::raw("-Once "),
-                    Span::styled("2", action_key_style(key_cyan)),
+                    Span::styled("2", other_key),
                     Span::raw("-Sess "),
-                    Span::styled("3", action_key_style(key_cyan)),
+                    Span::styled("3", other_key),
                     Span::raw("-Always "),
-                    Span::styled("4", action_key_style(key_cyan)),
+                    Span::styled("4", other_key),
                     Span::raw("-Auto "),
-                    Span::styled(format!("[{trust}]"), Style::default().fg(muted).add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("[{trust}]"), Style::default().add_modifier(Modifier::BOLD)),
                 ]),
             ]
         }
         DiffPreviewMode::FileConflict => vec![
             Line::from(vec![
-                Span::styled("Enter", action_key_style(key_green)),
+                Span::styled("Enter", confirm_key),
                 Span::raw(" Proceed  "),
-                Span::styled("r", action_key_style(key_cyan)),
+                Span::styled("r", other_key),
                 Span::raw(" Reload  "),
-                Span::styled("Esc", action_key_style(key_red)),
+                Span::styled("Esc", cancel_key),
                 Span::raw(" Abort"),
             ]),
             Line::from(vec![
-                Span::styled("Tab", action_key_style(key_yellow)),
+                Span::styled("Tab", other_key),
                 Span::raw("/"),
-                Span::styled("S-Tab", action_key_style(key_yellow)),
+                Span::styled("S-Tab", other_key),
                 Span::raw(" Nav"),
             ]),
         ],
         DiffPreviewMode::ReadonlyReview => vec![
             Line::from(vec![
-                Span::styled("Enter", action_key_style(key_green)),
+                Span::styled("Enter", confirm_key),
                 Span::raw(" Back  "),
-                Span::styled("Esc", action_key_style(key_red)),
+                Span::styled("Esc", cancel_key),
                 Span::raw(" Back"),
             ]),
             Line::from(vec![
-                Span::styled("Tab", action_key_style(key_yellow)),
+                Span::styled("Tab", other_key),
                 Span::raw("/"),
-                Span::styled("S-Tab", action_key_style(key_yellow)),
+                Span::styled("S-Tab", other_key),
                 Span::raw(" Nav"),
             ]),
         ],

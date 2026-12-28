@@ -91,7 +91,7 @@ use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::files::colorize_diff_summary_line;
 use super::styles::{GitStyles, LsStyles, select_line_style};
-use vtcode_commons::diff_paths::{is_prose_language_hint, parse_diff_git_path, parse_diff_marker_path};
+use vtcode_commons::diff_paths::{parse_diff_git_path, parse_diff_marker_path};
 
 #[path = "../streams_helpers.rs"]
 mod streams_helpers;
@@ -112,20 +112,16 @@ mod stream_section;
 
 #[cfg(test)]
 pub(crate) use diff_blocks::format_side_by_side_row_ansi;
-pub(crate) use diff_blocks::{
-    render_diff_content_block, render_diff_content_block_with_language, select_line_style_for_kind,
-};
+pub(crate) use diff_blocks::{render_diff_content_block, select_line_style_for_kind};
 #[cfg(test)]
-pub(crate) use diff_format::format_diff_line_with_gutter_and_syntax;
-#[cfg(test)]
-pub(crate) use diff_format::syntax_segments_for_diff_body;
+pub(crate) use diff_format::format_diff_line_with_gutter;
 pub(crate) use diff_format::{
-    diff_display_text, format_diff_line_with_gutter_and_syntax_to_width, highlight_diff_body_with_syntax,
-    highlight_diff_content, select_render_line_style, semantic_diff_line_style, should_show_diff_gutter,
+    diff_display_text, format_diff_line_with_gutter_to_width, highlight_diff_content, select_render_line_style,
+    should_show_diff_gutter,
 };
 pub(crate) use diff_paths::{
-    diff_language_hint_from_content, is_generic_diff_review_label, is_pretruncated_diff_content,
-    language_hint_for_display_line, line_exceeds_wrap_safety_cap, parse_omitted_line_count, resolve_diff_review_path,
+    is_generic_diff_review_label, is_pretruncated_diff_content, line_exceeds_wrap_safety_cap, parse_omitted_line_count,
+    resolve_diff_review_path,
 };
 pub(crate) use notices::{HiddenLinesNoticeKind, hidden_lines_notice, hidden_lines_notice_with};
 #[cfg(test)]

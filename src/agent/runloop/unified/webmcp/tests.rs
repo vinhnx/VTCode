@@ -300,12 +300,13 @@ fn handoff_display_strips_escapes_from_untrusted_diff_bytes() {
 
 #[test]
 fn handoff_display_falls_back_for_messages_without_the_diff_block() {
-    assert!(styled_turn_handoff("apply the staged change", true).is_none());
+    let (git_styles, ls_styles) = truecolor_styles();
+    assert!(styled_turn_handoff_with("apply the staged change", true, &git_styles, &ls_styles).is_none());
     let malformed = format!("User request:\napply diff\n\n{TURN_HANDOFF_DIFF_TAG_OPEN}\nnot a fenced diff\n");
-    assert!(styled_turn_handoff(&malformed, true).is_none());
+    assert!(styled_turn_handoff_with(&malformed, true, &git_styles, &ls_styles).is_none());
     // A truncated body without the closing fence also keeps its rendering.
     let truncated = format!("{TURN_HANDOFF_DIFF_OPEN}--- a/main.js\n+++ b/main.js\n");
-    assert!(styled_turn_handoff(&truncated, true).is_none());
+    assert!(styled_turn_handoff_with(&truncated, true, &git_styles, &ls_styles).is_none());
 }
 
 #[test]

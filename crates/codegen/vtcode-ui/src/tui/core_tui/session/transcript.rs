@@ -251,6 +251,15 @@ impl Session {
         true
     }
 
+    /// The transcript line that painted `row`, or `None` for an empty row.
+    pub(crate) fn line_index_at_row(&mut self, width: u16, row: usize) -> Option<usize> {
+        let cache = self.ensure_reflow_cache(width);
+        // Hidden lines share an offset with the next one; the last start owns the row.
+        let index = cache.row_offsets.partition_point(|&start| start <= row).checked_sub(1)?;
+        let start = *cache.row_offsets.get(index)?;
+        (row - start < cache.messages.get(index)?.lines.len()).then_some(index)
+    }
+
     /// Ensures the reflow cache is up to date for the given width
     #[cfg_attr(feature = "profiling", hotpath::measure)]
     pub(super) fn ensure_reflow_cache(&mut self, width: u16) -> &mut TranscriptReflowCache {

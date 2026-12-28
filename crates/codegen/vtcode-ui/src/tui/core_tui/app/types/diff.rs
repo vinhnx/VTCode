@@ -2,12 +2,15 @@ use crate::tui::ui::syntax_highlight;
 use anstyle::Style as AnsiStyle;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use vtcode_commons::diff_paths::{is_prose_language_hint, language_hint_from_path};
+use std::ops::Range;
+use vtcode_commons::diff_paths::{
+    is_prose_language_hint, language_hint_from_path, parse_diff_git_path, parse_diff_marker_path,
+};
 use vtcode_diff::{
-    DiffDisplayKind, DiffDisplayLine, DiffDocument, DiffHunk as SharedDiffHunk, DiffOptions, display_lines_from_hunks,
+    DiffDisplayKind, DiffDisplayLine, DiffDocument, DiffOptions, display_lines_from_hunks,
+    display_lines_from_unified_diff,
 };
 
-type DiffLineKey = (DiffDisplayKind, Option<u32>, Option<u32>);
 type DiffSyntaxSegments = Vec<(AnsiStyle, String)>;
 
 const MAX_DIFF_SYNTAX_BYTES: usize = 512 * 1024;
@@ -45,13 +48,13 @@ pub enum DiffPreviewMode {
 #[derive(Debug, Clone)]
 pub struct DiffPreviewState {
     pub(crate) file_path: String,
-    hunks: Vec<DiffHunk>,
     pub(crate) current_hunk: usize,
     pub(crate) trust_mode: TrustMode,
     pub(crate) mode: DiffPreviewMode,
-    pub(crate) document: DiffDocument,
     pub(crate) display_lines: Vec<DiffDisplayLine>,
-    pub(crate) syntax_lines: HashMap<DiffLineKey, DiffSyntaxSegments>,
+    /// Syntax of the unchanged lines, by index into `display_lines`. Line
+    /// numbers cannot be the key: they repeat across files.
+    syntax_lines: HashMap<usize, DiffSyntaxSegments>,
     pub(crate) scroll_offset: usize,
 }
 
@@ -69,51 +72,38 @@ impl DiffPreviewState {
         mode: DiffPreviewMode,
     ) -> Self {
         let document = DiffDocument::between(&before, &after, DiffOptions::default());
-        Self::from_document(file_path, document, mode)
+        Self::from_display_lines(file_path, display_lines_from_hunks(&document.hunks), mode)
     }
 
-    /// Build review state from a retained unified preview (completed edits).
+    /// Build review state from a retained unified preview (completed edits,
+    /// `git diff` or `git show` output).
+    ///
+    /// The transcript already showed this text, so the review keeps every line
+    /// of it, file headers and commit preamble included, and never rejects it.
     pub(crate) fn from_unified(file_path: String, unified: &str, mode: DiffPreviewMode) -> Self {
-        let document = DiffDocument::from_unified(unified)
-            .unwrap_or_else(|_| DiffDocument::between("", "", DiffOptions::default()));
-        // Document/display lines carry the review body; do not retain a second
-        // full copy of `unified` on the state.
-        Self::from_document(file_path, document, mode)
+        Self::from_display_lines(file_path, display_lines_from_unified_diff(unified), mode)
     }
 
-    fn from_document(file_path: String, document: DiffDocument, mode: DiffPreviewMode) -> Self {
-        let display_lines = display_lines_from_hunks(&document.hunks);
-        let syntax_lines = syntax_segments_for_hunks(&document.hunks, &file_path);
-        let hunks = document
-            .hunks
-            .iter()
-            .map(|hunk| DiffHunk {
-                old_start: hunk.old_start.saturating_sub(1),
-                new_start: hunk.new_start.saturating_sub(1),
-                old_lines: hunk.old_lines,
-                new_lines: hunk.new_lines,
-                display: format!("@@ -{} +{} @@", hunk.old_start, hunk.new_start),
-            })
-            .collect();
+    fn from_display_lines(file_path: String, display_lines: Vec<DiffDisplayLine>, mode: DiffPreviewMode) -> Self {
+        let syntax_lines = context_syntax(&display_lines, &file_path);
         Self {
             file_path,
-            hunks,
             current_hunk: 0,
             trust_mode: TrustMode::Once,
             mode,
-            document,
             display_lines,
             syntax_lines,
             scroll_offset: 0,
         }
     }
 
-    pub fn current_hunk_ref(&self) -> Option<&DiffHunk> {
-        self.hunks.get(self.current_hunk)
+    /// Lines of `kind` in the whole diff.
+    pub(crate) fn count(&self, kind: DiffDisplayKind) -> usize {
+        self.display_lines.iter().filter(|line| line.kind == kind).count()
     }
 
     pub(crate) fn hunk_count(&self) -> usize {
-        self.document.hunks.len()
+        self.count(DiffDisplayKind::HunkHeader)
     }
 
     pub(crate) fn focus_hunk(&mut self, index: usize) {
@@ -135,136 +125,123 @@ impl DiffPreviewState {
         self.scroll_offset = self.scroll_offset.min(self.display_lines.len().saturating_sub(1));
     }
 
-    pub(crate) fn syntax_segments(
-        &self,
-        kind: DiffDisplayKind,
-        old_line: Option<u32>,
-        new_line: Option<u32>,
-    ) -> Option<&[(AnsiStyle, String)]> {
-        self.syntax_lines.get(&(kind, old_line, new_line)).map(Vec::as_slice)
+    /// Syntax of the unchanged line at `index` in `display_lines`.
+    pub(crate) fn syntax_segments(&self, index: usize) -> Option<&[(AnsiStyle, String)]> {
+        self.syntax_lines.get(&index).map(Vec::as_slice)
     }
 }
 
-/// One reconstructed side (pre-image or post-image) of a diff, in original
-/// file order, with the 1-based line number each joined source line maps to.
-struct HunkSideSource {
-    source: String,
-    numbers: Vec<Option<u32>>,
-}
-
-/// Reconstructs one side of the diff in original file order so the
-/// highlighter sees contiguous source instead of per-hunk fragments.
-fn hunk_side_source(hunks: &[SharedDiffHunk], old_side: bool) -> HunkSideSource {
-    let mut source = String::new();
-    let mut numbers = Vec::new();
-    for hunk in hunks {
-        for line in &hunk.lines {
-            let included = if old_side {
-                line.kind != vtcode_diff::DiffLineKind::Addition
-            } else {
-                line.kind != vtcode_diff::DiffLineKind::Deletion
-            };
-            if !included {
-                continue;
-            }
-            if !source.is_empty() {
-                source.push('\n');
-            }
-            source.push_str(trim_line_ending(&line.text));
-            numbers.push(if old_side { line.old_line } else { line.new_line });
-        }
-    }
-    HunkSideSource { source, numbers }
-}
-
-fn syntax_segments_for_hunks(hunks: &[SharedDiffHunk], file_path: &str) -> HashMap<DiffLineKey, DiffSyntaxSegments> {
-    let language = language_hint_from_path(file_path);
-    if is_prose_language_hint(language.as_deref()) {
-        return HashMap::new();
-    }
-    let theme = syntax_highlight::get_active_syntax_theme();
-
-    // Codex-style: highlight each side of the file once, in original order,
-    // so parser state survives hunk boundaries (multi-line strings and
-    // comments split across hunks stay correctly highlighted).
-    let old_side = hunk_side_source(hunks, true);
-    let new_side = hunk_side_source(hunks, false);
-    let within_budget = |side: &HunkSideSource| {
-        side.source.len() <= MAX_DIFF_SYNTAX_BYTES && side.numbers.len() <= MAX_DIFF_SYNTAX_LINES
-    };
-    if within_budget(&old_side) && within_budget(&new_side) {
-        let mut syntax_lines = HashMap::new();
-        for (side, reconstruct_old) in [(&old_side, true), (&new_side, false)] {
-            if side.source.is_empty() {
-                continue;
-            }
-            let highlighted = syntax_highlight::highlight_code_to_anstyle_line_segments(
-                &side.source,
-                language.as_deref(),
-                theme,
-                true,
-            );
-            // Map segments back in the same zip order the source was built,
-            // so each highlighted line lands on its exact hunk line without a
-            // second pass or a number-keyed lookup (which could collide when
-            // the same line number appears in repeated context).
-            let mut included_lines = side.numbers.iter().zip(highlighted);
-            for hunk in hunks {
-                for line in &hunk.lines {
-                    let included = if reconstruct_old {
-                        line.kind != vtcode_diff::DiffLineKind::Addition
-                    } else {
-                        line.kind != vtcode_diff::DiffLineKind::Deletion
-                    };
-                    if !included {
-                        continue;
-                    }
-                    if let Some((_, segments)) = included_lines.next() {
-                        syntax_lines.insert((diff_display_kind(line.kind), line.old_line, line.new_line), segments);
-                    }
-                }
-            }
-        }
-        return syntax_lines;
-    }
-
-    // Oversized: fall back to per-hunk highlighting under the shared budget.
+/// Highlights the unchanged lines of a diff, one file at a time.
+///
+/// Changed lines are painted in their marker color, so only context keeps
+/// syntax. It is highlighted as part of the new side in file order, so parser
+/// state survives hunk boundaries (multi-line strings and comments split across
+/// hunks stay correctly highlighted).
+fn context_syntax(lines: &[DiffDisplayLine], file_path: &str) -> HashMap<usize, DiffSyntaxSegments> {
     let mut syntax_lines = HashMap::new();
-    let mut remaining_bytes = MAX_DIFF_SYNTAX_BYTES;
-    let mut remaining_lines = MAX_DIFF_SYNTAX_LINES;
-    for hunk in hunks {
-        let mut source = String::new();
-        for (index, line) in hunk.lines.iter().enumerate() {
-            source.push_str(trim_line_ending(&line.text));
-            if index + 1 < hunk.lines.len() {
-                source.push('\n');
+    let mut budget = SyntaxBudget {
+        bytes: MAX_DIFF_SYNTAX_BYTES,
+        lines: MAX_DIFF_SYNTAX_LINES,
+    };
+    for file in file_ranges(lines) {
+        let path = file_header_path(&lines[file.clone()]);
+        let language = language_hint_from_path(path.as_deref().unwrap_or(file_path));
+        if is_prose_language_hint(language.as_deref())
+            || highlight_new_side(lines, file.clone(), language.as_deref(), &mut budget, &mut syntax_lines)
+        {
+            continue;
+        }
+        // Oversized: fall back to per-hunk highlighting under the same budget.
+        for hunk in ranges_starting_at(lines, file, |line| line.kind == DiffDisplayKind::HunkHeader) {
+            if !highlight_new_side(lines, hunk, language.as_deref(), &mut budget, &mut syntax_lines) {
+                return syntax_lines;
             }
-        }
-        if source.len() > remaining_bytes || hunk.lines.len() > remaining_lines {
-            break;
-        }
-        remaining_bytes = remaining_bytes.saturating_sub(source.len());
-        remaining_lines = remaining_lines.saturating_sub(hunk.lines.len());
-        let highlighted =
-            syntax_highlight::highlight_code_to_anstyle_line_segments(&source, language.as_deref(), theme, true);
-        for (line, segments) in hunk.lines.iter().zip(highlighted) {
-            syntax_lines.insert((diff_display_kind(line.kind), line.old_line, line.new_line), segments);
         }
     }
     syntax_lines
 }
 
-fn diff_display_kind(kind: vtcode_diff::DiffLineKind) -> DiffDisplayKind {
-    match kind {
-        vtcode_diff::DiffLineKind::Context => DiffDisplayKind::Context,
-        vtcode_diff::DiffLineKind::Addition => DiffDisplayKind::Addition,
-        vtcode_diff::DiffLineKind::Deletion => DiffDisplayKind::Deletion,
-    }
+struct SyntaxBudget {
+    bytes: usize,
+    lines: usize,
 }
 
-fn trim_line_ending(text: &str) -> &str {
-    text.strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .or_else(|| text.strip_suffix('\r'))
-        .unwrap_or(text)
+/// Highlights the new side of `range`; `false` when it does not fit `budget`.
+fn highlight_new_side(
+    lines: &[DiffDisplayLine],
+    range: Range<usize>,
+    language: Option<&str>,
+    budget: &mut SyntaxBudget,
+    syntax_lines: &mut HashMap<usize, DiffSyntaxSegments>,
+) -> bool {
+    let included: Vec<usize> = range
+        .filter(|&index| matches!(lines[index].kind, DiffDisplayKind::Context | DiffDisplayKind::Addition))
+        .collect();
+    if !included.iter().any(|&index| lines[index].kind == DiffDisplayKind::Context) {
+        return true;
+    }
+    let bytes = included.iter().map(|&index| lines[index].text.len() + 1).sum::<usize>();
+    if bytes > budget.bytes || included.len() > budget.lines {
+        return false;
+    }
+    budget.bytes -= bytes;
+    budget.lines -= included.len();
+
+    let source = included
+        .iter()
+        .map(|&index| lines[index].text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let theme = syntax_highlight::get_active_syntax_theme();
+    let highlighted = syntax_highlight::highlight_code_to_anstyle_line_segments(&source, language, theme, true);
+    syntax_lines.extend(
+        included
+            .into_iter()
+            .zip(highlighted)
+            .filter(|(index, _)| lines[*index].kind == DiffDisplayKind::Context),
+    );
+    true
+}
+
+/// Index ranges of the files in a diff. Text before the first file belongs to it.
+fn file_ranges(lines: &[DiffDisplayLine]) -> Vec<Range<usize>> {
+    let is_metadata =
+        |line: &DiffDisplayLine, prefix: &str| line.kind == DiffDisplayKind::Metadata && line.text.starts_with(prefix);
+    // Git output repeats each file as `---`/`+++`; plain diffs have only those.
+    let prefix = if lines.iter().any(|line| is_metadata(line, "diff --git ")) {
+        "diff --git "
+    } else {
+        "--- "
+    };
+    ranges_starting_at(lines, 0..lines.len(), |line| is_metadata(line, prefix))
+}
+
+/// Splits `range` before every line that `starts`, dropping empty pieces.
+fn ranges_starting_at(
+    lines: &[DiffDisplayLine],
+    range: Range<usize>,
+    starts: impl Fn(&DiffDisplayLine) -> bool,
+) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut start = range.start;
+    for index in range.clone() {
+        if index > start && starts(&lines[index]) {
+            ranges.push(start..index);
+            start = index;
+        }
+    }
+    if start < range.end {
+        ranges.push(start..range.end);
+    }
+    ranges
+}
+
+/// New-side path named by the headers of one file.
+fn file_header_path(lines: &[DiffDisplayLine]) -> Option<String> {
+    lines
+        .iter()
+        .take_while(|line| line.kind == DiffDisplayKind::Metadata)
+        .filter(|line| !line.text.starts_with("--- "))
+        .filter_map(|line| parse_diff_git_path(&line.text).or_else(|| parse_diff_marker_path(&line.text)))
+        .last()
 }

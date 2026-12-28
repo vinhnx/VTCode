@@ -15,7 +15,7 @@ fn diff_overlay_defaults_to_edit_approval_mode() {
     );
 
     assert_eq!(preview.mode, app_types::DiffPreviewMode::EditApproval);
-    assert!(preview.current_hunk_ref().is_some());
+    assert_eq!(preview.hunk_count(), 1);
 }
 
 #[test]
@@ -267,6 +267,54 @@ fn diff_overlay_opens_from_unified_preview_for_completed_edit_review() {
     );
 }
 
+fn open_unified_review(session: &mut AppSession, file_path: &str, unified: &str) {
+    session.show_diff_overlay(app_types::DiffOverlayRequest {
+        file_path: file_path.to_string(),
+        before: String::new(),
+        after: String::new(),
+        hunks: Vec::new(),
+        current_hunk: 0,
+        mode: app_types::DiffPreviewMode::ReadonlyReview,
+        unified: Some(unified.to_string()),
+    });
+}
+
+#[test]
+fn diff_review_shows_commit_output_instead_of_an_empty_body() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    let unified = "commit 0123abc\nAuthor: Dev <dev@example.com>\n\n    Rename a value\n\n\
+                   diff --git a/src/main.rs b/src/main.rs\n--- a/src/main.rs\n+++ b/src/main.rs\n\
+                   @@ -1,2 +1,2 @@\n fn main() {\n-old();\n+renamed();\n";
+    open_unified_review(&mut session, "src/main.rs", unified);
+
+    let joined = rendered_app_session_lines(&mut session, VIEW_ROWS).join("\n");
+    assert!(joined.contains("renamed();"), "the change must be visible: {joined}");
+    assert!(joined.contains("(+1 -1)"), "counts must match the body: {joined}");
+}
+
+#[test]
+fn diff_review_names_every_file_and_steps_through_their_hunks() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    let unified = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-a\n+A\n\
+                   diff --git a/src/b.rs b/src/b.rs\n--- a/src/b.rs\n+++ b/src/b.rs\n@@ -1 +1,2 @@\n-b\n+B\n+C\n";
+    open_unified_review(&mut session, "src/a.rs", unified);
+
+    let joined = rendered_app_session_lines(&mut session, VIEW_ROWS).join("\n");
+    assert!(joined.contains("+++ b/src/b.rs"), "the second file must be named: {joined}");
+    assert!(joined.contains("(+3 -2)"), "counts must cover both files: {joined}");
+
+    let _ = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    let state = session.diff_preview_state().expect("review stays open");
+    assert_eq!(state.current_hunk, 1);
+    assert_eq!(state.display_lines[state.scroll_offset].text, "@@ -1 +1,2 @@");
+}
+
+/// Show `notice` as the newest transcript line and activate it.
+fn open_notice(session: &mut AppSession, notice: &str) -> bool {
+    session.core.push_line(InlineMessageKind::Tool, vec![make_segment(notice)]);
+    session.open_diff_review_at_line(session.core.lines.len() - 1)
+}
+
 #[test]
 fn diff_review_anchor_activation_opens_readonly_review() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
@@ -279,7 +327,7 @@ fn diff_review_anchor_activation_opens_readonly_review() {
         notice: notice.clone(),
     });
 
-    assert!(session.open_diff_review_for_notice(&notice));
+    assert!(open_notice(&mut session, &notice));
     let state = session.diff_preview_state().expect("review overlay opens from anchor");
     assert_eq!(state.mode, app_types::DiffPreviewMode::ReadonlyReview);
     assert!(
@@ -306,7 +354,7 @@ fn diff_review_activation_prefers_specific_path_over_generic_label() {
     });
 
     let notice = "… +5 lines — review full diff for src/main.rs".to_string();
-    assert!(session.open_diff_review_for_notice(&notice));
+    assert!(open_notice(&mut session, &notice));
     let state = session.diff_preview_state().expect("specific path activation");
     assert!(
         state.display_lines.iter().any(|line| line.text.contains("let new = 2")),
@@ -332,7 +380,7 @@ fn diff_review_activation_refuses_ambiguous_notice_with_multiple_anchors() {
     });
 
     // Path-less streams-style omission copy must not open an arbitrary body.
-    assert!(!session.open_diff_review_for_notice("... 4 lines omitted ... — review full diff"));
+    assert!(!open_notice(&mut session, "... 4 lines omitted ... — review full diff"));
     assert!(session.diff_preview_state().is_none());
 }
 
@@ -435,4 +483,140 @@ fn diff_overlay_resize_preserves_the_transcript_scroll_anchor() {
     let after = session.core.transcript_scroll_anchor().expect("history anchor after overlay");
 
     assert_eq!(after, before);
+}
+
+#[test]
+fn diff_review_opens_again_and_never_swaps_files() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    let notice = |file: &str| format!("… +2 lines — review full diff for {file}");
+    for (file, unified) in [
+        ("src/a.rs", "@@ -1 +1 @@\n-a\n+first\n"),
+        ("src/b.rs", "@@ -1 +1 @@\n-b\n+second\n"),
+    ] {
+        session.record_diff_review(vtcode_commons::ui_protocol::DiffReviewAnchor {
+            file_path: file.to_string(),
+            unified: unified.to_string(),
+            omitted_lines: 2,
+            notice: notice(file),
+        });
+    }
+
+    for _ in 0..2 {
+        assert!(open_notice(&mut session, &notice("src/a.rs")));
+        let state = session.diff_preview_state().expect("review opens");
+        assert!(state.display_lines.iter().any(|line| line.text == "first"), "{:?}", state.display_lines);
+        session.close_diff_overlay();
+    }
+}
+
+#[test]
+fn diff_overlay_paints_the_theme_background_behind_every_cell() {
+    use ratatui::style::Color;
+    use vtcode_commons::ui_protocol::DiffPreviewMode as DiffLayoutMode;
+
+    for layout in [DiffLayoutMode::Inline, DiffLayoutMode::SideBySide] {
+        let theme = InlineTheme {
+            background: Some(RgbColor(1, 2, 3).into()),
+            foreground: Some(RgbColor(200, 201, 202).into()),
+            ..InlineTheme::default()
+        };
+        let mut session = AppSession::new(theme, None, VIEW_ROWS);
+        session.core.appearance.diff_preview_mode = layout;
+        open_unified_review(&mut session, "notes.md", "@@ -1,2 +1,2 @@\n same\n-old\n+new\n");
+        session.core.apply_view_rows(VIEW_ROWS);
+        let mut terminal = Terminal::new(TestBackend::new(VIEW_WIDTH, VIEW_ROWS)).expect("test terminal");
+        let frame = terminal.draw(|frame| session.render(frame)).expect("draw");
+
+        let unpainted = frame.buffer.content().iter().filter(|cell| cell.bg == Color::Reset).count();
+        assert_eq!(unpainted, 0, "{layout:?}: the terminal background shows through");
+        let context = frame
+            .buffer
+            .content()
+            .windows(4)
+            .find(|cells| cells.iter().map(|cell| cell.symbol()).collect::<String>() == "same");
+        assert_eq!(context.expect("context row")[0].fg, Color::Rgb(200, 201, 202), "{layout:?}");
+    }
+}
+
+/// Tall enough to show both notices at once.
+const TWO_NOTICE_ROWS: u16 = 30;
+
+/// Record two edits of one file that show the same notice.
+fn session_with_two_equal_notices(notice: &str) -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, TWO_NOTICE_ROWS);
+    for change in ["first", "second"] {
+        session.record_diff_review(vtcode_commons::ui_protocol::DiffReviewAnchor {
+            file_path: "src/wide.rs".to_string(),
+            unified: format!("@@ -1 +1 @@\n-old\n+{change}\n"),
+            omitted_lines: 0,
+            notice: notice.to_string(),
+        });
+        session
+            .core
+            .push_line(InlineMessageKind::Tool, vec![make_segment(&format!("    {notice}"))]);
+        session
+            .core
+            .push_line(InlineMessageKind::Agent, vec![make_segment("next step")]);
+    }
+    session
+}
+
+/// Click every transcript row that shows `text` and list the change each opened.
+fn changes_opened_by_clicking(session: &mut AppSession, text: &str) -> Vec<String> {
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let screen = rendered_app_session_lines(session, TWO_NOTICE_ROWS);
+    let rows: Vec<usize> = (0..screen.len()).filter(|&row| screen[row].contains(text)).collect();
+    rows.into_iter()
+        .map(|row| {
+            let row = u16::try_from(row).expect("screen row");
+            left_click_app_session(session, &tx, 6, row, KeyModifiers::NONE);
+            let state = session.diff_preview_state().expect("the notice opens a review");
+            let added = state
+                .display_lines
+                .iter()
+                .find(|line| line.kind == vtcode_diff::DiffDisplayKind::Addition)
+                .expect("added line")
+                .text
+                .clone();
+            session.close_diff_overlay();
+            let _ = rendered_app_session_lines(session, TWO_NOTICE_ROWS);
+            added
+        })
+        .collect()
+}
+
+#[test]
+fn equal_notices_open_the_edit_they_belong_to() {
+    let mut session = session_with_two_equal_notices("… diff truncated — review full diff for src/wide.rs");
+    assert_eq!(changes_opened_by_clicking(&mut session, "review full diff"), ["first", "second"]);
+}
+
+#[test]
+fn every_row_of_a_wrapped_notice_opens_its_edit() {
+    let folder = "a_rather_long_folder_name/".repeat(4);
+    let notice = format!("… diff truncated — review full diff for {folder}wide.rs");
+    let mut session = session_with_two_equal_notices(&notice);
+    for row_text in ["diff truncated", "wide.rs"] {
+        assert_eq!(changes_opened_by_clicking(&mut session, row_text), ["first", "second"], "{row_text}");
+    }
+}
+
+#[test]
+fn a_notice_without_its_stored_diff_opens_nothing() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.record_diff_review(vtcode_commons::ui_protocol::DiffReviewAnchor {
+        file_path: "src/a.rs".to_string(),
+        unified: "@@ -1 +1 @@\n-a\n+A\n".to_string(),
+        omitted_lines: 2,
+        notice: "… +2 lines — review full diff for src/a.rs".to_string(),
+    });
+    // Another edit of the same file whose diff is no longer stored.
+    session
+        .core
+        .push_line(InlineMessageKind::Tool, vec![make_segment("    … +7 lines — review full diff for src/a.rs")]);
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let screen = rendered_app_session_lines(&mut session, VIEW_ROWS);
+    let row = screen.iter().position(|line| line.contains("+7 lines")).expect("notice row");
+    left_click_app_session(&mut session, &tx, 6, u16::try_from(row).expect("screen row"), KeyModifiers::NONE);
+    assert!(session.diff_preview_state().is_none());
 }

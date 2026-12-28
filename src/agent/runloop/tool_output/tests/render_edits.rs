@@ -50,6 +50,10 @@ async fn render_tool_output_write_file_untruncated_preview_can_record_expand_fro
             .iter()
             .any(|a| a.unified.contains("old old") || a.unified.contains("new new"))
     );
+    // The heading already names the file, so its headers are stripped from the
+    // body; the review still has to know which file it shows.
+    assert_eq!(anchors[0].file_path, "src/main.rs");
+    assert!(anchors[0].notice.ends_with("for src/main.rs"), "{:?}", anchors[0].notice);
 }
 #[tokio::test]
 async fn render_tool_output_write_file_uses_canonical_diff_entries() {

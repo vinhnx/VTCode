@@ -8,13 +8,13 @@ pub(super) use vtcode_diff::{DiffDisplayKind, DiffDisplayLine, SideBySideRow};
 pub(super) use crate::agent::runloop::tool_output::collect_inline_output;
 
 pub(super) use super::super::styles::{GitStyles, LsStyles};
+pub(super) use super::diff_blocks::wrap_pane_line;
 pub(super) use super::{
     EXEC_SESSION_OUTPUT_MAX_LINES, HiddenLinesNoticeKind, MAX_LINE_LENGTH, collect_run_command_preview,
-    diff_language_hint_from_content, format_diff_line_with_gutter_and_syntax,
-    format_diff_line_with_gutter_and_syntax_to_width, format_side_by_side_row_ansi, hidden_lines_notice,
-    hidden_lines_notice_with, highlight_diff_body_with_syntax, highlight_diff_content, is_exec_session_tool,
-    language_hint_for_display_line, render_diff_content_block, render_preview_line, render_stream_section,
-    select_render_line_style, should_show_diff_gutter, strip_ansi_codes, syntax_segments_for_diff_body, trim_to_tail,
+    format_diff_line_with_gutter, format_diff_line_with_gutter_to_width, format_side_by_side_row_ansi,
+    hidden_lines_notice, hidden_lines_notice_with, highlight_diff_content, is_exec_session_tool,
+    render_diff_content_block, render_preview_line, render_stream_section, resolve_diff_review_path,
+    select_render_line_style, should_show_diff_gutter, strip_ansi_codes, trim_to_tail,
 };
 pub(super) use smallvec::SmallVec;
 pub(super) use vtcode_core::config::ToolOutputMode;

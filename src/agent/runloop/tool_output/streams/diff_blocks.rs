@@ -9,41 +9,13 @@ use super::*;
 pub(crate) fn render_diff_content_block(
     renderer: &mut AnsiRenderer,
     diff_content: &str,
+    file_path: Option<&str>,
     tool_name: Option<&str>,
     git_styles: &GitStyles,
     ls_styles: &LsStyles,
     fallback_style: MessageStyle,
     mode: ToolOutputMode,
     tail_limit: usize,
-) -> Result<()> {
-    let language = diff_language_hint_from_content(diff_content);
-    render_diff_content_block_with_language(
-        renderer,
-        diff_content,
-        tool_name,
-        git_styles,
-        ls_styles,
-        fallback_style,
-        mode,
-        tail_limit,
-        language.as_deref(),
-    )
-}
-
-#[allow(
-    clippy::too_many_arguments,
-    reason = "Intentional compatibility, platform, or test-only suppression."
-)]
-pub(crate) fn render_diff_content_block_with_language(
-    renderer: &mut AnsiRenderer,
-    diff_content: &str,
-    tool_name: Option<&str>,
-    git_styles: &GitStyles,
-    ls_styles: &LsStyles,
-    fallback_style: MessageStyle,
-    mode: ToolOutputMode,
-    tail_limit: usize,
-    language: Option<&str>,
 ) -> Result<()> {
     let diff_lines = display_lines_from_unified_diff(diff_content);
     let effective_limit = if renderer.prefers_untruncated_output() || matches!(mode, ToolOutputMode::Full) {
@@ -51,13 +23,22 @@ pub(crate) fn render_diff_content_block_with_language(
     } else {
         tail_limit
     };
-    let bounded_lines = bounded_display_lines(&diff_lines, effective_limit);
-    let lines_slice = bounded_lines.as_slice();
-    let vertical_omitted = lines_slice.len() < diff_lines.len();
-    let line_number_width = diff_display_line_number_width(lines_slice);
+    let mut bounded_lines = bounded_display_lines(&diff_lines, effective_limit);
+    // The omission row takes one of the retained places.
+    let omitted_lines = if bounded_lines.len() < diff_lines.len() {
+        (diff_lines.len() + 1).saturating_sub(bounded_lines.len())
+    } else {
+        0
+    };
+    let line_number_width = diff_display_line_number_width(&bounded_lines);
     let available_width = renderer.diff_content_width(fallback_style);
     let wrap_for_reflow = renderer.prefers_untruncated_output();
-    let review_path = resolve_diff_review_path(diff_content);
+    let review_path = file_path
+        .filter(|path| !is_generic_diff_review_label(path))
+        .map_or_else(|| resolve_diff_review_path(diff_content), str::to_owned);
+    // A click finds the stored diff by this text, so the row and the anchor share it.
+    let notice =
+        vtcode_commons::ui_protocol::diff_review_notice(&review_path, omitted_lines as u64, omitted_lines == 0);
     let pretruncated = is_pretruncated_diff_content(diff_content);
     let has_row_background = git_styles.add.as_ref().is_some_and(|style| style.get_bg_color().is_some());
     let show_gutter_probe = should_show_diff_gutter(
@@ -69,99 +50,64 @@ pub(crate) fn render_diff_content_block_with_language(
     // Expandable "full diff" is only honest when the function still holds the
     // complete body in `diff_content` and we clipped it for display.
     let can_expand_full = wrap_for_reflow && !pretruncated;
+    if can_expand_full && omitted_lines > 0 {
+        advertise_full_review(&mut bounded_lines, &notice);
+    }
+    let lines_slice = bounded_lines.as_slice();
     let safety_capped = can_expand_full
         && lines_slice
             .iter()
             .any(|line| line_exceeds_wrap_safety_cap(line, line_number_width, show_gutter_probe));
 
-    // Bound syntect cost: large previews fall back to solid tints so a
-    // 100-file `apply_patch` stays O(n) tinting instead of O(n) parses.
-    // `should_highlight`-style byte budget, applied once per block.
-    let language = if diff_content.len() > 50_000 { None } else { language };
-
-    if renderer.diff_preview_mode() == vtcode_commons::ui_protocol::DiffPreviewMode::SideBySide
+    let result = if renderer.diff_preview_mode() == vtcode_commons::ui_protocol::DiffPreviewMode::SideBySide
         && diff_side_by_side_fits(available_width)
     {
-        let result =
-            render_diff_content_side_by_side_with_language(renderer, lines_slice, git_styles, fallback_style, language);
-        if can_expand_full && (vertical_omitted || safety_capped) {
-            attach_diff_review_anchor(
-                renderer,
-                diff_content,
-                diff_lines.len().saturating_sub(lines_slice.len()),
-                safety_capped,
-                review_path.as_str(),
-            );
-        }
-        return result;
-    }
-
-    // Without ANSI styling the row tint and foreground fallback disappear,
-    // so keep the marker/line-number gutter as the only remaining add/delete
-    // distinction even when the content width is narrow.
-    let show_gutter = show_gutter_probe;
-    let result = render_diff_content_inline_with_language(
-        renderer,
-        lines_slice,
-        tool_name,
-        git_styles,
-        ls_styles,
-        fallback_style,
-        line_number_width,
-        show_gutter,
-        language,
-        review_path.as_str(),
-        can_expand_full,
-    );
-    if can_expand_full && (vertical_omitted || safety_capped) {
-        attach_diff_review_anchor(
+        render_diff_content_side_by_side(renderer, lines_slice, git_styles, fallback_style)
+    } else {
+        // Without ANSI styling the row tint and foreground fallback disappear,
+        // so keep the marker/line-number gutter as the only remaining add/delete
+        // distinction even when the content width is narrow.
+        render_diff_content_inline(
             renderer,
-            diff_content,
-            diff_lines.len().saturating_sub(lines_slice.len()),
-            safety_capped,
-            review_path.as_str(),
-        );
-        if safety_capped && !vertical_omitted {
+            lines_slice,
+            tool_name,
+            git_styles,
+            ls_styles,
+            fallback_style,
+            line_number_width,
+            show_gutter_probe,
+        )
+    };
+    if can_expand_full && (omitted_lines > 0 || safety_capped) {
+        renderer.record_diff_review(vtcode_commons::ui_protocol::DiffReviewAnchor {
+            file_path: review_path,
+            unified: diff_content.to_owned(),
+            omitted_lines: omitted_lines as u64,
+            notice: notice.clone(),
+        });
+        if omitted_lines == 0 {
             // Spec S2.1: safety-cap truncation must advertise expand even when
             // the vertical budget retained every logical row.
-            let notice = vtcode_commons::ui_protocol::diff_review_notice(&review_path, 0, true);
             renderer.line(MessageStyle::ToolDetail, &notice)?;
         }
     }
     result
 }
 
-/// Attach a UI-only expand payload when the transcript body was clipped and
-/// `diff_content` still holds the complete source body.
-fn attach_diff_review_anchor(
-    renderer: &AnsiRenderer,
-    diff_content: &str,
-    omitted_lines: usize,
-    safety_capped: bool,
-    file_path: &str,
-) {
-    if diff_content.is_empty() || (omitted_lines == 0 && !safety_capped) || is_pretruncated_diff_content(diff_content) {
-        return;
+/// Turns the omission row into the notice that opens the full review.
+fn advertise_full_review(lines: &mut [DiffDisplayLine], notice: &str) {
+    for line in lines.iter_mut().filter(|line| line.kind == DiffDisplayKind::Metadata) {
+        if parse_omitted_line_count(&line.text).is_some() {
+            notice.clone_into(&mut line.text);
+        }
     }
-    let file_path = if is_generic_diff_review_label(file_path) {
-        resolve_diff_review_path(diff_content)
-    } else {
-        file_path.to_owned()
-    };
-    let notice = vtcode_commons::ui_protocol::diff_review_notice(&file_path, omitted_lines as u64, safety_capped);
-    renderer.record_diff_review(vtcode_commons::ui_protocol::DiffReviewAnchor {
-        file_path,
-        unified: diff_content.to_owned(),
-        omitted_lines: omitted_lines as u64,
-        notice,
-    });
 }
 
 #[allow(
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
-fn render_diff_content_inline_with_language(
+fn render_diff_content_inline(
     renderer: &mut AnsiRenderer,
     lines_slice: &[DiffDisplayLine],
     tool_name: Option<&str>,
@@ -170,9 +116,6 @@ fn render_diff_content_inline_with_language(
     fallback_style: MessageStyle,
     line_number_width: usize,
     show_gutter: bool,
-    language: Option<&str>,
-    review_path: &str,
-    can_expand_full: bool,
 ) -> Result<()> {
     let color_enabled = renderer.capabilities().supports_color();
     let target_width = renderer.diff_content_width(fallback_style);
@@ -187,36 +130,13 @@ fn render_diff_content_inline_with_language(
     };
     let mut formatted_buffer = String::with_capacity(256);
     let mut display_buffer = String::with_capacity(256);
-    // Explicit `language` (single-file file-ops previews) wins for every row.
-    // Otherwise track the current file from `diff --git` / `---` / `+++`
-    // headers so multi-file diffs highlight each file with its own grammar
-    // instead of the first file's grammar.
-    let mut current_hint: Option<String> = None;
-
     for line in lines_slice {
-        if language.is_none()
-            && matches!(line.kind, DiffDisplayKind::Metadata)
-            && let Some(hint) = language_hint_for_display_line(line)
-        {
-            current_hint = Some(hint);
-        }
-        let effective_language = language.or(current_hint.as_deref());
         display_buffer.clear();
         let raw_line = diff_display_text(line, line_number_width, show_gutter);
         if raw_line.is_empty() {
             continue;
         }
-        // Expandable omission copy only when the full body is still available
-        // for review (not a pre-truncated registry excerpt).
-        if can_expand_full && wrap_for_reflow && raw_line.contains("lines omitted") {
-            if let Some(omitted) = parse_omitted_line_count(&raw_line) {
-                display_buffer.push_str(&vtcode_commons::ui_protocol::diff_review_notice(review_path, omitted, false));
-            } else if !raw_line.contains("review full diff") {
-                display_buffer.push_str(&format!("{raw_line} — review full diff for {review_path}"));
-            } else {
-                display_buffer.push_str(&raw_line);
-            }
-        } else if display_width(&raw_line) > max_line_width {
+        if display_width(&raw_line) > max_line_width {
             display_buffer.push_str(&truncate_with_ellipsis(&raw_line, max_line_width, "..."));
         } else {
             display_buffer.push_str(&raw_line);
@@ -238,7 +158,6 @@ fn render_diff_content_inline_with_language(
         }
 
         let line_style = select_render_line_style(line, &display_buffer, tool_name, git_styles, ls_styles);
-        let line_style = semantic_diff_line_style(line, line_style, git_styles);
         let word_bg = match line.kind {
             DiffDisplayKind::Addition => git_styles.add_word.and_then(|s| s.get_bg_color()),
             DiffDisplayKind::Deletion => git_styles.remove_word.and_then(|s| s.get_bg_color()),
@@ -249,7 +168,7 @@ fn render_diff_content_inline_with_language(
         let rendered_owned = if color_enabled
             && (!show_gutter || target_width.is_none_or(|width| width >= diff_gutter_width(line_number_width)))
         {
-            Some(format_diff_line_with_gutter_and_syntax_to_width(
+            Some(format_diff_line_with_gutter_to_width(
                 line,
                 line_style,
                 line_number_width,
@@ -257,7 +176,6 @@ fn render_diff_content_inline_with_language(
                 git_styles,
                 target_width,
                 show_gutter,
-                effective_language,
                 wrap_for_reflow,
                 &mut formatted_buffer,
             ))
@@ -296,12 +214,11 @@ fn render_diff_content_inline_with_language(
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
-fn render_diff_content_side_by_side_with_language(
+fn render_diff_content_side_by_side(
     renderer: &mut AnsiRenderer,
     lines_slice: &[DiffDisplayLine],
     git_styles: &GitStyles,
     fallback_style: MessageStyle,
-    language: Option<&str>,
 ) -> Result<()> {
     let rows = side_by_side_rows(lines_slice);
     let line_number_width = diff_display_line_number_width(lines_slice);
@@ -320,22 +237,17 @@ fn render_diff_content_side_by_side_with_language(
     } else {
         total_width.min(MAX_LINE_LENGTH)
     };
-    let mut current_hint: Option<String> = None;
-
-    for row in rows {
-        // Track the current file from full-width metadata so each pane
-        // highlights with its own grammar when no explicit hint is given.
-        if language.is_none()
-            && row.is_full_width()
-            && let Some(left) = row.left.as_ref()
-            && matches!(left.kind, DiffDisplayKind::Metadata)
-            && let Some(hint) = language_hint_for_display_line(left)
-        {
-            current_hint = Some(hint);
+    let body_width = pane_width.saturating_sub(pane_gutter_width(line_number_width));
+    let rows = rows.into_iter().flat_map(|row| {
+        if wrap_for_reflow {
+            wrap_side_by_side_row(row, body_width)
+        } else {
+            vec![row]
         }
-        let effective_language = language.or(current_hint.as_deref());
+    });
+    for row in rows {
         display_buffer.clear();
-        let raw_line = format_side_by_side_row_plain_to_width(&row, line_number_width, pane_width, wrap_for_reflow);
+        let raw_line = format_side_by_side_row_plain_to_width(&row, line_number_width, pane_width);
         if raw_line.is_empty() {
             continue;
         }
@@ -368,14 +280,7 @@ fn render_diff_content_side_by_side_with_language(
         // Pass a bg-less override so an empty left/right cell cannot inherit
         // the sibling pane's tint via the line-level style.
         let rendered_owned = if color_enabled && !was_truncated {
-            Some(format_side_by_side_row_ansi(
-                &row,
-                line_number_width,
-                pane_width,
-                git_styles,
-                effective_language,
-                &mut formatted_buffer,
-            ))
+            Some(format_side_by_side_row_ansi(&row, line_number_width, pane_width, git_styles, &mut formatted_buffer))
         } else {
             None
         };
@@ -394,47 +299,94 @@ fn render_diff_content_side_by_side_with_language(
     Ok(())
 }
 
-/// Plain-text dual-pane row for fallback / truncation.
-fn format_side_by_side_row_plain_to_width(
-    row: &SideBySideRow,
-    number_width: usize,
-    pane_width: usize,
-    wrap_for_reflow: bool,
-) -> String {
-    if row.is_full_width() {
-        return row.left.as_ref().map(|l| l.text.clone()).unwrap_or_default();
-    }
-    let left = pane_cell_plain(row.left.as_ref(), number_width, pane_width, wrap_for_reflow);
-    let right = pane_cell_plain(row.right.as_ref(), number_width, pane_width, wrap_for_reflow);
-    format!("{left}│{right}")
+/// Marker, line number, and `│` in front of a pane's source text.
+fn pane_gutter_width(number_width: usize) -> usize {
+    1 + number_width + 1
 }
 
-fn pane_cell_plain(
-    line: Option<&DiffDisplayLine>,
-    number_width: usize,
-    pane_width: usize,
-    wrap_for_reflow: bool,
-) -> String {
-    let Some(line) = line else {
-        return " ".repeat(pane_width);
-    };
+/// Splits a row whose text is wider than its pane. The transcript cannot reflow
+/// paired panes later, so each pane has to wrap before the row is emitted.
+fn wrap_side_by_side_row(row: SideBySideRow, body_width: usize) -> Vec<SideBySideRow> {
+    let fits =
+        |line: &Option<DiffDisplayLine>| line.as_ref().is_none_or(|line| display_width(&line.text) <= body_width);
+    if row.is_full_width() || (fits(&row.left) && fits(&row.right)) {
+        return vec![row];
+    }
+    let wrap = |line: Option<DiffDisplayLine>| line.map_or_else(Vec::new, |line| wrap_pane_line(&line, body_width));
+    let mut left = wrap(row.left).into_iter();
+    let mut right = wrap(row.right).into_iter();
+    std::iter::from_fn(|| match (left.next(), right.next()) {
+        (None, None) => None,
+        (left, right) => Some(SideBySideRow { left, right }),
+    })
+    .collect()
+}
+
+/// Hard-wraps one source line, up to the safety cap. Only the first part keeps
+/// the line numbers: a part without a number is a continuation.
+pub(super) fn wrap_pane_line(line: &DiffDisplayLine, width: usize) -> Vec<DiffDisplayLine> {
+    let text = truncate_chars_to_width(&line.text, DIFF_WRAP_SOURCE_MAX_WIDTH);
+    let mut parts = Vec::new();
+    let mut rest = text.as_str();
+    let mut start = 0usize;
+    loop {
+        let fitting = truncate_chars_to_width(rest, width).len();
+        // A glyph wider than the pane still has to advance.
+        let taken = fitting.max(rest.chars().next().map_or(0, char::len_utf8));
+        let (chunk, tail) = rest.split_at(taken);
+        let end = start + taken;
+        let first = start == 0;
+        let mut part = DiffDisplayLine::body(
+            line.kind,
+            line.old_line.filter(|_| first),
+            line.new_line.filter(|_| first),
+            chunk.to_owned(),
+        );
+        part.changed = line
+            .changed
+            .iter()
+            .map(|&(from, to)| (from.max(start), to.min(end)))
+            .filter(|(from, to)| from < to)
+            .map(|(from, to)| (from - start, to - start))
+            .collect();
+        parts.push(part);
+        start = end;
+        rest = tail;
+        if rest.is_empty() {
+            return parts;
+        }
+    }
+}
+
+/// Marker and number shown in a pane's gutter; both blank on a continuation.
+fn pane_gutter(line: &DiffDisplayLine) -> (char, String) {
     let (marker, number) = match line.kind {
         DiffDisplayKind::Addition => ('+', line.new_line),
         DiffDisplayKind::Deletion => ('-', line.old_line),
         _ => (' ', line.new_line.or(line.old_line)),
     };
-    let no = number.map(|n| n.to_string()).unwrap_or_default();
-    let gutter = format!("{marker}{no:>number_width$}│");
-    let body_width = if wrap_for_reflow {
-        DIFF_WRAP_SOURCE_MAX_WIDTH
-    } else {
-        pane_width.saturating_sub(gutter.chars().count())
+    number.map_or((' ', String::new()), |number| (marker, number.to_string()))
+}
+
+/// Plain-text dual-pane row for fallback / truncation.
+fn format_side_by_side_row_plain_to_width(row: &SideBySideRow, number_width: usize, pane_width: usize) -> String {
+    if row.is_full_width() {
+        return row.left.as_ref().map(|l| l.text.clone()).unwrap_or_default();
+    }
+    let left = pane_cell_plain(row.left.as_ref(), number_width, pane_width);
+    let right = pane_cell_plain(row.right.as_ref(), number_width, pane_width);
+    format!("{left}│{right}")
+}
+
+fn pane_cell_plain(line: Option<&DiffDisplayLine>, number_width: usize, pane_width: usize) -> String {
+    let Some(line) = line else {
+        return " ".repeat(pane_width);
     };
+    let (marker, no) = pane_gutter(line);
+    let body_width = pane_width.saturating_sub(pane_gutter_width(number_width));
     let body = truncate_chars_to_width(&line.text, body_width);
-    let pad = pane_width
-        .saturating_sub(gutter.chars().count())
-        .saturating_sub(display_width(&body));
-    format!("{gutter}{body}{}", " ".repeat(pad))
+    let pad = body_width.saturating_sub(display_width(&body));
+    format!("{marker}{no:>number_width$}│{body}{}", " ".repeat(pad))
 }
 
 /// ANSI-styled dual-pane row with per-pane backgrounds.
@@ -443,7 +395,6 @@ pub(crate) fn format_side_by_side_row_ansi<'a>(
     number_width: usize,
     pane_width: usize,
     git_styles: &GitStyles,
-    language: Option<&str>,
     out: &'a mut String,
 ) -> &'a str {
     out.clear();
@@ -468,8 +419,8 @@ pub(crate) fn format_side_by_side_row_ansi<'a>(
         return out.as_str();
     }
 
-    let left = format_side_by_side_pane_ansi(row.left.as_ref(), number_width, pane_width, git_styles, language);
-    let right = format_side_by_side_pane_ansi(row.right.as_ref(), number_width, pane_width, git_styles, language);
+    let left = format_side_by_side_pane_ansi(row.left.as_ref(), number_width, pane_width, git_styles);
+    let right = format_side_by_side_pane_ansi(row.right.as_ref(), number_width, pane_width, git_styles);
     // Start the row with a full reset + default bg so nothing carries over
     // from the previous line.
     out.push_str(reset_background);
@@ -495,7 +446,6 @@ fn format_side_by_side_pane_ansi(
     number_width: usize,
     pane_width: usize,
     git_styles: &GitStyles,
-    language: Option<&str>,
 ) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(pane_width + 16);
@@ -514,12 +464,7 @@ fn format_side_by_side_pane_ansi(
         DiffDisplayKind::Deletion => git_styles.remove_word.and_then(|s| s.get_bg_color()),
         _ => None,
     };
-    let (marker, number) = match line.kind {
-        DiffDisplayKind::Addition => ('+', line.new_line),
-        DiffDisplayKind::Deletion => ('-', line.old_line),
-        _ => (' ', line.new_line.or(line.old_line)),
-    };
-    let no = number.map(|n| n.to_string()).unwrap_or_default();
+    let (marker, no) = pane_gutter(line);
 
     // One continuous tint through the whole pane: marker + number + │ + body
     // + pad. No Reset between cells — that would carve out an unstyled gutter
@@ -532,30 +477,23 @@ fn format_side_by_side_pane_ansi(
     // Avoid DIM: its attenuation is terminal-dependent and can fail contrast
     // against the stronger intraline background.
     let gutter_style = AnsiStyle::new().fg_color(Some(git_styles.gutter_fg)).bg_color(bg);
-    // Color-capable rows use the row tint and reserve the stronger tint for
-    // changed spans. ANSI16 uses the bright body foreground fallback.
-    let body_style = match marker {
-        '+' => git_styles.add.unwrap_or_default(),
-        '-' => git_styles.remove.unwrap_or_default(),
+    // Changed text shares the marker foreground; color-capable rows add the row
+    // tint and reserve the stronger tint for changed spans.
+    let body_style = match line.kind {
+        DiffDisplayKind::Addition => git_styles.add.unwrap_or_default(),
+        DiffDisplayKind::Deletion => git_styles.remove.unwrap_or_default(),
         _ => AnsiStyle::new().bg_color(bg),
     };
 
     let _ = write!(out, "{marker_style}{marker}");
     let _ = write!(out, "{gutter_style}{no:>number_width$}│");
-    // Gutter is 1 (sign) + number_width + 1 (│).
-    let body_width = pane_width.saturating_sub(2 + number_width);
+    let body_width = pane_width.saturating_sub(pane_gutter_width(number_width));
     let truncated = display_width(&line.text) > body_width;
     let body = truncate_chars_to_width(&line.text, body_width);
     // Skip chips on truncated rows — `changed` offsets are into the original
     // text and would highlight the wrong slice after truncation.
     let word_ranges: &[(usize, usize)] = if truncated { &[] } else { &line.changed };
-    let highlighted = if truncated {
-        highlight_diff_content(&body, bg, word_ranges, word_bg)
-    } else {
-        highlight_diff_body_with_syntax(&body, language, bg, word_ranges, word_bg, None)
-            .or_else(|| highlight_diff_content(&body, bg, word_ranges, word_bg))
-    };
-    match highlighted {
+    match highlight_diff_content(&body, body_style, word_ranges, word_bg) {
         Some(hl) => {
             out.push_str(&hl);
         }
@@ -565,7 +503,7 @@ fn format_side_by_side_pane_ansi(
     }
     // Pad to exact remaining cells so the pane stays aligned.
     // Track used width in display cells, not chars, to handle wide glyphs.
-    let mut used = 1 + number_width + 1; // sign + number + │
+    let mut used = pane_gutter_width(number_width);
     for ch in body.chars() {
         used += vtcode_commons::display_width::char_display_width_or(ch, 1);
     }

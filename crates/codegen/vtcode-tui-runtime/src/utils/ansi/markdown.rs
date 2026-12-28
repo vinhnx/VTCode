@@ -97,6 +97,7 @@ impl AnsiRenderer {
                 disable_code_block_table_reparse: false,
                 table_max_width: terminal_table_content_width(""),
                 code_block_weight: CodeBlockWeight::Primary,
+                on_terminal_background: true,
             },
         );
         if lines.is_empty() {

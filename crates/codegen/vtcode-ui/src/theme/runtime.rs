@@ -7,6 +7,7 @@ use vtcode_config::constants::ui;
 
 use crate::theme::color_math::{contrast_ratio, ensure_contrast, lighten};
 use crate::theme::registry::theme_definition;
+use crate::theme::scheme::is_light_theme;
 use crate::theme::types::{
     ColorAccessibilityConfig, DEFAULT_THEME_ID, ThemeDefinition, ThemeStyles, ThemeValidationResult,
 };
@@ -93,6 +94,12 @@ pub fn active_styles() -> ThemeStyles {
         return preview.styles.clone();
     }
     ACTIVE.load_full().styles.clone()
+}
+
+/// Report whether the painted theme, preview included, has a light background.
+pub fn active_theme_is_light() -> bool {
+    let theme = PREVIEW.load_full().unwrap_or_else(|| ACTIVE.load_full());
+    is_light_theme(theme.definition.id)
 }
 
 /// Set a preview theme by identifier. The preview is returned by

@@ -2,13 +2,15 @@ use hashbrown::HashMap;
 
 use anstyle::{AnsiColor, Color, Style as AnsiStyle};
 use vtcode_commons::diff_paths::{is_diff_addition_line, is_diff_deletion_line, is_diff_header_line};
-use vtcode_commons::diff_theme::{diff_add_fg, diff_del_fg, diff_gutter_fg};
+use vtcode_commons::diff_theme::{diff_add_fg, diff_del_fg, diff_gutter_fg, diff_meta_fg};
 use vtcode_core::config::constants::tools;
 use vtcode_core::tools::tool_intent;
 use vtcode_core::utils::diff_styles::{
     DiffColorLevel, DiffTheme, diff_add_bg, diff_add_word_bg, diff_del_bg, diff_del_word_bg,
 };
 use vtcode_core::utils::style_helpers::bold_color;
+use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
+use vtcode_ui::tui::utils::diff_styles::active_diff_theme;
 
 pub(crate) struct GitStyles {
     pub(crate) add: Option<AnsiStyle>,
@@ -30,8 +32,20 @@ pub(crate) struct GitStyles {
 }
 
 impl GitStyles {
+    #[cfg(test)]
     pub(crate) fn new() -> Self {
         Self::new_for(DiffTheme::detect(), DiffColorLevel::detect())
+    }
+
+    /// Styles for the background `renderer` draws on: the TUI paints the active
+    /// theme, plain output lands on the terminal's own background.
+    pub(crate) fn for_renderer(renderer: &AnsiRenderer) -> Self {
+        let theme = if renderer.supports_inline_ui() {
+            active_diff_theme()
+        } else {
+            DiffTheme::detect()
+        };
+        Self::new_for(theme, DiffColorLevel::detect())
     }
 
     pub(crate) fn new_for(theme: DiffTheme, level: DiffColorLevel) -> Self {
@@ -40,14 +54,17 @@ impl GitStyles {
         let addition_fg = diff_add_fg(theme, level);
         let deletion_fg = diff_del_fg(theme, level);
         let gutter_fg = diff_gutter_fg(theme, level);
+        let meta_style = AnsiStyle::new()
+            .fg_color(Some(diff_meta_fg(theme, level)))
+            .effects(anstyle::Effects::BOLD);
 
         let body_style = |is_addition: bool| {
             let fg = if is_addition { addition_fg } else { deletion_fg };
-            if level == DiffColorLevel::Ansi16 {
-                AnsiStyle::new().fg_color(Some(fg))
-            } else {
-                AnsiStyle::new().bg_color(if is_addition { addition_bg } else { deletion_bg })
-            }
+            // Changed text shares its marker's foreground, which is
+            // contrast-checked against the row tint and the word chip.
+            AnsiStyle::new()
+                .fg_color(Some(fg))
+                .bg_color(if is_addition { addition_bg } else { deletion_bg })
         };
         let word_style = |is_addition: bool| {
             let bg = if is_addition {
@@ -60,18 +77,10 @@ impl GitStyles {
         Self {
             add: Some(body_style(true)),
             remove: Some(body_style(false)),
-            header: Some(
-                AnsiStyle::new()
-                    .fg_color(Some(Color::Ansi(AnsiColor::Cyan)))
-                    .effects(anstyle::Effects::BOLD),
-            ),
+            header: Some(meta_style),
             file_old: Some(AnsiStyle::new().fg_color(Some(deletion_fg)).effects(anstyle::Effects::BOLD)),
             file_new: Some(AnsiStyle::new().fg_color(Some(addition_fg)).effects(anstyle::Effects::BOLD)),
-            hunk: Some(
-                AnsiStyle::new()
-                    .fg_color(Some(Color::Ansi(AnsiColor::Cyan)))
-                    .effects(anstyle::Effects::BOLD),
-            ),
+            hunk: Some(meta_style),
             add_word: word_style(true),
             remove_word: word_style(false),
             addition_fg,
@@ -235,12 +244,12 @@ mod tests {
         let git = GitStyles::new_for(DiffTheme::Dark, DiffColorLevel::TrueColor);
         let remove = git.remove.expect("remove style should exist");
         let add = git.add.expect("add style should exist");
-        // DIMMED red is unreadable; the row tint carries the body and the
-        // marker remains bright.
+        // DIMMED red is unreadable; the body shares the marker's
+        // contrast-checked foreground on the row tint.
         assert!(!remove.get_effects().contains(Effects::DIMMED));
         assert!(!add.get_effects().contains(Effects::DIMMED));
-        assert_eq!(remove.get_fg_color(), None);
-        assert_eq!(add.get_fg_color(), None);
+        assert_eq!(remove.get_fg_color(), Some(git.deletion_fg));
+        assert_eq!(add.get_fg_color(), Some(git.addition_fg));
         assert_eq!(remove.get_bg_color(), Some(diff_del_bg(DiffTheme::Dark, DiffColorLevel::TrueColor)));
         assert_eq!(add.get_bg_color(), Some(diff_add_bg(DiffTheme::Dark, DiffColorLevel::TrueColor)));
 
@@ -342,5 +351,34 @@ mod tests {
 
         let with_extension = select_line_style(Some("run_pty_cmd"), "helpers.rs", &git, &ls);
         assert!(with_extension.is_some());
+    }
+
+    #[test]
+    #[serial_test::serial(theme_runtime)]
+    fn palette_follows_the_theme_in_the_tui_and_the_terminal_in_plain_output() {
+        use vtcode_commons::ansi_capabilities::{ColorScheme, set_color_scheme_override};
+        use vtcode_tui_runtime::ui::InlineHandle;
+        use vtcode_ui::theme::{active_theme_id, set_active_theme};
+
+        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let inline = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        let plain = AnsiRenderer::stdout();
+        let level = DiffColorLevel::detect();
+        let original = active_theme_id();
+
+        for (theme_id, theme, scheme, terminal) in [
+            ("noir", DiffTheme::Dark, ColorScheme::Light, DiffTheme::Light),
+            ("vitesse-light", DiffTheme::Light, ColorScheme::Dark, DiffTheme::Dark),
+        ] {
+            set_active_theme(theme_id).expect("built-in theme");
+            set_color_scheme_override(Some(scheme));
+            let inline_fg = GitStyles::for_renderer(&inline).addition_fg;
+            let plain_fg = GitStyles::for_renderer(&plain).addition_fg;
+            set_color_scheme_override(None);
+            set_active_theme(&original).expect("restore the previously active theme");
+
+            assert_eq!(inline_fg, diff_add_fg(theme, level), "{theme_id} in the TUI");
+            assert_eq!(plain_fg, diff_add_fg(terminal, level), "{theme_id} in plain output");
+        }
     }
 }

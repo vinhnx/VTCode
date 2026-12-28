@@ -1,0 +1,16 @@
+file src/b.rs +4 -3
+new 3 keep
+old 4 first old
+old 5 second old
+new 4 only new
+new 5 tail
+old 40 forty
+new 39 thirty nine
+new 40 forty
+new 41 forty one
+file src/a.rs +2 -0
+new 1 one
+new 2 two
+file gone.txt +0 -2
+old 1 --- not a header
+old 2 last

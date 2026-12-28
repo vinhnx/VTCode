@@ -252,58 +252,40 @@ impl AppSession {
         // on every clipped preview.
     }
 
-    /// Open full-viewport ReadonlyReview for a completed-edit expand notice.
+    /// Open full-viewport ReadonlyReview for the expand notice on a transcript line.
     ///
-    /// Matching order:
-    /// 1. stored `notice` contained in the clicked transcript text
-    /// 2. longest specific workspace `file_path` contained in that text
-    /// 3. the sole stored anchor, when only one exists
-    ///
-    /// Refuse rather than open an arbitrary last anchor when multiple payloads
-    /// are present and the notice carries no distinctive path. Takes the
-    /// matching anchor out of the session list so unified content is moved,
-    /// not cloned.
-    pub(crate) fn open_diff_review_for_notice(&mut self, notice_text: &str) -> bool {
-        if !notice_text.contains("review full diff") {
-            return false;
+    /// Two edits can show the same notice, so its position decides: the newest
+    /// copy belongs to the newest stored diff with that notice. A notice whose
+    /// diff is no longer stored opens nothing rather than another edit. The
+    /// anchor stays stored because its notice remains in the transcript.
+    pub(crate) fn open_diff_review_at_line(&mut self, line_index: usize) -> bool {
+        fn line_text(segments: &[InlineSegment]) -> String {
+            segments.iter().map(|segment| segment.text.as_str()).collect()
         }
 
-        fn is_generic_label(path: &str) -> bool {
-            vtcode_commons::ui_protocol::is_generic_diff_review_path(path)
-        }
-
-        let by_notice = self
-            .diff_review_anchors
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, anchor)| !anchor.notice.is_empty() && notice_text.contains(anchor.notice.as_str()))
-            .map(|(index, _)| index);
-
-        let mut by_path: Option<usize> = None;
-        for (index, anchor) in self.diff_review_anchors.iter().enumerate() {
-            if is_generic_label(anchor.file_path.as_str()) {
-                continue;
-            }
-            if !notice_text.contains(anchor.file_path.as_str()) {
-                continue;
-            }
-            let better = match by_path {
-                None => true,
-                Some(prev_index) => anchor.file_path.len() > self.diff_review_anchors[prev_index].file_path.len(),
-            };
-            if better {
-                by_path = Some(index);
-            }
-        }
-
-        let index = by_notice
-            .or(by_path)
-            .or_else(|| (self.diff_review_anchors.len() == 1).then_some(0));
-        let Some(index) = index else {
+        let Some(text) = self.core.lines.get(line_index).map(|line| line_text(&line.segments)) else {
             return false;
         };
-        let anchor = self.diff_review_anchors.swap_remove(index);
+        let notice = text.trim();
+        let mut newest_first = self
+            .diff_review_anchors
+            .iter()
+            .rev()
+            .filter(|anchor| anchor.notice == notice)
+            .peekable();
+        if newest_first.peek().is_none() {
+            return false;
+        }
+        let newer_copies = self
+            .core
+            .lines
+            .iter()
+            .skip(line_index + 1)
+            .filter(|line| line_text(&line.segments).trim() == notice)
+            .count();
+        let Some(anchor) = newest_first.nth(newer_copies).cloned() else {
+            return false;
+        };
         self.open_diff_review_anchor(anchor)
     }
 

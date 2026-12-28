@@ -1,0 +1,31 @@
+diff --git a/src/b.rs b/src/b.rs
+index 1111111..2222222 100644
+--- a/src/b.rs
++++ b/src/b.rs
+@@ -3,4 +3,3 @@ fn demo() {
+ keep
+-first old
+-second old
++only new
+ tail
+@@ -40 +39,3 @@
+-forty
++thirty nine
++forty
++forty one
+diff --git a/src/a.rs b/src/a.rs
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/a.rs
+@@ -0,0 +1,2 @@
++one
++two
+diff --git a/gone.txt b/gone.txt
+deleted file mode 100644
+index 4444444..0000000
+--- a/gone.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+---- not a header
+-last

@@ -62,6 +62,9 @@ pub struct RenderMarkdownOptions {
     /// Visual weight applied to fenced code blocks. Only effective in TUI
     /// mode.
     pub code_block_weight: CodeBlockWeight,
+    /// Set when the lines are printed straight onto the terminal background
+    /// instead of a surface painted with the active theme.
+    pub on_terminal_background: bool,
 }
 
 /// A syntax-highlighted text segment.

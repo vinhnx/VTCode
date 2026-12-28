@@ -162,6 +162,7 @@ fn append_markdown_message(handle: &InlineHandle, kind: InlineMessageKind, markd
             disable_code_block_table_reparse: false,
             table_max_width: None,
             code_block_weight: CodeBlockWeight::Primary,
+            on_terminal_background: false,
         },
     );
 

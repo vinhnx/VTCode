@@ -6,7 +6,7 @@ use super::{
 use crate::tui::core_tui::app::types::{DiffPreviewMode, DiffPreviewState};
 use crate::tui::ui::syntax_highlight::DiffScopeBackgroundRgbs;
 use crate::tui::utils::diff_styles::{
-    DiffColorLevel, DiffLineType, DiffTheme, diff_render_style_context_for, style_line_bg, style_word_bg,
+    DiffColorLevel, DiffLineType, DiffTheme, diff_render_style_context_for, style_line_bg, style_sign, style_word_bg,
 };
 use ratatui::text::{Line, Span};
 use vtcode_commons::ui_protocol::DiffPreviewMode as DiffLayoutMode;
@@ -195,7 +195,7 @@ fn configured_side_by_side_resolves_back_after_resize() {
 }
 
 #[test]
-fn preview_caches_syntax_segments_for_each_hunk_line() {
+fn preview_caches_syntax_for_unchanged_lines_only() {
     let preview = DiffPreviewState::new_with_mode(
         "src/main.rs".to_owned(),
         "fn main() {\n    let old = 1;\n}\n".to_owned(),
@@ -203,20 +203,137 @@ fn preview_caches_syntax_segments_for_each_hunk_line() {
         Vec::new(),
         DiffPreviewMode::ReadonlyReview,
     );
-    let body_line_count = preview.document.hunks.iter().map(|hunk| hunk.lines.len()).sum::<usize>();
+    let cached: Vec<bool> = (0..preview.display_lines.len())
+        .map(|index| preview.syntax_segments(index).is_some())
+        .collect();
 
-    assert_eq!(preview.syntax_lines.len(), body_line_count);
-    assert!(preview.document.hunks.iter().flat_map(|hunk| &hunk.lines).all(|line| {
-        preview
-            .syntax_segments(
-                match line.kind {
-                    vtcode_diff::DiffLineKind::Context => DiffDisplayKind::Context,
-                    vtcode_diff::DiffLineKind::Addition => DiffDisplayKind::Addition,
-                    vtcode_diff::DiffLineKind::Deletion => DiffDisplayKind::Deletion,
-                },
-                line.old_line,
-                line.new_line,
-            )
-            .is_some()
-    }));
+    // Hunk header, `fn main() {`, `-old`, `+new`, `}`.
+    assert_eq!(cached, [false, true, false, false, true]);
+}
+
+#[test]
+fn changed_rows_use_the_marker_foreground_and_context_keeps_syntax() {
+    let syntax_fg = anstyle::Color::Rgb(anstyle::RgbColor(1, 2, 3));
+    let syntax = [(anstyle::Style::new().fg_color(Some(syntax_fg)), "let value = 2;".to_owned())];
+    for theme in [DiffTheme::Light, DiffTheme::Dark] {
+        let context =
+            diff_render_style_context_for(theme, DiffColorLevel::TrueColor, DiffScopeBackgroundRgbs::default());
+        for (kind, line_type) in [
+            (DiffDisplayKind::Addition, DiffLineType::Insert),
+            (DiffDisplayKind::Deletion, DiffLineType::Delete),
+        ] {
+            let mut line = DiffDisplayLine::body(kind, Some(7), Some(7), "let value = 2;".to_owned());
+            line.changed = vec![(4, 9)];
+            let marker_fg = style_sign(line_type, context).fg;
+            assert!(marker_fg.is_some());
+            for rendered in [
+                build_inline_diff_line(&line, Some(&syntax), 0, context, 40, 3, true),
+                build_side_pane_line(&line, Some(&syntax), 0, context, 40),
+            ] {
+                let body: Vec<_> = rendered.spans[3..]
+                    .iter()
+                    .filter(|span| !span.content.trim().is_empty())
+                    .collect();
+                assert_eq!(body.len(), 3, "the changed word keeps its own chip: {body:?}");
+                assert!(body.iter().all(|span| span.style.fg == marker_fg), "{theme:?} {kind:?}: {body:?}");
+            }
+        }
+
+        let line = DiffDisplayLine::body(DiffDisplayKind::Context, Some(7), Some(7), "let value = 2;".to_owned());
+        for rendered in [
+            build_inline_diff_line(&line, Some(&syntax), 0, context, 40, 3, true),
+            build_side_pane_line(&line, Some(&syntax), 0, context, 40),
+        ] {
+            assert_eq!(rendered.spans[3].style.fg, Some(ratatui::style::Color::Rgb(1, 2, 3)));
+        }
+    }
+}
+
+/// Foreground of the first painted cell of `needle`, or `None` when absent.
+fn painted_foreground(buffer: &ratatui::buffer::Buffer, needle: &str) -> Option<ratatui::style::Color> {
+    let area = *buffer.area();
+    (area.top()..area.bottom()).find_map(|y| {
+        let row: Vec<&str> = (area.left()..area.right()).map(|x| buffer[(x, y)].symbol()).collect();
+        let column = row.concat().find(needle)?;
+        let cell = row
+            .iter()
+            .scan(0usize, |end, symbol| {
+                *end += symbol.len();
+                Some(*end)
+            })
+            .position(|end| end > column)?;
+        Some(buffer[(area.left() + cell as u16, y)].fg)
+    })
+}
+
+#[test]
+fn context_lines_with_equal_numbers_in_two_files_keep_their_own_syntax() {
+    let single = "diff --git a/b.rs b/b.rs\n--- a/b.rs\n+++ b/b.rs\n@@ -1,2 +1,2 @@\n let second = 2;\n-x\n+y\n";
+    let both = format!(
+        "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,2 @@\n // a comment line\n-x\n+y\n{single}"
+    );
+    for layout in [DiffLayoutMode::Inline, DiffLayoutMode::SideBySide] {
+        let paint = |unified: &str| {
+            let preview = DiffPreviewState::from_unified("a.rs".to_owned(), unified, DiffPreviewMode::ReadonlyReview);
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).expect("test terminal");
+            terminal
+                .draw(|frame| match layout {
+                    DiffLayoutMode::Inline => {
+                        super::render_diff_content(frame, frame.area(), &preview);
+                    }
+                    DiffLayoutMode::SideBySide => {
+                        super::render_diff_content_side_by_side(frame, frame.area(), &preview);
+                    }
+                })
+                .expect("draw");
+            terminal.backend().buffer().clone()
+        };
+        let alone = painted_foreground(&paint(single), "let second");
+        let comment = painted_foreground(&paint(&both), "// a comment");
+        assert!(alone.is_some());
+        assert_ne!(alone, comment, "{layout:?}: a keyword and a comment need distinct colors for this test");
+        assert_eq!(painted_foreground(&paint(&both), "let second"), alone, "{layout:?}");
+        assert_eq!(
+            painted_foreground(&paint(&both), "// a comment"),
+            comment,
+            "{layout:?}: the first file keeps its own colors"
+        );
+    }
+}
+
+#[test]
+#[serial_test::serial(theme_runtime)]
+fn header_and_controls_follow_the_painted_theme() {
+    use crate::theme::{active_theme_id, set_active_theme};
+    use crate::tui::utils::diff_styles::{style_file_header_new, style_file_header_old, style_hunk_header};
+
+    let original = active_theme_id();
+    for theme in ["noir", "vitesse-light"] {
+        set_active_theme(theme).expect("built-in theme");
+        let context = super::current_diff_render_style_context();
+        let preview =
+            DiffPreviewState::from_unified("a.rs".to_owned(), "@@ -1 +1 @@\n-x\n+y\n", DiffPreviewMode::EditApproval);
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(60, 6)).expect("test terminal");
+        terminal
+            .draw(|frame| super::render_file_header(frame, frame.area(), &preview, DiffLayoutMode::Inline))
+            .expect("draw");
+        let header = terminal.backend().buffer().clone();
+        assert_eq!(painted_foreground(&header, "a.rs"), style_hunk_header(context).fg, "{theme}");
+        assert_eq!(painted_foreground(&header, "+1"), style_file_header_new(context).fg, "{theme}");
+        assert_eq!(painted_foreground(&header, "-1"), style_file_header_old(context).fg, "{theme}");
+
+        let controls = control_lines(&preview);
+        let key = |name: &str| {
+            let spans = controls.iter().flat_map(|line| &line.spans);
+            spans
+                .into_iter()
+                .find(|span| span.content == name)
+                .and_then(|span| span.style.fg)
+        };
+        assert_eq!(key("Enter"), style_file_header_new(context).fg, "{theme}");
+        assert_eq!(key("Esc"), style_file_header_old(context).fg, "{theme}");
+        assert_eq!(key("Tab"), style_hunk_header(context).fg, "{theme}");
+    }
+    set_active_theme(&original).expect("restore the previously active theme");
 }
