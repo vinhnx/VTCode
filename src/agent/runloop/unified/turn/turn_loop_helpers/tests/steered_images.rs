@@ -90,6 +90,22 @@ async fn steer_with_a_stalled_image(
     ),
     release_before_steering_returns: bool,
 ) -> Option<vtcode_core::llm::provider::Message> {
+    steer_goal_behind_a_stalled_image(during, release_before_steering_returns)
+        .await
+        .map(|(mut history, _)| history.remove(0))
+}
+
+/// Like [`steer_with_a_stalled_image`], with a goal activation queued behind the
+/// steer. Reports the resulting history and the activation prompt.
+#[cfg(unix)]
+async fn steer_goal_behind_a_stalled_image(
+    during: impl AsyncFnOnce(
+        &crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
+        &crate::agent::runloop::unified::state::CtrlCState,
+        &tokio::sync::Notify,
+    ),
+    release_before_steering_returns: bool,
+) -> Option<(Vec<vtcode_core::llm::provider::Message>, String)> {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_provider(Box::new(VisionProvider));
     // Reading a pipe blocks until a writer opens it.
@@ -102,6 +118,10 @@ async fn steer_with_a_stalled_image(
     sender
         .send(SteeringMessage::FollowUpInput(FollowUpSteer::new(format!("check '{}' too", image.display()))))
         .expect("queue steer");
+    let activation = set_test_goal(&mut *backing.goal_tracker().lock().await);
+    sender
+        .send(SteeringMessage::FollowUpInput(FollowUpSteer::new(activation.clone())))
+        .expect("queue goal activation");
 
     let mut history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
@@ -123,7 +143,7 @@ async fn steer_with_a_stalled_image(
     if !release_before_steering_returns {
         release();
     }
-    returned.then(|| history.pop().expect("steered message"))
+    returned.then_some((history, activation))
 }
 
 #[cfg(unix)]
@@ -150,4 +170,24 @@ async fn cancelling_stops_waiting_for_a_steered_image() {
     .expect("a cancel must not wait for the image");
     assert!(message.content.as_text().starts_with("check '"), "the message itself is kept");
     assert!(matches!(message.content, vtcode_core::llm::provider::MessageContent::Text(_)));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_goal_cleared_while_an_image_loads_never_reaches_the_model() {
+    for clear in [false, true] {
+        let (history, activation) = steer_goal_behind_a_stalled_image(
+            async |tracker, _, _| {
+                if clear {
+                    tracker.lock().await.clear();
+                }
+            },
+            true,
+        )
+        .await
+        .expect("steering finishes once the image is readable");
+        let texts: Vec<_> = history.iter().map(|message| message.content.as_text().into_owned()).collect();
+        assert!(texts[0].contains("check"), "the steer itself is kept: {texts:?}");
+        assert_eq!(texts.contains(&activation), !clear, "clear={clear}: {texts:?}");
+    }
 }

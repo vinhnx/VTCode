@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use anyhow::Result;
 use serde_json::json;
 
@@ -294,6 +296,31 @@ enum SteeredImages {
     Attached { content: uni::MessageContent, count: u32 },
 }
 
+impl SteeredImages {
+    fn attach_to(
+        self,
+        renderer: &mut vtcode_tui_runtime::utils::ansi::AnsiRenderer,
+        message: Option<&mut uni::Message>,
+    ) -> Result<u32> {
+        match self {
+            Self::None => Ok(0),
+            Self::Unsupported => {
+                display_status(
+                    renderer,
+                    "The selected model does not support image input; the image was not attached.",
+                )?;
+                Ok(0)
+            }
+            Self::Attached { content, count } => {
+                if let Some(message) = message {
+                    message.content = content;
+                }
+                Ok(count)
+            }
+        }
+    }
+}
+
 impl<'a> SteeredImageInput<'a> {
     pub(crate) fn new(
         config: &'a vtcode_core::config::types::AgentConfig,
@@ -322,23 +349,13 @@ impl<'a> SteeredImageInput<'a> {
         message: Option<&mut uni::Message>,
         input: &str,
     ) -> Result<u32> {
-        let loaded = await_with_stop(self.ctrl_c_state, self.ctrl_c_notify, self.load(input)).await;
-        match loaded.unwrap_or(SteeredImages::None) {
-            SteeredImages::None => Ok(0),
-            SteeredImages::Unsupported => {
-                display_status(
-                    renderer,
-                    "The selected model does not support image input; the image was not attached.",
-                )?;
-                Ok(0)
-            }
-            SteeredImages::Attached { content, count } => {
-                if let Some(message) = message {
-                    message.content = content;
-                }
-                Ok(count)
-            }
-        }
+        self.load_unless_stopped(input).await.attach_to(renderer, message)
+    }
+
+    async fn load_unless_stopped(self, input: &str) -> SteeredImages {
+        await_with_stop(self.ctrl_c_state, self.ctrl_c_notify, self.load(input))
+            .await
+            .unwrap_or(SteeredImages::None)
     }
 
     async fn load(self, input: &str) -> SteeredImages {
@@ -392,6 +409,21 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     harness_emitter: Option<&HarnessEventEmitter>,
     images: SteeredImageInput<'_>,
 ) -> Result<bool> {
+    // Loading a steered image can take seconds. Do it before the tracker is
+    // locked, so the goal row and goal tools never wait for it, and before
+    // validation, so nothing can go stale between that check and history.
+    let mut steers = Vec::new();
+    runtime_steering.retain_pending_follow_up_intents(|intent| {
+        if intent.provenance() != FollowUpProvenance::Synthetic {
+            steers.push((intent.id().to_owned(), intent.text().to_owned()));
+        }
+        true
+    });
+    let mut loaded_images = HashMap::with_capacity(steers.len());
+    for (intent_id, input) in steers {
+        let loaded = images.load_unless_stopped(&input).await;
+        loaded_images.insert(intent_id, loaded);
+    }
     // A clear, pause, or replacement can land after an activation prompt was
     // admitted but before this boundary applies it. Revalidate under the
     // tracker lock before any accepted intent is moved to model history.
@@ -410,9 +442,6 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
         }
         current
     });
-    // Loading a steered image can take seconds; the goal row and goal tools
-    // must not wait for it.
-    drop(tracker);
     let mut user_input = false;
     let mut applied_client_seqs = Vec::new();
     for intent in runtime_steering.drain_follow_up_intents_to_in_flight() {
@@ -423,7 +452,10 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
             tracing::debug!("Applied synthetic follow-up mid-turn without TUI echo");
             continue;
         }
-        let image_count = images.attach(renderer, working_history.last_mut(), &input).await?;
+        let image_count = loaded_images
+            .remove(&intent_id)
+            .unwrap_or(SteeredImages::None)
+            .attach_to(renderer, working_history.last_mut())?;
         user_input = true;
         if let Some(seq) = client_id {
             applied_client_seqs.push(seq);
@@ -435,6 +467,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
         }
         display_status(renderer, &format!("Steered into active turn: {input}"))?;
     }
+    drop(tracker);
     // Retire the visible pending-steer rows exactly as their intents enter
     // history here — after the current tool call, before the next request.
     // Entries whose Steer events are still buffered stay as invisible
