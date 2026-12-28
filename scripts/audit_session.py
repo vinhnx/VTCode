@@ -8,7 +8,10 @@ latency. The skill's judgment steps (outcome assessment, corroboration against
 git/tests/worktree) stay manual.
 
 Event-shape knowledge encoded here (do not re-derive per audit):
-- Invocation items appear twice (item.started + item.completed); dedupe by id.
+- Invocation items appear on several rows (item.started, item.updated,
+  item.completed); dedupe by id. Streaming providers leave the started row
+  without arguments and send partial JSON text before the parsed object, so
+  the latest parsed object wins.
 - tool_output is chunked (many item.updated + one item.completed per call);
   completion state comes only from item.completed rows, joined to the
   invocation via output.call_id == invocation.id.
@@ -21,7 +24,7 @@ Event-shape knowledge encoded here (do not re-derive per audit):
 - Per-tool outcome rates join every completed output to its invocation by
   call_id, so a 33% failure rate on one small tool is not hidden inside a
   benign session-wide average (raw rows; the logical total merges waits).
-- Invocations with missing arguments are harness-redacted retries, not
+- Invocations with no arguments on any row are harness-redacted retries, not
   empty calls; their outputs carry the real error.
 
 Usage: python3 scripts/audit_session.py <session_dir>
@@ -67,7 +70,7 @@ def _as_dict(value) -> dict:
 def clean_path(raw: str, path_like: bool = False) -> str | None:
     """Normalize a regex-captured file path; None when it is not a path."""
     cleaned = raw.rstrip(";")
-    if not cleaned or cleaned.startswith("-") or cleaned.lstrip("-").isdigit():
+    if not cleaned or cleaned[0] in "-&|<>" or cleaned.isdigit():
         return None
     if path_like and "/" not in cleaned and "." not in cleaned:
         return None
@@ -87,6 +90,13 @@ def file_reads_in(command: str) -> list[str]:
         if (path := clean_path(match.group(1), path_like=True)) is not None:
             paths.append(path)
     return paths
+
+
+def exec_command_text(arguments) -> str:
+    """Normalized shell text of an exec_command call; empty when unknown."""
+    args = _as_dict(arguments)
+    command = args.get("command") or args.get("cmd")
+    return normalize_command(command) if isinstance(command, str) else ""
 
 
 def invocation_summary(arguments) -> str:
@@ -126,7 +136,6 @@ def analyze_session(session: Path) -> dict:
     failures: list[dict] = []
     turn_rows: list[dict] = []
     prompts: list[dict] = []
-    exec_cmds: list[tuple[int, str]] = []
     malformed = 0
     total_lines = 0
 
@@ -161,10 +170,8 @@ def analyze_session(session: Path) -> dict:
                             "line": line_no,
                         }
                         tool_names[tool] += 1
-                        if tool == "exec_command":
-                            args = item.get("arguments") or {}
-                            command = args.get("command") or args.get("cmd") or ""
-                            exec_cmds.append((line_no, normalize_command(command)))
+                    elif isinstance(item.get("arguments"), dict):
+                        invocations[invocation_id]["args"] = item["arguments"]
                 elif item_type == "tool_output" and outer_type == "item.completed":
                     call_id = item.get("call_id", "?")
                     status = item.get("status", "?")
@@ -178,7 +185,6 @@ def analyze_session(session: Path) -> dict:
                                 "call_id": call_id,
                                 "tool": invocation.get("tool", "?"),
                                 "inv_line": invocation.get("line", "?"),
-                                "args": invocation_summary(invocation.get("args")),
                                 "output": str(item.get("output", "")),
                             }
                         )
@@ -197,6 +203,15 @@ def analyze_session(session: Path) -> dict:
                 turn_rows.append({"line": line_no, "type": outer_type, "event": event})
             elif outer_type == "interjected":
                 prompts.append({"line": line_no, "text": str(event.get("text", ""))})
+
+    # Arguments are final only once every row has been read.
+    for failure in failures:
+        failure["args"] = invocation_summary(invocations.get(failure["call_id"], {}).get("args"))
+    exec_cmds = [
+        (entry["line"], exec_command_text(entry["args"]))
+        for entry in invocations.values()
+        if entry["tool"] == "exec_command"
+    ]
 
     by_output: dict[str, list[int]] = defaultdict(list)
     for index, failure in enumerate(failures):
@@ -308,12 +323,18 @@ def format_report(data: dict) -> str:
             )
         elif row["type"] in ("turn.completed", "turn.failed", "turn.blocked"):
             usage = _as_dict(event.get("usage"))
-            lines.append(f"L{row['line']} {row['type']} in={usage.get('input_tokens', '?')} out={usage.get('output_tokens', '?')}")
+            summary = f"L{row['line']} {row['type']} in={usage.get('input_tokens', '?')} out={usage.get('output_tokens', '?')}"
+            if message := event.get("message"):
+                summary += f" message={normalize_command(str(message))[:600]}"
+            lines.append(summary)
         else:
-            lines.append(
+            verdict = (
                 f"L{row['line']} {row['type']} subtype={event.get('subtype', '?')} "
                 f"result={str(event.get('result', ''))[:300]}"
             )
+            if stop_reason := event.get("stop_reason"):
+                verdict += f" stop_reason={normalize_command(str(stop_reason))[:600]}"
+            lines.append(verdict)
     lines.append("--- user prompts ---")
     for prompt in data["prompts"]:
         lines.append(f"L{prompt['line']}: {prompt['text'][:300]}")

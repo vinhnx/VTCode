@@ -55,8 +55,11 @@ The report covers, with counts:
   `status: failed` on completed outputs.
 - Background runs double-report: one logical failure appears as both an `exec_command` and a `write_stdin` wait output.
   Count unique runs, not rows.
-- Invocations with missing `arguments` are harness-redacted retries (typically per-file-path cap blocks), not empty
-  calls; their outputs carry the real error.
+- Streaming providers leave `arguments` off the `item.started` row; read them from the later rows of the same `id`.
+  Only invocations with no `arguments` on any row are harness-redacted retries (typically per-file-path cap blocks), not
+  empty calls; their outputs carry the real error.
+- Subagents archive to sibling `<session>-agent-*` directories. Audit those too: a child that died on a provider error
+  shows up in the parent only as a `failed` delegated-agent status.
 - `turn.failed` includes user cancels and the pre-block state; read the message before calling it a defect.
 - `exec_command completed in ~30000ms` is the foreground yield window before a `write_stdin` wait, not a timeout.
 - Spool files under `.vtcode/context/tool_outputs/` expire; an unrecoverable failure cause is a finding, not a guess.

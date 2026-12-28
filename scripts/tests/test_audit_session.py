@@ -116,6 +116,39 @@ class AuditSessionTests(unittest.TestCase):
         # Most failures sorts first (anchor on the indented outcome lines).
         self.assertLess(report.index("\n  task_tracker:"), report.index("\n  exec_command:"))
 
+    def test_streamed_arguments_replace_the_empty_started_row(self):
+        # Streaming providers open the call without arguments, send partial
+        # JSON text, and carry the parsed object only on later rows.
+        def streamed(call_id, command):
+            return [
+                line("item.started", {"id": call_id, "type": "tool_invocation", "tool_name": "exec_command"}),
+                line("item.updated", invocation(call_id, "exec_command", '{"cm')),
+                line("item.completed", invocation(call_id, "exec_command", {"cmd": command})),
+            ]
+
+        data = self.analyze(
+            [
+                *streamed("a", "cat src/lib.rs"),
+                line("item.completed", output("a", "failed", "boom")),
+                *streamed("b", "cat  src/lib.rs"),
+                line("item.started", invocation("c", "exec_command", '{"cm')),
+            ]
+        )
+        self.assertEqual(data["failures"][0]["args"], "cat src/lib.rs")
+        self.assertEqual(data["repeats"], [{"command": "cat src/lib.rs", "count": 2, "lines": [1, 5]}])
+        self.assertEqual(data["rereads"], [{"path": "src/lib.rs", "count": 2}])
+        self.assertEqual((data["exec_runs"], data["exec_redacted"]), (3, 1))
+
+    def test_report_shows_why_a_turn_and_thread_failed(self):
+        failed = {"schema_version": 1, "event": {"type": "turn.failed", "message": "Provider\nerror: 400"}}
+        thread = {
+            "schema_version": 1,
+            "event": {"type": "thread.completed", "subtype": "error_during_execution", "stop_reason": "unknown_parameter"},
+        }
+        report = module.format_report(self.analyze([failed, thread]))
+        self.assertIn("message=Provider error: 400", report)
+        self.assertIn("stop_reason=unknown_parameter", report)
+
     def test_redacted_invocation_arguments_are_flagged_not_empty(self):
         data = self.analyze(
             [
@@ -149,6 +182,7 @@ class AuditSessionTests(unittest.TestCase):
                 line("item.started", invocation("b", "exec_command", {"cmd": "sed -n '11,20p' foo/bar.rs; grep x foo/bar.rs"})),
                 line("item.started", invocation("c", "exec_command", {"cmd": "echo ===; cargo check 2>&1 | tail -20"})),
                 line("item.started", invocation("d", "exec_command", {"cmd": "tail -n 5 docs/notes.md"})),
+                line("item.started", invocation("p", "exec_command", {"cmd": "nl -ba a.rs | sed -n '1,5p' && nl b.rs | sed -n '1p' && ls"})),
                 line("item.started", invocation("e", "exec_command", {"cmd": "cat src/main.rs | head -c 40"})),
             ]
         )
