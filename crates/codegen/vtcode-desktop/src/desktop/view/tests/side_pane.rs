@@ -38,8 +38,17 @@ fn placement_docks_only_while_the_conversation_keeps_its_minimum(cx: &mut TestAp
         assert_eq!(pane.placement(true, fits, false), SidePanePlacement::Beside(SIDE_PANE_MIN_WIDTH));
         assert_eq!(pane.placement(true, fits - 1., false), SidePanePlacement::Full);
         assert_eq!(pane.placement(true, 2000., true), SidePanePlacement::Full, "compact windows never dock");
+        pane.select(SidePaneTab::Overview);
         pane.maximized = true;
         assert_eq!(pane.placement(true, 2000., false), SidePanePlacement::Full);
+        assert!(pane.close(&SidePaneTab::Overview));
+        assert!(!pane.maximized, "closing the last tab clears maximize");
+        pane.maximized = true;
+        assert_eq!(
+            pane.placement(true, 2000., false),
+            SidePanePlacement::Beside(500.),
+            "the launcher never covers the conversation"
+        );
         assert_eq!(pane.placement(false, 2000., false), SidePanePlacement::Hidden);
     });
 }
@@ -530,6 +539,36 @@ fn closing_other_tabs_moves_only_when_the_active_one_closed(cx: &mut TestAppCont
         });
         window.render_frame(cx);
         assert!(window.find("side-pane-launcher").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_launcher_never_covers_the_conversation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.click("side-pane-toggle", cx);
+        window.render_frame(cx);
+        assert!(window.find("side-pane-launcher").visible());
+        assert!(window.try_find("conversation-column").is_some(), "the welcome stays visible");
+        assert!(window.try_find("side-pane-maximize").is_none(), "the launcher has nothing to maximize");
+
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        window.click("side-pane-maximize", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("conversation-column").is_none());
+
+        view.update(cx, |view, cx| {
+            view.close_side_pane_tabs(&SidePaneTab::Overview, CloseTabs::All, window, cx);
+        });
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert_eq!(state.side_pane.active, None);
+        assert!(!state.side_pane.maximized);
+        assert_ne!(state.side_pane_placement(window), SidePanePlacement::Full);
+        assert!(window.find("side-pane-launcher").visible());
+        assert!(window.try_find("conversation-column").is_some());
+        assert!(window.try_find("side-pane-maximize").is_none());
     })
     .unwrap();
 }

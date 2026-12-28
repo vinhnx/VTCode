@@ -191,6 +191,10 @@ impl DesktopView {
     }
 
     fn toggle_side_pane_maximized(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.side_pane.active.is_none() {
+            self.side_pane.maximized = false;
+            return;
+        }
         self.side_pane.maximized = !self.side_pane.maximized;
         if self.side_pane.maximized && !self.side_pane_contains_focus(window, cx) {
             self.focus_side_pane(window, cx);
@@ -333,7 +337,7 @@ impl DesktopView {
                 }
             }))
             .child(self.render_side_pane_add_menu(cx))
-            .when(self.side_pane_can_dock(window), |header| {
+            .when(self.side_pane.active.is_some() && self.side_pane_can_dock(window), |header| {
                 let label = if self.side_pane.maximized {
                     rust_i18n::t!("app.side_pane.restore").to_string()
                 } else {

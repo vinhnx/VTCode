@@ -127,6 +127,8 @@ pub(super) struct SidePaneState {
     /// Zen hides the pane until it is opened from Zen itself, so a pane left
     /// open in normal mode never follows the user into focus mode.
     pub(super) zen_revealed: bool,
+    /// Covers the conversation with an open tab. The launcher has nothing to
+    /// maximize, so it stays docked even after the last tab closes.
     pub(super) maximized: bool,
     /// Preferred docked width; the window may allow less.
     pub(super) width: f32,
@@ -230,6 +232,9 @@ impl SidePaneState {
         if self.highlighted.as_ref() == Some(tab) {
             self.highlighted.clone_from(&self.active);
         }
+        if self.active.is_none() {
+            self.maximized = false;
+        }
         true
     }
 
@@ -309,7 +314,7 @@ impl SidePaneState {
             return SidePanePlacement::Hidden;
         }
         let available = main_width - CONVERSATION_MIN_WIDTH;
-        if self.maximized || compact || available < SIDE_PANE_MIN_WIDTH {
+        if (self.maximized && self.active.is_some()) || compact || available < SIDE_PANE_MIN_WIDTH {
             return SidePanePlacement::Full;
         }
         SidePanePlacement::Beside(self.width.clamp(SIDE_PANE_MIN_WIDTH, SIDE_PANE_MAX_WIDTH).min(available))
@@ -319,6 +324,7 @@ impl SidePaneState {
     pub(super) fn restore(&mut self, preferences: &preferences::Preferences) {
         self.width = preferences.side_pane_width();
         self.open = preferences.side_pane_open.unwrap_or(false);
+        self.maximized = false;
         self.tabs.clear();
         for tab in preferences
             .side_pane_tabs
