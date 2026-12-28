@@ -42,12 +42,12 @@ use planning_model::finish_planning_model_selection;
 use status_refresh::{StatusRefreshContext, StatusRefreshReason, StatusRefreshRequest, refresh_interaction_ui};
 use submission::{SubmissionFlow, process_submitted_input};
 pub(crate) use support::handle_select_primary_agent;
+pub(in crate::agent::runloop::unified::turn) use support::selected_model_supports_image_input;
 use support::{
     InlineLoopActionResolution, apply_live_theme_and_appearance, build_durable_scheduler_daemon,
     build_user_message_content, emit_detached_exec_progress, extract_recent_follow_up_hint, fallback_args_preview,
-    replace_submitted_input_text, resolve_inline_loop_action, scheduler_enabled, selected_model_supports_image_input,
-    stalled_follow_up_recovery_prompt, stalled_verification_resume_directive, submitted_images_are_unsupported,
-    sync_mcp_approval_policy_for_context,
+    replace_submitted_input_text, resolve_inline_loop_action, scheduler_enabled, stalled_follow_up_recovery_prompt,
+    stalled_verification_resume_directive, submitted_images_are_unsupported, sync_mcp_approval_policy_for_context,
 };
 use vtcode_config::loader::SimpleConfigWatcher;
 

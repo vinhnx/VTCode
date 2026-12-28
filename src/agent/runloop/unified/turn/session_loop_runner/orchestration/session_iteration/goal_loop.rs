@@ -31,7 +31,6 @@ use super::corrective::{CorrectiveFlow, auto_continue_kill_switch};
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
-use crate::agent::runloop::unified::turn::is_internal_harness_follow_up;
 use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     GOAL_ACHIEVED_MARKER, GOAL_AUTO_CONTINUE_PREFIX, GOAL_BLOCKED_MARKER, GOAL_COMPLETION_CONTRACT, SharedGoalTracker,
@@ -39,6 +38,7 @@ use crate::agent::runloop::unified::turn::session::slash_commands::{
 };
 pub(super) use crate::agent::runloop::unified::turn::tool_outcomes::helpers::goal_cross_turn_turns;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::goal_stall_turns;
+use crate::agent::runloop::unified::turn::{SteeredImageInput, is_internal_harness_follow_up};
 
 /// The goal activation a turn's input requires, and the one the turn runs
 /// under. `admitted` is set for a turn the goal gate queued itself.
@@ -421,6 +421,27 @@ pub(super) fn continue_outcome(input: String, prompt_message_index: Option<usize
         prompt_message_index,
         turn_id: SessionId::generate().into_inner(),
     }
+}
+
+/// Start a turn with a follow-up that arrived too late to steer the last one.
+/// It is an ordinary prompt by now, so images it names are attached.
+pub(super) async fn delivered_follow_up_outcome(
+    runtime: &mut AgentRuntime,
+    renderer: &mut AnsiRenderer,
+    images: SteeredImageInput<'_>,
+    text: String,
+) -> InteractionOutcome {
+    let message = runtime
+        .state
+        .messages_mut()
+        .last_mut()
+        .filter(|message| !message.metadata.as_ref().is_some_and(|metadata| metadata.is_synthetic()));
+    if message.is_some()
+        && let Err(error) = images.attach(renderer, message, &text).await
+    {
+        tracing::warn!(%error, "Failed to report images of a delivered follow-up");
+    }
+    continue_outcome(text, None)
 }
 
 pub(super) fn prepare_follow_up_pop(

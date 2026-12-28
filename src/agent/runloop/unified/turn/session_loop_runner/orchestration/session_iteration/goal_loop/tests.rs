@@ -14,6 +14,7 @@ use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSes
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
 use crate::agent::runloop::unified::turn::session::slash_commands::{SharedGoalTracker, TURN_STOP_PAUSE_MESSAGE};
+use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
 
 fn noop_goal_tracker() -> SharedGoalTracker {
     Arc::new(tokio::sync::Mutex::new(GoalTracker::new(std::env::temp_dir().join("vtcode-goal-test-noop"))))
@@ -894,4 +895,42 @@ async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
     let locked = goal_tracker.lock().await;
     let line = settlement_line(&locked, &GoalSettlement::Completed).expect("completed settles with a line");
     assert_eq!(line, "[i] ✓ Goal complete: Ship it");
+}
+
+#[tokio::test]
+async fn follow_up_delivered_after_the_turn_attaches_the_image_it_names() {
+    use vtcode_core::llm::provider::{ContentPart, MessageContent};
+
+    let mut backing = TestTurnProcessingBacking::new().await;
+    let image = backing.workspace_path().join("Screenshot 1.png");
+    std::fs::write(&image, b"\x89PNG\r\n\x1a\nfixture").unwrap();
+    let text = format!("check '{}' too", image.display());
+    let turn = backing.turn_loop_context();
+    let mut config = turn.config.clone();
+    config.provider = "openai".into();
+    config.model = vtcode_core::config::constants::models::openai::DEFAULT_MODEL.into();
+    let images = SteeredImageInput::new(&config, turn.provider_client.as_ref(), turn.ctrl_c_state, turn.ctrl_c_notify);
+
+    for synthetic in [false, true] {
+        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        if synthetic {
+            runtime.try_queue_synthetic_follow_up_input(text.clone()).unwrap();
+        } else {
+            runtime.try_queue_follow_up_input(text.clone()).unwrap();
+        }
+        let delivered = runtime.pop_follow_up_for_turn().unwrap();
+        let mut renderer = AnsiRenderer::stdout();
+        let outcome = delivered_follow_up_outcome(&mut runtime, &mut renderer, images, delivered.text).await;
+
+        assert!(matches!(outcome, InteractionOutcome::Continue { input, .. } if input == text));
+        let message = runtime.state.messages.last().unwrap();
+        let attached = match &message.content {
+            MessageContent::Text(_) => 0,
+            MessageContent::Parts(parts) => {
+                parts.iter().filter(|part| matches!(part, ContentPart::Image { .. })).count()
+            }
+        };
+        assert_eq!(attached, usize::from(!synthetic), "synthetic={synthetic}");
+        assert!(message.metadata.as_ref().and_then(|metadata| metadata.intent_id()).is_some());
+    }
 }

@@ -17,6 +17,7 @@ use std::ops::ControlFlow;
 use super::super::harness;
 use super::*;
 use crate::agent::runloop::unified::model_switch_compaction::{ResumedRouteContext, settle_resumed_route};
+use crate::agent::runloop::unified::turn::SteeredImageInput;
 
 mod corrective;
 mod goal_loop;
@@ -300,7 +301,8 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
             {
                 active_task_follow_up = true;
                 ctrl_c_state.retire_delivered_follow_up(delivered.client_id, &handle);
-                goal_loop::continue_outcome(delivered.text, None)
+                let images = SteeredImageInput::new(config, provider_client.as_ref(), &ctrl_c_state, &ctrl_c_notify);
+                goal_loop::delivered_follow_up_outcome(&mut runtime, &mut renderer, images, delivered.text).await
             } else {
                 let mut interaction_turn_metadata_cache = None;
                 let background_completion_notify = tool_registry

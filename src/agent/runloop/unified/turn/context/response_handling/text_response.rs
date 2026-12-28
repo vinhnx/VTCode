@@ -284,6 +284,12 @@ impl TurnProcessingContext<'_> {
             self.ctrl_c_state,
             self.handle,
             self.harness_emitter,
+            crate::agent::runloop::unified::turn::turn_loop_helpers::SteeredImageInput::new(
+                self.config,
+                self.provider_client.as_ref(),
+                self.ctrl_c_state,
+                self.ctrl_c_notify,
+            ),
         )
         .await?;
         // Validation may await the goal tracker. Preserve the existing

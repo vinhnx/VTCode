@@ -63,7 +63,8 @@ mod recovery;
 pub(super) use editor_config::{
     launch_input_editor_with_draft, open_tool_output_in_editor, open_tool_output_scrollback,
 };
-pub(super) use image_input::{selected_model_supports_image_input, submitted_images_are_unsupported};
+pub(in crate::agent::runloop::unified::turn) use image_input::selected_model_supports_image_input;
+pub(super) use image_input::submitted_images_are_unsupported;
 pub(super) use recovery::{
     fallback_args_preview, stalled_follow_up_recovery_prompt, stalled_verification_resume_directive,
 };

@@ -274,10 +274,10 @@ planning ends mid-turn, because the provider cannot see that expiry. Canonical h
 
 ### User-facing progress updates
 
-The model-facing runtime contract is intentionally separate from provider native reasoning. The model states in one
-line what it is doing before a group of tool calls, reports findings, direction changes, and blockers as they arise,
-and ends with the outcome first, then what changed, what it checked, and anything the user must do. Routine single
-calls need no narration. Structured tool-call events are the authoritative status signal. When compact UI hides
+The model-facing runtime contract is intentionally separate from provider native reasoning. The model opens tool
+work with one line on its approach, then writes between calls only for a new finding, direction change, or blocker,
+without restating earlier updates. It ends with the outcome first, then what changed, what it checked, and anything
+the user must do. Structured tool-call events are the authoritative status signal. When compact UI hides
 successful output, it should summarize material findings in those visible updates or the final reply instead of
 rerunning commands solely to display output; complete evidence remains available through Transcript Review.
 
@@ -604,7 +604,15 @@ pause/resume/stop controls are deferred in arrival order to the next safe bounda
 not cancelled or rewound.
 Mid-turn intents are admitted as steering arrives, then enter live history at the next turn-loop iteration boundary
 (after the current tool-call batch). The final-response boundary applies the same drain before plan approval or normal
-completion. Both are acknowledged only after the post-turn history checkpoint succeeds.
+completion. Both are acknowledged only after the post-turn history checkpoint succeeds. A steered message attaches the
+images it names, as an ordinary prompt does, and its `interjected` event records the image count. If the selected model
+does not accept images, the message stays text and the transcript says so. Stopping the
+turn also stops waiting for an image; the message is then kept as text. The same applies to a steer that misses its turn
+and starts the next one.
+
+Tracker `verify` items are commands the harness may run itself. Text that reads as a sentence stays visible in the
+tracker, but never becomes a required check and never reaches a shell. Dropping it verifies nothing: changed code still
+needs a passing check. Ambiguous text, such as a tool that is not installed, stays required.
 
 ## Budget and Limits
 

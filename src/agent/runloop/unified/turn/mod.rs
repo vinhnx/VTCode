@@ -26,4 +26,4 @@ pub(crate) use session_loop::{
 };
 pub(crate) use tool_outcomes::apply_turn_outcome;
 pub(crate) use turn_loop::{TurnLoopContext, run_turn_loop};
-pub(crate) use turn_loop_helpers::is_internal_harness_follow_up;
+pub(crate) use turn_loop_helpers::{SteeredImageInput, is_internal_harness_follow_up};

@@ -911,3 +911,5 @@ fn declares_imminent_edit_returns_first_matching_trimmed_line() {
     let long = format!("now applying {}", "x".repeat(200));
     assert_eq!(declares_imminent_edit(&long).as_deref().map(str::len), Some(160));
 }
+
+mod steered_images;

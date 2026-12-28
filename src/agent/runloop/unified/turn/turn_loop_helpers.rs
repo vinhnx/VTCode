@@ -5,7 +5,9 @@ use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::inline_events::interjected_event;
 use crate::agent::runloop::unified::planning_workflow::detect_enter_planning_intent;
 use crate::agent::runloop::unified::state::CtrlCState;
+use crate::agent::runloop::unified::stop_requests::await_with_stop;
 use crate::agent::runloop::unified::turn::context::{TurnLoopResult, last_user_message};
+use crate::agent::runloop::unified::turn::session::selected_model_supports_image_input;
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     SharedGoalTracker, goal_activation_is_current, goal_prompt_activation,
 };
@@ -144,6 +146,7 @@ pub(super) async fn handle_steering_messages(
             ctx.ctrl_c_state,
             ctx.handle,
             ctx.harness_emitter,
+            SteeredImageInput::new(ctx.config, ctx.provider_client.as_ref(), ctx.ctrl_c_state, ctx.ctrl_c_notify),
         )
         .await?;
         record_planning_steering_revision(ctx, user_input).await?;
@@ -275,6 +278,100 @@ fn queue_follow_up_input(
     Ok(())
 }
 
+/// What a steered message needs to attach the images it names, as an ordinary
+/// prompt does.
+#[derive(Clone, Copy)]
+pub(crate) struct SteeredImageInput<'a> {
+    workspace: &'a std::path::Path,
+    supported: bool,
+    ctrl_c_state: &'a CtrlCState,
+    ctrl_c_notify: &'a tokio::sync::Notify,
+}
+
+enum SteeredImages {
+    None,
+    Unsupported,
+    Attached { content: uni::MessageContent, count: u32 },
+}
+
+impl<'a> SteeredImageInput<'a> {
+    pub(crate) fn new(
+        config: &'a vtcode_core::config::types::AgentConfig,
+        provider_client: &dyn uni::LLMProvider,
+        ctrl_c_state: &'a CtrlCState,
+        ctrl_c_notify: &'a tokio::sync::Notify,
+    ) -> Self {
+        Self {
+            workspace: &config.workspace,
+            supported: selected_model_supports_image_input(
+                &config.provider,
+                &config.model,
+                provider_client.supports_vision(&config.model),
+            ),
+            ctrl_c_state,
+            ctrl_c_notify,
+        }
+    }
+
+    /// Attach the images `input` names to `message`, the history entry it
+    /// became, and return how many were attached. A stop request ends the wait
+    /// and leaves the message as text.
+    pub(crate) async fn attach(
+        self,
+        renderer: &mut vtcode_tui_runtime::utils::ansi::AnsiRenderer,
+        message: Option<&mut uni::Message>,
+        input: &str,
+    ) -> Result<u32> {
+        let loaded = await_with_stop(self.ctrl_c_state, self.ctrl_c_notify, self.load(input)).await;
+        match loaded.unwrap_or(SteeredImages::None) {
+            SteeredImages::None => Ok(0),
+            SteeredImages::Unsupported => {
+                display_status(
+                    renderer,
+                    "The selected model does not support image input; the image was not attached.",
+                )?;
+                Ok(0)
+            }
+            SteeredImages::Attached { content, count } => {
+                if let Some(message) = message {
+                    message.content = content;
+                }
+                Ok(count)
+            }
+        }
+    }
+
+    async fn load(self, input: &str) -> SteeredImages {
+        use vtcode_core::utils::at_pattern::{input_may_parse_image_parts, parse_at_patterns};
+
+        if !input_may_parse_image_parts(input, self.workspace) {
+            return SteeredImages::None;
+        }
+        if !self.supported {
+            return SteeredImages::Unsupported;
+        }
+        match parse_at_patterns(input, self.workspace).await {
+            Ok(content) => {
+                let count = match &content {
+                    uni::MessageContent::Text(_) => 0,
+                    uni::MessageContent::Parts(parts) => parts
+                        .iter()
+                        .filter(|part| matches!(part, uni::ContentPart::Image { .. }))
+                        .count(),
+                };
+                match u32::try_from(count) {
+                    Ok(count) if count > 0 => SteeredImages::Attached { content, count },
+                    _ => SteeredImages::None,
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Failed to load images named by a steered message");
+                SteeredImages::None
+            }
+        }
+    }
+}
+
 /// Apply every queued follow-up intent to the live turn history so the next
 /// LLM request in this turn sees it (mid-turn steering). Each intent moves to
 /// the in-flight queue and stays in the pending snapshot until the post-turn
@@ -293,6 +390,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     ctrl_c_state: &CtrlCState,
     handle: &InlineHandle,
     harness_emitter: Option<&HarnessEventEmitter>,
+    images: SteeredImageInput<'_>,
 ) -> Result<bool> {
     // A clear, pause, or replacement can land after an activation prompt was
     // admitted but before this boundary applies it. Revalidate under the
@@ -312,6 +410,9 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
         }
         current
     });
+    // Loading a steered image can take seconds; the goal row and goal tools
+    // must not wait for it.
+    drop(tracker);
     let mut user_input = false;
     let mut applied_client_seqs = Vec::new();
     for intent in runtime_steering.drain_follow_up_intents_to_in_flight() {
@@ -322,12 +423,13 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
             tracing::debug!("Applied synthetic follow-up mid-turn without TUI echo");
             continue;
         }
+        let image_count = images.attach(renderer, working_history.last_mut(), &input).await?;
         user_input = true;
         if let Some(seq) = client_id {
             applied_client_seqs.push(seq);
         }
         if let Some(emitter) = harness_emitter
-            && let Err(error) = emitter.emit(interjected_event(InterjectionSource::Steer, 0, Some(&input)))
+            && let Err(error) = emitter.emit(interjected_event(InterjectionSource::Steer, image_count, Some(&input)))
         {
             tracing::warn!(%error, "Failed to record the applied steer");
         }
