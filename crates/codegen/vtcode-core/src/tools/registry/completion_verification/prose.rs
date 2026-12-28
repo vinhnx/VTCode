@@ -11,7 +11,7 @@ use crate::tools::tool_intent;
 /// tool that is not installed, stays required.
 pub(super) fn is_prose_verifier(command: &str) -> bool {
     const SENTENCE_WORDS: [&str; 8] = ["the", "that", "is", "are", "was", "were", "and", "confirmed"];
-    const CAPITALIZED_COMMANDS: [&str; 1] = ["Rscript"];
+    const CAPITALIZED_COMMANDS: [&str; 2] = ["R", "Rscript"];
 
     let words = shell_words::split(command).unwrap_or_else(|_| command.split_whitespace().map(str::to_owned).collect());
     let Some((head, rest)) = words.split_first() else {

@@ -195,6 +195,7 @@ async fn runnable_verify_metadata_stays_required() {
         "./Verify.sh the banner",
         "RUSTFLAGS=-Dwarnings cargo check",
         "Rscript tests/run.R",
+        "R CMD check .",
         "missing-tool lint",
         "mytool --filter the",
         "test -f README.md",
