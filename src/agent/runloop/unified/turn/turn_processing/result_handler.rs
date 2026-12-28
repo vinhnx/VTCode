@@ -67,29 +67,6 @@ fn user_message_count(history: &[uni::Message]) -> usize {
     history.iter().filter(|message| message.role == uni::MessageRole::User).count()
 }
 
-fn should_suppress_pre_tool_result_claim(assistant_text: &str, tool_calls: &[PreparedAssistantToolCall]) -> bool {
-    if assistant_text.trim().is_empty() {
-        return false;
-    }
-    if !tool_calls.iter().any(PreparedAssistantToolCall::is_command_execution) {
-        return false;
-    }
-
-    let lower = assistant_text.to_ascii_lowercase();
-    [
-        "found ",
-        "warning",
-        "warnings",
-        "error",
-        "errors",
-        "passed",
-        "failed",
-        "no issues",
-        "completed successfully",
-    ]
-    .iter()
-    .any(|marker| lower.contains(marker))
-}
 fn record_assistant_tool_calls(
     history: &mut Vec<uni::Message>,
     tool_calls: &[PreparedAssistantToolCall],

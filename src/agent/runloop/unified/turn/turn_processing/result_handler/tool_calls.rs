@@ -41,11 +41,6 @@ pub(super) async fn handle_tool_calls_result(
         }));
     }
 
-    let assistant_text = if should_suppress_pre_tool_result_claim(&assistant_text, &tool_calls) {
-        String::new()
-    } else {
-        assistant_text
-    };
     let assistant_text_len = assistant_text.len();
     let reasoning_segments = reasoning.len();
     let reasoning_details_count = reasoning_details.as_ref().map_or(0, Vec::len);

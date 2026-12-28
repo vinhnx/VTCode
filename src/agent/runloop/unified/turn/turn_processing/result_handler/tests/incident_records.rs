@@ -303,15 +303,49 @@ async fn unrelated_passing_verifiers_cannot_starve_the_required_check() {
         1
     );
 }
-#[test]
-fn suppresses_result_claims_before_run_tool_output() {
-    let tool_calls = vec![prepared_command_tool_call()];
-    assert!(should_suppress_pre_tool_result_claim("Found 3 clippy warnings. Let me fix them.", &tool_calls));
-}
-#[test]
-fn keeps_non_result_preamble_for_run_tools() {
-    let tool_calls = vec![prepared_command_tool_call()];
-    assert!(!should_suppress_pre_tool_result_claim("Running cargo clippy now.", &tool_calls));
+/// Session 20261228T093026Z: updates mentioning "found", "error", or "passed"
+/// were shown to the user but dropped from history when a command followed
+/// (26 of 95 in one turn), so the model kept announcing the same findings.
+#[tokio::test]
+async fn visible_findings_before_a_command_stay_in_history() {
+    for update in [
+        "I found the preview renderer; checking its palette next.",
+        "The focused tests passed, so I am checking the error path.",
+    ] {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        let mut tracker = LoopTracker::new();
+        let mut modified = BTreeSet::new();
+        let mut ctx = backing.turn_processing_context();
+        handle_turn_processing_result(HandleTurnProcessingResultParams {
+            ctx: &mut ctx,
+            processing_result: TurnProcessingResult::ToolCalls {
+                tool_calls: vec![PreparedAssistantToolCall::new(uni::ToolCall::function(
+                    "call_1".to_string(),
+                    "exec_command".to_string(),
+                    r#"{"cmd":"rustc --version"}"#.to_string(),
+                ))],
+                assistant_text: update.to_string(),
+                reasoning: vec![],
+                reasoning_details: None,
+            },
+            response_streamed: true,
+            step_count: 1,
+            repeated_tool_attempts: &mut tracker,
+            turn_modified_files: &mut modified,
+            tool_repeat_limit: 3,
+        })
+        .await
+        .unwrap();
+
+        let ctx = backing.turn_processing_context();
+        let message = ctx
+            .working_history
+            .iter()
+            .find(|message| message.tool_calls.is_some())
+            .expect("assistant tool-call message");
+        assert_eq!(message.content.as_text(), update);
+        assert_eq!(message.phase, Some(uni::AssistantPhase::Commentary));
+    }
 }
 #[test]
 fn records_tool_calls_on_newly_added_assistant_message() {

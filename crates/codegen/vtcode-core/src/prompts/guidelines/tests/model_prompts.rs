@@ -80,8 +80,8 @@ fn model_tool_prompt_reuse_matches_rebuild_across_density_and_capabilities() {
         },
         // OpenAI Chat Completions/Responses: parallel_tool_calls is
         // API-native (builders forward it when set, disable it for custom
-        // tools); no caller sets parallel_tool_config, so the flag gates
-        // guidance only.
+        // tools); parallel_tool_config is Anthropic-only and never sent, so
+        // the flag gates guidance only.
         ProviderCase {
             provider: Box::new(OpenAIProvider::new("offline-fixture".into())),
             model: models::openai::DEFAULT_MODEL,

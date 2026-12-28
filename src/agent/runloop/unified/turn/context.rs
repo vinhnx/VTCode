@@ -71,7 +71,6 @@ pub(crate) struct PreparedAssistantToolCall {
     parsed_args: Option<serde_json::Value>,
     args_error: Option<String>,
     is_parallel_safe: bool,
-    is_command_execution: bool,
 }
 
 /// Preflight args_error for non-dispatchable (prose-blob) tool names.
@@ -95,24 +94,21 @@ impl PreparedAssistantToolCall {
                     parsed_args: None,
                     args_error: Some(format!("{TOOL_NAME_NOT_CLEAN_IDENTIFIER_ERROR}: {name}")),
                     is_parallel_safe: false,
-                    is_command_execution: false,
                 };
             }
         }
         let tool_name = raw_call.tool_name().unwrap_or(raw_call.call_type.as_str());
 
-        let (parsed_args, args_error, is_parallel_safe, is_command_execution) = if raw_call.function.is_none() {
-            (None, Some("tool call missing function details".to_string()), false, false)
+        let (parsed_args, args_error, is_parallel_safe) = if raw_call.function.is_none() {
+            (None, Some("tool call missing function details".to_string()), false)
         } else {
             match raw_call.execution_arguments() {
                 Ok(args) => {
                     let is_parallel_safe = !raw_call.is_custom()
                         && vtcode_core::tools::tool_intent::is_parallel_safe_call(tool_name, &args);
-                    let is_command_execution = !raw_call.is_custom()
-                        && vtcode_core::tools::tool_intent::is_command_run_tool_call(tool_name, &args);
-                    (Some(args), None, is_parallel_safe, is_command_execution)
+                    (Some(args), None, is_parallel_safe)
                 }
-                Err(err) => (None, Some(err.to_string()), false, false),
+                Err(err) => (None, Some(err.to_string()), false),
             }
         };
 
@@ -121,7 +117,6 @@ impl PreparedAssistantToolCall {
             parsed_args,
             args_error,
             is_parallel_safe,
-            is_command_execution,
         }
     }
 
@@ -155,10 +150,6 @@ impl PreparedAssistantToolCall {
 
     pub(crate) fn is_parallel_safe(&self) -> bool {
         self.is_parallel_safe
-    }
-
-    pub(crate) fn is_command_execution(&self) -> bool {
-        self.is_command_execution
     }
 }
 

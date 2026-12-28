@@ -49,7 +49,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - User cancellation ends the task: do not retry, recover, or auto-continue it. Resume only on fresh input.
 - Use subagents when parallel or fresh-context work improves the outcome; otherwise stay in this thread.
 - Brief subagents with goal, scope, and acceptance criteria; verify from their evidence.
-- Say what you are doing in one line before a group of tool calls, and report findings, direction changes, or blockers as they arise; routine single calls need no narration.
+- Open tool work with one line on your approach; after that, write between calls only for a new finding, direction change, or blocker, and never restate earlier updates, plans, or passed checks.
 - Finish with the outcome, changes, checks, and blockers, and omit empty categories.
 - Write plain text without emojis.
 "#;
@@ -122,9 +122,10 @@ mod tests {
         assert_eq!(RUNTIME_GUIDANCE_SECTION.matches(DELEGATION_RULE).count(), 1);
         // The coordinator variant replaces the whole block, so the block
         // must stay contiguous in the rendered section.
-        assert!(RUNTIME_GUIDANCE_SECTION.contains(
-            "verify from their evidence.\n- Say what you are doing in one line before a group of tool calls"
-        ));
+        assert!(
+            RUNTIME_GUIDANCE_SECTION
+                .contains("verify from their evidence.\n- Open tool work with one line on your approach")
+        );
     }
 
     #[test]
@@ -302,12 +303,18 @@ mod tests {
         assert!(RUNTIME_GUIDANCE_SECTION.contains("verify from their evidence"));
 
         // Reporting contract.
-        assert!(RUNTIME_GUIDANCE_SECTION.contains("Say what you are doing in one line before a group of tool calls"));
-        assert!(RUNTIME_GUIDANCE_SECTION.contains("report findings, direction changes, or blockers as they arise"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("Open tool work with one line on your approach"));
+        assert!(
+            RUNTIME_GUIDANCE_SECTION
+                .contains("write between calls only for a new finding, direction change, or blocker")
+        );
         // No per-step narration mandate: "state the next step" every turn
         // produced paraphrase repetition across transcript bubbles.
         assert!(!RUNTIME_GUIDANCE_SECTION.contains("State the next step"));
-        assert!(RUNTIME_GUIDANCE_SECTION.contains("routine single calls need no narration"));
+        // A line before each tool group did the same: one turn posted 95
+        // updates that kept restating one finding (session 20261228T093026Z).
+        assert!(!RUNTIME_GUIDANCE_SECTION.contains("before a group of tool calls"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("never restate earlier updates, plans, or passed checks"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Finish with the outcome, changes, checks, and blockers"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("omit empty categories"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Write plain text without emojis"));

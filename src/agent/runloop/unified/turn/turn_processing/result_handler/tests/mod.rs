@@ -1,9 +1,6 @@
 pub(super) use std::collections::BTreeSet;
 
-pub(super) use super::{
-    HandleTurnProcessingResultParams, handle_turn_processing_result, record_assistant_tool_calls,
-    should_suppress_pre_tool_result_claim,
-};
+pub(super) use super::{HandleTurnProcessingResultParams, handle_turn_processing_result, record_assistant_tool_calls};
 pub(super) use crate::agent::runloop::unified::run_loop_context::RecoveryMode;
 pub(super) use crate::agent::runloop::unified::turn::context::{
     NoOutputFacts, PreparedAssistantToolCall, TurnHandlerOutcome, TurnLoopResult, TurnProcessingResult,
@@ -12,14 +9,6 @@ pub(super) use crate::agent::runloop::unified::turn::tool_outcomes::helpers::Loo
 pub(super) use crate::agent::runloop::unified::turn::turn_loop::RECOVERY_CONTRACT_VIOLATION_REASON;
 pub(super) use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
 pub(super) use vtcode_core::llm::provider as uni;
-
-fn prepared_command_tool_call() -> PreparedAssistantToolCall {
-    PreparedAssistantToolCall::new(uni::ToolCall::function(
-        "call_1".to_string(),
-        "exec_command".to_string(),
-        r#"{"action":"run","command":"cargo clippy"}"#.to_string(),
-    ))
-}
 
 async fn drive_tracker_poll(
     backing: &mut TestTurnProcessingBacking,

@@ -85,9 +85,10 @@ existing mutation, verification, or successful compaction invalidates them. The 
 actual count; every hard stop takes precedence over that warning on the same call. Because the unified runloop uses
 churn-based recovery instead of feeding that detector, `[Harness Limits]` advertises only enforced limits and never
 this global budget — a small advertised but unenforced cap made capable models stop exploring early. Read-only
-children are bounded by that total budget and the repeat limits only: the navigation streak needs an edit or command to reset it, which they
-cannot make. A hard stop never discards work: calls admitted earlier in the same parallel batch still run, the refused
-call and every later one get an explicit "not executed" result, and the synthesis directive follows those results.
+children are bounded by that total budget and the repeat limits only: the navigation streak needs an edit or command to
+reset it, which they cannot make. A hard stop never discards work: calls admitted earlier in the same parallel batch
+still run, the refused call and every later one get an explicit "not executed" result, and the synthesis directive
+follows those results.
 
 Tracker notes append rather than replace existing notes. Repeating an update to replace a prior note duplicates it;
 reuse the latest tracker result and update only when state changes.
@@ -127,11 +128,21 @@ the path or supplying a blank path still validates the preceding destination whe
 
 ## User-facing progress contract
 
-The compiled guidance tells the model that its text between tool calls is what the user reads. It says in one
-line what it is doing before a group of tool calls, reports findings, direction changes, and blockers as they
-arise, and finishes with the outcome first, then what changed, what it checked, and anything the user must do.
-Routine single calls need no narration. Structured tool-call events remain the authoritative status signal.
-These are user-facing updates, not a transcript of every call.
+The compiled guidance tells the model that its text between tool calls is what the user reads. It opens tool work
+with one line on its approach, then writes between calls only for a new finding, direction change, or blocker. It
+never restates earlier updates, plans, or passed checks, and it finishes with the outcome first, then what changed,
+what it checked, and anything the user must do. Structured tool-call events remain the authoritative status signal.
+These are user-facing updates, not a transcript of every call. The rule follows the commentary contract in Codex
+[`models.json`](https://github.com/openai/codex/blob/8eb11e410dab255ba2cb9ab4545b73e4805a3e1a/codex-rs/models-manager/models.json)
+(updates carry something meaningful, none while nothing has changed, delivered updates are not repeated); no text
+was copied. VT Code omits its 60-second cadence because the UI already shows running phases.
+
+Progress updates the user saw stay in model history as commentary. The harness must not drop one because it mentions
+a finding, error, or passed check: a model that cannot see its earlier update announces the same finding again. The
+only remaining text filter covers a reply that repeats a diff the user just asked to view.
+
+On OpenAI Responses routes, history system notices ride an uncached reminder resent with each request. Identical
+notices appear there once, at their latest position; canonical history keeps every copy.
 
 Small tasks normally need one paragraph or up to four bullets. Empty categories are omitted; requested detail and
 necessary evidence take precedence over this default. Optional structure requests conclusions and supporting evidence,
@@ -151,7 +162,7 @@ script's wrong total and a tracker rewrite cannot zero out saved counts undetect
 the agent must not reach the same outcome another way, and destructive targets are never inferred — unlisted
 deletions, above all of the user's own content, need confirmation first.
 
-The UI reports runtime phases automatically. Compiled guidance keeps routine single calls unnarrated instead of
+The UI reports runtime phases automatically. Compiled guidance keeps routine calls unnarrated instead of
 echoing those labels or inventing percentages, leaving its updates for intent, findings, and decisions. The runtime
 guidance presence and size tests cover this rule in every prompt profile.
 
@@ -225,9 +236,10 @@ cancelled verification remains unverified. Existing session archives remain unch
 
 A per-file read cap rejects that path while other reads, edits, and verification remain available. Intermittent
 path-cap rejections do not consume the global blocked-call total; consecutive retries still trip the existing fuse.
-After a typed patch context mismatch, one bounded uncached read per canonical path per user turn can pass either
-read cap. Rebuild the patch from complete current lines; unchanged failed patches must not be retried. Repeated
-mismatches and symlink aliases cannot replenish the allowance.
+A typed patch context mismatch names the first differing line, from both the patch and the file, ahead of its bounded
+echo; echoed lines are redacted. After a typed patch context mismatch, one bounded uncached read per canonical path
+per user turn can pass either read cap. Rebuild the patch from complete current lines; unchanged failed patches must
+not be retried. Repeated mismatches and symlink aliases cannot replenish the allowance.
 
 Reuse successful reads and saved checker diagnostics. Read only missing or changed ranges, and rerun checks after
 changes or unresolved failures. Standalone `markdownlint-cli2` checks, including explicit `bunx` invocations, count as

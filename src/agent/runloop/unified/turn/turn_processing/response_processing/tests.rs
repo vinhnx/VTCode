@@ -58,13 +58,11 @@ fn prepare_tool_calls_reuses_parsed_arguments_and_metadata() {
     assert_eq!(prepared[0].tool_name(), tools::CODE_SEARCH);
     assert_eq!(prepared[0].args(), Some(&serde_json::json!({"query":"TurnProcessingResult"})));
     assert!(prepared[0].is_parallel_safe());
-    assert!(!prepared[0].is_command_execution());
 
     assert_eq!(prepared[1].call_id(), "call_exec");
     assert_eq!(prepared[1].tool_name(), tools::UNIFIED_EXEC);
     assert_eq!(prepared[1].args(), Some(&serde_json::json!({"action":"run","command":["cargo","check"]})));
     assert!(!prepared[1].is_parallel_safe());
-    assert!(prepared[1].is_command_execution());
 }
 
 #[test]
@@ -83,7 +81,6 @@ fn prepare_tool_calls_records_invalid_json_without_reparsing() {
     assert!(prepared[0].args().is_none());
     assert!(prepared[0].args_error().is_some());
     assert!(!prepared[0].is_parallel_safe());
-    assert!(!prepared[0].is_command_execution());
 }
 
 #[test]
@@ -102,7 +99,6 @@ fn prepare_tool_calls_keeps_custom_tool_payload_as_raw_string() {
     assert_eq!(prepared[0].args(), Some(&serde_json::json!("*** Begin Patch\n*** End Patch\n")));
     assert!(prepared[0].args_error().is_none());
     assert!(!prepared[0].is_parallel_safe());
-    assert!(!prepared[0].is_command_execution());
 }
 
 #[test]
@@ -874,7 +870,6 @@ fn process_llm_response_preserves_reasoning_details_for_tool_calls() {
             assert_eq!(tool_calls.len(), 1);
             assert_eq!(tool_calls[0].call_id(), "call_1");
             assert!(tool_calls[0].is_parallel_safe());
-            assert!(!tool_calls[0].is_command_execution());
         }
         _ => panic!("Expected tool calls"),
     }
