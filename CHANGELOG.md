@@ -11,7 +11,12 @@ All notable changes to vtcode will be documented in this file.
 
 #### Bug Fixes
 
-- Unblock 0.195.1 publish and dependency audits (c9265e91)
+- Unblock 0.195.1 publish and dependency audits (c9265e91) (@vinhnx)
+- Exclude .claude from vtcode package (f371ddba) (@vinhnx)
+
+#### Documentation
+
+- Fix private intra-doc link in recv_live (b054542e) (@vinhnx)
 
 ### Other Changes
 
