@@ -667,6 +667,125 @@ fn a_nonempty_session_keeps_the_side_pane_state(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+/// 899px leaves no room to dock the pane beside the conversation.
+#[gpui_kit::test]
+fn the_toggle_opens_a_tab_where_the_launcher_has_no_room(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 899., 700.);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("side-pane-toggle", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).side_pane.active, Some(SidePaneTab::Overview));
+        assert!(window.find("side-pane-overview").visible());
+        assert!(view.read(cx).side_pane_contains_focus(window, cx));
+
+        window.press("cmd-l", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_none());
+        assert!(composer_focused(&view, window, cx));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn closing_the_last_tab_without_room_returns_focus_to_the_composer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 899., 700.);
+    cx.update_window(window, |_, window, cx| {
+        open_tab(&view, SidePaneTab::Overview, window, cx);
+        view.update(cx, |view, cx| view.close_side_pane_tab(&SidePaneTab::Overview, window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("conversation-column").is_some());
+        assert!(composer_focused(&view, window, cx), "typing must not land in an unmounted pane");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_pane_that_opened_itself_never_covers_the_composer(cx: &mut TestAppContext) {
+    for (width, shown) in [(899., false), (1280., true)] {
+        let (window, view) = open_desktop_sized(cx, width, 700.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.preferences.side_pane_open = Some(false);
+                view.preferences.side_pane_tabs = Some(vec!["overview".into()]);
+                view.preferences.side_pane_active = Some("overview".into());
+                view.load_preferences(window, cx);
+            });
+            window.render_frame(cx);
+            assert!(window.try_find("conversation-column").is_some(), "{width}px");
+            assert_eq!(window.try_find("side-pane").is_some(), shown, "{width}px");
+            assert_eq!(view.read(cx).side_pane_shows(&SidePaneTab::Overview), shown, "{width}px");
+            assert_eq!(view.read(cx).preferences.side_pane_open, Some(false), "the saved choice is the user's");
+
+            // Asking for the pane shows it, over the conversation if it must.
+            view.update(cx, |view, cx| view.open_side_pane_tab(SidePaneTab::Overview, window, cx));
+            window.render_frame(cx);
+            assert!(window.find("side-pane-overview").visible(), "{width}px");
+            assert_eq!(view.read(cx).preferences.side_pane_open, Some(true));
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn narrowing_the_window_keeps_a_self_opened_tab_only_while_someone_works_in_it(cx: &mut TestAppContext) {
+    for working in [false, true] {
+        let (window, view) = open_desktop_sized(cx, 1280., 700.);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.preferences.side_pane_tabs = Some(vec!["overview".into()]);
+                view.preferences.side_pane_active = Some("overview".into());
+                view.load_preferences(window, cx);
+            });
+            window.render_frame(cx);
+            assert!(window.find("side-pane-overview").visible());
+            view.update(cx, |view, cx| {
+                if working {
+                    view.focus_side_pane_content(window, cx);
+                } else {
+                    view.focus_composer(window, cx);
+                }
+            });
+        })
+        .unwrap();
+        cx.simulate_window_resize(window, size(px(899.), px(700.)));
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.try_find("side-pane").is_some(), working);
+            assert_eq!(view.read(cx).side_pane_contains_focus(window, cx), working);
+            assert_eq!(composer_focused(&view, window, cx), !working);
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn a_loaded_thread_with_messages_closes_only_a_pane_that_opened_itself(cx: &mut TestAppContext) {
+    for asked in [false, true] {
+        let (window, view) = open_desktop(cx);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.preferences.side_pane_open = Some(false);
+                view.load_preferences(window, cx);
+                assert!(view.side_pane.open, "the empty start opens the pane");
+                if asked {
+                    view.open_side_pane_tab(SidePaneTab::Overview, window, cx);
+                }
+                view.selected_session_id = Some("session".into());
+                view.transcript.push(TranscriptItem::new(
+                    "message".into(),
+                    "user".into(),
+                    "User".into(),
+                    "hello".into(),
+                ));
+                view.settle_side_pane_for_loaded_session(cx);
+            });
+            assert_eq!(view.read(cx).side_pane.open, asked);
+        })
+        .unwrap();
+    }
+}
+
 /// Tabs open in the order Overview, Changes, with Changes active.
 #[gpui_kit::test]
 fn the_tab_menu_opens_from_the_keyboard_and_the_pointer(cx: &mut TestAppContext) {

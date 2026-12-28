@@ -38,7 +38,7 @@ impl DesktopView {
             .flex_col()
             .children(top_chrome)
             .child(div().flex_1().min_w_0().min_h_0().flex().child(content))
-            .when(zen_mode, |main| main.child(self.render_zen_floating_chrome(cx)))
+            .when(zen_mode, |main| main.child(self.render_zen_floating_chrome(window, cx)))
             .children(self.render_web_float(window, cx));
         div()
             .flex_1()

@@ -218,7 +218,7 @@ impl DesktopView {
                             )
                         }),
                 )
-                .child(self.render_header_actions(show_details, cx)),
+                .child(self.render_header_actions(show_details, window, cx)),
         )
         .fade_in("title-bar-fade", cx.theme())
         .into_any_element()
@@ -298,7 +298,7 @@ impl DesktopView {
     /// border; vertically the 48px toolbar centers its 32px band, leaving
     /// 12px above the 24px button. The zen chrome UI integration test in
     /// `view/tests/zen_chrome.rs` guards this alignment if either changes.
-    pub(super) fn render_zen_floating_chrome(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_zen_floating_chrome(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         const FLOATING_TOP_INSET: f32 = 11.;
         const FLOATING_TRAILING_INSET: f32 = 15.;
 
@@ -321,7 +321,7 @@ impl DesktopView {
             // The trust CTA stays reachable in Zen even though the status bar
             // and most chrome are hidden there. The zen toggle remains last.
             .when(self.should_show_trust_chip(), |row| row.child(self.render_trust_chip(cx)))
-            .child(self.render_side_pane_toggle())
+            .child(self.render_side_pane_toggle(window))
             .child(zen_mode_toggle(true, None, &self.focus_handle))
     }
 
@@ -329,7 +329,7 @@ impl DesktopView {
     /// always last, so it keeps one trailing slot. The toolbar forces the
     /// compact size on `.child()` controls, while `.content()` items carry
     /// their own size.
-    fn render_header_actions(&self, show_details: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_header_actions(&self, show_details: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Build the chip before borrowing the theme: it needs a mutable context
         // for its click listener, while the toolbar keeps a theme borrow.
         let trust_chip = self.should_show_trust_chip().then(|| self.render_trust_chip(cx));
@@ -371,7 +371,7 @@ impl DesktopView {
         group = group.content(
             self.render_chrome_menu("header-overflow", rust_i18n::t!("app.navigation.window_actions").to_string()),
         );
-        group = group.child(self.render_side_pane_toggle());
+        group = group.child(self.render_side_pane_toggle(window));
         // Share the toolbar's surface derivation with the band fill so the
         // quiet entry icon is always calibrated to the surface it paints on,
         // including the translucent window-vibrancy case modeled by the rail.

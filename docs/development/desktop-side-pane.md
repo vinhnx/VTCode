@@ -11,6 +11,10 @@ instead of squeezing the conversation. A request that arrives while the pane cov
 the pane; **Show request** or `Escape` brings the conversation back without answering it. The pane is not modal, and
 hiding it returns focus to the composer.
 
+An empty thread opens the pane by itself where it fits beside the conversation. A pane that opened by itself never
+covers the conversation, is not remembered as your choice, and closes when you open a thread that has messages. In a
+window too narrow for the destination list, the toggle opens Overview.
+
 A pane that covers the conversation also gives way to anything that appears there: a notification you click, a search
 result, a thread you open, or a composer menu. Closing Settings, the thread browser, or a dialog leaves it as it was.
 

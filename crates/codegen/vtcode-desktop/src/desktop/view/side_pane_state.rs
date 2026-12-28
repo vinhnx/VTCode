@@ -124,6 +124,10 @@ pub(super) enum SidePanePlacement {
 /// Retained per-view state owned by `DesktopView` as `side_pane`.
 pub(super) struct SidePaneState {
     pub(super) open: bool,
+    /// The app opened the pane for an empty session; the user did not ask. Such
+    /// a pane docks or stays hidden, is not saved as the user's choice, and
+    /// closes when a thread with messages loads.
+    pub(super) auto_opened: bool,
     /// Zen hides the pane until it is opened from Zen itself, so a pane left
     /// open in normal mode never follows the user into focus mode.
     pub(super) zen_revealed: bool,
@@ -154,6 +158,7 @@ impl SidePaneState {
     pub(super) fn new(cx: &mut Context<DesktopView>) -> Self {
         Self {
             open: false,
+            auto_opened: false,
             zen_revealed: false,
             maximized: false,
             width: preferences::DEFAULT_SIDE_PANE_WIDTH,
@@ -175,12 +180,21 @@ impl SidePaneState {
 
     pub(super) fn reveal(&mut self) {
         self.open = true;
+        self.auto_opened = false;
         self.zen_revealed = true;
     }
 
     pub(super) fn hide(&mut self) {
         self.open = false;
+        self.auto_opened = false;
         self.zen_revealed = false;
+        self.maximized = false;
+    }
+
+    /// Open for an empty session, keeping a pane the user already opened theirs.
+    pub(super) fn open_automatically(&mut self) {
+        self.auto_opened |= !self.open;
+        self.open = true;
         self.maximized = false;
     }
 
@@ -321,7 +335,7 @@ impl SidePaneState {
             return SidePanePlacement::Hidden;
         }
         let available = main_width - CONVERSATION_MIN_WIDTH;
-        if self.active.is_none() && (compact || available < SIDE_PANE_MIN_WIDTH) {
+        if (self.active.is_none() || self.auto_opened) && (compact || available < SIDE_PANE_MIN_WIDTH) {
             return SidePanePlacement::Hidden;
         }
         if (self.maximized && self.active.is_some()) || compact || available < SIDE_PANE_MIN_WIDTH {
@@ -334,6 +348,7 @@ impl SidePaneState {
     pub(super) fn restore(&mut self, preferences: &preferences::Preferences) {
         self.width = preferences.side_pane_width();
         self.open = preferences.side_pane_open.unwrap_or(false);
+        self.auto_opened = false;
         self.maximized = false;
         self.tabs.clear();
         for tab in preferences
@@ -360,7 +375,7 @@ impl SidePaneState {
 
     pub(super) fn save_to(&self, preferences: &mut preferences::Preferences) {
         preferences.side_pane_width = Some(self.width);
-        preferences.side_pane_open = Some(self.open);
+        preferences.side_pane_open = Some(self.open && !self.auto_opened);
         preferences.side_pane_tabs = Some(self.tabs.iter().map(|tab| tab.id().into_owned()).collect());
         preferences.side_pane_active = self.active.as_ref().map(|tab| tab.id().into_owned());
     }

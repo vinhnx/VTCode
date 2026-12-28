@@ -114,7 +114,12 @@ impl DesktopView {
             self.release_side_pane_tab(closed);
         }
         self.follow_active_file(cx);
-        self.focus_side_pane(window, cx);
+        // The launcher left by the last tab hides where it has no room to dock.
+        if self.side_pane_placement(window) == SidePanePlacement::Hidden {
+            self.focus_composer(window, cx);
+        } else {
+            self.focus_side_pane(window, cx);
+        }
         self.save_preferences();
         cx.notify();
     }

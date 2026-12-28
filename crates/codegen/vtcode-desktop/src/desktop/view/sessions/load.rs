@@ -247,7 +247,7 @@ impl DesktopView {
             rust_i18n::t!("app.session.loaded_prompt").to_string()
         };
         vtcode_commons::startup_trace::record_milestone("desktop_session_ready");
-        self.open_side_pane_for_empty_session(cx);
+        self.settle_side_pane_for_loaded_session(cx);
         cx.notify();
     }
 }

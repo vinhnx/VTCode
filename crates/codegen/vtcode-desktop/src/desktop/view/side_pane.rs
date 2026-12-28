@@ -55,13 +55,19 @@ impl DesktopView {
         if self.modal_open() {
             return;
         }
-        if self.side_pane_shown() {
+        // Placement, not `open`: a pane without room to dock can be open but hidden.
+        if self.side_pane_placement(window) != SidePanePlacement::Hidden {
             self.side_pane.hide();
             self.focus_composer(window, cx);
         } else {
             self.reveal_side_pane(window, cx);
             if self.empty_session_has_no_changes() && self.side_pane.active.is_none() {
                 self.side_pane.show_launcher();
+            }
+            // The launcher may not cover the conversation, so without room for it
+            // the toggle opens the first destination instead of nothing.
+            if self.side_pane_placement(window) == SidePanePlacement::Hidden {
+                self.side_pane.select(SidePaneTab::Overview);
             }
             self.focus_side_pane(window, cx);
         }
@@ -88,13 +94,40 @@ impl DesktopView {
         if !self.empty_session_has_no_changes() {
             return;
         }
-        self.side_pane.open = true;
-        self.side_pane.maximized = false;
+        self.side_pane.open_automatically();
         if self.side_pane.active.is_none() {
             self.side_pane.show_launcher();
         }
         self.save_preferences();
         cx.notify();
+    }
+
+    /// Open the pane for an empty thread, or close one that only an empty view
+    /// opened when the loaded thread has messages.
+    pub(super) fn settle_side_pane_for_loaded_session(&mut self, cx: &mut Context<Self>) {
+        if self.empty_session_has_no_changes() {
+            self.open_side_pane_for_empty_session(cx);
+        } else if self.side_pane.auto_opened {
+            self.side_pane.hide();
+            cx.notify();
+        }
+    }
+
+    /// Settle a tab that opened by itself where it has no room to dock: close it,
+    /// so nothing reports a hidden tab as shown, unless someone works in it.
+    pub(super) fn settle_auto_opened_tab(&mut self, window: &Window, cx: &App) {
+        if !self.side_pane.auto_opened
+            || self.side_pane.active.is_none()
+            || !self.side_pane.visible(self.pane_layout.zen_mode)
+            || self.workspace_pane_placement(window) != SidePanePlacement::Hidden
+        {
+            return;
+        }
+        if self.side_pane_contains_focus(window, cx) {
+            self.side_pane.auto_opened = false;
+        } else {
+            self.side_pane.hide();
+        }
     }
 
     /// Open `tab`, or bring it forward when it is already open.
@@ -234,8 +267,8 @@ impl DesktopView {
     }
 
     /// Title-bar and Zen toggle. The accessible name says what a press does.
-    pub(super) fn render_side_pane_toggle(&self) -> Button {
-        let shown = self.current_route() == Route::Workspace && self.side_pane.visible(self.pane_layout.zen_mode);
+    pub(super) fn render_side_pane_toggle(&self, window: &Window) -> Button {
+        let shown = self.side_pane_placement(window) != SidePanePlacement::Hidden;
         let label = rust_i18n::t!("app.side_pane.toggle_label").to_string();
         desktop_ghost_button("side-pane-toggle")
             .icon(IconName::PanelRight)

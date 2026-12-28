@@ -200,6 +200,7 @@ impl Render for DesktopView {
         // lights, so calling it on every redraw is continuous native work even
         // when the title has not changed. Keyed state is window-scoped and
         // keeps the cache out of the already-large DesktopView struct.
+        self.settle_auto_opened_tab(window, cx);
         let layout = self.prepare_root_layout(window, cx);
         let _ended = self.end_stale_web_control();
 
