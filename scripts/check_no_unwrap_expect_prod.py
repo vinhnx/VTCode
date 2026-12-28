@@ -13,7 +13,9 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-UNWRAP_EXPECT_RE = re.compile(r"\.(unwrap|expect)\s*\(")
+# Option/Result `expect` takes a message, so a bare `.expect()` is some other
+# method. A call whose message starts on the next line still counts.
+UNWRAP_EXPECT_RE = re.compile(r"\.(?:unwrap\s*\(|expect\s*\((?!\s*\)))")
 
 
 @dataclass

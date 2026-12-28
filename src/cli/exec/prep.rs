@@ -246,7 +246,7 @@ pub(super) fn resolve_prompt(prompt_arg: Option<String>, quiet: bool) -> Result<
             } else {
                 StdinPromptBehavior::RequiredIfPiped
             };
-            read_prompt_from_stdin(behavior, quiet)?.expect("required stdin prompt should produce content")
+            read_prompt_from_stdin(behavior, quiet)?.context("Prompt via stdin is empty")?
         }
     };
 

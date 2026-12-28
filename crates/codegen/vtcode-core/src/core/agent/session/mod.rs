@@ -463,14 +463,7 @@ impl AgentSessionState {
     /// or removed outside of the standard push methods.
     #[inline]
     pub fn adjust_token_count(&mut self, delta: isize) {
-        if delta >= 0 {
-            // `delta >= 0` is checked above, so the conversion is infallible
-            self.cached_total_tokens = self
-                .cached_total_tokens
-                .saturating_add(usize::try_from(delta).expect("delta >= 0 checked above"));
-        } else {
-            self.cached_total_tokens = self.cached_total_tokens.saturating_sub(delta.unsigned_abs());
-        }
+        self.cached_total_tokens = self.cached_total_tokens.saturating_add_signed(delta);
     }
 
     /// Normalize history to enforce call/output pairing invariants.
@@ -562,8 +555,7 @@ impl AgentSessionState {
                 }],
             });
         }
-        let serialized = serde_json::to_string(value).expect("Value serialization is infallible");
-        let msg = Message::tool_response(call_id, serialized);
+        let msg = Message::tool_response(call_id, value.to_string());
         let tokens = msg.estimate_tokens();
         self.cached_total_tokens = self.cached_total_tokens.saturating_add(tokens);
         self.messages_mut().push(msg);

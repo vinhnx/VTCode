@@ -1,5 +1,4 @@
 use anyhow::Result;
-use std::fmt::Write;
 use std::str::FromStr;
 
 use vtcode_commons::modal_hints::MODEL_PICKER_NAVIGATE_FILTER;
@@ -52,13 +51,7 @@ pub(super) fn model_search_value(
 ) -> String {
     let provider_label = provider.label();
     let provider_key = provider.as_ref();
-    let mut value = String::with_capacity(128);
-    write!(
-        value,
-        "{} {} {} {} {provider_key}/{model_id}",
-        provider_label, provider_key, model_display, model_id
-    )
-    .unwrap();
+    let mut value = format!("{provider_label} {provider_key} {model_display} {model_id} {provider_key}/{model_id}");
     if let Some(description_text) = description {
         value.push(' ');
         value.push_str(description_text);

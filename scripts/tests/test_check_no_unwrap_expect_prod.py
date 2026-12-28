@@ -60,5 +60,27 @@ class MissingFileRaceTests(unittest.TestCase):
         self.assertIn("src/lib.rs:2", out)
 
 
+class ExpectShapeTests(unittest.TestCase):
+    def test_only_expect_with_a_message_is_a_finding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "src" / "lib.rs"
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(
+                "fn f() {\n"
+                "    self.menus.expect();\n"
+                '    value.expect("present");\n'
+                "    value.expect(\n"
+                '        "present",\n'
+                "    );\n"
+                "    value.unwrap();\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(module, "REPO_ROOT", root):
+                findings = module.scan_file(source, [])
+        self.assertEqual([line for _, line, _ in findings], [3, 4, 7])
+
+
 if __name__ == "__main__":
     unittest.main()

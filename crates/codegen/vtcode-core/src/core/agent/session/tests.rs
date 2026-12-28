@@ -162,6 +162,21 @@ fn harness_notices_are_tagged_synthetic_while_user_messages_are_not() {
 }
 
 #[test]
+fn adjust_token_count_saturates_in_both_directions() {
+    let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
+    state.cached_total_tokens = 7;
+    state.adjust_token_count(3);
+    assert_eq!(state.cached_total_tokens, 10);
+    state.adjust_token_count(-4);
+    assert_eq!(state.cached_total_tokens, 6);
+    state.adjust_token_count(-9);
+    assert_eq!(state.cached_total_tokens, 0);
+    state.cached_total_tokens = usize::MAX - 1;
+    state.adjust_token_count(5);
+    assert_eq!(state.cached_total_tokens, usize::MAX);
+}
+
+#[test]
 fn cached_total_tokens_matches_direct_computation() {
     let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
 

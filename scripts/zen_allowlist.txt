@@ -17,6 +17,7 @@ src/agent/runloop/unified/turn/session/slash_command_handler.rs | static regex u
 # Static regex compilation (infallible string literals, compiled at module load)
 src/agent/runloop/unified/config_section_headings.rs | static regexes for array index and map-key parsing
 src/agent/runloop/unified/settings_interactive/docs.rs:54 | static quoted-value regex
+src/agent/runloop/unified/settings_interactive/docs.rs:56 | static list-start regex
 src/agent/runloop/unified/turn/session/slash_commands/share_log.rs:22 | static regex for email validation in share-log
 src/agent/runloop/unified/turn/session/slash_commands/share_log.rs:24 | static regex for user path sanitization in share-log
 src/agent/runloop/unified/turn/session/slash_commands/config_toml.rs:21 | toml table entry was just inserted; always a table
@@ -29,10 +30,9 @@ vtcode-core/src/tools/registry/executors/cargo_failure_diagnostics.rs | static c
 vtcode-core/src/tools/web_fetch/classify_helpers.rs:39 | static status regex
 vtcode-skills/src/file_references.rs:13 | static markdown link regex
 vtcode-skills/src/file_references.rs:17 | static plain path regex
-vtcode-ui/src/tui/core_tui/session/input/helpers.rs:113 | static inline image path regex
+vtcode-ui/src/tui/core_tui/session/input/helpers.rs:111 | static inline image path regex
 vtcode-ui/src/tui/core_tui/session/wrapping.rs | static URL/path token regex
-vtcode-ui/src/tui/utils/transcript.rs:15 | static regex for transcript token parsing
-vtcode-ui/src/tui/utils/transcript.rs:20 | static regex for quoted transcript path parsing
+vtcode-ui/src/tui/utils/transcript.rs:13 | static regex for quoted transcript path parsing
 vtcode-ui/src/tui/ui/markdown/links.rs | static location-suffix and hash-location regexes
 
 # Non-zero constant construction; compile-time invariant.
@@ -43,9 +43,6 @@ vtcode-memory/src/query.rs:16 | MANIFEST_CACHE_CAPACITY is a non-zero constant
 
 # Adjacent-condition invariants: the guard is proven by a nearby check.
 vtcode-core/src/components/execution.rs:84 | key iterated from map.keys() must exist
-vtcode-core/src/core/agent/session/mod.rs:479 | delta >= 0 checked above
-vtcode-core/src/core/agent/session/mod.rs:598 | serde_json::to_string on Value; infallible
-vtcode-core/src/core/loop_detector/normalization.rs:76 | tokens.len() >= 2 checked above
 src/agent/runloop/unified/plan_blocks/mod.rs:474 | cursor is on a character boundary
 src/agent/runloop/unified/plan_blocks/mod.rs:736 | cursor is on a character boundary
 src/agent/runloop/unified/settings_interactive/path.rs:68 | position should remain on a character boundary
@@ -77,26 +74,21 @@ vtcode-core/src/marketplace/testing.rs:129 | test-helper oracle: plugin count ro
 # assertions on, so these are deliberate crash-loud invariant checks, not
 # recoverable failures; each is established by adjacent control flow.
 vtcode-config/src/loader/manager/repository.rs:18 | symlink metadata already resolved to a file
-vtcode-desktop/src/desktop/files/launch.rs:175 | terminal verified by the handoff-script gate
 vtcode-desktop-protocol/src/interaction_registry.rs:21 | duplicate identity checked before insertion
 src/agent/runloop/unified/settings_interactive/path.rs:83 | cursor advanced only past a `[` byte
 
 # Initialization-ordering invariants.
 vtcode-core/src/tools/registry/distributed.rs:45 | OnceCell initialized after first set() call
-src/agent/runloop/unified/turn/session_loop_runner/orchestration/session_iteration/setup.rs | tool registry completed before interaction (the only expect in the file)
 
 # Runtime operations that use expect() for invariant assertions
 src/agent/runloop/prompt.rs:85 | fallback_to_main_model() should succeed when called after route check
 src/agent/runloop/unified/turn/turn_loop/settings.rs:27 | settings context exists while applying selection
 src/agent/runloop/unified/turn/turn_loop/settings.rs:31 | live config exists while applying selection
-src/cli/exec/prep.rs:247 | required stdin prompt should always produce content in interactive mode
 vtcode-ui/src/theme/runtime.rs:29 | DEFAULT_THEME_ID is a built-in theme; always exists
-vtcode-ui/src/tui/core_tui/session/list_panel.rs:274 | show_divider implies divider_style is Some
 
 # from_utf8 on validated SSE buffer segments.
 vtcode-llm/src/providers/anthropic/stream_decoder.rs | from_utf8 on validated SSE buffer segments
 vtcode-llm/src/providers/openai/stream_decoder/mod.rs | from_utf8 on validated SSE buffer segments
-vtcode-llm/src/providers/openresponses/provider/legacy.rs:245 | from_utf8 on validated SSE buffer segments
 vtcode-llm/src/providers/openresponses/provider/provider_impl.rs:181 | from_utf8 on validated SSE buffer segments
 vtcode-llm/src/providers/openrouter/provider/provider_impl.rs | from_utf8 on validated SSE buffer segments
 vtcode-llm/src/providers/shared/stream.rs | from_utf8 on validated SSE buffer segments
@@ -109,8 +101,7 @@ vtcode-core/src/tools/handlers/task_tracker/update_regressions.rs | regression t
 vtcode-ui/src/tui/core_tui/widgets/theme_snapshot.rs | snapshot render test harness; cfg(test) module
 
 # Binary invariants.
-src/agent/runloop/model_picker/rendering.rs:58 | rendering rows are laid out before draw
 src/agent/runloop/unified/session_setup/init/mod.rs | MCP config requires a loaded VTCodeConfig (the only expect in the file)
-vtcode-core/src/tools/registry/execution_facade/gates.rs:381 | prevalidated call rechecked under cfg(debug_assertions)
-src/agent/runloop/unified/planning_workflow/plan_approval/mod.rs:777 | handoff target is the approved target
-src/cli/desktop_server/pump.rs:250 | turn id cloned under the same lock that gates it
+vtcode-core/src/tools/registry/execution_facade/gates.rs:404 | prevalidated call rechecked under cfg(debug_assertions)
+src/agent/runloop/unified/planning_workflow/plan_approval/mod.rs:782 | handoff target is the approved target
+src/cli/desktop_server/pump.rs:477 | turn id cloned under the same lock that gates it

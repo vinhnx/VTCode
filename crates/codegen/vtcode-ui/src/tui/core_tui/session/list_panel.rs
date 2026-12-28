@@ -245,9 +245,10 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
     if search_rows > 0 {
         constraints.push(Constraint::Length(search_rows));
     }
-    let show_divider =
-        styles.show_divider && styles.divider_style.is_some() && (header_rows > 0 || info_rows > 0 || search_rows > 0);
-    if show_divider {
+    let divider_style = styles
+        .divider_style
+        .filter(|_| styles.show_divider && (header_rows > 0 || info_rows > 0 || search_rows > 0));
+    if divider_style.is_some() {
         constraints.push(Constraint::Length(1));
     }
     constraints.push(Constraint::Min(1));
@@ -289,8 +290,9 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
         idx += 1;
     }
 
-    if show_divider && idx < chunks.len() {
-        let divider_style = styles.divider_style.expect("show_divider is true but divider_style is None");
+    if let Some(divider_style) = divider_style
+        && idx < chunks.len()
+    {
         frame.render_widget(
             Fill::new(crate::tui::config::constants::ui::INLINE_BLOCK_HORIZONTAL).style(divider_style),
             chunks[idx],

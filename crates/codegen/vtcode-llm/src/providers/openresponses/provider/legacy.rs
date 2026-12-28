@@ -254,7 +254,8 @@ impl OpenResponsesProvider {
                 decoder.push_bytes(&chunk, &mut buf);
 
                 while let Some(event) =
-                    crate::providers::shared::next_sse_event(&buf, &mut offset).expect("valid utf-8 stream data")
+                    crate::providers::shared::next_sse_event(&buf, &mut offset)
+                        .map_err(|error| format_parse_error("OpenResponses", &error))?
                 {
 
                     if let Some(data_payload) = crate::providers::shared::extract_data_payload(event) {
