@@ -350,6 +350,20 @@ pub(crate) fn validate_action_index_fields(action: &str, index: Option<usize>, i
     Ok(())
 }
 
+/// Read the status of a single-item update. `None` keeps the current status and
+/// is valid only when the update changes another field.
+pub(crate) fn parse_update_status(
+    status: Option<&str>,
+    changes_other_field: bool,
+) -> Result<Option<TaskTrackingStatus>> {
+    if status.is_none() && !changes_other_field {
+        bail!(
+            "'status' is required for 'update' (pending|in_progress|completed|blocked) unless it changes 'files', 'outcome', 'verify', or 'notes'"
+        );
+    }
+    status.map(TaskTrackingStatus::from_str).transpose()
+}
+
 /// Checklist replacement must not interpret encoded update commands as descriptions.
 pub(crate) fn validate_task_item_inputs(items: &[TaskItemInput]) -> Result<()> {
     for item in items {

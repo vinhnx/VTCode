@@ -165,3 +165,46 @@ fn repeated_required_check_recovery_is_exact_bounded_and_generation_scoped() {
     assert!(!state.pending());
     assert_eq!(state.repeated_required_command_recovery_generation("cargo check"), None);
 }
+
+#[tokio::test]
+async fn prose_verify_metadata_never_becomes_a_required_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
+    for prose in [
+        "Direct Python assertion confirmed the section appears once; git diff --check passed.",
+        "Manual review; rm -rf build",
+        "manual check that the banner renders",
+    ] {
+        registry.set_required_completion_verifiers(vec![prose.into(), "cargo check".into()]);
+        assert_eq!(registry.missing_required_completion_verifiers(), ["cargo check"], "{prose}");
+    }
+
+    // Dropping prose must not verify anything: a real check is still owed.
+    registry.restore_completion_verification_debt();
+    registry.set_required_completion_verifiers(vec!["Direct assertion confirmed the section".into()]);
+    assert_eq!(registry.next_required_completion_verifier(), None);
+    assert!(registry.completion_verification_pending());
+}
+
+#[tokio::test]
+async fn runnable_verify_metadata_stays_required() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
+    for command in [
+        "cargo test the_banner",
+        "./Verify.sh the banner",
+        "RUSTFLAGS=-Dwarnings cargo check",
+        "Rscript tests/run.R",
+        "missing-tool lint",
+        "mytool --filter the",
+        "test -f README.md",
+        "for f in a b; do cat $f; done",
+        "python3 -c 'assert \"the\" in open(\"README.md\").read()'",
+        "! grep -q the README.md",
+        "rg confirmed docs/report.md",
+        "grep that README.md",
+    ] {
+        registry.set_required_completion_verifiers(vec![command.into()]);
+        assert_eq!(registry.missing_required_completion_verifiers(), [command], "{command}");
+    }
+}

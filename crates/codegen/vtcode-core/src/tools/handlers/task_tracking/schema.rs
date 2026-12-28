@@ -52,6 +52,14 @@ fn with_description(mut schema: Value, description: &str) -> Value {
 /// `include_index_zero_rule` inserts it at position 2, preserving the
 /// `allOf[2]` contract asserted by the standard schema tests.
 pub(crate) fn tracker_schema_allof(include_index_zero_rule: bool) -> Vec<Value> {
+    // A single-item update names at least one field to change.
+    let update_fields = json!([
+        { "required": ["status"] },
+        { "required": ["files"] },
+        { "required": ["outcome"] },
+        { "required": ["verify"] },
+        { "required": ["notes"] }
+    ]);
     let mut allof = vec![
         json!({
             "if": {
@@ -70,7 +78,8 @@ pub(crate) fn tracker_schema_allof(include_index_zero_rule: bool) -> Vec<Value> 
             "then": {
                 "anyOf": [
                     {
-                        "required": ["index", "status"],
+                        "required": ["index"],
+                        "anyOf": update_fields.clone(),
                         "not": {
                             "anyOf": [
                                 { "required": ["items"] },
@@ -79,7 +88,8 @@ pub(crate) fn tracker_schema_allof(include_index_zero_rule: bool) -> Vec<Value> 
                         }
                     },
                     {
-                        "required": ["index_path", "status"],
+                        "required": ["index_path"],
+                        "anyOf": update_fields,
                         "not": {
                             "anyOf": [
                                 { "required": ["items"] },

@@ -10,6 +10,7 @@ use crate::config::constants::tools;
 use crate::tools::{command_args, tool_intent};
 
 mod project_script;
+mod prose;
 mod results;
 mod scratch;
 
@@ -398,6 +399,10 @@ impl ToolRegistry {
         let mut normalized = Vec::with_capacity(commands.len());
         for command in commands {
             let command = unwrap_verify_code_span(&command).to_owned();
+            if prose::is_prose_verifier(&command) {
+                tracing::debug!("Ignored prose in tracker verify metadata; it names no command to run");
+                continue;
+            }
             if !command.is_empty() && !normalized.contains(&command) {
                 normalized.push(command);
             }
@@ -481,7 +486,7 @@ impl ToolRegistry {
             format!(
                 " Next required tracker check: `{preview}`. Run this exact command; a different passing check does not satisfy it. \
                 If the check itself cannot pass for reasons outside this task (missing toolchain, pre-existing failures elsewhere), \
-                correct the tracker `verify` metadata to an assertion covering this task and run it; metadata alone never verifies."
+                correct the tracker `verify` metadata to a runnable command covering this task and run it; metadata alone never verifies."
             )
         });
         format!(

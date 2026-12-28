@@ -120,8 +120,8 @@ inspect the mismatch before changing implementation. Explicitly correct the
 tracker's `verify` metadata while preserving status, outcome, files, and the original
 user criteria. A corrected assertion must execute and pass; metadata changes alone
 never establish evidence.
-Indexed tracker updates require `status`, including updates to `outcome`,
-`verify`, or notes; retain the current status when changing only metadata.
+An indexed tracker update that omits `status` keeps the current one, provided it
+changes `files`, `outcome`, `verify`, or notes.
 Required inspections and custom checks bypass both result-cache boundaries,
 including entries cached before tracker adoption, so actual execution supplies
 the verdict. Passing current-generation checks remain reusable as verification

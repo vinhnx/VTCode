@@ -408,3 +408,39 @@ fn plan_tracker_provenance_round_trips_by_workspace_relative_path() {
     assert!(!mirrors_plan_tracker(&stamped, workspace, &other));
     assert!(!mirrors_plan_tracker("# T\n", workspace, &mine));
 }
+
+#[tokio::test]
+async fn metadata_only_update_keeps_the_current_status() {
+    // The verification gate asks for corrected `verify` metadata "while
+    // preserving status"; the update must not need the status repeated.
+    for planning in [false, true] {
+        let (_temp, _state, tool) = setup_tracker(planning).await;
+        tool.execute(json!({"action":"create", "items":initial_items()})).await.unwrap();
+        let index = |value: u8| {
+            if planning {
+                json!(value.to_string())
+            } else {
+                json!(value)
+            }
+        };
+        let key = if planning { "index_path" } else { "index" };
+        tool.execute(json!({"action":"update", key:index(2), "status":"blocked"}))
+            .await
+            .unwrap();
+
+        let args = json!({"action":"update", key:index(2), "verify":"cargo check -p docs"});
+        let schema = tool.parameter_schema().expect("schema");
+        assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&args), "planning={planning}");
+        let updated = tool.execute(args).await.unwrap();
+        let item = &updated["checklist"]["items"][1];
+        assert_eq!(item["status"], "blocked");
+        assert_eq!(item["verify"], json!(["cargo check -p docs"]));
+        assert_eq!(item["outcome"], "Working links");
+        assert_eq!(updated["message"], "Item 2 updated; status stays blocked");
+
+        let empty = json!({"action":"update", key:index(2)});
+        assert!(!jsonschema::validator_for(&schema).unwrap().is_valid(&empty), "planning={planning}");
+        let error = tool.execute(empty).await.expect_err("an update must change something");
+        assert!(error.to_string().contains("'status' is required"), "{error}");
+    }
+}

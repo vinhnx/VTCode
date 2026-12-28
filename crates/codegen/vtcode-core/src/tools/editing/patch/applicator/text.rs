@@ -4,13 +4,16 @@ use std::path::Path;
 use tokio::fs;
 
 use super::super::PatchLine;
-use super::super::matcher::{PatchContextMatcher, best_anchor_window, redacted_context_matches, seek_segment};
+use super::super::matcher::{
+    PatchContextMatcher, best_anchor_window, normalise_text, redacted_context_matches, seek_segment,
+};
 use super::super::semantic::{resolve_semantic_match, semantic_anchor_terms};
 use super::io::AtomicWriter;
 use super::{PatchChunk, PatchError};
 
+use vtcode_commons::formatting::truncate_within;
 use vtcode_commons::preview::condense_error_echo;
-use vtcode_commons::sanitizer::REDACTED_SECRET_MARKER;
+use vtcode_commons::sanitizer::{REDACTED_SECRET_MARKER, redact_secrets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineEnding {
@@ -334,16 +337,17 @@ async fn compute_replacements_with_inspection(
             let snippet = if old_segment.is_empty() {
                 "<empty>".to_string()
             } else {
-                let expected = condense_error_echo(&old_segment.join("\n"));
+                let expected = condense_error_echo(&redact_secrets(old_segment.join("\n")));
                 // Echoing only the expected lines forces a fresh read to
                 // discover the actual content; include the closest actual
                 // window when an anchor line exists so the model can fix
                 // the patch without another round-trip.
                 match best_anchor_window(original_lines, &old_segment) {
                     Some((start, window)) => format!(
-                        "expected:\n{expected}\nactual near line {}:\n{}",
+                        "{}expected:\n{expected}\nactual near line {}:\n{}",
+                        first_mismatch(&old_segment, &window, start),
                         start + 1,
-                        condense_error_echo(&window.join("\n"))
+                        condense_error_echo(&redact_secrets(window.join("\n")))
                     ),
                     None => expected,
                 }
@@ -356,6 +360,26 @@ async fn compute_replacements_with_inspection(
     // Both renderers consume the resulting `ReplacementPlan` and rely on its
     // invariants rather than repeating this sweep.
     ReplacementPlan::build(replacements, inspected, path, original_lines.len())
+}
+
+/// Name the first differing line ahead of the full echo: callers keep only the
+/// head and tail of the snippet, which hides a mismatch in the middle.
+fn first_mismatch(expected: &[String], actual: &[String], start: usize) -> String {
+    const MAX_LINE_CHARS: usize = 100;
+    let echo = |line: &str| truncate_within(redact_secrets(line.to_owned()).trim(), MAX_LINE_CHARS, "...");
+    expected
+        .iter()
+        .zip(actual)
+        .enumerate()
+        .find(|(_, (expected, actual))| normalise_text(expected) != normalise_text(actual))
+        .map_or_else(String::new, |(offset, (expected, actual))| {
+            format!(
+                "first mismatch at line {}:\n- patch: {}\n- file: {}\n",
+                start + offset + 1,
+                echo(expected),
+                echo(actual)
+            )
+        })
 }
 
 pub(super) async fn render_patched_text_from_content(

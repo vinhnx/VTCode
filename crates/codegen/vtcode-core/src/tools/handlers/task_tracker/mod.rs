@@ -14,7 +14,6 @@
 
 use super::planning_task_tracker::PlanningTaskTrackerTool;
 use super::planning_workflow::{PlanningWorkflowState, plan_file_for_tracker_file, tracker_file_for_plan_file};
-use std::str::FromStr;
 
 use crate::config::constants::tools;
 use crate::tools::error_helpers::deserialize_tool_args;
@@ -22,7 +21,7 @@ use crate::tools::handlers::task_tracking::{
     CreateOutcome, TASK_ITEMS_DESCRIPTION, TaskCounts, TaskItemInput, TaskMetadataRef, TaskStepMetadata,
     TaskTrackingStatus, TaskTreeNode, TrackerArtifact, append_notes, append_notes_section, append_task_step_metadata,
     apply_metadata_input, apply_metadata_line, compact_task_tree_view, is_bulk_sync_update, metadata_from_input,
-    normalize_optional_text, parse_marked_status_prefix, parse_status_prefix, parse_task_items,
+    normalize_optional_text, parse_marked_status_prefix, parse_status_prefix, parse_task_items, parse_update_status,
     persist_tracker_artifacts, status_change_message, task_files_property_schema, task_items_array_schema,
     task_status_property_schema, task_verify_property_schema, tracker_schema_allof, validate_action_index_fields,
     validate_update_shape, write_tracker_artifact,
@@ -185,7 +184,7 @@ pub struct TaskTrackerArgs {
     #[serde(default)]
     pub index_path: Option<String>,
 
-    /// New status for the item (required for `update`)
+    /// New status for the item; an `update` that omits it keeps the current one
     #[serde(default)]
     pub status: Option<String>,
 
@@ -257,7 +256,7 @@ fn standard_task_tracker_parameter_schema() -> Value {
                 "type": "string",
                 "description": "Optional expected outcome associated with a single add/update item."
             },
-            "verify": task_verify_property_schema("Optional verification command or commands associated with a single add/update item."),
+            "verify": task_verify_property_schema("Optional runnable shell command or commands, never results or prose, associated with a single add/update item."),
             "parent_index_path": {
                 "type": "string",
                 "description": "Optional parent path for add in Planning workflow (example: '2')."
@@ -464,15 +463,13 @@ impl TaskTrackerTool {
             }
         };
 
-        let status_str = args
-            .status
-            .as_deref()
-            .context("'status' is required for 'update' (pending|in_progress|completed|blocked), or provide 'items' for bulk sync")?;
-
-        let new_status = TaskStatus::from_str(status_str)?;
+        let new_status = parse_update_status(
+            args.status.as_deref(),
+            args.files.is_some() || args.outcome.is_some() || args.verify.is_some() || args.notes.is_some(),
+        )?;
 
         if index == 0 {
-            if new_status != TaskStatus::Completed {
+            if new_status != Some(TaskStatus::Completed) {
                 bail!("index 0 is reserved for checklist-level completion; individual item indices are 1-indexed");
             }
 
@@ -501,7 +498,7 @@ impl TaskTrackerTool {
             .with_context(|| format!("No item at index {index}. Valid range: 1-{item_count}"))?;
 
         let old_status = checklist.items[pos].status.to_string();
-        checklist.items[pos].status = new_status;
+        checklist.items[pos].status = new_status.unwrap_or(checklist.items[pos].status);
         let new_status_str = checklist.items[pos].status.to_string();
         apply_metadata_input(
             &mut checklist.items[pos].metadata,
