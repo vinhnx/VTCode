@@ -869,8 +869,9 @@ TODO2.md
 
 .claude/*
 # .claude/skills is a tracked symlink to ../.agents/skills. Do not re-include
-# it: that unignores every file behind the symlink, so git2/cargo publish
-# reports the local-only skill files as untracked dirty paths.
+# it: paths behind the symlink are local-only. Cargo.toml excludes `.claude/`
+# because Cargo resolves symlinked directories when collecting package files,
+# which would otherwise package those files and fail the dirty-tree check.
 !.claude/settings.json
 .agent/
 .pi/

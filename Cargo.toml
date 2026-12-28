@@ -23,6 +23,7 @@ exclude = [
     "dist/",
     "npm/",
     "resources/",
+    ".claude/",
 ]
 default-run = "vtcode"
 
