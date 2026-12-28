@@ -5,6 +5,49 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.195.1 - 2026-12-28
+
+### Highlights
+
+#### Bug Fixes
+
+- Detect file edits that share a modification time (303d7c5b) (@vinhnx)
+- Keep the mtime wait when a file is dated in the future (d2970d39) (@vinhnx)
+- Keep healthy servers when another one hangs at startup (86d5fe15) (@vinhnx)
+- Keep endpoint credentials out of errors and server lists (3bdb5121) (@vinhnx)
+- Keep endpoint paths out of errors and server lists (d07719a6) (@vinhnx)
+- Apply provider settings, retry waits and cancel on every surface (70d527d0) (@vinhnx)
+- Resolve configured keys by provider and bound task retries (e1cd3fdb) (@vinhnx)
+- Advertise only enforced harness limits (7acb203e) (@vinhnx)
+
+#### Documentation
+
+- Clarify exec_command workdir and command redaction (62079432) (@vinhnx)
+- Mark settings that have no effect (e9dd1025) (@vinhnx)
+- Play both films inline via GitHub attachment URLs (256c5550) (@vinhnx)
+
+### Other Changes
+
+#### Build
+
+- Drop unused dependencies and image formats (f168046d) (@vinhnx)
+
+#### CI
+
+- Build only the smoke test binaries on Windows (807392ef) (@vinhnx)
+- Run the Rust jobs when a vendored README changes (ccb8cebd) (@vinhnx)
+
+#### Refactors
+
+- Drop allowlist rules that were never enforced (59562a02) (@vinhnx)
+- Remove duplicate scanner guard and unused helpers (c4e47b76) (@vinhnx)
+
+#### Tests
+
+- Avoid stale Python bytecode in verifier test (16a44250) (@vinhnx)
+- Remove timing races and permanently ignored tests (22e3d694) (@vinhnx)
+- Repair the fuzz script and two false crash reports (e6bb1bb5) (@vinhnx)
+
 ## 0.195.0 - 2026-12-26
 
 ### Highlights
