@@ -16,15 +16,29 @@
 
 </div>
 
-<!-- markdownlint-disable-next-line MD034 -->
-https://github.com/user-attachments/assets/0c4fc383-a19f-4476-83b5-7c6baad1f0f8
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/0c4fc383-a19f-4476-83b5-7c6baad1f0f8" controls
+    poster="./resources/videos/vtcode-mac-film-poster.png" width="960">
+    <a href="https://github.com/user-attachments/assets/0c4fc383-a19f-4476-83b5-7c6baad1f0f8">
+      <img src="./resources/videos/vtcode-mac-film-poster.png" width="960"
+        alt="VT Code Desktop app running an agent coding task (plays the film)" loading="lazy" />
+    </a>
+  </video>
+  <br />
+  <sub>Desktop app</sub>
+</p>
 
-<p align="center"><sub>Desktop app</sub></p>
-
-<!-- markdownlint-disable-next-line MD034 -->
-https://github.com/user-attachments/assets/f372bbef-4e2e-4c48-a7e3-8997e44e58e1
-
-<p align="center"><sub>Terminal TUI</sub></p>
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/f372bbef-4e2e-4c48-a7e3-8997e44e58e1" controls
+    poster="./resources/videos/vtcode-cli-film-poster.png" width="960">
+    <a href="https://github.com/user-attachments/assets/f372bbef-4e2e-4c48-a7e3-8997e44e58e1">
+      <img src="./resources/videos/vtcode-cli-film-poster.png" width="960"
+        alt="VT Code terminal TUI running an agent coding task (plays the film)" loading="lazy" />
+    </a>
+  </video>
+  <br />
+  <sub>Terminal TUI</sub>
+</p>
 
 ## Overview
 
