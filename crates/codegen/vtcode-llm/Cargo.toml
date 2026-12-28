@@ -46,7 +46,6 @@ vtcode-exec-events = { workspace = true }
 vtcode-macros = { workspace = true }
 vtcode-safety = { workspace = true }
 vtcode-utility-tool-specs = { workspace = true }
-anstyle = { workspace = true }
 which = "8.0.2"
 shell-words = { workspace = true }
 regex = { workspace = true }

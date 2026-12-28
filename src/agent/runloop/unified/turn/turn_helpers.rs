@@ -3,6 +3,7 @@
 use crate::agent::runloop::unified::state::CtrlCState;
 use anyhow::Result;
 use std::time::Duration;
+use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_core::llm::provider::LLMError;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
@@ -53,10 +54,11 @@ pub(crate) fn error_message_for_user(error: &anyhow::Error) -> String {
 ///
 /// For errors with metadata containing a raw body, this tries to parse a
 /// human-readable message from the JSON. For errors that already have a
-/// formatted `message` field, it returns that directly.
+/// formatted `message` field, it returns that directly. The result is sanitized
+/// here because some providers put their reply in `message` unchanged.
 fn llm_error_human_message(error: &LLMError) -> String {
     let raw = error.metadata().and_then(|meta| meta.message.as_deref());
-    match error {
+    let message = match error {
         // RateLimit keeps no formatted `message` field, so it always uses the
         // metadata body (parsed) or the Display fallback.
         LLMError::RateLimit { .. } => raw
@@ -74,7 +76,8 @@ fn llm_error_human_message(error: &LLMError) -> String {
             }
             None => message.clone(),
         },
-    }
+    };
+    sanitize_provider_diagnostic(message)
 }
 
 /// Extract the raw body string from LLMError metadata, if available.
@@ -218,6 +221,31 @@ mod tests {
         });
 
         assert_eq!(error_message_for_user(&error), "Model not found");
+    }
+
+    #[test]
+    fn user_error_is_plain_and_redacted_after_the_body_is_decoded() {
+        let head = concat!("sk-", "proj-abcdefghij");
+        let tail = "klmnopqrstuvwxyz0123456789";
+        // JSON escaping hides both the control byte and the key until decoding.
+        let body = format!(r#"{{"error":{{"message":"bad key {head}\u001b[31m{tail}"}}}}"#);
+        let metadata =
+            vtcode_core::llm::provider::LLMErrorMetadata::new("OpenAI", Some(400), None, None, None, None, Some(body));
+        let decoded = LLMError::InvalidRequest {
+            message: "Invalid request".to_string(),
+            metadata: Some(metadata),
+        };
+        // Stream errors carry the provider text without any metadata.
+        let direct = LLMError::Provider {
+            message: format!("bad key {head}{tail}"),
+            metadata: None,
+        };
+
+        let raw_body = llm_error_raw_body(&decoded).expect("the body is kept for the full-response line");
+        assert_eq!(raw_body, r#"{"error":{"message":"bad key [REDACTED_SECRET]"}}"#);
+        for error in [decoded, direct] {
+            assert_eq!(error_message_for_user(&anyhow::Error::new(error)), "bad key [REDACTED_SECRET]");
+        }
     }
 
     #[test]

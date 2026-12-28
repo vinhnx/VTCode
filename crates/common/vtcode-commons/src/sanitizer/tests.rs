@@ -537,6 +537,47 @@ fn provider_diagnostic_is_bounded_utf8_safe_and_redacted() {
 }
 
 #[test]
+fn provider_diagnostic_drops_escapes_before_redacting() {
+    let split_key = format!("key {}\u{1b}[31mklmnopqrstuvwxyz0123456789 end", concat!("sk-", "proj-abcdefghij"));
+    assert_eq!(sanitize_provider_diagnostic(split_key), "key [REDACTED_SECRET] end");
+    assert_eq!(sanitize_provider_diagnostic("\u{1b}]0;title\u{7}plain\ttext\n"), "plain\ttext\n");
+}
+
+#[test]
+fn provider_diagnostic_cleans_json_strings_in_decoded_form() {
+    let head = concat!("sk-", "proj-abcdefghij");
+    let body =
+        format!(r#"{{"errors":["\u001b[1mfirst","{head}\u001b[31mklmnopqrstuvwxyz0123456789"],"plain":"last"}}"#);
+    assert_eq!(sanitize_provider_diagnostic(body), r#"{"errors":["first","[REDACTED_SECRET]"],"plain":"last"}"#);
+
+    // Nothing to clean: spacing and escapes stay as the provider sent them.
+    let untouched = "{ \"message\" :  \"caf\\u00e9\\nline\" }";
+    assert_eq!(sanitize_provider_diagnostic(untouched), untouched);
+}
+
+#[test]
+fn provider_diagnostic_cleans_escaped_sequences_in_a_cut_json_body() {
+    // Providers' bodies are cut to a size limit upstream, so a long one never parses.
+    let head = concat!("sk-", "proj-abcdefghij");
+    for escape in [r"\u001b[31m", r"\u001B[31m", r"\u001b]0;title\u0007"] {
+        let cut = format!(r#"{{"error":{{"message":"caf\u00e9 {head}{escape}klmnopqrstuvwxyz0123456789 end"#);
+        assert_eq!(
+            sanitize_provider_diagnostic(cut),
+            r#"{"error":{"message":"caf\u00e9 [REDACTED_SECRET] end"#,
+            "{escape}"
+        );
+    }
+
+    let long = format!(
+        r#"{{"error":"{head}\u001b[31mklmnopqrstuvwxyz0123456789 {}"}}"#,
+        "x".repeat(2 * PROVIDER_DIAGNOSTIC_MAX_BYTES)
+    );
+    let output = sanitize_provider_diagnostic(long);
+    assert!(output.starts_with(r#"{"error":"[REDACTED_SECRET] xxx"#), "{}", &output[..80]);
+    assert!(output.len() <= PROVIDER_DIAGNOSTIC_MAX_BYTES);
+}
+
+#[test]
 fn redact_json_value_scrubs_nested_strings_and_preserves_shape() {
     let secret = format!("{}-{}", "sk-test1234567890abcdef", "payload");
     let mut value = serde_json::json!({

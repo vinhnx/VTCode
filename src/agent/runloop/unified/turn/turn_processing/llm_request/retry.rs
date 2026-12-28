@@ -139,7 +139,7 @@ pub(super) fn llm_retry_attempts(configured_task_retries: Option<u32>) -> usize 
 }
 
 pub(super) fn compact_error_message(message: &str, max_chars: usize) -> String {
-    // Provider errors arrive styled for the terminal; a preview is plain text.
+    // An error can carry escapes from a tool or MCP server; a preview is plain text.
     let message = &*vtcode_commons::ansi::strip_ansi_codes(message);
     if message.chars().count() <= max_chars {
         return message.to_string();

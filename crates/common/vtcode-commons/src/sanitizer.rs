@@ -23,6 +23,7 @@ mod streaming;
 use streaming::STREAMING_REDACTION_CARRY_BYTES;
 pub use streaming::StreamingSecretRedactor;
 
+use crate::ansi::strip_ansi_codes;
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -471,7 +472,55 @@ pub fn redact_json_value(value: &mut Value) {
     }
 }
 
-/// Redact secrets and return a bounded, UTF-8-safe provider diagnostic.
+/// Clean every string of a JSON provider body in its decoded form.
+///
+/// JSON escaping hides control bytes from the text pass, and an escape sequence
+/// inside a credential hides the credential from redaction. Returns whether any
+/// string changed.
+fn sanitize_json_strings(value: &mut Value) -> bool {
+    match value {
+        Value::String(text) => {
+            let clean = redact_secrets(strip_ansi_codes(text).into_owned());
+            let changed = clean != *text;
+            *text = clean;
+            changed
+        }
+        // `fold` rather than `any`: every string has to be visited.
+        Value::Array(values) => values
+            .iter_mut()
+            .fold(false, |changed, value| sanitize_json_strings(value) | changed),
+        Value::Object(values) => values
+            .values_mut()
+            .fold(false, |changed, value| sanitize_json_strings(value) | changed),
+        Value::Null | Value::Bool(_) | Value::Number(_) => false,
+    }
+}
+
+/// Clean a provider body whose control bytes may still be JSON-escaped.
+///
+/// A body cut to a size limit does not parse, so its escaped sequences are
+/// removed from the text instead.
+fn sanitize_escaped_body(body: &str) -> String {
+    if let Ok(mut value) = serde_json::from_str::<Value>(body) {
+        return if sanitize_json_strings(&mut value) {
+            value.to_string()
+        } else {
+            body.to_owned()
+        };
+    }
+    let decoded = body
+        .replace("\\u001b", "\u{1b}")
+        .replace("\\u001B", "\u{1b}")
+        .replace("\\u0007", "\u{7}");
+    strip_ansi_codes(&decoded).into_owned()
+}
+
+/// Strip terminal escapes, redact secrets, and return a bounded, UTF-8-safe
+/// provider diagnostic.
+///
+/// Escapes go first, because one inside a credential hides it from redaction.
+/// A complete JSON body keeps its exact text unless one of its strings needed
+/// cleaning.
 ///
 /// The input is sampled with a carry window so a secret beginning near the
 /// output boundary is still redacted before the final size limit is applied.
@@ -479,7 +528,8 @@ pub fn sanitize_provider_diagnostic(input: impl AsRef<[u8]>) -> String {
     let input = input.as_ref();
     let sample_len = input.len().min(PROVIDER_DIAGNOSTIC_MAX_BYTES + STREAMING_REDACTION_CARRY_BYTES);
     let sample = String::from_utf8_lossy(input.get(..sample_len).unwrap_or(input));
-    let redacted = redact_secrets(sample.into_owned());
+    let plain = strip_ansi_codes(&sample);
+    let redacted = redact_secrets(sanitize_escaped_body(&plain));
     if redacted.len() <= PROVIDER_DIAGNOSTIC_MAX_BYTES {
         return redacted;
     }

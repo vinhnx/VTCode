@@ -326,8 +326,8 @@ pub(super) fn emit_prompt_cache_metrics(
     ctx.traj.log(&record);
 }
 
-/// Trajectory records are durable: provider errors arrive styled for the
-/// terminal and may echo credentials, so persist plain, redacted text.
+/// Trajectory records are durable: an error can carry terminal escapes and
+/// echo credentials, so persist plain, redacted text.
 fn durable_error_preview(raw: &str) -> String {
     vtcode_commons::sanitizer::redact_secrets(vtcode_commons::ansi::strip_ansi_codes(raw).into_owned())
 }

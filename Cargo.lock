@@ -12608,7 +12608,6 @@ dependencies = [
 name = "vtcode-llm"
 version = "0.195.2"
 dependencies = [
- "anstyle",
  "anyhow",
  "assert_fs",
  "async-stream",
