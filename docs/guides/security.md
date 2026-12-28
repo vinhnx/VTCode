@@ -155,7 +155,8 @@ layer. Landlock has no deny rules, so Linux also checks literal shell output-red
 relative write arguments against the same policy before launch (`cat > .git/hooks/pre-commit` is a write even though
 `cat` looks like a reader). Dynamic redirection targets are rejected earlier by shell validation and are never
 guessed here. The preflight resolves nested `sh`/`bash`/`zsh -c` scripts and common runner prefixes (`env`, `sudo`,
-`command`) so a hidden interpreter cannot bypass the check.
+`command`) so a hidden interpreter cannot bypass the check. `env` without a program is rejected because it prints every
+variable, secrets included; the rejection points to `printenv NAME`.
 
 Builtin file tools (`apply_patch`, file edits and writes) ask for an extra confirmation before writing into any of these
 directories, using the same list. There are no subtree exceptions: agent definitions (`.vtcode/agents`), skills

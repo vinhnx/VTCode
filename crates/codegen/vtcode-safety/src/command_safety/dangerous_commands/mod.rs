@@ -165,6 +165,15 @@ fn is_environment_assignment(argument: &str) -> bool {
         && characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
 }
 
+/// `env` with nothing to run prints the whole environment. It has no wrapped
+/// command, so [`unwrap_command_prefix`] fails closed on it.
+fn is_environment_dump(command: &[String]) -> bool {
+    command.split_first().is_some_and(|(executable, arguments)| {
+        extract_command_name(executable) == "env"
+            && arguments.iter().all(|argument| is_environment_assignment(argument))
+    })
+}
+
 pub(super) struct UnwrappedCommand<'a> {
     pub(super) command: &'a [String],
     pub(super) changes_directory: bool,
@@ -631,10 +640,21 @@ fn classify_git_subcommand(subcommand: &str, args: &[String]) -> Option<&'static
 
 /// Reason a command tripped [`command_might_be_dangerous`], used for
 /// actionable preflight messages. Mirrors the git arm of
-/// `is_dangerous_to_call_with_exec` including env/sudo prefix unwrapping;
-/// non-git patterns keep the generic rejection text.
+/// `is_dangerous_to_call_with_exec` including env/sudo prefix unwrapping, and
+/// explains an environment dump and a program named by an expansion; other
+/// patterns keep the generic rejection text.
 pub fn dangerous_command_reason(command: &[String]) -> Option<&'static str> {
+    if is_environment_dump(command) {
+        return Some(
+            "env without a program prints every variable, secrets included; read only the variables you need with `printenv NAME`",
+        );
+    }
     let command = unwrap_command_prefix(command)?;
+    if command.first().is_some_and(|executable| executable_is_dynamic(executable)) {
+        return Some(
+            "the program is named by a shell expansion, so it cannot be checked; write the literal program name",
+        );
+    }
     let cmd0 = command.first().map(String::as_str);
     let (idx, subcommand) = if extract_command_name(cmd0.unwrap_or("")) == "git" {
         find_git_subcommand(command, GIT_GUARDED_SUBCOMMANDS)?
