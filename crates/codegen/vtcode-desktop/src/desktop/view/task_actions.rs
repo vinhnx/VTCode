@@ -207,7 +207,7 @@ impl DesktopView {
         }
         let was_open = self.side_pane_placement(window) != SidePanePlacement::Hidden;
         self.side_pane.reveal();
-        if self.side_pane_placement(window) == SidePanePlacement::Full {
+        if !matches!(self.side_pane_placement(window), SidePanePlacement::Beside(_)) {
             if !was_open {
                 self.side_pane.hide();
             }

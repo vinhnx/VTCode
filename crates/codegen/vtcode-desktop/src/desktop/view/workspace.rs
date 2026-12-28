@@ -337,6 +337,7 @@ impl DesktopView {
             self.pending_navigation = None;
             let _moved = self.navigation_history.navigate_to(pending.target_index);
             self.status = rust_i18n::t!("app.workspace.workspace_ready").to_string();
+            self.open_side_pane_for_empty_session(cx);
             return;
         };
         if !self
@@ -559,6 +560,9 @@ impl DesktopView {
         }
         self.workspace_disk_changed(cx);
         self.models.clear();
+        if self.pending_navigation.is_none() {
+            self.open_side_pane_for_empty_session(cx);
+        }
     }
 
     pub(super) fn initialize_backend(&mut self, backend: BackendHandle) {

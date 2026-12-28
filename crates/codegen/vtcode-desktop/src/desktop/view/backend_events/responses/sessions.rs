@@ -37,6 +37,7 @@ impl DesktopView {
                         }
                     }
                     self.prune_attachment_thumbnails();
+                    self.open_side_pane_for_empty_session(cx);
                 } else {
                     self.status = rust_i18n::t!("app.service.creation_failed").to_string();
                     self.submissions.retained_submission = first_submission;
@@ -46,6 +47,7 @@ impl DesktopView {
             protocol::method::SESSION_CLOSE => {
                 self.refresh_configuration_after_session_change();
                 let pending_navigation = self.pending_navigation.take();
+                let navigating = pending_navigation.is_some();
                 let new_thread = self.session_load.pending_new_thread;
                 let closing = self.selected_session_id.clone();
                 let preserved = (new_thread || pending_navigation.is_some()).then(|| {
@@ -77,6 +79,9 @@ impl DesktopView {
                 } else {
                     rust_i18n::t!("app.session.closed_new").to_string()
                 };
+                if !navigating {
+                    self.open_side_pane_for_empty_session(cx);
+                }
             }
             protocol::method::SESSION_LOAD => {
                 self.refresh_configuration_after_session_change();

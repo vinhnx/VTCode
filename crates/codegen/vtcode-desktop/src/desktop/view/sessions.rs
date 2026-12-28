@@ -231,6 +231,7 @@ impl DesktopView {
             self.reset_preserving_composer_attachments();
             self.clear_error();
             self.record_current_navigation();
+            self.open_side_pane_for_empty_session(cx);
         }
         self.status = if self.session_load.pending_new_thread {
             rust_i18n::t!(i18n::SESSION_PREPARING_NEW_THREAD).to_string()
@@ -605,10 +606,11 @@ impl DesktopView {
     /// that reports `session_reset`): drop the selection and turn state, keep
     /// attachments for reuse. Provider/model switches and runtime option
     /// changes preserve the thread and must not call this.
-    pub(super) fn clear_session_after_service_reset(&mut self) {
+    pub(super) fn clear_session_after_service_reset(&mut self, cx: &mut Context<Self>) {
         self.selected_session_id = None;
         self.reset_preserving_composer_attachments();
         self.record_current_navigation();
+        self.open_side_pane_for_empty_session(cx);
     }
 
     pub(super) fn request(&self, method: &str, params: Value) -> bool {

@@ -60,7 +60,38 @@ impl DesktopView {
             self.focus_composer(window, cx);
         } else {
             self.reveal_side_pane(window, cx);
+            if self.empty_session_has_no_changes() && self.side_pane.active.is_none() {
+                self.side_pane.show_launcher();
+            }
             self.focus_side_pane(window, cx);
+        }
+        self.save_preferences();
+        cx.notify();
+    }
+
+    /// Whether the active session has no conversation or edits to show.
+    fn empty_session_has_no_changes(&self) -> bool {
+        self.empty_conversation()
+            && !self.transcript.has_recorded_edits()
+            && self
+                .review_screen
+                .workspace_review
+                .as_ref()
+                .and_then(|review| review.snapshot.as_ref())
+                .is_none_or(|snapshot| snapshot.files.is_empty())
+    }
+
+    /// Open the pane for an empty session without taking focus or overriding
+    /// Zen visibility. An already selected utility stays selected; otherwise
+    /// the welcome destinations are the default.
+    pub(super) fn open_side_pane_for_empty_session(&mut self, cx: &mut Context<Self>) {
+        if !self.empty_session_has_no_changes() {
+            return;
+        }
+        self.side_pane.open = true;
+        self.side_pane.maximized = false;
+        if self.side_pane.active.is_none() {
+            self.side_pane.show_launcher();
         }
         self.save_preferences();
         cx.notify();

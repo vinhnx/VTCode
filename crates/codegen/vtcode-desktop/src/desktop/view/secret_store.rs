@@ -143,7 +143,7 @@ impl DesktopView {
             }
         };
         if stored.session_reset {
-            self.clear_session_after_service_reset();
+            self.clear_session_after_service_reset(cx);
         }
         let warning = stored.warning;
         // A provider switch may have landed while the save was in flight;

@@ -194,6 +194,13 @@ impl SidePaneState {
         self.active = Some(tab);
     }
 
+    /// Show the welcome destinations without discarding tabs the user opened.
+    pub(super) fn show_launcher(&mut self) {
+        self.active = None;
+        self.highlighted = None;
+        self.maximized = false;
+    }
+
     /// Put `new` where `old` is, keeping its place in the strip.
     pub(super) fn replace(&mut self, old: &SidePaneTab, new: &SidePaneTab) {
         if let Some(open) = self.tabs.iter_mut().find(|open| *open == old) {
@@ -314,6 +321,9 @@ impl SidePaneState {
             return SidePanePlacement::Hidden;
         }
         let available = main_width - CONVERSATION_MIN_WIDTH;
+        if self.active.is_none() && (compact || available < SIDE_PANE_MIN_WIDTH) {
+            return SidePanePlacement::Hidden;
+        }
         if (self.maximized && self.active.is_some()) || compact || available < SIDE_PANE_MIN_WIDTH {
             return SidePanePlacement::Full;
         }

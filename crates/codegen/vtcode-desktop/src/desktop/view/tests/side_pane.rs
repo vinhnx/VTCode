@@ -36,9 +36,15 @@ fn placement_docks_only_while_the_conversation_keeps_its_minimum(cx: &mut TestAp
         // The pane yields before the conversation does.
         assert_eq!(pane.placement(true, CONVERSATION_MIN_WIDTH + 420., false), SidePanePlacement::Beside(420.));
         assert_eq!(pane.placement(true, fits, false), SidePanePlacement::Beside(SIDE_PANE_MIN_WIDTH));
-        assert_eq!(pane.placement(true, fits - 1., false), SidePanePlacement::Full);
-        assert_eq!(pane.placement(true, 2000., true), SidePanePlacement::Full, "compact windows never dock");
+        assert_eq!(pane.placement(true, fits - 1., false), SidePanePlacement::Hidden);
+        assert_eq!(
+            pane.placement(true, 2000., true),
+            SidePanePlacement::Hidden,
+            "the launcher never covers the conversation"
+        );
         pane.select(SidePaneTab::Overview);
+        assert_eq!(pane.placement(true, fits - 1., false), SidePanePlacement::Full);
+        assert_eq!(pane.placement(true, 2000., true), SidePanePlacement::Full, "compact windows never dock a tab");
         pane.maximized = true;
         assert_eq!(pane.placement(true, 2000., false), SidePanePlacement::Full);
         assert!(pane.close(&SidePaneTab::Overview));
@@ -298,6 +304,11 @@ fn dragging_and_keys_resize_the_pane_within_bounds(cx: &mut TestAppContext) {
 fn zen_hides_an_open_pane_until_asked_and_keeps_chrome_clear(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.selected_session_id = Some("session".into());
+            view.transcript
+                .push(TranscriptItem::new("message".into(), "user".into(), "User".into(), "hello".into()));
+        });
         open_tab(&view, SidePaneTab::Overview, window, cx);
         view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
         window.render_frame(cx);
@@ -569,6 +580,89 @@ fn the_launcher_never_covers_the_conversation(cx: &mut TestAppContext) {
         assert!(window.find("side-pane-launcher").visible());
         assert!(window.try_find("conversation-column").is_some());
         assert!(window.try_find("side-pane-maximize").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn an_empty_session_opens_the_default_launcher_without_taking_focus(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.preferences.side_pane_open = Some(false);
+            view.preferences.side_pane_tabs = Some(Vec::new());
+            view.preferences.side_pane_active = None;
+            view.focus_composer(window, cx);
+            view.load_preferences(window, cx);
+        });
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert!(state.side_pane.open);
+        assert_eq!(state.side_pane.active, None);
+        assert!(state.side_pane.tabs.is_empty());
+        assert!(composer_focused(&view, window, cx), "opening the launcher leaves typing alone");
+        assert!(window.find("side-pane-launcher").visible());
+        assert!(window.try_find("conversation-column").is_some(), "the welcome stays visible");
+        assert_ne!(state.side_pane_placement(window), SidePanePlacement::Full);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn an_empty_session_preserves_an_open_utility_tab(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.preferences.side_pane_open = Some(false);
+            view.preferences.side_pane_tabs = Some(vec!["overview".into()]);
+            view.preferences.side_pane_active = Some("overview".into());
+            view.load_preferences(window, cx);
+        });
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert!(state.side_pane.open);
+        assert_eq!(state.side_pane.active, Some(SidePaneTab::Overview));
+        assert!(window.find("side-pane-overview").visible());
+        assert!(window.try_find("side-pane-launcher").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_new_thread_opens_the_default_launcher(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            let (commands, _events) = tokio::sync::mpsc::channel(1);
+            view.backend = Some(BackendHandle { commands });
+            view.side_pane.hide();
+            assert!(view.begin_new_thread(cx));
+        });
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert!(state.side_pane.open);
+        assert_eq!(state.side_pane.active, None);
+        assert!(window.find("side-pane-launcher").visible());
+        assert!(window.try_find("conversation-column").is_some());
+        assert_ne!(state.side_pane_placement(window), SidePanePlacement::Full);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_nonempty_session_keeps_the_side_pane_state(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.selected_session_id = Some("session".into());
+            view.transcript
+                .push(TranscriptItem::new("message".into(), "user".into(), "User".into(), "hello".into()));
+            view.side_pane.hide();
+            view.open_side_pane_for_empty_session(cx);
+        });
+        window.render_frame(cx);
+        assert!(!view.read(cx).side_pane.open);
+        assert!(window.try_find("side-pane").is_none());
     })
     .unwrap();
 }

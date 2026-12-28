@@ -65,6 +65,7 @@ impl DesktopView {
         self.web_pane.corner = FloatCorner::from_saved(preferences.browser_corner.as_deref());
         self.apply_typography(cx);
         self.refresh_dock_icon();
+        self.open_side_pane_for_empty_session(cx);
         cx.notify();
     }
 
