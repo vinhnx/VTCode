@@ -16,41 +16,46 @@
 
 </div>
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/0c4fc383-a19f-4476-83b5-7c6baad1f0f8" controls
-    poster="./resources/videos/vtcode-mac-film-poster.png" width="960">
-    <a href="https://github.com/user-attachments/assets/0c4fc383-a19f-4476-83b5-7c6baad1f0f8">
-      <img src="./resources/videos/vtcode-mac-film-poster.png" width="960"
-        alt="VT Code Desktop app running an agent coding task (plays the film)" loading="lazy" />
-    </a>
-  </video>
-  <br />
-  <sub>Desktop app</sub>
-</p>
-
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/f372bbef-4e2e-4c48-a7e3-8997e44e58e1" controls
-    poster="./resources/videos/vtcode-cli-film-poster.png" width="960">
-    <a href="https://github.com/user-attachments/assets/f372bbef-4e2e-4c48-a7e3-8997e44e58e1">
-      <img src="./resources/videos/vtcode-cli-film-poster.png" width="960"
-        alt="VT Code terminal TUI running an agent coding task (plays the film)" loading="lazy" />
-    </a>
-  </video>
-  <br />
-  <sub>Terminal TUI</sub>
-</p>
+<!-- markdownlint-disable MD033 -->
+<table align="center" border="0" cellpadding="8" cellspacing="0">
+  <tr>
+    <td align="center" valign="top">
+      <video src="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4" controls preload="none"
+        poster="./resources/videos/vtcode-mac-film-poster.png" width="480">
+        <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4">
+          <img src="./resources/videos/vtcode-mac-film-poster.png" width="480"
+            alt="VT Code Desktop running an agent coding task" loading="lazy" />
+        </a>
+      </video>
+      <br />
+      <sub>Desktop app</sub>
+    </td>
+    <td align="center" valign="top">
+      <video src="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4" controls preload="none"
+        poster="./resources/videos/vtcode-cli-film-poster.png" width="480">
+        <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4">
+          <img src="./resources/videos/vtcode-cli-film-poster.png" width="480"
+            alt="VT Code terminal TUI running an agent coding task" loading="lazy" />
+        </a>
+      </video>
+      <br />
+      <sub>Terminal TUI</sub>
+    </td>
+  </tr>
+</table>
+<!-- markdownlint-enable MD033 -->
 
 ## Overview
 
-VT Code is an open-source coding agent for the terminal TUI and the native
-macOS app. Both surfaces share one runloop, provider config, tool policy, and
-session store, so a task started in the TUI can continue in the desktop app.
-Licensed under **MIT OR Apache-2.0** (see [License](#license)).
+VT Code is an open-source coding agent for the terminal TUI and native macOS
+app. Both interfaces share one runloop, provider configuration, tool policy,
+and session store, so a task started in the TUI can continue in the desktop
+app. Licensed under **MIT OR Apache-2.0** (see [License](#license)).
 
-The model surface stays lean: six default tools (`apply_patch`, `exec_command`,
-`write_stdin`, `search_tools`, `record_decision`, `message_user`), with the
-advanced profile adding `code_search` and web tools. Skills, MCP servers,
-subagents, and planning load on demand via `search_tools`. See
+The default model-facing toolset has six tools (`apply_patch`, `exec_command`,
+`write_stdin`, `search_tools`, `record_decision`, `message_user`). The advanced
+profile also adds `code_search` and web tools. Skills, MCP servers, subagents,
+and planning load on demand via `search_tools`. See
 [Tool Specifications](./docs/tools/tool_specs.md).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
