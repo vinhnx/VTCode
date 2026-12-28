@@ -2,7 +2,28 @@ _version: 2
 app:
   composer:
     input_label: {en: "Message to VT Code", sv: "Meddelande till VT Code", uk: "Повідомлення для VT Code", hi: "VT Code के लिए संदेश", pl: "Wiadomość do VT Code", tr: "VT Code'a mesaj", vi: "Tin nhắn gửi VT Code", es: "Mensaje para VT Code", fr: "Message pour VT Code", ja: "VT Codeへのメッセージ", de: "Nachricht an VT Code", it: "Messaggio per VT Code", zh-CN: "发送给 VT Code 的消息", zh-TW: "發送給 VT Code 的訊息", zh-HK: "發送給 VT Code 的訊息", pt-BR: "Mensagem para o VT Code", ko: "VT Code에 보내는 메시지", nl: "Bericht aan VT Code", ru: "Сообщение для VT Code", id: "Pesan untuk VT Code"}
-    input_placeholder: {en: "Type a request…", sv: "Skriv en begäran…", uk: "Введіть запит…", hi: "एक अनुरोध लिखें…", pl: "Wpisz prośbę…", tr: "Bir istek yazın…", vi: "Nhập yêu cầu…", es: "Escribe una solicitud…", fr: "Saisissez une demande…", ja: "リクエストを入力…", de: "Anfrage eingeben…", it: "Digita una richiesta…", zh-CN: "输入请求…", zh-TW: "輸入請求…", zh-HK: "輸入請求…", pt-BR: "Digite uma solicitação…", ko: "요청을 입력하세요…", nl: "Typ een verzoek…", ru: "Введите запрос…", id: "Ketik permintaan…"}
+    input_placeholder:
+      en: "Type a request… (%{shortcut} to focus)"
+      sv: "Skriv en begäran… (%{shortcut} för att fokusera)"
+      uk: "Введіть запит… (%{shortcut}, щоб перейти до поля вводу)"
+      hi: "एक अनुरोध लिखें… (फ़ोकस करने के लिए %{shortcut})"
+      pl: "Wpisz prośbę… (%{shortcut}, aby ustawić fokus)"
+      tr: "Bir istek yazın… (odaklamak için %{shortcut})"
+      vi: "Nhập yêu cầu… (%{shortcut} để tập trung)"
+      es: "Escribe una solicitud… (%{shortcut} para enfocar)"
+      fr: "Saisissez une demande… (%{shortcut} pour donner le focus)"
+      ja: "リクエストを入力… (%{shortcut}で入力欄にフォーカス)"
+      de: "Anfrage eingeben… (%{shortcut} zum Fokussieren)"
+      it: "Digita una richiesta… (%{shortcut} per mettere a fuoco)"
+      zh-CN: "输入请求…（按 %{shortcut} 聚焦）"
+      zh-TW: "輸入請求…（按 %{shortcut} 聚焦）"
+      zh-HK: "輸入請求…（按 %{shortcut} 聚焦）"
+      pt-BR: "Digite uma solicitação… (%{shortcut} para focar)"
+      ko: "요청을 입력하세요… (%{shortcut}을 눌러 포커스)"
+      nl: "Typ een verzoek… (%{shortcut} om te focussen)"
+      ru: "Введите запрос… (%{shortcut}, чтобы перейти к полю ввода)"
+      id: "Ketik permintaan… (%{shortcut} untuk fokus)"
+    input_placeholder_without_shortcut: {en: "Type a request…", sv: "Skriv en begäran…", uk: "Введіть запит…", hi: "एक अनुरोध लिखें…", pl: "Wpisz prośbę…", tr: "Bir istek yazın…", vi: "Nhập yêu cầu…", es: "Escribe una solicitud…", fr: "Saisissez une demande…", ja: "リクエストを入力…", de: "Anfrage eingeben…", it: "Digita una richiesta…", zh-CN: "输入请求…", zh-TW: "輸入請求…", zh-HK: "輸入請求…", pt-BR: "Digite uma solicitação…", ko: "요청을 입력하세요…", nl: "Typ een verzoek…", ru: "Введите запрос…", id: "Ketik permintaan…"}
     input_group_label: {en: "Message composer", sv: "Meddelandefält", uk: "Поле повідомлення", hi: "संदेश कंपोज़र", pl: "Pole tworzenia wiadomości", tr: "Mesaj oluşturucu", vi: "Trình soạn tin nhắn", es: "Redactor de mensajes", fr: "Zone de saisie du message", ja: "メッセージ入力欄", de: "Nachrichtenfeld", it: "Compositore di messaggi", zh-CN: "消息编辑器", zh-TW: "訊息編輯器", zh-HK: "訊息編輯器", pt-BR: "Campo de mensagem", ko: "메시지 작성기", nl: "Berichteditor", ru: "Поле ввода сообщения", id: "Area penulisan pesan"}
     add_context: {en: "Add files and more @", sv: "Lägg till filer och mer @", uk: "Додати файли та інше @", hi: "फ़ाइलें और अन्य चीज़ें जोड़ें @", pl: "Dodaj pliki i więcej @", tr: "Dosya ve daha fazlasını ekle @", vi: "Thêm tệp và nội dung khác @", es: "Añadir archivos y más @", fr: "Ajouter des fichiers et plus @", ja: "ファイルなどを追加 @", de: "Dateien und mehr hinzufügen @", it: "Aggiungi file e altro @", zh-CN: "添加文件等 @", zh-TW: "新增檔案等 @", zh-HK: "新增檔案等 @", pt-BR: "Adicionar arquivos e mais @", ko: "파일 및 추가 항목 @", nl: "Bestanden en meer toevoegen @", ru: "Добавить файлы и другое @", id: "Tambahkan file dan lainnya @"}
     execution_policy: {en: "Execution policy: %{policy}", sv: "Utförandepolicy: %{policy}", uk: "Політика виконання: %{policy}", hi: "एक्ज़ीक्यूशन नीति: %{policy}", pl: "Zasady wykonywania: %{policy}", tr: "Yürütme ilkesi: %{policy}", vi: "Chính sách thực thi: %{policy}", es: "Política de ejecución: %{policy}", fr: "Politique d’exécution : %{policy}", ja: "実行ポリシー: %{policy}", de: "Ausführungsrichtlinie: %{policy}", it: "Criterio di esecuzione: %{policy}", zh-CN: "执行策略：%{policy}", zh-TW: "執行策略：%{policy}", zh-HK: "執行策略：%{policy}", pt-BR: "Política de execução: %{policy}", ko: "실행 정책: %{policy}", nl: "Uitvoeringsbeleid: %{policy}", ru: "Политика выполнения: %{policy}", id: "Kebijakan eksekusi: %{policy}"}

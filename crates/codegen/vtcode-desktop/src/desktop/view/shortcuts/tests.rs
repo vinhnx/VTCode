@@ -12,6 +12,41 @@ fn accessible_shortcut_labels_use_the_platform_formatted_key() {
     assert_eq!(shortcut_accessibility_value("a-b"), "invalid shortcut");
 }
 
+#[test]
+fn composer_shortcut_label_uses_the_effective_platform_formatted_binding() {
+    let command = COMMANDS
+        .iter()
+        .find(|command| command.id == CommandId::Composer)
+        .expect("shortcut command table must include Focus Composer");
+    let default_keystroke = gpui_kit::Keystroke::parse(command.default_binding).expect("default binding must parse");
+    assert_eq!(composer_shortcut_label(&BTreeMap::new()), Some(Kbd::format(&default_keystroke)));
+
+    let overrides = BTreeMap::from([(command.id.as_str().to_owned(), "ctrl-alt-j".to_owned())]);
+    let override_keystroke =
+        gpui_kit::Keystroke::parse_with_os(staged_value(&overrides, command), host_operating_system())
+            .expect("override must parse");
+    let override_label = Kbd::format(&override_keystroke);
+    assert_eq!(composer_shortcut_label(&overrides), Some(override_label.clone()));
+    assert_eq!(
+        composer_placeholder(&overrides),
+        rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER, shortcut = override_label).to_string()
+    );
+
+    let unset = BTreeMap::from([(command.id.as_str().to_owned(), String::new())]);
+    assert_eq!(composer_shortcut_label(&unset), None);
+    assert_eq!(
+        composer_placeholder(&unset),
+        rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER_WITHOUT_SHORTCUT).to_string()
+    );
+
+    let claimed_default = BTreeMap::from([("commands".to_owned(), command.default_binding.to_owned())]);
+    assert_eq!(composer_shortcut_label(&claimed_default), None);
+    assert_eq!(
+        composer_placeholder(&claimed_default),
+        rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER_WITHOUT_SHORTCUT).to_string()
+    );
+}
+
 #[gpui_kit::test]
 fn rejects_conflicting_reserved_typing_and_unknown_shortcuts(cx: &mut TestAppContext) {
     cx.update(|cx| {

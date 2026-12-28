@@ -208,18 +208,20 @@ impl DesktopView {
         else {
             return;
         };
-        if shared.shortcuts.is_empty() {
-            self.shortcut_editor.shortcut_message = Some(if shared.shortcut_warnings.is_empty() {
+        let shortcuts = shared.shortcuts.clone();
+        let shortcut_warnings = shared.shortcut_warnings.clone();
+        if shortcuts.is_empty() {
+            self.shortcut_editor.shortcut_message = Some(if shortcut_warnings.is_empty() {
                 rust_i18n::t!("app.shortcuts.no_cli_overrides").to_string()
             } else {
-                shared.shortcut_warnings.join("; ")
+                shortcut_warnings.join("; ")
             });
             cx.notify();
             return;
         }
         let mut preferences = self.preferences.clone();
         preferences.shortcuts = self.shortcut_editor.shortcut_draft.clone();
-        for (action, keys) in &shared.shortcuts {
+        for (action, keys) in &shortcuts {
             let _previous = preferences
                 .shortcuts
                 .insert(action.clone(), keys.first().cloned().unwrap_or_default());
@@ -238,16 +240,14 @@ impl DesktopView {
                     self.shortcut_editor.shortcut_draft = shortcuts::draft_from(&preferences.shortcuts);
                     self.shortcut_editor.shortcut_capture = None;
                     self.preferences = preferences;
+                    self.refresh_composer_placeholder(window, cx);
                     self.shortcut_editor.shortcuts_editing = false;
                     self.focus_settings_selection(window, cx);
-                    if shared.shortcut_warnings.is_empty() {
+                    if shortcut_warnings.is_empty() {
                         rust_i18n::t!("app.shortcuts.cli_imported").to_string()
                     } else {
-                        rust_i18n::t!(
-                            "app.shortcuts.cli_imported_warnings",
-                            warnings = shared.shortcut_warnings.join("; ")
-                        )
-                        .to_string()
+                        rust_i18n::t!("app.shortcuts.cli_imported_warnings", warnings = shortcut_warnings.join("; "))
+                            .to_string()
                     }
                 }
             },

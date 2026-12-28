@@ -7,6 +7,23 @@ mod commands;
 
 pub(super) use commands::COMMANDS;
 
+pub(super) fn composer_shortcut_label(overrides: &BTreeMap<String, String>) -> Option<String> {
+    let command = COMMANDS.iter().find(|command| command.id == CommandId::Composer)?;
+    let binding = staged_value(overrides, command);
+    if binding.is_empty() {
+        return None;
+    }
+    let keystroke = gpui_kit::Keystroke::parse_with_os(binding, host_operating_system()).ok()?;
+    Some(Kbd::format(&keystroke))
+}
+
+pub(super) fn composer_placeholder(overrides: &BTreeMap<String, String>) -> String {
+    match composer_shortcut_label(overrides) {
+        Some(shortcut) => rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER, shortcut = shortcut).to_string(),
+        None => rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER_WITHOUT_SHORTCUT).to_string(),
+    }
+}
+
 /// Stable shortcut-command identity.
 ///
 /// Ids persist in preferences (`Preferences::shortcuts`), so never rename an

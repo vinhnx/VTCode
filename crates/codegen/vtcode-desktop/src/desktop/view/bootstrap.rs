@@ -201,7 +201,7 @@ impl DesktopView {
         let composer = cx.new(|cx| {
             let styles = composer_highlight_styles.clone();
             let mut state = EditorState::new(window, cx)
-                .placeholder(rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER).to_string())
+                .placeholder(shortcuts::composer_placeholder(&preferences.shortcuts))
                 .submit_on_enter(true)
                 // The composer is prose, not source: no line numbers, folding,
                 // auto-indent or bracket pairing. Only the token highlighter

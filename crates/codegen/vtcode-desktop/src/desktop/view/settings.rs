@@ -520,15 +520,19 @@ impl DesktopView {
         self.preferences.set_ui_language(language);
         super::super::localization::set_language(language);
         menu_bar::set_native_menus(cx, self.menus_show_exit_full_screen);
-        let placeholder = rust_i18n::t!(i18n::COMPOSER_INPUT_PLACEHOLDER).to_string();
-        self.composer_panel
-            .composer
-            .update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
+        self.refresh_composer_placeholder(window, cx);
         // Command rows cache their rendered labels. Drop that projection so a
         // subsequently opened palette reads the newly selected locale.
         self.clear_palette_state();
         self.preferences.save();
         cx.notify();
+    }
+
+    pub(super) fn refresh_composer_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let placeholder = shortcuts::composer_placeholder(&self.preferences.shortcuts);
+        self.composer_panel
+            .composer
+            .update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
     }
 
     pub(super) fn set_file_open_destination(

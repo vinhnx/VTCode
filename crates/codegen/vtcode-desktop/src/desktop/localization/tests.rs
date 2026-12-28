@@ -394,60 +394,136 @@ fn terminal_handoff_copy_is_translated_for_every_language() {
 
 #[test]
 fn workspace_and_composer_copy_covers_every_supported_language() {
+    let shortcut = "FocusKey";
     let expected = [
-        ("en", "Workspace", "New thread", "Add files and more @", "Type a request…"),
-        ("vi", "Không gian làm việc", "Cuộc hội thoại mới", "Thêm tệp và nội dung khác @", "Nhập yêu cầu…"),
-        ("es", "Espacio de trabajo", "Nuevo hilo", "Añadir archivos y más @", "Escribe una solicitud…"),
+        ("en", "Workspace", "New thread", "Add files and more @", "Type a request… ({shortcut} to focus)"),
+        (
+            "vi",
+            "Không gian làm việc",
+            "Cuộc hội thoại mới",
+            "Thêm tệp và nội dung khác @",
+            "Nhập yêu cầu… ({shortcut} để tập trung)",
+        ),
+        (
+            "es",
+            "Espacio de trabajo",
+            "Nuevo hilo",
+            "Añadir archivos y más @",
+            "Escribe una solicitud… ({shortcut} para enfocar)",
+        ),
         (
             "fr",
             "Espace de travail",
             "Nouvelle conversation",
             "Ajouter des fichiers et plus @",
-            "Saisissez une demande…",
+            "Saisissez une demande… ({shortcut} pour donner le focus)",
         ),
-        ("ja", "ワークスペース", "新しいスレッド", "ファイルなどを追加 @", "リクエストを入力…"),
-        ("de", "Arbeitsbereich", "Neuer Chat", "Dateien und mehr hinzufügen @", "Anfrage eingeben…"),
-        ("it", "Spazio di lavoro", "Nuova conversazione", "Aggiungi file e altro @", "Digita una richiesta…"),
-        ("zh-CN", "工作区", "新对话", "添加文件等 @", "输入请求…"),
-        ("zh-TW", "工作區", "新對話", "新增檔案等 @", "輸入請求…"),
-        ("zh-HK", "工作區", "新對話", "新增檔案等 @", "輸入請求…"),
+        (
+            "ja",
+            "ワークスペース",
+            "新しいスレッド",
+            "ファイルなどを追加 @",
+            "リクエストを入力… ({shortcut}で入力欄にフォーカス)",
+        ),
+        (
+            "de",
+            "Arbeitsbereich",
+            "Neuer Chat",
+            "Dateien und mehr hinzufügen @",
+            "Anfrage eingeben… ({shortcut} zum Fokussieren)",
+        ),
+        (
+            "it",
+            "Spazio di lavoro",
+            "Nuova conversazione",
+            "Aggiungi file e altro @",
+            "Digita una richiesta… ({shortcut} per mettere a fuoco)",
+        ),
+        ("zh-CN", "工作区", "新对话", "添加文件等 @", "输入请求…（按 {shortcut} 聚焦）"),
+        ("zh-TW", "工作區", "新對話", "新增檔案等 @", "輸入請求…（按 {shortcut} 聚焦）"),
+        ("zh-HK", "工作區", "新對話", "新增檔案等 @", "輸入請求…（按 {shortcut} 聚焦）"),
         (
             "pt-BR",
             "Espaço de trabalho",
             "Nova conversa",
             "Adicionar arquivos e mais @",
-            "Digite uma solicitação…",
+            "Digite uma solicitação… ({shortcut} para focar)",
         ),
-        ("ko", "작업 공간", "새 대화", "파일 및 추가 항목 @", "요청을 입력하세요…"),
-        ("nl", "Werkruimte", "Nieuwe thread", "Bestanden en meer toevoegen @", "Typ een verzoek…"),
-        ("ru", "Рабочее пространство", "Новый диалог", "Добавить файлы и другое @", "Введите запрос…"),
-        ("id", "Ruang kerja", "Percakapan baru", "Tambahkan file dan lainnya @", "Ketik permintaan…"),
-        ("tr", "Çalışma alanı", "Yeni sohbet", "Dosya ve daha fazlasını ekle @", "Bir istek yazın…"),
-        ("pl", "Obszar roboczy", "Nowy wątek", "Dodaj pliki i więcej @", "Wpisz prośbę…"),
-        ("hi", "वर्कस्पेस", "नया थ्रेड", "फ़ाइलें और अन्य चीज़ें जोड़ें @", "एक अनुरोध लिखें…"),
-        ("uk", "Робочий простір", "Нова розмова", "Додати файли та інше @", "Введіть запит…"),
+        ("ko", "작업 공간", "새 대화", "파일 및 추가 항목 @", "요청을 입력하세요… ({shortcut}을 눌러 포커스)"),
+        (
+            "nl",
+            "Werkruimte",
+            "Nieuwe thread",
+            "Bestanden en meer toevoegen @",
+            "Typ een verzoek… ({shortcut} om te focussen)",
+        ),
+        (
+            "ru",
+            "Рабочее пространство",
+            "Новый диалог",
+            "Добавить файлы и другое @",
+            "Введите запрос… ({shortcut}, чтобы перейти к полю ввода)",
+        ),
+        (
+            "id",
+            "Ruang kerja",
+            "Percakapan baru",
+            "Tambahkan file dan lainnya @",
+            "Ketik permintaan… ({shortcut} untuk fokus)",
+        ),
+        (
+            "tr",
+            "Çalışma alanı",
+            "Yeni sohbet",
+            "Dosya ve daha fazlasını ekle @",
+            "Bir istek yazın… (odaklamak için {shortcut})",
+        ),
+        (
+            "pl",
+            "Obszar roboczy",
+            "Nowy wątek",
+            "Dodaj pliki i więcej @",
+            "Wpisz prośbę… ({shortcut}, aby ustawić fokus)",
+        ),
+        ("hi", "वर्कस्पेस", "नया थ्रेड", "फ़ाइलें और अन्य चीज़ें जोड़ें @", "एक अनुरोध लिखें… (फ़ोकस करने के लिए {shortcut})"),
+        (
+            "uk",
+            "Робочий простір",
+            "Нова розмова",
+            "Додати файли та інше @",
+            "Введіть запит… ({shortcut}, щоб перейти до поля вводу)",
+        ),
     ];
 
     for (locale, workspace, new_thread, add_context, placeholder) in expected {
+        let expected_placeholder = placeholder.replace("{shortcut}", shortcut);
         assert_eq!(rust_i18n::t!("app.workspace.section", locale = locale).to_string(), workspace);
         assert_eq!(rust_i18n::t!("app.navigation.new_thread", locale = locale).to_string(), new_thread);
         assert_eq!(rust_i18n::t!("app.composer.add_context", locale = locale).to_string(), add_context);
-        assert_eq!(rust_i18n::t!("app.composer.input_placeholder", locale = locale).to_string(), placeholder);
+        assert_eq!(
+            rust_i18n::t!("app.composer.input_placeholder", locale = locale, shortcut = shortcut).to_string(),
+            expected_placeholder
+        );
         let current_workspace =
             rust_i18n::t!("app.workspace.current_label", locale = locale, workspace = "vtcode").to_string();
         assert!(current_workspace.starts_with("vtcode"), "workspace name must interpolate in {locale}");
     }
 }
 
-/// The desktop composer placeholder tracks the CLI bootstrap prompt.
+/// The desktop composer placeholder shares its lead with the CLI prompt.
 ///
-/// The CLI appends terminal shortcut hints that do not apply to the
-/// desktop, so the desktop keeps only the shared lead text.
+/// The CLI appends terminal shortcut hints; the desktop adds its own
+/// Focus Composer shortcut instead.
 #[test]
 fn composer_placeholder_matches_cli_bootstrap_lead() {
-    let desktop = rust_i18n::t!("app.composer.input_placeholder", locale = "en").to_string();
+    let shortcut = "FocusKey";
+    let desktop = rust_i18n::t!("app.composer.input_placeholder", locale = "en", shortcut = shortcut).to_string();
+    let suffix = format!(" ({shortcut} to focus)");
+    let desktop_lead = desktop
+        .strip_suffix(&suffix)
+        .expect("desktop placeholder must include its Focus Composer shortcut");
     assert!(
-        vtcode_config::constants::ui::CHAT_INPUT_PLACEHOLDER_BOOTSTRAP.starts_with(desktop.as_str()),
+        vtcode_config::constants::ui::CHAT_INPUT_PLACEHOLDER_BOOTSTRAP.starts_with(desktop_lead),
         "desktop placeholder {desktop:?} drifted from CLI bootstrap {:?}",
         vtcode_config::constants::ui::CHAT_INPUT_PLACEHOLDER_BOOTSTRAP
     );

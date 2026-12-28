@@ -362,6 +362,7 @@ impl DesktopView {
                             self.menus_show_exit_full_screen,
                         );
                         self.preferences = preferences;
+                        self.refresh_composer_placeholder(window, cx);
                         self.shortcut_editor.shortcut_capture = None;
                         self.shortcut_editor.shortcuts_editing = false;
                         self.focus_settings_selection(window, cx);

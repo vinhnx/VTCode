@@ -214,6 +214,7 @@ pub(super) mod i18n {
     pub const COMPOSER_ATTACHMENTS_LIMIT: &str = "app.composer.attachments_limit";
     pub const COMPOSER_CHOOSE_MODEL: &str = "app.composer.choose_model";
     pub const COMPOSER_INPUT_PLACEHOLDER: &str = "app.composer.input_placeholder";
+    pub const COMPOSER_INPUT_PLACEHOLDER_WITHOUT_SHORTCUT: &str = "app.composer.input_placeholder_without_shortcut";
     pub const COMPOSER_MESSAGE_NOT_SUBMITTED: &str = "app.composer.message_not_submitted";
     pub const COMPOSER_REASONING_EFFORT: &str = "app.composer.reasoning_effort";
     pub const COMPOSER_SENDING_DECISION: &str = "app.composer.sending_decision";
@@ -316,12 +317,13 @@ mod tests {
     /// completeness stays with the per-namespace localization tests.
     #[test]
     fn shared_i18n_keys_resolve_in_english() {
-        const KEYS: [&str; 56] = [
+        const KEYS: [&str; 57] = [
             i18n::BROWSER_BROWSE_THREADS,
             i18n::COMPOSER_ADD_CONTEXT,
             i18n::COMPOSER_ATTACHMENTS_LIMIT,
             i18n::COMPOSER_CHOOSE_MODEL,
             i18n::COMPOSER_INPUT_PLACEHOLDER,
+            i18n::COMPOSER_INPUT_PLACEHOLDER_WITHOUT_SHORTCUT,
             i18n::COMPOSER_MESSAGE_NOT_SUBMITTED,
             i18n::COMPOSER_REASONING_EFFORT,
             i18n::COMPOSER_SENDING_DECISION,
