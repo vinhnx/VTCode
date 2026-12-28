@@ -11,10 +11,10 @@ use std::ops::Range;
 /// look-ahead that balances a generic type. Whatever [`redact_secrets`] does to
 /// the whole text has been done to the released text once [`Self::finish`]
 /// returns. Text is held back only while it could still turn out to be part of
-/// a secret, within three bounds: a run longer than [`MAX_HELD_RUN_BYTES`] is
+/// a secret, within three bounds: a run longer than `MAX_HELD_RUN_BYTES` is
 /// cut, since values that long are not credentials; a head followed by that
 /// much whitespace is abandoned; and an open `<` is followed back at most
-/// [`MAX_RELEASE_PASSES`] look-aheads, past which a value is redacted rather
+/// `MAX_RELEASE_PASSES` look-aheads, past which a value is redacted rather
 /// than spared.
 #[derive(Debug, Default)]
 pub struct StreamingSecretRedactor {

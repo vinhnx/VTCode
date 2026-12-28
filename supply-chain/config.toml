@@ -4637,11 +4637,11 @@ version = "0.8.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus]]
-version = "5.19.0"
+version = "5.19.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus]]
-version = "6.3.0"
+version = "6.9.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus-lockstep]]
@@ -4653,11 +4653,11 @@ version = "0.5.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_macros]]
-version = "5.19.0"
+version = "5.19.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_macros]]
-version = "6.5.0"
+version = "6.9.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_names]]
@@ -4665,7 +4665,7 @@ version = "4.3.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_utils]]
-version = "6.1.0"
+version = "6.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_xml]]
@@ -4673,7 +4673,7 @@ version = "5.2.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.zcheapstr]]
-version = "1.2.0"
+version = "1.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zed-font-kit]]
@@ -4764,12 +4764,20 @@ criteria = "safe-to-deploy"
 version = "1.0.23"
 criteria = "safe-to-deploy"
 
+[[exemptions.zocket]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.zopfli]]
 version = "0.8.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.zoter]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.zruntime]]
-version = "0.2.4"
+version = "0.2.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.zune-core]]

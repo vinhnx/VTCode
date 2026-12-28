@@ -101,8 +101,12 @@ jobs:
 
       # Graph-based checks can omit optional packages recorded in Cargo.lock.
       # cargo-deny already checks yanks on the configured release targets.
+      # RUSTSEC-2026-0724: zbus 5.19.1 backports the fix for the 5.x branch the
+      # Linux GPUI stack pins, but the advisory's patched range lists only
+      # >=6.9.0 (the notify-rust path is on 6.9.0). Mirrors deny.toml; drop once
+      # the advisory includes 5.19.1 or GPUI moves to zbus 6.
       - name: Audit the complete Cargo lockfile
-        run: cargo audit --no-yanked
+        run: cargo audit --no-yanked --ignore RUSTSEC-2026-0724
 
   bun-audit:
     name: Bun lockfile advisories

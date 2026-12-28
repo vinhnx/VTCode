@@ -198,6 +198,21 @@ is_version_published() {
 	return 1
 }
 
+require_clean_working_tree() {
+	local dirty
+	dirty=$(git status --porcelain --untracked-files=all)
+	if [[ -n "$dirty" ]]; then
+		print_error "Working tree is not clean; cargo publish would package or reject uncommitted changes."
+		printf '%s\n' "$dirty" >&2
+		print_info "Commit, stash, or remove these paths so the published tarball matches the release commit, then retry."
+		return 1
+	fi
+}
+
+if [[ $DRY_RUN -eq 0 ]] && ! require_clean_working_tree; then
+	exit 1
+fi
+
 CRATES=()
 if ! compute_publish_order; then
 	print_error "Aborting: no valid crates.io publish order could be derived from the workspace graph."
@@ -295,31 +310,19 @@ publish_cmd() {
 			return 0
 		fi
 
-		# Handle dirty working directory for vtcode binary (cargo publish requires clean tree)
+		# Never retry a dirty-tree failure with --allow-dirty: packaging the
+		# working tree instead of the release commit would ship uncommitted
+		# changes. Fail closed with actionable guidance.
 		if grep -qi "uncommitted changes" "$tmp_out" || grep -qi "allow-dirty" "$tmp_out"; then
-			print_warning "cargo publish blocked by dirty working directory for ${crate}. Retrying with --allow-dirty..."
+			print_error "cargo publish refused a dirty working tree for ${crate}; commit, stash, or remove the changes and retry."
 			rm -f "$tmp_out"
-			tmp_out=$(mktemp)
-			set +e
-			cargo publish -p "$crate" --allow-dirty 2>&1 | tee "$tmp_out"
-			last_status=${PIPESTATUS[0]}
-			set -e
-			if [[ $last_status -eq 0 ]]; then
-				rm -f "$tmp_out"
-				return 0
-			fi
-			# Check if now published despite exit code
-			if is_version_published "$crate" "$version"; then
-				print_warning "cargo publish --allow-dirty exited with ${last_status} but ${crate} ${version} is now available — treating as success."
-				rm -f "$tmp_out"
-				return 0
-			fi
-			# Fall through to transient/non-transient handling with new tmp_out
+			return 1
 		fi
 
-		# Detect transient errors: 503/502/500/429, timeout, "failed to get a 200 OK", "503", "429 Too Many Requests"
+		# Detect transient errors: 503/502/500/429, timeout (including Cargo's
+		# "Request timed out after N seconds" upload timeout), "failed to get a 200 OK"
 		local is_transient=0
-		if grep -qiE "503|502|500|429|timeout|failed to get a 200 OK|Service Unavailable|Too Many Requests|connection.*timed out|http.*503" "$tmp_out"; then
+		if grep -qiE "503|502|500|429|timeout|timed out|failed to get a 200 OK|Service Unavailable|Too Many Requests|connection.*timed out|http.*503" "$tmp_out"; then
 			is_transient=1
 		fi
 		rm -f "$tmp_out"
@@ -433,14 +436,16 @@ maybe_tag() {
 
 post_publish_follow_up() {
 	local crate="$1"
+	if [[ $RUN_FOLLOW_UP -eq 0 ]]; then
+		echo "Skipping cargo update/check after publishing ${crate} (--skip-follow-up)."
+		return
+	fi
 	if [[ $DRY_RUN -eq 1 ]]; then
 		echo "[dry-run] Would run 'cargo update -p ${crate}' and 'cargo check -p ${crate}'."
 		return
 	fi
 	run_cmd cargo update -p "${crate}"
-	if [[ $RUN_FOLLOW_UP -eq 1 ]]; then
-		run_cmd cargo check -p "${crate}"
-	fi
+	run_cmd cargo check -p "${crate}"
 }
 
 if [[ $RUN_TESTS -eq 1 ]]; then
@@ -451,6 +456,9 @@ if [[ $RUN_TESTS -eq 1 ]]; then
 fi
 
 for crate in "${CRATES[@]}"; do
+	if [[ $DRY_RUN -eq 0 ]] && ! require_clean_working_tree; then
+		exit 1
+	fi
 	generate_docs "$crate"
 	if [[ "$crate" == "vtcode-bash-runner" && $DRY_RUN -eq 0 ]]; then
 		echo "Re-running vtcode-bash-runner dry run now that vtcode-exec-events is published..."
