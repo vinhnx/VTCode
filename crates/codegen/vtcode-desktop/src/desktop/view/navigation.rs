@@ -220,15 +220,37 @@ impl DesktopView {
                 }
             }));
         // The pinned sidebar is unpainted over the root body. A preview covers
-        // the conversation, so it takes the raised popover fill.
+        // the conversation, so it takes the raised popover fill and an edge.
+        let radius = cx.theme().radius_lg;
         let sidebar = expanded.then(|| {
-            div()
+            let panel = div()
+                .id("navigation-panel")
+                .test_support()
+                .relative()
                 .h_full()
-                // On the left the title-bar band runs above the panel, so its fill
-                // never ends behind the macOS window buttons.
-                .when(!navigation_on_right, |panel| panel.pt(px(TOOLBAR_HEIGHT)))
                 .when(peeking, |panel| panel.bg(colors.popover).shadow_lg())
                 .child(self.render_sidebar(sidebar_width, cx))
+                // Drawn over the panel, so a preview and a docked sidebar keep
+                // their rows on the same pixels.
+                .when(peeking, |panel| {
+                    let edge = div()
+                        .absolute()
+                        .inset_0()
+                        .border_color(themes::hairline(colors.popover, colors.foreground))
+                        .border_l_1();
+                    panel.child(if navigation_on_right {
+                        edge
+                    } else {
+                        edge.border_r_1().border_t_1().rounded_t(radius)
+                    })
+                })
+                .when(peeking && !navigation_on_right, |panel| panel.rounded_t(radius));
+            // On the left the title-bar band runs above the panel, so neither its
+            // fill nor its edge ends behind the macOS window buttons.
+            div()
+                .h_full()
+                .when(!navigation_on_right, |lane| lane.pt(px(TOOLBAR_HEIGHT)))
+                .child(panel)
         });
         let navigation = if navigation_on_right {
             navigation.children(sidebar).child(rail)

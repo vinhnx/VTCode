@@ -491,6 +491,7 @@ impl DesktopView {
                 .flex()
                 .flex_col()
                 .bg(colors.background)
+                .map(|panel| self.round_content_corner(panel, cx))
                 // Fullscreen Zen has no drag strip above the floating chrome.
                 .when(self.pane_layout.zen_mode && window.is_fullscreen(), |panel| panel.pt_10())
                 .child(panel_header(

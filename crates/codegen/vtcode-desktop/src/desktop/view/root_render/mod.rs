@@ -105,11 +105,15 @@ impl DesktopView {
         width.max(adaptive).min(docked_cap).min(available)
     }
 
+    /// Whether the rail, and the sidebar when open, takes room beside the content.
+    pub(super) fn navigation_lane_visible(&self) -> bool {
+        self.preferences.navigation_visible() && !self.pane_layout.zen_hides_sidebar()
+    }
+
     /// Window width left for the main column beside the navigation. A hover
     /// peek floats over the conversation, so it never counts here.
     pub(super) fn main_column_width(&self, window: &Window) -> f32 {
-        let navigation_visible = self.preferences.navigation_visible() && !self.pane_layout.zen_hides_sidebar();
-        let navigation_footprint = if !navigation_visible {
+        let navigation_footprint = if !self.navigation_lane_visible() {
             0.
         } else if self.pane_layout.sidebar_open && !compact_viewport(window) {
             self.effective_sidebar_width(window) + NAVIGATION_LANE_WIDTH + SIDEBAR_RESIZE_SLOP
@@ -180,9 +184,9 @@ impl DesktopView {
             .child(self.render_transcript(route_changed, window, cx))
             .child(self.render_composer_mark(cx))
             .child(self.render_composer(window, cx));
-        // The conversation, the chrome, and the side pane share one fill with no
-        // edge between them.
-        div()
+        // The conversation, the chrome, and the side pane share one fill. Only
+        // the content frame's hairline runs between them.
+        let surface = div()
             .id("workspace-surface")
             .test_support()
             .role(gpui_kit::Role::Group)
@@ -195,8 +199,8 @@ impl DesktopView {
             .flex()
             .pb(themes::layout::conversation::BOTTOM_INSET)
             .bg(colors.background)
-            .child(conversation)
-            .into_any_element()
+            .child(conversation);
+        self.round_content_corner(surface, cx).into_any_element()
     }
 }
 

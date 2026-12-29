@@ -21,17 +21,20 @@ impl DesktopView {
             let peeking = self.pane_layout.peek_visible(narrow_panel);
             let navigation = self.render_navigation(narrow_panel, sidebar_width, cx);
             let sidebar = div().relative().h_full().flex_shrink_0();
-            // Thin container divider on the edge facing the main column.
-            // The resize handle paints its pill over this line while active,
-            // so the divider and the handle never fight visually.
-            // Hairline tone, not the soft border blend: on the near-black
-            // canvas the translucent border reads as black-on-black.
-            let edge_color = themes::hairline(cx.theme().colors.background, cx.theme().colors.foreground);
+            // An uncolored 1px lane facing the main column. The content frame
+            // draws its line there, starting below the title bar.
             let sidebar = if navigation_on_right {
-                sidebar.border_l_1().border_color(edge_color)
+                sidebar.border_l_1()
             } else {
-                sidebar.border_r_1().border_color(edge_color)
+                sidebar.border_r_1()
             };
+            // A preview blocks what it covers. The blocker is a sibling behind the
+            // navigation, whose own hover state must keep working. On the left it
+            // starts below the title bar, whose buttons stay in reach.
+            let sidebar = sidebar.when(peeking, |sidebar| {
+                let top = if navigation_on_right { 0. } else { TOOLBAR_HEIGHT };
+                sidebar.child(div().absolute().top(px(top)).bottom_0().left_0().right_0().occlude())
+            });
             let sidebar = if navigation_on_right {
                 sidebar
                     .when(resizable, |sidebar| sidebar.child(self.render_resize_handle(ResizeEdge::Sidebar, cx)))
@@ -45,7 +48,7 @@ impl DesktopView {
                 // The preview floats above the conversation while the rail's
                 // lane stays reserved, so hovering never reflows the text.
                 let rail_lane = div().h_full().flex_shrink_0().w(px(NAVIGATION_LANE_WIDTH));
-                let floating = sidebar.absolute().top_0().bottom_0().occlude();
+                let floating = sidebar.absolute().top_0().bottom_0();
                 body = if navigation_on_right {
                     body.child(main).child(rail_lane).child(floating.right_0())
                 } else {

@@ -329,15 +329,19 @@ const MAX_PANE_WIDTH: f32 = preferences::MAX_PANE_WIDTH;
 /// itself still spans the full window height.
 ///
 /// macOS traffic-light anchor (see `desktop_window_options`): the lights sit
-/// at (12, 17) with a 12px diameter, so their bottom edge is y = 29.
+/// at (16, 17) and are at most 14px tall, so they center on the 48px toolbar.
+/// The first one starts where the rail's 16px glyphs start, on one spine.
 /// Windowed zen hides the toolbar that otherwise owns this zone, so the
 /// zen drag strip owns it instead and every route starts below the lights
 /// instead of floating them over its corner.
-const TRAFFIC_LIGHT_X: f32 = 12.;
+const TRAFFIC_LIGHT_X: f32 = (NAVIGATION_RAIL_WIDTH - 16.) / 2.;
 const TRAFFIC_LIGHT_Y: f32 = 17.;
+/// Window x where title-bar content may start on macOS: the three lights span
+/// 60px, plus one 12px group gap. Fixed pixels, like the lights themselves.
+const TRAFFIC_LIGHTS_CLEARANCE: f32 = TRAFFIC_LIGHT_X + 60. + 12.;
 /// Height of the zen drag strip (see `render_zen_drag_strip`), which doubles
 /// as the traffic-light clearance when the toolbar is hidden (windowed
-/// zen): the lights end at y = 29, so 40px clears them with an 11px gap.
+/// zen): the lights end by y = 31, so 40px clears them.
 /// Fixed pixels: this matches a platform window inset, not the rem scale.
 /// Fullscreen hides the lights and cannot move, so no strip renders there.
 const ZEN_DRAG_STRIP_HEIGHT: f32 = 40.;

@@ -172,6 +172,7 @@ impl DesktopView {
                 .flex()
                 .flex_col()
                 .bg(colors.background)
+                .map(|panel| self.round_content_corner(panel, cx))
                 .text_sm()
                 // The embedded search has no scrim: any other press inside
                 // the panel dismisses it. The palette and its toggle button

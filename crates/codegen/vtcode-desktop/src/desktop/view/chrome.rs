@@ -3,6 +3,19 @@
 
 use super::*;
 
+/// Leading padding of a title bar that starts at `bar_left` in the window.
+///
+/// macOS puts its window buttons over the leading edge, so content waits for
+/// `TRAFFIC_LIGHTS_CLEARANCE`. Linux and Windows draw them inside Kit's bar,
+/// which makes room for them itself, and full screen hides them.
+fn title_bar_leading_inset(bar_left: f32, window_buttons_lead: bool, inset: Pixels) -> Pixels {
+    if window_buttons_lead {
+        px(TRAFFIC_LIGHTS_CLEARANCE - bar_left).max(inset)
+    } else {
+        inset
+    }
+}
+
 impl DesktopView {
     /// The band behind the toolbar and the side pane's header, which form one
     /// row. It is chrome, not content: in translucent mode it stays empty
@@ -167,12 +180,16 @@ impl DesktopView {
     pub(super) fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let toolbar_surface = self.toolbar_surface(cx);
-        // Fullscreen hides the traffic lights, so the leading cluster hugs the
-        // window edge; windowed mode keeps the 80px light clearance. The kit
-        // adds its own fullscreen pl_3 on the inner bar, which stacks here.
-        let leading_inset = |bar: TitleBar| {
-            if window.is_fullscreen() { bar.pl_3() } else { bar }
+        // The navigation already covers part of the clearance, so the bar adds
+        // only what is left. Kit's own padding assumes a bar at the window edge.
+        let bar_left = if self.preferences.navigation_on_right() {
+            0.
+        } else {
+            window.viewport_size().width.as_f32() - self.main_column_width(window)
         };
+        let window_buttons_lead = cfg!(target_os = "macos") && !window.is_fullscreen();
+        let leading_inset =
+            title_bar_leading_inset(bar_left, window_buttons_lead, gpui_kit::rems(0.75).to_pixels(window.rem_size()));
         // Zen drops the toolbar entirely (see `render_zen_floating_chrome`),
         // so this bar only renders in normal mode. The navigation pair is
         // shared with the zen floating chrome via `render_navigation_buttons`.
@@ -187,41 +204,40 @@ impl DesktopView {
         let show_details = self.conversation_width(window) >= MAIN_COLUMN_DETAILS_BREAKPOINT;
         // The leading cluster shares the trailing toolbar's compact size, so the
         // whole title bar is one band: same frame, same center line.
-        leading_inset(
-            TitleBar::new()
-                .w_full()
-                .h(px(TOOLBAR_HEIGHT))
-                .pr_3()
-                .border_b_0()
-                .bg(toolbar_surface)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .child(self.render_navigation_buttons())
-                        .map(|row| {
-                            if self.thread_header_visible() {
-                                return row.child(self.render_thread_header(theme));
-                            }
-                            row.child(
-                                div()
-                                    .id("title-bar-workspace")
-                                    .test_support()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_sm()
-                                    .font_semibold()
-                                    .child(workspace),
-                            )
-                        }),
-                )
-                .child(self.render_header_actions(show_details, window, cx)),
-        )
-        .fade_in("title-bar-fade", cx.theme())
-        .into_any_element()
+        TitleBar::new()
+            .w_full()
+            .h(px(TOOLBAR_HEIGHT))
+            .pl(leading_inset)
+            .pr_3()
+            .border_b_0()
+            .bg(toolbar_surface)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(self.render_navigation_buttons())
+                    .map(|row| {
+                        if self.thread_header_visible() {
+                            return row.child(self.render_thread_header(theme));
+                        }
+                        row.child(
+                            div()
+                                .id("title-bar-workspace")
+                                .test_support()
+                                .min_w_0()
+                                .truncate()
+                                .text_sm()
+                                .font_semibold()
+                                .child(workspace),
+                        )
+                    }),
+            )
+            .child(self.render_header_actions(show_details, window, cx))
+            .fade_in("title-bar-fade", cx.theme())
+            .into_any_element()
     }
 
     /// Window-drag strip for windowed zen mode: the toolbar (and Kit
@@ -379,5 +395,21 @@ impl DesktopView {
         // The toolbar only renders outside zen mode; the toggle always offers entry here.
         group = group.child(zen_mode_toggle(false, Some(faded), &self.focus_handle));
         Toolbar::new("header-toolbar").small().child(group)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_leading_window_buttons_add_title_bar_clearance() {
+        // Linux, Windows, and full screen: the normal inset wherever the bar starts.
+        assert_eq!(title_bar_leading_inset(0., false, px(12.)), px(12.));
+        assert_eq!(title_bar_leading_inset(49., false, px(12.)), px(12.));
+        // macOS: up to x = 88, less what the navigation already covers.
+        assert_eq!(title_bar_leading_inset(0., true, px(12.)), px(88.));
+        assert_eq!(title_bar_leading_inset(49., true, px(12.)), px(39.));
+        assert_eq!(title_bar_leading_inset(319., true, px(12.)), px(12.));
     }
 }

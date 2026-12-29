@@ -50,8 +50,8 @@ fn the_title_bar_is_the_only_header_row(cx: &mut TestAppContext) {
 }
 
 /// The title bar, navigation, conversation, and side pane are one blended
-/// surface: they meet with no gap, separated only by the thin 1px container
-/// divider, and paint no other full fill.
+/// surface: they meet with no gap, separated only by the 1px content frame and
+/// side-pane edge, and paint no other full fill.
 #[gpui_kit::test]
 fn the_window_is_one_blended_surface(cx: &mut TestAppContext) {
     for (on_right, navigation) in [(true, true), (false, true), (true, false)] {
@@ -91,10 +91,10 @@ fn the_window_is_one_blended_surface(cx: &mut TestAppContext) {
             for quad in window.painted_quads() {
                 if quad.bounds.size.height.0 >= page {
                     let thin_border_only = quad.background.is_transparent()
-                        && quad.border_widths.left.0 <= 1.
-                        && quad.border_widths.right.0 <= 1.
-                        && quad.border_widths.top.0 <= 1.
-                        && quad.border_widths.bottom.0 <= 1.;
+                        && quad.border_widths.left.0 <= window.scale_factor()
+                        && quad.border_widths.right.0 <= window.scale_factor()
+                        && quad.border_widths.top.0 <= window.scale_factor()
+                        && quad.border_widths.bottom.0 <= window.scale_factor();
                     // GPUI paints a container border as a full-bounds quad
                     // whose content mask clips it to the 1px edge strip, so
                     // judge the divider by its visible region, not its bounds.
@@ -118,6 +118,95 @@ fn the_window_is_one_blended_surface(cx: &mut TestAppContext) {
         })
         .unwrap();
     }
+}
+
+/// The content frame starts below the title bar on every layout, so its lines
+/// never cross the window buttons, and it lands on the lane beside navigation.
+#[gpui_kit::test]
+fn the_content_frame_stays_below_the_title_bar(cx: &mut TestAppContext) {
+    for (on_right, navigation, zen) in [
+        (false, true, false),
+        (true, true, false),
+        (false, false, false),
+        (false, true, true),
+    ] {
+        let (window, view) = open_desktop_sized(cx, 1400., 800.);
+        seed_titled_thread(&view, cx);
+        view.update(cx, |view, _| {
+            view.preferences.navigation_on_right = Some(on_right);
+            view.preferences.navigation_visible = Some(navigation);
+            view.pane_layout.sidebar_open = false;
+            view.pane_layout.zen_mode = zen;
+            view.pane_layout.zen_sidebar_open = zen;
+        });
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| view.toggle_side_pane(window, cx));
+            window.render_frame(cx);
+            let case = format!("right={on_right} navigation={navigation} zen={zen}");
+            let viewport = window.viewport_size();
+            let frame = window.find("content-frame").bounds();
+            let expected_top = if zen { px(40.) } else { px(48.) };
+            assert_eq!((frame.top(), frame.bottom()), (expected_top, viewport.height), "{case}");
+            // The rail is 48px wide and the line takes the pixel beside it.
+            let (left, right) = match (navigation, on_right) {
+                (false, _) => (px(0.), viewport.width),
+                (true, false) => (px(48.), viewport.width),
+                (true, true) => (px(0.), viewport.width - px(48.)),
+            };
+            assert_eq!((frame.left(), frame.right()), (left, right), "{case}");
+            assert_eq!(window.find("side-pane-edge").bounds().top(), px(48.), "{case}");
+        })
+        .unwrap();
+    }
+}
+
+/// The first title-bar button clears the macOS window buttons, and does not
+/// add their clearance again once the navigation already covers it.
+#[gpui_kit::test]
+fn the_title_bar_clears_the_window_buttons_once(cx: &mut TestAppContext) {
+    // The lights end at 16 + 60 = 76, and content follows one 12px gap later.
+    for (navigation, sidebar) in [(false, false), (true, false), (true, true)] {
+        let (window, view) = open_desktop_sized(cx, 1400., 800.);
+        view.update(cx, |view, _| {
+            view.preferences.navigation_on_right = Some(false);
+            view.preferences.navigation_visible = Some(navigation);
+            view.pane_layout.sidebar_open = sidebar;
+        });
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let back = window.find("navigate-back").bounds().left();
+            let expected = if sidebar {
+                window.find("title-bar").bounds().left() + px(12.)
+            } else {
+                px(88.)
+            };
+            assert_eq!(back, expected, "navigation={navigation} sidebar={sidebar}");
+        })
+        .unwrap();
+    }
+}
+
+/// A hover preview starts below the title bar too, and leaves its buttons usable.
+#[gpui_kit::test]
+fn a_left_preview_starts_below_the_title_bar(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 1400., 800.);
+    view.update(cx, |view, _| {
+        view.preferences.navigation_on_right = Some(false);
+        view.pane_layout.sidebar_open = false;
+        view.pane_layout.navigation_peek = true;
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let bar = window.find("title-bar").bounds();
+        let panel = window.find("navigation-panel").bounds();
+        assert_eq!((panel.left(), panel.top()), (px(48.), bar.bottom()));
+        assert_eq!(panel.bottom(), window.viewport_size().height);
+        assert!(panel.right() > window.find("navigate-back").bounds().right(), "the preview spans under the buttons");
+        window.click("side-pane-toggle", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("side-pane").is_some(), "a title-bar press still lands");
+    })
+    .unwrap();
 }
 
 /// Over translucent chrome, the pane's header shows the same glass as the

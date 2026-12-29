@@ -32,9 +32,14 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 - The sidebar sections above the threads scroll on a short window, so three thread rows and the status line stay visible
   down to the 560px minimum height.
 - The window is one blended surface. The root body paints the canvas fill, and the title bar, navigation, conversation,
-  side pane, and route pages meet on it with no gap, line, or corner. Space and type separate them. Do not add a divider
-  or a second fill between them. A splitter shows its pill only on hover, drag, or focus.
-- What floats is raised: the sidebar preview takes the popover fill, and a modal's scrim covers the whole window.
+  side pane, and route pages meet on it with no gap or second fill. One hairline, `content-frame`, separates the chrome
+  from the content: it runs under the title bar and turns a `radius_lg` corner into the navigation edge. The side pane's
+  edge starts at that line. Do not add another divider, and do not let a line enter the title-bar band.
+- A fill that reaches the rounded corner uses `round_content_corner`, because GPUI does not clip children to a radius.
+- On macOS the window buttons start on the rail's glyph spine (`TRAFFIC_LIGHT_X`) and title-bar content waits for
+  `TRAFFIC_LIGHTS_CLEARANCE`, less what the navigation already covers. Elsewhere Kit draws the buttons inside the bar,
+  so `title_bar_leading_inset` adds only the normal inset. A splitter shows its pill only on hover, drag, or focus.
+- What floats is raised: the sidebar preview takes the popover fill and a hairline edge below the title bar, and a modal's scrim covers the whole window.
 - A sidebar on the left starts below the title bar, and `LEFT_NAVIGATION_TOP_INSET` keeps Home and New thread on a line.
 - Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.
