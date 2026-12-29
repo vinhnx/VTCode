@@ -322,8 +322,8 @@ impl DesktopView {
         // Keyboard parity with hover: focusing the Home/Workspace icon reveals
         // the sidebar as a transient peek. Focus may then move inside the nav
         // panel; only leaving the whole panel retires the peek.
-        let home_focus_in_subscription = cx.on_focus(&home_focus, window, |view, _, cx| {
-            if !view.pane_layout.sidebar_open && !view.pane_layout.navigation_peek {
+        let home_focus_in_subscription = cx.on_focus(&home_focus, window, |view, window, cx| {
+            if (!view.pane_layout.sidebar_open || compact_viewport(window)) && !view.pane_layout.navigation_peek {
                 view.pane_layout.navigation_peek = true;
                 cx.notify();
             }

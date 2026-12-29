@@ -71,8 +71,9 @@ impl DesktopView {
             .test_support()
             // Clicking anywhere in a hover peek pins it before the row's own
             // action runs. Kit buttons bubble clicks, so this also covers rows.
-            .on_click(cx.listener(|view: &mut Self, _, _, cx| {
-                if view.pane_layout.pin_peek() {
+            // A compact viewport has no room to dock, so its peek stays one.
+            .on_click(cx.listener(|view: &mut Self, _, window, cx| {
+                if !compact_viewport(window) && view.pane_layout.pin_peek() {
                     cx.notify();
                 }
             }))

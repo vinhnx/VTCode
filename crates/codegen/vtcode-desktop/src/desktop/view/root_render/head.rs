@@ -24,6 +24,11 @@ impl DesktopView {
         // usable. The preference is untouched, so the sidebar returns when
         // the panel closes or the window widens.
         let narrow_panel = compact_viewport(window);
+        if !narrow_panel && self.pane_layout.sidebar_open {
+            // A compact peek becomes a docked sidebar on widen. Retire the
+            // transient flag so pin state and the next toggle stay coherent.
+            self.pane_layout.navigation_peek = false;
+        }
         let route = self.current_route();
         // A trigger can disappear while its popover is open (route change,
         // sidebar collapse, Zen toggle, workspace switch, session load). Kit
@@ -37,8 +42,7 @@ impl DesktopView {
                 // work there too; only a hidden sidebar retires its flag.
                 WorkspacePickerSurface::Sidebar | WorkspacePickerSurface::SidebarProjects => {
                     navigation_visible
-                        && (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek)
-                        && !narrow_panel
+                        && ((self.pane_layout.sidebar_open && !narrow_panel) || self.pane_layout.navigation_peek)
                         && (surface == WorkspacePickerSurface::Sidebar
                             || self.sidebar_projects().len() > MAX_INLINE_PROJECT_ROWS)
                 }

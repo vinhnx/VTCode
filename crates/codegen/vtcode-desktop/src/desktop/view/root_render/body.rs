@@ -72,17 +72,22 @@ impl DesktopView {
                     )
                 },
             )
-            .on_action(cx.listener(|view, _: &ToggleSidebar, _, cx| {
+            .on_action(cx.listener(|view, _: &ToggleSidebar, window, cx| {
                 if view.preferences.navigation_visible() {
                     // Visible means the sidebar lane is mounted. In Zen an
                     // explicit open wins over the hiding, so a second press
                     // closes it again instead of pinning a hidden sidebar.
-                    // A peek pins first in both modes: the user is looking
-                    // at the panel, so the toggle keeps it rather than
-                    // closing it out from under them.
+                    // Wide-viewport peeks pin first. Compact viewports toggle
+                    // the transient peek without changing the saved preference.
+                    let compact = compact_viewport(window);
                     if view.pane_layout.zen_hides_sidebar() {
                         view.pane_layout.open_sidebar();
-                    } else if view.pane_layout.peeking() {
+                        if compact {
+                            view.pane_layout.navigation_peek = true;
+                        }
+                    } else if compact {
+                        view.pane_layout.navigation_peek = !view.pane_layout.navigation_peek;
+                    } else if view.pane_layout.peek_visible(false) {
                         let _ = view.pane_layout.toggle_pinned();
                     } else if view.pane_layout.zen_mode || view.pane_layout.sidebar_open {
                         view.pane_layout.close_sidebar();
@@ -91,7 +96,14 @@ impl DesktopView {
                     }
                 } else {
                     view.preferences.navigation_visible = Some(true);
-                    view.pane_layout.open_sidebar();
+                    if compact_viewport(window) {
+                        if view.pane_layout.zen_mode {
+                            view.pane_layout.zen_sidebar_open = true;
+                        }
+                        view.pane_layout.navigation_peek = true;
+                    } else {
+                        view.pane_layout.open_sidebar();
+                    }
                     view.save_preferences();
                 }
                 cx.notify();

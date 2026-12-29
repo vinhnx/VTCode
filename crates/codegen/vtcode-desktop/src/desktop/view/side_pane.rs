@@ -233,8 +233,12 @@ impl DesktopView {
 
     /// Show the conversation again when the pane covers it: a maximized pane
     /// goes back to its docked size, and one with no room to dock hides. Also
-    /// from a page over the workspace, for what is there when it closes.
+    /// from a page over the workspace, for what is there when it closes. A
+    /// compact navigation peek covers most of the window, so it closes too.
     pub(super) fn uncover_conversation(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if compact_viewport(window) && std::mem::take(&mut self.pane_layout.navigation_peek) {
+            cx.notify();
+        }
         if self.workspace_pane_placement(window) != SidePanePlacement::Full {
             return;
         }

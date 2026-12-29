@@ -18,7 +18,7 @@ impl DesktopView {
             let sidebar_width = self.effective_sidebar_width(window);
             let resizable = self.pane_layout.sidebar_open && !narrow_panel;
             self.pane_layout.sidebar_docked_width = resizable.then_some(sidebar_width);
-            let peeking = self.pane_layout.peeking() && !narrow_panel;
+            let peeking = self.pane_layout.peek_visible(narrow_panel);
             let navigation = self.render_navigation(narrow_panel, sidebar_width, cx);
             let sidebar = div().relative().h_full().flex_shrink_0();
             // Thin container divider on the edge facing the main column.

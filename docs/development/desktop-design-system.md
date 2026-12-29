@@ -38,8 +38,11 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 - A sidebar on the left starts below the title bar, and `LEFT_NAVIGATION_TOP_INSET` keeps Home and New thread on a line.
 - Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.
-- `effective_sidebar_width` is the only sidebar width that layout may use. It clamps the saved width so the conversation
-  keeps `CONVERSATION_MIN_WIDTH`; the saved preference does not change.
+- `effective_sidebar_width` is the only sidebar width that layout may use. It caps docked navigation at 50% of the
+  viewport and clamps the saved width so the conversation keeps `CONVERSATION_MIN_WIDTH`; the saved preference does not
+  change. On compact viewports the rail remains, while a hover/focus peek floats over the conversation at up to 90% of
+  the viewport. `Ctrl+B` toggles that peek, Home and clicks inside keep it open, and none of them changes the saved
+  sidebar preference. `uncover_conversation` closes it, so opening or starting a thread shows the conversation.
 - A hover peek floats over the conversation as an opaque, occluding overlay. It never changes the main column width;
   it opens at least the default sidebar width and scales with `PEEK_SIDEBAR_WIDTH_SHARE`, capped at `MAX_PANE_WIDTH`,
   so a narrowly pinned sidebar does not shrink the preview.

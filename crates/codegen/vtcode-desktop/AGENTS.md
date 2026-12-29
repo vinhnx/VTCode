@@ -12,6 +12,7 @@
 - Destructive actions use a native `Delete "Name"?` confirm enforced server-side; Full-access consent uses the checkbox-gated in-app modal with a one-shot attestation.
 - Views stay free of service/runtime logic; thin response routers delegate to `apply_*`/`fail_*` beside each feature's request builders.
 - Transcript titles/details/labels delegate to `vtcode-commons::tool_headlines`; categories, collapse, renderers stay local — never mirror.
+- `effective_sidebar_width` caps docked navigation at 50% of the viewport; compact hover/focus peeks float at up to 90% without changing the saved preference or conversation width.
 - UI geometry follows [Desktop design system](../../../docs/development/desktop-design-system.md): use `themes/layout.rs` tokens, keep one type size per header, and never shrink a row button to shrink an icon.
 - A control that leads into the side pane opens a `PaneTarget` through `pane_link`; whether it looks selected is derived, never stored.
 - Conversation text is untrusted: code-block Run types into the terminal and never submits; file links resolve inside the workspace on click.

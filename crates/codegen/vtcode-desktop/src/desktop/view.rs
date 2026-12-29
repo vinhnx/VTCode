@@ -359,6 +359,10 @@ const NAVIGATION_LANE_WIDTH: f32 = NAVIGATION_RAIL_WIDTH + 1.;
 /// the standard sidebar width bounds. The preview has no splitter while open,
 /// so it scales with the window instead of inheriting a narrowly pinned width.
 const PEEK_SIDEBAR_WIDTH_SHARE: f32 = 0.2;
+/// Docked navigation never takes more than half of the viewport.
+const SIDEBAR_MAX_VIEWPORT_SHARE: f32 = 0.5;
+/// A compact-viewport peek may use most of the window because it floats.
+const COMPACT_SIDEBAR_PEEK_VIEWPORT_SHARE: f32 = 0.9;
 /// Space between the title bar and the first row of a navigation on the left.
 /// The rail and the sidebar share it, so Home and New thread stay on one line.
 const LEFT_NAVIGATION_TOP_INSET: f32 = 8.;

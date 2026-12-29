@@ -82,20 +82,27 @@ impl DesktopView {
         (self.conversation_width(window) - gutters).min(self.content_width())
     }
 
-    /// The saved sidebar width, narrowed so the conversation keeps its floor.
-    /// The preference is untouched, so widening the window restores it.
-    /// A hover preview floats over the conversation and scales with the window
-    /// from the standard sidebar width, so a narrow pinned sidebar stays usable.
+    /// The saved sidebar width, capped at half the viewport and narrowed so the
+    /// conversation keeps its floor. Compact hover previews float over the
+    /// conversation and may use 90% of the viewport. The preference is untouched.
     pub(super) fn effective_sidebar_width(&self, window: &Window) -> f32 {
         let viewport = window.viewport_size().width.as_f32();
+        let compact = compact_viewport(window);
+        let peeking = self.pane_layout.peek_visible(compact);
         let room = viewport - NAVIGATION_LANE_WIDTH - SIDEBAR_RESIZE_SLOP - side_pane_state::CONVERSATION_MIN_WIDTH;
-        let width = self.pane_layout.sidebar_width.min(room).max(MIN_PANE_WIDTH);
-        if !self.pane_layout.peeking() {
+        let docked_cap = viewport * SIDEBAR_MAX_VIEWPORT_SHARE;
+        let width = self.pane_layout.sidebar_width.min(room).min(docked_cap).max(MIN_PANE_WIDTH);
+        if !peeking {
             return width;
         }
-        let adaptive = (viewport * PEEK_SIDEBAR_WIDTH_SHARE).clamp(preferences::DEFAULT_SIDEBAR_WIDTH, MAX_PANE_WIDTH);
         let available = (viewport - NAVIGATION_LANE_WIDTH - SIDEBAR_RESIZE_SLOP).max(MIN_PANE_WIDTH);
-        width.max(adaptive).min(available)
+        if compact {
+            return (viewport * COMPACT_SIDEBAR_PEEK_VIEWPORT_SHARE)
+                .min(available)
+                .max(MIN_PANE_WIDTH);
+        }
+        let adaptive = (viewport * PEEK_SIDEBAR_WIDTH_SHARE).clamp(preferences::DEFAULT_SIDEBAR_WIDTH, MAX_PANE_WIDTH);
+        width.max(adaptive).min(docked_cap).min(available)
     }
 
     /// Window width left for the main column beside the navigation. A hover

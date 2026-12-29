@@ -63,10 +63,10 @@ impl PaneLayoutState {
         true
     }
 
-    /// Whether the sidebar shows as a transient preview floating over the
-    /// conversation. A pinned sidebar takes room in the layout instead.
-    pub(super) fn peeking(&self) -> bool {
-        self.navigation_peek && !self.sidebar_open
+    /// Whether the transient sidebar is visible for the current viewport.
+    /// Compact layouts keep the rail even when the saved preference is open.
+    pub(super) fn peek_visible(&self, compact: bool) -> bool {
+        self.navigation_peek && (!self.sidebar_open || compact)
     }
 
     /// Whether Zen still hides the sidebar. An explicit open in Zen

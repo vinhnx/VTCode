@@ -101,9 +101,9 @@ impl DesktopView {
     /// The House button returns to the main workspace landing page from any
     /// route. It lives in the normal-mode rail; Zen keeps Home reachable
     /// through the command palette instead of the floating chrome.
-    pub(super) fn render_go_home_button(&self, cx: &mut Context<Self>) -> Button {
+    pub(super) fn render_go_home_button(&self, compact: bool, cx: &mut Context<Self>) -> Button {
         let label = rust_i18n::t!("app.navigation.workspace_fallback").to_string();
-        let pinned = self.pane_layout.sidebar_open && !self.pane_layout.navigation_peek;
+        let pinned = !compact && self.pane_layout.sidebar_open && !self.pane_layout.navigation_peek;
         let pin_label = rust_i18n::t!(if pinned {
             "app.workspace.unpin_sidebar"
         } else {
@@ -119,8 +119,14 @@ impl DesktopView {
             .tooltip_with_action(format!("{label} · {pin_label}"), &GoHome, Some(key_context::DESKTOP))
             .desktop_selected(pinned, &colors)
             .on_click(cx.listener(|view, _, window, cx| {
-                let _ = view.pane_layout.toggle_pinned();
+                let compact = compact_viewport(window);
+                if !compact {
+                    let _ = view.pane_layout.toggle_pinned();
+                }
                 view.go_home(window, cx);
+                if compact {
+                    view.pane_layout.navigation_peek = true;
+                }
                 cx.notify();
             }))
     }
@@ -132,8 +138,8 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors;
-        let peeking = self.pane_layout.peeking();
-        let expanded = (self.pane_layout.sidebar_open || self.pane_layout.navigation_peek) && !narrow_panel;
+        let peeking = self.pane_layout.peek_visible(narrow_panel);
+        let expanded = peeking || (self.pane_layout.sidebar_open && !narrow_panel);
         let navigation_on_right = self.preferences.navigation_on_right();
         let rail = div()
             .id("navigation-rail")
@@ -153,14 +159,14 @@ impl DesktopView {
                     .on_hover(cx.listener(|view, hovered: &bool, window, cx| {
                         let zen_exit_pointer = view.pane_layout.zen_exit_pointer.take();
                         if *hovered
-                            && !view.pane_layout.sidebar_open
+                            && (!view.pane_layout.sidebar_open || compact_viewport(window))
                             && zen_exit_pointer != Some(window.mouse_position())
                         {
                             view.pane_layout.navigation_peek = true;
                             cx.notify();
                         }
                     }))
-                    .child(self.render_go_home_button(cx)),
+                    .child(self.render_go_home_button(narrow_panel, cx)),
             )
             .when(!expanded, |rail| {
                 rail.child(
