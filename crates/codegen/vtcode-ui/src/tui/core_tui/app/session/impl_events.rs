@@ -348,16 +348,6 @@ impl Session {
                 self.mark_dirty();
                 return true;
             }
-            if let Some(list_area) = self.local_agents_state.list_area()
-                && list_area.contains(pos)
-            {
-                self.local_agents_state.withdraw_stop_question();
-                let local_index = usize::from(row.saturating_sub(list_area.y));
-                let actual_index = self.local_agents_state.scroll_offset().saturating_add(local_index);
-                if self.local_agents_state.select_index(actual_index) {
-                    self.mark_dirty();
-                }
-            }
             return true;
         }
         if !self.bottom_panel_contains(column, row) {

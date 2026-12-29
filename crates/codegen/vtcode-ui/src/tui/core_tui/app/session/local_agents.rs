@@ -13,8 +13,6 @@ pub(super) struct LocalAgentsState {
     entries: Vec<LocalAgentEntry>,
     navigator: ListNavigator,
     active_ids: HashSet<String>,
-    /// List body rect from the last inline bottom-dock paint (mouse hit-testing).
-    list_area: Option<ratatui::layout::Rect>,
     /// Outer inline panel rect from the last paint (mouse hit-testing).
     panel_area: Option<ratatui::layout::Rect>,
     expanded: bool,
@@ -87,14 +85,6 @@ impl LocalAgentsState {
     /// Retained terminal rows (completed / failed / stopped / exited).
     pub(super) fn finished_count(&self) -> usize {
         self.entries.iter().filter(|entry| entry.is_finished()).count()
-    }
-
-    pub(super) fn set_list_area(&mut self, area: Option<ratatui::layout::Rect>) {
-        self.list_area = area;
-    }
-
-    pub(super) fn list_area(&self) -> Option<ratatui::layout::Rect> {
-        self.list_area
     }
 
     pub(super) fn set_panel_area(&mut self, area: Option<ratatui::layout::Rect>) {
@@ -344,7 +334,7 @@ impl AppSession {
     /// Enter on a row. A delegated child opens its transcript viewer right
     /// here: routing it through a submitted `/agent inspect` would wait in
     /// the input queue until the running turn ends.
-    fn selected_local_agent_inspect_event(&mut self) -> Option<InlineEvent> {
+    pub(super) fn selected_local_agent_inspect_event(&mut self) -> Option<InlineEvent> {
         let entry = self.local_agents_state.selected_entry()?.clone();
         self.mark_dirty();
         Some(InlineEvent::Submit(

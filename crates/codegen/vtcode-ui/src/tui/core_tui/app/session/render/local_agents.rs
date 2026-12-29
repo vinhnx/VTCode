@@ -1,5 +1,6 @@
 use super::*;
 use crate::tui::core_tui::ThemeConfigParser;
+use crate::tui::core_tui::session::cta::CtaCommand;
 use crate::tui::core_tui::session::list_panel::{
     SharedListPanelSections, SharedListPanelStyles, input_styles_from_theme, render_shared_list_panel,
 };
@@ -140,7 +141,6 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
         || !session.local_agents_visible()
     {
         session.local_agents_state.set_visible_rows(0);
-        session.local_agents_state.set_list_area(None);
         session.local_agents_state.set_panel_area(None);
         return;
     }
@@ -207,7 +207,6 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
         Ok(areas) => areas,
         Err(_) => {
             warn!(target: "vtcode::tui", height = inner.height, "local agents panel layout failed, skipping render");
-            session.local_agents_state.set_list_area(None);
             return;
         }
     };
@@ -262,7 +261,9 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
 
     session.local_agents_state.set_visible_rows(list_model.visible_rows);
     session.local_agents_state.set_scroll_offset(list_model.offset);
-    session.local_agents_state.set_list_area(Some(list_area));
+    for (index, row) in (list_model.offset..entries.len()).zip(list_area.rows()) {
+        session.core.cta.register(row, CtaCommand::LocalAgentRow(index));
+    }
 
     let selected_entry = selected_index.and_then(|index| entries.get(index));
     let preview_text = selected_entry

@@ -7,7 +7,7 @@ use crate::tui::core_tui::app::types::{
 };
 use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::cta::CtaCommand;
-use crate::tui::core_tui::types::{LocalAgentStatus, TaskTrackerRow, TaskTrackerTone};
+use crate::tui::core_tui::types::{GoalTrackerRow, GoalTrackerTone, LocalAgentStatus, TaskTrackerRow, TaskTrackerTone};
 use crossterm::event::MouseButton;
 use ratatui::{backend::TestBackend, style::Modifier};
 use std::sync::Mutex;
@@ -725,4 +725,143 @@ fn keys_and_finished_work_are_not_asked_about() {
     let close = locate(&draw(&mut session), "Ctrl+X close");
     let events = click(&mut session, close);
     assert!(stops_agent(&events), "{events:?}");
+}
+
+fn track_goal(session: &mut Session, tone: GoalTrackerTone) {
+    session.handle_command(InlineCommand::SetGoalTracker(Some(GoalTrackerRow {
+        tone,
+        status: "Status".into(),
+        progress: vec!["17m".into()],
+        detail: "Ship the release ".repeat(20),
+    })));
+}
+
+#[test]
+fn the_goal_row_offers_the_step_its_state_allows() {
+    for (tone, label) in [
+        (GoalTrackerTone::Active, "pause"),
+        (GoalTrackerTone::Paused, "resume"),
+        (GoalTrackerTone::Blocked, "resume"),
+        (GoalTrackerTone::Finished, "clear"),
+        (GoalTrackerTone::Complete, "clear"),
+    ] {
+        for (busy, target, command) in [
+            (false, label, format!("/goal {label}")),
+            (true, label, format!("/goal {label}")),
+            (true, "Status", "/goal status".to_owned()),
+        ] {
+            let mut session = build_session();
+            session.handle_command(InlineCommand::SetInput("my draft".into()));
+            track_goal(&mut session, tone);
+            if busy {
+                session.handle_core_command(CoreInlineCommand::SetInputStatus {
+                    left: Some("Running tool: code_search".into()),
+                    right: None,
+                });
+            }
+            let at = locate(&draw(&mut session), target);
+
+            let events = click(&mut session, at);
+
+            // Only the live channel is read while a turn runs.
+            let ran = match events.as_slice() {
+                [InlineEvent::GoalCommand(input)] if busy => &input.text,
+                [InlineEvent::Submit(input)] if !busy => &input.text,
+                other => panic!("{tone:?} {target} busy={busy}: {other:?}"),
+            };
+            assert_eq!(*ran, command, "{tone:?}");
+            assert_eq!(session.core.input_manager.content(), "my draft");
+        }
+    }
+}
+
+#[test]
+fn the_goal_row_has_no_dead_button_without_mouse_capture() {
+    let mut session = build_session();
+    session.core.fullscreen.interaction.mouse_capture = false;
+    track_goal(&mut session, GoalTrackerTone::Active);
+    assert!(!rendered_buffer_text(&draw(&mut session)).contains("pause"));
+}
+
+#[test]
+fn a_drawer_row_is_selected_first_and_opened_next() {
+    let mut session = build_session();
+    open_drawer(&mut session);
+    let mut entries = session.local_agents_state.entries().to_vec();
+    let mut second = entries[0].clone();
+    second.id = "agent-2".into();
+    second.display_label = "explorer".into();
+    entries.push(second);
+    session.handle_command(InlineCommand::SetLocalAgents { entries });
+    session.handle_command(InlineCommand::SetInput("my draft".into()));
+    session.open_local_agents_drawer(false);
+    let at = locate(&draw(&mut session), "explorer · ");
+
+    assert!(click(&mut session, at).is_empty(), "the first click selects");
+    // The draft no longer owns the keys, so the hints of the row appear.
+    assert!(rendered_buffer_text(&draw(&mut session)).contains("Ctrl+K stop"));
+
+    let events = click(&mut session, at);
+    assert!(
+        matches!(events.as_slice(), [InlineEvent::WatchSubagentTranscript(Some(id))] if id == "agent-2"),
+        "{events:?}"
+    );
+}
+
+/// Text underlined on screen while the pointer rests elsewhere.
+fn marked(terminal: &Terminal<TestBackend>) -> Vec<String> {
+    let buffer = terminal.backend().buffer();
+    let mut words = Vec::new();
+    for row in buffer.area.rows() {
+        let mut word = String::new();
+        for position in row.positions() {
+            let cell = &buffer[position];
+            if cell.modifier.contains(Modifier::UNDERLINED) {
+                word.push_str(cell.symbol());
+            } else if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+        }
+        words.extend((!word.is_empty()).then_some(word));
+    }
+    words
+}
+
+#[test]
+fn the_first_word_of_everything_clickable_is_underlined() {
+    let mut session = build_session();
+    session
+        .core
+        .push_line(InlineMessageKind::Agent, vec![text_segment("plain answer")]);
+    add_compact_activity(&mut session, 42, "printf marked");
+    session
+        .core
+        .push_line(InlineMessageKind::Agent, vec![text_segment("more prose")]);
+    track_goal(&mut session, GoalTrackerTone::Active);
+    run_foreground_command(&mut session);
+
+    let marks = marked(&draw(&mut session));
+
+    for word in ["Ran", "Goal", "pause", "Ctrl+B"] {
+        assert!(marks.iter().any(|mark| mark == word), "{word} must be marked: {marks:?}");
+    }
+    assert!(marks.iter().all(|mark| !mark.contains(' ')), "one word each: {marks:?}");
+    assert!(!marks.iter().any(|mark| ["plain", "more"].contains(&mark.as_str())), "{marks:?}");
+
+    session.core.fullscreen.interaction.mouse_capture = false;
+    assert!(marked(&draw(&mut session)).is_empty(), "nothing is clickable, so nothing is marked");
+}
+
+#[test]
+fn a_wrapped_row_is_marked_once() {
+    let mut session = build_session();
+    add_compact_activity(&mut session, 45, "printf");
+    session.core.lines[0].segments = vec![text_segment("• Ran printf ".repeat(20))];
+    session.core.mark_line_dirty(0);
+    session.core.invalidate_transcript_cache();
+
+    let terminal = draw(&mut session);
+
+    assert!(review_rows(&session, 45).len() > 1);
+    assert_eq!(marked(&terminal).iter().filter(|mark| *mark == "Ran").count(), 1);
 }

@@ -34,8 +34,9 @@ other failed command with `✗ exit N`.
 
 A running command shows its text and arguments, for example `Running cargo check --locked · +12 lines`. When it
 finishes, the row reads `Ran a command` without an output-size counter, and consecutive calls read `Ran 2 commands`.
-Rows carry no review shortcut: the whole row is the click target and highlights on hover, and the shortcut help
-documents the key. Repeating a hint on every row was transcript noise. Expanded running PTY blocks show a bounded live
+Rows carry no review shortcut: the whole row is the click target. Its first word is underlined to show that, the row
+highlights on hover, and the shortcut help documents the key.
+Repeating a hint on every row was transcript noise. Expanded running PTY blocks show a bounded live
 tail that is replaced in place as output arrives. Compact running blocks suppress output rows and show only the
 one-line headline (capped to the terminal width), so the block is one row high from birth to completion and never
 changes height; completion only swaps the headline for the count row. After completion, successful bodies collapse to

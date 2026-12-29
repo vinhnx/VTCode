@@ -11,6 +11,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 use vtcode_commons::preview;
 
+use super::cta::CtaCommand;
 use super::*;
 use crate::tui::core_tui::types::{GoalTrackerRow, GoalTrackerTone};
 
@@ -21,6 +22,10 @@ const GOAL_TRACKER_HEIGHT: u16 = 1;
 const GOAL_TRACKER_TOP_PADDING: u16 = 1;
 /// Smallest viewport that still shows the row; tiny terminals keep the input.
 const GOAL_TRACKER_MIN_VIEWPORT_ROWS: u16 = 12;
+/// Narrower rows keep their columns for the status and the objective.
+const GOAL_ACTION_MIN_COLUMNS: u16 = 40;
+/// Blank columns between the objective and the action.
+const GOAL_ACTION_GAP: u16 = 2;
 const SEPARATOR: &str = " · ";
 const ELLIPSIS: &str = "…";
 /// Checkmark marking an achieved goal, mirroring the desktop circle-check
@@ -49,7 +54,7 @@ impl Session {
     /// Paint the tracker below its top padding row at the top of
     /// `input_area` and return the rest for the input. A region without room
     /// for both leaves the input whole.
-    pub(crate) fn render_goal_tracker(&self, frame: &mut Frame<'_>, input_area: Rect) -> Rect {
+    pub(crate) fn render_goal_tracker(&mut self, frame: &mut Frame<'_>, input_area: Rect) -> Rect {
         let height = self.goal_tracker_height(frame.area().height);
         let Some(row) = self.goal_tracker.as_ref().filter(|_| height > 0 && input_area.height > height) else {
             return input_area;
@@ -57,13 +62,36 @@ impl Session {
         let padding_area = Rect::new(input_area.x, input_area.y, input_area.width, GOAL_TRACKER_TOP_PADDING);
         let row_area =
             Rect::new(input_area.x, input_area.y + GOAL_TRACKER_TOP_PADDING, input_area.width, GOAL_TRACKER_HEIGHT);
-        let line = goal_tracker_line(row, row_area.width, &GoalTrackerStyles::from_session(self));
+        let action = goal_action(row.tone);
+        let offers_action = self.cta.is_enabled() && row_area.width >= GOAL_ACTION_MIN_COLUMNS;
+        let action_columns = if offers_action { action.width() as u16 } else { 0 };
+        let action_x = row_area.right() - action_columns;
+        let text_width = (action_x - row_area.x).saturating_sub(if offers_action { GOAL_ACTION_GAP } else { 0 });
+        let line = goal_tracker_line(row, text_width, &GoalTrackerStyles::from_session(self));
         let buf = frame.buffer_mut();
         Clear.render(padding_area, buf);
         buf.set_style(padding_area, self.styles.default_style());
         buf.set_style(row_area, self.styles.default_style());
-        buf.set_line(row_area.x, row_area.y, &line, row_area.width);
+        buf.set_line(row_area.x, row_area.y, &line, text_width);
+        if offers_action {
+            buf.set_string(action_x, row_area.y, action, self.styles.muted_text_style());
+            self.cta.register(
+                Rect::new(action_x, row_area.y, action_columns, GOAL_TRACKER_HEIGHT),
+                CtaCommand::Goal(action),
+            );
+        }
+        self.cta
+            .register(Rect::new(row_area.x, row_area.y, text_width, GOAL_TRACKER_HEIGHT), CtaCommand::Goal("status"));
         Rect::new(input_area.x, input_area.y + height, input_area.width, input_area.height - height)
+    }
+}
+
+/// The `/goal` step that the row offers next to the objective.
+fn goal_action(tone: GoalTrackerTone) -> &'static str {
+    match tone {
+        GoalTrackerTone::Active => "pause",
+        GoalTrackerTone::Paused | GoalTrackerTone::Blocked => "resume",
+        GoalTrackerTone::Finished | GoalTrackerTone::Complete => "clear",
     }
 }
 

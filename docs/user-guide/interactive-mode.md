@@ -208,16 +208,21 @@ scrollback with `[` always uses the complete ANSI-free conversation text.
 
 ### Clickable Shortcut Hints
 
-With mouse capture enabled, a hint such as `Ctrl+B background` or `Esc close` is also a button. It turns bold,
-underlined, and accent-colored under the pointer, and a click does the same as its key.
+With mouse capture enabled, a hint such as `Ctrl+B background` or `Esc close` is also a button. The first word of
+everything you can click this way is underlined, as links are. Under the pointer the whole target turns bold,
+underlined, and accent-colored, and a click does the same as its key.
 
-- Hints work in the status line, header, task row and panel, agents drawer, Transcript Review, diff preview, palettes,
-  dialogs, and the shortcut help.
+- Hints work in the status line, header, goal row, task row and panel, agents drawer, Transcript Review, diff preview,
+  palettes, dialogs, and the shortcut help.
+- The goal row above the composer ends in the next step for its state: `pause`, `resume`, or `clear`. Clicking the rest
+  of the row shows the `/goal` status. All of them work while a turn runs and keep your draft.
+- In the Local Agents view, click a subagent or background command to select it, which shows its actions. Click the
+  selected row again to open it.
 - `Ctrl+B background` moves a running foreground command to the background. With no running command, it toggles the
   Local Agents view.
 - Clicking the scroll indicator returns to the newest content and keeps your draft.
-- Tool rows, and hints that approve, reject, submit, stop, or close something, act when you release the button. Move the
-  pointer away before you release to cancel.
+- Tool rows, the goal row, and hints that approve, reject, submit, stop, or close something act when you release the
+  button. Move the pointer away before you release to cancel.
 - A click that would stop or close work that is still running asks once in the same line: `Ctrl+K stop it` or
   `Esc keep it`. Finished work closes at once, and so does everything when you press the key.
 - A prompt ignores clicks on its answers for the first 0.4 seconds, so a click meant for something else cannot approve a

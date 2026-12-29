@@ -3,7 +3,7 @@
 //! Every frame rebuilds one list of screen regions, each paired with the
 //! command its hint names. Render code registers what it painted; the mouse
 //! router looks the pointer up here, so a surface never keeps its own rects.
-//! Hover is painted over the finished frame buffer, which keeps the cached
+//! The mark on clickable text and the hover style are painted over the finished frame buffer, which keeps the cached
 //! header and transcript lines valid.
 
 use std::time::{Duration, Instant};
@@ -37,6 +37,10 @@ pub(crate) enum CtaCommand {
     /// Background the live foreground command, else toggle the agents drawer.
     BackgroundOrDrawer,
     ToggleLocalAgents,
+    /// Select a row of the agents drawer, or open it when it is selected.
+    LocalAgentRow(usize),
+    /// Run `/goal` with this argument.
+    Goal(&'static str),
     /// Open the details of one tool call.
     OpenReview(ToolOutputId),
     /// A transcript row that already toggles on click. Registered for hover
@@ -59,8 +63,12 @@ impl CtaCommand {
     pub(crate) fn activation(self) -> CtaActivation {
         match self {
             // `/clear` discards captured output that no key brings back.
-            Self::Action(Action::ClearScreen) | Self::Key(..) | Self::OpenReview(_) => CtaActivation::Release,
-            Self::Action(_) | Self::BackgroundOrDrawer | Self::ToggleLocalAgents => CtaActivation::Press,
+            Self::Action(Action::ClearScreen) | Self::Key(..) | Self::Goal(_) | Self::OpenReview(_) => {
+                CtaActivation::Release
+            }
+            Self::Action(_) | Self::BackgroundOrDrawer | Self::ToggleLocalAgents | Self::LocalAgentRow(_) => {
+                CtaActivation::Press
+            }
             Self::ExpandRow(_) => CtaActivation::Unowned,
         }
     }
@@ -100,6 +108,10 @@ pub(crate) struct CtaRegistry {
 impl CtaRegistry {
     pub(crate) fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
+    }
+
+    pub(crate) fn is_enabled(&self) -> bool {
+        self.enabled
     }
 
     /// A prompt that waits for an answer took the screen.
@@ -221,6 +233,21 @@ impl CtaRegistry {
         (rested || self.command_at(column, row) == Some(pressed)).then_some(pressed)
     }
 
+    /// Show what is clickable before the pointer gets there: the first word of
+    /// each target is underlined, as links are. It adds no text or color, so
+    /// the layout and copied text stay the same.
+    fn paint_marks(&self, buffer: &mut Buffer) {
+        let mut previous: Option<CtaRegion> = None;
+        for region in &self.regions {
+            let continues = previous
+                .replace(*region)
+                .is_some_and(|previous| region.command.is_transcript_row() && region.same_target(previous));
+            if !continues {
+                underline_first_word(buffer, region.area);
+            }
+        }
+    }
+
     /// Regions registered for `command`, top to bottom.
     #[cfg(test)]
     pub(crate) fn areas(&self, matches: impl Fn(CtaCommand) -> bool) -> Vec<Rect> {
@@ -237,32 +264,24 @@ pub(crate) fn line_text(line: &Line<'_>) -> String {
 }
 
 impl Session {
-    /// Highlight the target under the pointer. Runs after every surface has
-    /// painted, so nothing it touches is cached.
-    pub(crate) fn paint_cta_hover(&self, buffer: &mut Buffer) {
+    /// Mark clickable text and highlight the target under the pointer. Runs
+    /// after every surface has painted, so nothing it touches is cached.
+    pub(crate) fn paint_ctas(&self, buffer: &mut Buffer) {
+        self.cta.paint_marks(buffer);
         if self.mouse_selection.is_selecting {
             return;
         }
         let Some(hovered) = self.cta.hovered() else {
             return;
         };
-        if !hovered.command.is_transcript_row() {
-            for position in hovered.area.intersection(buffer.area).positions() {
-                let cell = &mut buffer[position];
-                cell.modifier.remove(Modifier::DIM);
-                cell.set_style(self.styles.hover_style());
-            }
-            return;
-        }
         // A link inside the row wins the click, so it alone lights up.
-        if self.hovered_transcript_file_link.is_some() {
+        if hovered.command.is_transcript_row() && self.hovered_transcript_file_link.is_some() {
             return;
         }
         let style = self.styles.hover_style();
         for region in self.cta.regions.iter().filter(|region| region.same_target(hovered)) {
             for row in region.area.intersection(buffer.area).rows() {
-                let is_blank = |position: &Position| buffer[*position].symbol().trim().is_empty();
-                let mut inked = row.positions().filter(|position| !is_blank(position));
+                let mut inked = row.positions().filter(|position| !is_blank(buffer, *position));
                 let Some(first) = inked.next() else {
                     continue;
                 };
@@ -273,6 +292,32 @@ impl Session {
                     cell.set_style(style);
                 }
             }
+        }
+    }
+}
+
+fn is_blank(buffer: &Buffer, position: Position) -> bool {
+    buffer[position].symbol().trim().is_empty()
+}
+
+/// Underline the first word in `area`, skipping bullets and cursors.
+fn underline_first_word(buffer: &mut Buffer, area: Rect) {
+    let mut word: Vec<Position> = Vec::new();
+    let mut names_something = false;
+    for position in area.intersection(buffer.area).positions() {
+        if is_blank(buffer, position) {
+            if names_something {
+                break;
+            }
+            word.clear();
+        } else {
+            names_something |= buffer[position].symbol().chars().any(char::is_alphanumeric);
+            word.push(position);
+        }
+    }
+    if names_something {
+        for position in word {
+            buffer[position].modifier.insert(Modifier::UNDERLINED);
         }
     }
 }

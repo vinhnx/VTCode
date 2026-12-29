@@ -107,7 +107,7 @@ impl Session {
     }
 
     pub(crate) fn finalize_mouse_selection(&mut self, frame: &mut Frame<'_>, viewport: Rect) {
-        self.paint_cta_hover(frame.buffer_mut());
+        self.paint_ctas(frame.buffer_mut());
         if !self.mouse_selection.has_selection && !self.mouse_selection.is_selecting {
             return;
         }
