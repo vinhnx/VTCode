@@ -101,10 +101,13 @@ always bounded; each stop below pauses or ends the goal, and `/goal resume` star
   `agent.harness.continuation.goal_turns` (default 12; `0` disables automatic goal turns). A spent
   allowance pauses the goal with `Used all N automatic turns.`; resuming grants a new allowance.
 - **No progress**: when `goal_stall_turns` consecutive automatic turns (default 3; `0` disables;
-  `1` acts as `2` because a stall needs a repeat) end on the same remaining-work paragraph, the
-  goal pauses as stalled instead of repeating it.
+  `1` acts as `2` because a stall needs a repeat) end on the same remaining-work paragraph, or
+  call no tool at all, the goal pauses as stalled instead of repeating it. While a subagent works and
+  the main agent only waits for it, the goal idles and resumes with the result; this does not count.
 - **Blocked**: a final response whose first line is `GOAL BLOCKED:` followed by what is needed (a
-  human, an external system, or a user decision) blocks the goal.
+  human, an external system, or a user decision) blocks the goal. If VT Code had paused tools, it
+  first retries: once in the same turn, or in a new turn when the reply was written without tools.
+  A claim that stands stops all automatic work, including open task-tracker steps.
 - **Budget**: a token budget stops it at the cap (see below).
 
 Pausing, clearing, stopping, and turns that ask for input also idle the loop instead of continuing. Stopping or

@@ -1,7 +1,7 @@
 mod clause_intent;
 mod closing_prose;
 
-use super::message_history::{last_user_message, last_user_message_index};
+use super::message_history::last_user_message;
 use clause_intent::{
     contains_user_input_request, has_interim_intent_clause, has_relaxed_continuation_intent, is_clause_start,
 };
@@ -358,11 +358,17 @@ pub(super) fn continuation_telemetry_outcome(
     }
 }
 
+/// Push `directive` unless it already answers the latest reply. A copy older
+/// than that reply does not count: the next request would then carry no new
+/// input, and the model would only repeat itself.
 pub(super) fn push_system_directive_once(history: &mut Vec<uni::Message>, directive: &str) {
-    let current_turn_start = last_user_message_index(history).unwrap_or(0);
+    let latest_input = history
+        .iter()
+        .rposition(|message| matches!(message.role, uni::MessageRole::User | uni::MessageRole::Assistant))
+        .unwrap_or(0);
     let already_present = history
         .iter()
-        .skip(current_turn_start)
+        .skip(latest_input)
         .any(|message| message.role == uni::MessageRole::System && message.content.as_text().trim() == directive);
     if !already_present {
         history.push(uni::Message::system(directive.to_string()));

@@ -45,7 +45,7 @@ pub(super) fn enforce_text_response_cap(
         );
         let _ = ctx.renderer.line(
             MessageStyle::Warning,
-            "Recovery loop detected: capping repeated assistant responses to avoid wasted context.",
+            "Turn ended: repeated replies made no tool progress. If work does not resume by itself, type `continue`.",
         );
         let promoted_final = promote_latest_commentary_to_final(working_history, turn_history_start_len);
         if promoted_final {

@@ -27,7 +27,7 @@ impl RecoveryFixture {
     }
 
     fn recover(&mut self, reason: &str, cfg: Option<&VTCodeConfig>) -> VerificationBlockResult {
-        handle_verification_block(reason, cfg, &self.registry, &mut self.runtime, &mut self.stats)
+        handle_verification_block(reason, cfg, &self.registry, &mut self.runtime, &mut self.stats, false)
     }
 }
 
@@ -76,6 +76,23 @@ async fn verification_recovery_queues_the_required_check_after_existing_user_inp
     assert!(matches!(fixture.recover(PENDING_REASON, Some(&cfg)), VerificationBlockResult::Handoff { .. }));
     assert_eq!(fixture.runtime.state.messages.len(), history_len);
     assert!(!fixture.runtime.has_pending_follow_up_inputs());
+}
+
+#[tokio::test]
+async fn verification_recovery_leaves_a_stopped_goal_to_the_user() {
+    for (goal_stopped, queues) in [(false, true), (true, false)] {
+        let mut fixture = RecoveryFixture::new().await;
+        let result = handle_verification_block(
+            PENDING_REASON,
+            None,
+            &fixture.registry,
+            &mut fixture.runtime,
+            &mut fixture.stats,
+            goal_stopped,
+        );
+        assert_eq!(matches!(result, VerificationBlockResult::Queued { .. }), queues, "stopped={goal_stopped}");
+        assert_eq!(fixture.runtime.has_pending_follow_up_inputs(), queues, "stopped={goal_stopped}");
+    }
 }
 
 #[tokio::test]

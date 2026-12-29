@@ -165,6 +165,7 @@ mod tests {
             plan_approved_execution_pending: false,
             final_response_was_fallback: false,
             final_model_response: None,
+            capped_model_response: None,
             refused: false,
         };
 
@@ -224,6 +225,7 @@ mod tests {
             plan_approved_execution_pending: false,
             final_response_was_fallback: false,
             final_model_response: None,
+            capped_model_response: None,
             refused: false,
         };
         conversation_history.push(uni::Message::assistant("done".to_string()));
@@ -291,6 +293,7 @@ mod tests {
             plan_approved_execution_pending: false,
             final_response_was_fallback: false,
             final_model_response: None,
+            capped_model_response: None,
             refused: false,
         };
         conversation_history.push(uni::Message::assistant("done".to_string()));
@@ -343,6 +346,7 @@ mod tests {
             plan_approved_execution_pending: false,
             final_response_was_fallback: false,
             final_model_response: None,
+            capped_model_response: None,
             refused: false,
         };
         conversation_history.push(uni::Message::assistant("done".to_string()));

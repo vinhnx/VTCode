@@ -228,7 +228,7 @@ fn executed_command_identity(command: &str) -> String {
 /// restored/hand-written tracker content may reach here unnormalized, so the
 /// store keeps stripping before `command_passed` compares or harness
 /// auto-verification re-runs the value verbatim.
-use crate::tools::handlers::task_tracking::unwrap_verify_code_span;
+use crate::tools::handlers::task_tracking::verify_command_text;
 
 fn command_covers_required(command: &str, required: &str) -> bool {
     command == required
@@ -398,7 +398,7 @@ impl ToolRegistry {
         // (code spans are command substitution), deadlocking the gate.
         let mut normalized = Vec::with_capacity(commands.len());
         for command in commands {
-            let command = unwrap_verify_code_span(&command).to_owned();
+            let command = verify_command_text(&command).to_owned();
             if prose::is_prose_verifier(&command) {
                 tracing::debug!("Ignored prose in tracker verify metadata; it names no command to run");
                 continue;

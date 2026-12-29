@@ -153,6 +153,16 @@ pub(super) async fn finalize_turn_loop_outcome(
             turn_touched_files.insert(PathBuf::from(trimmed));
         }
     }
+    let model_response = if final_response_was_fallback {
+        None
+    } else {
+        responses::latest_final_assistant_response(working_history, turn_history_start_len)
+    };
+    let (final_model_response, capped_model_response) = if stopped_at_text_cap {
+        (None, model_response)
+    } else {
+        (model_response, None)
+    };
     Ok(TurnLoopOutcome {
         result,
         turn_modified_files,
@@ -162,11 +172,8 @@ pub(super) async fn finalize_turn_loop_outcome(
         pending_plan_execution_target: pending_plan_execution_target.take(),
         plan_approved_execution_pending,
         final_response_was_fallback,
-        final_model_response: if final_response_was_fallback || stopped_at_text_cap {
-            None
-        } else {
-            responses::latest_final_assistant_response(working_history, turn_history_start_len)
-        },
+        final_model_response,
+        capped_model_response,
         refused: ctx.harness_state.turn_refused(),
     })
 }

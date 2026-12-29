@@ -355,21 +355,24 @@ pub(super) async fn drain_background_phase(
             }
             return Ok(Some(outcome));
         }
-        release_held_completion(ctx).await;
+        if release_held_completion(ctx).await && ctx.session_stats.goal_after_agents.is_some() {
+            return Ok(Some(InteractionOutcome::BackgroundCompletionReady));
+        }
     }
     Ok(None)
 }
 
 /// Report a completion that waited for agents, once none is left and none
-/// resumed the parent (the user closed the last one, for example).
-async fn release_held_completion(ctx: &mut InteractionLoopContext<'_>) {
+/// resumed the parent (the user closed the last one, for example). Returns
+/// whether it did.
+async fn release_held_completion(ctx: &mut InteractionLoopContext<'_>) -> bool {
     if !ctx.session_stats.turn_completion_held {
-        return;
+        return false;
     }
     if let Some(controller) = ctx.tool_registry.subagent_controller()
         && controller.agents_awaited().await > 0
     {
-        return;
+        return false;
     }
     ctx.session_stats.turn_completion_held = false;
     ctx.handle
@@ -377,6 +380,7 @@ async fn release_held_completion(ctx: &mut InteractionLoopContext<'_>) {
             vtcode_commons::program_status::ProgramState::Done,
         ));
     crate::agent::runloop::unified::turn::turn_loop::notify_turn_completed().await;
+    true
 }
 
 pub(super) async fn poll_durable_scheduler(

@@ -246,13 +246,14 @@ impl SubagentController {
     /// Delegated agents the parent still has to hear from: running ones, and
     /// finished ones whose result it has not received.
     pub async fn agents_awaited(&self) -> usize {
-        // Read the queue first. An agent leaves it only when its result is
-        // delivered, so one that finishes in between is still counted.
+        // Count running agents first. An agent queues its result before its
+        // task ends, so one that finishes in between is in the queue below. The
+        // reverse order misses it. Counting it twice for a moment is harmless.
+        let live = self.live_work().await.delegated_agents;
         let (unread, read) = {
             let finished = self.finished_agents.lock();
             (finished.unread.keys().cloned().collect::<Vec<_>>(), finished.read.clone())
         };
-        let live = self.live_work().await.delegated_agents;
         let state = self.state.read().await;
         let unread_terminal = unread
             .iter()
@@ -323,5 +324,13 @@ impl SubagentController {
             record.notify.notify_waiters();
         }
         self.publish_finished_agent(id).await;
+    }
+
+    /// Finish `record` and queue its result while the caller holds the state.
+    pub(super) fn publish_test_child(&self, record: &mut ChildRecord) {
+        record.status = SubagentStatus::Completed;
+        if let Some(event) = finished_agent_result(record, record.status) {
+            self.queue_finished_agent(&record.id, event);
+        }
     }
 }

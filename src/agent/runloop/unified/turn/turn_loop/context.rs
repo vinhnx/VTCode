@@ -20,6 +20,9 @@ pub(crate) struct TurnLoopOutcome {
     pub final_response_was_fallback: bool,
     /// Final model response from this turn, when available.
     pub final_model_response: Option<String>,
+    /// Reply kept when the text cap ended the turn. It is commentary, never
+    /// evidence that a goal finished, but it shows where the work stands.
+    pub capped_model_response: Option<String>,
     /// Whether the provider refused this turn's request. The session loop
     /// rolls a refused turn out of model-visible history and skips every
     /// auto-continue and recovery path for it.

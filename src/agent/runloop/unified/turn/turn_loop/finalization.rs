@@ -62,6 +62,7 @@ pub(super) async fn finalize_turn(
             None => false,
         };
     ctx.session_stats.turn_completion_held = waiting_on_agents;
+    ctx.session_stats.goal_after_agents = None;
     ctx.handle
         .program_status(ProgramStatusUpdate::Outcome(turn_program_state(result, waiting_on_agents)));
     if let TurnLoopResult::Blocked { reason } = result {

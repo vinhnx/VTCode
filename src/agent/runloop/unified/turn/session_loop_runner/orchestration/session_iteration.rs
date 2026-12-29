@@ -272,6 +272,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
             let can_resume = crate::agent::runloop::unified::stop_requests::allows_auto_resume(&ctrl_c_state);
             let admitted_goal = goal_loop::admit_pending_goal_continuation(goal_loop::PendingGoalAdmission {
                 pending: &mut pending_goal_continuation,
+                session_stats: &mut session_stats,
                 can_resume,
                 pending_approved_plan_execution_input,
                 queued_inputs: &queued_inputs,
@@ -578,6 +579,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 cross_turn_failed_shell_key,
                 cross_turn_out_of_band_progress,
                 aborted_turn_diagnostics,
+                goal_turn,
             ) = {
                 let mut auto_finish_planning_attempted = false;
                 tool_registry.begin_patch_recovery_turn();
@@ -588,6 +590,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     harness_config.max_tool_retries,
                 );
                 harness_state.set_approved_plan_execution(executing_approved_plan);
+                harness_state.goal.bind(goal_turn.activation);
                 let effective_skip_confirmations = skip_confirmations::effective_session_skip_confirmations(
                     *session_skip_confirmations,
                     &tool_registry,
@@ -675,6 +678,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     harness_state.last_failed_shell_key().map(str::to_owned),
                     harness_state.has_out_of_band_tool_progress(),
                     aborted_turn_diagnostics,
+                    goal_turn.finished(harness_state.goal),
                 )
             };
             drop(turn_progress);

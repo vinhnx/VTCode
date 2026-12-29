@@ -13,6 +13,7 @@ use vtcode_core::tools::ToolRegistry;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::super::super::support::latest_assistant_result_text;
+use super::goal_loop::{GoalBoundary, GoalReply};
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
@@ -26,8 +27,8 @@ pub(super) struct CorrectiveGate<'a> {
     pub tool_registry: &'a ToolRegistry,
     pub plan_session: &'a PlanningWorkflowSessionState,
     pub goal_tracker: &'a SharedGoalTracker,
-    pub goal_at_turn_end: Option<uuid::Uuid>,
-    pub goal_final_text: Option<&'a str>,
+    pub goal_at_turn_end: GoalBoundary,
+    pub goal_reply: &'a GoalReply,
     pub vt_cfg: &'a Option<VTCodeConfig>,
     pub outcome_result: &'a RunLoopTurnLoopResult,
     pub ctrl_c_state: &'a Arc<CtrlCState>,
@@ -55,7 +56,7 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
         plan_session,
         goal_tracker,
         goal_at_turn_end,
-        goal_final_text,
+        goal_reply,
         vt_cfg,
         outcome_result,
         ctrl_c_state,
@@ -76,6 +77,7 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
     // and model refusal prose. Permission, verification and stop gates remain
     // authoritative; queue failure falls through to the existing handoff.
     if session_stats.preflight_recovery.corrective_pending()
+        && !goal_at_turn_end.stopped
         && !session_stats.plan_left_for_user()
         && !session_stats.navigation_recovery.blocked()
         && !turn_refused
@@ -110,8 +112,10 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
     }
     {
         let planning_active = tool_registry.is_planning_active();
-        let tracker_kill_switch =
-            auto_continue_kill_switch(outcome_result, ctrl_c_state, vt_cfg.as_ref(), session_stats);
+        // A goal that stopped this turn stops all automatic work with it, or
+        // leftover tracker steps would carry on past the question it raised.
+        let tracker_kill_switch = !goal_at_turn_end.stopped
+            && auto_continue_kill_switch(outcome_result, ctrl_c_state, vt_cfg.as_ref(), session_stats);
         let is_verification_block = matches!(outcome_result, RunLoopTurnLoopResult::Blocked { reason }
                 if reason.as_deref().is_some_and(tracker_continue::is_pending_verification_block));
         let turn_completed = matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. });
@@ -152,6 +156,19 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
         } else {
             latest_assistant_result_text(&runtime.state.messages)
         };
+        // A completed step resets the streak above. A user turn redirects the
+        // work, and a blocked turn may have worked up to a limit.
+        let automatic = crate::agent::runloop::unified::turn::is_internal_harness_follow_up(next_turn_input);
+        let woken = crate::agent::runloop::unified::turn::is_background_wake_up(next_turn_input);
+        let stall_turns = if !(turn_completed && automatic) {
+            session_stats.record_tracker_residual(None)
+        } else if goal_reply.counts_for_stall(woken, session_stats) {
+            session_stats.record_tracker_residual(goal_reply.residual())
+        } else {
+            session_stats.tracker_residual_turns()
+        };
+        let stall_limit = tracker_continue::goal_stall_turns(vt_cfg.as_ref());
+        let stalled = stall_limit > 0 && stall_turns >= stall_limit;
         // Adoption gate: a fresh informational turn must not be
         // pulled into unrelated workspace tracker work. Completed
         // turns only auto-queue tracker work adopted by this
@@ -176,7 +193,8 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
             max_turns,
             final_text_is_safety_handoff,
             final_text_requires_user_input,
-        ) && (!turn_completed || tracker_adoption_allowed);
+        ) && (!turn_completed
+            || tracker_adoption_allowed && !goal_reply.waits_for_agents(session_stats));
         // Persisted planning outcomes control continuations. Approval,
         // input waits, exhausted requests, and hard stops stay idle.
         let plan_state = tool_registry.planning_workflow_state();
@@ -246,6 +264,14 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
             if planning_active && !plan_ready_for_approval {
                 let _ = renderer.line(MessageStyle::Info, &tracker_continue::plan_progress_line("", false, 0, 0));
             }
+        } else if should_queue && stalled {
+            let _ = renderer.line(
+                MessageStyle::Info,
+                &format!(
+                    "[i] Paused: {stall_turns} automatic turns in a row made no progress on the open tracker steps. Type `continue` to resume, or say what to change."
+                ),
+            );
+            tracker_auto_continue_exhausted = true;
         } else if should_queue {
             let incomplete = incomplete.unwrap_or_default();
             let (follow_up, directive) = if incomplete.is_empty() {
@@ -344,8 +370,8 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
         runtime,
         tool_registry,
         goal_tracker,
-        goal_at_turn_end,
-        goal_final_text,
+        goal_at_turn_end: goal_at_turn_end.active,
+        goal_reply,
         vt_cfg,
         outcome_result,
         ctrl_c_state,

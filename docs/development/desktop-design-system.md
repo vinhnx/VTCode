@@ -39,7 +39,8 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
 - On macOS the window buttons start on the rail's glyph spine (`TRAFFIC_LIGHT_X`) and title-bar content waits for
   `TRAFFIC_LIGHTS_CLEARANCE`, less what the navigation already covers. Elsewhere Kit draws the buttons inside the bar,
   so `title_bar_leading_inset` adds only the normal inset. A splitter shows its pill only on hover, drag, or focus.
-- What floats is raised: the sidebar preview takes the popover fill and a hairline edge below the title bar, and a modal's scrim covers the whole window.
+- What floats is raised: the sidebar preview takes the popover fill and a hairline edge below the title bar, and
+  a modal's scrim covers the whole window.
 - A sidebar on the left starts below the title bar, and `LEFT_NAVIGATION_TOP_INSET` keeps Home and New thread on a line.
 - Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.

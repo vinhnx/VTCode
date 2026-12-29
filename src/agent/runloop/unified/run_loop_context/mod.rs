@@ -19,6 +19,7 @@ use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 
 use crate::agent::runloop::mcp_events::McpPanelState;
+use crate::agent::runloop::unified::goal_claim::TurnGoal;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::state::SessionStats;
@@ -256,6 +257,8 @@ pub(crate) struct HarnessTurnState {
     /// full-auto turns otherwise add one hidden LLM round-trip per result.
     auto_permission_probe_model_calls: u32,
     pub stop_hook_active: bool,
+    /// The goal this turn works on, and how its stop claims were answered.
+    pub(crate) goal: TurnGoal,
     /// Sites the user let the agent control in this turn. They end with it.
     pub approved_browser_origins: std::collections::HashSet<String>,
     pub seen_task_tracker_create_signatures: HashSet<String>,

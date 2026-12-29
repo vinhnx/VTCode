@@ -5,7 +5,7 @@
 use super::*;
 
 use super::super::super::super::blocked_handoff::SessionCheckpointOutcome;
-use super::super::goal_loop::GoalTurn;
+use super::super::goal_loop::{GoalBoundary, GoalReply, GoalTurn};
 
 /// Products of outcome materialization.
 pub(super) struct MaterializedOutcome<'a> {
@@ -52,6 +52,7 @@ pub(super) fn materialize_outcome<'a>(
                 plan_approved_execution_pending: false,
                 final_response_was_fallback: false,
                 final_model_response: None,
+                capped_model_response: None,
                 refused: false,
             }
         }
@@ -93,7 +94,7 @@ pub(super) struct OutcomeSnapshot {
     pub(super) plan_skip_confirmations: bool,
     pub(super) plan_approved_execution_pending: bool,
     pub(super) final_response_was_fallback: bool,
-    pub(super) goal_final_text: Option<String>,
+    pub(super) goal_reply: GoalReply,
     pub(super) turn_elapsed: std::time::Duration,
     pub(super) turn_diagnostics: SnapshotTurnDiagnostics,
     pub(super) show_turn_timer: bool,
@@ -157,7 +158,11 @@ pub(super) fn seal_cross_turn_and_snapshot(
     let plan_skip_confirmations = plan_execution_target.is_some_and(|target| target.skip_confirmations);
     let plan_approved_execution_pending = outcome.plan_approved_execution_pending;
     let final_response_was_fallback = outcome.final_response_was_fallback;
-    let goal_final_text = outcome.final_model_response.take();
+    let goal_reply = GoalReply::new(
+        outcome.final_model_response.take(),
+        outcome.capped_model_response.take(),
+        outcome.turn_diagnostics.requested_tool_calls > 0,
+    );
     *last_turn_result = Some(outcome_result.clone());
     *last_turn_response_was_fallback = final_response_was_fallback;
     let turn_elapsed = turn_started_at.elapsed();
@@ -176,7 +181,7 @@ pub(super) fn seal_cross_turn_and_snapshot(
         plan_skip_confirmations,
         plan_approved_execution_pending,
         final_response_was_fallback,
-        goal_final_text,
+        goal_reply,
         turn_elapsed,
         turn_diagnostics,
         show_turn_timer,
@@ -247,25 +252,25 @@ pub(super) async fn settle_goal(
     outcome_result: &RunLoopTurnLoopResult,
     turn_refused: bool,
     tool_registry: &ToolRegistry,
-    goal_final_text: &Option<String>,
+    goal_reply: &GoalReply,
     goal_tracker: &crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
     session_stats: &mut SessionStats,
     renderer: &mut AnsiRenderer,
     harness_emitter: &Option<HarnessEventEmitter>,
     goal_turn: GoalTurn,
     vt_cfg: &Option<VTCodeConfig>,
-) -> Option<uuid::Uuid> {
+) -> GoalBoundary {
     let stop_signalled = crate::agent::runloop::unified::stop_requests::stop_outcome(ctrl_c_state).is_some();
     // `Aborted` is an ordinary provider/request failure, not a user stop;
     // infra handling owns that path. Only cancellation and exit freeze the goal.
     let goal_interrupted =
         stop_signalled || matches!(outcome_result, RunLoopTurnLoopResult::Cancelled | RunLoopTurnLoopResult::Exit);
-    let goal_completion_response = if matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. })
+    let settled_reply = if matches!(outcome_result, RunLoopTurnLoopResult::Completed { .. })
         && !turn_refused
         && !tool_registry.is_planning_active()
         && !stop_signalled
     {
-        goal_final_text.as_deref()
+        Some(goal_reply)
     } else {
         None
     };
@@ -274,12 +279,15 @@ pub(super) async fn settle_goal(
         session_stats,
         renderer,
         harness_emitter.as_ref(),
-        super::super::goal_loop::GoalTurnEnd::new(
-            goal_turn,
-            goal_completion_response,
-            goal_interrupted,
-            vt_cfg.as_ref(),
-        ),
+        super::super::goal_loop::GoalTurnEnd {
+            retry_allowed: corrective::auto_continue_kill_switch(
+                outcome_result,
+                ctrl_c_state,
+                vt_cfg.as_ref(),
+                session_stats,
+            ),
+            ..super::super::goal_loop::GoalTurnEnd::new(goal_turn, settled_reply, goal_interrupted, vt_cfg.as_ref())
+        },
     )
     .await
 }
@@ -580,8 +588,8 @@ pub(super) async fn run_corrective_gate_stage(
     tool_registry: &mut ToolRegistry,
     plan_session: &PlanningWorkflowSessionState,
     goal_tracker: &crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
-    goal_at_turn_end: Option<uuid::Uuid>,
-    goal_final_text: &Option<String>,
+    goal_at_turn_end: GoalBoundary,
+    goal_reply: &GoalReply,
     vt_cfg: &Option<VTCodeConfig>,
     outcome_result: &RunLoopTurnLoopResult,
     ctrl_c_state: &Arc<CtrlCState>,
@@ -598,7 +606,7 @@ pub(super) async fn run_corrective_gate_stage(
         plan_session,
         goal_tracker,
         goal_at_turn_end,
-        goal_final_text: goal_final_text.as_deref(),
+        goal_reply,
         vt_cfg,
         outcome_result,
         ctrl_c_state,

@@ -163,7 +163,8 @@ def scan_file(path: Path, rules: list[AllowRule]) -> list[tuple[str, int, str]]:
         if pending_cfg_test:
             if re.search(r"\bmod\s+\w+\s*\{", line):
                 break
-            if re.search(r"\bfn\s+\w+\s*\([^)]*\)\s*\{", line):
+            # A test-gated fn, or a test-gated impl block of test helpers.
+            if re.search(r"\bfn\s+\w+\s*\([^)]*\)\s*\{|^\s*impl\b.*\{", line):
                 in_test_fn = True
                 test_fn_depth = line.count("{") - line.count("}")
                 pending_cfg_test = False

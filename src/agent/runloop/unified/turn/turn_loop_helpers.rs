@@ -140,7 +140,7 @@ pub(super) async fn handle_steering_messages(
         // in this turn already sees it. Intents move to the in-flight queue
         // and are acknowledged by the post-turn history checkpoint, exactly
         // like turn-boundary delivery.
-        let user_input = apply_pending_follow_ups_mid_turn(
+        let applied = apply_pending_follow_ups_mid_turn(
             ctx.renderer,
             ctx.runtime_steering,
             working_history,
@@ -151,7 +151,10 @@ pub(super) async fn handle_steering_messages(
             SteeredImageInput::new(ctx.config, ctx.provider_client.as_ref(), ctx.ctrl_c_state, ctx.ctrl_c_notify),
         )
         .await?;
-        record_planning_steering_revision(ctx, user_input).await?;
+        if applied.goal_activation.is_some() {
+            ctx.harness_state.goal.bind(applied.goal_activation);
+        }
+        record_planning_steering_revision(ctx, applied.user_input).await?;
     }
     if !ctx.runtime_steering.pending_follow_up_intents_snapshot().is_empty() {
         let session_id = ctx.tool_registry.harness_context_snapshot().session_id;
@@ -389,6 +392,16 @@ impl<'a> SteeredImageInput<'a> {
     }
 }
 
+/// What mid-turn delivery added to the live history.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct AppliedFollowUps {
+    /// The user steered the turn.
+    pub(crate) user_input: bool,
+    /// Latest goal whose activation prompt the model will now see. The turn
+    /// must be rebound to it, or settlement ignores the goal's stop claims.
+    pub(crate) goal_activation: Option<uuid::Uuid>,
+}
+
 /// Apply every queued follow-up intent to the live turn history so the next
 /// LLM request in this turn sees it (mid-turn steering). Each intent moves to
 /// the in-flight queue and stays in the pending snapshot until the post-turn
@@ -408,7 +421,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     handle: &InlineHandle,
     harness_emitter: Option<&HarnessEventEmitter>,
     images: SteeredImageInput<'_>,
-) -> Result<bool> {
+) -> Result<AppliedFollowUps> {
     // Loading a steered image can take seconds. Do it before the tracker is
     // locked, so the goal row and goal tools never wait for it, and before
     // validation, so nothing can go stale between that check and history.
@@ -442,7 +455,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
         }
         current
     });
-    let mut user_input = false;
+    let mut applied = AppliedFollowUps::default();
     let mut applied_client_seqs = Vec::new();
     for intent in runtime_steering.drain_follow_up_intents_to_in_flight() {
         let client_id = intent.client_id();
@@ -456,7 +469,10 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
             .remove(&intent_id)
             .unwrap_or(SteeredImages::None)
             .attach_to(renderer, working_history.last_mut())?;
-        user_input = true;
+        applied.user_input = true;
+        if let Some(activation) = goal_prompt_activation(&input) {
+            applied.goal_activation = Some(activation);
+        }
         if let Some(seq) = client_id {
             applied_client_seqs.push(seq);
         }
@@ -489,7 +505,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     if retired {
         ctrl_c_state.publish_merged_queued_inputs(handle);
     }
-    Ok(user_input)
+    Ok(applied)
 }
 
 async fn record_planning_steering_revision(ctx: &mut TurnLoopContext<'_>, user_input: bool) -> Result<()> {
@@ -516,10 +532,7 @@ async fn record_planning_steering_revision(ctx: &mut TurnLoopContext<'_>, user_i
 /// reworded tail cannot reintroduce transcript noise.
 pub(crate) fn is_internal_harness_follow_up(input: &str) -> bool {
     use crate::agent::runloop::unified::turn::session::slash_commands::GOAL_AUTO_CONTINUE_PREFIX;
-    use crate::agent::runloop::unified::turn::session_loop::{
-        BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX, MONITOR_CONTINUATION_PROMPT_PREFIX,
-        VERIFICATION_AUTO_RECOVERY_PREFIX,
-    };
+    use crate::agent::runloop::unified::turn::session_loop::VERIFICATION_AUTO_RECOVERY_PREFIX;
     use crate::agent::runloop::unified::turn::tool_outcomes::helpers::{
         PLAN_MODE_AUTO_CONTINUE_MARKER, RECOVERABLE_BLOCKED_CONTINUE_FOLLOW_UP_PREFIX,
         TRACKER_CONTINUE_FOLLOW_UP_PREFIX,
@@ -529,10 +542,17 @@ pub(crate) fn is_internal_harness_follow_up(input: &str) -> bool {
         || input.starts_with(TRACKER_CONTINUE_FOLLOW_UP_PREFIX)
         || input.starts_with(PLAN_MODE_AUTO_CONTINUE_MARKER)
         || input.starts_with(RECOVERABLE_BLOCKED_CONTINUE_FOLLOW_UP_PREFIX)
-        || input.starts_with(BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX)
-        || input.starts_with(MONITOR_CONTINUATION_PROMPT_PREFIX)
+        || is_background_wake_up(input)
         || input.starts_with(VERIFICATION_AUTO_RECOVERY_PREFIX)
         || input.starts_with(GOAL_AUTO_CONTINUE_PREFIX)
+}
+
+/// True for the follow-ups that finished background work or a monitor match
+/// starts. They bring the model news instead of asking it to go on.
+pub(crate) fn is_background_wake_up(input: &str) -> bool {
+    use crate::agent::runloop::unified::turn::session_loop as wake;
+    input.starts_with(wake::BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX)
+        || input.starts_with(wake::MONITOR_CONTINUATION_PROMPT_PREFIX)
 }
 
 const FRESH_TURN_TOOL_GUIDANCE: &str = "Fresh turn: the previous turn's preview budget and tool-free recovery restrictions have expired. Tools are available subject to this turn's catalog, planning mode, safety, verification, and permission checks. Older recovery messages do not disable tools in this turn. If earlier file contents were cleared, recover the needed context with a targeted read or small spool range before editing; do not repeat broad inspections.";

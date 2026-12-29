@@ -270,7 +270,7 @@ pub(crate) async fn execute_harness_auto_verification(
         } else {
             t_ctx_inner.ctx.session_stats.record_verification_auto_success();
             t_ctx_inner.ctx.working_history.push(uni::Message::system(format!(
-                "Harness auto-verification `{command}` exited 0; the verification gate is cleared. Publish the retained completion once."
+                "Harness auto-verification `{command}` exited 0; the verification gate is cleared for the current code. Finish any step that remains; if none does, give the final answer once."
             )));
         }
         t_ctx_inner

@@ -139,6 +139,13 @@ async fn navigation_synthesis_resumes_execution_once_and_second_stall_blocks() {
         assert_eq!(ctx.session_stats.navigation_recovery, NavigationRecovery::Consumed);
         let message = ctx.working_history.iter().find(|m| m.content.as_text() == summary).unwrap();
         assert_eq!(message.phase, Some(uni::AssistantPhase::Commentary));
+        // The model wrote its reply without tools, so the news that they are
+        // back must come after it.
+        let position = |found: &dyn Fn(&str) -> bool| {
+            ctx.working_history.iter().position(|m| found(&m.content.as_text())).unwrap()
+        };
+        let resumed = position(&|text| text.starts_with("Navigation synthesis is complete."));
+        assert!(resumed > position(&|text| text == summary));
     }
     // A real admitted verifier remains executable after synthesis.
     let outcome = {

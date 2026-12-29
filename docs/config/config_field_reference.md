@@ -78,7 +78,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.harness.context_reset_stall_threshold` | `integer` | no | `2` | Number of consecutive stall turns before `on_stall` context reset triggers. Ignored unless `context_reset_mode = "on_stall"`. Default: 2. |
 | `agent.harness.continuation.auto_continue_tracker` | `boolean` | no | `true` | Auto-continue while the task tracker has incomplete steps. Default: true. |
 | `agent.harness.continuation.cross_turn_turns` | `integer` | no | `32` | Bounded cross-turn auto-continue turns after a recoverable end (budget/preview/tool-free recovery) or on resume while tracker work remains. The episode budget **progress-resets** when any tracker step completes. `0` disables cross-turn tracker auto-queue (in-turn continuation still applies when `auto_continue_tracker` is true). Default: 32. |
-| `agent.harness.continuation.goal_stall_turns` | `integer` | no | `3` | Consecutive automatic goal turns ending with the same remaining work (normalized last paragraph of the final response) that pause the goal as stalled. A stall needs a repeat, so `1` acts as `2`. `0` disables stall detection. Default: 3. |
+| `agent.harness.continuation.goal_stall_turns` | `integer` | no | `3` | Consecutive automatic goal turns ending with the same remaining work (normalized last paragraph of the final response), or calling no tool, that pause the goal as stalled. Automatic task-tracker turns without a goal stop the same way unless a step was completed. A stall needs a repeat, so `1` acts as `2`. `0` disables stall detection. Default: 3. |
 | `agent.harness.continuation.goal_turns` | `integer` | no | `12` | Automatic `/goal` continuation turns per activation. Every machine-queued turn admitted while a goal is active (goal continuation, task tracker, plan, recovery, verification, monitor, or background-completion follow-up) charges this allowance. When it is spent the goal pauses and `/goal resume` grants a fresh allowance. `0` disables automatic turns while a goal is active. Default: 12. |
 | `agent.harness.continuation_policy` | `string` | no | `"all"` | Controls whether harness-managed continuation loops are enabled. |
 | `agent.harness.event_log_path` | `null \| string` | no | `null` | Optional compatibility/export JSONL path for harness events. Canonical events are always stored under the workspace session store; unset configuration creates no global harness file. |
@@ -513,7 +513,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.195.0"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.195.2"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Accepted for compatibility but has no effect: discovered tools are cached per provider |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |

@@ -208,9 +208,10 @@ pub struct TrackerContinuationConfig {
     #[serde(default = "default_goal_turns")]
     pub goal_turns: u8,
     /// Consecutive automatic goal turns ending with the same remaining work
-    /// (normalized last paragraph of the final response) that pause the goal
-    /// as stalled. A stall needs a repeat, so `1` acts as `2`. `0` disables
-    /// stall detection. Default: 3.
+    /// (normalized last paragraph of the final response), or calling no tool,
+    /// that pause the goal as stalled. Automatic task-tracker turns without a goal stop the same
+    /// way unless a step was completed. A stall needs a repeat, so `1` acts as
+    /// `2`. `0` disables stall detection. Default: 3.
     #[serde(default = "default_goal_stall_turns")]
     pub goal_stall_turns: u8,
 }

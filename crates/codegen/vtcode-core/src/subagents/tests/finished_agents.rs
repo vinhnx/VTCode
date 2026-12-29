@@ -55,6 +55,22 @@ async fn agents_that_did_not_finish_on_their_own_are_not_delivered() {
     assert!(controller.awaited_agents_note().await.is_none());
 }
 
+/// A headless run ends when nothing is awaited, so a count of zero here loses
+/// the result.
+#[tokio::test]
+async fn an_agent_that_finishes_during_the_count_is_still_awaited() {
+    let (_temp, controller, _registry) = Box::pin(fixture(&[("last", SubagentStatus::Running)])).await;
+    let mut state = controller.state.write().await;
+    let mut count = std::pin::pin!(controller.agents_awaited());
+    assert!(futures::poll!(count.as_mut()).is_pending(), "the count waits for the state");
+
+    controller.publish_test_child(state.children.get_mut("last").expect("running agent"));
+    drop(state);
+
+    assert_eq!(count.await, 1);
+    assert_eq!(controller.take_finished_agents(8).len(), 1);
+}
+
 #[tokio::test]
 async fn delivery_is_bounded_and_keeps_the_rest() {
     let (_temp, controller, _registry) = Box::pin(fixture(&[

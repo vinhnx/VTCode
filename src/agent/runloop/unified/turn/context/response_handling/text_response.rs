@@ -24,6 +24,8 @@ impl<'a> TurnProcessingContext<'a> {
         let ContinuationComputation {
             decision: continuation_decision,
             navigation_resume_allowed,
+            resume_note,
+            directive,
         } = self.compute_text_continuation(&prepared).await;
         let assistant_phase = if continuation_decision.should_continue {
             Some(uni::AssistantPhase::Commentary)
@@ -37,6 +39,12 @@ impl<'a> TurnProcessingContext<'a> {
             response_streamed,
             assistant_phase,
         )?;
+
+        // Directives follow the reply they answer. Pushed earlier, the reply's
+        // own "tools are unavailable" would be the newest word on the matter.
+        if let Some(note) = resume_note {
+            self.push_system_message(note.to_string());
+        }
 
         // Count this text response so the recovery loop can short-circuit
         // when the model has already produced a final answer but the loop
@@ -86,7 +94,7 @@ impl<'a> TurnProcessingContext<'a> {
             if let Some(outcome) = self.handle_final_boundary_steering().await? {
                 return Ok(outcome);
             }
-            push_system_directive_once(self.working_history, AUTONOMOUS_CONTINUE_DIRECTIVE);
+            push_system_directive_once(self.working_history, directive);
             return Ok(TurnHandlerOutcome::Continue);
         }
 
@@ -276,7 +284,7 @@ impl TurnProcessingContext<'_> {
             return Ok(true);
         }
         self.runtime_steering.clear_deferred_control_messages();
-        let admitted = crate::agent::runloop::unified::turn::turn_loop_helpers::apply_pending_follow_ups_mid_turn(
+        let applied = crate::agent::runloop::unified::turn::turn_loop_helpers::apply_pending_follow_ups_mid_turn(
             self.renderer,
             self.runtime_steering,
             self.working_history,
@@ -292,6 +300,9 @@ impl TurnProcessingContext<'_> {
             ),
         )
         .await?;
+        if applied.goal_activation.is_some() {
+            self.harness_state.goal.bind(applied.goal_activation);
+        }
         // Validation may await the goal tracker. Preserve the existing
         // late-follow-up rejection contract, but do not discard controls that
         // arrived during the wait: an interrupt must force another boundary.
@@ -310,6 +321,6 @@ impl TurnProcessingContext<'_> {
             }
             self.runtime_steering.set_receiver(Some(receiver));
         }
-        Ok(admitted)
+        Ok(applied.user_input)
     }
 }

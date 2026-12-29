@@ -70,9 +70,10 @@ pub(crate) use block_kind::{BlockKind, known_block_kind};
 // `result_handler`, timeline views, orchestration, `post_tool_recovery`, and
 // `turn_loop/tests` keep their existing paths.
 pub(crate) use responses::{
-    ASSISTANT_TEXT_RESPONSE_CAP_REASON, PENDING_VERIFICATION_BLOCK_REASON, POST_TOOL_RECOVERY_REASON,
-    POST_TOOL_RECOVERY_REASON_PLAN_MODE, POST_TOOL_RESUME_DIRECTIVE, POST_TOOL_TOOL_ENABLED_RETRY_DIRECTIVE,
-    UNDISPATCHED_TOOL_CALL_CLOSURE_TEXT, budget_recovery_final_response, is_plan_entry_handoff,
+    ASSISTANT_TEXT_RESPONSE_CAP_REASON, MAX_ASSISTANT_TEXT_RESPONSES_PER_TURN, PENDING_VERIFICATION_BLOCK_REASON,
+    POST_TOOL_RECOVERY_REASON, POST_TOOL_RECOVERY_REASON_PLAN_MODE, POST_TOOL_RESUME_DIRECTIVE,
+    POST_TOOL_TOOL_ENABLED_RETRY_DIRECTIVE, UNDISPATCHED_TOOL_CALL_CLOSURE_TEXT, budget_recovery_final_response,
+    is_plan_entry_handoff,
 };
 /// Test-only response surface for `turn_loop/tests` (unused in normal builds).
 #[cfg(test)]

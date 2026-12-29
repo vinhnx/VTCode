@@ -62,6 +62,7 @@ impl HarnessTurnState {
             failure_diagnosis_model_calls: 0,
             auto_permission_probe_model_calls: 0,
             stop_hook_active: false,
+            goal: TurnGoal::default(),
             approved_browser_origins: std::collections::HashSet::new(),
             seen_task_tracker_create_signatures: HashSet::new(),
             failed_patch_signatures: HashSet::new(),
@@ -549,6 +550,11 @@ impl HarnessTurnState {
         self.post_tool_context_capacity_failure = context_capacity_failure;
         self.post_tool_tool_enabled_retry_used = true;
         true
+    }
+
+    /// Whether the harness paused or limited tools at any point in this turn.
+    pub(crate) fn recovered_this_turn(&self) -> bool {
+        self.recovery_activations > 0
     }
 
     pub(crate) fn is_recovery_active(&self) -> bool {

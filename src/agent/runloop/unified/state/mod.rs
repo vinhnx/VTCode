@@ -56,6 +56,9 @@ pub(crate) struct SessionStats {
     /// The last turn completed while delegated agents were still running, so
     /// "done" has not been reported yet.
     pub(crate) turn_completion_held: bool,
+    /// Goal activation that goes on once those agents are gone, unless one of
+    /// their results or the user starts a turn first.
+    pub(crate) goal_after_agents: Option<uuid::Uuid>,
     /// Auto permission classifier consecutive denial count.
     auto_permission_consecutive_denials: u32,
     /// Auto permission classifier total denial count.
@@ -96,6 +99,9 @@ pub(crate) struct SessionStats {
     /// clears, and when a tracker step completes (progress-reset) — not by
     /// `reset_verification_recovery_episode`.
     tracker_continuation_turns: u8,
+    /// Remaining work the latest automatic tracker turn ended on, and how many
+    /// such turns in a row ended on it. Reset with the budget above.
+    tracker_residual: Option<(String, u8)>,
     /// Highest completed checklist count in the current user-request episode.
     tracker_completed_count_high_water: u32,
     /// Cached incomplete tracker items used when the live probe fails so a

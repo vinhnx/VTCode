@@ -423,10 +423,7 @@ where
 /// strings that are later compared literally or re-executed — otherwise the
 /// completion gate demands an "exact command" the executor is forbidden to
 /// type (preflight rejects code spans as command substitution).
-/// Callers choose where to apply this: producer ingestion
-/// (`apply_metadata_input`/`apply_metadata_line`) for canonical storage, or
-/// a consumer defense boundary. Markdown mirrors keep code spans.
-pub(crate) fn unwrap_verify_code_span(command: &str) -> &str {
+fn unwrap_verify_code_span(command: &str) -> &str {
     let trimmed = command.trim();
     if trimmed.starts_with('`') && trimmed.ends_with('`') && trimmed.len() >= 2 {
         let inner = &trimmed[1..trimmed.len() - 1];
@@ -437,14 +434,66 @@ pub(crate) fn unwrap_verify_code_span(command: &str) -> &str {
     trimmed
 }
 
-/// Normalize the executable `verify` item: trim, drop the code-span
-/// decoration, and drop empties.
+/// Drop a trailing `(one pass, one failure)` remark from a `verify` entry.
+///
+/// Models record results next to the command. The harness runs `verify` text
+/// verbatim, so the remark turns a good check into a shell error that no code
+/// change can clear. Only a remark that shells reject after a command is
+/// dropped: plain words in unquoted, unnested parentheses that follow a
+/// complete word on the same line. Subshells, quoted text, and patterns stay as
+/// written.
+fn strip_verify_remark(command: &str) -> &str {
+    let trimmed = command.trim();
+    let Some((head, remark)) = trimmed.strip_suffix(')').and_then(|rest| rest.rsplit_once('(')) else {
+        return trimmed;
+    };
+    let plain_words = remark.chars().any(char::is_alphabetic)
+        && remark
+            .chars()
+            .all(|character| character.is_alphanumeric() || " ,.:%/+-_".contains(character));
+    let kept = head.trim_end();
+    let gap = &head[kept.len()..];
+    let follows_a_word = !gap.is_empty()
+        && !gap.contains(['\n', '\r'])
+        && !kept.ends_with([';', '&', '|', '(', '{', '\\', '$'])
+        && !expects_subshell(kept);
+    if plain_words && follows_a_word && shell_words::split(kept).is_ok() {
+        kept
+    } else {
+        trimmed
+    }
+}
+
+/// Whether a `(` after `command` opens a subshell in bash or zsh.
+fn expects_subshell(command: &str) -> bool {
+    let mut words = command.split_whitespace().rev();
+    match (words.next(), words.next()) {
+        (Some("!" | "time" | "coproc" | "if" | "then" | "else" | "elif" | "do" | "while" | "until") | None, _) => true,
+        // `time -p`, `coproc NAME`, and zsh's `repeat COUNT`.
+        (Some(option), Some("time")) => option.starts_with('-'),
+        (Some(_), Some("coproc" | "repeat")) => true,
+        _ => false,
+    }
+}
+
+/// The runnable command in a `verify` entry, without the remark or code span
+/// around it.
+///
+/// Callers choose where to apply this: producer ingestion
+/// (`apply_metadata_input`/`apply_metadata_line`) for canonical storage, or
+/// a consumer defense boundary. Markdown mirrors keep code spans.
+pub(crate) fn verify_command_text(item: &str) -> &str {
+    unwrap_verify_code_span(strip_verify_remark(item))
+}
+
+/// Normalize the executable `verify` item: trim, drop the decoration around
+/// the command, and drop empties.
 pub(crate) fn normalize_verify_items<'a>(items: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     items
         .into_iter()
         .filter_map(|item| {
-            let unwrapped = unwrap_verify_code_span(item);
-            (!unwrapped.is_empty()).then(|| unwrapped.to_owned())
+            let command = verify_command_text(item);
+            (!command.is_empty()).then(|| command.to_owned())
         })
         .collect()
 }

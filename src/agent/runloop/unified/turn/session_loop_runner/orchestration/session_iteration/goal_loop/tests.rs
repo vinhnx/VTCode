@@ -13,7 +13,9 @@ use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
-use crate::agent::runloop::unified::turn::session::slash_commands::{SharedGoalTracker, TURN_STOP_PAUSE_MESSAGE};
+use crate::agent::runloop::unified::turn::session::slash_commands::{
+    GOAL_ACHIEVED_MARKER, GOAL_BLOCKED_MARKER, SharedGoalTracker, TURN_STOP_PAUSE_MESSAGE,
+};
 use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
 
 fn noop_goal_tracker() -> SharedGoalTracker {
@@ -23,11 +25,15 @@ fn noop_goal_tracker() -> SharedGoalTracker {
 /// Turn end with the default `[agent.harness.continuation]` goal limits.
 fn turn_end(
     activation: Option<uuid::Uuid>,
-    final_text: Option<&str>,
+    reply: Option<&GoalReply>,
     interrupted: bool,
     automatic: bool,
 ) -> GoalTurnEnd<'_> {
-    GoalTurnEnd::new(GoalTurn { activation, automatic }, final_text, interrupted, None)
+    GoalTurnEnd::new(GoalTurn { activation, automatic, ..GoalTurn::default() }, reply, interrupted, None)
+}
+
+fn final_reply(text: &str) -> GoalReply {
+    GoalReply::new(Some(text.to_string()), None, true)
 }
 
 async fn settle_test_goal(
@@ -36,9 +42,16 @@ async fn settle_test_goal(
     renderer: &mut AnsiRenderer,
     emitter: Option<&HarnessEventEmitter>,
     response: Option<&str>,
-) -> Option<uuid::Uuid> {
+) -> GoalBoundary {
     let activation_id = tracker.lock().await.active_activation_id();
-    settle_goal_turn(tracker, stats, renderer, emitter, turn_end(activation_id, response, false, false)).await
+    settle_goal_turn(
+        tracker,
+        stats,
+        renderer,
+        emitter,
+        turn_end(activation_id, response.map(final_reply).as_ref(), false, false),
+    )
+    .await
 }
 
 async fn settle_test_interrupted_goal(
@@ -46,9 +59,10 @@ async fn settle_test_interrupted_goal(
     stats: &SessionStats,
     renderer: &mut AnsiRenderer,
     emitter: Option<&HarnessEventEmitter>,
-) -> Option<uuid::Uuid> {
+) -> GoalBoundary {
     let activation_id = tracker.lock().await.active_activation_id();
-    let end = turn_end(activation_id, Some("GOAL ACHIEVED: should be ignored"), true, true);
+    let reply = final_reply("GOAL ACHIEVED: should be ignored");
+    let end = turn_end(activation_id, Some(&reply), true, true);
     settle_goal_turn(tracker, stats, renderer, emitter, end).await
 }
 
@@ -88,7 +102,7 @@ async fn active_goal_queues_continue_after_completed_turn() {
         plan_session: &plan,
         goal_tracker: &goal_tracker,
         goal_at_turn_end,
-        goal_final_text: Some("One required step remains."),
+        goal_reply: &final_reply("One required step remains."),
         vt_cfg: &None,
         outcome_result: &outcome,
         ctrl_c_state: &ctrl_c,
@@ -147,7 +161,7 @@ async fn goal_gate_queues(
         plan_session: &plan,
         goal_tracker,
         goal_at_turn_end,
-        goal_final_text: Some("One required step remains."),
+        goal_reply: &final_reply("One required step remains."),
         vt_cfg: &None,
         outcome_result: &outcome,
         ctrl_c_state: &ctrl_c,
@@ -256,7 +270,7 @@ async fn goal_token_budget_limits_and_idles_without_queueing() {
         plan_session: &plan,
         goal_tracker: &goal_tracker,
         goal_at_turn_end,
-        goal_final_text: None,
+        goal_reply: &GoalReply::default(),
         vt_cfg: &None,
         outcome_result: &outcome,
         ctrl_c_state: &ctrl_c,
@@ -303,7 +317,7 @@ async fn spent_goal_allowance_pauses_at_settlement_and_resume_restores_it() {
         plan_session: &plan,
         goal_tracker: &goal_tracker,
         goal_at_turn_end,
-        goal_final_text: Some("One required step remains."),
+        goal_reply: &final_reply("One required step remains."),
         vt_cfg: &None,
         outcome_result: &outcome,
         ctrl_c_state: &ctrl_c,
@@ -317,7 +331,7 @@ async fn spent_goal_allowance_pauses_at_settlement_and_resume_restores_it() {
 
     assert!(matches!(flow, CorrectiveFlow::Proceed { .. }), "exhausted budget must idle");
     assert!(!runtime.has_pending_follow_up_inputs(), "exhausted budget must not queue");
-    assert!(goal_at_turn_end.is_none(), "a paused goal cannot authorize a continuation");
+    assert!(goal_at_turn_end.active.is_none(), "a paused goal cannot authorize a continuation");
     {
         let guard = goal_tracker.lock().await;
         // Not left Active with a dead "type continue" hint: paused, resumable.
@@ -326,27 +340,6 @@ async fn spent_goal_allowance_pauses_at_settlement_and_resume_restores_it() {
     }
     assert!(goal_tracker.lock().await.resume());
     assert_eq!(goal_tracker.lock().await.auto_continue_turns(), 0, "resume grants a fresh allowance");
-}
-
-#[test]
-fn goal_first_line_marker_matches_exact_first_line_only() {
-    let achieved = |text| goal_first_line_marker(text, GOAL_ACHIEVED_MARKER);
-    assert_eq!(achieved(Some("GOAL ACHIEVED: all widgets shipped")), Some("all widgets shipped"));
-    assert_eq!(achieved(Some("\n\n  GOAL ACHIEVED: done\nmore detail")), Some("done"));
-    assert_eq!(achieved(None), None);
-    assert_eq!(achieved(Some("")), None);
-    assert_eq!(achieved(Some("goal achieved: done")), None, "case-sensitive");
-    assert_eq!(achieved(Some("Done.\nGOAL ACHIEVED: x")), None, "first line only");
-    assert_eq!(achieved(Some("GOAL ACHIEVED")), None, "colon required");
-    assert_eq!(achieved(Some("GOAL ACHIEVED:\nMore text")), None, "summary must be on the same line");
-    assert_eq!(achieved(Some("I will write GOAL ACHIEVED: later")), None, "prefix, not contains");
-    let blocked = |text| goal_first_line_marker(text, GOAL_BLOCKED_MARKER);
-    assert_eq!(
-        blocked(Some("GOAL BLOCKED: a human must run the visual pass")),
-        Some("a human must run the visual pass")
-    );
-    assert_eq!(blocked(Some("GOAL ACHIEVED: done")), None, "markers do not cross-match");
-    assert_eq!(blocked(Some("Remaining: GOAL BLOCKED: later")), None);
 }
 
 #[tokio::test]
@@ -428,7 +421,7 @@ async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
     let (_dir, tracker) = active_goal_tracker("Ship the release").await;
     let mut stats = SessionStats::default();
     let mut renderer = AnsiRenderer::stdout();
-    let prior_goal = settle_test_goal(&tracker, &stats, &mut renderer, None, None).await;
+    let prior_goal = settle_test_goal(&tracker, &stats, &mut renderer, None, None).await.active;
     {
         let mut guard = tracker.lock().await;
         assert!(
@@ -451,7 +444,7 @@ async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
         tool_registry: &registry,
         goal_tracker: &tracker,
         goal_at_turn_end: prior_goal,
-        goal_final_text: Some("The release artifacts are ready."),
+        goal_reply: &final_reply("The release artifacts are ready."),
         vt_cfg: &None,
         outcome_result: &completed_turn(),
         ctrl_c_state: &Arc::new(CtrlCState::new()),
@@ -468,9 +461,10 @@ async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
             &stats,
             &mut renderer,
             None,
-            turn_end(prior_goal, Some("GOAL ACHIEVED: shipped"), false, false)
+            turn_end(prior_goal, Some(&final_reply("GOAL ACHIEVED: shipped")), false, false)
         )
         .await
+        .active
         .is_none()
     );
     assert!(tracker.lock().await.is_active(), "an old response cannot complete the replacement");
@@ -509,7 +503,7 @@ async fn goal_completion_claim_completes_and_idles_without_queueing() {
         plan_session: &plan,
         goal_tracker: &goal_tracker,
         goal_at_turn_end,
-        goal_final_text: Some("GOAL ACHIEVED: all widgets shipped"),
+        goal_reply: &final_reply("GOAL ACHIEVED: all widgets shipped"),
         vt_cfg: &None,
         outcome_result: &outcome,
         ctrl_c_state: &ctrl_c,
@@ -546,6 +540,7 @@ async fn stale_interrupted_turn_tail_does_not_pause_a_resumed_goal() {
     assert!(
         settle_goal_turn(&tracker, &stats, &mut renderer, None, turn_end(stale_activation, None, true, true))
             .await
+            .active
             .is_none(),
         "a stale tail must not reserve a continuation for the fresh goal"
     );
@@ -573,6 +568,7 @@ async fn stopped_turn_pauses_the_goal_ignores_completion_and_freezes_the_timer()
     assert!(
         settle_test_interrupted_goal(&tracker, &stats, &mut renderer, Some(&emitter))
             .await
+            .active
             .is_none()
     );
     let frozen = {
@@ -602,11 +598,13 @@ async fn stopped_turn_pauses_the_goal_ignores_completion_and_freezes_the_timer()
 /// whether the goal may continue.
 async fn settle_automatic(tracker: &SharedGoalTracker, final_text: &str, stall_limit: u8) -> bool {
     let activation = tracker.lock().await.active_activation_id();
-    let mut end = turn_end(activation, Some(final_text), false, true);
+    let reply = final_reply(final_text);
+    let mut end = turn_end(activation, Some(&reply), false, true);
     end.stall_limit = stall_limit;
     let stats = SessionStats::default();
     settle_goal_turn(tracker, &stats, &mut AnsiRenderer::stdout(), None, end)
         .await
+        .active
         .is_some()
 }
 
@@ -629,10 +627,7 @@ async fn automatic_turns_ending_on_the_same_remaining_work_pause_the_goal_as_sta
     );
     let guard = tracker.lock().await;
     assert_eq!(guard.status(), Some(vtcode_memory::GoalStatus::NoProgressPaused));
-    assert_eq!(
-        guard.pause_message(),
-        Some("No progress: the last 3 automatic turns ended on the same remaining work.")
-    );
+    assert_eq!(guard.pause_message(), Some("No progress: the last 3 automatic turns left the same work remaining."));
     let restored = GoalTracker::restore(dir.path().join("session-1")).unwrap();
     assert_eq!(restored.status(), Some(vtcode_memory::GoalStatus::NoProgressPaused), "the stall pause persists");
 }
@@ -647,10 +642,12 @@ async fn new_remaining_work_or_a_user_turn_restarts_the_stall_streak() {
     // A user-typed turn redirects the work and clears the streak.
     let activation = tracker.lock().await.active_activation_id();
     let stats = SessionStats::default();
-    let user_turn = turn_end(activation, Some("Remaining: test C."), false, false);
+    let reply = final_reply("Remaining: test C.");
+    let user_turn = turn_end(activation, Some(&reply), false, false);
     assert!(
         settle_goal_turn(&tracker, &stats, &mut AnsiRenderer::stdout(), None, user_turn)
             .await
+            .active
             .is_some()
     );
     assert_eq!(tracker.lock().await.stall_turns(), 0);
@@ -676,11 +673,12 @@ async fn goal_blocked_marker_blocks_the_goal_with_the_stated_need() {
     let emitter = HarnessEventEmitter::new(events_path.clone()).unwrap();
     let activation = tracker.lock().await.active_activation_id();
     let stats = SessionStats::default();
-    let end =
-        turn_end(activation, Some("GOAL BLOCKED: a human must run the GPUI visual pass\n\nDetails."), false, true);
+    let reply = final_reply("GOAL BLOCKED: a human must run the GPUI visual pass\n\nDetails.");
+    let end = turn_end(activation, Some(&reply), false, true);
     assert!(
         settle_goal_turn(&tracker, &stats, &mut AnsiRenderer::stdout(), Some(&emitter), end)
             .await
+            .active
             .is_none()
     );
     {
@@ -697,10 +695,12 @@ async fn goal_blocked_marker_blocks_the_goal_with_the_stated_need() {
 async fn markers_from_a_stale_activation_are_ignored() {
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
     let stats = SessionStats::default();
-    let end = turn_end(Some(uuid::Uuid::new_v4()), Some("GOAL BLOCKED: stale"), false, true);
+    let reply = final_reply("GOAL BLOCKED: stale");
+    let end = turn_end(Some(uuid::Uuid::new_v4()), Some(&reply), false, true);
     assert!(
         settle_goal_turn(&tracker, &stats, &mut AnsiRenderer::stdout(), None, end)
             .await
+            .active
             .is_none()
     );
     assert!(tracker.lock().await.is_active());
@@ -858,6 +858,7 @@ async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
     queued.push_back(QueuedInput::new("user first".into(), None));
     let gated = admit_pending_goal_continuation(PendingGoalAdmission {
         pending: &mut pending,
+        session_stats: &mut SessionStats::default(),
         can_resume: true,
         pending_approved_plan_execution_input: false,
         queued_inputs: &queued,
@@ -877,6 +878,7 @@ async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
     let mut pending = Some(activation);
     let admitted = admit_pending_goal_continuation(PendingGoalAdmission {
         pending: &mut pending,
+        session_stats: &mut SessionStats::default(),
         can_resume: true,
         pending_approved_plan_execution_input: false,
         queued_inputs: &queued,
@@ -934,3 +936,6 @@ async fn follow_up_delivered_after_the_turn_attaches_the_image_it_names() {
         assert!(message.metadata.as_ref().and_then(|metadata| metadata.intent_id()).is_some());
     }
 }
+
+mod background_waits;
+mod stop_claims;

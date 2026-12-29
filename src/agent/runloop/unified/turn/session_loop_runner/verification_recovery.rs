@@ -25,6 +25,7 @@ pub(super) fn handle_verification_block(
     registry: &ToolRegistry,
     runtime: &mut AgentRuntime,
     stats: &mut SessionStats,
+    goal_stopped: bool,
 ) -> VerificationBlockResult {
     if crate::agent::runloop::unified::run_loop_context::budget_exhaustion_cause(base).is_some()
         && registry.completion_verification_pending()
@@ -46,6 +47,8 @@ pub(super) fn handle_verification_block(
     if verification_gate::verification_auto_execute_enabled(cfg)
         && !stats.preflight_recovery.exhausted()
         && !escalated
+        // A goal that just stopped told the user so; do not keep working.
+        && !goal_stopped
         && verification_gate::verification_block_allows_auto_recovery(
             base,
             latest_assistant_result_text(&runtime.state.messages).as_deref().unwrap_or(""),

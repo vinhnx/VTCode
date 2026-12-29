@@ -37,6 +37,14 @@ has incomplete steps, and when a turn ends on a recoverable block — in every m
   A pending-verification recap does not veto that budget-only retry; genuine policy or user-decision handoffs still do.
   Provider refusals, true handoffs, and unknown reasons never auto-queue.
   Successful auto-queue never prints “Type `continue`”.
+- No-progress guard: after `goal_stall_turns` (default 3) completed automatic turns in a row that end on the same
+  last paragraph, or that call no tool whatever they say, with no tracker step completed, the harness prints one
+  `[i] Paused: …` line and waits for the user. A completed step, a user message, or a blocked end starts the count
+  over. A turn that finished background work or a monitor match started is not counted when it calls no tool: it only
+  passes on news.
+- Waiting for agents: a completed turn that calls no tool while delegated agents still run queues no tracker or goal
+  follow-up and is not counted. The agent's result starts the next turn; when the user stops the last agent, an active
+  goal continues by itself. A turn that did call tools continues as usual, so work beside the agents goes on.
 - Exhausted-path UX: when tracker/plan/blocked-end auto-queue is eligible but cannot resume (queue full or
   `cross_turn_turns` exhausted), the harness prints **one** info line and skips the generic blocked handoff nudge stack
   / blocked TUI placeholder for that recoverable budget end. With incomplete tracker steps the line covers the
@@ -98,7 +106,15 @@ has incomplete steps, and when a turn ends on a recoverable block — in every m
   (default 12), so no follow-up mix can outrun it; a spent allowance pauses the goal. Settlement also stops it on
   `GOAL ACHIEVED:` (complete),
   `GOAL BLOCKED:` (blocked), the token budget, or `goal_stall_turns` (default 3) consecutive automatic turns ending on
-  the same remaining-work paragraph (paused, no progress). `/goal resume` grants a fresh allowance and stall streak.
+  the same remaining-work paragraph or calling no tool (paused, no progress), counted as in the no-progress guard above.
+  `/goal resume` grants a fresh allowance and stall streak.
+- Goal stop claims (`goal_claim.rs`): a reply opening with `GOAL ACHIEVED:` or `GOAL BLOCKED:` ends the turn, even with
+  open tracker steps or in full-auto. The harness questions a claim at most once per turn, and only when its own records
+  contradict it: a blocker reported after a tool pause that is over, or success reported while the turn would otherwise
+  continue. The repeated claim settles the goal. A blocker written while tools were withheld is retried in a new turn
+  under the allowance and stall limits; when no retry can run, the goal blocks and asks the user. A `/goal` steered into
+  a running turn binds that turn, so its claims count. When a goal stops, also through
+  `update_goal` or `/goal pause`, no tracker, plan, corrective, or verification follow-up is queued.
 
 Harness-generated tracker, plan, blocked-end, verification, and background continuations preserve the existing episode
 budgets; their prompt text must never reset counters as if it were a new user request. Without progress, the configured
@@ -613,6 +629,8 @@ and starts the next one.
 Tracker `verify` items are commands the harness may run itself. Text that reads as a sentence stays visible in the
 tracker, but never becomes a required check and never reaches a shell. Dropping it verifies nothing: changed code still
 needs a passing check. Ambiguous text, such as a tool that is not installed, stays required.
+A trailing remark in parentheses, such as `cargo check (passed)`, is dropped and the command before it stays required.
+Parentheses that can be a subshell, for example on a new line or after `time -p`, stay part of the command.
 
 ## Budget and Limits
 

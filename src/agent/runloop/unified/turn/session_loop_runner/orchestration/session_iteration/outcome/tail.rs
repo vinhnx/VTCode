@@ -16,6 +16,7 @@ pub(super) fn handle_blocked_handoff_stage(
     outcome_result: &RunLoopTurnLoopResult,
     turn_refused: bool,
     tracker_auto_continue_exhausted: bool,
+    goal_stopped: bool,
     vt_cfg: &Option<VTCodeConfig>,
     tool_registry: &mut ToolRegistry,
     runtime: &mut AgentRuntime,
@@ -43,6 +44,7 @@ pub(super) fn handle_blocked_handoff_stage(
             tool_registry,
             runtime,
             session_stats,
+            goal_stopped,
         );
         // Tracker/plan budget ends already printed their exhausted nudge.
         let suppress_blocked_nudge = tracker_auto_continue_exhausted

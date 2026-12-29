@@ -209,3 +209,42 @@ async fn runnable_verify_metadata_stays_required() {
         assert_eq!(registry.missing_required_completion_verifiers(), [command], "{command}");
     }
 }
+
+#[tokio::test]
+async fn result_remarks_never_reach_the_required_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
+    for (recorded, command) in [
+        // `zsh:1: doubled sort specifier` in session-vtcode-20261229T065408Z.
+        (
+            "cargo nextest run -p vtcode-ui --locked (one pass, one failure showing obsolete expected foreground)",
+            "cargo nextest run -p vtcode-ui --locked",
+        ),
+        ("`cargo check` (passed)", "cargo check"),
+        ("test \"$(date)\" (ok)", "test \"$(date)\""),
+        ("time cargo check -q (passed)", "time cargo check -q"),
+        ("cargo build\ncargo test (passed)", "cargo build\ncargo test"),
+    ] {
+        registry.set_required_completion_verifiers(vec![recorded.into()]);
+        assert_eq!(registry.missing_required_completion_verifiers(), [command], "{recorded}");
+    }
+    // Parentheses the shell gives a meaning stay part of the command.
+    for command in [
+        "cd web && (npm test)",
+        "time (cargo check --locked)",
+        "! (grep -q TODO README.md)",
+        "ls src/(a|b)",
+        "find . -name x \\( -type f \\)",
+        "python3 -c 'print(1) (a b)",
+        "cargo check; (cargo test --doc)",
+        "make check(all)",
+        "cargo build --locked\n(cargo test --locked)",
+        "time -p (cargo check --locked)",
+        "coproc (cargo test --locked)",
+        "coproc CHECK (cargo test --locked)",
+        "repeat 2 (cargo test --locked)",
+    ] {
+        registry.set_required_completion_verifiers(vec![command.into()]);
+        assert_eq!(registry.missing_required_completion_verifiers(), [command], "{command}");
+    }
+}

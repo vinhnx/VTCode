@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use vtcode_core::llm::provider::{self as uni};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
@@ -16,22 +16,22 @@ pub(super) async fn apply_pending_session_settings(
     if let Some(vt_cfg) = ctx.live_vt_cfg.as_deref_mut() {
         sync_tool_display_mode(vt_cfg.as_mut(), ctx.renderer.tool_display_mode());
     }
+    let Some(settings) = ctx.settings.as_mut() else {
+        return Ok(false);
+    };
     let mut controls = Vec::new();
-    if let Some(settings) = ctx.settings.as_mut() {
-        while let Ok(control) = settings.receiver.try_recv() {
-            controls.push(control);
-        }
+    while let Ok(control) = settings.receiver.try_recv() {
+        controls.push(control);
     }
     let applied = !controls.is_empty();
 
     for control in controls {
         match control {
             SessionSettingsControl::Model { picker, selection } => {
-                let settings = ctx.settings.as_mut().expect("settings context exists while applying selection");
                 let vt_cfg = ctx
                     .live_vt_cfg
                     .as_deref_mut()
-                    .expect("live config exists while applying selection");
+                    .context("no live configuration to apply the model selection to")?;
                 let snapshot = ctx.tool_registry.harness_context_snapshot();
                 if let Err(error) = finalize_model_selection(
                     ctx.renderer,

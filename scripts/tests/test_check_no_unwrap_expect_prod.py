@@ -81,6 +81,29 @@ class ExpectShapeTests(unittest.TestCase):
                 findings = module.scan_file(source, [])
         self.assertEqual([line for _, line, _ in findings], [3, 4, 7])
 
+    def test_a_test_gated_impl_block_is_skipped_and_the_next_one_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "src" / "lib.rs"
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(
+                "#[cfg(test)]\n"
+                "impl Store {\n"
+                "    fn seed(&self) {\n"
+                '        self.get().expect("seeded");\n'
+                "    }\n"
+                "}\n"
+                "impl Store {\n"
+                "    fn load(&self) {\n"
+                '        self.get().expect("loaded");\n'
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(module, "REPO_ROOT", root):
+                findings = module.scan_file(source, [])
+        self.assertEqual([line for _, line, _ in findings], [9])
+
 
 if __name__ == "__main__":
     unittest.main()

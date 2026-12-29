@@ -3,12 +3,20 @@
 
 use super::prep::PreparedTextResponse;
 use super::*;
+use crate::agent::runloop::unified::goal_claim::{ClaimEvidence, GoalClaim};
+use crate::agent::runloop::unified::turn::turn_loop::MAX_ASSISTANT_TEXT_RESPONSES_PER_TURN;
+
+const NAVIGATION_RESUME_NOTE: &str = "Navigation synthesis is complete. Tools are available under current policy for one bounded execution attempt. Reuse retained evidence; take the next concrete action and verify it. No tool, loop, approval, or verification limit is increased.";
 
 /// The continuation decision plus the navigation-resume allowance that
 /// gates the recording stage.
 pub(super) struct ContinuationComputation {
     pub(super) decision: InterimTextContinuationDecision,
     pub(super) navigation_resume_allowed: bool,
+    /// Tells the model its tools are back, once its reply is recorded.
+    pub(super) resume_note: Option<&'static str>,
+    /// Sent with the next request when the turn continues.
+    pub(super) directive: &'static str,
 }
 
 impl TurnProcessingContext<'_> {
@@ -134,10 +142,19 @@ impl TurnProcessingContext<'_> {
         self.session_stats
             .set_last_turn_ended_on_safety_block(self.harness_state.ended_on_safety_block());
 
-        if navigation_resume_allowed && continuation_decision.should_continue {
+        let resuming_navigation = navigation_resume_allowed && continuation_decision.should_continue;
+        self.harness_state
+            .goal
+            .note_reply(prepared.tool_free_recovery_pass || self.harness_state.wall_clock_exhausted());
+        let (continuation_decision, directive) = if resuming_navigation || prepared.proposed_plan.is_some() {
+            (continuation_decision, AUTONOMOUS_CONTINUE_DIRECTIVE)
+        } else {
+            self.answer_goal_claim(continuation_decision, &prepared.text).await
+        };
+
+        if resuming_navigation {
             self.session_stats.navigation_recovery.consume();
             self.harness_state.resume_after_navigation_synthesis();
-            self.push_system_message("Navigation synthesis is complete. Tools are available under current policy for one bounded execution attempt. Reuse retained evidence; take the next concrete action and verify it. No tool, loop, approval, or verification limit is increased.".to_string());
         }
 
         // Track consecutive relaxed continuations to prevent infinite loops.
@@ -153,6 +170,52 @@ impl TurnProcessingContext<'_> {
         ContinuationComputation {
             decision: continuation_decision,
             navigation_resume_allowed,
+            resume_note: resuming_navigation.then_some(NAVIGATION_RESUME_NOTE),
+            directive,
         }
+    }
+
+    /// Let a stopped goal or a goal stop claim override every continuation
+    /// heuristic. A claim ends the turn so the goal can settle, unless the
+    /// harness questions it. A goal that `update_goal` or the user already
+    /// stopped leaves nothing to continue.
+    async fn answer_goal_claim(
+        &mut self,
+        mut decision: InterimTextContinuationDecision,
+        reply: &str,
+    ) -> (InterimTextContinuationDecision, &'static str) {
+        let bound = self.harness_state.goal.activation();
+        if bound.is_none() || self.is_planning_active() {
+            return (decision, AUTONOMOUS_CONTINUE_DIRECTIVE);
+        }
+        let (active, stopped) = {
+            let tracker = self.goal_tracker.lock().await;
+            (tracker.active_activation_id(), tracker.has_goal() && !tracker.is_active())
+        };
+        if stopped {
+            decision.should_continue = false;
+            decision.reason = "goal_stopped";
+            decision.is_relaxed_continuation = false;
+            return (decision, AUTONOMOUS_CONTINUE_DIRECTIVE);
+        }
+        let Some(claim) = GoalClaim::parse(reply).filter(|_| active == bound) else {
+            return (decision, AUTONOMOUS_CONTINUE_DIRECTIVE);
+        };
+        let evidence = ClaimEvidence {
+            tools_were_paused: self.harness_state.recovered_this_turn(),
+            work_looks_open: decision.should_continue,
+            // This reply is counted after the decision, so leave room for it.
+            may_ask_again: !self.harness_state.ended_on_safety_block()
+                && self.harness_state.consecutive_assistant_text_responses + 1 < MAX_ASSISTANT_TEXT_RESPONSES_PER_TURN,
+        };
+        let question = self.harness_state.goal.question(claim, evidence);
+        decision.should_continue = question.is_some();
+        decision.reason = if question.is_some() {
+            "goal_claim_questioned"
+        } else {
+            "goal_claim_accepted"
+        };
+        decision.is_relaxed_continuation = false;
+        (decision, question.unwrap_or(AUTONOMOUS_CONTINUE_DIRECTIVE))
     }
 }

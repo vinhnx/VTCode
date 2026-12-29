@@ -9,6 +9,7 @@ pub(crate) mod display;
 pub(crate) mod external_editor;
 pub(crate) mod external_url_guard;
 pub(crate) mod fast_mode;
+pub(crate) mod goal_claim;
 mod goal_tracker_view;
 mod incremental_system_prompt;
 mod inline_events;

@@ -212,6 +212,25 @@ impl SessionStats {
 
     pub(crate) fn reset_tracker_continuation_budget(&mut self) {
         self.tracker_continuation_turns = 0;
+        self.tracker_residual = None;
+    }
+
+    /// Note the remaining work an automatic tracker turn ended on. Returns how
+    /// many turns in a row ended on it; `None` starts over.
+    pub(crate) fn record_tracker_residual(&mut self, fingerprint: Option<String>) -> u8 {
+        self.tracker_residual = fingerprint.map(|current| {
+            let repeats = match &self.tracker_residual {
+                Some((previous, turns)) if *previous == current => *turns,
+                _ => 0,
+            };
+            (current, repeats.saturating_add(1))
+        });
+        self.tracker_residual_turns()
+    }
+
+    /// How many automatic tracker turns in a row ended on the same work.
+    pub(crate) fn tracker_residual_turns(&self) -> u8 {
+        self.tracker_residual.as_ref().map_or(0, |(_, turns)| *turns)
     }
 
     /// Total session tokens as a saturating `i64` for goal budget accounting.

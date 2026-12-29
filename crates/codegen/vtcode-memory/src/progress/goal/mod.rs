@@ -451,7 +451,7 @@ impl GoalTracker {
         o.stall_turns
     }
 
-    /// Consecutive automatic turns that ended on the same remaining work.
+    /// Consecutive automatic turns that made no progress on the remaining work.
     #[must_use]
     pub fn stall_turns(&self) -> u32 {
         self.orchestration.as_ref().map_or(0, |o| o.stall_turns)

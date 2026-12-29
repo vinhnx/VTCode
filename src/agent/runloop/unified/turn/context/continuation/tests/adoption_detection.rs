@@ -1,22 +1,29 @@
 use super::*;
 
 #[test]
-fn system_directive_is_not_duplicated_after_intervening_messages() {
+fn system_directive_answers_the_latest_reply_exactly_once() {
     let directive = "Synthesize a final response now.";
-    let mut history = vec![uni::Message::system(directive.to_string())];
-    for index in 0..4 {
-        history.push(uni::Message::assistant(format!("intervening message {index}")));
-    }
-
-    push_system_directive_once(&mut history, directive);
-
-    assert_eq!(
+    let copies = |history: &[uni::Message]| {
         history
             .iter()
             .filter(|message| message.role == uni::MessageRole::System && message.content.as_text() == directive)
-            .count(),
-        1
-    );
+            .count()
+    };
+    let mut history = vec![
+        uni::Message::user("first request".to_string()),
+        uni::Message::assistant("Partial answer.".to_string()),
+    ];
+
+    push_system_directive_once(&mut history, directive);
+    history.push(uni::Message::system("unrelated note".to_string()));
+    push_system_directive_once(&mut history, directive);
+    assert_eq!(copies(&history), 1, "one copy per reply");
+
+    // Without a fresh copy the next request would carry no new input.
+    history.push(uni::Message::assistant("Partial answer.".to_string()));
+    push_system_directive_once(&mut history, directive);
+    assert_eq!(copies(&history), 2);
+    assert_eq!(history.last().map(|message| message.role), Some(uni::MessageRole::System));
 }
 #[test]
 fn system_directive_is_reissued_for_a_new_user_turn() {
