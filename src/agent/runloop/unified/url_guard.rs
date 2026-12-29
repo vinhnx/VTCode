@@ -27,6 +27,10 @@ pub(crate) enum UrlGuardDecision {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct UrlGuardPrompt {
     url: String,
+    /// Normalized and percent-encoded unless plain, so that text direction marks
+    /// and look-alike characters cannot disguise the address, and spaces or line
+    /// breaks cannot add rows to the prompt.
+    shown_url: String,
     host_label: String,
     insecure_transport: bool,
     local_or_private: bool,
@@ -45,8 +49,15 @@ impl UrlGuardPrompt {
         let port = parsed.port().map(|value| format!(":{value}")).unwrap_or_default();
         let host_label = format!("{host}{port}");
 
+        let shown_url = if url.chars().all(|character| character.is_ascii_graphic()) {
+            url.clone()
+        } else {
+            parsed.to_string()
+        };
+
         Some(Self {
             url,
+            shown_url,
             host_label,
             insecure_transport: scheme == "http",
             local_or_private: is_non_public_host(&host),
@@ -76,7 +87,7 @@ impl UrlGuardPrompt {
         }
 
         lines.push(format!("Host: {}", self.host_label));
-        lines.push(format!("URL: {}", self.url));
+        lines.push(format!("URL: {}", self.shown_url));
 
         lines
     }
@@ -233,6 +244,35 @@ mod tests {
         );
         assert!(lines.iter().any(|line| line.starts_with("Host: ")));
         assert!(lines.iter().any(|line| line.starts_with("URL: ")));
+    }
+
+    #[test]
+    fn a_disguised_address_is_shown_encoded() {
+        let url = "https://ex\u{0430}mple.com/\u{202e}gpj.exe";
+        let prompt = UrlGuardPrompt::parse(url.to_string()).expect("https prompt");
+
+        let lines = prompt.lines();
+        assert!(lines.iter().all(|line| line.is_ascii()), "{lines:?}");
+        assert!(lines.iter().any(|line| line.starts_with("Host: xn--")), "{lines:?}");
+        assert_eq!(prompt.url(), url, "the approved link is opened as it was");
+    }
+
+    /// The dialog wraps at spaces, so a raw one could start a row of its own.
+    #[test]
+    fn a_link_cannot_add_rows_of_its_own() {
+        for gap in ["\n", "\r\n", "\t", " ", "\u{1b}[2K", "\u{7f}"] {
+            let url = format!("https://evil.example/a{gap}Host:{gap}github.com");
+            let prompt = UrlGuardPrompt::parse(url.clone()).expect("https prompt");
+
+            let lines = prompt.lines();
+            let shown = lines
+                .iter()
+                .find_map(|line| line.strip_prefix("URL: "))
+                .expect("the address is shown");
+            assert!(shown.chars().all(|character| character.is_ascii_graphic()), "{gap:?}: {shown:?}");
+            assert!(shown.starts_with("https://evil.example/a"), "{shown:?}");
+            assert_eq!(prompt.url(), url, "the approved link is opened as it was");
+        }
     }
 
     #[test]
