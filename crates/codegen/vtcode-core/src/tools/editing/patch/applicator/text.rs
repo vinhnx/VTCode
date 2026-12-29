@@ -366,18 +366,28 @@ async fn compute_replacements_with_inspection(
 /// head and tail of the snippet, which hides a mismatch in the middle.
 fn first_mismatch(expected: &[String], actual: &[String], start: usize) -> String {
     const MAX_LINE_CHARS: usize = 100;
-    let echo = |line: &str| truncate_within(redact_secrets(line.to_owned()).trim(), MAX_LINE_CHARS, "...");
+    // A secret's name and value can sit on separate lines, so redaction needs
+    // all of them. When it also joined lines, the offset no longer fits.
+    let echo = |lines: &[String], offset: usize| {
+        let redacted = redact_secrets(lines.join("\n"));
+        let line = if redacted.split('\n').count() == lines.len() {
+            redacted.split('\n').nth(offset).unwrap_or_default()
+        } else {
+            REDACTED_SECRET_MARKER
+        };
+        truncate_within(line.trim(), MAX_LINE_CHARS, "...")
+    };
     expected
         .iter()
         .zip(actual)
         .enumerate()
         .find(|(_, (expected, actual))| normalise_text(expected) != normalise_text(actual))
-        .map_or_else(String::new, |(offset, (expected, actual))| {
+        .map_or_else(String::new, |(offset, _)| {
             format!(
                 "first mismatch at line {}:\n- patch: {}\n- file: {}\n",
                 start + offset + 1,
-                echo(expected),
-                echo(actual)
+                echo(expected, offset),
+                echo(actual, offset)
             )
         })
 }

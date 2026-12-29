@@ -592,3 +592,23 @@ async fn apply_patch_mismatch_line_redacts_source_secrets() -> Result<()> {
     assert!(!wire.to_string().contains("fixture-private-value"), "{wire}");
     Ok(())
 }
+
+/// A name and its value on separate lines are only recognized together.
+#[tokio::test]
+async fn apply_patch_mismatch_line_redacts_a_secret_split_over_two_lines() -> Result<()> {
+    let temp_dir = TempDir::new()?;
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    registry.allow_all_tools().await?;
+    fs::write(temp_dir.path().join("app.yml"), "before\npassword:\n  fixture-private-value\nafter\n")?;
+    let patch = "*** Begin Patch\n*** Update File: app.yml\n@@\n before\n password:\n-  stale line\n+  fixed\n after\n*** End Patch\n";
+    let outcome = registry
+        .execute_public_tool_request(ToolExecutionRequest::new(tools::APPLY_PATCH, json!({"input":patch})))
+        .await;
+    let wire = outcome.error.expect("mismatch must fail").to_json_value();
+    let evidence = wire["error"]["patch_failure"]["ContextMismatch"]["evidence"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(evidence.starts_with("first mismatch at line 3:\n"), "{evidence}");
+    assert!(!wire.to_string().contains("fixture-private-value"), "{wire}");
+    Ok(())
+}
