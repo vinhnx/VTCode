@@ -39,6 +39,8 @@ pub(crate) enum CtaCommand {
     ToggleLocalAgents,
     /// Select a row of the agents drawer, or open it when it is selected.
     LocalAgentRow(usize),
+    /// Select a live row of the agents drawer and ask whether to stop it.
+    StopLocalAgent(usize),
     /// Run `/goal` with this argument.
     Goal(&'static str),
     ToggleGoalPanel,
@@ -64,9 +66,11 @@ impl CtaCommand {
     pub(crate) fn activation(self) -> CtaActivation {
         match self {
             // `/clear` discards captured output that no key brings back.
-            Self::Action(Action::ClearScreen) | Self::Key(..) | Self::Goal(_) | Self::OpenReview(_) => {
-                CtaActivation::Release
-            }
+            Self::Action(Action::ClearScreen)
+            | Self::Key(..)
+            | Self::StopLocalAgent(_)
+            | Self::Goal(_)
+            | Self::OpenReview(_) => CtaActivation::Release,
             Self::Action(_)
             | Self::BackgroundOrDrawer
             | Self::ToggleLocalAgents

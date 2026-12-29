@@ -268,7 +268,7 @@ Only `name` and `description` are required.
 | `mcpServers` / `mcp_servers`           | MCP servers                                                           | primary agents can add inline providers while active; subagents can use named or inline providers in the child config overlay                                                                                    |
 | `hooks`                                | lifecycle hooks                                                       | primary agents support main-session events; subagents support child-thread events                                                                                                                                |
 | `memory`                               | persistent memory scope                                               | `user`, `project`, or `local`                                                                                                                                                                                    |
-| `background`                           | marks an agent as eligible for the managed background subprocess flow | launch these agents with `spawn_background_subprocess`; `spawn_agent` stays foreground-only                                                                                                                      |
+| `background`                           | marks an agent as eligible for the managed background subprocess flow | launch these agents with `spawn_background_subprocess`; `spawn_agent` runs them in-process                                                                                                                       |
 | `maxTurns`                             | per-agent turn ceiling                                                | can also be overridden per call                                                                                                                                                                                  |
 | `nickname_candidates`                  | preferred thread labels                                               | shown in the `/agent` thread list                                                                                                                                                                                |
 | `initialPrompt`                        | default task prompt when the spawn request omits one                  | useful for compatibility imports                                                                                                                                                                                 |
@@ -668,15 +668,17 @@ without switching the session itself.
 
 Both surfaces show delegated children as soon as the `agent` tool spawns one:
 
-- **CLI**: the bottom panel opens on its own, titled `Local Agents` with a header such as
-  `1 local agent · 1 running`. If a picker or prompt is open, the panel opens once it closes. It closes as soon as no
-  delegated child is still running, even if the parent turn runs on; a new spawn reopens it. A panel you opened
-  yourself stays up. The title reads `Background` when only shells or background processes are listed.
-  Press `Enter` on a delegated child to open its transcript viewer at once, even while the parent turn is still
-  running. The viewer covers 90% of the transcript area and shows the child's conversation with the same rows the
-  main transcript uses (messages, reasoning, tool calls), following new turns as the child works. Scroll with
-  `Up`/`Down` (`k`/`j`), `PgUp`/`PgDn`, and `Home`/`End`; `Esc` or `q` returns to the panel. Long histories show
-  the newest 400 messages.
+- **CLI**: the `Background` panel opens on its own below the transcript. It lists tasks in two groups, `Subagents` and
+  `Commands`, each with its own counts, such as `Subagents · 1 running · 1 failed`. If a picker or prompt is open, the
+  panel opens once it closes. It closes as soon as no delegated child is still running, even if the parent turn runs
+  on; a new spawn reopens it. A panel you opened yourself, or one whose live view is open, stays up.
+  Press `Enter` on a row to replace the main transcript with that task's live view, even while the parent turn is still
+  running. The panel stays below it. A subagent shows its task, messages, reasoning, and tool calls with their output,
+  including the call that is running now, and a failed one ends with its full error. A command shows its command line,
+  directory, process id, and output as it arrives. The view is read-only and follows new rows until you scroll up.
+  `Up`/`Down` switch to another task, `PgUp`/`PgDn`, `Home`/`End`, `k`/`j`, and the wheel scroll, and `Esc` or `q`
+  returns to the main transcript. Long histories show the newest 400 messages, and long command output shows its first
+  and last 8 KiB.
 - **Desktop**: the inspector opens on Utilities, then Subagents, unless you are reading another inspector tab or are in
   Zen mode. Each child gets a tab with the agent's color dot and its state; running states shimmer, as in the CLI.
   A new child takes the selected tab unless you are reading one that is still running. The selected tab shows a
@@ -695,28 +697,28 @@ child threads and is now explicitly opt-in:
 - `Ctrl+B` first hands an active foreground PTY or pipe command to the unified background-session manager; when no
   foreground command is active, it starts or stops a background subagent only after you enable background mode and set
   `default_agent`
-- if background mode is disabled or unconfigured, `Ctrl+B` opens the Local Agents inline bottom view and
+- if background mode is disabled or unconfigured, `Ctrl+B` opens the `Background` panel and
   shows the setup guidance
   instead of launching anything
-- `/subprocesses` opens the Local Agents inline bottom view
+- `/subprocesses` opens the `Background` panel
 - `/config jobs` opens that same unified view (`/jobs` still works as a hidden alias), including raw background
   `exec`/PTY sessions.
-- `Alt+S` focuses the same Local Agents view quickly from the main session
-- when local agents exist, the footer shows a compact badge such as `1 local agent | ↓ explore`
-- in wide layouts, the sidebar shows a single `Local Agents` section instead of separate live-agent and subprocess
+- `Alt+S` focuses the same panel quickly from the main session
+- when background tasks exist, the footer shows a compact badge that names the shortcut for the panel
+- in wide layouts, the sidebar shows a single `Background` section instead of separate live-agent and subprocess
   sections
-- with an empty composer, `Down` opens the Local Agents view; otherwise `Down` keeps its normal history behavior
-- the view is compact by default and keeps the transcript visible above; `Ctrl+E` or a header click expands it to ~75%
+- with an empty composer, `Down` opens the panel; otherwise `Down` keeps its normal history behavior
+- the view is compact by default and keeps the transcript visible above; `Ctrl+E` or a title click expands it to ~75%
   of the available height, `Ctrl+E` again collapses it
 - pressing the open shortcut again (`Ctrl+B` by default, honoring rebinding) temporarily closes the view without
   discarding entries, selection, or expanded state; a live foreground command keeps priority and is backgrounded
   instead
-- inside the view, `Enter` inspects the selected item, `Alt+O` opens its transcript or archive, `Ctrl+K` requests a
-  stop, and `Ctrl+X` force-cancels a background subprocess
+- inside the panel, `Enter` opens the live view of the selected task, `Alt+O` opens its transcript file, and `Ctrl+X`
+  stops it. If a command is still running after that, `Ctrl+X` again forces it to stop. On a finished subagent or
+  command, `Ctrl+X` removes the row
 - while the composer holds a draft, `Enter` and the `Ctrl` and `Alt` shortcuts belong to the draft until `Up` or `Down`
   selects a row
-- raw `exec-session` rows additionally use `Ctrl+R` to toggle stdin focus and `Ctrl+P` to preview bounded output; exited
-  raw sessions remain visible until explicitly closed
+- on a running command, `Ctrl+R` sends what you type to its stdin; finished commands stay listed until you remove them
 
 Background subprocess state is persisted under `.vtcode/state/background_subagents.json`. On restart, VT Code only
 respawns enabled background agents when both `subagents.background.enabled = true` and
@@ -725,7 +727,7 @@ respawns enabled background agents when both `subagents.background.enabled = tru
 Terminal completion is event-driven: after a managed record reaches `Stopped` or `Error`, or a user-launched background
 exec session is confirmed exited, the parent session receives the terminal status and exit code plus available task
 references. VT Code makes a bounded final-output drain before notification and immediately synchronizes the retained
-preview and terminal status into Local Agents. The drawer does not require `/subprocesses refresh` or a manual
+preview and terminal status into the `Background` panel. The panel does not require `/subprocesses refresh` or a manual
 `write_stdin` poll to learn the state. A user-requested stop is reported as `Stopped` even when process termination uses
 a non-zero signal exit; unexpected non-zero exits remain `Error`. If the parent interaction loop is idle, it adds one
 bounded completion note and queues one follow-up reasoning turn. Active model/tool work and queued user input always
@@ -810,7 +812,33 @@ Unknown or closed targets fail per entry without blocking the others; the call f
 Bounds are explicit errors, never silent drops: 16 targets, 32 KiB per message, and 32 undelivered inputs per child.
 A payload that names `id` or `ids` is never inferred as `spawn`.
 
-`wait_agent` blocks the current turn until a child finishes or the timeout expires. It accepts delegated child thread
+#### How the main agent learns results
+
+`spawn` always returns at once with the child's id, whatever `background` is set to. The main agent then gets each
+result once, in one of two ways:
+
+- **It waits.** `agent action=wait` blocks the turn until one of the listed targets has a result that the main agent has
+  not read, or the timeout expires. A result it already read never hides the others, so repeating the same call
+  collects a whole group one by one. `pending_ids` names the targets still to come. An unknown id is returned in
+  `unknown_ids` together with the real ones in `known_ids`. When every target was already read, the first result is
+  returned again at once.
+- **It ends its turn.** Unread results are delivered between turns and start a follow-up turn. The delivery holds a
+  short form of each result; `wait` with that id returns all of it at once.
+
+If you stop a running agent, the main agent is told with its next turn, but no turn starts because of it. A `close` that
+the main agent makes itself is not reported back. `close` accepts managed subprocess ids too: it waits until the process
+has ended, keeps the outcome of a run that had already ended, and refuses a process that another session started, unless
+that process is gone. While other agents still work, the note with a finished result says how many.
+
+A headless run (`vtcode exec`) cannot go idle. When the model answers while agents it started still run, VT Code waits
+for them, up to `subagents.default_timeout_seconds` for each wait, and gives the model their results for its final
+answer. If that time passes, the run finishes with a warning that says how many agents were left. Background commands
+are not waited for, because they may be servers that never end.
+
+Commands that a subagent starts belong to its run: they end when the subagent finishes, fails, or is stopped. To keep a
+server running, start it from the main agent.
+
+`wait_agent` accepts delegated child thread
 ids and managed background subprocess ids (`background-<name>`) in `ids`, or a single one in `id`: launch long-lived
 helpers with `spawn_background_subprocess`, then await their `Stopped`/`Error` completion with `wait_agent` when the
 main orchestrator needs a synchronous result. Waiting is optional for learning that a managed subprocess finished: the

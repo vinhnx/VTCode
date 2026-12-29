@@ -166,6 +166,21 @@ impl AgentRunner {
             return Ok(PostResponseFlow::Break);
         }
 
+        if effective_tool_calls.as_ref().is_none_or(Vec::is_empty)
+            && self
+                .settle_delegated_agents(
+                    &mut *runtime,
+                    &mut *event_recorder,
+                    agent_prefix,
+                    turn,
+                    &mut forced_continuation,
+                )
+                .await
+                .is_break()
+        {
+            return Ok(PostResponseFlow::Break);
+        }
+
         match self
             .assess_completion_gate(CompletionGate {
                 runtime: &mut *runtime,
@@ -259,6 +274,19 @@ impl AgentRunner {
             // A final `message_user` post is the model's answer: assess
             // completion on it now, exactly as for a tool-free reply.
             if let Some(post) = event_recorder.take_final_post_text() {
+                if self
+                    .settle_delegated_agents(
+                        &mut *runtime,
+                        &mut *event_recorder,
+                        agent_prefix,
+                        turn,
+                        forced_continuation,
+                    )
+                    .await
+                    .is_break()
+                {
+                    return Ok(super::TurnFlow::Break);
+                }
                 let response = LLMResponse {
                     content: Some(post),
                     finish_reason: crate::llm::provider::FinishReason::Stop,

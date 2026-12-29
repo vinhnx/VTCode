@@ -1,6 +1,6 @@
 use super::ToolRegistry;
 use super::exec_support::sanitize_subagent_tool_output_paths;
-use crate::subagents::SubagentController;
+use crate::subagents::{BackgroundSubprocessEntry, SubagentController, SubagentStatusEntry};
 use anyhow::{Context, Result, anyhow};
 use futures::future::BoxFuture;
 use serde::Serialize;
@@ -157,6 +157,25 @@ impl ToolRegistry {
         })
     }
 
+    /// Whether this call is a `wait` that can still bring something new.
+    ///
+    /// Collecting a group repeats one identical call for every agent in it.
+    /// That is not a loop until every result has been read.
+    pub(crate) async fn agent_wait_has_news(&self, args: &Value) -> bool {
+        let action = args
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| infer_agent_action(args));
+        if !matches!(action, "wait" | "wait_agent") {
+            return false;
+        }
+        let (Some(controller), Ok(targets)) = (self.subagent_controller(), wait_targets(args)) else {
+            return false;
+        };
+        let (known, _) = controller.partition_known_targets(targets).await;
+        !controller.unread_targets(&known).await.is_empty()
+    }
+
     fn spawn_agent_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
             self.execute_subagent_request::<crate::subagents::SpawnAgentRequest, _, _, _>(
@@ -202,6 +221,16 @@ impl ToolRegistry {
                 if targets.is_empty() {
                     return Err(unknown_wait_targets(&unknown, &controller.known_target_ids().await));
                 }
+                let scope = WaitScope {
+                    controller: &controller,
+                    targets: &targets,
+                    unknown: &unknown,
+                };
+                // Wait for news. A result the parent already has would settle
+                // every later call at once and hide the agents that are still
+                // running or that finished after it.
+                let unread = controller.unread_targets(&targets).await;
+                let targets = if unread.is_empty() { targets.clone() } else { unread };
                 // `agent wait` spans two scopes: delegated child threads
                 // (`state.children`) and managed background subprocesses
                 // (`state.background_children`). Race both under one deadline
@@ -219,22 +248,22 @@ impl ToolRegistry {
                 tokio::select! {
                     result = &mut delegated_wait => {
                         if let Some(entry) = result? {
-                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
+                            return Ok(scope.agent_result(&entry).await);
                         }
                         if let Some(entry) = (&mut background_wait).await? {
-                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
+                            return Ok(scope.subprocess_result(&entry).await);
                         }
                     }
                     result = &mut background_wait => {
                         if let Some(entry) = result? {
-                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
+                            return Ok(scope.subprocess_result(&entry).await);
                         }
                         if let Some(entry) = (&mut delegated_wait).await? {
-                            return Ok(wait_result(&controller, &entry.id, json!(entry), &unknown));
+                            return Ok(scope.agent_result(&entry).await);
                         }
                     }
                 }
-                Ok(with_unknown_ids(json!({ "completed": false, "entry": None::<Value> }), &unknown))
+                Ok(scope.describe(json!({ "completed": false, "entry": None::<Value> })).await)
             })
             .await
         })
@@ -260,26 +289,53 @@ impl ToolRegistry {
                 .ok_or_else(|| anyhow!("close_agent requires id"))?
                 .to_string();
             self.execute_subagent_call(move |controller| async move {
+                // `spawn_subprocess` returns ids too, so `close` takes them.
+                if controller.is_managed_subprocess(&target).await {
+                    let entry = controller.close_background(&target).await?;
+                    controller.acknowledge_subprocess_end(&entry);
+                    return Ok(json!(entry));
+                }
                 let entry = controller.close(&target).await?;
                 controller.acknowledge_finished_agent(&target);
-                Ok(entry)
+                Ok(json!(entry))
             })
             .await
         })
     }
 }
 
-/// The parent now has this result, so it must not be resumed for it again.
-fn wait_result(controller: &SubagentController, id: &str, entry: Value, unknown: &[String]) -> Value {
-    controller.acknowledge_finished_agent(id);
-    with_unknown_ids(json!({ "completed": true, "entry": entry }), unknown)
+/// The ids of one `wait` call.
+struct WaitScope<'a> {
+    controller: &'a SubagentController,
+    targets: &'a [String],
+    unknown: &'a [String],
 }
 
-fn with_unknown_ids(mut result: Value, unknown: &[String]) -> Value {
-    if !unknown.is_empty() {
-        result["unknown_ids"] = json!(unknown);
+impl WaitScope<'_> {
+    /// The parent now has this result, so it must not be resumed for it again.
+    async fn agent_result(&self, entry: &SubagentStatusEntry) -> Value {
+        self.controller.acknowledge_finished_agent(&entry.id);
+        self.describe(json!({ "completed": true, "entry": entry })).await
     }
-    result
+
+    async fn subprocess_result(&self, entry: &BackgroundSubprocessEntry) -> Value {
+        self.controller.acknowledge_subprocess_end(entry);
+        self.describe(json!({ "completed": true, "entry": entry })).await
+    }
+
+    /// Name the ids this answer says nothing about: those with a result still
+    /// to come, and those that do not exist.
+    async fn describe(&self, mut result: Value) -> Value {
+        let pending = self.controller.unread_targets(self.targets).await;
+        if !pending.is_empty() {
+            result["pending_ids"] = json!(pending);
+        }
+        if !self.unknown.is_empty() {
+            result["unknown_ids"] = json!(self.unknown);
+            result["known_ids"] = json!(self.controller.known_target_ids().await);
+        }
+        result
+    }
 }
 
 fn unknown_wait_targets(unknown: &[String], known: &[String]) -> anyhow::Error {

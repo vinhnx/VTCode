@@ -48,10 +48,15 @@ pub(crate) async fn execute_tool_with_timeout(
         false,
         ExecSettlementMode::Manual,
         false,
+        None,
     )
     .await
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Threads one tool call's identity and policy to its attempts."
+)]
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(crate) async fn execute_tool_with_timeout_ref_prevalidated(
     registry: &ToolRegistry,
@@ -63,6 +68,7 @@ pub(crate) async fn execute_tool_with_timeout_ref_prevalidated(
     max_tool_retries: usize,
     exec_settlement_mode: ExecSettlementMode,
     safety_prevalidated: bool,
+    invocation_id: Option<&str>,
 ) -> ToolExecutionStatus {
     execute_tool_with_timeout_ref_mode(
         registry,
@@ -74,10 +80,15 @@ pub(crate) async fn execute_tool_with_timeout_ref_prevalidated(
         true,
         exec_settlement_mode,
         safety_prevalidated,
+        invocation_id,
     )
     .await
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Threads one tool call's identity and policy to its attempts."
+)]
 async fn execute_tool_with_timeout_ref_mode(
     registry: &ToolRegistry,
     name: &str,
@@ -88,6 +99,7 @@ async fn execute_tool_with_timeout_ref_mode(
     prevalidated: bool,
     exec_settlement_mode: ExecSettlementMode,
     safety_prevalidated: bool,
+    invocation_id: Option<&str>,
 ) -> ToolExecutionStatus {
     let created_local_reporter = progress_reporter.is_none();
     let fallback_progress_reporter = ProgressReporter::new();
@@ -129,6 +141,7 @@ async fn execute_tool_with_timeout_ref_mode(
         prevalidated,
         exec_settlement_mode,
         safety_prevalidated,
+        invocation_id,
     )
     .await;
 
@@ -155,6 +168,7 @@ async fn execute_tool_with_progress(
     prevalidated: bool,
     exec_settlement_mode: ExecSettlementMode,
     safety_prevalidated: bool,
+    invocation_id: Option<&str>,
 ) -> ToolExecutionStatus {
     let deadline = Instant::now() + tool_timeout;
     let kernel_max_retries = if retry_allowed {
@@ -176,6 +190,7 @@ async fn execute_tool_with_progress(
         retry_policy,
         kernel_max_retries,
         safety_prevalidated,
+        invocation_id,
     )
     .await;
 
@@ -241,6 +256,7 @@ async fn run_attempt_with_logging(
     retry_policy: &RetryPolicy,
     kernel_max_retries: usize,
     safety_prevalidated: bool,
+    invocation_id: Option<&str>,
 ) -> ToolExecutionStatus {
     let attempt_start = Instant::now();
     let status = run_single_tool_attempt(
@@ -255,6 +271,7 @@ async fn run_attempt_with_logging(
         retry_policy,
         kernel_max_retries,
         safety_prevalidated,
+        invocation_id,
     )
     .await;
 
@@ -288,6 +305,7 @@ async fn run_single_tool_attempt(
     retry_policy: &RetryPolicy,
     kernel_max_retries: usize,
     safety_prevalidated: bool,
+    invocation_id: Option<&str>,
 ) -> ToolExecutionStatus {
     let start_time = Instant::now();
     let warning_fraction = registry.timeout_policy().warning_fraction();
@@ -330,7 +348,8 @@ async fn run_single_tool_attempt(
                 .with_max_retries(kernel_max_retries)
                 .with_prevalidated(prevalidated)
                 .with_exec_settlement_mode(exec_settlement_mode)
-                .with_safety_prevalidated(safety_prevalidated);
+                .with_safety_prevalidated(safety_prevalidated)
+                .with_invocation_id(invocation_id.map(str::to_owned));
             policy.retry_base_delay = retry_policy.initial_delay;
             policy.retry_max_delay = retry_policy.max_delay;
             policy.retry_multiplier = retry_policy.multiplier;
@@ -748,6 +767,7 @@ mod tests {
             0,
             ExecSettlementMode::Manual,
             true,
+            None,
         )
         .await;
 

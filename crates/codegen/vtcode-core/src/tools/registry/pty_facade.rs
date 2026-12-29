@@ -137,15 +137,39 @@ impl ToolRegistry {
             listed.iter().any(|session| session.metadata.id.as_str() == session_id),
             "background command not found"
         );
+        self.stop_exec_session_and_observe_cleanup(session_id).await
+    }
+
+    /// Stop the command that one tool call started, wherever it runs now, and
+    /// leave the turn and every other command running. The call returns with
+    /// the output so far and a note that the user stopped the command.
+    ///
+    /// `call` is the `ExecutionPolicySnapshot::invocation_id` of that call.
+    /// Returns `false` when it has no running command.
+    pub async fn stop_command_of_call_and_observe_cleanup(&self, call: &str) -> Result<bool> {
+        let Some(session_id) = self.exec_sessions.running_session_of_call(call).await else {
+            return Ok(false);
+        };
+        self.stop_exec_session_and_observe_cleanup(session_id.as_str()).await?;
+        Ok(true)
+    }
+
+    async fn stop_exec_session_and_observe_cleanup(&self, session_id: &str) -> Result<()> {
         if self.exec_sessions.is_session_completed(session_id).await?.is_none() {
             self.exec_sessions.force_terminate_session(session_id).await?;
             // The kill is delivered; the exit is recorded by the session's own
             // waiter. Bookkeeping may only be retired once it has.
             let exit = async {
-                while self.exec_sessions.is_session_completed(session_id).await?.is_none() {
-                    tokio::time::sleep(STOP_POLL_INTERVAL).await;
+                loop {
+                    match self.exec_sessions.is_session_completed(session_id).await {
+                        Ok(None) => tokio::time::sleep(STOP_POLL_INTERVAL).await,
+                        Ok(Some(_)) => return Ok(()),
+                        // The call that waited for a foreground command removes
+                        // its session as soon as it has the result.
+                        Err(error) if error.is::<crate::tools::exec_session::ExecSessionNotFound>() => return Ok(()),
+                        Err(error) => return Err(error),
+                    }
                 }
-                anyhow::Ok(())
             };
             tokio::time::timeout(STOP_CONFIRM_TIMEOUT, exit)
                 .await

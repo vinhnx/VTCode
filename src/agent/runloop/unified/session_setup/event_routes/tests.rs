@@ -3,10 +3,12 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use vtcode_core::tools::exec_session::BackgroundShortcutResult;
-use vtcode_ui::tui::app::{ExecSessionAction, InlineListSelection, TransientSubmission};
+use vtcode_ui::tui::app::{
+    BackgroundTarget, ExecSessionAction, InlineListSelection, LocalAgentKind, TransientSubmission,
+};
 
 use super::super::editor::{EditorOpenRequest, bounded_editor_open_requests};
-use super::super::ui::subagent_watch_channel;
+use super::super::ui::background_watch_channel;
 use super::*;
 use crate::agent::runloop::slash_commands::LiveSlashCommand;
 use crate::agent::runloop::unified::state;
@@ -22,7 +24,7 @@ fn idle_routes() -> SessionEventRoutes {
         editor_open: Arc::new(EditorOpenDispatcher::default()),
         workspace: PathBuf::from("/tmp"),
         exec_sessions: Arc::new(std::sync::OnceLock::new()),
-        subagent_watch: subagent_watch_channel().0,
+        background_watch: background_watch_channel().0,
     }
 }
 
@@ -462,22 +464,26 @@ fn transient_overlay_events_reach_settings_task_for_picker() {
 }
 
 #[test]
-fn session_event_callback_forwards_subagent_viewer_requests_immediately() {
+fn session_event_callback_forwards_background_viewer_requests_immediately() {
     let (settings_events, _settings_rx) = unbounded_channel();
-    let (watch_sender, watch) = subagent_watch_channel();
+    let (watch_sender, watch) = background_watch_channel();
     let callback = SessionEventRoutes {
         state: Arc::new(CtrlCState::new()),
         notify: Arc::new(Notify::new()),
         settings: settings_events,
-        subagent_watch: watch_sender,
+        background_watch: watch_sender,
         ..idle_routes()
     }
     .into_callback();
 
-    let _ = callback(&InlineEvent::WatchSubagentTranscript(Some("agent-1".to_string())));
-    assert_eq!(watch.borrow().as_deref(), Some("agent-1"));
-    let _ = callback(&InlineEvent::WatchSubagentTranscript(None));
-    assert_eq!(watch.borrow().as_deref(), None);
+    let target = BackgroundTarget {
+        kind: LocalAgentKind::ExecSession,
+        id: "exec-1".to_string(),
+    };
+    let _ = callback(&InlineEvent::WatchBackgroundTranscript(Some(target.clone())));
+    assert_eq!(*watch.borrow(), Some(target));
+    let _ = callback(&InlineEvent::WatchBackgroundTranscript(None));
+    assert_eq!(*watch.borrow(), None);
 }
 
 #[test]

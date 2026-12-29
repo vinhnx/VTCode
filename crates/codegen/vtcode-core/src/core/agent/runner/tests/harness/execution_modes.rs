@@ -770,3 +770,64 @@ async fn idle_question_is_never_assessed_as_success() {
     assert_eq!(result.outcome, TaskOutcome::StoppedNoAction);
     assert!(result.final_answer.is_none(), "an unanswered stop hands back no answer");
 }
+
+/// A headless run that answers while an explorer it started still works.
+async fn run_with_background_agent(
+    session: &str,
+    timeout_seconds: u64,
+    finish_after: Option<Duration>,
+) -> (TaskResults, Vec<String>) {
+    let temp = TempDir::new().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
+    cfg.agent.harness.continuation_policy = vtcode_config::core::agent::ContinuationPolicy::Off;
+    cfg.automation.full_auto.max_turns = 6;
+    cfg.subagents.default_timeout_seconds = timeout_seconds;
+    let mut runner = Box::pin(make_runner(&temp, cfg, session)).await;
+    let controller = runner.tool_registry.subagent_controller().expect("controller");
+    controller.insert_running_test_child("agent-1").await;
+    let provider = RecordingQueuedProvider::new(vec![
+        text_response("The explorer is still reading the crate."),
+        text_response("The crate has 3 modules."),
+    ]);
+    runner.provider_client = Box::new(provider.clone());
+    let child = finish_after.map(|delay| {
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            controller.finish_test_child("agent-1", "found 3 modules").await;
+        })
+    });
+    let result = Box::pin(runner.execute_task(&task("Describe the crate", session), &[]))
+        .await
+        .unwrap();
+    if let Some(child) = child {
+        child.await.unwrap();
+    }
+    let last_messages = provider
+        .recorded_requests()
+        .iter()
+        .map(|request| request.messages.last().unwrap().content.as_text().into_owned())
+        .collect();
+    (result, last_messages)
+}
+
+#[tokio::test]
+async fn headless_run_waits_for_its_background_agent_and_answers_with_the_result() {
+    let (result, asked) = run_with_background_agent("background-agent", 30, Some(Duration::from_millis(250))).await;
+    assert_eq!(asked.len(), 2, "the early answer must not end the run: {asked:?}");
+    assert!(asked[1].contains("agent_id=agent-1, status=completed; result=found 3 modules"), "{}", asked[1]);
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert_eq!(result.final_answer.as_deref(), Some("The crate has 3 modules."));
+}
+
+#[tokio::test]
+async fn headless_run_gives_up_on_an_agent_that_never_finishes() {
+    let (result, asked) = run_with_background_agent("stuck-agent", 1, None).await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(result.outcome.is_success(), "{:?}", result.outcome);
+    assert!(
+        result.warnings.iter().any(|warning| warning.contains("1 delegated agent(s)")),
+        "{:?}",
+        result.warnings
+    );
+}

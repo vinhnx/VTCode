@@ -137,31 +137,6 @@ fn local_agent(status: LocalAgentStatus, preview: &str) -> LocalAgentEntry {
     }
 }
 
-#[test]
-fn a_command_is_titled_by_its_script_and_an_agent_by_its_own_label() {
-    let title = |kind: LocalAgentKind, label: &str| {
-        let entry = LocalAgentEntry {
-            kind,
-            display_label: label.into(),
-            ..local_agent(LocalAgentStatus::Running, "")
-        };
-        crate::cli::desktop_server::subagents::subagents_changed("parent", &[entry]).entries[0]
-            .display_label
-            .clone()
-    };
-    for (label, expected) in [
-        ("/bin/zsh -c make test", "make test"),
-        ("bash -lc cd src && ls -la", "cd src && ls -la"),
-        ("cargo check --locked", "cargo check --locked"),
-        ("grep -c make test", "grep -c make test"),
-        ("/bin/zsh", "/bin/zsh"),
-        ("bash -c", "bash -c"),
-    ] {
-        assert_eq!(title(LocalAgentKind::ExecSession, label), expected);
-    }
-    assert_eq!(title(LocalAgentKind::Delegated, "bash -c explained"), "bash -c explained");
-}
-
 #[tokio::test]
 async fn session_pump_forwards_local_agents_once_per_change() {
     let state = std::sync::Arc::new(Mutex::new(ServerState {

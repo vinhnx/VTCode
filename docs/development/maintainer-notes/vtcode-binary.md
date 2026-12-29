@@ -96,6 +96,10 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
   unrelated overlays the modal cancels and the Exit event defers to the guard — never a silent exit.
 - `SubagentController::live_work()` is the one definition of live agents for the guard, the status row, and the
   turn-end wait. Do not filter `background` children out of it.
+- A result reaches the parent once: by `wait`, or by the completion note. `wait` and a model-issued `close` acknowledge it
+  (`acknowledge_finished_agent`, and `acknowledge_subprocess_end` keyed by run, since a subprocess id is reused). User
+  stops go through `SubagentController::stop_by_user`, which tells the parent without starting a turn; do not call `close`
+  from a user surface.
 - `Notify` wakes carry no meaning: a prompt closes on a wake only when the quit gate or a stop says so, and the tool
   wait keeps polling the same future. Treating a bare wake as an answer made the quit key confirm its own dialog.
 - Mid-turn quits use `state/ctrl_c/mid_turn_quit.rs`; the task that serves overlays during a turn shows the dialog.

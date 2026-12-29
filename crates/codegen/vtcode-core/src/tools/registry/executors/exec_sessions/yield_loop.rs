@@ -3,6 +3,9 @@
 
 use super::*;
 
+const USER_STOP_NOTE: &str =
+    "[vtcode] The user stopped this command. Any output above is partial. Do not run it again unless the user asks.";
+
 impl ToolRegistry {
     pub(super) async fn wait_for_exec_yield(
         &self,
@@ -283,8 +286,9 @@ impl ToolRegistry {
         output_config: &ExecRunOutputConfig,
         is_git_diff: bool,
         retain_completed_session: bool,
-        capture: PtyEphemeralCapture,
+        mut capture: PtyEphemeralCapture,
     ) -> Result<Value> {
+        let stopped = self.note_requested_stop(session_metadata.id.as_str(), &mut capture).await;
         let mut response = build_exec_filtered_response(
             session_metadata,
             command_display,
@@ -292,6 +296,9 @@ impl ToolRegistry {
             output_config,
             Some(session_metadata.id.as_str()),
         )?;
+        if stopped {
+            response["termination_requested"] = json!(true);
+        }
 
         let spool_safe_to_prune = self
             .attach_pipe_output_metadata(&mut response, session_metadata.id.as_str(), capture.exit_code.is_some())
@@ -316,7 +323,7 @@ impl ToolRegistry {
         max_tokens: Option<usize>,
         progress_tool_name: &'static str,
     ) -> Result<Value> {
-        let capture = self
+        let mut capture = self
             .capture_exec_session_output(
                 session.metadata.id.as_str(),
                 yield_duration,
@@ -328,8 +335,12 @@ impl ToolRegistry {
             .exec_session_metadata(session.metadata.id.as_str())
             .await
             .unwrap_or_else(|_| session.metadata.clone());
+        let stopped = self.note_requested_stop(session.metadata.id.as_str(), &mut capture).await;
         let mut response =
             build_exec_passthrough_response(&session_metadata, &session.command_display, &capture, max_tokens);
+        if stopped {
+            response["termination_requested"] = json!(true);
+        }
 
         let spool_safe_to_prune = self
             .attach_pipe_output_metadata(&mut response, session.metadata.id.as_str(), capture.exit_code.is_some())
@@ -343,6 +354,19 @@ impl ToolRegistry {
         .await?;
 
         Ok(response)
+    }
+
+    /// Whether the user ended this command. If so, its output says it: the exit
+    /// code alone reads like a crash, which invites the agent to run it again.
+    pub(super) async fn note_requested_stop(&self, session_id: &str, capture: &mut PtyEphemeralCapture) -> bool {
+        let stopped = capture.exit_code.is_some() && self.exec_sessions.stopped_by_user(session_id).await;
+        if stopped {
+            if !capture.output.is_empty() && !capture.output.ends_with('\n') {
+                capture.output.push('\n');
+            }
+            capture.output.push_str(USER_STOP_NOTE);
+        }
+        stopped
     }
 
     pub(super) async fn prune_session_if_exited(

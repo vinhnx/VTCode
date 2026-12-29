@@ -36,6 +36,7 @@ async fn public_session_controls_inspect_terminate_and_close() -> Result<()> {
         )
         .await?;
     assert!(terminated.get("exit_code").is_some(), "{terminated}");
+    assert!(!terminated.to_string().contains("user stopped"), "the agent ended this one: {terminated}");
     let closed = registry
         .execute_tool(
             tools::WRITE_STDIN,

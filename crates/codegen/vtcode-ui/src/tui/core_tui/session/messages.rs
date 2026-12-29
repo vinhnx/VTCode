@@ -9,7 +9,7 @@ use anstyle::Color as AnsiColorEnum;
 use std::cmp::min;
 use std::sync::Arc;
 
-use super::super::types::{InlineMessageKind, InlineSegment, InlineTextStyle};
+use super::super::types::{InlineCommand, InlineMessageKind, InlineSegment, InlineTextStyle, InlineTranscriptLine};
 use super::{CollapsedPaste, Session, message::MessageLine};
 use crate::tui::config::constants::ui;
 use crate::tui::ui::tui::types::InlineLinkRange;
@@ -426,6 +426,15 @@ impl Session {
         } else if kind != InlineMessageKind::Policy {
             self.thinking_runs.end_run();
         }
+    }
+
+    /// Replace the last `count` lines with `lines`, each of its own kind. A
+    /// reader who scrolled up keeps their place through the whole change.
+    pub(crate) fn replace_tail(&mut self, count: usize, lines: Vec<InlineTranscriptLine>) {
+        let pinned = self.pin_scroll_anchor();
+        self.replace_before_tail(0, count, InlineMessageKind::Agent, Vec::new(), None);
+        self.handle_command(InlineCommand::AppendLines { lines });
+        self.restore_pinned_anchor(pinned);
     }
 
     pub(crate) fn expand_collapsed_paste_at_line_index(&mut self, line_index: usize) -> bool {

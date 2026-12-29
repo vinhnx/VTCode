@@ -71,6 +71,10 @@ impl ToolRegistry {
             );
         }
 
+        if tool_name == tools::AGENT {
+            return self.agent_wait_has_news(args).await;
+        }
+
         if tool_name != tools::UNIFIED_EXEC {
             return false;
         }

@@ -45,7 +45,7 @@ pub(super) fn test_controller_config(workspace_root: PathBuf, vt_cfg: VTCodeConf
     }
 }
 
-fn test_child_record(
+pub(super) fn test_child_record(
     id: &str,
     session_id: &str,
     parent_thread_id: &str,
@@ -81,6 +81,7 @@ fn test_child_record(
         thread_handle: None,
         handle: None,
         closing: false,
+        closed_from: None,
         notify: Arc::new(Notify::new()),
         worktree_path: None,
         child_controller,
@@ -249,6 +250,7 @@ mod child_tools;
 mod finished_agents;
 mod live_work;
 mod model_resolution;
+mod owned_commands;
 mod parent_tool_ceiling;
 mod progress_checkpoint;
 mod send_input;

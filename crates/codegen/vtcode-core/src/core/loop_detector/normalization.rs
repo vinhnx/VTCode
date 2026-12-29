@@ -403,7 +403,7 @@ pub(super) fn hash_normalized_args(tool_name: &str, args: &serde_json::Value) ->
 
         for (key, value) in obj {
             if irrelevant_keys.contains(&key.as_str())
-                && !(matches!(base_name, tools::MATRIX | tools::TASK_TRACKER) && key == "action")
+                && !(matches!(base_name, tools::MATRIX | tools::TASK_TRACKER | tools::AGENT) && key == "action")
             {
                 continue;
             }

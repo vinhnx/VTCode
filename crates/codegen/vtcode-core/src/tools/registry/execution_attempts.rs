@@ -21,6 +21,8 @@ tokio::task_local! {
     pub(super) static RETRY_APPROVAL: std::cell::RefCell<Option<RetryApproval>>;
     /// `ExecutionPolicySnapshot::command_session_id` of the running request.
     pub(super) static COMMAND_SESSION_ID: Option<String>;
+    /// `ExecutionPolicySnapshot::invocation_id` of the running request.
+    pub(super) static INVOCATION_ID: Option<String>;
 }
 
 pub(super) struct RetryApproval {
@@ -144,10 +146,14 @@ impl ToolRegistry {
             )
         });
         let command_session_id = request.policy.command_session_id.clone();
+        let invocation_id = request.policy.invocation_id.clone();
         let attempts = COMMAND_SESSION_ID.scope(
             command_session_id,
-            RETRY_APPROVAL
-                .scope(std::cell::RefCell::new(None), self.execute_tool_request_attempts(request, &route_name)),
+            INVOCATION_ID.scope(
+                invocation_id,
+                RETRY_APPROVAL
+                    .scope(std::cell::RefCell::new(None), self.execute_tool_request_attempts(request, &route_name)),
+            ),
         );
         match fetch_budget {
             Some(budget) => budget.scope(attempts).await,

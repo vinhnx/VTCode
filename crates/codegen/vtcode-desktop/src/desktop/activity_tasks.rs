@@ -36,6 +36,21 @@ pub(super) struct TaskRow {
     pub(super) state: TaskState,
 }
 
+impl TaskRow {
+    /// What `session/task/stop` needs to end this task alone. `None` when it
+    /// has ended, or waits for approval and so has not started.
+    pub(super) fn stop_target(&self) -> Option<(&str, SubagentKind)> {
+        match &self.source {
+            TaskSource::Service { id, kind } if self.state.is_live() => Some((id, *kind)),
+            // The service finds a command by the call that started it.
+            TaskSource::Command { row_id, .. } if self.state == TaskState::Running => {
+                Some((row_id, SubagentKind::ExecSession))
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TaskState {
     Queued,
@@ -107,12 +122,19 @@ impl ActivityTasks {
         self.running.is_empty() && self.finished.is_empty()
     }
 
-    /// Whether the session-wide foreground stop would reach anything listed.
-    /// A command that waits for approval has nothing to stop yet.
-    pub(super) fn has_foreground_command(&self) -> bool {
-        self.running.iter().any(|task| {
-            task.state == TaskState::Running && matches!(task.source, TaskSource::Command { detached: false, .. })
+    /// Row ids of the commands that run in the foreground. One that waits for
+    /// approval has not started.
+    pub(super) fn foreground_commands(&self) -> impl Iterator<Item = &str> {
+        self.running.iter().filter_map(|task| match &task.source {
+            TaskSource::Command { row_id, detached: false } if task.state == TaskState::Running => {
+                Some(row_id.as_str())
+            }
+            _ => None,
         })
+    }
+
+    pub(super) fn has_foreground_command(&self) -> bool {
+        self.foreground_commands().next().is_some()
     }
 
     /// Running work that goes on beside the conversation.

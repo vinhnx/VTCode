@@ -14,7 +14,7 @@ pub fn agent_parameters() -> Value {
             "action": {
                 "type": "string",
                 "enum": ["spawn", "spawn_subprocess", "send_input", "resume", "wait", "close"],
-                "description": "spawn: delegate a scoped task to a child agent (requires message). spawn_subprocess: run a subagent defined with background: true as a managed background VT Code process (requires message). send_input: message one child (id) or up to 16 children (ids) (requires message or items); a running child receives it at its next turn or tool boundary, a finished child is restarted with it, and each target reports delivery live, queued, started, or interrupted. resume: reopen a completed or closed child from saved context (requires id). wait: block the current foreground turn until one or more children reach a terminal state, including managed background subprocess ids (requires ids). close: cancel a child and free its execution slot (requires id)."
+                "description": "spawn: delegate a scoped task to a child agent and return its id at once (requires message). spawn_subprocess: run a subagent defined with background: true as a managed background VT Code process (requires message). send_input: message one child (id) or up to 16 children (ids) (requires message or items); a running child receives it at its next turn or tool boundary, a finished child is restarted with it, and each target reports delivery live, queued, started, or interrupted. resume: reopen a completed or closed child from saved context (requires id). wait: block the current foreground turn until one child has a result you have not received, including managed background subprocess ids (requires ids); pending_ids names those still to come, so repeat the call to collect them. close: cancel a child or managed background subprocess and free its execution slot (requires id). A spawned child starts by itself: do not resume or message it to make it run. If you have nothing else to do, wait, or end your reply: unread results are delivered to you automatically."
             },
             "agent_type": {"type": "string", "description": agent_type_description("spawn or spawn_subprocess: ", " spawn_subprocess requires an agent defined with background: true.")},
             "message": {"type": "string", "description": "spawn or spawn_subprocess: task prompt. send_input: follow-up prompt for the child."},
@@ -26,14 +26,14 @@ pub fn agent_parameters() -> Value {
             "fork_context": {"type": "boolean", "description": "spawn: seed the child with the current thread history.", "default": false},
             "model": {"type": "string", "description": "spawn or spawn_subprocess: model override. Omit to use parent model."},
             "reasoning_effort": reasoning_effort_schema("spawn or spawn_subprocess: "),
-            "background": {"type": "boolean", "description": "spawn: run the child agent in background and return immediately.", "default": false},
+            "background": {"type": "boolean", "description": "spawn: mark the child as background work. Every spawn returns immediately; use wait when you need the result in this turn.", "default": false},
             "max_turns": {"type": "integer", "description": "spawn or spawn_subprocess: optional turn limit for the child."},
-            "id": {"type": "string", "description": "send_input, resume, or close: child agent id."},
+            "id": {"type": "string", "description": "send_input, resume, or close: child agent id. close also takes a managed background subprocess id."},
             "interrupt": {"type": "boolean", "description": "send_input: stop the child's current run at its next turn or tool boundary (aborted after a short grace period) and run this input ahead of earlier queued input (input the stopped run already accepted keeps its place first); false delivers it into the running work.", "default": false},
             "ids": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "wait: child agent ids to wait for, including managed background subprocess ids (background-<name>). Blocks the current foreground turn until one target reaches a terminal state or the wait times out. send_input: up to 16 child ids that all receive the same message; each target reports its own result."
+                "description": "wait: child agent ids to wait for, including managed background subprocess ids (background-<name>). Blocks the current foreground turn until one target has a new result or the wait times out. send_input: up to 16 child ids that all receive the same message; each target reports its own result."
             },
             "timeout_ms": {
                 "type": "integer",

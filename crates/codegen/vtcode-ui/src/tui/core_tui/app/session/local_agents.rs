@@ -1,5 +1,6 @@
+use crate::tui::config::constants::ui;
 use crate::tui::core_tui::session::list_navigator::ListNavigator;
-use crate::tui::core_tui::types::{ExecSessionAction, LocalAgentEntry, LocalAgentKind};
+use crate::tui::core_tui::types::{BackgroundTarget, ExecSessionAction, LocalAgentEntry, LocalAgentKind};
 use hashbrown::HashSet;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -16,9 +17,41 @@ pub(super) struct LocalAgentsState {
     /// Outer inline panel rect from the last paint (mouse hit-testing).
     panel_area: Option<ratatui::layout::Rect>,
     expanded: bool,
-    /// The row and key of a click that would end live work, until the user
-    /// confirms it or does something else.
-    stop_question: Option<(String, char)>,
+    /// The row of a click that would end live work, until the user confirms it
+    /// or does something else.
+    stop_question: Option<BackgroundTarget>,
+    /// Live rows that were asked to stop. Asking again forces them.
+    stop_requested: HashSet<BackgroundTarget>,
+}
+
+/// One line of the panel's list. Headings cannot be selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PanelRow {
+    Heading {
+        commands: bool,
+    },
+    /// Index into [`LocalAgentsState::entries`].
+    Entry(usize),
+}
+
+/// What `Ctrl+X` does to the selected row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StopStep {
+    Stop,
+    /// The row was asked to stop and is still running.
+    ForceStop,
+    /// Finished work leaves the list.
+    Remove,
+}
+
+impl StopStep {
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::ForceStop => "force stop",
+            Self::Remove => "remove",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,8 +66,11 @@ pub(super) enum LocalAgentsKeyResult {
 }
 
 impl LocalAgentsState {
-    pub(super) fn set_entries(&mut self, entries: Vec<LocalAgentEntry>) -> LocalAgentsUpdate {
-        let previous_id = self.selected_entry().map(|entry| entry.id.clone());
+    /// Take a new snapshot, grouped into subagents then commands with live work
+    /// first in each group. The selection follows its row.
+    pub(super) fn set_entries(&mut self, mut entries: Vec<LocalAgentEntry>) -> LocalAgentsUpdate {
+        entries.sort_by_key(|entry| (entry.kind.is_command(), !entry.is_loading()));
+        let previous = self.selected().zip(self.selected_entry().map(LocalAgentEntry::target));
         let next_active_ids = entries.iter().map(|entry| entry.id.clone()).collect::<HashSet<_>>();
         let has_new_delegated_entries = entries
             .iter()
@@ -42,20 +78,69 @@ impl LocalAgentsState {
         self.entries = entries;
         self.navigator.set_item_count(self.entries.len());
         self.active_ids = next_active_ids;
+        self.stop_requested
+            .retain(|target| self.entries.iter().any(|entry| entry.is_loading() && entry.target() == *target));
 
-        if self.entries.is_empty() {
-            return LocalAgentsUpdate { has_new_delegated_entries };
-        }
-
-        if let Some(previous_id) = previous_id
-            && let Some(index) = self.entries.iter().position(|entry| entry.id == previous_id)
-        {
+        if let Some(last) = self.entries.len().checked_sub(1) {
+            let index = previous.map_or(0, |(index, target)| {
+                // A removed row hands the selection to the row that took its place.
+                self.position(&target).unwrap_or(index.min(last))
+            });
             self.navigator.select_index(index);
-            return LocalAgentsUpdate { has_new_delegated_entries };
         }
-
-        self.navigator.select_first();
         LocalAgentsUpdate { has_new_delegated_entries }
+    }
+
+    fn position(&self, target: &BackgroundTarget) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.target() == *target)
+    }
+
+    pub(super) fn entry(&self, target: &BackgroundTarget) -> Option<&LocalAgentEntry> {
+        self.position(target).and_then(|index| self.entries.get(index))
+    }
+
+    /// The list as painted: each group with entries under its heading. The one
+    /// mapping between entries and lines, for painting, height, and clicks.
+    pub(super) fn panel_rows(&self) -> Vec<PanelRow> {
+        let mut rows = Vec::with_capacity(self.entries.len() + 2);
+        let mut group = None;
+        for (index, entry) in self.entries.iter().enumerate() {
+            let commands = entry.kind.is_command();
+            if group != Some(commands) {
+                group = Some(commands);
+                rows.push(PanelRow::Heading { commands });
+            }
+            rows.push(PanelRow::Entry(index));
+        }
+        rows
+    }
+
+    fn stop_requested(&self, entry: &LocalAgentEntry) -> bool {
+        self.stop_requested.contains(&entry.target())
+    }
+
+    /// A row's status as shown: a stop on its way counts as its own state.
+    pub(super) fn status_text(&self, entry: &LocalAgentEntry) -> String {
+        if entry.is_loading() && self.stop_requested(entry) {
+            "stopping".to_string()
+        } else {
+            entry.status.to_string()
+        }
+    }
+
+    /// What `Ctrl+X` does to the selected row now, if anything.
+    pub(super) fn stop_step(&self) -> Option<StopStep> {
+        let entry = self.selected_entry()?;
+        match (entry.kind, entry.is_loading()) {
+            (LocalAgentKind::Background | LocalAgentKind::ExecSession, true) if self.stop_requested(entry) => {
+                Some(StopStep::ForceStop)
+            }
+            // Closing a subagent is final: there is no harder way to end it.
+            (_, true) => Some(StopStep::Stop),
+            (LocalAgentKind::Delegated | LocalAgentKind::ExecSession, false) => Some(StopStep::Remove),
+            // Finished subprocesses have no dismissed state to move to.
+            (LocalAgentKind::Background, false) => None,
+        }
     }
 
     pub(super) fn entries(&self) -> &[LocalAgentEntry] {
@@ -140,32 +225,38 @@ impl LocalAgentsState {
         self.navigator.visible_rows()
     }
 
-    pub(super) fn scroll_offset(&self) -> usize {
-        self.navigator.scroll_offset()
-    }
-
-    pub(super) fn set_scroll_offset(&mut self, offset: usize) {
-        self.navigator.set_scroll_offset(offset);
-    }
-
     /// Whether a clicked hint has to be confirmed first. Only ending work that
     /// is still running does, because its progress is lost; the matching key
-    /// acts at once. A second click for the same row and key is the answer.
+    /// acts at once. A second click for the same row is the answer.
     pub(super) fn asks_before_stop(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
         let asked = self.stop_question.take();
-        let KeyCode::Char(key @ ('k' | 'x')) = code else {
-            // Esc answers the question instead of closing the drawer.
+        if code != KeyCode::Char('x') || modifiers != KeyModifiers::CONTROL {
+            // Esc answers the question instead of closing the panel.
             return asked.is_some() && code == KeyCode::Esc;
-        };
+        }
+        // Forcing work that was already asked to stop loses nothing new.
         let question = self
             .selected_entry()
-            .filter(|entry| entry.is_loading() && modifiers == KeyModifiers::CONTROL)
-            .map(|entry| (entry.id.clone(), key));
+            .filter(|_| self.stop_step() == Some(StopStep::Stop))
+            .map(LocalAgentEntry::target)
+            .filter(|target| !self.stop_requested.contains(target));
         if question.is_none() || question == asked {
             return false;
         }
         self.stop_question = question;
         true
+    }
+
+    /// Ask whether to stop the selected row. Unlike the hint, a row's own stop
+    /// button stays where it is while the question is open, so clicking it again
+    /// is no answer. Returns `false` when there is nothing to ask: the row was
+    /// already told to stop.
+    pub(super) fn ask_to_stop(&mut self) -> bool {
+        self.stop_question = self
+            .selected_entry()
+            .filter(|_| self.stop_step() == Some(StopStep::Stop))
+            .map(LocalAgentEntry::target);
+        self.stop_question.is_some()
     }
 
     pub(super) fn withdraw_stop_question(&mut self) {
@@ -174,19 +265,16 @@ impl LocalAgentsState {
 
     /// The hints that answer the open question, and the name of its row.
     pub(super) fn stop_question(&self) -> Option<(&'static str, &str)> {
-        let (id, key) = self.stop_question.as_ref()?;
-        let entry = self.selected_entry().filter(|entry| entry.id == *id && entry.is_loading())?;
-        // These sit left of the hints they replace, so that the second half of
+        let target = self.stop_question.as_ref()?;
+        let entry = self
+            .selected_entry()
+            .filter(|entry| entry.target() == *target && entry.is_loading())?;
+        // These sit left of the hint they replace, so that the second half of
         // a double click misses them.
-        let answers = if *key == 'k' {
-            "Ctrl+K stop it · Esc keep it"
-        } else {
-            "Ctrl+X close it · Esc keep it"
-        };
-        Some((answers, &entry.display_label))
+        Some(("Ctrl+X stop it · Esc keep", &entry.display_label))
     }
 
-    fn selected_entry(&self) -> Option<&LocalAgentEntry> {
+    pub(super) fn selected_entry(&self) -> Option<&LocalAgentEntry> {
         self.selected().and_then(|index| self.entries.get(index))
     }
 }
@@ -196,8 +284,12 @@ impl AppSession {
         self.local_agents_state.is_expanded()
     }
 
-    pub(crate) fn local_agents_entry_count(&self) -> usize {
-        self.local_agents_state.entries().len()
+    /// Lines the compact list asks for: its headings and a bounded number of
+    /// entries, or one line for the empty state.
+    pub(crate) fn local_agents_list_rows(&self) -> usize {
+        let entries = self.local_agents_state.entries().len();
+        let headings = self.local_agents_state.panel_rows().len() - entries;
+        entries.clamp(1, ui::INLINE_LIST_MAX_ROWS) + headings
     }
 
     pub(super) fn should_open_local_agents_with_down(
@@ -294,25 +386,19 @@ impl AppSession {
                 LocalAgentsKeyResult::Handled
             }
             KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if let Some(event) = self.selected_exec_session_action_event(ExecSessionAction::Preview) {
-                    LocalAgentsKeyResult::Emit(event)
-                } else {
-                    self.local_agents_state.move_selection_up();
-                    self.mark_dirty();
-                    LocalAgentsKeyResult::Handled
-                }
+                self.local_agents_state.move_selection_up();
+                self.mark_dirty();
+                LocalAgentsKeyResult::Handled
             }
             KeyCode::Char('r') | KeyCode::Char('R') if key.modifiers.contains(KeyModifiers::CONTROL) => self
-                .selected_exec_session_action_event(ExecSessionAction::Focus)
+                .selected_command_input_event()
                 .map_or(LocalAgentsKeyResult::NotHandled, LocalAgentsKeyResult::Emit),
             KeyCode::Char('o') | KeyCode::Char('O') if key.modifiers.contains(KeyModifiers::ALT) => self
                 .selected_local_agent_transcript_event()
                 .map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit),
-            KeyCode::Char('k') | KeyCode::Char('K') if key.modifiers.contains(KeyModifiers::CONTROL) => self
-                .selected_local_agent_stop_event()
-                .map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit),
-            KeyCode::Char('x') | KeyCode::Char('X') if key.modifiers.contains(KeyModifiers::CONTROL) => self
-                .selected_local_agent_force_cancel_event()
+            // Ctrl+K is the former stop key. It still works, unadvertised.
+            KeyCode::Char('x' | 'X' | 'k' | 'K') if key.modifiers.contains(KeyModifiers::CONTROL) => self
+                .stop_selected_event()
                 .map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit),
             KeyCode::Char('e') | KeyCode::Char('E') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.local_agents_state.toggle_expanded();
@@ -320,35 +406,22 @@ impl AppSession {
                 LocalAgentsKeyResult::Handled
             }
             KeyCode::Enter if owns_shortcuts => self
-                .selected_local_agent_inspect_event()
+                .open_selected_background_row()
                 .map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit),
             KeyCode::Esc => {
-                self.close_local_agents_drawer(true);
+                let stop_stream = self.close_local_agents_drawer(true);
                 self.mark_dirty();
-                LocalAgentsKeyResult::Handled
+                stop_stream.map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit)
             }
             _ => LocalAgentsKeyResult::NotHandled,
         }
     }
 
-    /// Enter on a row. A delegated child opens its transcript viewer right
-    /// here: routing it through a submitted `/agent inspect` would wait in
-    /// the input queue until the running turn ends.
-    pub(super) fn selected_local_agent_inspect_event(&mut self) -> Option<InlineEvent> {
-        let entry = self.local_agents_state.selected_entry()?.clone();
-        self.mark_dirty();
-        Some(InlineEvent::Submit(
-            match entry.kind {
-                LocalAgentKind::Delegated => return Some(self.open_subagent_viewer(&entry)),
-                LocalAgentKind::Background => {
-                    format!("/subprocesses inspect {}", entry.id)
-                }
-                LocalAgentKind::ExecSession => {
-                    return Some(InlineEvent::ExecSessionAction { id: entry.id, action: ExecSessionAction::Inspect });
-                }
-            }
-            .into(),
-        ))
+    /// Enter on a row shows its live transcript or output right here: a
+    /// submitted command would wait in the input queue until the turn ends.
+    pub(super) fn open_selected_background_row(&mut self) -> Option<InlineEvent> {
+        let target = self.local_agents_state.selected_entry()?.target();
+        Some(self.open_background_viewer(target))
     }
 
     fn selected_local_agent_transcript_event(&mut self) -> Option<InlineEvent> {
@@ -363,56 +436,40 @@ impl AppSession {
         Some(InlineEvent::OpenFileInEditor(path))
     }
 
-    fn selected_local_agent_stop_event(&mut self) -> Option<InlineEvent> {
-        let entry = self.local_agents_state.selected_entry()?.clone();
-        self.mark_dirty();
-        Some(InlineEvent::Submit(
-            match entry.kind {
-                LocalAgentKind::Delegated => {
-                    format!("/agent close {}", entry.id)
-                }
-                LocalAgentKind::Background => {
-                    format!("/subprocesses stop {}", entry.id)
-                }
-                LocalAgentKind::ExecSession => {
-                    return Some(InlineEvent::ExecSessionAction {
-                        id: entry.id,
-                        action: ExecSessionAction::GracefulTerminate,
-                    });
-                }
-            }
-            .into(),
-        ))
-    }
-
-    fn selected_local_agent_force_cancel_event(&mut self) -> Option<InlineEvent> {
-        let entry = self.local_agents_state.selected_entry()?.clone();
-        self.mark_dirty();
-        Some(InlineEvent::Submit(
-            match entry.kind {
-                LocalAgentKind::Delegated => {
-                    format!("/agent close {}", entry.id)
-                }
-                LocalAgentKind::Background => {
-                    format!("/subprocesses cancel {}", entry.id)
-                }
-                LocalAgentKind::ExecSession => {
-                    return Some(InlineEvent::ExecSessionAction {
-                        id: entry.id,
-                        action: ExecSessionAction::ForceTerminateOrClose,
-                    });
-                }
-            }
-            .into(),
-        ))
-    }
-
-    fn selected_exec_session_action_event(&mut self, action: ExecSessionAction) -> Option<InlineEvent> {
-        let entry = self.local_agents_state.selected_entry()?.clone();
-        if entry.kind != LocalAgentKind::ExecSession {
-            return None;
+    /// Stop, force, or remove the selected row, whichever it is due.
+    fn stop_selected_event(&mut self) -> Option<InlineEvent> {
+        let step = self.local_agents_state.stop_step()?;
+        let entry = self.local_agents_state.selected_entry()?;
+        let (kind, target) = (entry.kind, entry.target());
+        let id = target.id.clone();
+        if step == StopStep::Stop {
+            self.local_agents_state.stop_requested.insert(target);
         }
         self.mark_dirty();
-        Some(InlineEvent::ExecSessionAction { id: entry.id, action })
+        let command = match kind {
+            LocalAgentKind::Delegated => format!("/agent close {id}"),
+            LocalAgentKind::Background if step == StopStep::ForceStop => format!("/subprocesses cancel {id}"),
+            LocalAgentKind::Background => format!("/subprocesses stop {id}"),
+            LocalAgentKind::ExecSession => {
+                let action = if step == StopStep::Stop {
+                    ExecSessionAction::GracefulTerminate
+                } else {
+                    ExecSessionAction::ForceTerminateOrClose
+                };
+                return Some(InlineEvent::ExecSessionAction { id, action });
+            }
+        };
+        Some(InlineEvent::Submit(command.into()))
+    }
+
+    /// Send submitted lines to the selected command's stdin, or stop doing so.
+    fn selected_command_input_event(&mut self) -> Option<InlineEvent> {
+        let entry = self
+            .local_agents_state
+            .selected_entry()
+            .filter(|entry| entry.kind.is_command())?;
+        let id = entry.id.clone();
+        self.mark_dirty();
+        Some(InlineEvent::ExecSessionAction { id, action: ExecSessionAction::Focus })
     }
 }

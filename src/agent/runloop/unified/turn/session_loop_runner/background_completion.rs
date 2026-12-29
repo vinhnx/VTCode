@@ -5,7 +5,8 @@ use vtcode_core::exec::events::{
     HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ThreadEvent, ThreadItem, ThreadItemDetails,
 };
 use vtcode_core::subagents::{
-    BACKGROUND_COMPLETION_IDENTITY_CAPACITY, BackgroundCompletionEvent, BackgroundSubprocessStatus, SubagentController,
+    AGENT_NOTE_RESULT_MAX_BYTES, BACKGROUND_COMPLETION_IDENTITY_CAPACITY, BackgroundCompletionEvent,
+    BackgroundSubprocessStatus, SubagentController, bounded_note_field,
 };
 use vtcode_core::tools::exec_session::{ExecSessionCompletionEvent, MonitorWakeNote};
 
@@ -22,7 +23,8 @@ pub(crate) struct PendingBackgroundCompletions {
     events: BTreeMap<String, BackgroundCompletionEvent>,
     non_autonomous_identities: BTreeSet<String>,
     continuation_queued: bool,
-    observed_exec_sessions: BTreeSet<String>,
+    /// Completion identities whose result a tool call already returned.
+    observed_identities: BTreeSet<String>,
     /// Recently delivered completion identities, oldest first.
     ///
     /// Bounded by [`vtcode_core::subagents::BACKGROUND_COMPLETION_IDENTITY_CAPACITY`],
@@ -45,20 +47,25 @@ pub(crate) struct DrainBackgroundCompletionsResult {
 impl PendingBackgroundCompletions {
     pub(crate) fn observe_terminal_exec_results(&mut self, registry: &vtcode_core::tools::ToolRegistry) {
         self.record_terminal_exec_results(registry.take_observed_terminal_exec_results());
+        // `agent action=wait` and `close` return a managed subprocess's end.
+        if let Some(controller) = registry.subagent_controller() {
+            self.record_observed(controller.take_acknowledged_subprocess_runs());
+        }
     }
 
     fn record_terminal_exec_results(&mut self, session_ids: impl IntoIterator<Item = String>) {
-        self.observed_exec_sessions.extend(session_ids);
+        self.record_observed(session_ids.into_iter().map(|id| format!("exec:{id}:{id}")));
+    }
+
+    fn record_observed(&mut self, identities: impl IntoIterator<Item = String>) {
+        self.observed_identities.extend(identities);
         // Already delivered results must not occupy the bounded pending queue
         // and displace an unobserved failure. Canonical/UI delivery is separate.
-        let observed = &self.observed_exec_sessions;
         let consumed: Vec<String> = self
             .events
-            .iter()
-            .filter(|(_, event)| {
-                event.task_id == format!("exec:{}", event.exec_session_id) && observed.contains(&event.exec_session_id)
-            })
-            .map(|(identity, _)| identity.clone())
+            .keys()
+            .filter(|identity| self.observed_identities.contains(*identity))
+            .cloned()
             .collect();
         for identity in consumed {
             self.events.remove(&identity);
@@ -77,9 +84,14 @@ impl PendingBackgroundCompletions {
         self.delivered_identities.push_back(identity);
     }
 
-    fn exec_result_observed(&self, event: &BackgroundCompletionEvent) -> bool {
-        event.task_id == format!("exec:{}", event.exec_session_id)
-            && self.observed_exec_sessions.contains(&event.exec_session_id)
+    fn result_observed(&self, event: &BackgroundCompletionEvent) -> bool {
+        self.observed_identities.contains(&completion_identity(event))
+    }
+
+    /// Whether another completion fits. While it does not, the rest stays in
+    /// its channel, so a burst during a long turn is delivered in parts.
+    fn has_room(&self) -> bool {
+        self.events.len() < MAX_PENDING_BACKGROUND_COMPLETIONS
     }
 
     /// Move finished delegated agents into the queue, as far as it has room.
@@ -88,7 +100,14 @@ impl PendingBackgroundCompletions {
         let room = MAX_PENDING_BACKGROUND_COMPLETIONS.saturating_sub(self.events.len());
         let finished = controller.take_finished_agents(room);
         for event in &finished {
-            let _ = self.events.insert(completion_identity(event), event.clone());
+            let identity = completion_identity(event);
+            // The user stopped this agent; that is no reason to start a turn.
+            if event.termination_requested {
+                let _ = self.non_autonomous_identities.insert(identity.clone());
+            } else {
+                let _ = self.non_autonomous_identities.remove(&identity);
+            }
+            let _ = self.events.insert(identity, event.clone());
         }
         finished
     }
@@ -98,7 +117,7 @@ impl PendingBackgroundCompletions {
         if self.events.contains_key(&identity) || self.delivered_identities.contains(&identity) {
             return false;
         }
-        if self.exec_result_observed(&event) {
+        if self.result_observed(&event) {
             self.remember_delivered(identity);
             // Explicit background sessions retain canonical/UI delivery even
             // when awaited synchronously; detached foreground sessions that
@@ -131,12 +150,7 @@ impl PendingBackgroundCompletions {
         user_input_queued: bool,
         runtime_follow_up_pending: bool,
     ) -> bool {
-        self.events.keys().any(|identity| {
-            !self.non_autonomous_identities.contains(identity)
-                && !self.events.get(identity).is_some_and(|event| self.exec_result_observed(event))
-        }) && !self.continuation_queued
-            && !user_input_queued
-            && !runtime_follow_up_pending
+        self.needs_a_turn() && !self.continuation_queued && !user_input_queued && !runtime_follow_up_pending
     }
 
     pub(crate) fn suppress_autonomous_continuation(&mut self, identity: String) {
@@ -145,10 +159,18 @@ impl PendingBackgroundCompletions {
 
     pub(crate) fn mark_continuation_queued(&mut self) {
         // A follow-up owned by another completion source cannot latch this queue.
-        self.continuation_queued = self.events.keys().any(|identity| {
-            !self.non_autonomous_identities.contains(identity)
-                && !self.events.get(identity).is_some_and(|event| self.exec_result_observed(event))
-        });
+        self.continuation_queued = self.needs_a_turn();
+    }
+
+    /// Whether the queue holds a result that the parent should act on now.
+    ///
+    /// Notices that do not start a turn by themselves do once they fill the
+    /// queue: results behind them could never arrive otherwise.
+    fn needs_a_turn(&self) -> bool {
+        !self.has_room()
+            || self.events.iter().any(|(identity, event)| {
+                !self.non_autonomous_identities.contains(identity) && !self.result_observed(event)
+            })
     }
 
     pub(crate) fn take_transient_note(&mut self) -> Option<String> {
@@ -165,7 +187,7 @@ impl PendingBackgroundCompletions {
             .map(|(identity, _)| identity.clone())
             .collect::<Vec<_>>();
         let mut note = String::from(
-            "Authoritative background subprocess completions received. Use these terminal states directly; do not poll or wait for these tasks again:\n",
+            "Authoritative background completions received. Use these terminal states directly and do not poll these tasks again; read an agent's full result once, only if you need it:\n",
         );
         let full_lines = self.events.values().map(render_completion_line).collect::<Vec<_>>();
         let use_compact_lines =
@@ -200,34 +222,17 @@ impl PendingBackgroundCompletions {
     }
 }
 
-/// A delegated agent completes or fails; "stopped" describes a subprocess.
 fn completion_status_label(event: &BackgroundCompletionEvent) -> &'static str {
-    match (&event.delegated_agent, event.status) {
-        (Some(_), BackgroundSubprocessStatus::Error) => "failed",
-        (Some(_), _) => "completed",
-        (None, status) => status.as_str(),
+    if event.delegated_agent.is_some() {
+        event.agent_status_label()
+    } else {
+        event.status.as_str()
     }
-}
-
-/// The full summary is not repeated here: `wait` on a finished agent returns
-/// it at once.
-fn render_agent_line(event: &BackgroundCompletionEvent, max_field_bytes: usize) -> String {
-    let result = event
-        .error
-        .as_deref()
-        .or(event.summary.as_deref())
-        .unwrap_or("no summary recorded");
-    format!(
-        "- agent_id={}, status={}; result={}; full result: agent action=wait with this id (returns immediately)\n",
-        bounded_completion_field(&event.task_id),
-        completion_status_label(event),
-        bounded_completion_field_with_limit(result, max_field_bytes),
-    )
 }
 
 fn render_completion_line(event: &BackgroundCompletionEvent) -> String {
     if event.delegated_agent.is_some() {
-        return render_agent_line(event, BACKGROUND_COMPLETION_FIELD_MAX_BYTES);
+        return event.agent_note_line(AGENT_NOTE_RESULT_MAX_BYTES);
     }
     let summary = event
         .summary
@@ -285,16 +290,16 @@ fn render_completion_line(event: &BackgroundCompletionEvent) -> String {
 
 fn render_compact_completion_line(event: &BackgroundCompletionEvent) -> String {
     if event.delegated_agent.is_some() {
-        return render_agent_line(event, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES);
+        return event.agent_note_line(BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES);
     }
     let exit = event.exit_code.map(|code| format!(", exit_code={code}")).unwrap_or_default();
     format!(
         "- task_id={}, status={}{}; session_id={}, exec_session_id={}\n",
-        bounded_completion_field_with_limit(&event.task_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES),
+        bounded_note_field(&event.task_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES),
         event.status.as_str(),
         exit,
-        bounded_completion_field_with_limit(&event.session_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES),
-        bounded_completion_field_with_limit(&event.exec_session_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES,),
+        bounded_note_field(&event.session_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES),
+        bounded_note_field(&event.exec_session_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES,),
     )
 }
 
@@ -307,7 +312,7 @@ pub(crate) fn drain_background_completions(
     };
 
     let mut result = DrainBackgroundCompletionsResult::default();
-    loop {
+    while pending.has_room() {
         match receiver.try_recv() {
             Ok(event) => {
                 if pending.push(event.clone()) {
@@ -338,7 +343,7 @@ pub(crate) fn drain_exec_session_completions(
     };
 
     let mut result = DrainBackgroundCompletionsResult::default();
-    loop {
+    while pending.has_room() {
         match receiver.try_recv() {
             Ok(event) if event.managed_background => {}
             Ok(event) => {
@@ -419,20 +424,7 @@ pub(crate) fn completion_identity(event: &BackgroundCompletionEvent) -> String {
 }
 
 fn bounded_completion_field(value: &str) -> String {
-    bounded_completion_field_with_limit(value, BACKGROUND_COMPLETION_FIELD_MAX_BYTES)
-}
-
-fn bounded_completion_field_with_limit(value: &str, max_bytes: usize) -> String {
-    let without_controls: String = value
-        .chars()
-        .map(|character| if character.is_control() { ' ' } else { character })
-        .collect();
-    let collapsed = vtcode_commons::formatting::collapse_whitespace(&without_controls);
-    let redacted = vtcode_commons::sanitizer::redact_secrets(collapsed);
-    if redacted.len() <= max_bytes {
-        return redacted;
-    }
-    vtcode_commons::formatting::truncate_byte_budget(&redacted, max_bytes.saturating_sub(3), "...")
+    bounded_note_field(value, BACKGROUND_COMPLETION_FIELD_MAX_BYTES)
 }
 
 /// Header framing monitor output as untrusted data for the model.
@@ -516,7 +508,7 @@ pub(crate) fn format_completion_banner(event: &BackgroundCompletionEvent) -> Str
     let exit = event.exit_code.map(|code| format!(" (exit {code})")).unwrap_or_default();
     if let Some(label) = &event.delegated_agent {
         let detail = event.error.as_deref().unwrap_or(detail);
-        let detail = bounded_completion_field_with_limit(detail, BACKGROUND_COMPLETION_BANNER_MAX_BYTES);
+        let detail = bounded_note_field(detail, BACKGROUND_COMPLETION_BANNER_MAX_BYTES);
         format!("Agent {label} {}: {detail}", completion_status_label(event))
     } else if event.foreground_detached {
         format!("{detail}{exit}")

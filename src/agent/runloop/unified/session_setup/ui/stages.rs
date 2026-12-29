@@ -160,7 +160,7 @@ pub(super) async fn configure_terminal_and_tasks(
     config: &CoreAgentConfig,
     settings_snapshot: &crate::agent::runloop::unified::session_settings::SharedSettingsSnapshot,
     editor_open_dispatcher: &Arc<crate::agent::runloop::unified::session_setup::EditorOpenDispatcher>,
-    subagent_watch: &SubagentWatchReceiver,
+    background_watch: &BackgroundWatchReceiver,
     vt_cfg: Option<&VTCodeConfig>,
     session_state: &SessionState,
 ) -> TerminalSetupFlow {
@@ -329,9 +329,15 @@ pub(super) async fn configure_terminal_and_tasks(
     }));
     let tool_registry = session_state.tool_registry.as_ref();
     let controller = tool_registry.and_then(|r| r.subagent_controller());
-    let exec_manager = tool_registry.map(|r| r.exec_session_manager());
-    let background_subprocess_task_guard = exec_manager.map(|exec_manager| {
-        spawn_agent_palette_and_background_refresh(handle, controller, exec_manager, vt_cfg, subagent_watch.clone())
+    let background_subprocess_task_guard = tool_registry.map(|registry| {
+        spawn_agent_palette_and_background_refresh(
+            handle,
+            controller,
+            registry.exec_session_manager(),
+            registry.workspace_root_owned(),
+            vt_cfg,
+            background_watch.clone(),
+        )
     });
     TerminalSetupFlow::Proceed(Box::new(TerminalSetupParts {
         renderer,

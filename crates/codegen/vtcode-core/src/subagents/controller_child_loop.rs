@@ -281,6 +281,7 @@ impl SubagentController {
             Some(child_cfg.clone()),
         ))
         .await?;
+        let mut owned_commands = owned_commands::OwnedCommands::new(runner.tool_registry());
         runner.set_quiet(true);
         runner.set_subagent_mode(true);
         if spec.is_read_only() {
@@ -418,6 +419,9 @@ impl SubagentController {
             SUBAGENT_PROGRESS_CHECKPOINT_INTERVAL,
         )
         .await;
+        if !owned_commands.end().await {
+            tracing::warn!(child_id, "Not every command of the finished agent was confirmed gone");
+        }
         // Close live admission before draining so no parent message can land
         // in the channel after this point; later sends queue normally.
         {

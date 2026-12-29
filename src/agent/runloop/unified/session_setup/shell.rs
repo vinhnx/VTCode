@@ -63,8 +63,8 @@ pub(crate) struct SessionShell {
         tokio::sync::mpsc::UnboundedSender<crate::agent::runloop::unified::session_settings::SessionSettingsControl>,
     pub editor_open_dispatcher: Arc<EditorOpenDispatcher>,
     pub exec_sessions: SharedExecSessions,
-    /// The delegated child the subagent transcript viewer shows.
-    pub subagent_watch: super::ui::SubagentWatchReceiver,
+    /// The row the background viewer shows.
+    pub background_watch: super::ui::BackgroundWatchReceiver,
     pub default_placeholder: Option<String>,
     pub skip_confirmations: bool,
     pub legacy_key_bindings: HashMap<String, Vec<String>>,
@@ -126,7 +126,7 @@ pub(crate) async fn initialize_session_shell(
     let (settings_event_sender, settings_event_receiver) = tokio::sync::mpsc::unbounded_channel();
 
     let exec_sessions: SharedExecSessions = Arc::new(std::sync::OnceLock::new());
-    let (subagent_watch_sender, subagent_watch) = super::ui::subagent_watch_channel();
+    let (background_watch_sender, background_watch) = super::ui::background_watch_channel();
     let (live_action_sender, live_action_receiver) = tokio::sync::mpsc::unbounded_channel();
     let interrupt_callback = SessionEventRoutes {
         state: ctrl_c_state.clone(),
@@ -137,7 +137,7 @@ pub(crate) async fn initialize_session_shell(
         editor_open: editor_open_dispatcher.clone(),
         workspace: config.workspace.clone(),
         exec_sessions: exec_sessions.clone(),
-        subagent_watch: subagent_watch_sender,
+        background_watch: background_watch_sender,
     }
     .into_callback();
     let focus_callback: FocusChangeCallback = Arc::new(set_global_terminal_focused);
@@ -184,7 +184,7 @@ pub(crate) async fn initialize_session_shell(
             settings_sender,
             editor_open_dispatcher,
             exec_sessions,
-            subagent_watch,
+            background_watch,
             default_placeholder,
             skip_confirmations,
             legacy_key_bindings,
@@ -284,7 +284,7 @@ pub(crate) async fn initialize_session_shell(
         settings_sender,
         editor_open_dispatcher,
         exec_sessions,
-        subagent_watch,
+        background_watch,
         default_placeholder,
         skip_confirmations,
         legacy_key_bindings,

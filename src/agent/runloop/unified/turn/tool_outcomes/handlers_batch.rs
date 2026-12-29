@@ -306,6 +306,7 @@ async fn execute_parallel_group_inner<'a, 'b>(
                 // validate_tool_call before parallel execution; the registry
                 // must not re-admit it on the shared gateway.
                 true,
+                Some(&harness_item_id),
             )
             .await;
             let mut outcome = crate::agent::runloop::unified::tool_pipeline::ToolPipelineOutcome::from_status(status);

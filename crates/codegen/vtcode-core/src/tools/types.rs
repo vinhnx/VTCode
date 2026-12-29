@@ -315,13 +315,16 @@ impl From<VTCodePtySession> for VTCodeExecSession {
 }
 
 impl VTCodeExecSession {
-    /// Single owner for `Local Agents` command display (`cargo check --locked`).
+    /// Single owner for background command display (`cargo check --locked`).
+    /// A command that runs through a shell shows as its script alone: the
+    /// wrapper is the same for every command and hides what differs.
     #[must_use]
     pub fn command_label(&self) -> String {
-        std::iter::once(self.command.as_str())
-            .chain(self.args.iter().map(String::as_str))
-            .collect::<Vec<_>>()
-            .join(" ")
+        let argv: Vec<String> = std::iter::once(&self.command).chain(&self.args).cloned().collect();
+        match crate::command_safety::shell_parser::shell_inline_script(&argv) {
+            Some(script) if argv.len() == 3 && script == argv[2] => script.to_owned(),
+            _ => argv.join(" "),
+        }
     }
 
     /// Single owner for `running` / `exited (code)` / `unknown` display so the
@@ -381,7 +384,20 @@ mod tests {
     }
 
     #[test]
-    fn exec_command_label_joins_command_and_args() {
-        assert_eq!(test_session(None, None).command_label(), "/bin/zsh -c cargo check");
+    fn exec_command_label_shows_the_script_without_its_shell() {
+        for (command, args, expected) in [
+            ("/bin/zsh", &["-c", "make test"][..], "make test"),
+            ("bash", &["-lc", "cd src && ls -la"], "cd src && ls -la"),
+            // Only a whole `shell -c script` call is a wrapper.
+            ("/bin/zsh", &["-c", "make test", "extra"], "/bin/zsh -c make test extra"),
+            ("bash", &["-c"], "bash -c"),
+            ("grep", &["-c", "make"], "grep -c make"),
+            ("cargo", &["check", "--locked"], "cargo check --locked"),
+        ] {
+            let mut session = test_session(None, None);
+            session.command = command.to_string();
+            session.args = args.iter().map(ToString::to_string).collect();
+            assert_eq!(session.command_label(), expected);
+        }
     }
 }

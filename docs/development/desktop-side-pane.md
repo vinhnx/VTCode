@@ -25,16 +25,18 @@ Closing several tabs asks first when that would end a program running in Termina
 - **Overview** shows the workspace, branch, sandbox, trust, context use, plan progress, and change totals the window
   already holds.
 - **Activity** lists commands and agents: running ones first, then up to 100 finished ones in a section that folds. A
-  row expands to its command and the end of its output. A command that needs your approval reads **Waiting** and counts
-  no time until you allow it. Background work is timed from the start the service reports; other durations are what this
-  window observed, so restored entries show none. **Stop** on a background command or an agent ends that one after a
-  confirmation; the header's stop cancels foreground commands only. **Clear** takes finished work off this list and
-  leaves the conversation as it is. A background agent that another session of the workspace started is listed here too,
-  but only that session can stop it. An agent with a transcript opens in the same tab, with its prompt, its messages,
-  and a box to send it more; `Escape` goes back to the list. A message that is not delivered stays in the box, and is
-  reported in the list when you have left that agent. A command launched in the background can read as completed until
-  its first progress report, because its launching tool call has completed. One that ends or is stopped during a turn
-  reads as ended here at once; its row in the conversation follows when the turn ends.
+  row expands to its command and the end of its output. A command that needs your approval reads **Waiting** and
+  counts no time until you allow it. Background work is timed from the start the service reports; other durations are
+  what this window observed, so restored entries show none. Each running command and agent has its own stop button,
+  which ends that one after a confirmation and leaves the turn and all other work running. The agent is told that you
+  stopped the command. **Stop commands** in the header does the same for every foreground command. **Clear** takes
+  finished work off this list and leaves the conversation as it is. A background agent that another session of the
+  workspace started is listed here too, but only that session can stop it. An agent with a transcript opens in the
+  same tab, with its prompt, its messages, and a box to send it more; `Escape` goes back to the list. A message that
+  is not delivered stays in the box, and is reported in the list when you have left that agent. A command launched in
+  the background can read as completed until its first progress report, because its launching tool call has completed.
+  One that ends or is stopped during a turn reads as ended here at once; its row in the conversation follows when the
+  turn ends.
 - **Changes** shows the [agent's recorded edits or the working tree](desktop-workspace.md#changes).
 - **Plan** shows the plan waiting for approval, or the newest one in the conversation, and says when it was not updated
   since your last message.

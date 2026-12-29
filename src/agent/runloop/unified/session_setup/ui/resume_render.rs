@@ -189,7 +189,7 @@ pub(crate) fn build_structured_resume_lines(
 /// from pre-removal sessions) is persisted in history for prompt-prefix
 /// stability, but it is not part of the conversation the user had, so the
 /// resume transcript omits it.
-fn is_persisted_request_context(message: &uni::Message) -> bool {
+pub(super) fn is_persisted_request_context(message: &uni::Message) -> bool {
     vtcode_core::utils::session_archive::is_internal_session_context(
         message.role,
         &message.content.as_text(),

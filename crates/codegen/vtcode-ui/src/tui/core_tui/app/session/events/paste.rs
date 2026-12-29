@@ -30,6 +30,11 @@ pub(crate) fn handle_paste(session: &mut Session, content: &str) -> Option<Inlin
         return Some(InlineEvent::Submit(submitted.into()));
     }
 
+    // The viewer is read-only, and the composer beneath it is not in use.
+    if session.background_viewer_visible() {
+        return None;
+    }
+
     if let Some(viewer) = session.tool_output_viewer_state_mut()
         && viewer.search_active()
     {

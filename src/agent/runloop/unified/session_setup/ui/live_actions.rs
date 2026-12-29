@@ -18,6 +18,7 @@ use crate::agent::runloop::unified::inline_events::{exec_session_actions, review
 use crate::agent::runloop::unified::session_settings::{
     SharedSettingsSnapshot, read_settings_snapshot, tool_display_mode_notice,
 };
+use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::stop_requests::{StopHandleSlot, host_exec_registry, host_goal_handles};
 use crate::agent::runloop::unified::text_editor::{edit_draft, open_tool_output, scroll_tool_output};
@@ -82,8 +83,14 @@ impl LiveActionContext {
         let handle = &self.handle;
         match action {
             LiveAction::ExecSession { id, action } => {
-                let exec_sessions = self.registry().map(|registry| registry.exec_session_manager());
-                exec_session_actions::run(renderer, handle, exec_sessions.as_ref(), &id, action).await
+                let registry = self.registry();
+                let exec_sessions = registry.as_ref().map(ToolRegistry::exec_session_manager);
+                exec_session_actions::run(renderer, handle, exec_sessions.as_ref(), &id, action).await?;
+                // The row shows the result now, not at the next periodic refresh.
+                if let (Some(registry), Some(exec_sessions)) = (registry, exec_sessions) {
+                    refresh_local_agents(handle, registry.subagent_controller().as_ref(), exec_sessions).await?;
+                }
+                Ok(())
             }
             LiveAction::ForceCancel => {
                 let registry = self.registry();

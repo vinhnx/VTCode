@@ -16,7 +16,7 @@ use vtcode_ui::tui::app::{EventDisposition, InlineEvent, InlineEventCallback, Su
 
 use super::EditorOpenDispatcher;
 use super::shell::SharedExecSessions;
-use super::ui::{LiveAction, SubagentWatchSender};
+use super::ui::{BackgroundWatchSender, LiveAction};
 use crate::agent::runloop::slash_commands::{SubprocessManagerAction, parse_live_slash_command};
 use crate::agent::runloop::unified::inline_events::EVIDENCE_LINK_PREFIX;
 use crate::agent::runloop::unified::state::{CtrlCState, steer_seq_from_entry_id};
@@ -31,7 +31,7 @@ pub(crate) struct SessionEventRoutes {
     pub(crate) editor_open: Arc<EditorOpenDispatcher>,
     pub(crate) workspace: PathBuf,
     pub(crate) exec_sessions: SharedExecSessions,
-    pub(crate) subagent_watch: SubagentWatchSender,
+    pub(crate) background_watch: BackgroundWatchSender,
 }
 
 impl SessionEventRoutes {
@@ -115,9 +115,9 @@ impl SessionEventRoutes {
             }
             InlineEvent::Pause => self.send_steering(SteeringMessage::Pause),
             InlineEvent::Resume => self.send_steering(SteeringMessage::Resume),
-            // Served by the subagent transcript feeder.
-            InlineEvent::WatchSubagentTranscript(id) => {
-                self.subagent_watch.send_replace(id.clone());
+            // Served by the background transcript feeder.
+            InlineEvent::WatchBackgroundTranscript(target) => {
+                self.background_watch.send_replace(target.clone());
                 EventDisposition::Consumed
             }
             InlineEvent::BackgroundOperation => {

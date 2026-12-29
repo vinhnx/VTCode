@@ -733,7 +733,7 @@ impl Session {
             return self.foreground_pty_background_hint();
         }
 
-        Some(format!("↓ or Alt+S local agents · {} background", self.background_shortcut_label()))
+        Some(format!("↓ or Alt+S background tasks · {} background", self.background_shortcut_label()))
     }
 
     /// Appends the local-agents hint spans. Returns the clickable column
@@ -763,11 +763,11 @@ impl Session {
         let mut ctas = Vec::new();
         match agents {
             Some("") => {}
-            Some("↓ or Alt+S local agents · ") => {
+            Some("↓ or Alt+S background tasks · ") => {
                 let start = push(spans, "", dim_style);
                 push(spans, "↓ or ", label_style);
                 push(spans, "Alt+S", key_style);
-                let end = push(spans, " local agents", label_style);
+                let end = push(spans, " background tasks", label_style);
                 ctas.push((start, end, CtaCommand::ToggleLocalAgents));
                 push(spans, " · ", dim_style);
             }

@@ -47,6 +47,7 @@ async fn spawn_rejects_fourth_active_subagent() {
                     thread_handle: None,
                     handle: None,
                     closing: false,
+                    closed_from: None,
                     notify: Arc::new(Notify::new()),
                     worktree_path: None,
                     child_controller: None,
@@ -460,7 +461,7 @@ async fn background_subprocess_rejects_worktree_isolation() {
     set_discovered_isolation(&controller, "background-demo", IsolationMode::Worktree).await;
 
     let err = controller
-        .ensure_background_record_running("background-demo", None, 0, None)
+        .ensure_background_record_running("background-demo", None, None, 0, None)
         .await
         .expect_err("background subprocess cannot honor worktree isolation");
     assert!(err.to_string().contains("background subprocess subagents"), "{err:#}");

@@ -141,14 +141,14 @@ fn exited_exec_entries_do_not_drive_shimmer_while_running_ones_do() {
     // indicator to a finished summary and must stop the loading shimmer.
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![exited] });
     assert!(!session.core.has_background_activity());
-    assert_eq!(session.core.background_activity_status_text().as_deref(), Some("1 agent finished"));
+    assert_eq!(session.core.background_activity_status_text().as_deref(), Some("1 background task finished"));
     assert!(!TuiSessionDriver::has_status_spinner(&session));
 
     let rendered = session.core.render_input_status_line(VIEW_WIDTH).expect("input status line");
     let text = rendered.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
-    assert!(!text.contains("background task"), "exited exec must not shimmer, got: {text:?}");
-    assert!(text.contains("1 agent finished"), "finished summary should show, got: {text:?}");
-    assert!(text.contains("local agents"), "retained exec must keep the drawer hint, got: {text:?}");
+    assert!(!text.contains("Running"), "exited exec must not shimmer, got: {text:?}");
+    assert!(text.contains("1 background task finished"), "finished summary should show, got: {text:?}");
+    assert!(text.contains("background tasks"), "retained exec must keep the drawer hint, got: {text:?}");
 }
 #[test]
 fn live_delegated_agents_read_as_waiting() {

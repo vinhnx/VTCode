@@ -34,11 +34,12 @@ impl AppSession {
             Some(TransientSurface::FloatingOverlay) => self.close_overlay(),
             Some(TransientSurface::DiffPreview) => self.close_diff_overlay(),
             Some(TransientSurface::ToolOutputViewer) => self.close_tool_output_viewer(),
-            // Only the user opens and closes the subagent viewer. Hosts send
-            // this close for a prompt they showed, which the UI usually closed
+            // The task and goal panels are persistent.
+            Some(TransientSurface::TaskPanel | TransientSurface::GoalPanel) => {}
+            // Only the user closes an open background viewer. Hosts send this
+            // close for a prompt they showed, which the UI usually closed
             // already as it was answered; the viewer beneath must survive it.
-            // The task and goal panels are likewise persistent.
-            Some(TransientSurface::SubagentTranscript | TransientSurface::TaskPanel | TransientSurface::GoalPanel) => {}
+            Some(TransientSurface::LocalAgents) if self.background_viewer_visible() => {}
             Some(TransientSurface::HistoryPicker) => self.close_history_picker(),
             Some(TransientSurface::AgentPalette) => self.close_agent_palette(),
             Some(TransientSurface::FilePalette) => self.close_file_palette(),
@@ -51,17 +52,22 @@ impl AppSession {
     }
 
     pub(crate) fn open_local_agents_drawer(&mut self, auto_opened: bool) {
-        self.local_agents_auto_opened = auto_opened;
+        // A new agent does not make a panel the user opened close by itself.
+        self.local_agents_auto_opened = auto_opened && (!self.local_agents_visible() || self.local_agents_auto_opened);
         self.set_local_agents_focus(!auto_opened || (self.local_agents_visible() && self.local_agents_focused()));
         self.show_transient_surface(TransientSurface::LocalAgents);
     }
 
-    pub(crate) fn close_local_agents_drawer(&mut self, clear_auto_opened: bool) {
+    /// Close the panel, and with it an open viewer. A caller that can emit
+    /// events passes on the returned one, which stops the host's stream.
+    pub(crate) fn close_local_agents_drawer(&mut self, clear_auto_opened: bool) -> Option<InlineEvent> {
         if clear_auto_opened {
             self.local_agents_auto_opened = false;
         }
+        let stop_stream = self.close_background_viewer();
         self.local_agents_state.withdraw_stop_question();
         self.close_transient_surface(TransientSurface::LocalAgents);
+        stop_stream
     }
 
     pub(crate) fn sync_transient_focus(&mut self) {

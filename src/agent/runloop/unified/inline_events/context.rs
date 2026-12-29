@@ -385,8 +385,8 @@ impl<'a> InlineEventContext<'a> {
             | InlineEvent::FileSelected(_)
             | InlineEvent::HistoryPrevious
             | InlineEvent::HistoryNext
-            // Served from the session event callback (subagent transcript feeder).
-            | InlineEvent::WatchSubagentTranscript(_) => self.input_processor().passive(),
+            // Served from the session event callback (background transcript feeder).
+            | InlineEvent::WatchBackgroundTranscript(_) => self.input_processor().passive(),
         };
 
         Ok(action)

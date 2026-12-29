@@ -1,6 +1,30 @@
 //! Prompt-cache key derivation and session-affinity routing.
 
 use super::OpenAIPromptCacheKeyMode;
+use vtcode_commons::utils::calculate_sha256;
+
+/// Longest `prompt_cache_key` OpenAI accepts. Longer keys fail the request with
+/// `string_above_max_length`.
+const MAX_CACHE_KEY_BYTES: usize = 64;
+
+/// Hex digits kept from the lineage digest: 160 bits, and short enough that
+/// every namespace still fits [`MAX_CACHE_KEY_BYTES`].
+const LINEAGE_DIGEST_HEX: usize = 40;
+
+/// Format `vtcode:{namespace}:{lineage}` within [`MAX_CACHE_KEY_BYTES`].
+///
+/// A lineage that fits is sent as is. A longer one (a child session id carries
+/// its parent's id) is replaced by a digest of the whole lineage, so siblings
+/// that share a long prefix keep distinct keys.
+fn namespaced_key(namespace: &str, lineage: &str) -> String {
+    let key = format!("vtcode:{namespace}:{lineage}");
+    if key.len() <= MAX_CACHE_KEY_BYTES {
+        return key;
+    }
+    let mut digest = calculate_sha256(lineage.as_bytes());
+    digest.truncate(LINEAGE_DIGEST_HEX);
+    format!("vtcode:{namespace}:{digest}")
+}
 
 /// Build a stable OpenAI `prompt_cache_key` for requests that should share
 /// provider-side cache routing.
@@ -16,7 +40,7 @@ pub fn build_openai_prompt_cache_key(
 
     let lineage_id = lineage_id.map(str::trim).filter(|value| !value.is_empty());
     match prompt_cache_key_mode {
-        OpenAIPromptCacheKeyMode::Session => lineage_id.map(|lineage_id| format!("vtcode:openai:{lineage_id}")),
+        OpenAIPromptCacheKeyMode::Session => lineage_id.map(|lineage_id| namespaced_key("openai", lineage_id)),
         OpenAIPromptCacheKeyMode::Off => None,
     }
 }
@@ -40,9 +64,9 @@ fn affinity_namespace(provider_name: &str) -> Option<&'static str> {
 /// namespacing gateway/session-affinity traffic apart from native OpenAI.
 #[must_use]
 pub fn map_prompt_cache_key_for_provider(provider_name: &str, key: String) -> String {
-    match affinity_namespace(provider_name) {
-        Some(namespace) => key.replacen("vtcode:openai:", &format!("vtcode:{namespace}:"), 1),
-        None => key,
+    match (affinity_namespace(provider_name), key.strip_prefix("vtcode:openai:")) {
+        (Some(namespace), Some(lineage)) => namespaced_key(namespace, lineage),
+        _ => key,
     }
 }
 
@@ -95,10 +119,10 @@ pub fn build_session_affinity_prompt_cache_key(
     match provider.as_str() {
         "openai" | "merge-gateway" => match prompt_cache_key_mode {
             OpenAIPromptCacheKeyMode::Session => {
-                Some(map_prompt_cache_key_for_provider(&provider, format!("vtcode:openai:{lineage}")))
+                affinity_namespace(&provider).map(|namespace| namespaced_key(namespace, lineage))
             }
             OpenAIPromptCacheKeyMode::Off => None,
         },
-        _ => affinity_namespace(&provider).map(|namespace| format!("vtcode:{namespace}:{lineage}")),
+        _ => affinity_namespace(&provider).map(|namespace| namespaced_key(namespace, lineage)),
     }
 }

@@ -189,6 +189,7 @@ async fn prevalidated_read_only_execution_populates_shared_cache() {
         0,
         ExecSettlementMode::Manual,
         false,
+        None,
     )
     .await;
     let first_output = match first {
@@ -209,6 +210,7 @@ async fn prevalidated_read_only_execution_populates_shared_cache() {
         0,
         ExecSettlementMode::Manual,
         false,
+        None,
     )
     .await;
     let second_output = match second {
@@ -257,6 +259,7 @@ async fn required_git_inspection_bypasses_the_shared_pipeline_cache() {
         0,
         ExecSettlementMode::Manual,
         false,
+        None,
     )
     .await;
     assert!(matches!(first, super::ToolExecutionStatus::Success { command_success: true, .. }));
@@ -283,6 +286,7 @@ async fn required_git_inspection_bypasses_the_shared_pipeline_cache() {
         0,
         ExecSettlementMode::Manual,
         false,
+        None,
     )
     .await;
     let super::ToolExecutionStatus::Success { output, .. } = second else {
@@ -385,4 +389,44 @@ fn coalescer_emits_started_and_updated_events() {
     let second_update: serde_json::Value = serde_json::from_str(lines[2]).expect("parse event");
     assert_eq!(second_update["event"]["type"].as_str(), Some("item.updated"));
     assert_eq!(second_update["event"]["item"]["output"].as_str(), Some("def"));
+}
+
+/// The rows of a running command carry the id its call was given here, and
+/// stopping by that id is how a client ends one command of a turn.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_command_is_known_by_the_item_of_the_call_that_started_it() {
+    let temp_dir = TempDir::new().expect("temp dir");
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    registry.allow_all_tools().await.expect("tools allowed");
+    let cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(8)));
+    let (state, notify) = (Arc::new(CtrlCState::new()), Arc::new(tokio::sync::Notify::new()));
+    let args = json!({"cmd": "sleep 60", "yield_time_ms": 30_000});
+    let call = execute_prevalidated_read_only_with_cache(
+        &registry,
+        &cache,
+        tools::EXEC_COMMAND,
+        &args,
+        &state,
+        &notify,
+        None,
+        0,
+        ExecSettlementMode::Manual,
+        false,
+        Some("item-7"),
+    );
+    let stop = async {
+        assert!(!registry.stop_command_of_call_and_observe_cleanup("item-8").await.unwrap());
+        while !registry.stop_command_of_call_and_observe_cleanup("item-7").await.unwrap() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    let (status, ()) = tokio::time::timeout(std::time::Duration::from_secs(20), async { tokio::join!(call, stop) })
+        .await
+        .expect("the stop ends the call");
+    let super::ToolExecutionStatus::Success { output, command_success, .. } = status else {
+        panic!("a stopped command still has a result: {status:?}");
+    };
+    assert!(!command_success);
+    assert!(output.to_string().contains("The user stopped this command"), "{output}");
 }

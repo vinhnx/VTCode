@@ -45,7 +45,7 @@ impl Session {
     fn handle_tool_output_viewer_scroll(&mut self, column: u16, row: u16, down: bool) -> bool {
         let fallback_height = self.core.transcript_rows.max(1);
         let Some(viewer) = self.tool_output_viewer_state_mut() else {
-            return self.scroll_subagent_viewer(down);
+            return self.scroll_background_viewer(down);
         };
         if !viewer.viewer_contains(column, row) {
             return false;
@@ -342,8 +342,8 @@ impl Session {
             if !panel.contains(pos) {
                 return false;
             }
-            // Header/title click toggles compact <-> 75% expanded.
-            if row <= panel.y.saturating_add(1) {
+            // A title-row click toggles compact <-> 75% expanded.
+            if row == panel.y {
                 self.local_agents_state.toggle_expanded();
                 self.mark_dirty();
                 return true;
@@ -560,6 +560,17 @@ impl Session {
                                     .mouse_selection
                                     .start_overlay_selection(mouse_event.column, mouse_event.row);
                             }
+                            self.mark_dirty();
+                            return;
+                        }
+
+                        if self.background_viewer_contains(Position::new(mouse_event.column, mouse_event.row)) {
+                            // The main transcript beneath takes no clicks; the
+                            // viewer's own text can be selected and copied.
+                            self.core.mouse_drag_target = MouseDragTarget::ModalText;
+                            self.core
+                                .mouse_selection
+                                .start_overlay_selection(mouse_event.column, mouse_event.row);
                             self.mark_dirty();
                             return;
                         }

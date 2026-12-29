@@ -132,6 +132,7 @@ impl SubagentController {
             self.ensure_background_record_running(
                 agent_name.as_str(),
                 Some(stable_id.as_str()),
+                Some(event.session_id.as_str()),
                 restart_attempts,
                 None,
             )
@@ -144,7 +145,7 @@ impl SubagentController {
             .await
     }
 
-    async fn publish_terminal_background_completion(
+    pub(super) async fn publish_terminal_background_completion(
         &self,
         record_id: &str,
         expected_exec_session_id: &str,
@@ -296,7 +297,7 @@ impl SubagentController {
         if should_stop {
             self.graceful_stop_background(&target_id).await
         } else {
-            self.ensure_background_record_running(agent_name.as_str(), Some(target_id.as_str()), 0, None)
+            self.ensure_background_record_running(agent_name.as_str(), Some(target_id.as_str()), None, 0, None)
                 .await
         }
     }
@@ -341,6 +342,7 @@ impl SubagentController {
             self.ensure_background_record_running(
                 agent_name.as_str(),
                 Some(record_id.as_str()),
+                Some(exec_session_id.as_str()),
                 restart_attempts,
                 None,
             )
@@ -385,6 +387,7 @@ impl SubagentController {
                 self.ensure_background_record_running(
                     agent_name.as_str(),
                     Some(stable_id.as_str()),
+                    snapshot_target.as_deref(),
                     restart_attempts,
                     None,
                 )
@@ -456,7 +459,7 @@ impl SubagentController {
                 record.ended_at.get_or_insert(Utc::now());
                 // A clean `exit 0` is successful completion, not a crash.
                 // It must not trigger auto-restore and must surface as
-                // `Stopped` so the runloop/drawer agree with the exec
+                // `Stopped` so the runloop/panel agree with the exec
                 // session's `exited (0)` status.
                 if matches!(snapshot.exit_code, Some(0)) {
                     record.desired_enabled = false;
@@ -514,7 +517,7 @@ impl SubagentController {
         Ok(None)
     }
 
-    fn mark_background_record_stopped_or_error(
+    pub(super) fn mark_background_record_stopped_or_error(
         record: &mut BackgroundRecord,
         snapshot: &crate::tools::types::VTCodeExecSession,
         _config: &SubagentControllerConfig,
@@ -537,7 +540,8 @@ impl SubagentController {
                 Some(exit_code) => format!("Background subprocess exited with code {exit_code}"),
                 None => "Background subprocess exited unexpectedly".to_string(),
             });
-        } else {
+        } else if record.status != BackgroundSubprocessStatus::Error {
+            // `close` already recorded a run that failed by itself.
             record.status = BackgroundSubprocessStatus::Stopped;
             record.summary = Some("Background subprocess stopped".to_string());
             record.error = None;
@@ -551,7 +555,7 @@ impl SubagentController {
     /// [`SubagentController::wait`]: managed subprocesses previously had no
     /// model-visible wait path, so the main orchestrator could only observe
     /// completion via manual `/subprocesses` polling or the Local Agents
-    /// drawer. Unknown ids resolve to `Ok(None)` (fail-closed) rather than
+    /// panel. Unknown ids resolve to `Ok(None)` (fail-closed) rather than
     /// an error so the unified `agent action=wait` dispatcher can race this
     /// alongside the delegated wait without hallucinating completion.
     pub async fn wait_for_background(
@@ -629,77 +633,6 @@ impl SubagentController {
         }
     }
 
-    /// Gracefully stops a background subprocess by setting its desired state to disabled.
-    pub async fn graceful_stop_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
-        let (agent_name, exec_session_id) = {
-            let mut state = self.state.write().await;
-            let record = state
-                .background_children
-                .get_mut(target)
-                .ok_or_else(|| anyhow!("Unknown background subprocess {target}"))?;
-            record.termination_requested = true;
-            record.desired_enabled = false;
-            record.status = BackgroundSubprocessStatus::Stopped;
-            record.summary = Some("Background subprocess stopped".to_string());
-            record.error = None;
-            record.updated_at = Utc::now();
-            record.ended_at = Some(Utc::now());
-            (record.agent_name.clone(), record.exec_session_id.clone())
-        };
-
-        tracing::info!(
-            agent_name = agent_name.as_str(),
-            record_id = target,
-            exec_session_id = exec_session_id.as_str(),
-            "Gracefully stopping background subagent subprocess"
-        );
-
-        if !exec_session_id.is_empty() {
-            let _ = self.config.exec_sessions.terminate_session(&exec_session_id).await;
-            let _ = self.config.exec_sessions.prune_exited_session(&exec_session_id).await;
-        }
-
-        self.refresh_background_archive_metadata(target).await?;
-        self.save_background_state().await?;
-        self.background_status_for(target).await
-    }
-
-    /// Force-cancels a background subprocess, closing its exec session immediately.
-    pub async fn force_cancel_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
-        let (agent_name, exec_session_id) = {
-            let mut state = self.state.write().await;
-            let record = state
-                .background_children
-                .get_mut(target)
-                .ok_or_else(|| anyhow!("Unknown background subprocess {target}"))?;
-            record.termination_requested = true;
-            record.desired_enabled = false;
-            record.status = BackgroundSubprocessStatus::Stopped;
-            record.summary = Some("Background subprocess stopped".to_string());
-            record.error = None;
-            record.updated_at = Utc::now();
-            record.ended_at = Some(Utc::now());
-            (record.agent_name.clone(), record.exec_session_id.clone())
-        };
-
-        tracing::info!(
-            agent_name = agent_name.as_str(),
-            record_id = target,
-            exec_session_id = exec_session_id.as_str(),
-            "Force cancelling background subagent subprocess"
-        );
-
-        if !exec_session_id.is_empty() {
-            let _ = self.config.exec_sessions.close_session(&exec_session_id).await;
-        }
-
-        self.refresh_background_archive_metadata(target).await?;
-        self.save_background_state().await?;
-        self.publish_terminal_background_completion(target, &exec_session_id, None)
-            .await?;
-        self.background_status_for(target).await
-    }
-
     /// Returns a thread snapshot for a tracked child subagent by its target id.
     pub async fn snapshot_for_thread(&self, target: &str) -> Result<SubagentThreadSnapshot> {
         let (
@@ -719,6 +652,7 @@ impl SubagentController {
             archive_metadata,
             stored_messages,
             recent_events,
+            task,
         ) = {
             let state = self.state.read().await;
             let record = state
@@ -746,6 +680,7 @@ impl SubagentController {
                     .as_ref()
                     .map(ThreadRuntimeHandle::recent_events)
                     .unwrap_or_default(),
+                record.last_prompt.clone(),
             )
         };
 
@@ -797,6 +732,7 @@ impl SubagentController {
             effective_config,
             snapshot,
             recent_events,
+            task,
         })
     }
 }

@@ -696,7 +696,7 @@ impl Session {
         if self.has_local_agents() {
             spans.push(Span::styled("  │  ", dim));
             spans.push(Span::styled("Alt+S", key));
-            spans.push(Span::styled(" agents", label));
+            spans.push(Span::styled(" tasks", label));
             spans.push(dot.clone());
             spans.push(Span::styled(self.background_shortcut_label().to_owned(), key));
             spans.push(Span::styled(" background", label));
@@ -722,8 +722,7 @@ impl Session {
             self.cta.register_text(row, &text, &badge, CtaCommand::ToggleLocalAgents);
         }
         if has_agents {
-            self.cta
-                .register_text(row, &text, "Alt+S agents", CtaCommand::ToggleLocalAgents);
+            self.cta.register_text(row, &text, "Alt+S tasks", CtaCommand::ToggleLocalAgents);
         }
         let background = format!("{} background", self.background_shortcut_label());
         self.cta.register_text(row, &text, &background, CtaCommand::BackgroundOrDrawer);

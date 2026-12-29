@@ -212,19 +212,19 @@ With mouse capture enabled, a hint such as `Ctrl+B background` or `Esc close` is
 everything you can click this way is underlined, as links are. Under the pointer the whole target turns bold,
 underlined, and accent-colored, and a click does the same as its key.
 
-- Hints work in the status line, header, goal row, task row and panel, agents drawer, Transcript Review, diff preview,
-  palettes, dialogs, and the shortcut help.
+- Hints work in the status line, header, goal row, task row and panel, `Background` panel, Transcript Review, diff
+  preview, palettes, dialogs, and the shortcut help.
 - The goal row above the composer has two separate targets. Clicking the row opens or closes the goal panel, which looks
   like the task panel and shows the token usage, automatic turns, pause note, and full objective. The word at the end of
   the row runs the next step for the goal: `pause`, `resume`, or `clear`. Both work while a turn runs and keep your draft.
-- In the Local Agents view, click a subagent or background command to select it, which shows its actions. Click the
+- In the `Background` panel, click a subagent or background command to select it, which shows its actions. Click the
   selected row again to open it.
 - `Ctrl+B background` moves a running foreground command to the background. With no running command, it toggles the
-  Local Agents view.
+  `Background` panel.
 - Clicking the scroll indicator returns to the newest content and keeps your draft.
 - Tool rows, the goal's `pause`, `resume`, and `clear`, and hints that approve, reject, submit, stop, or close something
   act when you release the button. Move the pointer away before you release to cancel.
-- A click that would stop or close work that is still running asks once in the same line: `Ctrl+K stop it` or
+- A click that would stop or close work that is still running asks once in the same line: `Ctrl+X stop it` or
   `Esc keep it`. Finished work closes at once, and so does everything when you press the key.
 - A prompt ignores clicks on its answers for the first 0.4 seconds, so a click meant for something else cannot approve a
   command. Its keys, links, and text work immediately.
@@ -314,7 +314,7 @@ Transcript Review.
   `/mode`/`/plan`) during a turn is dropped with a notice and applies only once the turn finishes. This keeps the
   agent's mode and tool-access state consistent for the duration of a turn; the in-turn automatic planning intent
   detection is unaffected.
-- `/config subprocess` opens the Local Agents window for delegated agents and managed background subprocesses.
+- `/config subprocess` opens the `Background` panel for delegated agents and managed background subprocesses.
 - `/feedback` opens a new GitHub issue form in your browser so you can report a bug or request a feature.
 
 ## Scheduled Prompts And Reminders
@@ -354,10 +354,11 @@ Transcript Review.
   auto-continues only on recoverable **blocked** ends (budget/safety-cap/tool-free recovery, including blocked-tool fuse
   trips and turns ending without a harness-visible final assistant response) when no validated plan is ready; completed
   planning turns wait for the user. Approval remains a user gate.
-- `/config jobs` toggles the unified Local Agents window for delegated agents, managed background subagents, and
+- `/config jobs` toggles the `Background` panel for delegated agents, managed background subagents, and
   retained background `exec-session` rows.
-- In `/config jobs`, `Enter` inspects the selected item; raw `exec-session` rows use `Ctrl+R` for stdin focus, `Ctrl+P`
-  for a bounded-output preview, `Ctrl+K` for graceful termination, and `Ctrl+X` to force-terminate or close the session.
+- In the panel, `Enter` opens the live view of the selected task and `Ctrl+X` stops it; press `Ctrl+X` again to force a
+  command that is still running, or on a finished row to remove it. `Ctrl+R` sends typed input to a running command.
+- With the mouse, click `■` at the end of a running row to stop that task alone. It asks once before it stops.
 - Pressing `Enter` on an empty draft first returns to the live bottom when scrolled. At the bottom, it opens
   `/config jobs` when active jobs exist; otherwise VT Code keeps the normal empty-enter behavior.
 
@@ -372,8 +373,9 @@ Transcript Review.
 - When a turn ends while delegated agents still work, the status reads `Waiting on N agents...` and the completion
   notification is held. The composer stays usable. VT Code resumes the main agent when an agent finishes, unless you
   stopped that agent or its result was already read.
-- The Local Agents panel opens by itself for a new agent and leaves the composer in charge: a typed message goes to the
-  main agent. Arrow keys move the focus into the panel, where `Enter` inspects the selected agent; typing returns it.
+- The `Background` panel opens by itself for a new agent and leaves the composer in charge: a typed message goes to the
+  main agent. Arrow keys move the focus into the panel, where `Enter` opens the live view of the selected task; typing
+  returns it.
 
 ## Input During an Active Turn
 
@@ -427,17 +429,16 @@ Slash commands still execute immediately without resuming it. The queue is
 - `Ctrl+B` has foreground-command priority: while a foreground PTY or pipe command is running, it hands that session to
   the retained background-session manager without killing it. The command keeps its stable `session_id` and can later be
   waited, polled, written to, inspected, terminated, or closed. If no foreground command is active, `Ctrl+B` keeps its
-  background-subagent behavior and opens the Local Agents setup when that feature is not configured.
-- `Alt+S` opens or focuses the Local Agents inline bottom view.
+  background-subagent behavior and opens the `Background` setup when that feature is not configured.
+- `Alt+S` opens or focuses the `Background` panel.
 - `/config jobs` opens the same view (`/jobs` still works as a hidden alias). It combines delegated agents, managed
   background subagents, and promoted or explicitly background raw exec sessions; foreground sessions stay hidden until
   Ctrl+B promotes them.
-- When the composer is empty and local agents exist, `Down` opens the Local Agents view. `Up` and `Down` keep normal
+- When the composer is empty and background tasks exist, `Down` opens the `Background` panel. `Up` and `Down` keep normal
   history navigation once history traversal is active, as long as the recalled entry fits on a single row; multi-row
   entries keep the arrow keys inside the draft (use `Ctrl+P`/`Ctrl+N` to keep traversing).
-- For `exec-session` rows, `Enter` inspects the command and bounded output, `Ctrl+R` toggles stdin focus, `Ctrl+P`
-  previews the snapshot, `Ctrl+K` requests graceful termination, and `Ctrl+X` force-terminates an active session or
-  closes an exited one.
+- For commands, `Enter` shows the live output in place of the main transcript, `Ctrl+R` toggles stdin focus, and
+  `Ctrl+X` stops an active command, forces it on a second press, or removes a finished one.
 - In the active-agent and subprocess inspectors, `Esc` closes the overlay, `Ctrl+R` reloads it, `Ctrl+K` requests a
   graceful stop, and `Ctrl+X` force-cancels the selected subprocess.
 - Foreground `!` commands keep their status in the input/status area, and `Esc` collapses verbose output without killing
@@ -512,13 +513,13 @@ terminate, or close a session. Sessions live until they exit, are explicitly clo
 
 While any background task (managed subagent, background subprocess, or retained exec session) is running, the input
 status line shows a shimmering `Running N background task(s)...` indicator, so live background work stays visible even
-with the Local Agents view closed. Click the indicator to toggle the Local Agents inline
-bottom view. The view stays compact by default; `Ctrl+E` or a header click expands it to ~75%
+with the `Background` panel closed. Click the indicator to toggle the panel.
+It stays compact by default; `Ctrl+E` or a title click expands it to ~75%
 of the available height. Background work still never locks mode switches, blocks slash commands, or converts your
 submissions into queued/steered input.
 
 Managed background subprocesses and user-launched background exec sessions report `Stopped` or `Error` automatically
-after confirmed process exit. The Local Agents view and transcript update without requiring `/subprocesses refresh` or
+after confirmed process exit. The `Background` panel and transcript update without requiring `/subprocesses refresh` or
 an explicit `write_stdin` poll. If the main loop is idle, VT Code delivers a bounded completion note and performs one
 follow-up reasoning turn; completions that arrive during an active turn wait for its next boundary, and queued or new
 user input takes precedence. Direct commands remain non-autonomous. Use the explicit `wait` action when a caller needs

@@ -82,7 +82,7 @@ const HELP_GROUPS: &[HelpGroup] = &[
             fixed("Click", "tool row opens details"),
             HelpBinding {
                 keys: HelpKeys::Fixed("Alt+S"),
-                label: "agents panel",
+                label: "background tasks",
                 command: Some(CtaCommand::ToggleLocalAgents),
             },
             button(Action::ToggleTaskPanel, "tasks panel"),

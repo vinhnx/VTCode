@@ -13,7 +13,7 @@ use vtcode_ui::tui::app::{
 use crate::agent::runloop::unified::quit_guard::redeliver_quit;
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 
-use super::actions::subprocess_completion_identity;
+use super::actions::{agent_closed_message, subprocess_completion_identity};
 use super::{
     ACTIVE_AGENT_INSPECTOR_REFRESH_MS, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE, SUBPROCESS_ARCHIVE_PREFIX,
     SUBPROCESS_CANCEL_PREFIX, SUBPROCESS_STOP_PREFIX, SUBPROCESS_TRANSCRIPT_PREFIX, SlashCommandContext,
@@ -118,11 +118,10 @@ pub(super) async fn show_threads_modal(mut ctx: SlashCommandContext<'_>) -> Resu
                     return show_active_agent_inspector(&mut ctx, entry).await;
                 }
                 if confirm_subagent_cancellation(&mut ctx, entry.display_label.as_str()).await? {
-                    controller.close(&entry.id).await?;
+                    controller.stop_by_user(&entry.id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    ctx.renderer
-                        .line(MessageStyle::Info, &format!("Closed delegated agent {}.", entry.display_label))?;
+                    ctx.renderer.line(MessageStyle::Info, &agent_closed_message(&entry))?;
                 }
                 return Ok(SlashCommandControl::Continue);
             }
@@ -324,13 +323,10 @@ pub(super) async fn show_active_agent_inspector(
             InspectorActionKind::Reload => continue,
             InspectorActionKind::GracefulStop | InspectorActionKind::ForceCancel => {
                 if confirm_subagent_cancellation(ctx, current_entry.display_label.as_str()).await? {
-                    controller.close(&agent_id).await?;
+                    controller.stop_by_user(&agent_id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    ctx.renderer.line(
-                        MessageStyle::Info,
-                        &format!("Closed delegated agent {}.", current_entry.display_label),
-                    )?;
+                    ctx.renderer.line(MessageStyle::Info, &agent_closed_message(&current_entry))?;
                 }
                 return Ok(SlashCommandControl::Continue);
             }
@@ -345,13 +341,10 @@ pub(super) async fn show_active_agent_inspector(
                 if selection_config_action(action.selection.as_ref(), THREAD_CANCEL_PREFIX).is_some()
                     && confirm_subagent_cancellation(ctx, current_entry.display_label.as_str()).await?
                 {
-                    controller.close(&agent_id).await?;
+                    controller.stop_by_user(&agent_id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    ctx.renderer.line(
-                        MessageStyle::Info,
-                        &format!("Closed delegated agent {}.", current_entry.display_label),
-                    )?;
+                    ctx.renderer.line(MessageStyle::Info, &agent_closed_message(&current_entry))?;
                 }
                 return Ok(SlashCommandControl::Continue);
             }
@@ -603,9 +596,9 @@ fn active_agent_inspector_items(entry: &SubagentStatusEntry) -> Vec<InlineListIt
     }
     items.push(
         ui_list::action(
-            "Cancel agent",
+            "Stop agent",
             "Stop this delegated agent and keep the main session active".to_string(),
-            Some("Ctrl+K".to_string()),
+            Some("Ctrl+X".to_string()),
             Tone::Accent,
             Some(InlineListSelection::ConfigAction(format!("{THREAD_CANCEL_PREFIX}{}", entry.id))),
         )
@@ -664,13 +657,7 @@ fn background_subprocess_inspector_items(entry: &BackgroundSubprocessEntry) -> V
 }
 
 async fn confirm_subagent_cancellation(ctx: &mut SlashCommandContext<'_>, name: &str) -> Result<bool> {
-    confirm_list_action(
-        ctx,
-        "Close delegated agent",
-        &format!("Close `{name}` and stay on the main VT Code session?"),
-        "Close agent",
-    )
-    .await
+    confirm_list_action(ctx, "Stop subagent", &format!("Stop `{name}`? The main session goes on."), "Stop agent").await
 }
 
 async fn confirm_subprocess_action(ctx: &mut SlashCommandContext<'_>, name: &str, force: bool) -> Result<bool> {
@@ -753,7 +740,7 @@ pub(super) fn render_background_setup_guidance(ctx: &mut SlashCommandContext<'_>
     )?;
     ctx.renderer.line(
         MessageStyle::Info,
-        "Use `/agent` to browse available agent names. `/config subprocess` opens the Local Agents drawer.",
+        "Use `/agent` to browse available agent names. `/config subprocess` opens the Background panel.",
     )?;
     Ok(())
 }

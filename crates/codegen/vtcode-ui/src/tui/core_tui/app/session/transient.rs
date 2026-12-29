@@ -17,7 +17,6 @@ pub(crate) enum TransientSurface {
     FloatingOverlay,
     DiffPreview,
     ToolOutputViewer,
-    SubagentTranscript,
     SlashPalette,
     HistoryPicker,
     AgentPalette,
@@ -30,9 +29,7 @@ pub(crate) enum TransientSurface {
 impl TransientSurface {
     fn placement(self) -> TransientPlacement {
         match self {
-            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer | Self::SubagentTranscript => {
-                TransientPlacement::FloatingModal
-            }
+            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer => TransientPlacement::FloatingModal,
             Self::SlashPalette
             | Self::HistoryPicker
             | Self::AgentPalette
@@ -45,9 +42,7 @@ impl TransientSurface {
 
     pub(crate) fn focus_policy(self) -> TransientFocusPolicy {
         match self {
-            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer | Self::SubagentTranscript => {
-                TransientFocusPolicy::Modal
-            }
+            Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer => TransientFocusPolicy::Modal,
             Self::HistoryPicker | Self::LocalAgents => TransientFocusPolicy::CapturedInput,
             Self::SlashPalette | Self::AgentPalette | Self::FilePalette => TransientFocusPolicy::SharedInput,
             Self::TaskPanel | Self::GoalPanel => TransientFocusPolicy::Passive,
@@ -148,6 +143,14 @@ impl TransientHost {
         self.stack.push(TransientEntry::new(surface, TransientStatus::Active));
 
         TransientVisibilityChange { previous_visible, current_visible: Some(surface) }
+    }
+
+    /// Queue `surface` directly below `above`, which has to close first.
+    pub(crate) fn show_beneath(&mut self, surface: TransientSurface, above: TransientSurface) {
+        self.stack.retain(|entry| entry.surface != surface);
+        let index = self.stack.iter().position(|entry| entry.surface == above).unwrap_or(0);
+        self.stack
+            .insert(index, TransientEntry::new(surface, TransientStatus::Suspended));
     }
 
     pub(crate) fn hide(&mut self, surface: TransientSurface) -> TransientVisibilityChange {

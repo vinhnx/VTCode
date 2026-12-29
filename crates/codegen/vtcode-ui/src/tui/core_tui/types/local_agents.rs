@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LocalAgentKind {
     Delegated,
     Background,
@@ -17,6 +17,19 @@ impl LocalAgentKind {
             Self::ExecSession => "exec-session",
         }
     }
+
+    /// Raw shell commands list apart from the agents that do model work.
+    #[must_use]
+    pub(crate) const fn is_command(self) -> bool {
+        matches!(self, Self::ExecSession)
+    }
+}
+
+/// The background row whose live transcript or output a viewer shows.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BackgroundTarget {
+    pub kind: LocalAgentKind,
+    pub id: String,
 }
 
 /// Live/terminal status of a local-agent row, decoded once at the boundary.
@@ -46,6 +59,16 @@ impl LocalAgentStatus {
     pub const fn is_live(self) -> bool {
         matches!(self, Self::Queued | Self::Starting | Self::Running | Self::Waiting)
     }
+
+    /// Whether the work ended without success.
+    #[must_use]
+    pub(crate) const fn is_failure(self) -> bool {
+        match self {
+            Self::Failed | Self::Error => true,
+            Self::Exited { code: Some(code) } => code != 0,
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for LocalAgentStatus {
@@ -70,11 +93,9 @@ impl fmt::Display for LocalAgentStatus {
 /// Actions that the runloop performs for a raw background exec session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecSessionAction {
-    Inspect,
     GracefulTerminate,
     ForceTerminateOrClose,
     Focus,
-    Preview,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +120,11 @@ pub struct LocalAgentEntry {
 }
 
 impl LocalAgentEntry {
+    #[must_use]
+    pub(crate) fn target(&self) -> BackgroundTarget {
+        BackgroundTarget { kind: self.kind, id: self.id.clone() }
+    }
+
     #[must_use]
     /// Whether this entry represents live background work.
     pub fn is_loading(&self) -> bool {

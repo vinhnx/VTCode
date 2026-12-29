@@ -91,7 +91,7 @@ be retained per VT Code runtime. A modal that owns input before action dispatch 
 | Slash palette | `Tab` autocomplete, navigation via slash keys. |
 | History picker (`Ctrl+R`/`Ctrl+S`) | Pre-filtered by the composer draft when non-empty; type to refine, `Enter` accepts into the composer, `Tab`/`Shift+Tab`/`Ctrl+R` cycle, `Esc`/`Ctrl+C`/`Ctrl+G` cancel and restore the draft; `Backspace` deletes query text. Matching is fuzzy and multi-token, so `impl chg` finds `Implement current changes`; results rank by match score, deduplicate by prompt text, and cap at 200, listing newest first for an empty query. Ctrl-modified characters are always shortcuts, never search text. `Ctrl+S` opens the picker, and cycles the search scope (Everywhere → Project → Session) while open; the header shows the active scope. The desktop app shares this picker logic. |
 | Modal list | `Tab`/`BackTab` move per modal, `Esc`/`Enter` cancel/submit per overlay. Modals and multi-step wizards without a search box number their options when nine or fewer are visible: `1`–`9` jumps to an option (`Enter` still confirms, except wizards confirm immediately). In numbered modals, out-of-range digits are swallowed, never typed into the composer. |
-| Local agents inline view | `Down` opens on empty composer; `Alt+S` focuses. Compact by default, `Ctrl+E` or header click expands to ~75% (`Ctrl+E` again collapses). The open shortcut (`Ctrl+B` by default) toggle-closes the panel when no foreground command is running. `Enter` inspects; `Ctrl+K` stops; `Ctrl+X` force-terminates or closes. While the composer holds a draft, these keys edit the draft until `Up` or `Down` selects a row. For `exec-session` rows, `Ctrl+R` toggles stdin focus and `Ctrl+P` previews the bounded snapshot. |
+| Background panel | `Down` opens on empty composer; `Alt+S` focuses. Compact by default, `Ctrl+E` or title click expands to ~75% (`Ctrl+E` again collapses). The open shortcut (`Ctrl+B` by default) toggle-closes the panel when no foreground command is running. `Enter` opens the live view (`Up`/`Down` switch tasks, `PgUp`/`PgDn` scroll, `Esc` returns); `Ctrl+X` stops, forces on a second press, or removes a finished row. While the composer holds a draft, these keys edit the draft until `Up` or `Down` selects a row. On a running command, `Ctrl+R` toggles stdin focus. |
 | Queued-input edit | `Alt+Up` (or `Shift+Left` in tmux) pops newest queued message into composer. |
 
 With the composer focused, Shift/Alt+Enter inserts a newline before command dispatch, including `/stop`, `/plan`, and
@@ -109,7 +109,7 @@ Overlay bindings still take precedence.
 | `/`, `Enter`, `Esc`, `n`/`N` | Search start/commit/cancel, next/previous match; commits jump to and briefly highlight the match. |
 | `j`/`k`, `Up`/`Down` | Scroll one line. |
 | `Ctrl+U`/`Ctrl+D`, `PgUp`/`PgDn` | Scroll half a page. |
-| `Ctrl+B`/`Ctrl+F`, `b`/`f`, `Space` | Scroll a full page. The subagent viewer takes the same paging keys. |
+| `Ctrl+B`/`Ctrl+F`, `b`/`f`, `Space` | Scroll a full page. The Background live view takes the same paging keys. |
 | `g`/`G`, `Home`/`End` | Top/bottom. |
 | `Ctrl+O` | Copy the complete review. |
 | `v`, `[`, `q` | Open in editor, hand to native scrollback, close. |
@@ -150,7 +150,7 @@ unbinds the action. `cmd`/`super` mean Command.
 | `interrupt` | `Ctrl+C` | Stop the turn, copy a selection; twice exits. |
 | `exit` | `Ctrl+D` | Exit. |
 | `background_operation` | `Ctrl+B` | Background the running command, or toggle the agents panel. |
-| `force_cancel` | `Ctrl+X` | Force-terminate a stuck foreground command. |
+| `force_cancel` | `Ctrl+X` | Force-terminate a stuck foreground command. In the Background panel it acts on the selected row instead. |
 | `open_model_picker` | `Alt+M`, `Ctrl+M` | Open the model picker. |
 | `clear_screen` | `Ctrl+L` | Clear the screen. |
 | `scroll_page_up` | `PageUp` | Scroll the transcript up. |

@@ -12,13 +12,13 @@ mod active_goal;
 mod active_quit;
 mod active_settings;
 mod active_url;
+mod background_transcript;
 mod header_context;
 mod live_actions;
 mod local_agents;
 mod persistent_memory;
 mod resume_render;
 mod stages;
-mod subagent_transcript;
 
 use super::hook_approval;
 use super::shell::SessionShell;
@@ -29,6 +29,7 @@ use crate::agent::runloop::unified::reasoning::{model_supports_reasoning, resolv
 use crate::agent::runloop::unified::session_setup::spawn_editor_open_coordinator;
 use crate::agent::runloop::unified::turn::utils::{append_additional_context, render_hook_messages};
 use anyhow::Result;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::warn;
@@ -49,6 +50,9 @@ use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle, SharedToolDisp
 use vtcode_tui_runtime::utils::transcript;
 use vtcode_ui::tui::app::{AgentPaletteItem, InlineHandle, InlineSession, SlashCommandItem};
 
+pub(crate) use self::background_transcript::{
+    BackgroundWatchReceiver, BackgroundWatchSender, background_watch_channel,
+};
 use self::header_context::{HeaderContextInit, initialize_header_context, maybe_render_system_prompt_budget_warning};
 pub(crate) use self::live_actions::LiveAction;
 pub(crate) use self::local_agents::refresh_local_agents;
@@ -56,7 +60,6 @@ pub(crate) use self::local_agents::refresh_local_agents;
 pub(crate) use self::local_agents::summarize_thread_event_preview;
 use self::resume_render::render_resume_state_if_present;
 pub(crate) use self::resume_render::{build_structured_resume_lines, render_resume_lines};
-pub(crate) use self::subagent_transcript::{SubagentWatchReceiver, SubagentWatchSender, subagent_watch_channel};
 
 #[cfg(test)]
 use self::local_agents::{
@@ -124,7 +127,7 @@ pub(crate) async fn initialize_session_ui(
         settings_sender,
         editor_open_dispatcher,
         exec_sessions,
-        subagent_watch,
+        background_watch,
         default_placeholder,
         skip_confirmations,
         legacy_key_bindings,
@@ -191,7 +194,7 @@ pub(crate) async fn initialize_session_ui(
         config,
         &settings_snapshot,
         &editor_open_dispatcher,
-        &subagent_watch,
+        &background_watch,
         vt_cfg,
         session_state,
     )
@@ -287,7 +290,7 @@ pub(crate) async fn initialize_session_ui(
         editor_open_coordinator_task_guard,
         exec_sessions: Some(exec_sessions),
         pty_counter: Some(pty_counter),
-        subagent_watch,
+        background_watch,
     }))
 }
 
@@ -297,8 +300,9 @@ fn spawn_agent_palette_and_background_refresh(
     handle: &InlineHandle,
     controller: Option<Arc<SubagentController>>,
     exec_sessions: ExecSessionManager,
+    workspace: PathBuf,
     vt_cfg: Option<&VTCodeConfig>,
-    subagent_watch: SubagentWatchReceiver,
+    background_watch: BackgroundWatchReceiver,
 ) -> BackgroundTaskGuard {
     let handle_for_agents = handle.clone();
     let controller_for_agents = controller.clone();
@@ -324,14 +328,16 @@ fn spawn_agent_palette_and_background_refresh(
 
     // One task owns the refresh poll and the transcript viewer feed, so a
     // replacement guard (controller appearing after hydration) stops both.
-    let viewer_feed = controller.clone().map(|controller| {
-        subagent_transcript::run(
-            subagent_watch,
-            controller,
-            handle.clone(),
-            subagent_transcript::viewer_renderer(handle, vt_cfg),
-        )
-    });
+    let viewer_feed = background_transcript::run(
+        background_watch,
+        background_transcript::BackgroundSources {
+            controller: controller.clone(),
+            exec_sessions: exec_sessions.clone(),
+            workspace,
+        },
+        handle.clone(),
+        background_transcript::viewer_renderer(handle, vt_cfg),
+    );
     let handle_for_subprocesses = handle.clone();
     let controller_for_subprocesses = controller;
     let exec_sessions_for_subprocesses = exec_sessions;
@@ -356,12 +362,7 @@ fn spawn_agent_palette_and_background_refresh(
                 }
             }
         };
-        match viewer_feed {
-            Some(viewer_feed) => {
-                tokio::join!(refresh, viewer_feed);
-            }
-            None => refresh.await,
-        }
+        tokio::join!(refresh, viewer_feed);
     }))
 }
 
@@ -453,8 +454,9 @@ pub(crate) fn apply_post_hydration_ui(
             &handle,
             tool_registry.subagent_controller(),
             tool_registry.exec_session_manager(),
+            tool_registry.workspace_root_owned(),
             vt_cfg,
-            ui_setup.subagent_watch.clone(),
+            ui_setup.background_watch.clone(),
         )
     });
 

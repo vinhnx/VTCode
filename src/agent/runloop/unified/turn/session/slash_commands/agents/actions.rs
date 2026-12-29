@@ -2,7 +2,7 @@
 //! commands and clicks made while a turn runs share them.
 
 use anyhow::{Context, Result};
-use vtcode_core::subagents::BackgroundSubprocessEntry;
+use vtcode_core::subagents::{BackgroundSubprocessEntry, SubagentStatusEntry};
 use vtcode_core::tools::registry::ToolRegistry;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
@@ -91,9 +91,20 @@ pub(crate) async fn close_agent(
     };
     let entry = controller.status_for(id).await?;
     controller
-        .close(&entry.id)
+        .stop_by_user(&entry.id)
         .await
-        .with_context(|| format!("close delegated agent {}", entry.display_label))?;
+        .with_context(|| format!("stop subagent {}", entry.display_label))?;
     refresh_local_agents(handle, Some(&controller), registry.exec_session_manager()).await?;
-    renderer.line(MessageStyle::Info, &format!("Closed delegated agent {}.", entry.display_label))
+    renderer.line(MessageStyle::Info, &agent_closed_message(&entry))
+}
+
+/// What closing did to the agent: a live one stopped, a finished one left the
+/// panel. `entry` is its state before the close.
+pub(super) fn agent_closed_message(entry: &SubagentStatusEntry) -> String {
+    let verb = if entry.status.is_terminal() {
+        "Removed"
+    } else {
+        "Stopped"
+    };
+    format!("{verb} subagent {}.", entry.display_label)
 }

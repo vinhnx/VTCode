@@ -100,3 +100,31 @@ fn matrix_actions_are_distinct_but_repeated_status_still_hits_the_limit() {
     );
     assert!(detector.is_hard_limit_exceeded(tools::MATRIX));
 }
+
+#[test]
+fn a_parent_that_coordinates_several_agents_is_not_a_loop() {
+    // Live exec run: two spawns, two resumes, and two messages hit the
+    // six-call limit, which ended the run while both agents still worked.
+    let mut detector = LoopDetector::new();
+    let ids = ["a", "b", "c"];
+    let mut calls: Vec<_> = ids
+        .iter()
+        .map(|id| serde_json::json!({"action": "spawn", "message": format!("read {id}")}))
+        .collect();
+    calls.extend(ids.iter().map(|_| serde_json::json!({"action": "wait", "ids": ids})));
+    for action in ["send_input", "resume", "close"] {
+        calls.extend(ids.iter().map(|id| serde_json::json!({"action": action, "id": id})));
+    }
+    for call in &calls {
+        assert_eq!(detector.record_call(tools::AGENT, call), None, "{call}");
+        assert!(!detector.is_hard_limit_exceeded(tools::AGENT));
+    }
+
+    // The same call over and over still ends.
+    let again = serde_json::json!({"action": "wait", "ids": ["a"]});
+    let stopped_after = (1..=20).find(|_| {
+        let _ = detector.record_call(tools::AGENT, &again);
+        detector.is_hard_limit_exceeded(tools::AGENT)
+    });
+    assert_eq!(stopped_after, Some(16));
+}

@@ -2,7 +2,7 @@
 //! foreground command to the background, stop one task, message one agent.
 
 use super::*;
-use crate::desktop::activity_tasks::{ActivityTasks, TaskRow, TaskSource};
+use crate::desktop::activity_tasks::{ActivityTasks, TaskRow};
 use crate::desktop::task_requests::TaskRequest;
 use vtcode_desktop_protocol::SubagentKind;
 
@@ -72,8 +72,7 @@ impl DesktopView {
     }
 
     pub(super) fn confirm_stop_task(&self, task: &TaskRow, window: &mut Window, cx: &mut Context<Self>) {
-        let (TaskSource::Service { id, kind }, Some(session_id)) = (&task.source, self.selected_session_id.clone())
-        else {
+        let (Some((id, kind)), Some(session_id)) = (task.stop_target(), self.selected_session_id.clone()) else {
             return;
         };
         let detail = match kind {
@@ -82,7 +81,7 @@ impl DesktopView {
                 "The agent ends now, with any agents it started. Work it has not finished is lost."
             }
         };
-        let (id, kind) = (id.clone(), *kind);
+        let id = id.to_owned();
         prompt_confirm::spawn_destructive_confirm(
             format!("Stop \"{}\"?", task.title),
             detail.to_owned(),
@@ -104,7 +103,11 @@ impl DesktopView {
     ) {
         // The answer may come after the task ended or the user moved on.
         if self.selected_session_id.as_deref() != Some(session_id.as_str())
-            || !self.activity.entry(&task_id).is_some_and(|entry| entry.state.is_live())
+            || !self
+                .activity_tasks()
+                .running
+                .iter()
+                .any(|task| task.stop_target().is_some_and(|(id, _)| id == task_id))
             || self.activity.stopping.contains(&task_id)
         {
             return;
@@ -117,6 +120,18 @@ impl DesktopView {
             self.activity.notice = Some(rust_i18n::t!(i18n::QUEUE_FULL).to_string());
         }
         cx.notify();
+    }
+
+    /// Stop each foreground command by itself. The session-wide force-cancel is
+    /// no substitute: during a turn it also ends the turn and background work.
+    pub(super) fn stop_foreground_commands(&mut self, cx: &mut Context<Self>) {
+        let Some(session_id) = self.selected_session_id.clone() else {
+            return;
+        };
+        let commands: Vec<_> = self.activity_tasks().foreground_commands().map(str::to_owned).collect();
+        for id in commands {
+            self.stop_task_after_confirm(session_id.clone(), id, SubagentKind::ExecSession, cx);
+        }
     }
 
     /// Take every finished task off the list. The transcript keeps them.

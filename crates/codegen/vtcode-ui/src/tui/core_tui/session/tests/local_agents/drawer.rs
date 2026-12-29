@@ -41,7 +41,7 @@ fn local_agents_window_captures_keys_but_keeps_status_line() {
     // panel so the background indicator remains clickable.
     assert!(session.core.input_area().is_some());
     assert!(session.core.bottom_panel_area().is_some());
-    assert!(lines.iter().any(|line| line.contains("Local Agents")), "inline panel should render, got: {lines:?}");
+    assert!(lines.iter().any(|line| line.contains("Background")), "inline panel should render, got: {lines:?}");
 }
 #[test]
 fn closing_local_agents_drawer_restores_input_and_draft() {
@@ -84,7 +84,7 @@ fn local_agents_drawer_navigation_works_with_existing_draft() {
     let enter = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         enter,
-        Some(app_types::InlineEvent::WatchSubagentTranscript(Some(id))) if id == "agent-2"
+        Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "agent-2"
     ));
     assert_eq!(session.core.input_manager.content(), "draft command");
 }
@@ -99,12 +99,12 @@ fn panel_shortcuts_leave_an_edited_draft_to_the_composer() {
     });
     assert!(session.local_agents_visible());
     let hint = |session: &mut AppSession| rendered_app_session_lines(session, 20).join("\n");
-    assert!(!hint(&mut session).contains("Ctrl+K stop"), "the key edits the draft now");
+    assert!(!hint(&mut session).contains("Ctrl+X stop"), "the key edits the draft now");
 
     let end = session.process_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
     assert!(end.is_none());
     assert_eq!(session.core.input_manager.cursor(), "draft command".len());
-    assert!(!hint(&mut session).contains("expanded"));
+    assert!(!session.local_agents_is_expanded());
 
     session.core.input_manager.set_cursor("draft".len());
     let delete = session.process_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
@@ -119,8 +119,8 @@ fn panel_shortcuts_leave_an_edited_draft_to_the_composer() {
 
     // Choosing a row hands the shortcuts to the panel.
     let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
-    assert!(hint(&mut session).contains("Ctrl+K stop"));
-    let stop = session.process_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
+    assert!(hint(&mut session).contains("Ctrl+X stop"));
+    let stop = session.process_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
     assert!(matches!(stop, Some(app_types::InlineEvent::Submit(_))), "{stop:?}");
 }
 #[test]
@@ -180,49 +180,142 @@ fn mixed_local_agents_keep_exec_session_selection_when_snapshot_changes() {
         ],
     });
 
-    let inspect = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let open = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
-        inspect,
-        Some(app_types::InlineEvent::ExecSessionAction { id, action })
-            if id == "exec-42" && action == app_types::ExecSessionAction::Inspect
+        open,
+        Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target)))
+            if target.id == "exec-42" && target.kind == app_types::LocalAgentKind::ExecSession
     ));
 }
-#[test]
-fn exec_session_drawer_actions_route_to_runloop_events() {
-    for (key, expected_action) in [
-        (KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), app_types::ExecSessionAction::Inspect),
-        (
-            KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL),
-            app_types::ExecSessionAction::GracefulTerminate,
-        ),
-        (
-            KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL),
-            app_types::ExecSessionAction::ForceTerminateOrClose,
-        ),
-        (KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL), app_types::ExecSessionAction::Focus),
-        (KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL), app_types::ExecSessionAction::Preview),
-    ] {
-        let mut session = app_session_with_input("", 0);
-        session.handle_command(app_types::InlineCommand::SetLocalAgents {
-            entries: vec![sample_local_agent_entry_with_id(
-                "exec-42",
-                "cargo test",
-                app_types::LocalAgentKind::ExecSession,
-            )],
-        });
-        session.handle_command(app_types::InlineCommand::ShowTransient {
-            request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
-                visible: Some(true),
-            })),
-        });
+fn open_panel_with(entries: Vec<LocalAgentEntry>) -> AppSession {
+    let mut session = app_session_with_input("", 0);
+    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries });
+    session.handle_command(app_types::InlineCommand::ShowTransient {
+        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
+            visible: Some(true),
+        })),
+    });
+    session
+}
 
-        let event = session.process_key(key);
-        assert!(matches!(
-            event,
-            Some(app_types::InlineEvent::ExecSessionAction { id, action })
-                if id == "exec-42" && action == expected_action
-        ));
+/// What a key sends, in short: a submitted command, or a session action.
+fn sent(session: &mut AppSession, key: char) -> Option<String> {
+    match session.process_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL)) {
+        Some(app_types::InlineEvent::Submit(value)) => Some(value.text.to_string()),
+        Some(app_types::InlineEvent::ExecSessionAction { id, action }) => Some(format!("{action:?} {id}")),
+        None => None,
+        other => panic!("unexpected event: {other:?}"),
     }
+}
+
+/// The first press asks work to stop, the next one forces it, and a press on
+/// finished work removes it. The former stop key does the same.
+#[test]
+fn ctrl_x_stops_then_forces_then_removes() {
+    use crate::tui::core_tui::types::LocalAgentStatus::{Completed, Exited, Running, Stopped};
+    use app_types::LocalAgentKind::{Background, Delegated, ExecSession};
+
+    for key in ['x', 'k'] {
+        for (kind, done, stop, force, remove) in [
+            (Delegated, Completed, "/agent close t1", "/agent close t1", Some("/agent close t1")),
+            (Background, Stopped, "/subprocesses stop t1", "/subprocesses cancel t1", None),
+            (
+                ExecSession,
+                Exited { code: Some(143) },
+                "GracefulTerminate t1",
+                "ForceTerminateOrClose t1",
+                Some("ForceTerminateOrClose t1"),
+            ),
+        ] {
+            let mut entry = sample_local_agent_entry_with_id("t1", "task", kind);
+            entry.status = Running;
+            let mut session = open_panel_with(vec![entry.clone()]);
+            let screen = |session: &mut AppSession| rendered_app_session_lines(session, 24).join("\n");
+            assert!(screen(&mut session).contains("Ctrl+X stop"), "{kind:?}");
+
+            assert_eq!(sent(&mut session, key).as_deref(), Some(stop), "{kind:?}");
+            assert!(screen(&mut session).contains("task · stopping"), "{kind:?}");
+            // A refresh that still shows the row running keeps the request.
+            session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![entry.clone()] });
+            assert_eq!(screen(&mut session).contains("Ctrl+X force stop"), kind != Delegated, "{kind:?}");
+            assert_eq!(sent(&mut session, key).as_deref(), Some(force), "{kind:?}");
+
+            entry.status = done;
+            session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![entry] });
+            assert_eq!(screen(&mut session).contains("Ctrl+X remove"), remove.is_some(), "{kind:?}");
+            assert_eq!(sent(&mut session, key).as_deref(), remove, "{kind:?}");
+            assert!(session.local_agents_visible(), "{kind:?}: the panel stays open");
+        }
+    }
+}
+#[test]
+fn ctrl_r_types_into_a_command_and_ctrl_p_moves_up() {
+    let mut session = open_panel_with(vec![
+        sample_local_agent_entry_with_id("exec-1", "cargo test", app_types::LocalAgentKind::ExecSession),
+        sample_local_agent_entry_with_id("exec-2", "cargo bench", app_types::LocalAgentKind::ExecSession),
+    ]);
+    let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    assert_eq!(sent(&mut session, 'r').as_deref(), Some("Focus exec-2"));
+    assert_eq!(sent(&mut session, 'p'), None);
+    assert_eq!(sent(&mut session, 'r').as_deref(), Some("Focus exec-1"));
+}
+#[test]
+fn entries_are_grouped_with_live_work_first_and_headings_are_skipped() {
+    use crate::tui::core_tui::types::LocalAgentStatus;
+    use app_types::LocalAgentKind::{Background, Delegated, ExecSession};
+
+    let entry = |id: &str, kind, status| {
+        let mut entry = sample_local_agent_entry_with_id(id, id, kind);
+        entry.status = status;
+        entry
+    };
+    let mut session = open_panel_with(vec![
+        entry("build", ExecSession, LocalAgentStatus::Running),
+        entry("old-agent", Delegated, LocalAgentStatus::Failed),
+        entry("worker", Background, LocalAgentStatus::Running),
+    ]);
+    let lines = rendered_app_session_lines(&mut session, 30);
+    let row = |text: &str| {
+        lines
+            .iter()
+            .position(|line| line.contains(text))
+            .unwrap_or_else(|| panic!("{text} missing: {lines:?}"))
+    };
+    let order = [
+        row("Subagents · 1 running · 1 failed"),
+        row("worker · running"),
+        row("old-agent · failed"),
+        row("Commands · 1 running"),
+        row("build · running"),
+    ];
+    assert!(order.is_sorted(), "{order:?} in {lines:?}");
+
+    let mut visited = Vec::new();
+    for _ in 0..3 {
+        let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        visited.push(match session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
+            Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) => target.id,
+            other => panic!("{other:?}"),
+        });
+        let _ = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    }
+    assert_eq!(visited, ["old-agent", "build", "worker"]);
+}
+#[test]
+fn a_long_label_does_not_hide_the_state_of_its_row() {
+    let label = "worker: ".to_string() + &"inspect the parser ".repeat(12);
+    let mut session = open_panel_with(vec![sample_local_agent_entry_with_id(
+        "agent-1",
+        &label,
+        app_types::LocalAgentKind::Delegated,
+    )]);
+    let lines = rendered_app_session_lines(&mut session, 20);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("worker: inspect") && line.contains("… · running")),
+        "{lines:?}"
+    );
 }
 #[test]
 fn ctrl_r_still_opens_history_picker_for_non_exec_local_agents() {
@@ -274,7 +367,7 @@ fn manually_opened_empty_local_agents_drawer_stays_open() {
 
     let lines = rendered_app_session_lines(&mut session, 20);
     assert!(
-        lines.iter().any(|line| line.contains("No local agents yet")),
+        lines.iter().any(|line| line.contains("No background work yet")),
         "drawer should remain visible and show the empty state"
     );
 }
@@ -329,29 +422,16 @@ fn blocked_auto_open_is_dropped_when_the_child_already_finished() {
     assert!(!session.local_agents_visible(), "no live child, no late auto-open");
 }
 #[test]
-fn panel_title_names_local_agents_only_when_delegated_children_are_listed() {
-    let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
-        entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Background)],
-    });
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
-            visible: Some(true),
-        })),
-    });
-    let lines = rendered_app_session_lines(&mut session, 20);
-    assert!(lines.iter().any(|line| line.contains("Background")), "background only: {lines:?}");
-    assert!(!lines.iter().any(|line| line.contains("Local Agents")), "background only: {lines:?}");
-
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
-        entries: vec![
-            sample_local_agent_entry(app_types::LocalAgentKind::Background),
-            sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated),
-        ],
-    });
-    let lines = rendered_app_session_lines(&mut session, 20);
-    assert!(lines.iter().any(|line| line.contains("Local Agents")), "with a child: {lines:?}");
-    assert!(lines.iter().any(|line| line.contains("1 local agent")), "with a child: {lines:?}");
+fn a_group_without_entries_shows_no_heading() {
+    for (kind, shown, hidden) in [
+        (app_types::LocalAgentKind::Background, "Subagents", "Commands"),
+        (app_types::LocalAgentKind::ExecSession, "Commands", "Subagents"),
+    ] {
+        let mut session = open_panel_with(vec![sample_local_agent_entry(kind)]);
+        let screen = rendered_app_session_lines(&mut session, 24).join("\n");
+        assert!(screen.contains(shown), "{kind:?}: {screen}");
+        assert!(!screen.contains(hidden), "{kind:?}: {screen}");
+    }
 }
 
 /// A new agent opens the panel by itself. It must not take over a message the

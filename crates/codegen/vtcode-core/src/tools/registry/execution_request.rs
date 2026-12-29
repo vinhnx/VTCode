@@ -36,7 +36,9 @@ pub struct ExecutionPolicySnapshot {
     pub retry_jitter: f64,
     /// When true, caller already ran preflight validation.
     pub prevalidated: bool,
-    /// Optional invocation id for cross-surface correlation.
+    /// Optional invocation id for cross-surface correlation. A command this
+    /// call starts can be stopped by it, see
+    /// `ToolRegistry::stop_command_of_call_and_observe_cleanup`.
     pub invocation_id: Option<String>,
     /// Session id for the command this call starts, so that the caller can stop
     /// it without waiting for the result. It stays out of the arguments, whose

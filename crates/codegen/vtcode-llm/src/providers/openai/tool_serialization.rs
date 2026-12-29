@@ -532,6 +532,12 @@ pub(crate) fn serialize_tools_for_responses(
             }
         }
     }
+    // The reverse is rejected as well: 400 "tools.tool_search requires at
+    // least one deferred tool". With nothing deferred there is nothing to find.
+    let has_deferred_tool = serialized_tools.iter().any(|tool| tool.get("defer_loading").is_some());
+    if has_search_tool && !has_deferred_tool {
+        serialized_tools.retain(|tool| tool.get("type").and_then(Value::as_str) != Some("tool_search"));
+    }
 
     Some(Value::Array(serialized_tools))
 }
@@ -634,6 +640,16 @@ mod tests {
         assert!(description.contains("absolute paths"));
         assert!(description.contains("`..`"));
         assert!(description.contains("traversal-like forms"));
+    }
+
+    #[test]
+    fn responses_tools_drop_a_search_tool_with_nothing_to_find() {
+        let eager = ToolDefinition::function("agent".to_string(), "Delegate".to_string(), json!({"type": "object"}));
+        let payload = serialize_tools_for_responses(&[ToolDefinition::hosted_tool_search(), eager], None)
+            .expect("tools should serialize");
+        let tools = payload.as_array().expect("array");
+        assert_eq!(tools.len(), 1, "{tools:?}");
+        assert_eq!(tools[0]["name"], json!("agent"));
     }
 
     #[test]

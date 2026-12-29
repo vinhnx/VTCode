@@ -120,6 +120,7 @@ impl DesktopView {
 
     fn render_running_header(&self, tasks: &ActivityTasks, cx: &mut Context<Self>) -> AnyElement {
         let hint = rust_i18n::t!("app.side_pane.stop_commands_hint").to_string();
+        let can_stop = tasks.foreground_commands().any(|id| !self.activity.stopping.contains(id));
         div()
             .id("activity-running")
             .test_support()
@@ -138,8 +139,8 @@ impl DesktopView {
                     .label(rust_i18n::t!("app.side_pane.stop_commands").to_string())
                     .xsmall()
                     .tooltip(hint)
-                    .desktop_disabled(self.backend.is_none() || !tasks.has_foreground_command())
-                    .on_click(cx.listener(|view, _, _, cx| view.force_cancel_foreground_sessions(cx))),
+                    .desktop_disabled(self.backend.is_none() || !can_stop)
+                    .on_click(cx.listener(|view, _, _, cx| view.stop_foreground_commands(cx))),
             )
             .into_any_element()
     }
@@ -326,25 +327,25 @@ impl DesktopView {
             .into_any_element()
     }
 
-    /// Stop for one task the service can end by itself.
+    /// Stop for this task alone.
     pub(super) fn stop_task_button(
         &self,
         id: impl Into<gpui_kit::ElementId>,
         task: &TaskRow,
         cx: &mut Context<Self>,
     ) -> Option<Button> {
-        let TaskSource::Service { id: entry, .. } = &task.source else {
-            return None;
-        };
-        if !task.state.is_live() {
-            return None;
-        }
-        let stopping = self.activity.stopping.contains(entry);
+        let (target, _) = task.stop_target()?;
+        let stopping = self.activity.stopping.contains(target);
         let label = if stopping { "Stopping…" } else { "Stop" };
         let task = task.clone();
+        let button = desktop_ghost_button(id);
+        let button = if stopping {
+            button.label(label)
+        } else {
+            button.icon(IconName::Square).tooltip("Stop this task")
+        };
         Some(
-            desktop_ghost_button(id)
-                .label(label)
+            button
                 .accessibility_label(format!("{label} {}", task.title))
                 .xsmall()
                 .desktop_disabled(stopping || self.backend.is_none())

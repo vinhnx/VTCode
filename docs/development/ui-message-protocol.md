@@ -46,7 +46,7 @@ Host-driven desktop sessions use `AnsiRenderer::with_inline_ui_silent`: lifecycl
 events own the visible transcript, so the renderer keeps interaction commands and
 diagnostic persistence but suppresses line/markdown commands and direct stdout
 writes. `capture_transcript` additionally suppresses the process-wide transcript
-log while capturing rows for the subagent viewer, preventing child history from
+log while capturing rows for the Background live view, preventing child history from
 leaking into the parent archive or `/export` output.
 
 ## Common control forwarding

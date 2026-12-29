@@ -411,3 +411,55 @@ fn bundled_example_config_parses_and_validates() {
     let config: crate::VTCodeConfig = toml::from_str(&example).expect("example config should parse");
     config.validate().expect("example config should validate");
 }
+
+/// The shape of the child session ids that failed with `string_above_max_length`.
+const CHILD_LINEAGE: &str =
+    "session-vtcode-20261229T065408Z_403683-73754-agent-explorer-0b7c1a52-93de-4f7e-8a16-5c2f9d3e7b41";
+
+fn session_key(provider: &str, lineage: &str) -> String {
+    build_session_affinity_prompt_cache_key(provider, true, &OpenAIPromptCacheKeyMode::Session, Some(lineage))
+        .expect("affinity key")
+}
+
+#[test]
+fn long_lineage_keys_fit_the_openai_limit_for_every_namespace() {
+    for (provider, prefix) in [
+        ("openai", "vtcode:openai:"),
+        ("merge-gateway", "vtcode:merge:"),
+        ("openrouter", "vtcode:openrouter:"),
+        ("xai", "vtcode:xai:"),
+    ] {
+        let key = session_key(provider, CHILD_LINEAGE);
+        assert!(key.len() <= 64, "{provider} key is {} bytes: {key}", key.len());
+        assert!(key.starts_with(prefix), "{provider} lost its namespace: {key}");
+        assert_eq!(key, session_key(provider, CHILD_LINEAGE), "key must be stable across requests");
+    }
+    let direct = build_openai_prompt_cache_key(true, &OpenAIPromptCacheKeyMode::Session, Some(CHILD_LINEAGE));
+    assert_eq!(direct, Some(session_key("openai", CHILD_LINEAGE)));
+}
+
+#[test]
+fn long_sibling_lineages_keep_distinct_keys() {
+    let sibling = CHILD_LINEAGE.replace("7b41", "7b42");
+    assert_ne!(session_key("openai", CHILD_LINEAGE), session_key("openai", &sibling));
+}
+
+#[test]
+fn only_keys_over_the_limit_are_hashed() {
+    // "vtcode:openai:" is 14 bytes.
+    let fits = "a".repeat(50);
+    assert_eq!(session_key("openai", &fits), format!("vtcode:openai:{fits}"));
+
+    let over = "a".repeat(51);
+    let key = session_key("openai", &over);
+    assert!(key.len() <= 64);
+    assert!(!key.contains(&over));
+}
+
+#[test]
+fn remapping_to_a_longer_namespace_stays_bounded() {
+    let key = format!("vtcode:openai:{}", "a".repeat(50));
+    let mapped = map_prompt_cache_key_for_provider("openrouter", key);
+    assert!(mapped.starts_with("vtcode:openrouter:"));
+    assert!(mapped.len() <= 64, "{mapped}");
+}

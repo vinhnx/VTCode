@@ -199,6 +199,8 @@ pub struct SubagentThreadSnapshot {
     pub effective_config: VTCodeConfig,
     pub snapshot: ThreadSnapshot,
     pub recent_events: Vec<ThreadEvent>,
+    /// The latest message from the parent: what the agent works on.
+    pub task: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -287,6 +289,8 @@ pub struct ChildRecord {
     pub(crate) thread_handle: Option<ThreadRuntimeHandle>,
     pub(crate) handle: Option<JoinHandle<()>>,
     pub(crate) closing: bool,
+    /// The status that the last close replaced, read once its task had ended.
+    pub(crate) closed_from: Option<SubagentStatus>,
     pub(crate) notify: Arc<Notify>,
     /// Optional worktree path for isolated subagents. When set, the child
     /// agent runs in this worktree instead of the parent workspace root.
@@ -472,7 +476,8 @@ impl ChildRecord {
                 self.live.requeue(&mut self.queued_prompts, steered);
                 self.status = SubagentStatus::Failed;
                 self.summary = None;
-                self.error = Some(error.to_string());
+                // With its causes: the parent decides what to do from this text.
+                self.error = Some(format!("{error:#}"));
             }
         }
         let has_more_work = !self.queued_prompts.is_empty();

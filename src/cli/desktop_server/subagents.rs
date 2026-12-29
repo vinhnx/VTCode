@@ -17,10 +17,7 @@ fn summary(entry: &LocalAgentEntry) -> protocol::SubagentSummary {
     protocol::SubagentSummary {
         id: entry.id.clone(),
         session_id: entry.session_id.clone(),
-        display_label: match entry.kind {
-            LocalAgentKind::ExecSession => command_title(&entry.display_label),
-            LocalAgentKind::Delegated | LocalAgentKind::Background => entry.display_label.clone(),
-        },
+        display_label: entry.display_label.clone(),
         agent_name: entry.agent_name.clone(),
         color: entry.color.clone(),
         kind: match entry.kind {
@@ -34,17 +31,6 @@ fn summary(entry: &LocalAgentEntry) -> protocol::SubagentSummary {
         preview: entry.preview.clone(),
         updated_at_ms: entry.updated_at,
         started_at_ms: entry.started_at,
-    }
-}
-
-/// A session's label joins its argv, so a command started through the shell
-/// reads `/bin/zsh -c make test`. The conversation shows `make test`; so does
-/// the task list.
-fn command_title(label: &str) -> String {
-    let argv: Vec<String> = label.splitn(3, ' ').map(str::to_owned).collect();
-    match vtcode_core::command_safety::shell_parser::shell_inline_script(&argv) {
-        Some(script) if argv.len() == 3 && script == argv[2] => script.to_owned(),
-        _ => label.to_owned(),
     }
 }
 

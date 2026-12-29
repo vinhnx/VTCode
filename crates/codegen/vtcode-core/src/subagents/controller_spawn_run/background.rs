@@ -10,10 +10,13 @@ impl SubagentController {
         Ok(record.build_status_entry())
     }
 
+    /// `restart_of` is the ended run that this launch replaces. The launch is
+    /// skipped when that run was closed or replaced in the meantime.
     pub(in crate::subagents) async fn ensure_background_record_running(
         &self,
         agent_name: &str,
         stable_id: Option<&str>,
+        restart_of: Option<&str>,
         restart_attempts: u8,
         overrides: Option<BackgroundLaunchOverrides>,
     ) -> Result<BackgroundSubprocessEntry> {
@@ -81,6 +84,12 @@ impl SubagentController {
 
         {
             let mut state = self.state.write().await;
+            if let Some(ended_run) = restart_of
+                && let Some(record) = state.background_children.get(&record_id)
+                && (!record.desired_enabled || record.exec_session_id != ended_run)
+            {
+                return Ok(record.build_status_entry());
+            }
             state.background_children.insert(
                 record_id.clone(),
                 BackgroundRecord {

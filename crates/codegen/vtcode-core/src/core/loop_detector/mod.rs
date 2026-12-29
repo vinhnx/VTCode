@@ -470,9 +470,10 @@ impl LoopDetector {
         count_warning
     }
 
-    /// Effective repetition count for `tool_name`: shell and tracker tools
-    /// multiplex distinct actions, so they count normalized repetitions of
-    /// the latest call (updates to different tracker items are progress);
+    /// Effective repetition count for `tool_name`: shell, tracker, and agent
+    /// tools multiplex distinct actions, so they count normalized repetitions
+    /// of the latest call (updates to different tracker items are progress,
+    /// and so are calls that address different agents);
     /// explicit operator limits retain their aggregate meaning. Edits that
     /// changed files in a new way are progress and do not count.
     fn effective_call_count(&self, tool_name: &str) -> usize {
@@ -485,7 +486,7 @@ impl LoopDetector {
                 .iter()
                 .filter(|call| call.tool_name == tool_name && !call.made_progress)
                 .count()
-        } else if is_command_tool_name(base_name) || base_name == tools::TASK_TRACKER {
+        } else if is_command_tool_name(base_name) || matches!(base_name, tools::TASK_TRACKER | tools::AGENT) {
             self.recent_calls.back().map_or(0, |latest| {
                 self.recent_calls
                     .iter()
@@ -664,6 +665,8 @@ impl LoopDetector {
         match base_name {
             tools::READ_FILE | LEGACY_GREP_FILE | LEGACY_LIST_FILES | tools::CODE_SEARCH => MAX_READONLY_TOOL_CALLS,
             tools::WRITE_FILE | tools::EDIT_FILE | tools::APPLY_PATCH => MAX_WRITE_TOOL_CALLS,
+            // Collecting a group of agents repeats one `wait` for each of them.
+            tools::AGENT => MAX_COMMAND_TOOL_CALLS,
             _ if is_command_tool_name(base_name) => MAX_COMMAND_TOOL_CALLS,
             _ => MAX_OTHER_TOOL_CALLS,
         }
@@ -679,9 +682,10 @@ impl LoopDetector {
             // hash identically and would trip a false HARD STOP.
             return false;
         }
-        // The tracker answers a repeated update itself ("already matches"), so
-        // only the per-tool repetition limit bounds it.
-        !is_command_tool_name(base_name) && base_name != tools::TASK_TRACKER
+        // The tracker answers a repeated update itself ("already matches"), and
+        // a repeated `agent` wait returns the next result, so only the per-tool
+        // repetition limit bounds them.
+        !is_command_tool_name(base_name) && !matches!(base_name, tools::TASK_TRACKER | tools::AGENT)
     }
 
     /// Returns `true` when the command is a verification or file-read pattern

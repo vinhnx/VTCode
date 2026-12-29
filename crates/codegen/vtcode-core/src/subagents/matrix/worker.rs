@@ -1,10 +1,10 @@
+use super::super::owned_commands::OwnedCommands;
 use super::{MatrixWorkerContext, SubagentController};
 use crate::core::agent::runner::{AgentRunner, RunnerSettings};
 use crate::core::agent::task::{Task, TaskOutcome};
 use crate::core::threads::ThreadBootstrap;
 use crate::exec::events::matrix::*;
 use crate::primary_agent::ActivePrimaryAgent;
-use crate::tools::registry::ToolRegistry;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -17,32 +17,13 @@ pub(super) struct WorkerResult {
     pub cleanup_confirmed: bool,
 }
 
-/// Every command is launched by a private worker registry; cleanup never
-/// touches parent commands or discovers ownership through a process ID.
-struct OwnedCommands(Option<ToolRegistry>);
-impl Drop for OwnedCommands {
-    fn drop(&mut self) {
-        if let Some(registry) = self.0.take() {
-            // Best-effort fallback: the explicit 12s termination above already
-            // ran when the worker completed. Guard the spawn so dropping
-            // outside a Tokio runtime (tests, shutdown) cannot panic; this
-            // mirrors `MatrixExecutionCleanup` in `core/agent/runner/execute.rs`.
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    let _ = registry.terminate_all_exec_sessions_for_exit_async().await;
-                });
-            }
-        }
-    }
-}
-
 pub(super) async fn execute(
     controller: &SubagentController,
     assignment: MatrixAssignment,
     task: MatrixTaskSpec,
     cancel: CancellationToken,
 ) -> WorkerResult {
-    let mut owned = OwnedCommands(None);
+    let mut owned = OwnedCommands::default();
     let mut evidence = Vec::new();
     let work = async {
         let spec = controller
@@ -95,7 +76,7 @@ pub(super) async fn execute(
         let registry = runner.tool_registry();
         let worker_context = MatrixWorkerContext::new(assignment.clone());
         registry.set_matrix_worker(worker_context.clone());
-        owned.0 = Some(registry.clone());
+        owned = OwnedCommands::new(registry.clone());
         // Matrix control restrictions belong to the coordinator registry;
         // children inherit the baseline sandbox/allow/deny policy instead.
         let mut definitions =
@@ -203,16 +184,7 @@ pub(super) async fn execute(
             }
         },
     };
-    let cleanup_confirmed = match owned.0.as_ref() {
-        Some(registry) => matches!(
-            tokio::time::timeout(Duration::from_secs(12), registry.terminate_all_exec_sessions_for_exit_async()).await,
-            Ok(Ok(()))
-        ),
-        None => true,
-    };
-    if cleanup_confirmed {
-        owned.0.take();
-    }
+    let cleanup_confirmed = owned.end().await;
     WorkerResult { assignment, outcome, evidence, cleanup_confirmed }
 }
 

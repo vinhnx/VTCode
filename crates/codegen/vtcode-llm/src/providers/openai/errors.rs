@@ -86,6 +86,9 @@ pub(crate) fn fallback_model_if_not_found(model: &str) -> Option<String> {
 }
 
 /// Format an OpenAI API error with request metadata.
+///
+/// The provider's reason comes first: notices keep only the head of an error,
+/// and request ids ahead of the reason would push it out.
 pub(crate) fn format_openai_error(
     status: StatusCode,
     body: &str,
@@ -124,10 +127,11 @@ pub(crate) fn format_openai_error(
         metadata_parts.push(format!("organization={organization_id}"));
     }
 
-    let mut formatted = format!("{} (status {}) [{}]", context, status, metadata_parts.join(" "));
+    let mut formatted = format!("{context} (status {status})");
     if let Some(message) = error_details.message.as_deref() {
         formatted.push_str(&format!(" Message: {message}"));
     }
+    formatted.push_str(&format!(" [{}]", metadata_parts.join(" ")));
     if !trimmed_body.is_empty() && error_details.message.as_deref() != Some(trimmed_body.as_str()) {
         formatted.push_str(&format!(" Body: {trimmed_body}"));
     }
@@ -310,5 +314,23 @@ mod tests {
         assert!(formatted.contains("code=unsupported_parameter"));
         assert!(formatted.contains("param=text.verbosity"));
         assert!(formatted.contains("Message: Bad request"));
+    }
+
+    #[test]
+    fn format_openai_error_leads_with_the_reason() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-request-id", HeaderValue::from_static("req_0123456789abcdef0123456789abcdef"));
+
+        let formatted = format_openai_error(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":{"message":"Invalid 'prompt_cache_key': string too long. Expected a string with maximum length 64, but got a string with length 110 instead.","type":"invalid_request_error","param":"prompt_cache_key","code":"string_above_max_length"}}"#,
+            &headers,
+            "Responses API error",
+            Some("vtcode-0b7c1a52-93de-4f7e-8a16-5c2f9d3e7b41"),
+        );
+
+        let head: String = formatted.chars().take(120).collect();
+        assert!(head.contains("Invalid 'prompt_cache_key': string too long"), "{head}");
+        assert!(formatted.contains("request_id=req_0123456789abcdef0123456789abcdef"));
     }
 }

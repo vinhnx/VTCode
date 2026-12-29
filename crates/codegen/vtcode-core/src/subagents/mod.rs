@@ -27,6 +27,7 @@ pub use config::{
     ResolvedAgentRuntimeView, build_child_config, compose_subagent_instructions, filter_child_tools,
     normalize_background_child_max_turns, normalize_child_max_turns, prepare_child_runtime_config,
 };
+pub use controller_finished_agents::{AGENT_NOTE_RESULT_MAX_BYTES, bounded_note_field};
 pub use controller_live_work::LiveWork;
 pub use discovery::discover_controller_subagents;
 pub use messaging::{SendInputDelivery, SendInputRequest, SendInputResult, SendInputTargetResult};
@@ -442,12 +443,14 @@ impl SubagentController {
 // ─── Controller submodule split ────────────────────────────────────────────
 
 mod controller_background_ops;
+mod controller_background_stop;
 mod controller_child_loop;
 mod controller_finished_agents;
 mod controller_helpers;
 mod controller_live_work;
 mod controller_spawn_run;
 mod controller_verify;
+mod owned_commands;
 
 #[allow(
     unused_imports,

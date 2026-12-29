@@ -1,25 +1,43 @@
 use super::*;
 use crate::tui::core_tui::ThemeConfigParser;
+use crate::tui::core_tui::app::session::local_agents::{LocalAgentsState, PanelRow};
 use crate::tui::core_tui::session::cta::CtaCommand;
 use crate::tui::core_tui::session::list_panel::{
     SharedListPanelSections, SharedListPanelStyles, input_styles_from_theme, render_shared_list_panel,
 };
+use crate::tui::core_tui::session::text_utils::wrap_line;
 use crate::tui::core_tui::session::{
     inline_list::{InlineListRow, list_cursor},
     list_panel::SharedListWidgetModel,
 };
 use crate::tui::core_tui::style::ratatui_color_from_ansi;
 use crate::tui::core_tui::types::{LocalAgentEntry, LocalAgentKind};
-use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Wrap};
-use tracing::warn;
+use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 use tui_shimmer::shimmer_spans_with_style_at_phase;
 
+const PANEL_TITLE: &str = "Background";
+/// Ends the row it is painted on.
+const STOP_BUTTON: &str = " ■ ";
+const STOP_BUTTON_WIDTH: u16 = 3;
+
+/// One painted line.
+enum PanelLine {
+    Heading(String),
+    Task {
+        label: String,
+        state: String,
+        stoppable: bool,
+    },
+}
+
+/// The painted list. `selected` and `offset` count its lines, headings too.
 struct LocalAgentsPanelModel {
-    entries: Vec<LocalAgentEntry>,
+    lines: Vec<PanelLine>,
     selected: Option<usize>,
     offset: usize,
     visible_rows: usize,
     highlight_style: Style,
+    heading_style: Style,
     /// Muted-by-color row style (theme secondary), never `Modifier::DIM` —
     /// ratatui's `Cell::set_style` only inserts modifiers, so a DIM painted
     /// over the panel sticks to every glyph drawn on top of it.
@@ -28,40 +46,35 @@ struct LocalAgentsPanelModel {
 
 impl SharedListWidgetModel for LocalAgentsPanelModel {
     fn rows(&self, width: u16) -> Vec<(InlineListRow, u16)> {
-        if self.entries.is_empty() {
-            return vec![(
-                InlineListRow::single(
-                    Line::from(Span::styled(
-                        "No local agents yet".to_owned(),
-                        self.muted_style.add_modifier(Modifier::ITALIC),
-                    )),
-                    self.muted_style,
-                ),
-                1_u16,
-            )];
-        }
-
-        let muted_style = self.muted_style;
         let max_chars = width.saturating_sub(3) as usize;
-        self.entries
+        self.lines
             .iter()
             .enumerate()
-            .map(|(idx, entry)| {
-                let is_selected = self.selected == Some(idx);
-                let row_text = truncate_row(
-                    format!("{} · {} · {} · {}", entry.display_label, entry.kind.as_str(), entry.status, entry.id),
-                    max_chars,
-                );
-                let cursor = list_cursor(is_selected);
-                let cursor_style = if is_selected { self.highlight_style } else { muted_style };
-                let text_style = if is_selected { self.highlight_style } else { muted_style };
-                (
-                    InlineListRow::single(
-                        Line::from(vec![Span::styled(cursor, cursor_style), Span::styled(row_text, text_style)]),
-                        muted_style,
-                    ),
-                    1_u16,
-                )
+            .map(|(index, line)| {
+                let line = match line {
+                    PanelLine::Heading(text) => {
+                        Line::from(Span::styled(truncate_row(text.clone(), max_chars), self.heading_style))
+                    }
+                    PanelLine::Task { label, state, stoppable } => {
+                        let max_chars = if *stoppable {
+                            max_chars.saturating_sub(usize::from(STOP_BUTTON_WIDTH))
+                        } else {
+                            max_chars
+                        };
+                        let is_selected = self.selected == Some(index);
+                        let style = if is_selected {
+                            self.highlight_style
+                        } else {
+                            self.muted_style
+                        };
+                        // The label gives way first: a long one must not hide the state.
+                        let state = format!(" · {state}");
+                        let label_width = max_chars.saturating_sub(state.chars().count()).max(1);
+                        let text = truncate_row(truncate_row(label.clone(), label_width) + &state, max_chars);
+                        Line::from(vec![Span::styled(list_cursor(is_selected), style), Span::styled(text, style)])
+                    }
+                };
+                (InlineListRow::single(line, self.muted_style), 1_u16)
             })
             .collect()
     }
@@ -83,13 +96,12 @@ impl SharedListWidgetModel for LocalAgentsPanelModel {
     }
 }
 
-/// Inline bottom-dock panel for multi-agent / background-process management.
-/// Compact by default; `Ctrl+E` (or header click) expands to ~75% of the
-/// available panel space so live activity stays readable without covering
-/// the transcript.
+/// Inline bottom-dock panel for subagents and background commands. Compact by
+/// default; `Ctrl+E` (or a title-row click) expands it to ~75% of the available
+/// panel space.
 pub(crate) fn local_agents_fixed_rows() -> u16 {
-    // Top+bottom border (2) + header (1) + info (1).
-    4
+    // Top+bottom border (2) + key hints (1).
+    3
 }
 
 pub(crate) fn local_agents_expanded_panel_height(available_height: u16) -> u16 {
@@ -100,38 +112,48 @@ pub(crate) fn local_agents_expanded_panel_height(available_height: u16) -> u16 {
     expanded.max(local_agents_fixed_rows().saturating_add(1)).min(available_height)
 }
 
-/// Panel title: "Local Agents" while delegated subagents are listed (the
-/// attention case), "Background" when only shells or background processes are.
-pub(super) fn local_agents_panel_title(entries: &[LocalAgentEntry], expanded: bool) -> &'static str {
-    let delegated = entries.iter().any(|entry| entry.kind == LocalAgentKind::Delegated);
-    match (delegated, expanded) {
-        (true, false) => "Local Agents",
-        (true, true) => "Local Agents ─ expanded",
-        (false, false) => "Background",
-        (false, true) => "Background ─ expanded",
-    }
-}
-
-/// Header line: leads with the delegated count when subagents are listed.
-pub(super) fn local_agents_header_line(entries: &[LocalAgentEntry], live: usize, finished: usize) -> String {
-    let summary = local_agents_header_summary(live, finished);
-    match entries.iter().filter(|entry| entry.kind == LocalAgentKind::Delegated).count() {
-        0 => summary,
-        1 => format!("1 local agent · {summary}"),
-        delegated => format!("{delegated} local agents · {summary}"),
-    }
-}
-
-fn local_agents_header_summary(live: usize, finished: usize) -> String {
-    match (live, finished) {
-        (0, 0) => "No background agents yet".to_string(),
-        (0, finished) => {
-            let suffix = if finished == 1 { "" } else { "s" };
-            format!("{finished} agent{suffix} finished")
+/// A group's heading: its name and how many of its rows are in which state.
+fn group_heading(entries: &[LocalAgentEntry], commands: bool) -> String {
+    let group = || entries.iter().filter(move |entry| entry.kind.is_command() == commands);
+    let live = group().filter(|entry| entry.is_loading()).count();
+    let failed = group().filter(|entry| entry.status.is_failure()).count();
+    let finished = group().count() - live - failed;
+    let mut heading = if commands { "Commands" } else { "Subagents" }.to_string();
+    for (count, state) in [(live, "running"), (failed, "failed"), (finished, "finished")] {
+        if count > 0 {
+            heading.push_str(&format!(" · {count} {state}"));
         }
-        (live, 0) => format!("{live} running"),
-        (live, finished) => format!("{live} running · {finished} finished"),
     }
+    heading
+}
+
+/// The panel's key hints for the selected row.
+fn key_hints(session: &Session) -> String {
+    let state = &session.local_agents_state;
+    let Some(entry) = state.selected_entry() else {
+        return "Esc hide".to_string();
+    };
+    if !session.local_agents_own_shortcuts() {
+        return "↑↓ select a task to use its keys · Esc hide".to_string();
+    }
+    let stop = state
+        .stop_step()
+        .map(|step| format!("Ctrl+X {} · ", step.label()))
+        .unwrap_or_default();
+    if session.background_viewer_visible() {
+        return format!("↑↓ switch · PgUp/PgDn scroll · {stop}Esc back");
+    }
+    let file = if entry.transcript_path.is_some() {
+        "Alt+O file · "
+    } else {
+        ""
+    };
+    let input = if entry.kind == LocalAgentKind::ExecSession && entry.is_loading() {
+        "Ctrl+R type to it · "
+    } else {
+        ""
+    };
+    format!("↑↓ select · Enter open · {stop}{input}{file}Esc hide")
 }
 
 pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_area: Rect) {
@@ -155,96 +177,87 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
     // near-invisible on several terminals.
     let muted_style = session.core.styles.muted_text_style();
     let highlight_style = modal_list_highlight_style(session);
-    let (selected_index, scroll_offset, entries, live_count, finished_count) = {
-        let state = &session.local_agents_state;
-        (
-            state.selected(),
-            state.scroll_offset(),
-            state.entries().to_vec(),
-            state.loading_count(),
-            state.finished_count(),
-        )
-    };
-    let selected_exec_session = selected_index
-        .and_then(|index| entries.get(index))
-        .is_some_and(|entry| entry.kind == LocalAgentKind::ExecSession);
 
-    let expanded = session.local_agents_state.is_expanded();
-    let expand_hint = if expanded { "Ctrl+E collapse" } else { "Ctrl+E expand" };
-    let question = session.local_agents_state.stop_question();
-    let answers = question.map(|(answers, _)| answers);
-    let info_line = if let Some((answers, label)) = question {
-        format!("{answers} · {label} is still running")
-    } else if entries.is_empty() {
-        "Background subagents are opt-in. Configure one, then use Ctrl+B or /subprocesses.".to_string()
-    } else if !session.local_agents_own_shortcuts() {
-        "↑↓ Select an agent to use its shortcuts · Esc close".to_string()
-    } else if selected_exec_session {
-        format!(
-            "↑↓ Navigate · Enter inspect · Ctrl+K stop · Ctrl+X close · Ctrl+R focus · Ctrl+P preview · {expand_hint} · Esc close"
-        )
+    let expand_hint = if session.local_agents_state.is_expanded() {
+        "Ctrl+E collapse"
     } else {
-        format!(
-            "↑↓ Navigate · Enter inspect · Alt+O transcript · Ctrl+K stop · Ctrl+X close · {expand_hint} · Esc close"
-        )
+        "Ctrl+E expand"
     };
-
-    let title = local_agents_panel_title(&entries, expanded);
-    let block = Block::bordered()
+    let mut block = Block::bordered()
         .border_set(crate::tui::core_tui::session::terminal_capabilities::border_set_with_fallback(
             BorderType::Plain.to_border_set(),
         ))
-        .border_style(local_agents_divider_style(session, selected_index, &entries))
-        .title(Span::styled(title, highlight_style));
+        .border_style(local_agents_divider_style(session))
+        .title(Span::styled(PANEL_TITLE, highlight_style));
+    let hint_width = expand_hint.len() as u16;
+    if session.local_agents_own_shortcuts() && usize::from(panel.width) > PANEL_TITLE.len() + expand_hint.len() + 4 {
+        block = block.title(Line::from(Span::styled(expand_hint, muted_style)).right_aligned());
+        let hint_area = Rect::new(panel.right() - 1 - hint_width, panel.y, hint_width, 1);
+        session.core.cta.register_key_hints(hint_area, expand_hint);
+    }
     let inner = block.inner(panel);
     frame.render_widget(block, panel);
+    if inner.is_empty() {
+        return;
+    }
+    let hint_area = Rect { height: 1, ..inner };
+    let body = Rect { y: inner.y + 1, height: inner.height - 1, ..inner };
 
-    let [header_area, info_area, body] = match inner.try_layout(&Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(1),
-    ])) {
-        Ok(areas) => areas,
-        Err(_) => {
-            warn!(target: "vtcode::tui", height = inner.height, "local agents panel layout failed, skipping render");
-            return;
+    let question = session.local_agents_state.stop_question();
+    let (hint_line, hint_style, clickable) = match question {
+        // An agent chooses its own label, so only the fixed part is clickable.
+        Some((answers, label)) => {
+            (format!("{answers} · {label} is still running"), highlight_style, answers.to_string())
+        }
+        None => {
+            let hints = key_hints(session);
+            (hints.clone(), muted_style, hints)
         }
     };
+    session.core.cta.register_key_hints(hint_area, &clickable);
+    let hint_line = truncate_row(hint_line, usize::from(hint_area.width));
+    frame.render_widget(Paragraph::new(Line::styled(hint_line, hint_style)), hint_area);
 
-    frame.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            local_agents_header_line(&entries, live_count, finished_count),
-            highlight_style,
-        )))
-        .style(default_style),
-        header_area,
-    );
-    // An agent chooses its own label, so only the fixed part is clickable.
-    session.core.cta.register_key_hints(info_area, answers.unwrap_or(&info_line));
-    frame.render_widget(
-        Paragraph::new(info_line)
-            .style(if answers.is_some() {
-                highlight_style
-            } else {
-                muted_style
-            })
-            .wrap(Wrap { trim: false }),
-        info_area,
-    );
-
-    let [list_area, preview_area] = body
-        .try_layout(&Layout::horizontal([Constraint::Percentage(38), Constraint::Percentage(62)]))
-        .unwrap_or([body; 2]);
-
-    let mut list_model = LocalAgentsPanelModel {
-        entries: entries.clone(),
-        selected: selected_index,
-        offset: scroll_offset,
-        visible_rows: 0,
-        highlight_style,
-        muted_style,
+    let state = &session.local_agents_state;
+    let Some(selected_entry) = state.selected_entry() else {
+        let empty = [
+            "No background work yet.",
+            "Subagents and background commands show here while they run.",
+            "Ctrl+B sends a running command here. /subprocesses starts a background agent.",
+        ];
+        let lines = empty.map(|line| Line::styled(line, muted_style)).to_vec();
+        frame.render_widget(Paragraph::new(lines), body);
+        return;
     };
 
+    // The open viewer shows the selected row in full above the panel.
+    let (list_area, preview_area) = if session.background_viewer_visible() {
+        (body, None)
+    } else {
+        let [list, _, preview] = body
+            .try_layout(&Layout::horizontal([Constraint::Percentage(45), Constraint::Length(1), Constraint::Fill(1)]))
+            .unwrap_or([body, Rect::ZERO, Rect::ZERO]);
+        (list, Some(preview))
+    };
+    if let Some(preview_area) = preview_area.filter(|area| !area.is_empty()) {
+        let preview = format_local_agent_preview(session, selected_entry, preview_area);
+        frame.render_widget(Paragraph::new(preview).style(default_style), preview_area);
+    }
+
+    let rows = state.panel_rows();
+    // The button needs a mouse, and room beside the row it belongs to.
+    let stop_buttons = session.core.cta.is_enabled() && list_area.width > 4 * STOP_BUTTON_WIDTH;
+    let mut list_model = LocalAgentsPanelModel {
+        lines: rows.iter().map(|row| panel_line(state, *row, stop_buttons)).collect(),
+        selected: rows
+            .iter()
+            .position(|row| state.selected().is_some_and(|index| *row == PanelRow::Entry(index))),
+        offset: 0,
+        visible_rows: 0,
+        highlight_style,
+        heading_style: default_style.add_modifier(Modifier::BOLD),
+        muted_style,
+    };
     render_shared_list_panel(
         frame,
         list_area,
@@ -260,45 +273,65 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
     );
 
     session.local_agents_state.set_visible_rows(list_model.visible_rows);
-    session.local_agents_state.set_scroll_offset(list_model.offset);
-    for (index, row) in (list_model.offset..entries.len()).zip(list_area.rows()) {
-        session.core.cta.register(row, CtaCommand::LocalAgentRow(index));
+    for (row, area) in rows.iter().skip(list_model.offset).zip(list_area.rows()) {
+        let PanelRow::Entry(index) = row else {
+            continue;
+        };
+        let live = session
+            .local_agents_state
+            .entries()
+            .get(*index)
+            .is_some_and(LocalAgentEntry::is_loading);
+        let mut label = area;
+        if stop_buttons && live {
+            label.width -= STOP_BUTTON_WIDTH;
+            let button = Rect { x: label.right(), width: STOP_BUTTON_WIDTH, ..area };
+            frame.render_widget(Paragraph::new(Span::styled(STOP_BUTTON, default_style)), button);
+            session.core.cta.register(button, CtaCommand::StopLocalAgent(*index));
+        }
+        session.core.cta.register(label, CtaCommand::LocalAgentRow(*index));
     }
-
-    let selected_entry = selected_index.and_then(|index| entries.get(index));
-    let preview_text = selected_entry
-        .map(|entry| format_local_agent_preview(session, entry))
-        .unwrap_or_else(|| {
-            vec![
-                Line::from("No local agents yet."),
-                Line::default(),
-                Line::from(
-                    "Configure a background agent and press Ctrl+B, or use /subprocesses to open this panel later.",
-                ),
-            ]
-        });
-
-    frame.render_widget(Paragraph::new(preview_text).style(default_style).wrap(Wrap { trim: false }), preview_area);
 }
 
-fn format_local_agent_preview(session: &Session, entry: &LocalAgentEntry) -> Vec<Line<'static>> {
+fn panel_line(state: &LocalAgentsState, row: PanelRow, stop_buttons: bool) -> PanelLine {
+    match row {
+        PanelRow::Heading { commands } => PanelLine::Heading(group_heading(state.entries(), commands)),
+        PanelRow::Entry(index) => {
+            let entry = state.entries().get(index);
+            PanelLine::Task {
+                // Commands may span lines; a row has one.
+                label: entry
+                    .map(|entry| entry.display_label.split_whitespace().collect::<Vec<_>>().join(" "))
+                    .unwrap_or_default(),
+                state: entry.map(|entry| state.status_text(entry)).unwrap_or_default(),
+                stoppable: stop_buttons && entry.is_some_and(LocalAgentEntry::is_loading),
+            }
+        }
+    }
+}
+
+/// The selected row in brief: what it is, then the newest lines that fit.
+fn format_local_agent_preview(session: &Session, entry: &LocalAgentEntry, area: Rect) -> Vec<Line<'static>> {
     let mut lines = vec![local_agent_title_line(session, entry)];
 
     if let Some(summary) = entry.summary.as_deref().filter(|summary| !summary.trim().is_empty()) {
         lines.push(local_agent_status_line(session, summary, entry.is_loading()));
     }
 
-    if let Some(path) = entry.transcript_path.as_ref() {
-        lines.push(Line::from(format!("Transcript: {}", path.display())));
-    }
-
-    lines.push(Line::default());
     let preview = if entry.preview.trim().is_empty() {
-        "Waiting for live transcript output..."
+        "Waiting for output..."
     } else {
-        entry.preview.as_str()
+        entry.preview.trim_end()
     };
-    lines.extend(preview.lines().map(|line| Line::from(line.to_string())));
+    let room = usize::from(area.height).saturating_sub(lines.len());
+    // Each source line fills at least one row, so earlier ones cannot show.
+    let first_line = preview.lines().count().saturating_sub(room);
+    let mut tail = preview
+        .lines()
+        .skip(first_line)
+        .flat_map(|line| wrap_line(Line::from(line.to_string()), usize::from(area.width)))
+        .collect::<Vec<_>>();
+    lines.extend(tail.drain(tail.len().saturating_sub(room)..));
     lines
 }
 
@@ -308,11 +341,9 @@ fn local_agent_title_line(session: &Session, entry: &LocalAgentEntry) -> Line<'s
     let mut spans = vec![
         Span::styled(entry.display_label.clone(), base),
         Span::styled(" · ".to_string(), muted),
-        Span::styled(entry.kind.as_str().to_string(), muted),
-        Span::styled(" · ".to_string(), muted),
     ];
 
-    let status_label = entry.status.to_string();
+    let status_label = session.local_agents_state.status_text(entry);
     if entry.is_loading() && session.core.appearance.should_animate_progress_status() {
         spans.extend(shimmer_spans_with_style_at_phase(
             &status_label,
@@ -342,12 +373,14 @@ fn truncate_row(text: String, max_chars: usize) -> String {
     vtcode_commons::formatting::truncate_within(&text, max_chars, "…")
 }
 
-fn local_agents_divider_style(session: &Session, selected_index: Option<usize>, entries: &[LocalAgentEntry]) -> Style {
+fn local_agents_divider_style(session: &Session) -> Style {
     let fallback = session.styles.accent_style().add_modifier(Modifier::BOLD);
-    let Some(entry) = selected_index.and_then(|index| entries.get(index)) else {
-        return fallback;
-    };
-    let Some(color_spec) = entry.color.as_deref().filter(|value| !value.trim().is_empty()) else {
+    let Some(color_spec) = session
+        .local_agents_state
+        .selected_entry()
+        .and_then(|entry| entry.color.as_deref())
+        .filter(|value| !value.trim().is_empty())
+    else {
         return fallback;
     };
 
@@ -365,8 +398,8 @@ fn local_agents_divider_style(session: &Session, selected_index: Option<usize>, 
 #[cfg(test)]
 mod tests {
     use super::{
-        Session, format_local_agent_preview, local_agent_status_line, local_agent_title_line,
-        local_agents_expanded_panel_height, local_agents_fixed_rows, local_agents_header_summary,
+        Rect, Session, format_local_agent_preview, group_heading, local_agent_status_line, local_agent_title_line,
+        local_agents_expanded_panel_height,
     };
     use crate::tui::core_tui::types::{InlineTheme, LocalAgentEntry, LocalAgentKind, LocalAgentStatus};
     use std::time::Duration;
@@ -404,9 +437,29 @@ mod tests {
     #[test]
     fn terminal_preview_keeps_status_lines_static() {
         let session = Session::new(InlineTheme::default(), None, 14);
-        let lines = format_local_agent_preview(&session, &sample_entry(LocalAgentStatus::Completed));
+        let area = Rect::new(0, 0, 60, 5);
+        let lines = format_local_agent_preview(&session, &sample_entry(LocalAgentStatus::Completed), area);
 
         assert_eq!(lines[1].spans.len(), 1);
+    }
+
+    #[test]
+    fn the_preview_ends_with_the_newest_output_that_fits() {
+        let session = Session::new(InlineTheme::default(), None, 14);
+        let mut entry = sample_entry(LocalAgentStatus::Running);
+        entry.preview = "tick 1\ntick 2\ntick 3\nlast words\n".to_string();
+        let texts = |area| {
+            format_local_agent_preview(&session, &entry, area)
+                .iter()
+                .skip(2)
+                .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(texts(Rect::new(0, 0, 40, 4)), ["tick 3", "last words"]);
+        // Wrapping the newest line leaves no room for the one above it.
+        assert_eq!(texts(Rect::new(0, 0, 6, 4)), ["last", "words"]);
+        assert!(texts(Rect::new(0, 0, 40, 2)).is_empty());
     }
 
     #[test]
@@ -422,23 +475,25 @@ mod tests {
         let static_summary = local_agent_status_line(&session, "Reviewing the workspace", false);
 
         assert!(title_text.ends_with("running"), "loading status should remain visible: {title_text}");
-        assert_eq!(title.spans.len(), 5, "loading status should use one static label span");
+        assert_eq!(title.spans.len(), 3, "loading status should use one static label span");
         assert_eq!(summary.spans, static_summary.spans);
         assert_eq!(summary.spans[0].content.as_ref(), "Reviewing the workspace");
     }
 
     #[test]
-    fn header_summary_reports_live_and_finished() {
-        assert_eq!(local_agents_header_summary(0, 0), "No background agents yet");
-        assert_eq!(local_agents_header_summary(2, 0), "2 running");
-        assert_eq!(local_agents_header_summary(0, 1), "1 agent finished");
-        assert_eq!(local_agents_header_summary(0, 4), "4 agents finished");
-        assert_eq!(local_agents_header_summary(1, 2), "1 running · 2 finished");
-    }
+    fn headings_count_their_own_group_by_state() {
+        let entry = |kind, status| LocalAgentEntry { kind, ..sample_entry(status) };
+        let entries = [
+            entry(LocalAgentKind::Delegated, LocalAgentStatus::Running),
+            entry(LocalAgentKind::Delegated, LocalAgentStatus::Failed),
+            entry(LocalAgentKind::Background, LocalAgentStatus::Error),
+            entry(LocalAgentKind::Delegated, LocalAgentStatus::Completed),
+            entry(LocalAgentKind::ExecSession, LocalAgentStatus::Exited { code: Some(0) }),
+            entry(LocalAgentKind::ExecSession, LocalAgentStatus::Exited { code: Some(2) }),
+        ];
 
-    #[test]
-    fn fixed_rows_cover_chrome_header_and_info() {
-        assert_eq!(local_agents_fixed_rows(), 4);
+        assert_eq!(group_heading(&entries, false), "Subagents · 1 running · 2 failed · 1 finished");
+        assert_eq!(group_heading(&entries, true), "Commands · 1 failed · 1 finished");
     }
 
     #[test]

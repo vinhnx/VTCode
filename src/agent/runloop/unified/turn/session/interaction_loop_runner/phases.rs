@@ -305,7 +305,10 @@ pub(super) async fn drain_background_phase(
             } else {
                 MessageStyle::Info
             };
-            ctx.renderer.line(style, &format_completion_banner(event))?;
+            // The stop action already told the user about its own agent.
+            if event.delegated_agent.is_none() || !event.termination_requested {
+                ctx.renderer.line(style, &format_completion_banner(event))?;
+            }
             if let Some(emitter) = ctx.harness_emitter {
                 let _ = emitter.emit_background_completion_with_output(
                     background_completion_thread_event(event),

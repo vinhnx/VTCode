@@ -77,9 +77,9 @@ impl Session {
         }
         self.has_background_history().then(|| {
             format!(
-                "{} agent{} finished",
+                "{} background task{} finished",
                 self.background_finished_count,
-                if self.background_finished_count == 1 { "" } else { "s" }
+                plural(self.background_finished_count)
             )
         })
     }

@@ -12,7 +12,7 @@ fn finished_history_stays_in_the_bottom_status_not_the_header() {
         .render_input_status_line(VIEW_WIDTH)
         .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
         .unwrap_or_default();
-    assert!(idle.contains("2 agents finished"), "{idle}");
+    assert!(idle.contains("2 background tasks finished"), "{idle}");
 }
 #[test]
 fn question_mark_opens_help_overlay_when_input_is_empty() {

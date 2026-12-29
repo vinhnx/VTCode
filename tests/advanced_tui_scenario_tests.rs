@@ -57,7 +57,7 @@ fn inline_command_variant_name(command: &InlineCommand) -> &'static str {
         InlineCommand::SetGoalTracker(_) => "SetGoalTracker",
         InlineCommand::SetTaskTracker(_) => "SetTaskTracker",
         InlineCommand::SetLocalAgents { .. } => "SetLocalAgents",
-        InlineCommand::SetSubagentTranscript { .. } => "SetSubagentTranscript",
+        InlineCommand::SetBackgroundTranscript { .. } => "SetBackgroundTranscript",
         InlineCommand::SetActivePlan { .. } => "SetActivePlan",
         InlineCommand::SetArchivedHistory { .. } => "SetArchivedHistory",
         InlineCommand::SetPrimaryAgent { .. } => "SetPrimaryAgent",

@@ -24,9 +24,9 @@ use super::overlay::{
 use crate::tui::core_tui::session::config::AppearanceConfig;
 pub use crate::tui::core_tui::types::SubmittedInput;
 use crate::tui::core_tui::types::{
-    ActivePlanEntry, ActivityState, EventCallback, ExecSessionAction, InlineHeaderContext, InlineListItem,
-    InlineListSearchConfig, InlineListSelection, InlineMessageKind, InlineSegment, InlineTextStyle, InlineTheme,
-    InlineTranscriptLine, LocalAgentEntry, SecurePromptConfig,
+    ActivePlanEntry, ActivityState, BackgroundTarget, EventCallback, ExecSessionAction, InlineHeaderContext,
+    InlineListItem, InlineListSearchConfig, InlineListSelection, InlineMessageKind, InlineSegment, InlineTextStyle,
+    InlineTheme, InlineTranscriptLine, LocalAgentEntry, SecurePromptConfig,
 };
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::queue::QueueEntrySnapshot;
@@ -205,13 +205,13 @@ define_inline_message_commands! {
         SetLocalAgents {
             entries: Vec<LocalAgentEntry>,
         },
-        /// Rendered transcript of the delegated child the subagent viewer
-        /// watches (see [`InlineEvent::WatchSubagentTranscript`]). Lines are
+        /// Rendered transcript or output of the row the background viewer
+        /// watches (see [`InlineEvent::WatchBackgroundTranscript`]). Lines are
         /// the same styled rows the main transcript receives, so the viewer
         /// renders them exactly like the main agent. Ignored unless the
-        /// viewer is open on `id`. Handled at the app layer.
-        SetSubagentTranscript {
-            id: String,
+        /// viewer is open on `target`. Handled at the app layer.
+        SetBackgroundTranscript {
+            target: BackgroundTarget,
             lines: Vec<InlineTranscriptLine>,
         },
         /// Sidebar snapshot of the session's approved plan (`None` clears it).
@@ -342,11 +342,10 @@ pub enum InlineEvent {
     HistoryPrevious,
     HistoryNext,
     ToggleToolDisplayMode,
-    /// The subagent transcript viewer opened on a delegated child (`Some`)
-    /// or closed (`None`). Hosts must handle it from the session event
+    /// The background viewer shows this row (`Some`) or closed (`None`). Hosts must handle it from the session event
     /// callback, never the idle input loop: the viewer opens mid-turn and
     /// must not wait for the turn to end.
-    WatchSubagentTranscript(Option<String>),
+    WatchBackgroundTranscript(Option<BackgroundTarget>),
 }
 
 pub type InlineEventCallback = EventCallback<InlineEvent>;

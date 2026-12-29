@@ -301,9 +301,9 @@ impl InlineHandle {
         self.send_command(InlineCommand::SetLocalAgents { entries });
     }
 
-    /// Replace the subagent viewer's transcript for child `id`.
-    pub fn set_subagent_transcript(&self, id: String, lines: Vec<InlineTranscriptLine>) {
-        self.send_command(InlineCommand::SetSubagentTranscript { id, lines });
+    /// Replace what the background viewer shows for `target`.
+    pub fn set_background_transcript(&self, target: BackgroundTarget, lines: Vec<InlineTranscriptLine>) {
+        self.send_command(InlineCommand::SetBackgroundTranscript { target, lines });
     }
 
     pub fn set_active_plan(&self, entry: Option<ActivePlanEntry>) {

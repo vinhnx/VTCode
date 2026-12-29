@@ -4,6 +4,7 @@ use super::{
 };
 use crate::config::constants::tools;
 use crate::tools::registry::ToolTimeoutCategory;
+use crate::tools::registry::execution_attempts::INVOCATION_ID;
 use crate::tools::result_facts::{CONTENT_TYPE_KEY, EXEC_INSPECT_CONTENT_TYPE};
 use crate::tools::types::VTCodeExecSession;
 use crate::zsh_exec_bridge::ZshExecBridgeSession;
@@ -108,6 +109,7 @@ impl ToolRegistry {
             )
             .await
             .context("Maximum PTY sessions reached; cannot start new session")?;
+        self.remember_launching_call(session_metadata.id.as_str()).await?;
         let capture = self
             .wait_for_exec_yield(session_metadata.id.as_str(), request.yield_duration, Some(tools::UNIFIED_EXEC), true)
             .await?;
@@ -158,6 +160,8 @@ impl ToolRegistry {
             )
             .await?;
 
+        self.remember_launching_call(session_metadata.id.as_str()).await?;
+
         // Attach before the first capture so the filter covers the stream from
         // the start. Output racing the attach still reaches the model through
         // the normal capture below; the digest owns the long tail.
@@ -190,6 +194,13 @@ impl ToolRegistry {
             capture,
         )
         .await
+    }
+
+    async fn remember_launching_call(&self, session_id: &str) -> Result<()> {
+        match INVOCATION_ID.try_with(Clone::clone).ok().flatten() {
+            Some(call) => self.exec_sessions.set_started_by_call(session_id, call).await,
+            None => Ok(()),
+        }
     }
 
     pub(super) async fn execute_command_session_write(&self, args: Value) -> Result<Value> {
@@ -305,15 +316,19 @@ impl ToolRegistry {
             .unwrap_or(ceiling);
         let deadline = requested_seconds.min(ceiling);
         let max_tokens = max_output_tokens_from_payload(payload);
-        let capture = self
+        let mut capture = self
             .wait_for_exec_yield(session.metadata.id.as_str(), deadline, Some(tools::WRITE_STDIN), true)
             .await?;
         let session_metadata = self
             .exec_session_metadata(session.metadata.id.as_str())
             .await
             .unwrap_or_else(|_| session.metadata.clone());
+        let stopped = self.note_requested_stop(session.metadata.id.as_str(), &mut capture).await;
         let mut response =
             build_exec_passthrough_response(&session_metadata, &session.command_display, &capture, max_tokens);
+        if stopped {
+            response["termination_requested"] = json!(true);
+        }
         response["waited_seconds"] = json!(capture.duration.as_secs_f64());
         response["wait_deadline_seconds"] = json!(deadline.as_secs());
         let spool_safe_to_prune = self
@@ -441,7 +456,7 @@ impl ToolRegistry {
             "session_id is required for command session terminate",
             "command session terminate",
         )?;
-        self.exec_sessions.force_terminate_session(&sid).await?;
+        self.exec_sessions.force_terminate_for_agent(&sid).await?;
         let mut wait_args = args;
         wait_args["session_id"] = json!(sid);
         wait_args["wait_timeout_seconds"] = json!(5);

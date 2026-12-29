@@ -211,7 +211,7 @@ impl<'a> SidebarWidget<'a> {
     fn render_local_agents_section(&self, area: Rect, buf: &mut Buffer) {
         let is_active = self.active_section == Some(SidebarSection::LocalAgents);
         let inner = new_panel(self.styles)
-            .title("Local Agents")
+            .title("Background")
             .active(is_active)
             .mode(self.mode)
             .render_and_get_inner(area, buf);
@@ -221,7 +221,7 @@ impl<'a> SidebarWidget<'a> {
         }
 
         if self.local_agents.is_empty() {
-            let empty_text = Paragraph::new("No local agents").style(self.styles.muted_style());
+            let empty_text = Paragraph::new("No background tasks").style(self.styles.muted_style());
             empty_text.render(inner, buf);
         } else {
             let mut lines = self
@@ -231,7 +231,7 @@ impl<'a> SidebarWidget<'a> {
                 .map(|entry| {
                     Line::from(Span::styled(
                         truncate_string(
-                            &format!("{} · {} · {}", entry.display_label, entry.kind.as_str(), entry.status),
+                            &format!("{} · {}", entry.display_label, entry.status),
                             inner.width.saturating_sub(2) as usize,
                         ),
                         self.styles.default_style(),
@@ -433,7 +433,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
 
-        assert!(rendered.contains("Local Agents"));
+        assert!(rendered.contains("Background"));
         assert!(rendered.contains("rust-engineer"));
         assert!(rendered.contains("reviewer"));
     }
@@ -468,7 +468,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
 
-        assert!(rendered.contains("Local Agents"));
+        assert!(rendered.contains("Background"));
         assert!(rendered.contains("rust-engineer"));
         assert!(rendered.contains("Inspecting the diff carefully"));
     }

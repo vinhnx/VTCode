@@ -78,7 +78,7 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         InlineCommand::SetGoalTracker(row) => CoreCommand::SetGoalTracker(row.clone()),
         InlineCommand::SetTaskTracker(row) => CoreCommand::SetTaskTracker(row.clone()),
         InlineCommand::SetLocalAgents { .. } => return None,
-        InlineCommand::SetSubagentTranscript { .. } => return None,
+        InlineCommand::SetBackgroundTranscript { .. } => return None,
         InlineCommand::SetActivePlan { .. } => return None,
         InlineCommand::ApplyEditedDraft { .. } => return None,
         InlineCommand::SetArchivedHistory { .. } => return None,

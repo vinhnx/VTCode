@@ -29,7 +29,7 @@ pub(super) struct ActivityPaneState {
     pub(super) finished_collapsed: bool,
     /// Finished tasks taken off the list, by `TaskRow::key`.
     cleared: HashSet<String>,
-    /// Entries asked to stop that the list still shows as running.
+    /// Tasks asked to stop, by the id of `TaskRow::stop_target`.
     pub(super) stopping: HashSet<String>,
     /// Why the last stop did not happen.
     pub(super) notice: Option<String>,
@@ -79,9 +79,12 @@ impl ActivityPaneState {
                 let _previous = self.clocks.insert(entry.id.clone(), RunClock::start());
             }
         }
-        self.entries = changed.entries;
+        let before = std::mem::replace(&mut self.entries, changed.entries);
         let live = |id: &str| self.entries.iter().any(|entry| entry.id == id && entry.state.is_live());
-        self.stopping.retain(|id| live(id));
+        // A foreground command is on no list; its transcript row says when it
+        // ended.
+        self.stopping
+            .retain(|id| live(id) || !before.iter().any(|entry| &entry.id == id));
         // An agent that takes a follow-up runs again, and ends again.
         self.cleared.retain(|key| !key.strip_prefix("service-").is_some_and(live));
         self.entries_revision = self.entries_revision.wrapping_add(1);

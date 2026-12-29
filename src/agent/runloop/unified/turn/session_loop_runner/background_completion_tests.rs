@@ -119,7 +119,7 @@ async fn returned_exec_and_write_stdin_results_are_latched_without_history() {
     };
     assert_eq!(terminal["exit_code"], 0);
     pending.observe_terminal_exec_results(&registry);
-    assert!(pending.observed_exec_sessions.contains(&id));
+    assert!(pending.observed_identities.contains(&format!("exec:{id}:{id}")));
     assert!(registry.take_observed_terminal_exec_results().is_empty());
 }
 
@@ -478,4 +478,56 @@ fn failed_agent_banner_is_one_bounded_line_with_the_error() {
     let banner = format_completion_banner(&event);
     assert!(banner.starts_with("Agent explore failed: loop detected"), "{banner}");
     assert!(banner.len() < 260 && !banner.contains('\n'), "{banner}");
+}
+
+#[test]
+fn a_subprocess_end_the_parent_waited_for_does_not_resume_it() {
+    let mut pending = PendingBackgroundCompletions::default();
+    pending.record_observed(["background-demo:exec-background-demo".to_string()]);
+    let event = completion("background-demo", BackgroundSubprocessStatus::Stopped);
+    assert!(pending.push(event), "the user still sees that it ended");
+    assert!(!pending.should_schedule_continuation(false, false));
+    assert!(pending.take_transient_note().is_none());
+
+    // Another run of the same subprocess is news.
+    let mut next_run = completion("background-demo", BackgroundSubprocessStatus::Error);
+    next_run.exec_session_id = "exec-2".into();
+    assert!(pending.push(next_run));
+    assert!(pending.should_schedule_continuation(false, false));
+}
+
+#[test]
+fn a_burst_of_completions_is_delivered_in_parts_without_loss() {
+    let total = MAX_PENDING_BACKGROUND_COMPLETIONS + 5;
+    let (sender, mut receiver) = broadcast::channel(64);
+    for index in 0..total {
+        let _ = sender
+            .send(exec_completion(&format!("run-{index:02}"), "cargo check", 1))
+            .unwrap();
+    }
+    let mut pending = PendingBackgroundCompletions::default();
+    let mut delivered = 0;
+    for _ in 0..2 {
+        delivered += drain_exec_session_completions(Some(&mut receiver), &mut pending).added;
+        assert!(pending.take_transient_note().is_some());
+    }
+    assert_eq!(delivered, total);
+}
+
+#[test]
+fn stop_notices_cannot_block_the_results_behind_them() {
+    let mut pending = PendingBackgroundCompletions::default();
+    for index in 0..MAX_PENDING_BACKGROUND_COMPLETIONS {
+        assert!(!pending.should_schedule_continuation(false, false), "{index} stops start no turn");
+        let mut stopped = completion(&format!("stopped-{index:02}"), BackgroundSubprocessStatus::Stopped);
+        stopped.termination_requested = true;
+        assert!(pending.push(stopped));
+    }
+    assert!(pending.should_schedule_continuation(false, false), "a full queue is delivered");
+    pending.mark_continuation_queued();
+    assert!(!pending.should_schedule_continuation(false, false), "once");
+
+    assert!(pending.take_transient_note().is_some());
+    assert!(pending.push(completion("behind", BackgroundSubprocessStatus::Error)));
+    assert!(pending.should_schedule_continuation(false, false));
 }

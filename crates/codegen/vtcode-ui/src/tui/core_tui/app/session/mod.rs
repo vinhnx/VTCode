@@ -20,6 +20,7 @@ use crate::tui::core_tui::types::EventCallbackRef;
 use vtcode_commons::ui_protocol::TaskItemStatus;
 
 mod agent_palette;
+mod background_viewer;
 mod cta;
 /// Diff preview overlay for file changes.
 pub(crate) mod diff_preview;
@@ -40,18 +41,17 @@ pub(crate) mod render;
 pub(crate) mod slash;
 /// Slash command palette widget.
 pub mod slash_palette;
-mod subagent_viewer;
 mod task_panel;
 #[path = "transcript_review/mod.rs"]
 mod tool_output_viewer;
 mod transient;
 mod transient_ops;
 mod transient_show;
+use self::background_viewer::BackgroundViewerState;
 use self::file_palette::FilePalette;
 use self::history_picker::HistoryPickerState;
 use self::local_agents::LocalAgentsState;
 use self::slash_palette::SlashPalette;
-use self::subagent_viewer::SubagentViewerState;
 use self::tool_output_viewer::ToolOutputViewerState;
 use self::transient::{TransientFocusPolicy, TransientHost, TransientSurface, TransientVisibilityChange};
 use crate::tui::core_tui::style::theme_from_styles;
@@ -117,7 +117,7 @@ pub struct AppSession {
     pub(crate) task_panel_metadata: Option<TaskPanelMetadata>,
     diff_preview_state: Option<DiffPreviewState>,
     tool_output_viewer_state: Option<ToolOutputViewerState>,
-    subagent_viewer: Option<SubagentViewerState>,
+    background_viewer: Option<BackgroundViewerState>,
     pub(crate) tool_output_blocks: Vec<ToolOutputBlock>,
     pub(crate) tool_output_revision: u64,
     pub(crate) compact_activity_entries: Vec<CompactActivityEntry>,
@@ -170,7 +170,7 @@ impl AppSession {
             task_panel_metadata: None,
             diff_preview_state: None,
             tool_output_viewer_state: None,
-            subagent_viewer: None,
+            background_viewer: None,
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
@@ -223,7 +223,7 @@ impl AppSession {
             task_panel_metadata: None,
             diff_preview_state: None,
             tool_output_viewer_state: None,
-            subagent_viewer: None,
+            background_viewer: None,
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
@@ -334,6 +334,9 @@ impl AppSession {
             .set_local_agents_drawer_visible(change.current_visible == Some(TransientSurface::LocalAgents));
         self.sync_transient_focus();
         self.sync_transient_activity_signal();
+        if change.current_visible == Some(TransientSurface::LocalAgents) {
+            self.local_agents_auto_open_pending = false;
+        }
         // Retry an auto-open a modal or palette blocked, once it is gone and a
         // delegated child is still running. Clear first: opening re-enters here.
         if self.local_agents_auto_open_pending
@@ -355,6 +358,7 @@ impl AppSession {
                     .iter()
                     .any(|entry| entry.kind == crate::tui::core_tui::types::LocalAgentKind::Delegated);
                 let update = self.local_agents_state.set_entries(entries.clone());
+                self.close_viewer_of_removed_entry();
                 // Auto-open is for live delegated work attention. Finished rows
                 // stay listed for history, so close the auto-opened panel as soon
                 // as nothing delegated is still loading: a finished or failed
@@ -384,7 +388,9 @@ impl AppSession {
                     self.local_agents_auto_open_pending = false;
                 }
             }
-            InlineCommand::SetSubagentTranscript { id, lines } => self.apply_subagent_transcript(&id, lines),
+            InlineCommand::SetBackgroundTranscript { target, lines } => {
+                self.apply_background_transcript(&target, lines)
+            }
             InlineCommand::SetActivePlan { entry } => {
                 self.core.set_active_plan(entry);
             }

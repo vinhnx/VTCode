@@ -550,6 +550,7 @@ async fn wait_returns_first_terminal_child() {
                     thread_handle: None,
                     handle: None,
                     closing: false,
+                    closed_from: None,
                     notify: Arc::new(Notify::new()),
                     worktree_path: None,
                     child_controller: None,

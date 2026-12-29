@@ -8,6 +8,7 @@ use crate::tui::core_tui::session::action::Action;
 use crate::tui::core_tui::session::cta::{CtaActivation, CtaCommand};
 use crate::tui::core_tui::types::EventCallbackRef;
 use crate::tui::core_tui::types::InlineMessageKind;
+use ratatui::crossterm::event::KeyModifiers;
 
 impl Session {
     /// Whether a click came too soon after a prompt appeared to be an answer
@@ -91,7 +92,7 @@ impl Session {
         match command {
             CtaCommand::Action(action) => events::dispatch_action(self, action),
             CtaCommand::Key(code, modifiers) => {
-                // The agents panel shares the keyboard with the composer. A
+                // The background panel shares the keyboard with the composer. A
                 // click inside it means its own keys, not the draft's.
                 let position = Position::new(mouse.column, mouse.row);
                 if self.local_agents_visible()
@@ -109,11 +110,10 @@ impl Session {
             }
             CtaCommand::BackgroundOrDrawer | CtaCommand::ToggleLocalAgents => {
                 if self.local_agents_visible() {
-                    self.close_local_agents_drawer(true);
-                } else {
-                    self.ensure_inline_lists_visible_for_trigger();
-                    self.open_local_agents_drawer(false);
+                    return self.close_local_agents_drawer(true);
                 }
+                self.ensure_inline_lists_visible_for_trigger();
+                self.open_local_agents_drawer(false);
                 None
             }
             CtaCommand::OpenReview(id) => {
@@ -129,7 +129,23 @@ impl Session {
                     !asked && self.local_agents_focused() && self.local_agents_state.selected() == Some(index);
                 self.set_local_agents_focus(true);
                 self.local_agents_state.select_index(index);
-                is_open_next.then(|| self.selected_local_agent_inspect_event()).flatten()
+                if self.background_viewer_visible() {
+                    return self.follow_selected_background_row();
+                }
+                is_open_next.then(|| self.open_selected_background_row()).flatten()
+            }
+            CtaCommand::StopLocalAgent(index) => {
+                self.set_local_agents_focus(true);
+                self.local_agents_state.select_index(index);
+                let asks = self.local_agents_state.ask_to_stop();
+                let follow = self
+                    .background_viewer_visible()
+                    .then(|| self.follow_selected_background_row())
+                    .flatten();
+                if asks || follow.is_some() {
+                    return follow;
+                }
+                events::process_key(self, KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL))
             }
             CtaCommand::ToggleGoalPanel => {
                 self.toggle_goal_panel();

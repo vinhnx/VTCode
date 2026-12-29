@@ -248,6 +248,67 @@ async fn a_running_command_moves_to_the_background_during_the_turn_and_stops_alo
     assert!(sessions.is_session_completed(&id).await.unwrap().is_some());
 }
 
+/// The rows of running commands know only the call that started them. Stopping
+/// one must spare the command beside it and the turn both belong to.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_foreground_command_stops_by_its_call_and_the_turn_goes_on() {
+    use vtcode_core::tools::registry::{ExecutionPolicySnapshot, ToolExecutionRequest, ToolRegistry};
+    let mut harness = ExecHarness::new().await;
+    let ctrl_c = harness.publish_active_turn().await;
+    let temp = tempfile::tempdir().expect("registry workspace");
+    let registry = ToolRegistry::new(vtcode_commons::canonicalize(temp.path()).expect("canonical workspace")).await;
+    registry.allow_all_tools().await.expect("tools allowed");
+    assert!(stop_requests::publish_exec_registry(&harness.stop, &registry));
+    let run = |call: &str, command: &str| {
+        let policy = ExecutionPolicySnapshot::default().with_invocation_id(Some(call.to_owned()));
+        let args = json!({ "cmd": command, "yield_time_ms": 30_000 });
+        let request = ToolExecutionRequest::new("exec_command", args).with_policy(policy);
+        let registry = registry.clone();
+        tokio::spawn(async move { registry.execute_public_tool_request(request).await })
+    };
+    let stopped = run("call-1:item", "echo before; sleep 60");
+    let spared = run("call-2:item", "sleep 60");
+
+    let stop = |call: &str| Request {
+        jsonrpc: "2.0".into(),
+        id: RequestId::Number(5),
+        method: protocol::method::TASK_STOP.into(),
+        params: json!({ "sessionId": "session", "taskId": call, "kind": "exec_session" }),
+    };
+    let sessions = registry.exec_session_manager();
+    timeout(Duration::from_secs(10), async {
+        while sessions.in_progress_exec_sessions_checked(2).await.unwrap().0.len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // The first command has printed by now, so its output must survive.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    })
+    .await
+    .expect("both commands start");
+    assert!(handle_request(&harness.context, &stop("call-3:item")).await.is_err(), "unknown call");
+    let (result, _) = handle_request(&harness.context, &stop("call-1:item")).await.expect("stopped");
+    assert_eq!(result["taskId"], "call-1:item");
+
+    let outcome = timeout(Duration::from_secs(10), stopped)
+        .await
+        .expect("the call returns")
+        .unwrap();
+    let output = outcome.output.expect("a result, not an error").to_string();
+    assert!(output.contains("before"), "{output}");
+    assert!(output.contains("The user stopped this command"), "{output}");
+    assert!(output.contains("\"termination_requested\":true"), "{output}");
+    assert!(!spared.is_finished(), "the other command keeps running");
+    assert!(!ctrl_c.is_cancel_requested(), "the turn goes on");
+    assert!(harness.input.try_recv().is_err());
+
+    let _ = handle_request(&harness.context, &stop("call-2:item")).await.expect("stopped");
+    let _ended = timeout(Duration::from_secs(10), spared)
+        .await
+        .expect("the call returns")
+        .unwrap();
+}
+
 /// Background agents are recorded per workspace, so the list also holds the
 /// agents of other sessions, whose processes this one cannot end.
 #[cfg(unix)]

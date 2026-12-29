@@ -95,9 +95,9 @@ fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Opt
             // Entries, selection, and expanded state are retained, so reopening
             // is instant. A live foreground command keeps priority: fall through
             // and emit so the runloop can background it.
-            session.close_local_agents_drawer(true);
+            let stop_stream = session.close_local_agents_drawer(true);
             session.mark_dirty();
-            ControlFlow::Break(None)
+            ControlFlow::Break(stop_stream)
         }
         Action::ToggleTranscriptRenderMode => {
             let Some(viewer) = session.tool_output_viewer_state_mut() else {
@@ -128,12 +128,14 @@ fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Opt
                 session.close_file_palette();
             }
             slash::clear_slash_suggestions(session);
-            if session.local_agents_visible() {
-                session.close_local_agents_drawer(true);
-            }
+            let stop_stream = session
+                .local_agents_visible()
+                .then(|| session.close_local_agents_drawer(true))
+                .flatten();
             session.cancel_theme_preview();
             session.mark_dirty();
-            ControlFlow::Break(session.core.dispatch_rebindable_action(Action::FocusInput).map(Into::into))
+            let focused = session.core.dispatch_rebindable_action(Action::FocusInput).map(Into::into);
+            ControlFlow::Break(stop_stream.or(focused))
         }
         _ => ControlFlow::Continue(()),
     }
@@ -297,10 +299,10 @@ fn process_key_with_clipboard_readers(
         }
     }
 
-    match session.handle_subagent_viewer_key(&key) {
-        subagent_viewer::SubagentViewerKeyResult::Emit(event) => return Some(event),
-        subagent_viewer::SubagentViewerKeyResult::Handled => return None,
-        subagent_viewer::SubagentViewerKeyResult::NotHandled => {}
+    match session.handle_background_viewer_key(&key) {
+        local_agents::LocalAgentsKeyResult::Emit(event) => return Some(event),
+        local_agents::LocalAgentsKeyResult::Handled => return None,
+        local_agents::LocalAgentsKeyResult::NotHandled => {}
     }
 
     if let Some(action) = configured_action

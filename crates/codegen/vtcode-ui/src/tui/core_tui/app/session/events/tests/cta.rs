@@ -399,7 +399,7 @@ fn drawer_hint_acts_on_the_agent_and_keeps_the_draft() {
     session.open_local_agents_drawer(false);
     session.core.input_manager.set_content("draft".to_string());
     let terminal = draw(&mut session);
-    let at = locate(&terminal, "Enter inspect");
+    let at = locate(&terminal, "Enter open");
 
     let events = click(&mut session, at);
 
@@ -675,22 +675,56 @@ fn stops_agent(events: &[InlineEvent]) -> bool {
 
 #[test]
 fn a_click_that_ends_live_work_asks_once_in_place() {
-    for (hint, confirm) in [("Ctrl+K stop", "Ctrl+K stop it"), ("Ctrl+X close", "Ctrl+X close it")] {
-        let mut session = build_session();
-        open_drawer(&mut session);
-        session.open_local_agents_drawer(false);
-        let at = locate(&draw(&mut session), hint);
+    let mut session = build_session();
+    open_drawer(&mut session);
+    session.open_local_agents_drawer(false);
+    let at = locate(&draw(&mut session), "Ctrl+X stop");
 
-        assert!(click(&mut session, at).is_empty(), "{hint}: asks first");
-        assert!(!session.has_active_overlay(), "{hint}: no dialog takes the screen");
-        let asked = draw(&mut session);
-        assert!(rendered_buffer_text(&asked).contains("rust-engineer is still running"));
-        assert!(click(&mut session, at).is_empty(), "{hint}: a double click does not confirm");
+    assert!(click(&mut session, at).is_empty(), "asks first");
+    assert!(!session.has_active_overlay(), "no dialog takes the screen");
+    let asked = draw(&mut session);
+    assert!(rendered_buffer_text(&asked).contains("rust-engineer is still running"));
+    assert!(click(&mut session, at).is_empty(), "a double click does not confirm");
 
-        let confirm_at = locate(&draw(&mut session), confirm);
-        let events = click(&mut session, confirm_at);
-        assert!(stops_agent(&events), "{hint}: {events:?}");
-    }
+    let confirm_at = locate(&draw(&mut session), "Ctrl+X stop it");
+    let events = click(&mut session, confirm_at);
+    assert!(stops_agent(&events), "{events:?}");
+}
+
+/// Each live row carries its own button, whichever row is selected.
+#[test]
+fn a_rows_own_button_stops_that_row_after_asking() {
+    let mut session = build_session();
+    open_drawer(&mut session);
+    let mut other = session.local_agents_state.entries()[0].clone();
+    other.id = "agent-2".to_string();
+    other.display_label = "reviewer".to_string();
+    let mut done = other.clone();
+    done.id = "agent-3".to_string();
+    done.display_label = "finished".to_string();
+    done.status = LocalAgentStatus::Completed;
+    let mut entries = session.local_agents_state.entries().to_vec();
+    entries.extend([other, done]);
+    session.handle_command(InlineCommand::SetLocalAgents { entries });
+    session.open_local_agents_drawer(false);
+
+    let screen = draw(&mut session);
+    let text = rendered_buffer_text(&screen);
+    assert_eq!(text.matches('■').count(), 2, "live rows only: {text}");
+    let row = locate(&screen, "reviewer ·").1;
+    let button = (locate(&screen, "■").0, row);
+    assert!(text.contains("┃ rust-engineer"), "the other row is the selected one: {text}");
+
+    assert!(click(&mut session, button).is_empty(), "asks first");
+    assert!(rendered_buffer_text(&draw(&mut session)).contains("reviewer is still running"));
+    assert!(click(&mut session, button).is_empty(), "a double click does not confirm");
+
+    let confirm = locate(&draw(&mut session), "Ctrl+X stop it");
+    let events = click(&mut session, confirm);
+    assert!(
+        matches!(events.as_slice(), [InlineEvent::Submit(command)] if **command == *"/agent close agent-2"),
+        "{events:?}"
+    );
 }
 
 #[test]
@@ -698,14 +732,14 @@ fn keeping_live_work_leaves_the_drawer_open() {
     let mut session = build_session();
     open_drawer(&mut session);
     session.open_local_agents_drawer(false);
-    let stop = locate(&draw(&mut session), "Ctrl+K stop");
+    let stop = locate(&draw(&mut session), "Ctrl+X stop");
     click(&mut session, stop);
-    let keep = locate(&draw(&mut session), "Esc keep it");
+    let keep = locate(&draw(&mut session), "Esc keep");
 
     assert!(click(&mut session, keep).is_empty());
 
     assert!(session.local_agents_visible());
-    assert!(rendered_buffer_text(&draw(&mut session)).contains("Enter inspect"));
+    assert!(rendered_buffer_text(&draw(&mut session)).contains("Enter open"));
 }
 
 /// A key names its action, so it needs no second step, and finished work has
@@ -715,14 +749,14 @@ fn keys_and_finished_work_are_not_asked_about() {
     let mut session = build_session();
     open_drawer(&mut session);
     session.open_local_agents_drawer(false);
-    let event = session.process_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
+    let event = session.process_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
     assert!(stops_agent(event.as_slice()), "{event:?}");
 
     let mut entries = session.local_agents_state.entries().to_vec();
     entries[0].status = LocalAgentStatus::Completed;
     session.handle_command(InlineCommand::SetLocalAgents { entries });
     session.open_local_agents_drawer(false);
-    let close = locate(&draw(&mut session), "Ctrl+X close");
+    let close = locate(&draw(&mut session), "Ctrl+X remove");
     let events = click(&mut session, close);
     assert!(stops_agent(&events), "{events:?}");
 }
@@ -860,13 +894,51 @@ fn a_drawer_row_is_selected_first_and_opened_next() {
 
     assert!(click(&mut session, at).is_empty(), "the first click selects");
     // The draft no longer owns the keys, so the hints of the row appear.
-    assert!(rendered_buffer_text(&draw(&mut session)).contains("Ctrl+K stop"));
+    assert!(rendered_buffer_text(&draw(&mut session)).contains("Ctrl+X stop"));
 
     let events = click(&mut session, at);
     assert!(
-        matches!(events.as_slice(), [InlineEvent::WatchSubagentTranscript(Some(id))] if id == "agent-2"),
+        matches!(events.as_slice(), [InlineEvent::WatchBackgroundTranscript(Some(target))] if target.id == "agent-2"),
         "{events:?}"
     );
+}
+
+#[test]
+fn the_title_row_hint_expands_the_panel_once() {
+    let mut session = build_session();
+    open_drawer(&mut session);
+    let expand = locate(&draw(&mut session), "Ctrl+E expand");
+    assert!(click(&mut session, expand).is_empty());
+    assert!(session.local_agents_is_expanded());
+    let collapse = locate(&draw(&mut session), "Ctrl+E collapse");
+    click(&mut session, collapse);
+    assert!(!session.local_agents_is_expanded());
+}
+
+#[test]
+fn a_click_on_another_row_switches_the_open_viewer_and_back_closes_it() {
+    let mut session = build_session();
+    open_drawer(&mut session);
+    let mut entries = session.local_agents_state.entries().to_vec();
+    let mut second = entries[0].clone();
+    second.id = "agent-2".into();
+    second.display_label = "explorer".into();
+    entries.push(second);
+    session.handle_command(InlineCommand::SetLocalAgents { entries });
+    session.open_local_agents_drawer(false);
+    session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    let at = locate(&draw(&mut session), "explorer · ");
+    let events = click(&mut session, at);
+    assert!(
+        matches!(events.as_slice(), [InlineEvent::WatchBackgroundTranscript(Some(target))] if target.id == "agent-2"),
+        "{events:?}"
+    );
+
+    let back = locate(&draw(&mut session), "Esc back to main");
+    let events = click(&mut session, back);
+    assert!(matches!(events.as_slice(), [InlineEvent::WatchBackgroundTranscript(None)]), "{events:?}");
+    assert!(session.local_agents_visible());
 }
 
 /// Text underlined on screen while the pointer rests elsewhere.

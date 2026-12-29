@@ -114,14 +114,12 @@ async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mu
                     && matches!(entry.status, vtcode_core::subagents::BackgroundSubprocessStatus::Error)
             })
             .count();
-        // Raw background exec sessions (Ctrl+B) have no subagent controller
-        // record but still drive the global shimmer via `SetLocalAgents`;
-        // count live ones here so the status line agrees with the drawer.
-        let exec_background_count = live_exec_background_count(ctx.tool_registry).await;
-        live.delegated_agents + live.managed_exec_sessions.len() + restarting_count + exec_background_count
+        // Background commands are not agents. The header badge and the
+        // background indicator count them.
+        live.delegated_agents + live.managed_exec_sessions.len() + restarting_count
     } else {
         crate::agent::runloop::ui::sync_active_subagent_badges(ctx.header_context, ctx.handle, &[]);
-        live_exec_background_count(ctx.tool_registry).await
+        0
     };
     status_line::update_thread_context(state.input_status_state, ctx.active_thread_label, local_agent_count);
 
@@ -133,25 +131,6 @@ async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mu
         ctx.handle
             .set_context_usage(context_used_tokens as u64, context_limit_tokens as u64);
     }
-}
-
-/// Live raw background exec sessions (Ctrl+B). Mirrors the `ExecSession`
-/// branch of `LocalAgentEntry::is_loading` (`status == "running"`) via the
-/// canonical lifecycle state so the status line agrees with the drawer and
-/// global shimmer. Bounded by `MAX_BACKGROUND_PROCESSES` (3).
-async fn live_exec_background_count(tool_registry: &ToolRegistry) -> usize {
-    tool_registry
-        .exec_session_manager()
-        .background_session_snapshots()
-        .await
-        .into_iter()
-        .filter(|snapshot| {
-            matches!(
-                snapshot.metadata.lifecycle_state,
-                Some(vtcode_core::tools::types::VTCodeSessionLifecycleState::Running)
-            )
-        })
-        .count()
 }
 
 async fn refresh_status_line(

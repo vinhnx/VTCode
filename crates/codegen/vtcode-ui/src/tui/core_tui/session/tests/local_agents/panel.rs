@@ -110,8 +110,8 @@ fn live_and_finished_counts_split_loading_from_history() {
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Waiting on 1 agent..."));
     let lines = rendered_app_session_lines(&mut session, 30);
     assert!(
-        lines.iter().any(|line| line.contains("1 running · 2 finished")),
-        "window header should split live vs finished counts, got: {lines:?}"
+        lines.iter().any(|line| line.contains("Subagents · 1 running · 1 failed")),
+        "the heading splits its rows by state, got: {lines:?}"
     );
 }
 #[test]
@@ -123,7 +123,7 @@ fn finished_summary_applies_when_no_live_work_remains() {
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![finished.clone(), finished] });
 
     assert!(!session.core.has_background_activity());
-    assert_eq!(session.core.background_activity_status_text().as_deref(), Some("2 agents finished"));
+    assert_eq!(session.core.background_activity_status_text().as_deref(), Some("2 background tasks finished"));
 }
 #[test]
 fn ctrl_e_toggles_compact_and_expanded_panel() {
@@ -151,10 +151,6 @@ fn ctrl_e_toggles_compact_and_expanded_panel() {
     let expanded_lines = rendered_app_session_lines(&mut session, 30);
     let expanded_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
     assert!(expanded_height > compact_height, "expanded {expanded_height} must exceed compact {compact_height}");
-    assert!(
-        expanded_lines.iter().any(|line| line.contains("expanded")),
-        "expanded title must show, got: {expanded_lines:?}"
-    );
     assert!(
         expanded_lines.iter().any(|line| line.contains("Ctrl+E collapse")),
         "expanded hint must offer collapse, got: {expanded_lines:?}"
@@ -185,7 +181,9 @@ fn expanded_panel_stays_within_three_quarters_and_keeps_transcript() {
     assert!(panel_height > 6, "expanded panel must grow beyond compact height");
     assert!(session.core.input_area().is_some());
     assert!(
-        lines.iter().any(|line| line.contains("Local Agents ─ expanded")),
+        lines
+            .iter()
+            .any(|line| line.contains("Background") && line.contains("Ctrl+E collapse")),
         "expanded dock must render, got: {lines:?}"
     );
 }
@@ -280,7 +278,7 @@ fn background_shortcut_toggle_closes_panel_but_keeps_state() {
     let inspect = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         inspect,
-        Some(app_types::InlineEvent::WatchSubagentTranscript(Some(id))) if id == "a2"
+        Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "a2"
     ));
 }
 #[test]
@@ -348,7 +346,7 @@ fn background_indicator_hit_targets_status_text() {
     assert!(
         lines
             .iter()
-            .any(|line| line.contains("Waiting on 1 agent... · ↓ or Alt+S local agents")),
+            .any(|line| line.contains("Waiting on 1 agent... · ↓ or Alt+S background tasks")),
         "a separator keeps the status and its hint apart: {lines:?}"
     );
 
@@ -398,7 +396,7 @@ fn combined_hint_separates_the_agents_and_background_hints() {
             .is_some(),
         "background tail must be clickable"
     );
-    // The hint reads `↓ or Alt+S local agents · {key} background`.
+    // The hint reads `↓ or Alt+S background tasks · {key} background`.
     let agents_end = key_hit.x - 4;
     assert_eq!(session.core.cta.command_at(agents_end, key_hit.y), Some(CtaCommand::ToggleLocalAgents));
     assert_eq!(session.core.cta.command_at(agents_end + 1, key_hit.y), None, "the separator is not a hint");

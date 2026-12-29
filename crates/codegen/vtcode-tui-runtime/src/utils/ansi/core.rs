@@ -166,7 +166,7 @@ impl AnsiRenderer {
 
     /// Run `render` with transcript batching enabled and return the rows it
     /// produced instead of delivering them, so a caller can show the same
-    /// styled rows on another surface (the subagent transcript viewer).
+    /// styled rows on another surface (the background viewer).
     ///
     /// The rows are byte-identical to what [`Self::transcript_batch`] would
     /// append to the main transcript. A batch already open around the call

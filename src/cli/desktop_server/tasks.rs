@@ -6,9 +6,8 @@
 
 use super::*;
 use crate::agent::runloop::unified::stop_requests;
-use vtcode_core::subagents::{SendInputRequest, SubagentController};
+use vtcode_core::subagents::SendInputRequest;
 use vtcode_core::tools::exec_session::BackgroundShortcutResult;
-use vtcode_core::tools::registry::ToolRegistry;
 
 /// The stop slot of the selected session's live runtime.
 async fn selected_runtime(context: &ServiceContext, session_id: &str) -> Result<StopHandleSlot> {
@@ -58,37 +57,10 @@ pub(super) async fn background_foreground(
     })
 }
 
-/// How often a stop looks whether the process has ended.
-const STOP_POLL_INTERVAL: Duration = Duration::from_millis(20);
-
-/// Stop a background agent and wait for its process to end. The controller
-/// loads its records from a file that every session of the workspace shares,
-/// and marks a record stopped without knowing whether its process ended.
-async fn stop_background_agent(registry: &ToolRegistry, controller: &SubagentController, id: &str) -> Result<()> {
-    let entry = controller
-        .background_status_entries()
-        .await
-        .into_iter()
-        .find(|entry| entry.id == id)
-        .ok_or_else(|| anyhow!("task not found"))?;
-    let sessions = registry.exec_session_manager();
-    let process = entry.exec_session_id.as_str();
-    if sessions.is_session_completed(process).await.is_err() {
-        bail!("this agent was started by another session and can only be stopped there");
-    }
-    let _stopped = controller.graceful_stop_background(id).await?;
-    timeout(cancel::ESCALATION_KILL_TIMEOUT, async {
-        // An error means that the ended process was already taken off the list.
-        while matches!(sessions.is_session_completed(process).await, Ok(None)) {
-            tokio::time::sleep(STOP_POLL_INTERVAL).await;
-        }
-    })
-    .await
-    .map_err(|_elapsed| anyhow!("the agent did not stop"))
-}
-
 /// `session/task/stop`. Commands and delegated agents belong to the selected
-/// session alone, so another session's id is unknown and fails.
+/// session alone, so another session's id is unknown and fails. A command is
+/// also known by the call that started it: one that still runs in the
+/// foreground is on no list, and stopping it leaves the turn running.
 pub(super) async fn stop(
     context: &ServiceContext,
     params: protocol::TaskStopParams,
@@ -106,9 +78,14 @@ pub(super) async fn stop(
                 .ok_or_else(|| anyhow!("agents are not available in this session"))
         };
         match kind {
-            protocol::SubagentKind::ExecSession => registry.stop_background_exec_session_and_observe_cleanup(&id).await,
-            protocol::SubagentKind::Delegated => controller()?.close(&id).await.map(drop),
-            protocol::SubagentKind::Background => stop_background_agent(&registry, controller()?.as_ref(), &id).await,
+            protocol::SubagentKind::ExecSession => {
+                if registry.stop_command_of_call_and_observe_cleanup(&id).await? {
+                    return Ok(());
+                }
+                registry.stop_background_exec_session_and_observe_cleanup(&id).await
+            }
+            protocol::SubagentKind::Delegated => controller()?.stop_by_user(&id).await.map(drop),
+            protocol::SubagentKind::Background => controller()?.close_background(&id).await.map(drop),
         }
     });
     timeout(cancel::ESCALATION_KILL_TIMEOUT, ended)

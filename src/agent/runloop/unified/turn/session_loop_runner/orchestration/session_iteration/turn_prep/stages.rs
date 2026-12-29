@@ -494,14 +494,17 @@ pub(super) async fn apply_admitted_turn_state(
             );
         }
     }
-    let wake_notes = [
-        pending_background_completions.take_transient_note(),
-        pending_matrix_note.take(),
-        pending_monitor_note.take(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
+    let mut completion_note = pending_background_completions.take_transient_note();
+    if let Some(note) = completion_note.as_mut()
+        && let Some(controller) = tool_registry.subagent_controller()
+        && let Some(awaited) = controller.awaited_agents_note().await
+    {
+        note.push_str(&awaited);
+    }
+    let wake_notes = [completion_note, pending_matrix_note.take(), pending_monitor_note.take()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
     if !wake_notes.is_empty() {
         let before_peer_note = transient_system_notes
             .len()

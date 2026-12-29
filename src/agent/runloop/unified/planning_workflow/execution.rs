@@ -77,6 +77,7 @@ pub(crate) async fn handle_start_planning(
         // before this (re-)execution; the registry must not consume the shared
         // per-turn gateway budget a second time.
         true,
+        None,
     )
     .await;
 
@@ -220,6 +221,7 @@ async fn handle_enter_pending_confirmation(
         // before this (re-)execution; the registry must not consume the shared
         // per-turn gateway budget a second time.
         true,
+        None,
     )
     .await;
 

@@ -262,7 +262,7 @@ pub enum GracefulTerminationResult {
 
 /// Check if a process (by PID) is still running.
 #[cfg(unix)]
-fn is_process_running(pid: u32) -> bool {
+pub fn is_process_running(pid: u32) -> bool {
     let target_pid = Pid::from_raw(pid as libc::pid_t);
     match signal::kill(target_pid, None::<Signal>) {
         Ok(()) => true,
@@ -272,8 +272,9 @@ fn is_process_running(pid: u32) -> bool {
     }
 }
 
+/// Assumes that the process runs: there is no check on this platform.
 #[cfg(not(unix))]
-fn is_process_running(_pid: u32) -> bool {
+pub fn is_process_running(_pid: u32) -> bool {
     // On non-Unix, assume running (will fail gracefully)
     true
 }

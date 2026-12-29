@@ -178,13 +178,15 @@ pub struct SubagentHistoryParams {
     pub limit: usize,
 }
 
-/// `session/task/stop` request: end one entry of the selected session's list.
+/// `session/task/stop` request: end one entry of the selected session's list,
+/// or one command that a tool call started.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TaskStopParams {
     /// Selected session.
     pub session_id: String,
-    /// [`SubagentSummary::id`] of the entry.
+    /// [`SubagentSummary::id`] of the entry. For a command, the id of the tool
+    /// call's transcript item is accepted too, in the foreground included.
     pub task_id: String,
     /// [`SubagentSummary::kind`] of the entry, which decides how it ends.
     pub kind: SubagentKind,

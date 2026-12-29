@@ -2,7 +2,7 @@
 //! share them, so a click does the same thing whether or not a turn runs.
 
 use anyhow::Result;
-use vtcode_core::tools::exec_session::{BackgroundShortcutResult, ExecSessionManager, ExecSessionUiSnapshot};
+use vtcode_core::tools::exec_session::{BackgroundShortcutResult, ExecSessionManager};
 use vtcode_core::tools::registry::ToolRegistry;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{ExecSessionAction, InlineHandle};
@@ -20,7 +20,7 @@ pub(crate) fn show_background_result(
         }
         BackgroundShortcutResult::AtCapacity => renderer.line(
             MessageStyle::Warning,
-            "Cannot background the foreground process: the runtime already has three live background processes. Wait for or close one first.",
+            "Cannot background the foreground process: the runtime already has three live background processes. Wait for one or stop it first.",
         ),
     }
 }
@@ -85,7 +85,9 @@ pub(crate) async fn force_cancel(
     Ok(())
 }
 
-/// Run one action of the local agents drawer on an exec session.
+/// Run one action of the Background panel on an exec session. The panel stays
+/// open and shows the result, except when typed lines go to the command: the
+/// composer has to take them then.
 pub(crate) async fn run(
     renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
@@ -97,26 +99,7 @@ pub(crate) async fn run(
         return renderer.line(MessageStyle::Error, "Exec session manager is not available.");
     };
 
-    handle.hide_local_agents();
     match action {
-        ExecSessionAction::Inspect => {
-            let snapshot = match exec_sessions.background_session_snapshot(session_id).await {
-                Ok(snapshot) => snapshot,
-                Err(error) => return render_error(renderer, session_id, action, &error),
-            };
-            render_inspection(renderer, &snapshot)?;
-        }
-        ExecSessionAction::Preview => {
-            let snapshot = match exec_sessions.background_session_snapshot(session_id).await {
-                Ok(snapshot) => snapshot,
-                Err(error) => return render_error(renderer, session_id, action, &error),
-            };
-            handle.show_modal(
-                format!("Exec session {}", snapshot.metadata.id.as_str()),
-                exec_session_modal_lines(&snapshot),
-                None,
-            );
-        }
         ExecSessionAction::GracefulTerminate => {
             // Coordinate with the runloop's live backend state before
             // signalling. Terminating an already-exited session is a
@@ -131,7 +114,7 @@ pub(crate) async fn run(
                     renderer.line(
                             MessageStyle::Info,
                             &format!(
-                                "Exec session {session_id} already exited ({code}); output retained. Use ForceTerminateOrClose to close it."
+                                "Exec session {session_id} already exited ({code}); output kept. Press Ctrl+X on it to remove it."
                             ),
                         )?;
                 }
@@ -144,7 +127,7 @@ pub(crate) async fn run(
                     let _ = exec_sessions.background_session_snapshot(session_id).await;
                     renderer.line(
                         MessageStyle::Info,
-                        &format!("Requested graceful termination for exec session {session_id}."),
+                        &format!("Asked exec session {session_id} to stop. Press Ctrl+X on it again to force it."),
                     )?;
                 }
                 Err(error) => return render_error(renderer, session_id, action, &error),
@@ -156,9 +139,9 @@ pub(crate) async fn run(
                 Err(error) => return render_error(renderer, session_id, action, &error),
             };
             let message = if already_exited {
-                format!("Closed completed exec session {session_id}.")
+                format!("Removed exec session {session_id}.")
             } else {
-                format!("Force-terminated exec session {session_id}; it remains visible until closed.")
+                format!("Force-stopped exec session {session_id}. Press Ctrl+X on it to remove it.")
             };
             renderer.line(MessageStyle::Info, &message)?;
         }
@@ -173,6 +156,7 @@ pub(crate) async fn run(
                 if let Err(error) = exec_sessions.focus_background_session(session_id).await {
                     return render_error(renderer, session_id, action, &error);
                 }
+                handle.hide_local_agents();
                 renderer.line(
                     MessageStyle::Info,
                     &format!("Focused exec session {session_id}; submitted lines go to its stdin."),
@@ -208,40 +192,47 @@ fn render_error(
         )
 }
 
-fn render_inspection(renderer: &mut AnsiRenderer, snapshot: &ExecSessionUiSnapshot) -> Result<()> {
-    let metadata = &snapshot.metadata;
-    renderer
-        .line(MessageStyle::Info, &format!("Exec session {}: {}", metadata.id.as_str(), metadata.command_label()))?;
-    renderer.line(
-        MessageStyle::Output,
-        &format!(
-            "Status: {} · cwd {} · pid {}",
-            metadata.status_label(),
-            metadata.working_dir.as_deref().unwrap_or("unknown"),
-            metadata.child_pid.map_or_else(|| "-".to_string(), |pid| pid.to_string())
-        ),
-    )?;
-    for line in bounded_preview_or_placeholder(&snapshot.preview).lines() {
-        renderer.line(MessageStyle::Output, line)?;
-    }
-    Ok(())
-}
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use vtcode_ui::tui::app::InlineCommand;
 
-fn bounded_preview_or_placeholder(preview: &str) -> &str {
-    if preview.trim().is_empty() {
-        "(no output yet)"
-    } else {
-        preview
-    }
-}
+    /// The panel shows what a stop does, so it stays open. Typing to a command
+    /// needs the composer, so that closes it.
+    #[tokio::test]
+    async fn only_typing_to_a_command_closes_the_panel() {
+        let workspace = tempfile::tempdir().unwrap();
+        let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+        let response = registry
+            .execute_harness_command_session(serde_json::json!({
+                "action": "run",
+                "command": "read line",
+                "tty": false,
+                "background": true,
+                "stdin": true,
+                "yield_time_ms": 250,
+            }))
+            .await
+            .unwrap();
+        let id = response["session_id"].as_str().expect("the command still runs");
+        let exec_sessions = registry.exec_session_manager();
+        let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
+        let handle = InlineHandle::new_for_tests(sender);
+        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
 
-fn exec_session_modal_lines(snapshot: &ExecSessionUiSnapshot) -> Vec<String> {
-    let metadata = &snapshot.metadata;
-    vec![
-        format!("Command: {}", metadata.command_label()),
-        format!("Status: {}", metadata.status_label()),
-        format!("Working dir: {}", metadata.working_dir.as_deref().unwrap_or("unknown")),
-        format!("PID: {}", metadata.child_pid.map_or_else(|| "-".to_string(), |pid| pid.to_string())),
-        format!("Preview:\n{}", bounded_preview_or_placeholder(&snapshot.preview)),
-    ]
+        for (action, closes) in [
+            (ExecSessionAction::Focus, true),
+            (ExecSessionAction::Focus, false),
+            (ExecSessionAction::GracefulTerminate, false),
+            (ExecSessionAction::ForceTerminateOrClose, false),
+        ] {
+            run(&mut renderer, &handle, Some(&exec_sessions), id, action).await.unwrap();
+            let mut closed = false;
+            while let Ok(command) = commands.try_recv() {
+                closed |= matches!(command, InlineCommand::ShowTransient { .. } | InlineCommand::CloseTransient);
+            }
+            assert_eq!(closed, closes, "{action:?}");
+        }
+        let _ = registry.close_harness_exec_session(id).await;
+    }
 }

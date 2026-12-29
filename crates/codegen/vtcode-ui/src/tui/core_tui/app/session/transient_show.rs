@@ -124,7 +124,8 @@ impl AppSession {
                     if visible {
                         self.ensure_inline_lists_visible_for_trigger();
                         self.open_local_agents_drawer(false);
-                    } else {
+                    } else if !self.background_viewer_visible() {
+                        // Only the user closes a transcript they are reading.
                         self.close_local_agents_drawer(true);
                     }
                 } else {

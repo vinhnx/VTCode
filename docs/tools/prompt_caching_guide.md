@@ -279,6 +279,8 @@ Two further article prescriptions were researched and deliberately deferred:
 OpenAI and Merge Gateway keep `prompt_cache_key` stable per session (unless `prompt_cache_key_mode = "off"`). The wire
 key is `vtcode:openai:{lineage}` on OpenAI and `vtcode:merge:{lineage}` on merge-gateway; per-turn capability/catalog
 hashes are tracked separately in `tool_catalog_hash` / `system_prompt_prefix_hash` and never mixed into the routing key.
+OpenAI rejects keys longer than 64 bytes. A longer key, such as one from a subagent's session id, becomes
+`vtcode:{namespace}:` plus 40 hexadecimal characters of the lineage's SHA-256; shorter keys are sent unchanged.
 Both the interactive runloop and the headless AgentRunner follow this rule.
 
 OpenRouter and xAI also receive production lineage when global `[prompt_cache] enabled=true` (independent of the

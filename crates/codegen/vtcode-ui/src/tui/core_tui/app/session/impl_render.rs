@@ -52,6 +52,10 @@ impl Session {
         self.core.set_bottom_panel_area(bottom_panel_area);
         self.core.render_base_frame(frame, &layout, transcript_area);
         self.register_transcript_ctas();
+        if self.background_viewer_visible() {
+            self.core.cta.occlude(layout.main_area);
+            self.render_background_viewer(frame, layout.main_area);
+        }
         let input_area = self.core.render_goal_tracker(frame, input_area);
         let input_area = self.core.render_task_tracker(frame, input_area);
         self.core.render_input(frame, input_area);
@@ -100,13 +104,9 @@ impl Session {
             tool_output_viewer::render_tool_output_viewer(self, frame, layout.viewport, &mut state);
             self.tool_output_viewer_state = Some(state);
         }
-        if self.subagent_viewer_state().is_some() {
-            self.core.cta.occlude(layout.main_area);
-            self.render_subagent_viewer(frame, layout.main_area);
-        }
         if self.diff_preview_state().is_some()
             || self.tool_output_viewer_state().is_some()
-            || self.subagent_viewer_state().is_some()
+            || self.background_viewer_visible()
         {
             self.core.clear_sticky_prompt_target();
             self.core.occlude_progress_feedback(layout.viewport);

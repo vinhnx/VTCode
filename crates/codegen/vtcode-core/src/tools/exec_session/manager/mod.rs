@@ -115,6 +115,51 @@ impl ExecSessionManager {
             .is_ok_and(|record| record.termination_requested.load(Ordering::Acquire))
     }
 
+    /// End a session because the agent asked for it.
+    pub(crate) async fn force_terminate_for_agent(&self, session_id: &str) -> Result<()> {
+        let record = self.session_record(session_id).await?;
+        // A stop by the user that came first stays theirs.
+        if !record.termination_requested.load(Ordering::Acquire) {
+            record.terminated_by_agent.store(true, Ordering::Release);
+        }
+        let result = self.force_terminate_session(session_id).await;
+        if result.is_err() {
+            record.terminated_by_agent.store(false, Ordering::Release);
+        }
+        result
+    }
+
+    /// Whether this session's termination was requested by the user.
+    pub(crate) async fn stopped_by_user(&self, session_id: &str) -> bool {
+        self.session_record(session_id).await.is_ok_and(|record| {
+            record.termination_requested.load(Ordering::Acquire) && !record.terminated_by_agent.load(Ordering::Acquire)
+        })
+    }
+
+    /// Remember which tool call started this session.
+    pub(crate) async fn set_started_by_call(&self, session_id: &str, call: String) -> Result<()> {
+        *self.session_record(session_id).await?.started_by_call.lock() = Some(call);
+        Ok(())
+    }
+
+    /// The running session that this tool call started, if any.
+    pub(crate) async fn running_session_of_call(&self, call: &str) -> Option<ExecSessionId> {
+        let started: Vec<_> = self
+            .sessions
+            .read()
+            .await
+            .values()
+            .filter(|record| record.started_by_call.lock().as_deref() == Some(call))
+            .map(|record| record.metadata.id.clone())
+            .collect();
+        for id in started {
+            if matches!(self.is_session_completed(id.as_str()).await, Ok(None)) {
+                return Some(id);
+            }
+        }
+        None
+    }
+
     /// Remember that this session's process may rewrite workspace files.
     pub(crate) async fn mark_session_may_write(&self, session_id: &str) {
         if let Ok(record) = self.session_record(session_id).await {
@@ -129,7 +174,7 @@ impl ExecSessionManager {
             .is_ok_and(|record| record.may_write.load(Ordering::Acquire))
     }
 
-    /// Return one retained background session snapshot for the Local Agents drawer.
+    /// Return one retained background session snapshot for the Background panel.
     pub async fn background_session_snapshot(&self, session_id: &str) -> Result<ExecSessionUiSnapshot> {
         let record = self.session_record(session_id).await?;
         if !record.background.load(Ordering::Acquire) || !record.show_in_background_drawer.load(Ordering::Acquire) {

@@ -255,6 +255,7 @@ pub(super) async fn execute_with_cache_and_streaming(
         max_tool_retries,
         exec_settlement_mode,
         safety_prevalidated,
+        Some(tool_item_id),
     )
     .await;
 
@@ -324,6 +325,7 @@ pub(crate) async fn execute_prevalidated_read_only_with_cache(
     max_tool_retries: usize,
     exec_settlement_mode: ExecSettlementMode,
     safety_prevalidated: bool,
+    invocation_id: Option<&str>,
 ) -> ToolExecutionStatus {
     let is_cacheable_tool = is_tool_cacheable(name, args_val)
         && !registry.is_completion_verifier_call(name, args_val)
@@ -347,6 +349,7 @@ pub(crate) async fn execute_prevalidated_read_only_with_cache(
         max_tool_retries,
         exec_settlement_mode,
         safety_prevalidated,
+        invocation_id,
     )
     .await;
 

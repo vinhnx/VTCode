@@ -1,14 +1,18 @@
+use super::background_transcript::{readable_output, redacted};
 use anyhow::Result;
 use std::sync::Arc;
 use vtcode_commons::program_status::ProgramState;
 use vtcode_core::subagents::{
     BackgroundSubprocessEntry, BackgroundSubprocessSnapshot, BackgroundSubprocessStatus, SubagentController,
-    SubagentStatus, SubagentStatusEntry, SubagentThreadSnapshot,
+    SubagentStatus, SubagentStatusEntry, SubagentThreadSnapshot, bounded_note_field,
 };
 use vtcode_core::tools::exec_session::ExecSessionManager;
 use vtcode_core::tools::types::{VTCodeExecSession, VTCodeSessionLifecycleState};
 use vtcode_core::{CommandExecutionStatus, ThreadEvent, ThreadItemDetails, ToolCallStatus};
 use vtcode_ui::tui::app::{InlineHandle, LocalAgentEntry, LocalAgentKind, LocalAgentStatus};
+
+/// Longest task text, in bytes, in an agent's label.
+const TASK_LABEL_MAX_BYTES: usize = 120;
 
 pub(crate) async fn refresh_local_agents(
     handle: &InlineHandle,
@@ -66,7 +70,10 @@ async fn build_local_agent_entries(
             Some(entry.updated_at),
             LocalAgentEntry {
                 id: entry.id.clone(),
-                display_label: entry.display_label.clone(),
+                display_label: delegated_agent_label(
+                    &entry.display_label,
+                    snapshot.as_ref().and_then(|snapshot| snapshot.task.as_deref()),
+                ),
                 agent_name: entry.agent_name.clone(),
                 color: entry.color.clone(),
                 kind: LocalAgentKind::Delegated,
@@ -74,8 +81,8 @@ async fn build_local_agent_entries(
                 updated_at: entry.updated_at.timestamp_millis(),
                 started_at: Some(entry.created_at.timestamp_millis()),
                 status: local_agent_status_from_subagent(entry.status),
-                summary,
-                preview,
+                summary: summary.as_deref().map(redacted),
+                preview: redacted(&preview),
                 transcript_path: entry.transcript_path.clone(),
                 session_id: Some(entry.session_id.clone()),
             },
@@ -114,8 +121,8 @@ async fn build_local_agent_entries(
                 updated_at: entry.ended_at.unwrap_or(entry.updated_at).timestamp_millis(),
                 started_at: Some(entry.started_at.unwrap_or(entry.created_at).timestamp_millis()),
                 status: local_agent_status_from_background(entry.status),
-                summary: Some(background_local_agent_summary(&entry)),
-                preview,
+                summary: Some(redacted(&background_local_agent_summary(&entry))),
+                preview: redacted(&preview),
                 transcript_path: entry.transcript_path.clone().or(entry.archive_path.clone()),
                 // Background subprocesses archive as independent sessions, so
                 // they offer no parent-scoped transcript.
@@ -130,16 +137,16 @@ async fn build_local_agent_entries(
             metadata.started_at,
             LocalAgentEntry {
                 id: metadata.id.as_str().to_string(),
-                display_label: metadata.command_label(),
+                display_label: redacted(&metadata.command_label()),
                 agent_name: "exec-session".to_string(),
                 color: None,
                 kind: LocalAgentKind::ExecSession,
                 program_status: command_program_state(&metadata, snapshot.termination_requested),
                 updated_at: snapshot.updated_at.timestamp_millis(),
                 started_at: metadata.started_at.map(|started| started.timestamp_millis()),
-                status: local_agent_status_from_exec_session(&metadata),
+                status: local_agent_status_from_exec_session(&metadata, snapshot.termination_requested),
                 summary: Some(exec_session_summary(&metadata)),
-                preview: snapshot.preview,
+                preview: readable_output(&snapshot.preview),
                 transcript_path: None,
                 session_id: None,
             },
@@ -148,6 +155,17 @@ async fn build_local_agent_entries(
 
     entries.sort_by_key(|left| std::cmp::Reverse(left.0));
     entries.into_iter().map(|(_, entry)| entry).collect()
+}
+
+/// An agent's name and its task. Agents of one type share the name, so the task
+/// is what tells their rows apart.
+fn delegated_agent_label(name: &str, task: Option<&str>) -> String {
+    let task = bounded_note_field(task.unwrap_or_default(), TASK_LABEL_MAX_BYTES);
+    if task.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name}: {task}")
+    }
 }
 
 /// Decode a delegated-agent status once, at the UI boundary.
@@ -173,9 +191,11 @@ fn local_agent_status_from_background(status: BackgroundSubprocessStatus) -> Loc
 }
 
 /// Decode exec-session liveness from the typed lifecycle state (not the
-/// display label), preserving the exit code for the `exited (code)` row.
-fn local_agent_status_from_exec_session(metadata: &VTCodeExecSession) -> LocalAgentStatus {
+/// display label), preserving the exit code for the `exited (code)` row. A
+/// requested stop ends with a signal exit code, which is not a failure.
+fn local_agent_status_from_exec_session(metadata: &VTCodeExecSession, termination_requested: bool) -> LocalAgentStatus {
     match metadata.lifecycle_state {
+        Some(VTCodeSessionLifecycleState::Exited) if termination_requested => LocalAgentStatus::Stopped,
         Some(VTCodeSessionLifecycleState::Running) => LocalAgentStatus::Running,
         Some(VTCodeSessionLifecycleState::Exited) => LocalAgentStatus::Exited { code: metadata.exit_code },
         None => LocalAgentStatus::Unknown,
@@ -317,7 +337,7 @@ fn background_local_agent_preview(snapshot: &BackgroundSubprocessSnapshot) -> St
     if snapshot.preview.trim().is_empty() {
         background_local_agent_preview_placeholder(&snapshot.entry)
     } else {
-        snapshot.preview.clone()
+        readable_output(&snapshot.preview)
     }
 }
 
@@ -536,6 +556,37 @@ mod tests {
         assert!(!preview.contains("thinking:"));
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_command_row_does_not_show_its_secrets() {
+        let secret = format!("sk-{}", "x".repeat(32));
+        let workspace = tempfile::TempDir::new().unwrap();
+        let registry = vtcode_core::tools::registry::ToolRegistry::new(workspace.path().to_path_buf()).await;
+        let _ = registry
+            .execute_harness_command_session(serde_json::json!({
+                "action": "run",
+                "command": format!("echo {secret}; sleep 5"),
+                "background": true,
+            }))
+            .await
+            .unwrap();
+        let sessions = registry.exec_session_manager();
+        let entries = build_local_agent_entries(None, Vec::new(), Vec::new(), &sessions).await;
+        assert_eq!(entries.len(), 1);
+        let label = &entries[0].display_label;
+        assert!(label.starts_with("echo ") && !label.contains(secret.as_str()), "{label}");
+        let _ = sessions.close_session(&entries[0].id).await;
+    }
+
+    #[test]
+    fn agents_of_one_type_are_told_apart_by_their_task() {
+        assert_eq!(delegated_agent_label("worker", Some("Fix the\n  parser")), "worker: Fix the parser");
+        assert_eq!(delegated_agent_label("worker", Some("  \n")), "worker");
+        assert_eq!(delegated_agent_label("worker", None), "worker");
+        let long = delegated_agent_label("worker", Some(&"é".repeat(400)));
+        assert!(long.len() <= "worker: ".len() + TASK_LABEL_MAX_BYTES && long.ends_with("..."), "{long}");
+    }
+
     #[test]
     fn program_status_child_outcomes_use_typed_evidence() {
         for status in [SubagentStatus::Queued, SubagentStatus::Running, SubagentStatus::Waiting] {
@@ -592,16 +643,19 @@ mod tests {
         }
 
         let mut metadata: VTCodeExecSession = serde_json::from_value(serde_json::json!({"id":"opaque-session", "command":"ignored", "backend":"pipe", "args":[], "working_dir":null})).unwrap();
-        assert_eq!(local_agent_status_from_exec_session(&metadata), LocalAgentStatus::Unknown);
+        assert_eq!(local_agent_status_from_exec_session(&metadata, false), LocalAgentStatus::Unknown);
         metadata.lifecycle_state = Some(VTCodeSessionLifecycleState::Running);
-        assert_eq!(local_agent_status_from_exec_session(&metadata), LocalAgentStatus::Running);
+        assert_eq!(local_agent_status_from_exec_session(&metadata, false), LocalAgentStatus::Running);
         metadata.lifecycle_state = Some(VTCodeSessionLifecycleState::Exited);
         metadata.exit_code = None;
-        assert_eq!(local_agent_status_from_exec_session(&metadata), LocalAgentStatus::Exited { code: None });
+        assert_eq!(local_agent_status_from_exec_session(&metadata, false), LocalAgentStatus::Exited { code: None });
         metadata.exit_code = Some(3);
-        let exited = local_agent_status_from_exec_session(&metadata);
+        let exited = local_agent_status_from_exec_session(&metadata, false);
         assert_eq!(exited, LocalAgentStatus::Exited { code: Some(3) });
         assert_eq!(exited.to_string(), "exited (3)");
+        assert_eq!(local_agent_status_from_exec_session(&metadata, true), LocalAgentStatus::Stopped);
+        metadata.lifecycle_state = Some(VTCodeSessionLifecycleState::Running);
+        assert_eq!(local_agent_status_from_exec_session(&metadata, true), LocalAgentStatus::Running);
 
         // Liveness matches the pre-refactor per-kind string sets.
         assert!(LocalAgentStatus::Queued.is_live());

@@ -74,10 +74,7 @@ pub(super) fn resolve_bottom_panel_spec(
             panel_from_split(session, split_context, BottomPanelKind::LocalAgents, split_inline_local_agents_area)
         }
         Some(
-            TransientSurface::FloatingOverlay
-            | TransientSurface::DiffPreview
-            | TransientSurface::ToolOutputViewer
-            | TransientSurface::SubagentTranscript,
+            TransientSurface::FloatingOverlay | TransientSurface::DiffPreview | TransientSurface::ToolOutputViewer,
         )
         | None => None,
     };
@@ -163,8 +160,7 @@ fn split_inline_local_agents_area(session: &mut Session, area: Rect) -> (Rect, O
         }
         return (content_area, Some(panel_area));
     }
-    let entry_count = session.local_agents_entry_count();
-    let desired_list_rows = list_panel::rows_to_u16(entry_count.clamp(1, ui::INLINE_LIST_MAX_ROWS));
+    let desired_list_rows = list_panel::rows_to_u16(session.local_agents_list_rows());
     list_panel::split_bottom_list_panel(area, fixed_rows, desired_list_rows)
 }
 

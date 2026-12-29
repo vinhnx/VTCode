@@ -39,6 +39,11 @@ impl AppSession {
     }
 
     pub(super) fn show_transient_surface(&mut self, surface: TransientSurface) -> bool {
+        // A task or goal update must not take a transcript away from its reader.
+        if self.background_viewer.is_some() && surface.focus_policy() == TransientFocusPolicy::Passive {
+            self.transient_host.show_beneath(surface, TransientSurface::LocalAgents);
+            return false;
+        }
         let change = self.transient_host.show(surface);
         if !change.changed() {
             return false;

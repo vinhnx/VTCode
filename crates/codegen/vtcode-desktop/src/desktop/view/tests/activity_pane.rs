@@ -265,7 +265,7 @@ fn a_command_waiting_for_approval_is_not_running_yet(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn stop_sends_the_foreground_cancel_only_when_it_can_reach_something(cx: &mut TestAppContext) {
+fn stop_commands_ends_each_foreground_command_and_spares_the_turn(cx: &mut TestAppContext) {
     let (window, view) = open_activity(cx, 1280.);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     cx.update_window(window, |_, window, cx| {
@@ -277,16 +277,26 @@ fn stop_sends_the_foreground_cancel_only_when_it_can_reach_something(cx: &mut Te
         window.click("activity-stop-commands", cx);
         assert!(requests.try_recv().is_err(), "an agent is out of reach of the foreground stop");
 
-        view.update(cx, |view, _| view.transcript.upsert(command("build", "in progress")));
+        view.update(cx, |view, _| {
+            view.transcript.upsert(command("build", "in progress"));
+            view.transcript.upsert(command("test", "in progress"));
+            view.transcript.upsert(command("old", "completed"));
+        });
         window.render_frame(cx);
         window.click("activity-stop-commands", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("activity-stop-commands").disabled(), Some(true), "all of them are stopping");
     })
     .unwrap();
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("expected a session request");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::EXEC_FORCE_CANCEL);
-    assert_eq!(params["sessionId"], "session");
+    let mut stopped = Vec::new();
+    while let Ok(BackendCommand::Request { method, params }) = requests.try_recv() {
+        // A force-cancel here would end the turn and the background work.
+        assert_eq!(method, vtcode_desktop_protocol::method::TASK_STOP);
+        assert_eq!(params["kind"], "exec_session");
+        stopped.push(params["taskId"].as_str().unwrap().to_owned());
+    }
+    stopped.sort();
+    assert_eq!(stopped, ["build", "test"]);
 }
 
 #[gpui_kit::test]
@@ -406,6 +416,45 @@ fn stopping_one_task_names_it_and_a_failure_gives_the_button_back(cx: &mut TestA
     })
     .unwrap();
     assert_eq!(label(cx), ("Stop Agent a".into(), false));
+}
+
+#[gpui_kit::test]
+fn each_running_command_stops_alone_by_the_row_that_started_it(cx: &mut TestAppContext) {
+    let (window, view) = open_activity(cx, 1280.);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, _| {
+        view.backend = Some(BackendHandle { commands });
+        view.transcript.upsert(command("build", "in progress"));
+        view.transcript.upsert(command("test", "in progress"));
+        view.transcript.upsert(command("old", "completed"));
+    });
+    let stops = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            ["build", "test", "old"].map(|row| {
+                let id = format!("activity-stop-command-{row}");
+                window
+                    .try_find(gpui_kit::SharedString::from(id))
+                    .map(|stop| stop.disabled() == Some(true))
+            })
+        })
+        .unwrap()
+    };
+    assert_eq!(stops(cx), [Some(false), Some(false), None]);
+    view.update(cx, |view, cx| {
+        for row in ["old", "build", "build"] {
+            view.stop_task_after_confirm("session".into(), row.into(), SubagentKind::ExecSession, cx);
+        }
+    });
+    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
+        panic!("expected a stop request");
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::TASK_STOP);
+    assert_eq!(params, json!({ "sessionId": "session", "taskId": "build", "kind": "exec_session" }));
+    assert!(requests.try_recv().is_err(), "a finished or already stopping command sends nothing");
+    // News about other work must not give the button back.
+    view.update(cx, |view, cx| publish(view, "session", vec![agent("a", SubagentRunState::Running)], cx));
+    assert_eq!(stops(cx), [Some(true), Some(false), None]);
 }
 
 #[gpui_kit::test]

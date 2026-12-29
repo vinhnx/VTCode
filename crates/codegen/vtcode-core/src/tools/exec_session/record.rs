@@ -50,7 +50,7 @@ pub(crate) fn bounded_completion_command(command: &str) -> String {
     )
 }
 
-/// Bounded data used by the Local Agents drawer for one raw command session.
+/// Bounded data used by the Background panel for one raw command session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecSessionUiSnapshot {
     pub metadata: VTCodeExecSession,
@@ -135,6 +135,10 @@ pub(crate) struct ExecSessionRecord {
     pub(crate) background_slot_reserved: AtomicBool,
     pub(crate) background_completion_published: AtomicBool,
     pub(crate) termination_requested: AtomicBool,
+    /// The agent itself asked for the termination, not the user.
+    pub(crate) terminated_by_agent: AtomicBool,
+    /// Invocation id of the tool call that started this command.
+    pub(crate) started_by_call: ParkingMutex<Option<String>>,
     /// Whether this session's process was started (or driven) by a command
     /// that is not classified read-only, so it can rewrite workspace files
     /// while the agent only polls or waits for it.
@@ -167,6 +171,8 @@ impl ExecSessionRecord {
             background_slot_reserved: AtomicBool::new(background_slot_reserved),
             background_completion_published: AtomicBool::new(false),
             termination_requested: AtomicBool::new(false),
+            terminated_by_agent: AtomicBool::new(false),
+            started_by_call: ParkingMutex::new(None),
             may_write: AtomicBool::new(false),
             completed_at: ParkingMutex::new(None),
             preview: ParkingMutex::new(SessionPreviewState::default()),
