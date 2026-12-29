@@ -177,9 +177,10 @@ ordered user messages, assistant responses, reasoning, summaries, warnings, erro
 normal transcript remains compact and bounded while the review retains full PTY captures and distinct pipe stdout/stderr
 streams.
 
-Successful command rows are grouped only when they are contiguous in rendered order. The visible shortcut
-suffix is underlined and clickable when mouse capture is enabled; clicking it focuses the first command in
-that group. Other transcript clicks continue to support selection and links. Successful file writes and edits end the
+Successful command rows are grouped only when they are contiguous in rendered order. With mouse
+capture enabled, click anywhere on a tool row to open its details; a grouped row focuses the first command in that
+group. The row highlights under the pointer. Links inside a row still open the link, and dragging still selects text.
+Rows show no shortcut of their own: press `?` for the full list. Successful file writes and edits end the
 command group and show a separate glance row with the affected path, `(+N -M)` counts, and numbered diff lines; the
 complete result remains available in the review and agent history.
 
@@ -196,19 +197,41 @@ scrollback with `[` always uses the complete ANSI-free conversation text.
 | `Esc`                                        | Cancel the active search, or close the viewer when search is idle.                         |
 | `n` / `N`                                    | Jump to the next or previous search match.                                                 |
 | `j` / `k` or `Up` / `Down`                   | Scroll one line.                                                                           |
-| `Ctrl+U` / `Ctrl+D`                          | Scroll half a page.                                                                        |
+| `Ctrl+U` / `Ctrl+D` or `PgUp` / `PgDn`       | Scroll half a page.                                                                        |
 | `Ctrl+B` / `b`                               | Scroll a full page up.                                                                     |
-| `Ctrl+F` / `Space`                           | Scroll a full page down.                                                                   |
+| `Ctrl+F` / `f` / `Space`                     | Scroll a full page down.                                                                   |
 | `g` / `Home`                                 | Jump to the top.                                                                           |
 | `G` / `End`                                  | Jump to the bottom.                                                                        |
 | `[`                                          | Hand the complete conversation to the terminal's native scrollback until you return.       |
 | `v`                                          | Write the complete conversation to a temporary file and open it in your configured editor. |
 | `q`, `Esc`, or the configured review binding | Close Transcript Review.                                                                   |
 
+### Clickable Shortcut Hints
+
+With mouse capture enabled, a hint such as `Ctrl+B background` or `Esc close` is also a button. It turns bold,
+underlined, and accent-colored under the pointer, and a click does the same as its key.
+
+- Hints work in the status line, header, task row and panel, agents drawer, Transcript Review, diff preview, palettes,
+  dialogs, and the shortcut help.
+- `Ctrl+B background` moves a running foreground command to the background. With no running command, it toggles the
+  Local Agents view.
+- Clicking the scroll indicator returns to the newest content and keeps your draft.
+- Tool rows, and hints that approve, reject, submit, stop, or close something, act when you release the button. Move the
+  pointer away before you release to cancel.
+- A click that would stop or close work that is still running asks once in the same line: `Ctrl+K stop it` or
+  `Esc keep it`. Finished work closes at once, and so does everything when you press the key.
+- A prompt ignores clicks on its answers for the first 0.4 seconds, so a click meant for something else cannot approve a
+  command. Its keys, links, and text work immediately.
+- Hints that name no single action, such as `↑↓ Navigate`, are plain text.
+- Clicks and their keys also work while a turn runs. Opening details, links, files, or your editor, and inspecting, stopping,
+  or closing background work, all happen at once and leave the turn running. An action that has to wait for the turn, such
+  as switching the main agent, says so right away.
+
 ### Mouse Capture, Copy, and tmux
 
 - `ui.fullscreen.mouse_capture = false` keeps fullscreen rendering but returns click-and-drag selection to the terminal.
-  This also disables in-app wheel scrolling, click-to-expand, click-to-position, and link activation.
+  This also disables in-app wheel scrolling, click-to-expand, click-to-position, link activation,
+  and clickable shortcut hints.
 - `ui.fullscreen.copy_on_select = false` (or `/config` → **Interface & Terminal** → Copy On Select) disables automatic
   clipboard copy when an in-app text selection ends. Manual copy still works: `Ctrl+C` copies a transcript or composer
   selection, and `Ctrl+O` copies the last agent response.
@@ -369,7 +392,7 @@ When a task is already running, VT Code keeps the active turn alive:
   message — plain text, slash command, or attachment-bearing — dispatches alone on its own turn; queued messages are
   never merged. Slash commands other than `/stop`, `/pause`, `/resume`, and `/model` are queued so their intent is
   preserved; `/stop`, `/pause`, and `/resume` take effect immediately instead of being queued.
-- `/model` (including the `Ctrl+M` model picker and `Tab`/`Ctrl+Enter` drafts) is accepted while a turn is running, with
+- `/model` (including the `Alt+M` model picker and `Tab`/`Ctrl+Enter` drafts) is accepted while a turn is running, with
   reasoning-effort selection built into the picker. The selection is shown immediately as pending the next request, and
   it applies at the next model-request boundary: the in-flight request finishes with its original provider, model, and
   effort, and the following request uses the new settings (the same turn when it makes another request, otherwise the
@@ -483,8 +506,8 @@ terminate, or close a session. Sessions live until they exit, are explicitly clo
 
 While any background task (managed subagent, background subprocess, or retained exec session) is running, the input
 status line shows a shimmering `Running N background task(s)...` indicator, so live background work stays visible even
-with the Local Agents view closed. The indicator — and the `… background` hint beside it — is clickable and toggles
-the Local Agents inline bottom view. The view stays compact by default; `Ctrl+E` or a header click expands it to ~75%
+with the Local Agents view closed. Click the indicator to toggle the Local Agents inline
+bottom view. The view stays compact by default; `Ctrl+E` or a header click expands it to ~75%
 of the available height. Background work still never locks mode switches, blocks slash commands, or converts your
 submissions into queued/steered input.
 

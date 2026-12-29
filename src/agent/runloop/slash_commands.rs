@@ -13,12 +13,14 @@ mod parsing;
 #[path = "slash_commands/rendering.rs"]
 mod rendering;
 
+pub(crate) use builtins::parse_live_slash_command;
 use dispatch::normalize_command_key;
 pub(crate) use dispatch::{execute_command_skill_by_name, handle_slash_command};
 pub(crate) use models::{
-    AgentDefinitionScope, AgentManagerAction, ApprovalsCommandAction, CompactConversationCommand, LocalServerAction,
-    LogFormat, LogScope, McpCommandAction, OAuthProviderAction, SecretCommandAction, SessionLogExportFormat,
-    SessionPaletteMode, SlashCommandOutcome, StatuslineTargetMode, SubprocessManagerAction, ThemePaletteMode,
+    AgentDefinitionScope, AgentManagerAction, ApprovalsCommandAction, CompactConversationCommand, LiveSlashCommand,
+    LocalServerAction, LogFormat, LogScope, McpCommandAction, OAuthProviderAction, SecretCommandAction,
+    SessionLogExportFormat, SessionPaletteMode, SlashCommandOutcome, StatuslineTargetMode, SubprocessManagerAction,
+    ThemePaletteMode,
 };
 pub(crate) use rendering::render_theme_list;
 

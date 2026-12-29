@@ -101,6 +101,31 @@ fn app_restore_input_draft_command_preserves_attachments_in_order() {
     assert_eq!(session.core.input_manager.content(), "keep searching in docs/");
     assert_eq!(session.core.input_manager.attachments(), &[first_attachment, second_attachment]);
 }
+/// The composer stays usable beside an editor window.
+#[test]
+fn an_edited_draft_never_replaces_what_was_typed_meanwhile() {
+    for (draft, edited, composer, expected) in [
+        ("fix", "fix the bug", "fix", "fix the bug"),
+        ("fix", "fix the bug", "", "fix the bug"),
+        ("fix", "fix the bug", "fix it now", "fix the bug\n it now"),
+        ("fix", "fix the bug\n", "fix, now", "fix the bug\n, now"),
+        ("fix", "fix the bug", "another task", "fix the bug\nanother task"),
+        ("", "from the editor", "typed", "from the editor\ntyped"),
+        ("fix", "", "fix it", " it"),
+        ("fix", "fix", "", ""),
+        ("fix", "fix", "another task", "another task"),
+    ] {
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+        session.handle_command(app_types::InlineCommand::SetInput(composer.to_owned()));
+
+        session.handle_command(app_types::InlineCommand::ApplyEditedDraft {
+            draft: draft.to_owned(),
+            edited: edited.to_owned(),
+        });
+
+        assert_eq!(session.core.input_manager.content(), expected, "{draft:?} edited to {edited:?} over {composer:?}");
+    }
+}
 #[test]
 fn busy_tab_does_not_cycle_primary_agent() {
     // Busy Tab queues like Ctrl+Enter instead of cycling.
@@ -279,14 +304,14 @@ fn tab_enqueues_like_control_enter_when_busy() {
     assert!(matches!(event, Some(InlineEvent::QueueSubmit(value)) if value == "busy draft"));
 }
 #[test]
-fn shift_tab_cycles_forward_and_backtab_cycles_previous() {
+fn shift_tab_cycles_forward_in_every_encoding() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let forward = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
     assert!(matches!(forward, Some(InlineEvent::CyclePrimaryAgent)));
 
-    let previous = session.process_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
-    assert!(matches!(previous, Some(InlineEvent::CyclePrimaryAgentPrevious)));
+    let back_tab = session.process_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
+    assert!(matches!(back_tab, Some(InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
 fn app_tab_enqueues_like_control_enter_when_idle() {

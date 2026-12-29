@@ -12,10 +12,7 @@ pub(crate) fn is_inline_lists_toggle_shortcut(
         return false;
     }
 
-    matches!(
-        key.code,
-        KeyCode::Char('i') | KeyCode::Char('I') | KeyCode::Char('/') | KeyCode::Char('?') | KeyCode::Char('\u{1f}')
-    )
+    matches!(key.code, KeyCode::Char('i') | KeyCode::Char('I') | KeyCode::Char('/') | KeyCode::Char('?'))
 }
 
 pub(crate) fn maybe_show_help_modal(session: &mut Session) -> bool {
@@ -29,14 +26,9 @@ pub(crate) fn maybe_show_help_modal(session: &mut Session) -> bool {
 }
 
 pub(crate) fn can_cycle_primary_agent(session: &Session, key: &KeyEvent) -> bool {
-    // Agent/mode switching lives on Shift+Tab only (BackTab). Plain Tab
-    // enqueues the draft like Ctrl+Enter, so it must not cycle.
-    let valid_modifiers = match key.code {
-        KeyCode::BackTab => key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT,
-        KeyCode::Tab => key.modifiers == KeyModifiers::SHIFT,
-        KeyCode::Char('\t') => key.modifiers == KeyModifiers::SHIFT,
-        _ => false,
-    };
+    // Agent/mode switching lives on Shift+Tab only; plain Tab enqueues the
+    // draft like Ctrl+Enter. Every encoding of Shift+Tab is normalized to this.
+    let valid_modifiers = key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT;
     valid_modifiers && session.visible_transient_surface().is_none() && !session.has_active_overlay()
 }
 

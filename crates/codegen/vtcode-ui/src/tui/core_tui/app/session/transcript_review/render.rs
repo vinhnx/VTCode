@@ -48,21 +48,6 @@ impl ToolOutputViewerState {
             self.content_area.height
         }
     }
-    pub(crate) fn mode_control_contains(&self, column: u16, row: u16) -> bool {
-        opt_rect_contains(self.title_mode_hit_region, column, row)
-    }
-    pub(crate) fn close_control_contains(&self, column: u16, row: u16) -> bool {
-        opt_rect_contains(self.title_close_hit_region, column, row)
-    }
-    pub(crate) fn update_mode_hover(&mut self, column: u16, row: u16) -> bool {
-        let hovered = self.mode_control_contains(column, row);
-        set_hover(&mut self.hovered_mode_control, hovered)
-    }
-    pub(crate) fn update_close_hover(&mut self, column: u16, row: u16) -> bool {
-        let hovered = self.close_control_contains(column, row);
-        set_hover(&mut self.hovered_close_control, hovered)
-    }
-
     #[cfg(test)]
     pub(crate) fn render_mode(&self) -> TranscriptRenderMode {
         self.mode

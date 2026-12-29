@@ -4,13 +4,13 @@ use anstream::AutoStream;
 
 use vtcode_commons::ansi_capabilities::AnsiCapabilities;
 use vtcode_commons::ui_protocol::ToolOutputId;
-use vtcode_config::ToolDisplayMode;
 use vtcode_config::loader::SyntaxHighlightingConfig;
 
 pub use crate::utils::message_style::MessageStyle;
 
 mod compact;
 mod core;
+mod display_mode;
 mod json_payload;
 mod links;
 mod markdown;
@@ -20,6 +20,7 @@ mod styles;
 
 use sink::InlineSink;
 
+pub use display_mode::SharedToolDisplayMode;
 pub use links::apply_file_opener_config;
 use links::{
     make_clickable_target, should_strip_inline_local_link_underline, terminal_table_content_width,
@@ -61,7 +62,7 @@ pub struct AnsiRenderer {
     /// When the armed turn began, for the footer's elapsed half. Cleared with
     /// the footer itself at [`AnsiRenderer::finish_turn_message_timestamp`].
     turn_started_at: Option<std::time::Instant>,
-    tool_display_mode: ToolDisplayMode,
+    tool_display_mode: SharedToolDisplayMode,
     communication_style: vtcode_commons::ui_protocol::CommunicationStyle,
     diff_preview_mode: vtcode_commons::ui_protocol::DiffPreviewMode,
     compact_command_group: Option<compact::CompactGroup>,

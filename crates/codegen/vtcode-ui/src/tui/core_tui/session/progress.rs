@@ -1,3 +1,4 @@
+use super::cta::CtaCommand;
 use super::*;
 use ratatui::{buffer::Buffer, style::Modifier, widgets::Paragraph};
 use std::time::Instant;
@@ -161,10 +162,18 @@ impl Session {
             let suffix = format!(" · {} background", self.background_shortcut_label());
             spans.push(Span::styled(suffix, style));
         }
+        let text = spans.iter().map(|span| span.content.as_ref()).collect::<String>();
         let line =
             utils::line_truncation::truncate_line_with_ellipsis_if_overflow(Line::from(spans), usize::from(area.width));
         Clear.render(area, buf);
         Paragraph::new(line).render(area, buf);
+        if self.has_background_activity() {
+            let count = Self::background_count_label(self.background_activity_count);
+            self.cta.register_text(area, &text, &count, CtaCommand::ToggleLocalAgents);
+        }
+        if let Some(hint) = self.foreground_pty_background_hint() {
+            self.cta.register_text(area, &text, &hint, CtaCommand::BackgroundOrDrawer);
+        }
         self.set_progress_feedback_area(Rect::new(area.x, area.y, feedback_columns, 1));
     }
 }

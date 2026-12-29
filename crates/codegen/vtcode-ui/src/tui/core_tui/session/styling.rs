@@ -108,7 +108,8 @@ impl SessionStyles {
         style
     }
 
-    /// Get the default inline style (for tests and inline conversions)
+    /// Get the default inline style
+    #[cfg(test)]
     pub(crate) fn default_inline_style(&self) -> InlineTextStyle {
         InlineTextStyle {
             color: self.theme.foreground,
@@ -136,6 +137,11 @@ impl SessionStyles {
     pub(crate) fn warning_style(&self) -> Style {
         let color = self.text_fallback(InlineMessageKind::Warning);
         ratatui_style_from_inline(&InlineTextStyle { color, ..InlineTextStyle::default() }, self.theme.foreground)
+    }
+
+    /// Style of anything clickable while the pointer is on it.
+    pub(crate) fn hover_style(&self) -> Style {
+        self.accent_style().add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
     }
 
     pub(crate) fn transcript_link_style(&self) -> Style {

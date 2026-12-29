@@ -22,7 +22,7 @@ fn show_list_modal(session: &mut Session) {
     }));
 }
 
-fn open_drawer(session: &mut Session) {
+pub(super) fn open_drawer(session: &mut Session) {
     session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![LocalAgentEntry {
             program_status: vtcode_commons::program_status::ProgramState::Idle,

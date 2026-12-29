@@ -120,13 +120,7 @@ fn viewer_control_click_dismisses_stale_transcript_selection() {
     let backend = ratatui::backend::TestBackend::new(80, 24);
     let mut terminal = Terminal::new(backend).expect("test terminal");
     terminal.draw(|frame| session.render(frame)).expect("render review");
-    let close_column = (0..80)
-        .find(|column| {
-            session
-                .tool_output_viewer_state()
-                .is_some_and(|viewer| viewer.close_control_contains(*column, 0))
-        })
-        .expect("rendered review title should expose a close hit region");
+    let close_column = review_hints::title_control(&session, Action::OpenTranscriptReview).x;
 
     let (events, _received) = tokio::sync::mpsc::unbounded_channel();
     session.handle_event(

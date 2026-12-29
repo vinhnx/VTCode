@@ -187,7 +187,7 @@ impl Session {
             awaited_agent_count: 0,
             turn_active: false,
             background_finished_count: 0,
-            background_indicator_hits: Vec::new(),
+            cta: cta::CtaRegistry::default(),
 
             // --- Keybinding store ---
             bindings: bindings.unwrap_or_default(),

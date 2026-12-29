@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
-use ratatui::crossterm::event::{Event as CrosstermEvent, KeyCode, KeyEventKind, MouseEventKind};
+use ratatui::crossterm::event::{Event as CrosstermEvent, MouseEventKind};
 use tokio::sync::mpsc::{Receiver, Sender, error::TryRecvError, error::TrySendError};
 use tokio_util::sync::CancellationToken;
 
@@ -130,10 +130,10 @@ impl EventListener {
     }
 }
 
-/// Represents accumulated scroll events for coalescing
+/// Merges a burst of wheel events into one scroll. Keys are left out: which key
+/// scrolls a page is up to `ui.keybindings`, and that lookup is the session's.
 pub(super) struct ScrollAccumulator {
     line_delta: i32,
-    page_delta: i32,
     wheel_step: i32,
 }
 
@@ -141,52 +141,39 @@ impl ScrollAccumulator {
     pub(super) fn new(scroll_speed: u8) -> Self {
         Self {
             line_delta: 0,
-            page_delta: 0,
             wheel_step: i32::from(scroll_speed.max(1)),
         }
     }
 
     /// Returns false when the event must be dispatched after flushing pending scroll.
-    /// Handles mouse scroll wheel events and PageUp/PageDown keyboard events.
     pub(super) fn try_accumulate(&mut self, event: &CrosstermEvent) -> bool {
-        let (line_delta, page_delta): (i32, i32) = match event {
-            CrosstermEvent::Mouse(mouse) => match mouse.kind {
-                MouseEventKind::ScrollDown => (self.wheel_step, 0),
-                MouseEventKind::ScrollUp => (-self.wheel_step, 0),
-                _ => return false,
-            },
-            CrosstermEvent::Key(key) if matches!(key.kind, KeyEventKind::Press) => match key.code {
-                KeyCode::PageUp => (0, -1),
-                KeyCode::PageDown => (0, 1),
-                _ => return false,
-            },
+        let CrosstermEvent::Mouse(mouse) = event else {
+            return false;
+        };
+        let line_delta = match mouse.kind {
+            MouseEventKind::ScrollDown => self.wheel_step,
+            MouseEventKind::ScrollUp => -self.wheel_step,
             _ => return false,
         };
-        if self.has_scroll()
-            && (self.line_delta.signum() != line_delta.signum() || self.page_delta.signum() != page_delta.signum())
-        {
+        if self.has_scroll() && self.line_delta.signum() != line_delta.signum() {
             return false;
         }
         let Some(next_line_delta) = self.line_delta.checked_add(line_delta) else {
             return false;
         };
-        let Some(next_page_delta) = self.page_delta.checked_add(page_delta) else {
-            return false;
-        };
         self.line_delta = next_line_delta;
-        self.page_delta = next_page_delta;
         true
     }
 
     /// Check if there are any accumulated scroll events
     pub(super) fn has_scroll(&self) -> bool {
-        self.line_delta != 0 || self.page_delta != 0
+        self.line_delta != 0
     }
 
     /// Apply accumulated scroll to the session using the coalesced scroll method
     pub(super) fn apply<S: TuiSessionDriver>(&self, session: &mut S) {
         if self.has_scroll() {
-            session.apply_coalesced_scroll(self.line_delta, self.page_delta);
+            session.apply_coalesced_scroll(self.line_delta);
             session.mark_dirty();
         }
     }
@@ -274,7 +261,7 @@ pub(super) async fn spawn_event_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyEvent, KeyModifiers, MouseEvent};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 
     #[tokio::test]
     async fn pending_ticks_coalesce_without_dropping_or_reordering_keys() {
@@ -357,12 +344,14 @@ mod tests {
     }
 
     #[test]
-    fn scroll_accumulator_preserves_wheel_page_order() {
+    fn scroll_accumulator_leaves_page_keys_to_the_configured_bindings() {
         let mut pending = ScrollAccumulator::new(3);
         assert!(pending.try_accumulate(&wheel(MouseEventKind::ScrollDown)));
-        let page_up = CrosstermEvent::Key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
-        assert!(!pending.try_accumulate(&page_up));
-        assert_eq!((pending.line_delta, pending.page_delta), (3, 0));
+        for code in [KeyCode::PageUp, KeyCode::PageDown] {
+            let key = CrosstermEvent::Key(KeyEvent::new(code, KeyModifiers::NONE));
+            assert!(!pending.try_accumulate(&key), "{code:?}");
+        }
+        assert_eq!(pending.line_delta, 3);
     }
 
     #[test]
@@ -375,20 +364,5 @@ mod tests {
         pending.line_delta = i32::MAX;
         assert!(!pending.try_accumulate(&down));
         assert_eq!(pending.line_delta, i32::MAX);
-    }
-
-    #[test]
-    fn scroll_accumulator_preserves_page_reversal_and_release_dispatch() {
-        let mut pending = ScrollAccumulator::new(3);
-        let page_up = CrosstermEvent::Key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
-        let page_down = CrosstermEvent::Key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
-        assert!(pending.try_accumulate(&page_up));
-        assert!(!pending.try_accumulate(&page_down));
-        assert!(!pending.try_accumulate(&CrosstermEvent::Key(KeyEvent::new_with_kind(
-            KeyCode::PageUp,
-            KeyModifiers::NONE,
-            KeyEventKind::Release,
-        ))));
-        assert_eq!(pending.page_delta, -1);
     }
 }

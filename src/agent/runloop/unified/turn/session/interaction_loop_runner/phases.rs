@@ -91,6 +91,10 @@ pub(super) async fn refresh_iteration_head(
         &ctx.config.model,
         ctx.config.reasoning_effort,
     );
+    crate::agent::runloop::unified::session_settings::sync_tool_display_mode(
+        ctx.vt_cfg.as_mut(),
+        ctx.renderer.tool_display_mode(),
+    );
     let mut workspace_config_reloaded = false;
     let should_refresh_status = locals.last_status_refresh.elapsed() >= STATUS_REFRESH_INTERVAL;
     if should_refresh_status {
@@ -246,7 +250,6 @@ pub(super) async fn poll_inline_action_phase(
         thread_id: ctx.thread_id,
         lifecycle_hooks: ctx.lifecycle_hooks.as_ref(),
         harness_emitter: ctx.harness_emitter,
-        editor_open_sender: ctx.editor_open_sender,
         editor_open_dispatcher: ctx.editor_open_dispatcher.clone(),
         exec_sessions: Some(ctx.tool_registry.exec_session_manager()),
         tool_registry: Some(ctx.tool_registry.clone()),

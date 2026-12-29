@@ -11,12 +11,14 @@ use vtcode_ui::tui::app::{AgentPaletteItem, InlineListItem, InlineListSearchConf
 use super::ui::{ensure_selection_ui_available, wait_for_list_modal_selection};
 use super::{SlashCommandContext, SlashCommandControl};
 use crate::agent::runloop::slash_commands::{AgentDefinitionScope, AgentManagerAction, SubprocessManagerAction};
-use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 
+#[path = "agents/actions.rs"]
+mod actions;
 #[path = "agents_authoring/mod.rs"]
 mod authoring;
 #[path = "agents/runtime.rs"]
 mod runtime;
+pub(crate) use actions::{close_agent, run_subprocess_action, show_agents_drawer};
 
 #[cfg(test)]
 use crate::agent::runloop::unified::session_setup::summarize_thread_event_preview;
@@ -25,10 +27,9 @@ use runtime::{
     active_subagent_entries, background_subprocess_summary, subprocess_action_prompt, visible_subagent_entries,
 };
 use runtime::{
-    apply_background_subprocess_action, background_completion_control, close_subagent_entry,
     handle_list_subprocesses_text, handle_list_threads_text, render_active_agent_status_text,
-    render_background_setup_guidance, render_background_subprocess_status_text, render_subprocess_status,
-    show_active_agent_inspector, show_background_subprocess_inspector, show_threads_modal,
+    render_background_setup_guidance, show_active_agent_inspector, show_background_subprocess_inspector,
+    show_threads_modal,
 };
 
 pub(super) fn selection_config_action<'a>(selection: Option<&'a InlineListSelection>, prefix: &str) -> Option<&'a str> {
@@ -108,11 +109,8 @@ pub(crate) async fn handle_manage_agents(
             }
         }
         AgentManagerAction::Close { id } => {
-            let Some(controller) = ctx.tool_registry.subagent_controller() else {
-                return render_missing_subagent_controller(&mut ctx);
-            };
-            let entry = controller.status_for(&id).await?;
-            close_subagent_entry(&mut ctx, &controller, &entry.id, &entry.display_label).await
+            close_agent(ctx.renderer, ctx.handle, ctx.tool_registry, &id).await?;
+            Ok(SlashCommandControl::Continue)
         }
         AgentManagerAction::Edit { name } => authoring::handle_edit_agent(ctx, name.as_deref()).await,
         AgentManagerAction::Delete { name } => {
@@ -126,84 +124,31 @@ pub(crate) async fn handle_manage_subprocesses(
     mut ctx: SlashCommandContext<'_>,
     action: SubprocessManagerAction,
 ) -> Result<SlashCommandControl> {
-    if matches!(&action, SubprocessManagerAction::List) && ctx.renderer.supports_inline_ui() {
-        let controller = ctx.tool_registry.subagent_controller();
-        if let Err(error) =
-            refresh_local_agents(ctx.handle, controller.as_ref(), ctx.tool_registry.exec_session_manager()).await
-        {
-            tracing::warn!(%error, "Failed to refresh local agents before opening subprocesses");
-        }
-        ctx.handle.show_local_agents();
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    let Some(controller) = ctx.tool_registry.subagent_controller() else {
-        return render_missing_subagent_controller(&mut ctx);
-    };
-
+    let inline_ui = ctx.renderer.supports_inline_ui();
     match action {
-        SubprocessManagerAction::ToggleDefault => {
-            if !controller.background_subagents_enabled() || controller.configured_default_background_agent().is_none()
-            {
-                if ctx.renderer.supports_inline_ui() {
-                    // Refresh first so retained exec sessions appear in the
-                    // drawer instead of being hidden behind setup guidance.
-                    // The drawer empty state already surfaces the opt-in
-                    // line; emitting the 3-line transcript guidance as well
-                    // duplicates it, and a double Ctrl+B press (tmux prefix)
-                    // would duplicate it twice (6 lines) ahead of the exec
-                    // session block. Keep transcript guidance text-mode only.
-                    if let Err(error) =
-                        refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
-                            .await
-                    {
-                        tracing::warn!(%error, "Failed to refresh local agents before opening subprocesses");
-                    }
-                    ctx.handle.show_local_agents();
-                    return Ok(SlashCommandControl::Continue);
-                }
-                render_background_setup_guidance(&mut ctx)?;
-                return Ok(SlashCommandControl::Continue);
-            }
-            let entry = controller.toggle_default_background_subagent().await?;
-            render_subprocess_status(&mut ctx, &entry)?;
+        SubprocessManagerAction::List if !inline_ui => handle_list_subprocesses_text(&mut ctx).await,
+        SubprocessManagerAction::ToggleDefault
+            if !inline_ui
+                && ctx.tool_registry.subagent_controller().is_some_and(|controller| {
+                    !controller.background_subagents_enabled()
+                        || controller.configured_default_background_agent().is_none()
+                }) =>
+        {
+            render_background_setup_guidance(&mut ctx)?;
             Ok(SlashCommandControl::Continue)
         }
-        SubprocessManagerAction::Refresh => {
-            let entries = controller.refresh_background_processes().await?;
-            if entries.is_empty() {
-                ctx.renderer.line(MessageStyle::Info, "No managed background subprocesses.")?;
-            } else {
-                ctx.renderer
-                    .line(MessageStyle::Info, &format!("Refreshed {} background subprocesses.", entries.len()))?;
-            }
-            Ok(SlashCommandControl::Continue)
+        SubprocessManagerAction::Inspect { id } if inline_ui => {
+            let Some(controller) = ctx.tool_registry.subagent_controller() else {
+                return render_missing_subagent_controller(&mut ctx);
+            };
+            let snapshot = controller.background_snapshot(&id).await?;
+            show_background_subprocess_inspector(&mut ctx, snapshot.entry).await
         }
-        SubprocessManagerAction::List => {
-            if ctx.renderer.supports_inline_ui() {
-                ctx.handle.show_local_agents();
-                return Ok(SlashCommandControl::Continue);
-            }
-            handle_list_subprocesses_text(&mut ctx).await
-        }
-        SubprocessManagerAction::Inspect { id } => {
-            let entry = controller.background_snapshot(&id).await?;
-            if ctx.renderer.supports_inline_ui() {
-                show_background_subprocess_inspector(&mut ctx, entry.entry).await
-            } else {
-                render_background_subprocess_status_text(&mut ctx, &entry)?;
-                Ok(SlashCommandControl::Continue)
-            }
-        }
-        SubprocessManagerAction::Stop { id } => {
-            let entry = apply_background_subprocess_action(&mut ctx, &controller, &id, false).await?;
-            render_subprocess_status(&mut ctx, &entry)?;
-            Ok(background_completion_control(&entry))
-        }
-        SubprocessManagerAction::Cancel { id } => {
-            let entry = apply_background_subprocess_action(&mut ctx, &controller, &id, true).await?;
-            render_subprocess_status(&mut ctx, &entry)?;
-            Ok(background_completion_control(&entry))
+        action => {
+            let stopped = run_subprocess_action(ctx.renderer, ctx.handle, ctx.tool_registry, action).await?;
+            Ok(stopped.map_or(SlashCommandControl::Continue, |completion_identity| {
+                SlashCommandControl::BackgroundCompletionHandled { completion_identity }
+            }))
         }
     }
 }

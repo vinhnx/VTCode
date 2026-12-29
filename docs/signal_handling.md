@@ -5,9 +5,9 @@ This document describes the signal handling architecture in vtcode, with emphasi
 
 ## Priority Guarantees
 
-**Cancellation and (guarded) exit are always reachable.** The first Ctrl+C always cancels. An ordinary quit
-(second Ctrl+C in the raw-mode UI, Ctrl+D, bare `exit`/`quit`, `/exit`) then asks before discarding unfinished
-owned work; when nothing is running it exits immediately, and when the state cannot be established it warns
+**Cancellation and (guarded) exit are always reachable.** The first Ctrl+C always cancels. An ordinary quit (second
+Ctrl+C in the raw-mode UI, Ctrl+D on an empty composer, bare `exit`/`quit`, `/exit`) then asks before discarding
+unfinished owned work; when nothing is running it exits immediately, and when the state cannot be established it warns
 instead of assuming idle. Separate emergency paths (below) remain for a genuinely unresponsive UI.
 
 ### Ctrl+C Priority Guarantees

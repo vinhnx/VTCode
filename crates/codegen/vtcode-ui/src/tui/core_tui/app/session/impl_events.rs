@@ -4,6 +4,7 @@ use crate::tui::core_tui::app::types::InlineEvent;
 use crate::tui::core_tui::session::MouseDragTarget;
 use crate::tui::core_tui::session::render::modal_render_styles;
 use crate::tui::core_tui::session::{TranscriptLinkClickAction, list_panel, modal};
+use crate::tui::core_tui::types::EventCallbackRef;
 use crate::tui::core_tui::types::{InlineEvent as CoreInlineEvent, OverlayEvent, OverlaySelectionChange};
 use crate::tui::ui::theme;
 use std::time::Instant;
@@ -68,7 +69,7 @@ impl Session {
         &mut self,
         result: modal::ModalListKeyResult,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         match result {
             modal::ModalListKeyResult::NotHandled => false,
@@ -119,7 +120,7 @@ impl Session {
         action: TranscriptLinkClickAction,
         clear_drag_target: bool,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         match action {
             TranscriptLinkClickAction::Open(outbound) => {
@@ -182,7 +183,7 @@ impl Session {
         &mut self,
         mouse_event: MouseEvent,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         let column = mouse_event.column;
         let row = mouse_event.row;
@@ -194,6 +195,9 @@ impl Session {
         });
         if !in_modal_list {
             return self.has_active_overlay();
+        }
+        if self.ignores_early_answer() {
+            return true;
         }
 
         let Some(visible_index) = self.modal_visible_index_at(row) else {
@@ -227,7 +231,7 @@ impl Session {
         mouse_event: MouseEvent,
         down: bool,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         if !self.has_active_overlay() {
             return false;
@@ -347,6 +351,7 @@ impl Session {
             if let Some(list_area) = self.local_agents_state.list_area()
                 && list_area.contains(pos)
             {
+                self.local_agents_state.withdraw_stop_question();
                 let local_index = usize::from(row.saturating_sub(list_area.y));
                 let actual_index = self.local_agents_state.scroll_offset().saturating_add(local_index);
                 if self.local_agents_state.select_index(actual_index) {
@@ -479,7 +484,7 @@ impl Session {
         &mut self,
         event: CrosstermEvent,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) {
         match event {
             CrosstermEvent::Key(key) => {
@@ -499,19 +504,16 @@ impl Session {
 
                 match mouse_event.kind {
                     MouseEventKind::Moved => {
-                        let viewer_visible = self.tool_output_viewer_state().is_some();
-                        let mode_hover_changed = self
-                            .tool_output_viewer_state_mut()
-                            .is_some_and(|viewer| viewer.update_mode_hover(mouse_event.column, mouse_event.row));
-                        let close_hover_changed = self
-                            .tool_output_viewer_state_mut()
-                            .is_some_and(|viewer| viewer.update_close_hover(mouse_event.column, mouse_event.row));
-                        let link_hover_changed = if viewer_visible {
+                        let position = (mouse_event.column, mouse_event.row);
+                        let cta_hover_changed = self.core.cta.set_pointer(Some(position));
+                        let link_hover_changed = if self.tool_output_viewer_state().is_some() {
                             self.core.clear_transcript_file_link_hover()
                         } else {
                             self.update_transcript_file_link_hover(mouse_event.column, mouse_event.row)
                         };
-                        if mode_hover_changed || close_hover_changed || link_hover_changed {
+                        // Any-motion tracking reports every cell; redraw only
+                        // when the highlighted target changes.
+                        if cta_hover_changed || link_hover_changed {
                             self.mark_visual_dirty();
                         }
                     }
@@ -539,24 +541,7 @@ impl Session {
                     }
                     MouseEventKind::Down(crossterm::event::MouseButton::Left) => {
                         self.core.clear_pending_link_click();
-                        if self
-                            .tool_output_viewer_state()
-                            .is_some_and(|viewer| viewer.close_control_contains(mouse_event.column, mouse_event.row))
-                        {
-                            self.close_tool_output_viewer();
-                            self.core.clear_mouse_selection();
-                            self.mark_dirty();
-                            return;
-                        }
-                        if self
-                            .tool_output_viewer_state()
-                            .is_some_and(|viewer| viewer.mode_control_contains(mouse_event.column, mouse_event.row))
-                        {
-                            if let Some(viewer) = self.tool_output_viewer_state_mut() {
-                                viewer.toggle_render_mode();
-                            }
-                            self.core.clear_mouse_selection();
-                            self.mark_dirty();
+                        if self.handle_cta_press(mouse_event, events, callback) {
                             return;
                         }
 
@@ -603,16 +588,6 @@ impl Session {
                             mouse_event.row,
                             mouse_event.modifiers,
                         )) {
-                            self.core.clear_mouse_selection();
-                            return;
-                        }
-
-                        if let Some(review_anchor) =
-                            self.compact_activity_review_anchor_at(mouse_event.column, mouse_event.row)
-                        {
-                            let width = self.core.transcript_width.max(1);
-                            let height = self.core.transcript_rows.max(1);
-                            self.open_tool_output_viewer(width, height, Some(review_anchor));
                             self.core.clear_mouse_selection();
                             return;
                         }
@@ -713,6 +688,9 @@ impl Session {
                     }
                     MouseEventKind::Drag(crossterm::event::MouseButton::Left) => {
                         self.core.clear_pending_link_click();
+                        if self.core.mouse_drag_target == MouseDragTarget::Transcript {
+                            self.core.cta.cancel_press();
+                        }
                         match self.core.mouse_drag_target {
                             MouseDragTarget::Input => {
                                 if let Some(cursor) =
@@ -736,6 +714,9 @@ impl Session {
                         }
                     }
                     MouseEventKind::Up(crossterm::event::MouseButton::Left) => {
+                        if self.handle_cta_release(mouse_event, events, callback) {
+                            return;
+                        }
                         if self.tool_output_viewer_state().is_some() {
                             if self.core.mouse_drag_target == MouseDragTarget::Transcript {
                                 self.core.mouse_selection.finish_selection(mouse_event.column, mouse_event.row);
@@ -803,6 +784,9 @@ impl Session {
             }
             CrosstermEvent::FocusLost => {
                 self.clear_held_key_modifiers();
+                if self.core.cta.set_pointer(None) {
+                    self.mark_visual_dirty();
+                }
             }
             #[cfg(vendored_crossterm)]
             CrosstermEvent::ColorSchemeReport { dark } => {
@@ -884,17 +868,6 @@ impl Session {
     fn handle_input_click(&mut self, mouse_event: MouseEvent) -> bool {
         if !matches!(mouse_event.kind, MouseEventKind::Down(crossterm::event::MouseButton::Left)) {
             return false;
-        }
-
-        if self.core.background_indicator_contains(mouse_event.column, mouse_event.row) {
-            if self.local_agents_visible() {
-                self.close_local_agents_drawer(true);
-            } else {
-                self.ensure_inline_lists_visible_for_trigger();
-                self.open_local_agents_drawer(false);
-            }
-            self.mark_dirty();
-            return true;
         }
 
         if !self.input_area_contains(mouse_event.column, mouse_event.row) {

@@ -116,30 +116,30 @@ impl Session {
     }
 
     pub(crate) fn toggle_diagnostic_at_row(&mut self, width: u16, row: usize) -> bool {
-        let target = {
-            let cache = self.ensure_reflow_cache(width);
-            // Hidden and grouped messages can share an offset. The last
-            // matching start owns the row if it has any rendered content.
-            cache
-                .row_offsets
-                .partition_point(|&start| start <= row)
-                .checked_sub(1)
-                .and_then(|index| {
-                    let start = *cache.row_offsets.get(index)?;
-                    let line = cache.messages.get(index)?.lines.get(row - start)?;
-                    // Only the disclosure affordance toggles. Summary and evidence
-                    // rows retain their normal selection and link behavior.
-                    line.line
-                        .spans
-                        .iter()
-                        .map(|span| span.content.as_ref())
-                        .collect::<String>()
-                        .trim_start()
-                        .starts_with("Details (")
-                        .then_some(index)
-                })
-        };
-        target.is_some_and(|index| self.toggle_diagnostic(index))
+        self.line_index_at_row(width, row)
+            .filter(|&index| self.is_diagnostic_disclosure(width, index, row))
+            .is_some_and(|index| self.toggle_diagnostic(index))
+    }
+
+    /// Only the disclosure affordance toggles. Summary and evidence rows
+    /// retain their normal selection and link behavior.
+    fn is_diagnostic_disclosure(&mut self, width: u16, index: usize, row: usize) -> bool {
+        if self.lines.get(index).is_none_or(|line| line.diagnostic.is_none()) {
+            return false;
+        }
+        let cache = self.ensure_reflow_cache(width);
+        cache
+            .row_offsets
+            .get(index)
+            .and_then(|&start| cache.messages.get(index)?.lines.get(row.checked_sub(start)?))
+            .is_some_and(|line| super::cta::line_text(&line.line).trim_start().starts_with("Details ("))
+    }
+
+    /// Whether a click on `row` of message `index` expands a diagnostic or a
+    /// collapsed paste.
+    pub(crate) fn row_expands(&mut self, width: u16, index: usize, row: usize) -> bool {
+        self.collapsed_pastes.iter().any(|paste| paste.line_index == index)
+            || self.is_diagnostic_disclosure(width, index, row)
     }
 
     pub(super) fn reflow_diagnostic(&self, index: usize, width: u16, review: bool) -> Vec<TranscriptLine> {

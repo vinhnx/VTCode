@@ -106,6 +106,8 @@ pub(crate) async fn execute_direct_tool_call(
     is_bang_prefix: bool,
     ctx: &mut DirectToolContext<'_, '_>,
 ) -> Result<Option<InteractionOutcome>> {
+    // The interaction loop waits for the tool, so clicks take the live lane.
+    let _parked = ctx.interaction_ctx.ctrl_c_state.begin_turn();
     // Construct HarnessTurnState (simplified for direct execution)
     let mut harness_state = begin_direct_tool_turn(&ctx.interaction_ctx.harness_config, ctx.interaction_ctx.thread_id);
     let direct_turn_id = harness_state.turn_id.0.clone();

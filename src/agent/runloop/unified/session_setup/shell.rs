@@ -20,7 +20,7 @@ use vtcode_core::config::constants::app as app_constants;
 use vtcode_core::config::constants::ui as ui_constants;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
-use vtcode_core::core::agent::steering::{FollowUpSteer, SteeringMessage};
+use vtcode_core::core::agent::steering::SteeringMessage;
 use vtcode_core::notifications::set_global_terminal_focused;
 use vtcode_core::tools::exec_session::ExecSessionManager;
 use vtcode_core::utils::dot_config::take_startup_user_config;
@@ -31,13 +31,13 @@ use vtcode_tui_runtime::ui::{
     to_tui_keyboard_protocol, to_tui_slash_commands, to_tui_surface,
 };
 use vtcode_ui::tui::app::{
-    FocusChangeCallback, InlineEvent, InlineEventCallback, InlineHandle, InlineListSelection, InlineSession,
-    PreviewCallback, SessionOptions, spawn_session_with_options,
+    FocusChangeCallback, InlineEvent, InlineHandle, InlineListSelection, InlineSession, PreviewCallback,
+    SessionOptions, spawn_session_with_options,
 };
 
 use super::EditorOpenDispatcher;
+use super::event_routes::SessionEventRoutes;
 use super::ui::SessionUiLaunchOptions;
-use crate::agent::runloop::unified::overlay_prompt::is_quit_dialog_answer;
 use crate::agent::runloop::unified::status_line::configured_title_items;
 
 /// Shared handle to the live `ExecSessionManager`.
@@ -56,6 +56,7 @@ pub(crate) struct SessionShell {
     pub input_activity_counter: Arc<AtomicU64>,
     pub pty_counter: Arc<AtomicUsize>,
     pub settings_event_receiver: tokio::sync::mpsc::UnboundedReceiver<InlineEvent>,
+    pub live_action_receiver: tokio::sync::mpsc::UnboundedReceiver<super::ui::LiveAction>,
     pub steering_sender: Option<tokio::sync::mpsc::UnboundedSender<SteeringMessage>>,
     pub goal_handle_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
     pub settings_sender:
@@ -121,21 +122,24 @@ pub(crate) async fn initialize_session_shell(
     );
     let input_activity_counter = Arc::new(AtomicU64::new(0));
     let pty_counter = Arc::new(AtomicUsize::new(0));
-    let editor_open_dispatcher = Arc::new(EditorOpenDispatcher::new(super::ui::immediate_file_open_allowed(vt_cfg)));
+    let editor_open_dispatcher = Arc::new(EditorOpenDispatcher::default());
     let (settings_event_sender, settings_event_receiver) = tokio::sync::mpsc::unbounded_channel();
 
     let exec_sessions: SharedExecSessions = Arc::new(std::sync::OnceLock::new());
     let (subagent_watch_sender, subagent_watch) = super::ui::subagent_watch_channel();
-    let interrupt_callback = build_session_event_callback(
-        ctrl_c_state.clone(),
-        ctrl_c_notify.clone(),
-        steering_sender.clone(),
-        settings_event_sender.clone(),
-        editor_open_dispatcher.clone(),
-        config.workspace.clone(),
-        exec_sessions.clone(),
-        subagent_watch_sender,
-    );
+    let (live_action_sender, live_action_receiver) = tokio::sync::mpsc::unbounded_channel();
+    let interrupt_callback = SessionEventRoutes {
+        state: ctrl_c_state.clone(),
+        notify: ctrl_c_notify.clone(),
+        steering: steering_sender.clone(),
+        settings: settings_event_sender,
+        live: live_action_sender,
+        editor_open: editor_open_dispatcher.clone(),
+        workspace: config.workspace.clone(),
+        exec_sessions: exec_sessions.clone(),
+        subagent_watch: subagent_watch_sender,
+    }
+    .into_callback();
     let focus_callback: FocusChangeCallback = Arc::new(set_global_terminal_focused);
 
     let visible_slash_commands: Vec<_> = visible_commands().into_iter().copied().collect();
@@ -174,6 +178,7 @@ pub(crate) async fn initialize_session_shell(
             input_activity_counter,
             pty_counter,
             settings_event_receiver,
+            live_action_receiver,
             steering_sender,
             goal_handle_slot: stop_slot.clone(),
             settings_sender,
@@ -273,6 +278,7 @@ pub(crate) async fn initialize_session_shell(
         input_activity_counter,
         pty_counter,
         settings_event_receiver,
+        live_action_receiver,
         steering_sender,
         goal_handle_slot: stop_slot,
         settings_sender,
@@ -283,133 +289,6 @@ pub(crate) async fn initialize_session_shell(
         skip_confirmations,
         legacy_key_bindings,
         terminal_enabled: true,
-    })
-}
-
-pub(crate) fn build_session_event_callback(
-    state: Arc<crate::agent::runloop::unified::state::CtrlCState>,
-    notify: Arc<Notify>,
-    steering_sender: Option<tokio::sync::mpsc::UnboundedSender<SteeringMessage>>,
-    settings_events: tokio::sync::mpsc::UnboundedSender<InlineEvent>,
-    editor_open: Arc<EditorOpenDispatcher>,
-    editor_workspace: std::path::PathBuf,
-    exec_sessions: SharedExecSessions,
-    subagent_watch: super::ui::SubagentWatchSender,
-) -> InlineEventCallback {
-    Arc::new(move |event: &InlineEvent| match event {
-        InlineEvent::OpenFileInEditor(path) => {
-            editor_open.try_forward_immediate(path, &editor_workspace);
-        }
-        // Ctrl+C at the open quit dialog is the documented "quit now" escape,
-        // not a cancel of whatever runs behind the dialog.
-        InlineEvent::Interrupt | InlineEvent::Exit if state.is_quit_dialog_open() => {
-            state.force_quit();
-            notify.notify_one();
-            let _ = settings_events.send(InlineEvent::Exit);
-        }
-        InlineEvent::Interrupt => {
-            crate::agent::runloop::unified::stop_requests::request_local_cancel(&state, &notify);
-        }
-        // Served by the subagent transcript feeder, never the idle input
-        // loop, so the viewer fills while a turn runs.
-        InlineEvent::WatchSubagentTranscript(id) => {
-            subagent_watch.send_replace(id.clone());
-        }
-        InlineEvent::Exit => {
-            // Ordinary interactive quit: record the reversible intent
-            // and wake waiters; the runloop confirms against live work
-            // before committing the terminal exit latch. Host-forced
-            // shutdown uses `fire_exit_signal` and still latches.
-            let _ = state.request_quit_intent();
-            notify.notify_one();
-            // While a turn runs, the settings task shows the dialog.
-            let _ = settings_events.send(InlineEvent::Exit);
-        }
-        InlineEvent::Submit(_) | InlineEvent::QueueSubmit(_) if state.reset_handled_cancel() => {
-            notify.notify_one();
-        }
-        InlineEvent::BackgroundOperation => {
-            // Registry-backed manager is attached after critical init; until
-            // then the shell is typeable but tools are not live yet.
-            if let Some(exec_sessions) = exec_sessions.get() {
-                let _ = exec_sessions.request_foreground_background();
-            }
-        }
-        InlineEvent::Pause => {
-            if let Some(sender) = steering_sender.as_ref() {
-                let _ = sender.send(SteeringMessage::Pause);
-            }
-        }
-        InlineEvent::Resume => {
-            if let Some(sender) = steering_sender.as_ref() {
-                let _ = sender.send(SteeringMessage::Resume);
-            }
-        }
-        InlineEvent::GoalCommand(input) => {
-            let _ = settings_events.send(InlineEvent::GoalCommand(input.clone()));
-        }
-        InlineEvent::Steer(input) => {
-            if input.slash_command_name() == Some("model") {
-                let _ = settings_events.send(event.clone());
-                return;
-            }
-            // Hand text-only steers to the live steering channel with a
-            // per-message receipt. Registering first assigns the stable seq
-            // stamped onto the steer as its client id, so the visible
-            // pending row can retire by identity when the intent is applied
-            // after the current tool call. The runloop parks the receipt
-            // until the runtime reports acceptance; a rejection (or a
-            // dropped receipt on turn replacement) routes it through the
-            // ordinary queue once. Without a live channel or turn nothing is
-            // registered, so the runloop queues the message directly
-            // instead of dropping it.
-            if !input.has_attachments()
-                && let Some(sender) = steering_sender.as_ref()
-            {
-                state.hand_off_steer(|| {
-                    let (mut steer, receipt) = FollowUpSteer::channel(input.text.clone());
-                    let seq = state.register_pending_steer(receipt, input.clone());
-                    // Seq 0 means the registry is at its bound: skip the live
-                    // handoff entirely. The Steer event still reaches the
-                    // runloop watcher, finds no pairing, and queues the
-                    // message once through the ordinary path.
-                    if seq != 0 {
-                        steer.client_id = Some(seq);
-                        if sender.send(SteeringMessage::FollowUpInput(steer)).is_err() {
-                            state.unregister_pending_steer(seq);
-                        }
-                    }
-                });
-            }
-        }
-        InlineEvent::EditQueue { entry_id, text, target_is_steer } => {
-            // Tombstone steer-row edits at send time: the between-turns
-            // poll that drains this event runs after the current turn,
-            // but the mid-turn steering boundary applies intents during
-            // the turn. The callback thread is the same one that
-            // registers steers in submission order, so identity (ack id)
-            // or newest-matching-steer routing is exact here. The event
-            // still forwards below; the poll-side handler is idempotent.
-            if *target_is_steer {
-                if let Some(seq) = entry_id
-                    .as_deref()
-                    .and_then(crate::agent::runloop::unified::state::steer_seq_from_entry_id)
-                {
-                    state.cancel_pending_steer(seq, text);
-                } else if let Some((seq, _)) = state.newest_pending_steer(text) {
-                    state.cancel_pending_steer(seq, text);
-                }
-            }
-        }
-        InlineEvent::Transient(
-            vtcode_ui::tui::app::TransientEvent::Submitted(_) | vtcode_ui::tui::app::TransientEvent::Cancelled,
-        ) => {
-            if is_quit_dialog_answer(event) {
-                state.note_mid_turn_dialog_answer();
-            }
-            let _ = settings_events.send(event.clone());
-        }
-        _ => {}
     })
 }
 

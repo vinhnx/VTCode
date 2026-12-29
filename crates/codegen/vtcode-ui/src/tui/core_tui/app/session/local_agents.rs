@@ -18,6 +18,9 @@ pub(super) struct LocalAgentsState {
     /// Outer inline panel rect from the last paint (mouse hit-testing).
     panel_area: Option<ratatui::layout::Rect>,
     expanded: bool,
+    /// The row and key of a click that would end live work, until the user
+    /// confirms it or does something else.
+    stop_question: Option<(String, char)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -155,6 +158,44 @@ impl LocalAgentsState {
         self.navigator.set_scroll_offset(offset);
     }
 
+    /// Whether a clicked hint has to be confirmed first. Only ending work that
+    /// is still running does, because its progress is lost; the matching key
+    /// acts at once. A second click for the same row and key is the answer.
+    pub(super) fn asks_before_stop(&mut self, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        let asked = self.stop_question.take();
+        let KeyCode::Char(key @ ('k' | 'x')) = code else {
+            // Esc answers the question instead of closing the drawer.
+            return asked.is_some() && code == KeyCode::Esc;
+        };
+        let question = self
+            .selected_entry()
+            .filter(|entry| entry.is_loading() && modifiers == KeyModifiers::CONTROL)
+            .map(|entry| (entry.id.clone(), key));
+        if question.is_none() || question == asked {
+            return false;
+        }
+        self.stop_question = question;
+        true
+    }
+
+    pub(super) fn withdraw_stop_question(&mut self) {
+        self.stop_question = None;
+    }
+
+    /// The hints that answer the open question, and the name of its row.
+    pub(super) fn stop_question(&self) -> Option<(&'static str, &str)> {
+        let (id, key) = self.stop_question.as_ref()?;
+        let entry = self.selected_entry().filter(|entry| entry.id == *id && entry.is_loading())?;
+        // These sit left of the hints they replace, so that the second half of
+        // a double click misses them.
+        let answers = if *key == 'k' {
+            "Ctrl+K stop it · Esc keep it"
+        } else {
+            "Ctrl+X close it · Esc keep it"
+        };
+        Some((answers, &entry.display_label))
+    }
+
     fn selected_entry(&self) -> Option<&LocalAgentEntry> {
         self.selected().and_then(|index| self.entries.get(index))
     }
@@ -211,6 +252,14 @@ impl AppSession {
         }
 
         let owns_shortcuts = self.local_agents_own_shortcuts();
+        let was_asked = self.local_agents_state.stop_question().is_some();
+        self.local_agents_state.withdraw_stop_question();
+        if was_asked {
+            self.mark_dirty();
+            if key.code == KeyCode::Esc {
+                return LocalAgentsKeyResult::Handled;
+            }
+        }
         if !owns_shortcuts
             && matches!(key.code, KeyCode::Char(_))
             && key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)

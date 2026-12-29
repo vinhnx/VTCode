@@ -15,8 +15,8 @@ use super::flow::{
 };
 use super::management::{handle_approvals_command, handle_local_command, handle_mcp_command, handle_secret_command};
 use super::models::{
-    AgentDefinitionScope, AgentManagerAction, LogFormat, LogScope, SlashCommandOutcome, SubprocessManagerAction,
-    ThemePaletteMode,
+    AgentDefinitionScope, AgentManagerAction, LiveSlashCommand, LogFormat, LogScope, SlashCommandOutcome,
+    SubprocessManagerAction, ThemePaletteMode,
 };
 use super::parsing::{self, parse_compact_command, parse_session_log_export_format};
 use super::rendering::{render_help, render_theme_list};
@@ -689,6 +689,23 @@ pub(in crate::agent::runloop::slash_commands) fn parse_subprocesses_command(
             Ok(SubprocessManagerAction::Cancel { id: id.to_string() })
         }
         _ => Err("Usage: /subprocesses [list|toggle|refresh|inspect <id>|stop <id>|cancel <id>]".to_string()),
+    }
+}
+
+/// The command in `input` if it can run beside a turn. Anything else needs the
+/// state that the turn borrows.
+pub(crate) fn parse_live_slash_command(input: &str) -> Option<LiveSlashCommand> {
+    let input = input.trim().strip_prefix('/')?;
+    let (name, args) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
+    match name {
+        "clear" if args.trim().is_empty() => Some(LiveSlashCommand::Clear),
+        "jobs" if args.trim().is_empty() => Some(LiveSlashCommand::Jobs),
+        "subprocess" | "subprocesses" => parse_subprocesses_command(args).ok().map(LiveSlashCommand::Subprocess),
+        "agent" => match parse_agents_command(args) {
+            Ok(AgentManagerAction::Close { id }) => Some(LiveSlashCommand::CloseAgent { id }),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

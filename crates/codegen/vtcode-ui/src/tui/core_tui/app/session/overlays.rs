@@ -226,6 +226,7 @@ impl AppSession {
         };
         state.focus_hunk(request.current_hunk);
         self.diff_preview_state = Some(state);
+        self.core.cta.prompt_shown();
         self.show_transient_surface(TransientSurface::DiffPreview);
         self.core.mark_dirty();
     }

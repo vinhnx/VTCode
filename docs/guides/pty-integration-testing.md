@@ -71,7 +71,7 @@ The script runs the PTY tests and prints the captured log if any PTY assertion f
    breaking the screen buffer.
 
 4. To inspect the preserved output after the command completes, press the configured Transcript Review shortcut (default
-   `Ctrl+T`) or click the visible review hint on a compact activity row. Transcript Review includes the complete
+   `Ctrl+T`) or click anywhere on the compact activity row. Transcript Review includes the complete
    multi-line PTY output in its original conversation position, while the live transcript keeps only the configured
    bounded preview. Press the configured render-mode shortcut (default `R`) to verify the ANSI-free raw view, and use
    `v` or `[` to exercise complete-output handoffs.

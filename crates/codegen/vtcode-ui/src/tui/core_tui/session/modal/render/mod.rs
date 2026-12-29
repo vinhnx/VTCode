@@ -1,4 +1,5 @@
 use crate::tui::config::constants::ui;
+use crate::tui::core_tui::session::cta::line_text;
 use crate::tui::ui::markdown::render_markdown;
 use crate::tui::ui::tui::session::inline_list::{InlineListRow, row_height, selection_padding_width};
 use crate::tui::ui::tui::session::list_panel::{
@@ -69,9 +70,25 @@ pub(crate) struct ModalRenderOutcome {
     pub(crate) list_area: Option<Rect>,
     pub(crate) text_areas: Vec<Rect>,
     pub(crate) link_targets: Vec<TranscriptFileLinkTarget>,
+    pub(crate) hints: Vec<PaintedHint>,
+}
+
+/// One painted row of key hints, for click registration.
+pub(crate) struct PaintedHint {
+    pub(crate) row: Rect,
+    /// The whole line, including any part that `row` cuts off.
+    pub(crate) text: String,
 }
 
 impl ModalRenderOutcome {
+    fn push_hints(&mut self, area: Rect, lines: &[Line<'_>]) {
+        self.hints.extend(
+            area.rows()
+                .zip(lines)
+                .map(|(row, line)| PaintedHint { row, text: line_text(line) }),
+        );
+    }
+
     pub(crate) fn push_text_area(&mut self, area: Rect) {
         if area.width == 0 || area.height == 0 {
             return;
@@ -182,9 +199,11 @@ pub fn render_modal_list(
     inline_editor: Option<&ModalInlineEditor>,
     show_numbers: bool,
     status: Option<&InlineStatus>,
-) -> Rect {
+    outcome: &mut ModalRenderOutcome,
+) {
+    outcome.list_area = Some(area);
     if area.width == 0 || area.height == 0 {
-        return area;
+        return;
     }
 
     let mut info = Vec::new();
@@ -196,8 +215,8 @@ pub fn render_modal_list(
     }
     let footer = modal_list_summary_line(list, styles, footer_hint);
     let mut panel_model = ModalListPanelModel { list, styles, inline_editor, show_numbers };
-    let sections = SharedListPanelSections { info, footer, ..Default::default() };
-    render_shared_list_panel(
+    let sections = SharedListPanelSections { info, footer: footer.clone(), ..Default::default() };
+    let footer_area = render_shared_list_panel(
         frame,
         area,
         sections,
@@ -210,8 +229,7 @@ pub fn render_modal_list(
         },
         &mut panel_model,
     );
-
-    area
+    outcome.push_hints(footer_area, &footer);
 }
 fn modal_list_summary_line(
     list: &ModalListState,
@@ -320,7 +338,9 @@ pub(crate) fn render_modal_body(
             ModalSection::List => constraints.push(Constraint::Min(1)),
         }
     }
-    let show_list_divider = context.list.is_some();
+    // The divider separates the list from what is above it. With nothing above,
+    // reserving its row would squeeze the list and its footer into one line.
+    let show_list_divider = context.list.is_some() && sections.len() > 1;
     if show_list_divider {
         // The divider is spliced directly before the List chunk, so List must
         // be the final section for the `chunk_idx` bookkeeping below to hold.
@@ -364,7 +384,7 @@ pub(crate) fn render_modal_body(
                 }
             }
             ModalSection::List => {
-                if show_list_divider && chunk_idx > 0 {
+                if show_list_divider {
                     let divider_chunk = chunks[chunk_idx];
                     frame.render_widget(
                         Paragraph::new(Line::from(Span::styled(
@@ -377,7 +397,7 @@ pub(crate) fn render_modal_body(
                     chunk_idx += 1;
                 }
                 if let Some(list_state) = list_state.as_deref_mut() {
-                    outcome.list_area = Some(render_modal_list(
+                    render_modal_list(
                         frame,
                         chunks[chunk_idx],
                         list_state,
@@ -386,7 +406,8 @@ pub(crate) fn render_modal_body(
                         None,
                         context.search.is_none(),
                         context.status,
-                    ));
+                        &mut outcome,
+                    );
                 }
             }
         }

@@ -60,7 +60,8 @@ impl Default for UiFullscreenConfig {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct UiTranscriptReviewConfig {
-    /// Show the click/keyboard affordance on compact command rows.
+    /// Make tool rows clickable and highlight them under the pointer. When
+    /// disabled, rows are plain text and the review shortcut still works.
     #[serde(default = "default_transcript_review_control")]
     pub show_hints: bool,
 

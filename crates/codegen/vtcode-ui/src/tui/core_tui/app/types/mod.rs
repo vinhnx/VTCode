@@ -20,11 +20,12 @@ pub(crate) use protocol::{InlineCommandSender, TransientActivitySignal};
 pub use slash::SlashCommandItem;
 
 pub use crate::tui::core_tui::types::{
-    ActivePlanEntry, ContentPart, ExecSessionAction, FocusChangeCallback, GoalTrackerRow, GoalTrackerTone,
-    InlineHeaderBadge, InlineHeaderContext, InlineHeaderHighlight, InlineHeaderStatusBadge, InlineHeaderStatusTone,
-    InlineItemKind, InlineLinkRange, InlineLinkTarget, InlineListItem, InlineListSearchConfig, InlineListSelection,
-    InlineMessageKind, InlineSegment, InlineStatus, InlineTextStyle, InlineTheme, InlineTone, LocalAgentEntry,
-    LocalAgentKind, LocalAgentStatus, OpenAIServiceTierChoice, OverlayEvent, OverlaySelectionChange, PreviewCallback,
-    RewindAction, SecurePromptConfig, TaskTrackerRow, TaskTrackerTone, WizardModalMode, WizardStep,
+    ActivePlanEntry, ContentPart, EventCallback, EventDisposition, ExecSessionAction, FocusChangeCallback,
+    GoalTrackerRow, GoalTrackerTone, InlineHeaderBadge, InlineHeaderContext, InlineHeaderHighlight,
+    InlineHeaderStatusBadge, InlineHeaderStatusTone, InlineItemKind, InlineLinkRange, InlineLinkTarget, InlineListItem,
+    InlineListSearchConfig, InlineListSelection, InlineMessageKind, InlineSegment, InlineStatus, InlineTextStyle,
+    InlineTheme, InlineTone, LocalAgentEntry, LocalAgentKind, LocalAgentStatus, OpenAIServiceTierChoice, OverlayEvent,
+    OverlaySelectionChange, PreviewCallback, RewindAction, SecurePromptConfig, TaskTrackerRow, TaskTrackerTone,
+    WizardModalMode, WizardStep,
 };
 pub use vtcode_commons::ui_protocol::{CompactActivityMetadata, ToolOutputId};

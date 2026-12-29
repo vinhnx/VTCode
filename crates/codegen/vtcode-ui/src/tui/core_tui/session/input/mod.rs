@@ -1,3 +1,4 @@
+use super::cta::CtaCommand;
 use super::{Session, measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline};
 use crate::tui::config::constants::ui;
 use ratatui::{
@@ -64,7 +65,8 @@ pub(super) struct InputRender {
 #[derive(Default)]
 pub(super) struct InputStatusLine {
     pub(super) line: Line<'static>,
-    pub(super) background_hits: Vec<(u16, u16)>,
+    /// Clickable column ranges, relative to the line.
+    pub(super) ctas: Vec<(u16, u16, CtaCommand)>,
     pub(super) progress_start: u16,
     pub(super) progress_columns: u16,
 }
@@ -173,7 +175,6 @@ impl Session {
     pub(crate) fn render_input(&mut self, frame: &mut Frame<'_>, area: Rect) {
         if area.height == 0 {
             self.set_input_area(None);
-            self.set_background_indicator_hits(Vec::new());
             return;
         }
 
@@ -250,16 +251,10 @@ impl Session {
                     Rect::new(status_area.x + status.progress_start, status_area.y, status.progress_columns, 1);
                 self.set_progress_feedback_area(feedback_area.intersection(frame.area()));
             }
-            let hits = status
-                .background_hits
-                .into_iter()
-                .map(|(start, end)| {
-                    Rect::new(status_area.x.saturating_add(start), status_area.y, end.saturating_sub(start), 1)
-                })
-                .collect();
-            self.set_background_indicator_hits(hits);
-        } else {
-            self.set_background_indicator_hits(Vec::new());
+            for (start, end, command) in status.ctas {
+                let area = Rect::new(status_area.x.saturating_add(start), status_area.y, end.saturating_sub(start), 1);
+                self.cta.register(area, command);
+            }
         }
     }
 
@@ -619,13 +614,13 @@ impl Session {
         self.render_input_status_line_with_hit(width).map(|(line, _hits)| line)
     }
 
-    /// Status line plus column ranges (relative to the status area) of the
-    /// clickable background indicator spans: the activity text and the
-    /// `{key} background` hint only.
+    /// Status line plus the column ranges of its clickable hints.
     #[cfg(test)]
     pub(crate) fn render_input_status_line_with_hit(&self, width: u16) -> Option<(Line<'static>, Vec<(u16, u16)>)> {
-        self.build_input_status_line(width)
-            .map(|status| (status.line, status.background_hits))
+        self.build_input_status_line(width).map(|status| {
+            let hits = status.ctas.iter().map(|&(start, end, _)| (start, end)).collect();
+            (status.line, hits)
+        })
     }
 
     fn input_uses_shell_prefix(&self) -> bool {
@@ -741,68 +736,51 @@ impl Session {
         Some(format!("↓ or Alt+S local agents · {} background", self.background_shortcut_label()))
     }
 
-    /// Appends the local-agents hint spans. Returns the column range of the
-    /// `{key} background` span only (relative to the start of the appended
-    /// content) so click hit-testing ignores `Alt+S local agents` and separators.
+    /// Appends the local-agents hint spans. Returns the clickable column
+    /// ranges, relative to the start of the appended content. Separators and
+    /// hints of an unknown shape are not clickable.
     pub(super) fn append_background_hint_spans(
         spans: &mut Vec<Span<'static>>,
+        follows_text: bool,
         hint: &str,
         key_label: &str,
         dim_style: Style,
         key_style: Style,
         label_style: Style,
-    ) -> Option<(u16, u16)> {
-        let mut appended_width = 0_u16;
-        let mut key_hit: Option<(u16, u16)> = None;
-        let mut push = |spans: &mut Vec<Span<'static>>, text: &str, style: Style, mark: bool| {
-            let width = measure_text_width(text);
-            let start = appended_width;
-            let end = appended_width.saturating_add(width);
-            if mark {
-                key_hit = Some(match key_hit {
-                    Some((s, e)) => (s.min(start), e.max(end)),
-                    None => (start, end),
-                });
-            }
-            appended_width = end;
+    ) -> Vec<(u16, u16, CtaCommand)> {
+        let mut width = 0_u16;
+        let mut push = |spans: &mut Vec<Span<'static>>, text: &str, style: Style| {
+            width = width.saturating_add(measure_text_width(text));
             spans.push(Span::styled(text.to_owned(), style));
+            width
         };
 
-        // PTY-only hint has the exact shape "{key} background".
-        if let Some(prefix) = hint.strip_suffix(" background")
-            && prefix == key_label
-        {
-            if !spans.is_empty() {
-                push(spans, " · ", dim_style, false);
+        let background = format!("{key_label} background");
+        let agents = hint.strip_suffix(background.as_str());
+        if follows_text {
+            push(spans, " · ", dim_style);
+        }
+        let mut ctas = Vec::new();
+        match agents {
+            Some("") => {}
+            Some("↓ or Alt+S local agents · ") => {
+                let start = push(spans, "", dim_style);
+                push(spans, "↓ or ", label_style);
+                push(spans, "Alt+S", key_style);
+                let end = push(spans, " local agents", label_style);
+                ctas.push((start, end, CtaCommand::ToggleLocalAgents));
+                push(spans, " · ", dim_style);
             }
-            push(spans, key_label, key_style, true);
-            push(spans, " background", label_style, true);
-            return key_hit;
-        }
-        // Combined drawer hint has the exact shape
-        // "↓ or Alt+S local agents · {key} background".
-        if let Some(rest) = hint.strip_prefix("↓ or Alt+S local agents · ")
-            && let Some(prefix) = rest.strip_suffix(" background")
-            && prefix == key_label
-        {
-            if !spans.is_empty() {
-                push(spans, " · ", dim_style, false);
+            _ => {
+                push(spans, hint, dim_style);
+                return ctas;
             }
-            push(spans, "↓ or ", label_style, false);
-            push(spans, "Alt+S", key_style, false);
-            push(spans, " local agents", label_style, false);
-            push(spans, " · ", dim_style, false);
-            push(spans, key_label, key_style, true);
-            push(spans, " background", label_style, true);
-            return key_hit;
         }
-        if !spans.is_empty() {
-            push(spans, " · ", dim_style, false);
-        }
-        // Unrecognized hint shape: render it dim but do not make it a hit
-        // target. Only the known `{key} background` shapes are clickable.
-        push(spans, hint, dim_style, false);
-        key_hit
+        let start = push(spans, "", dim_style);
+        push(spans, key_label, key_style);
+        let end = push(spans, " background", label_style);
+        ctas.push((start, end, CtaCommand::BackgroundOrDrawer));
+        ctas
     }
 
     /// Builds the footer scroll indicator.

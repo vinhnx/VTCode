@@ -13,10 +13,10 @@ running to open the in-app shortcut overlay (mirrors this guide).
 >   (`Ctrl+U`), `Cmd+Delete` → `0x0B` (`Ctrl+K`). VT Code folds both families into the same line-wise handlers, so the
 >   composer behaves identically either way. Because the legacy encoding cannot distinguish `Ctrl+A` from `Cmd+Left`,
 >   `Ctrl+A`/`Ctrl+E` are line-wise and `Ctrl+U` clears the current line by design.
-> - Terminals report `Shift+Tab` as `BackTab` (sometimes with the `SHIFT` bit); some report `Tab+SHIFT` or
->   `Char('\t')+SHIFT`. All three cycle agents. Plain `Tab` never cycles — it enqueues.
-> - Some terminals deliver `Tab` as `Char('\t')` and `Ctrl+Enter` as forked sequences; behavior is identical in both
->   encodings.
+> - Every encoding of `Shift+Tab` (`BackTab`, `Tab+SHIFT`, `Char('\t')+SHIFT`) is folded into one key and cycles to the
+>   next agent. Plain `Tab` never cycles; it enqueues.
+> - Terminals without the Kitty protocol cannot tell `Ctrl+M` from `Enter` or `Ctrl+I` from `Tab`. Use `Alt+M` for the
+>   model picker and `Ctrl+/` for the inline lists there. `Ctrl+Enter` also needs the protocol; `Tab` does the same job.
 > - `Esc Esc` must be consecutive presses within ~800ms; any other key disarms the timer.
 
 ## Composer submit and queue
@@ -27,7 +27,7 @@ running to open the in-app shortcut overlay (mirrors this guide).
 | `Ctrl+Enter` or `Tab`                                | Submit draft; empty draft processes newest queued message. | Queue draft (`QueueSubmit`) for its own turn; every queued draft dispatches alone in FIFO order (never merged). App handles `/stop`, `/pause`, `/resume` immediately. |
 | `Tab` (first)                                        | Accept visible ghost suggestion.                           | Same accept-first priority.                                                                                                                                           |
 | `Shift+Enter` / `Alt+Enter` / `\`+`Enter` / `Ctrl+J` | Insert newline.                                            | Same.                                                                                                                                                                 |
-| `Enter` on empty draft with active jobs              | Submit `/config jobs`.                                     | Same.                                                                                                                                                                 |
+| `Enter` on empty draft with active jobs              | Submit `/jobs`.                                            | Same.                                                                                                                                                                 |
 
 Palettes consume `Tab`/`Enter`/`Esc` first: agent/file palettes select best match on `Tab`, slash navigation
 autocompletes on `Tab`, history picker consumes navigation keys.
@@ -55,27 +55,29 @@ this: `Cmd+Backspace`/`Cmd+A` clear, `Cmd+Left/Right` jump to edges, `Esc` cance
 
 ## Readline and word editing
 
-| Shortcut                             | Action                                                                                                                                                                                |
-| :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Ctrl+A` / `Ctrl+E`                  | Current line start / end (buffer edges when single-line; legacy `Cmd+Left`/`Cmd+Right`).                                                                                              |
-| `Ctrl+F` / `Ctrl+B`                  | `Ctrl+F` moves forward. `Ctrl+B` hands an active foreground command to the background session manager; when no command is active, it runs the configured background-operation action. |
-| `Alt+F` / `Alt+B`, `Alt+Left/Right`  | Word forward / back.                                                                                                                                                                  |
-| `Ctrl+P` / `Ctrl+N`, `Up`/`Down`     | History previous / next (`Up`/`Down` stay inside a multi-row composer and never traverse history; `Ctrl+P`/`Ctrl+N` always traverse history).                                         |
-| `Ctrl+W`, `Alt+D`                    | Delete previous / next word.                                                                                                                                                          |
-| `Ctrl+U` / `Ctrl+K`                  | Clear current line / delete to line end (legacy `Cmd+Backspace`/`Cmd+Delete`).                                                                                                        |
-| `Ctrl+T`                             | Transpose chars (when Transcript Review is unbound; otherwise opens review).                                                                                                          |
-| `Alt+T`                              | Transpose words / toggle tool summaries per binding.                                                                                                                                  |
-| `Alt+U` / `Alt+L` / `Alt+C`, `Alt+\` | Uppercase / lowercase / capitalize word, delete whitespace around cursor.                                                                                                             |
-| `Ctrl+Z` / `Ctrl+Y`                  | Undo / redo.                                                                                                                                                                          |
-| `Ctrl+G`                             | Open the external editor: with the composer draft, or the persisted plan file from the "Ready to code?" approval overlay (saved edits re-show the overlay).                           |
-| `Home` / `End` (`Shift` selects)     | Buffer start / end.                                                                                                                                                                   |
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+A` / `Ctrl+E` | Current line start / end (buffer edges when single-line; legacy `Cmd+Left`/`Cmd+Right`). |
+| `Ctrl+F` / `Ctrl+B` | `Ctrl+F` moves forward. `Ctrl+B` hands an active foreground command to the background session manager; with no active command it runs the background-operation action. It moves back only when that action is unbound. |
+| `Alt+F` / `Alt+B`, `Alt+Left/Right`, `Ctrl+Left/Right` | Word forward / back. |
+| `Ctrl+P` / `Ctrl+N`, `Up`/`Down` | History previous / next (`Up`/`Down` stay inside a multi-row composer and never traverse history; `Ctrl+P`/`Ctrl+N` always traverse history). |
+| `Ctrl+W`, `Alt+Backspace`, `Ctrl+Backspace` | Delete previous word. |
+| `Alt+D`, `Alt+Delete`, `Ctrl+Delete` | Delete next word. |
+| `Ctrl+H` | Delete previous character. |
+| `Ctrl+D` | Delete next character while the composer has a draft; exit when it is empty. A key set in `ui.keybindings.exit` always exits. |
+| `Ctrl+U` / `Ctrl+K` | Clear current line / delete to line end (legacy `Cmd+Backspace`/`Cmd+Delete`). |
+| `Ctrl+T`, `Alt+T` | Transpose characters / words, only when `open_transcript_review` / `toggle_tool_display_mode` no longer use the key. |
+| `Alt+U` / `Alt+L` / `Alt+C`, `Alt+\` | Uppercase / lowercase / capitalize word, delete whitespace around cursor. |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo. |
+| `Ctrl+G` | Open the external editor: with the composer draft, or the persisted plan file from the "Ready to code?" approval overlay (saved edits re-show the overlay). |
+| `Home` / `End` (`Shift` selects) | Buffer start / end. |
 
 ## Agent and mode switching
 
-| Shortcut                                                 | Action                                                                                                      |
-| :------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
-| `Shift+Tab` (`Tab+SHIFT`, `BackTab`, `Char('\t')+SHIFT`) | Cycle primary agent forward (`CyclePrimaryAgent`); `BackTab` cycles previous (`CyclePrimaryAgentPrevious`). |
-| Locked (`Building`, `Recovery`, `Blocked`, busy handoff) | Switch dropped with mode-switch notice; `Tab` enqueue still works.                                          |
+| Shortcut | Action |
+| :--- | :--- |
+| `Shift+Tab` | Cycle to the next primary agent. |
+| Locked (`Building`, `Recovery`, `Blocked`, busy handoff) | Switch dropped with mode-switch notice; `Tab` enqueue still works. |
 
 `Ctrl+B` is context-sensitive and takes precedence over composer editing while a foreground PTY or pipe command is
 running. The handoff keeps the process alive and returns a reusable session id; only three live background processes may
@@ -100,14 +102,19 @@ Overlay bindings still take precedence.
 
 ## Transcript Review and fullscreen
 
-| Shortcut                                                                | Action                                                                                            |
-| :---------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| `Ctrl+T` (default) / `Alt+O`                                            | Open/close Transcript Review.                                                                     |
-| `r`                                                                     | Toggle rich/raw.                                                                                  |
-| `/`, `Enter`, `Esc`, `n`/`N`                                            | Search start/commit/cancel, next/previous match; commits jump to and briefly highlight the match. |
-| `j`/`k`, `Up`/`Down`, `Ctrl+U`/`D`, `Ctrl+B`/`F`, `g`/`G`, `Home`/`End` | Scroll line, half-page, full-page, top/bottom.                                                    |
-| `v`, `[`, `q`                                                           | Open in editor, hand to native scrollback, close.                                                 |
-| `PgUp`/`PgDn`, wheel, `Ctrl+Home`/`End`                                 | Fullscreen transcript scroll.                                                                     |
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+T` (default) / `Alt+O` | Open/close Transcript Review. Clicking a tool row opens its details. |
+| `r` | Toggle rich/raw. |
+| `/`, `Enter`, `Esc`, `n`/`N` | Search start/commit/cancel, next/previous match; commits jump to and briefly highlight the match. |
+| `j`/`k`, `Up`/`Down` | Scroll one line. |
+| `Ctrl+U`/`Ctrl+D`, `PgUp`/`PgDn` | Scroll half a page. |
+| `Ctrl+B`/`Ctrl+F`, `b`/`f`, `Space` | Scroll a full page. The subagent viewer takes the same paging keys. |
+| `g`/`G`, `Home`/`End` | Top/bottom. |
+| `Ctrl+O` | Copy the complete review. |
+| `v`, `[`, `q` | Open in editor, hand to native scrollback, close. |
+| `PgUp`/`PgDn`, wheel, `Ctrl+Home`/`Ctrl+End` | Fullscreen transcript scroll (outside the review). |
+| `F8` | Expand or collapse the latest error's details. |
 
 Screen-reader mode opens review in raw mode and switches an open review to raw when enabled. Manual rich/raw toggling
 remains available; disabling the setting leaves the current mode unchanged.
@@ -135,11 +142,36 @@ remains available; disabling the setting leaves the current mode unchanged.
 
 ## Custom keybindings
 
-Rebindable actions (`open_transcript_review`, `toggle_transcript_render_mode`, `toggle_tool_display_mode`,
-`toggle_task_panel`, `scroll_page_up/down`, `jump_to_last_change`, `interrupt`, `exit`, history, queue edit) live under
-`ui.keybindings` (`KeyBindingConfig::bindings` / `UserPreferences::keybindings`, `cmd`/`super` = Command). Composer
-editing keys above (`Tab`, `Esc`, `Cmd+A`, arrows, readline) are intentionally hardcoded in `session/events.rs` and not
-rebindable. See [Configuration](../config/config.md) and [Interactive Mode](./interactive-mode.md).
+Set these under `ui.keybindings`. Each entry is a list of keys; the first one is shown in hints and help. An empty list
+unbinds the action. `cmd`/`super` mean Command.
+
+| Action | Default | Effect |
+| :--- | :--- | :--- |
+| `interrupt` | `Ctrl+C` | Stop the turn, copy a selection; twice exits. |
+| `exit` | `Ctrl+D` | Exit. |
+| `background_operation` | `Ctrl+B` | Background the running command, or toggle the agents panel. |
+| `force_cancel` | `Ctrl+X` | Force-terminate a stuck foreground command. |
+| `open_model_picker` | `Alt+M`, `Ctrl+M` | Open the model picker. |
+| `clear_screen` | `Ctrl+L` | Clear the screen. |
+| `scroll_page_up` | `PageUp` | Scroll the transcript up. |
+| `scroll_page_down` | `PageDown` | Scroll the transcript down. |
+| `edit_queue` | `Alt+Up` | Pull the newest queued prompt back into the composer. |
+| `history_previous` | `Up` | Previous prompt. |
+| `history_next` | `Down` | Next prompt. |
+| `toggle_logs` | none | Show or hide the log panel. |
+| `toggle_tool_display_mode` | `Alt+T` | Toggle compact tool summaries. |
+| `toggle_task_panel` | `Alt+G` | Show or hide the task panel. |
+| `open_transcript_review` | `Ctrl+T` | Open or close Transcript Review. |
+| `toggle_transcript_render_mode` | `R` | Rich/raw, inside the review only. |
+| `generate_prompt_suggestion` | `Alt+P` | Ask for a prompt suggestion. |
+| `jump_to_last_change` | `Ctrl+End` | Jump to the latest change. |
+| `focus_input` | `Alt+I` | Return to the composer from any panel. |
+
+A key you configure wins over the composer and global shortcuts above, including readline keys such as `Ctrl+F`. The keys
+of an open dialog, picker, or panel keep priority while it is open. `Ctrl+C` still interrupts when `interrupt` is unbound,
+so a turn can always be stopped. Unknown action names and invalid keys are reported in the log and ignored. Keys without
+an action (`Tab`, `Esc`, `Cmd+A`, readline) cannot be moved. See [Configuration](../config/config.md) and
+[Interactive Mode](./interactive-mode.md).
 
 Cancellation stops the active task without discarding completed output or composer drafts. Press Ctrl+C again within
 one second to exit; a fresh submission cannot override an accepted exit. Cancelled work requires fresh user input

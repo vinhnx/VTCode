@@ -74,7 +74,10 @@ impl Session {
 
     fn transcript_link_styles(&self) -> TranscriptLinkStyles {
         let link = self.styles.transcript_link_style().add_modifier(Modifier::UNDERLINED);
-        TranscriptLinkStyles { link, hovered: link.add_modifier(Modifier::BOLD) }
+        TranscriptLinkStyles {
+            link,
+            hovered: link.patch(self.styles.hover_style()),
+        }
     }
 
     fn reset_transcript_link_targets(&mut self) {
@@ -223,6 +226,7 @@ impl Session {
 
     pub(crate) fn is_hovering_link(&self) -> bool {
         self.hovered_transcript_file_link.is_some()
+            || self.cta.is_hovering()
             || self
                 .last_mouse_position
                 .and_then(|(col, row)| self.modal_link_target_index_at(col, row))
@@ -361,6 +365,10 @@ impl Session {
 
     pub(crate) fn clear_held_key_modifiers(&mut self) {
         self.held_key_modifiers = KeyModifiers::empty();
+    }
+
+    pub(crate) fn is_transcript_link_at(&self, column: u16, row: u16) -> bool {
+        self.transcript_link_target_index_at(column, row).is_some()
     }
 
     fn mouse_hovered_transcript_file_link_index(&self) -> Option<usize> {

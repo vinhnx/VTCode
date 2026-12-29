@@ -1,5 +1,6 @@
 use super::*;
 use ratatui::crossterm::event::KeyModifiers;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -8,9 +9,7 @@ use super::super::types::{
 };
 use crate::tui::core_tui::app::types::InlineMessageKind;
 use crate::tui::core_tui::runner::TuiSessionDriver;
-use crate::tui::core_tui::session::action::{
-    Action, is_double_escape_press, is_readline_editing_key, normalize_terminal_control_event,
-};
+use crate::tui::core_tui::session::action::{Action, is_double_escape_press, normalize_terminal_event};
 use crate::tui::core_tui::session::modal::{ModalKeyModifiers, ModalListKeyResult};
 use crate::tui::core_tui::session::mode_switch_guard::{self};
 use crate::tui::core_tui::types::InlineSegment;
@@ -50,6 +49,96 @@ use submit::{
 };
 use viewer::{DiffPreviewKeyResult, ToolOutputViewerKeyResult, handle_diff_preview_key, handle_tool_output_viewer_key};
 
+/// Run `action` on behalf of a click. Same path as its key, minus the
+/// contextual key handlers that sit between the two layers.
+pub(super) fn dispatch_action(session: &mut Session, action: Action) -> Option<InlineEvent> {
+    match dispatch_app_action(session, action) {
+        ControlFlow::Break(event) => event,
+        ControlFlow::Continue(()) => dispatch_core_action(session, action),
+    }
+}
+
+fn dispatch_core_action(session: &mut Session, action: Action) -> Option<InlineEvent> {
+    let event = session.core.dispatch_rebindable_action(action);
+    if matches!(action, Action::EditQueue | Action::Exit) {
+        // These can change the draft, which the palettes follow.
+        session.update_input_triggers();
+    }
+    event.map(Into::into)
+}
+
+/// Actions that the app layer owns ahead of every panel's own keys.
+/// `Continue` leaves the action to those panels, then to the core session.
+fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Option<InlineEvent>> {
+    match action {
+        Action::ToggleToolDisplayMode => {
+            session.invalidate_transcript_cache();
+            session.mark_dirty();
+            ControlFlow::Break(Some(InlineEvent::ToggleToolDisplayMode))
+        }
+        Action::ToggleTaskPanel => {
+            session.toggle_task_panel();
+            ControlFlow::Break(None)
+        }
+        Action::OpenTranscriptReview => {
+            let width = session.core.transcript_width.max(1);
+            let height = session.core.transcript_rows.max(1);
+            if session.tool_output_viewer_state().is_some() {
+                session.close_tool_output_viewer();
+            } else {
+                session.open_tool_output_viewer(width, height, None);
+            }
+            ControlFlow::Break(None)
+        }
+        Action::BackgroundOperation if session.local_agents_visible() && !session.core.has_active_foreground_pty() => {
+            // Toggle-close: the same shortcut that opens the panel hides it again.
+            // Entries, selection, and expanded state are retained, so reopening
+            // is instant. A live foreground command keeps priority: fall through
+            // and emit so the runloop can background it.
+            session.close_local_agents_drawer(true);
+            session.mark_dirty();
+            ControlFlow::Break(None)
+        }
+        Action::ToggleTranscriptRenderMode => {
+            let Some(viewer) = session.tool_output_viewer_state_mut() else {
+                return ControlFlow::Continue(());
+            };
+            viewer.toggle_render_mode();
+            session.mark_dirty();
+            ControlFlow::Break(None)
+        }
+        Action::FocusInput => {
+            // Return to the composer from any key-capturing app layer. Each
+            // dismissal mirrors its Esc path; the diff preview is excluded
+            // because its Esc submits a reject/abort decision, which a focus
+            // key must never take implicitly. The picker cancels first: its
+            // draft restore re-triggers palette matching, so palettes close
+            // after it to land in a bare input.
+            if session.tool_output_viewer_state().is_some() {
+                session.close_tool_output_viewer();
+            }
+            if session.history_picker_state.active {
+                session.history_picker_state.cancel(&mut session.core.input_manager);
+                session.finish_history_picker_interaction(true);
+            }
+            if session.agent_palette_visible() {
+                session.close_agent_palette();
+            }
+            if session.file_palette_visible() {
+                session.close_file_palette();
+            }
+            slash::clear_slash_suggestions(session);
+            if session.local_agents_visible() {
+                session.close_local_agents_drawer(true);
+            }
+            session.cancel_theme_preview();
+            session.mark_dirty();
+            ControlFlow::Break(session.core.dispatch_rebindable_action(Action::FocusInput).map(Into::into))
+        }
+        _ => ControlFlow::Continue(()),
+    }
+}
+
 pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<InlineEvent> {
     process_key_with_clipboard_readers(session, key, read_clipboard_text)
 }
@@ -69,8 +158,11 @@ fn process_key_with_clipboard_readers(
     key: KeyEvent,
     text_reader: impl FnMut() -> Result<String, ClipboardTextError>,
 ) -> Option<InlineEvent> {
-    let key = normalize_terminal_control_event(key);
-    if !session.has_active_overlay()
+    let key = normalize_terminal_event(key);
+    // A key the user configured wins over every fixed use of it below.
+    let configured_action = session.core.resolve_rebindable_action(&key);
+    if configured_action.is_none()
+        && !session.has_active_overlay()
         && key.code == KeyCode::F(8)
         && key.kind != KeyEventKind::Release
         && session.core.toggle_latest_diagnostic()
@@ -121,9 +213,7 @@ fn process_key_with_clipboard_readers(
         return handle_secure_prompt_key(session, key, has_control, has_shift, has_alt, has_command);
     }
 
-    // Resolved once: the modal borrow below forbids borrowing session again.
-    let focus_input_requested =
-        session.has_active_overlay() && session.core.resolve_rebindable_action(&key) == Some(Action::FocusInput);
+    let focus_input_requested = session.has_active_overlay() && configured_action == Some(Action::FocusInput);
 
     if let Some(modal) = session.modal_state_mut() {
         let modal_modifiers = ModalKeyModifiers {
@@ -213,74 +303,10 @@ fn process_key_with_clipboard_readers(
         subagent_viewer::SubagentViewerKeyResult::NotHandled => {}
     }
 
-    let configured_action = session.core.resolve_rebindable_action(&key);
-    match configured_action {
-        Some(Action::ToggleToolDisplayMode) => {
-            session.invalidate_transcript_cache();
-            session.mark_dirty();
-            return Some(InlineEvent::ToggleToolDisplayMode);
-        }
-        Some(Action::ToggleTaskPanel) => {
-            session.toggle_task_panel();
-            return None;
-        }
-        Some(Action::OpenTranscriptReview) => {
-            let width = session.core.transcript_width.max(1);
-            let height = session.core.transcript_rows.max(1);
-            if session.tool_output_viewer_state().is_some() {
-                session.close_tool_output_viewer();
-            } else {
-                session.open_tool_output_viewer(width, height, None);
-            }
-            return None;
-        }
-        Some(Action::BackgroundOperation)
-            if session.local_agents_visible() && !session.core.has_active_foreground_pty() =>
-        {
-            // Toggle-close: the same shortcut that opens the panel hides it again.
-            // Entries, selection, and expanded state are retained, so reopening
-            // is instant. A live foreground command keeps priority: fall through
-            // and emit so the runloop can background it.
-            session.close_local_agents_drawer(true);
-            session.mark_dirty();
-            return None;
-        }
-        Some(Action::ToggleTranscriptRenderMode) => {
-            if let Some(viewer) = session.tool_output_viewer_state_mut() {
-                viewer.toggle_render_mode();
-                session.mark_dirty();
-                return None;
-            }
-        }
-        Some(Action::FocusInput) => {
-            // Return to the composer from any key-capturing app layer. Each
-            // dismissal mirrors its Esc path; the diff preview is excluded
-            // because its Esc submits a reject/abort decision, which a focus
-            // key must never take implicitly. The picker cancels first: its
-            // draft restore re-triggers palette matching, so palettes close
-            // after it to land in a bare input.
-            if session.tool_output_viewer_state().is_some() {
-                session.close_tool_output_viewer();
-            }
-            if session.history_picker_state.active {
-                session.history_picker_state.cancel(&mut session.core.input_manager);
-                session.finish_history_picker_interaction(true);
-            }
-            if session.agent_palette_visible() {
-                session.close_agent_palette();
-            }
-            if session.file_palette_visible() {
-                session.close_file_palette();
-            }
-            slash::clear_slash_suggestions(session);
-            if session.local_agents_visible() {
-                session.close_local_agents_drawer(true);
-            }
-            session.cancel_theme_preview();
-            session.mark_dirty();
-            return session.core.dispatch_rebindable_action(Action::FocusInput).map(Into::into);
-        }
-        _ => {}
+    if let Some(action) = configured_action
+        && let ControlFlow::Break(event) = dispatch_app_action(session, action)
+    {
+        return event;
     }
 
     if let Some(wizard) = session.wizard_overlay_mut() {
@@ -347,14 +373,12 @@ fn process_key_with_clipboard_readers(
         DiffPreviewKeyResult::NotHandled => {}
     }
 
-    // Handle history picker (Ctrl+R) - Visual fuzzy search for command history
-    if has_control && matches!(key.code, KeyCode::Char('r') | KeyCode::Char('R')) && !session.history_picker_visible() {
-        open_history_picker(session);
-        return None;
-    }
-
-    // Handle forward search (Ctrl+S) - Readline forward search
-    if has_control && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('S')) && !session.history_picker_visible() {
+    // Ctrl+R and Ctrl+S (readline search, both directions) open the picker.
+    if has_control
+        && configured_action.is_none()
+        && matches!(key.code, KeyCode::Char('r' | 'R' | 's' | 'S'))
+        && !session.history_picker_visible()
+    {
         open_history_picker(session);
         return None;
     }
@@ -376,7 +400,7 @@ fn process_key_with_clipboard_readers(
         }
     }
 
-    if is_inline_lists_toggle_shortcut(&key, has_control, has_alt, has_command) {
+    if configured_action.is_none() && is_inline_lists_toggle_shortcut(&key, has_control, has_alt, has_command) {
         session.toggle_inline_lists_visibility();
         return None;
     }
@@ -393,8 +417,8 @@ fn process_key_with_clipboard_readers(
 
         let render_mode_without_viewer =
             action == Action::ToggleTranscriptRenderMode && session.tool_output_viewer_state().is_none();
-        if !render_mode_without_viewer && !is_readline_editing_key(&key) && !preserve_contextual_arrow {
-            return session.core.dispatch_rebindable_action(action).map(Into::into);
+        if !render_mode_without_viewer && !preserve_contextual_arrow {
+            return dispatch_core_action(session, action);
         }
 
         if overridden_contextual_arrow && contextual_arrow_action != Some(action) {
@@ -420,12 +444,12 @@ fn process_key_with_clipboard_readers(
     match key.code {
         KeyCode::BackTab => handle_backtab_key(session, &key),
         KeyCode::Esc => handle_escape_key(session),
-        KeyCode::PageUp => {
+        KeyCode::PageUp if !session.core.rebindable_action_is_overridden(Action::ScrollPageUp) => {
             session.scroll_page_up();
             session.mark_dirty();
             Some(InlineEvent::ScrollPageUp)
         }
-        KeyCode::PageDown => {
+        KeyCode::PageDown if !session.core.rebindable_action_is_overridden(Action::ScrollPageDown) => {
             session.scroll_page_down();
             session.mark_dirty();
             Some(InlineEvent::ScrollPageDown)
@@ -440,17 +464,17 @@ fn process_key_with_clipboard_readers(
             session.mark_dirty();
             None
         }
-        KeyCode::Up => handle_up_key(session, has_control, has_shift, has_alt, has_command, raw_meta, has_super),
+        KeyCode::Up => handle_up_key(session, has_control, has_shift, has_alt, has_command),
         KeyCode::Down => handle_down_key(session, &key, has_control, has_shift, has_alt, has_command),
         KeyCode::Enter => handle_enter_key(session, has_control, has_shift, has_alt),
-        KeyCode::Tab => handle_tab_key(session, &key, has_shift),
-        KeyCode::Backspace => handle_backspace_key(session, has_alt, has_command),
-        KeyCode::Delete => handle_delete_key(session, has_alt, has_command),
+        KeyCode::Tab => handle_tab_key(session),
+        KeyCode::Backspace => handle_backspace_key(session, has_control || has_alt, has_command),
+        KeyCode::Delete => handle_delete_key(session, has_control || has_alt, has_command),
         KeyCode::Left => handle_left_key(session, has_control, has_shift, has_alt, has_command),
-        KeyCode::Right => handle_right_key(session, has_shift, has_alt, has_command),
+        KeyCode::Right => handle_right_key(session, has_shift, has_control || has_alt, has_command),
         KeyCode::Home => handle_home_key(session, has_shift),
         KeyCode::End => handle_end_key(session, has_shift),
-        KeyCode::Char(ch) => handle_char_key(session, &key, ch, has_control, has_shift, has_alt, has_command),
+        KeyCode::Char(ch) => handle_char_key(session, ch, has_control, has_alt, has_command),
         _ => None,
     }
 }

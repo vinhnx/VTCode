@@ -133,7 +133,7 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
             placeholder: Some("name or description".to_owned()),
             query: palette.filter_query().to_owned(),
         }),
-        footer: guide.hints,
+        footer: guide.hints.clone(),
     };
     let scroll_offset = palette.scroll_offset();
     let mut model = StaticRowsListPanelModel {
@@ -143,7 +143,7 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
         visible_rows: 0,
     };
 
-    render_shared_list_panel(
+    let footer = render_shared_list_panel(
         frame,
         area,
         sections,
@@ -156,6 +156,7 @@ pub fn render_agent_palette(session: &mut Session, frame: &mut Frame<'_>, area: 
         },
         &mut model,
     );
+    session.core.cta.register_line_hints(footer, &guide.hints);
 
     if let Some(palette) = session.agent_palette.as_mut() {
         if let Some(selected) = model.selected {
@@ -357,7 +358,7 @@ pub fn render_file_palette(session: &mut Session, frame: &mut Frame<'_>, area: R
             placeholder: Some("filename or path".to_owned()),
             query: palette.filter_query().to_owned(),
         }),
-        footer: guide.hints,
+        footer: guide.hints.clone(),
     };
 
     let mut model = StaticRowsListPanelModel {
@@ -367,7 +368,7 @@ pub fn render_file_palette(session: &mut Session, frame: &mut Frame<'_>, area: R
         visible_rows: 0,
     };
 
-    render_shared_list_panel(
+    let footer = render_shared_list_panel(
         frame,
         area,
         sections,
@@ -380,6 +381,7 @@ pub fn render_file_palette(session: &mut Session, frame: &mut Frame<'_>, area: R
         },
         &mut model,
     );
+    session.core.cta.register_line_hints(footer, &guide.hints);
 
     // The shared panel may clamp the selection (e.g. after filtering); keep the
     // palette's selection state authoritative across frames.

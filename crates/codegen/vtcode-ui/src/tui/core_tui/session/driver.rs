@@ -2,6 +2,7 @@ use tokio::sync::mpsc::{Receiver, UnboundedSender};
 
 use crate::tui::core_tui::log::LogEntry;
 use crate::tui::core_tui::runner::TuiSessionDriver;
+use crate::tui::core_tui::types::EventCallbackRef;
 use crate::tui::core_tui::types::{InlineCommand, InlineEvent};
 use crate::tui::options::FullscreenInteractionSettings;
 
@@ -19,7 +20,7 @@ impl TuiSessionDriver for Session {
         &mut self,
         event: crossterm::event::Event,
         events: &UnboundedSender<Self::Event>,
-        callback: Option<&(dyn Fn(&Self::Event) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, Self::Event>>,
     ) {
         self.handle_event(event, events, callback);
     }
@@ -120,8 +121,8 @@ impl TuiSessionDriver for Session {
         self.has_active_overlay()
     }
 
-    fn apply_coalesced_scroll(&mut self, line_delta: i32, page_delta: i32) {
-        self.apply_coalesced_scroll(line_delta, page_delta);
+    fn apply_coalesced_scroll(&mut self, line_delta: i32) {
+        self.apply_coalesced_scroll(line_delta);
     }
 
     fn set_show_logs(&mut self, show: bool) {

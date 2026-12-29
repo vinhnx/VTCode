@@ -44,7 +44,6 @@ pub(super) fn committed_exit_action(interrupts: InlineInterruptCoordinator<'_>) 
         InlineLoopAction::SubmitPrompt(_) => None,
         InlineLoopAction::SubmitQueued(_) => None,
         InlineLoopAction::CyclePrimaryAgent => None,
-        InlineLoopAction::CyclePrimaryAgentPrevious => None,
         InlineLoopAction::SelectPrimaryAgent { .. } => None,
         InlineLoopAction::RequestInlinePromptSuggestion(_) => None,
         InlineLoopAction::OpenToolOutputInEditor(_) => None,

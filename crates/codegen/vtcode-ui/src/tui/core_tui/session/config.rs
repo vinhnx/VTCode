@@ -1,28 +1,9 @@
 //! Configuration system for TUI session UI preferences
 //!
-//! Contains settings for customizable UI elements, colors, key bindings, and other preferences.
+//! Contains settings for customizable UI elements, colors, and other preferences.
 
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
-
-/// Main configuration struct for TUI session preferences
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct SessionConfig {
-    /// UI appearance settings
-    appearance: AppearanceConfig,
-
-    /// Key binding preferences
-    key_bindings: KeyBindingConfig,
-
-    /// Behavior preferences
-    behavior: BehaviorConfig,
-
-    /// Performance related settings
-    performance: PerformanceConfig,
-
-    /// Customization settings
-    customization: CustomizationConfig,
-}
 
 // Re-export shared enums from vtcode-commons.
 pub use vtcode_commons::ui_protocol::{
@@ -228,91 +209,6 @@ impl AppearanceConfig {
     }
 }
 
-/// Key binding configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct KeyBindingConfig {
-    /// Map of action to key sequences
-    bindings: HashMap<String, Vec<String>>,
-}
-
-impl Default for KeyBindingConfig {
-    fn default() -> Self {
-        let mut bindings = HashMap::new();
-
-        // Navigation
-        bindings.insert("scroll_up".to_owned(), vec!["up".to_owned()]);
-        bindings.insert("scroll_down".to_owned(), vec!["down".to_owned()]);
-        bindings.insert("page_up".to_owned(), vec!["pageup".to_owned()]);
-        bindings.insert("page_down".to_owned(), vec!["pagedown".to_owned()]);
-
-        // Input
-        bindings.insert("submit".to_owned(), vec!["enter".to_owned()]);
-        bindings.insert("submit_queue".to_owned(), vec!["tab".to_owned()]);
-        bindings.insert("cancel".to_owned(), vec!["esc".to_owned()]);
-        bindings.insert("interrupt".to_owned(), vec!["ctrl+c".to_owned()]);
-
-        Self { bindings }
-    }
-}
-
-/// Behavior configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BehaviorConfig {
-    /// Maximum lines for input area
-    max_input_lines: usize,
-
-    /// Whether to enable command history
-    enable_history: bool,
-
-    /// History size limit
-    history_size: usize,
-
-    /// Whether to show queued inputs
-    show_queued_inputs: bool,
-}
-
-impl Default for BehaviorConfig {
-    fn default() -> Self {
-        Self {
-            max_input_lines: 10,
-            enable_history: true,
-            history_size: 100,
-            show_queued_inputs: true,
-        }
-    }
-}
-
-/// Performance configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PerformanceConfig {
-    /// Cache size for rendered elements
-    render_cache_size: usize,
-
-    /// Transcript cache size (number of messages to cache)
-    transcript_cache_size: usize,
-
-    /// Whether to enable transcript reflow caching
-    enable_transcript_caching: bool,
-
-    /// Size of LRU cache for expensive operations
-    lru_cache_size: usize,
-
-    /// Whether to enable smooth scrolling
-    enable_smooth_scrolling: bool,
-}
-
-impl Default for PerformanceConfig {
-    fn default() -> Self {
-        Self {
-            render_cache_size: 1000,
-            transcript_cache_size: 500,
-            enable_transcript_caching: true,
-            lru_cache_size: 128,
-            enable_smooth_scrolling: false,
-        }
-    }
-}
-
 /// Customization configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomizationConfig {
@@ -340,150 +236,50 @@ impl Default for CustomizationConfig {
     }
 }
 
-impl SessionConfig {
-    /// Creates a new default configuration
-    #[cfg(test)]
-    fn new() -> Self {
-        Self::default()
-    }
-
-    /// Updates a specific configuration value by key
-    #[cfg(test)]
-    fn set_value(&mut self, key: &str, value: &str) -> Result<(), String> {
-        // This is a simplified version - in a real implementation, we'd have more sophisticated
-        // parsing and validation for different configuration types
-        match key {
-            "behavior.max_input_lines" => {
-                self.behavior.max_input_lines =
-                    value.parse().map_err(|_| format!("Cannot parse '{value}' as number"))?;
-            }
-            "performance.lru_cache_size" => {
-                self.performance.lru_cache_size =
-                    value.parse().map_err(|_| format!("Cannot parse '{value}' as number"))?;
-            }
-            _ => return Err(format!("Unknown configuration key: {key}")),
-        }
-        Ok(())
-    }
-
-    /// Gets a configuration value by key
-    #[cfg(test)]
-    fn get_value(&self, key: &str) -> Option<String> {
-        match key {
-            "behavior.max_input_lines" => Some(self.behavior.max_input_lines.to_string()),
-            "performance.lru_cache_size" => Some(self.performance.lru_cache_size.to_string()),
-            _ => None,
-        }
-    }
-
-    /// Validates the configuration to ensure all values are within acceptable ranges
-    #[cfg(test)]
-    fn validate(&self) -> Result<(), Vec<String>> {
-        let mut errors = Vec::new();
-
-        if self.behavior.history_size == 0 {
-            errors.push("history_size must be greater than 0".to_owned());
-        }
-
-        if self.performance.lru_cache_size == 0 {
-            errors.push("lru_cache_size must be greater than 0".to_owned());
-        }
-
-        if self.appearance.navigation_width_percent > 100 {
-            errors.push("navigation_width_percent must be between 0 and 100".to_owned());
-        }
-
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_default_config() {
-        let config = SessionConfig::new();
-        assert_eq!(config.behavior.history_size, 100);
-        assert_eq!(config.appearance.reasoning_display_mode, ReasoningDisplayMode::Toggle);
-        assert!(config.appearance.reasoning_visible_default);
-        assert!(config.appearance.reasoning_visible());
-        assert_eq!(config.appearance.thinking_display, ThinkingBlockState::Collapsed);
-        assert!(config.appearance.thinking_collapsed_by_default());
+        let config = AppearanceConfig::default();
+        assert_eq!(config.reasoning_display_mode, ReasoningDisplayMode::Toggle);
+        assert!(config.reasoning_visible_default);
+        assert!(config.reasoning_visible());
+        assert_eq!(config.thinking_display, ThinkingBlockState::Collapsed);
+        assert!(config.thinking_collapsed_by_default());
     }
 
     #[test]
     fn test_task_panel_default_hidden() {
-        let mut config = SessionConfig::new();
-        assert!(!config.appearance.show_task_panel);
-        assert!(!config.appearance.should_show_task_panel());
+        let mut config = AppearanceConfig::default();
+        assert!(!config.show_task_panel);
+        assert!(!config.should_show_task_panel());
 
-        config.appearance.show_task_panel = true;
-        assert!(config.appearance.should_show_task_panel());
+        config.show_task_panel = true;
+        assert!(config.should_show_task_panel());
     }
 
     #[test]
     fn test_thinking_display_default_collapsed() {
-        let config = SessionConfig::new();
-        assert_eq!(config.appearance.thinking_display, ThinkingBlockState::Collapsed);
-        assert!(config.appearance.thinking_collapsed_by_default());
+        let config = AppearanceConfig::default();
+        assert_eq!(config.thinking_display, ThinkingBlockState::Collapsed);
+        assert!(config.thinking_collapsed_by_default());
     }
 
     #[test]
     fn test_thinking_display_override_extended() {
-        let mut config = SessionConfig::new();
-        config.appearance.thinking_display = ThinkingBlockState::Extended;
-        assert!(!config.appearance.thinking_collapsed_by_default());
+        let config = AppearanceConfig {
+            thinking_display: ThinkingBlockState::Extended,
+            ..AppearanceConfig::default()
+        };
+        assert!(!config.thinking_collapsed_by_default());
     }
 
     #[test]
     fn test_config_serialization() {
-        let config = SessionConfig::new();
+        let config = AppearanceConfig::default();
         let serialized = toml::to_string_pretty(&config).unwrap();
         assert!(serialized.contains("theme"));
-    }
-
-    #[test]
-    fn test_config_value_setting() {
-        let mut config = SessionConfig::new();
-
-        config.set_value("behavior.max_input_lines", "15").unwrap();
-        assert_eq!(config.behavior.max_input_lines, 15);
-
-        assert!(config.set_value("behavior.max_input_lines", "not_a_number").is_err());
-    }
-
-    #[test]
-    fn test_config_value_getting() {
-        let config = SessionConfig::new();
-        assert_eq!(config.get_value("behavior.max_input_lines"), Some("10".to_owned()));
-    }
-
-    #[test]
-    fn test_config_validation() {
-        let config = SessionConfig::new();
-        config.validate().unwrap();
-
-        // Test invalid history size
-        let mut invalid_config = config.clone();
-        invalid_config.behavior.history_size = 0;
-        assert!(invalid_config.validate().is_err());
-
-        // Test invalid cache size
-        let mut invalid_config2 = config.clone();
-        invalid_config2.performance.lru_cache_size = 0;
-        assert!(invalid_config2.validate().is_err());
-    }
-
-    #[test]
-    fn test_config_with_custom_values() {
-        let mut config = SessionConfig::new();
-
-        // Test setting custom values
-        config.behavior.max_input_lines = 20;
-        config.performance.lru_cache_size = 256;
-
-        assert_eq!(config.behavior.max_input_lines, 20);
-        assert_eq!(config.performance.lru_cache_size, 256);
     }
 }

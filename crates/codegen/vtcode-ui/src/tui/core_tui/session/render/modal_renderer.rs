@@ -6,7 +6,7 @@ use crate::tui::core_tui::session::transcript_links::decorate_detected_link_line
 use crate::tui::core_tui::style::ratatui_color_from_ansi;
 use crate::tui::core_tui::types::InlineMessageKind;
 use crate::tui::ui::tui::session::modal::{
-    ModalBodyContext, ModalListState, ModalRenderStyles, render_modal_body, render_wizard_modal_body,
+    ModalBodyContext, ModalListState, ModalRenderStyles, PaintedHint, render_modal_body, render_wizard_modal_body,
 };
 use anstyle::{Ansi256Color, Color as AnsiColorEnum};
 use ratatui::widgets::{Block, Clear, Fill, Paragraph, Wrap};
@@ -238,8 +238,8 @@ pub fn split_inline_modal_area(session: &Session, area: Rect) -> (Rect, Option<R
             lines = lines.saturating_add(2);
         }
         if modal.list.is_some() {
-            // Match `render_modal_body`: the instructions→list divider renders
-            // whenever a list is present, with or without a search field.
+            // Match `render_modal_body`: a divider separates the list from any
+            // instructions or search field above it.
             lines = lines.saturating_add(1); // divider before list
         }
         if let Some(list) = modal.list.as_ref() {
@@ -322,10 +322,12 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
 
     let styles = modal_render_styles(session);
     let input_styles = input_styles_from_theme(&session.theme);
+    // A modal owns the keyboard, so hints outside it would not run.
+    session.cta.occlude(frame.area());
     session.occlude_progress_feedback(area);
     render_modal_background(frame, area, styles.background);
     let link_style = session.styles.transcript_link_style().add_modifier(Modifier::UNDERLINED);
-    let hovered_link_style = link_style.add_modifier(Modifier::BOLD);
+    let hovered_link_style = link_style.patch(session.styles.hover_style());
     let workspace_root = session.workspace_root.clone();
     let last_mouse_position = session.last_mouse_position;
     let title = modal_title_text(session).trim().to_owned();
@@ -387,6 +389,24 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
         session.set_modal_list_area(outcome.list_area);
         session.set_modal_text_areas(outcome.text_areas);
         session.set_modal_link_targets(outcome.link_targets);
+        register_modal_hints(session, &outcome.hints);
+        return;
+    }
+
+    let help_scroll = session
+        .modal_state()
+        .filter(|modal| modal.is_help_modal)
+        .map(|modal| modal.help_scroll);
+    if let Some(scroll) = help_scroll {
+        render_modal_background(frame, body_area, styles.background);
+        let scroll = render_help(session, frame, body_area, scroll, &styles);
+        if let Some(modal) = session.modal_state_mut() {
+            modal.help_scroll = scroll;
+        }
+        // The body owns the wheel while help is open, so it scrolls the table.
+        session.set_modal_list_area(Some(body_area));
+        session.set_modal_text_areas(Vec::new());
+        session.set_modal_link_targets(Vec::new());
         return;
     }
 
@@ -407,14 +427,6 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
         return;
     }
 
-    if modal.is_help_modal {
-        modal.help_scroll = render_help(frame, body_area, modal.help_scroll, &styles);
-        // The body owns the wheel while help is open, so it scrolls the table.
-        session.set_modal_list_area(Some(body_area));
-        session.set_modal_text_areas(Vec::new());
-        session.set_modal_link_targets(Vec::new());
-        return;
-    }
     let mut outcome = render_modal_body(
         frame,
         body_area,
@@ -442,6 +454,13 @@ pub fn render_modal(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
     session.set_modal_list_area(outcome.list_area);
     session.set_modal_text_areas(outcome.text_areas);
     session.set_modal_link_targets(outcome.link_targets);
+    register_modal_hints(session, &outcome.hints);
+}
+
+fn register_modal_hints(session: &mut Session, hints: &[PaintedHint]) {
+    for hint in hints {
+        session.cta.register_key_hints(hint.row, &hint.text);
+    }
 }
 
 pub(crate) fn modal_render_styles(session: &Session) -> ModalRenderStyles {

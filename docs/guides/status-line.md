@@ -31,7 +31,8 @@ keep their slots across loading phases. Narrow layouts retain mode first, then r
 hints; each region is truncated separately. A bounded loading fallback appears after context only when space remains.
 Background work leaves the bottom line while anything is busy (loading row, foreground command, or in-flight turn):
 the live count rides the transcript loading row (`· N background(s)`, static, no shimmer) and a running foreground command
-appends `· Ctrl+B background` there (static, rebound-aware) so the one-click entry point stays visible inline.
+appends `· Ctrl+B background` there (static, rebound-aware) so the one-click entry point stays visible inline:
+clicking it backgrounds the command, exactly like the key.
 A short header badge (`• N background(s)` live, `✓ N done` retained) stays always visible. The `Running N background tasks...`
 copy and drawer hint
 return to the bottom line only once everything is idle, so the composer line never blinks as turn phases, the progress

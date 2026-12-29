@@ -143,8 +143,6 @@ impl PollFixture {
         let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
         let ctrl_c_state = Arc::new(CtrlCState::new());
         let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-        let (editor_open_sender, _editor_open_receiver) =
-            crate::agent::runloop::unified::session_setup::bounded_editor_open_requests();
         let resources = InlineEventLoopResources {
             renderer: &mut renderer,
             handle: &handle,
@@ -169,8 +167,7 @@ impl PollFixture {
             thread_id: "test-thread",
             lifecycle_hooks: None,
             harness_emitter: None,
-            editor_open_sender: &editor_open_sender,
-            editor_open_dispatcher: Arc::new(EditorOpenDispatcher::new(true)),
+            editor_open_dispatcher: Arc::new(EditorOpenDispatcher::default()),
             exec_sessions: None,
             tool_registry: None,
             background_completion_notify: None,

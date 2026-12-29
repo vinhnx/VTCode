@@ -32,27 +32,26 @@ holds the full result when the output was too large to keep inline. A batch or p
 a result with a warning or notice keep their own row. A failed test command ends with `✗ Tests failed (exit N)`, any
 other failed command with `✗ exit N`.
 
-A running command
-shows its text and arguments, for example `Running cargo check --locked · +12 lines`. When it finishes, the row reads
-`Ran a command` without an output-size counter, and consecutive calls read `Ran 2 commands`. The review suffix is the
-configured shortcut alone, underlined so it reads — and clicks — as the expand affordance; repeating explanatory words on
-every row was transcript noise. Expanded running PTY blocks show a bounded live tail that is replaced in place as output
-arrives.
-Compact running blocks suppress output rows and show only the one-line headline (capped to the terminal width), so the
-block is one row high from birth to completion and never changes height; completion only swaps the headline for the
-count row. After completion, successful bodies collapse to the activity row in both modes. Expanded mode keeps the
-full shell-wrapped header while running and after. The spinner/status line is only a secondary signal, never the sole
-realtime surface. Failures, non-zero exits, cancellations, warnings, stderr diagnostics, meaningful diffs, and useful
-artifacts retain bounded inline context. A pure single `git diff` invocation is the successful-body exception: its
-bounded diff preview stays inline. The payload is annotated `git_diff` only when `diff` is the subcommand and the
-command carries no shell operators, so compound commands such as `git diff --stat; echo ---; git diff <file> | head`
-are ordinary commands and collapse and group like any other. Complete output is available in the session-local
-Transcript Review opened with the configured review shortcut, including outside fullscreen, where it is ordered with
-user messages, assistant responses, reasoning, and other status entries. Rich review rendering is the default; `r`
-switches to ANSI-free raw text. Plan updates, other tools, and explicit result bodies end an activity group. The
-review hint follows the configured primary review binding and is omitted when that action is unbound. Successful file
-mutations also end a command group and remain visible as a glanceable `• Edited path (+N -M)` (or created/deleted) row
-followed by the numbered diff preview; the complete tool result remains available to the agent and Transcript Review.
+A running command shows its text and arguments, for example `Running cargo check --locked · +12 lines`. When it
+finishes, the row reads `Ran a command` without an output-size counter, and consecutive calls read `Ran 2 commands`.
+Rows carry no review shortcut: the whole row is the click target and highlights on hover, and the shortcut help
+documents the key. Repeating a hint on every row was transcript noise. Expanded running PTY blocks show a bounded live
+tail that is replaced in place as output arrives. Compact running blocks suppress output rows and show only the
+one-line headline (capped to the terminal width), so the block is one row high from birth to completion and never
+changes height; completion only swaps the headline for the count row. After completion, successful bodies collapse to
+the activity row in both modes. Expanded mode keeps the full shell-wrapped header while running and after. The
+spinner/status line is only a secondary signal, never the sole realtime surface. Failures, non-zero exits,
+cancellations, warnings, stderr diagnostics, meaningful diffs, and useful artifacts retain bounded inline context. A
+pure single `git diff` invocation is the successful-body exception: its bounded diff preview stays inline. The payload
+is annotated `git_diff` only when `diff` is the subcommand and the command carries no shell operators, so compound
+commands such as `git diff --stat; echo ---; git diff <file> | head` are ordinary commands and collapse and group like
+any other. Complete output is available in the session-local Transcript Review opened with the configured review
+shortcut, including outside fullscreen, where it is ordered with user messages, assistant responses, reasoning, and
+other status entries. Rich review rendering is the default; `r` switches to ANSI-free raw text. Plan updates, other
+tools, and explicit result bodies end an activity group. Rows stay clickable when the review action is unbound.
+Successful file mutations also end a command group and remain visible as a glanceable `• Edited path (+N -M)` (or
+created/deleted) row followed by the numbered diff preview; the complete tool result remains available to the agent
+and Transcript Review.
 
 Command preview lines are also byte-bounded, including lines containing many zero-width Unicode characters; the
 limit affects the inline preview, not the captured output.
@@ -190,17 +189,17 @@ receives the full arguments and result. A still-running session ends with a huma
 (`Still running — check again for more output.` / `More output available — read the next chunk.`) instead of the
 model-facing `Reuse next_continue_args` jargon.
 
-The captured stdin/stdout body is capped at 10 visible rows, taken from the tail (streaming polls keep the newest output
-— head+tail excerpts are reserved for finished command previews). Overflow shows a trailing
-`… +N lines · click to expand` notice instead of the command-preview share hint. The action phrase is underlined so it
-is a click target: activating it opens the Tool Output Viewer on that call's recorded complete capture. A session body
-is terminal text, so it renders plain in the theme's PTY body color plus `DIMMED`, matching the design-system dim tier
-used by reasoning: git-diff detection and `LS_COLORS` per-line styling are skipped, because both misfire on build logs
-(`PASS … .rs` picked up file-type colors). Stdin echo rows (`$ …`) sit on the same dim tier. Headers
-(`• Wait for command session`, `• Read command session`, `• Send command input`, `└ Session …`) keep normal
-tool brightness so the call stays identifiable. The spooled branch
-already bounds to six rows (three head, three tail). Complete output stays in the tool-output viewer, Transcript Review,
-and the spool file referenced in the spool message; only the rendered preview is bounded.
+The captured stdin/stdout body is capped at 10 visible rows, taken from the tail (streaming polls keep the newest
+output — head+tail excerpts are reserved for finished command previews). Overflow shows a trailing
+`… +N lines · click to expand` notice instead of the command-preview share hint. The action phrase is underlined and
+the whole row is a click target: activating it opens the Tool Output Viewer on that call's recorded complete capture.
+A session body is terminal text, so it renders plain in the theme's PTY body color plus `DIMMED`, matching the
+design-system dim tier used by reasoning: git-diff detection and `LS_COLORS` per-line styling are skipped, because
+both misfire on build logs (`PASS … .rs` picked up file-type colors). Stdin echo rows (`$ …`) sit on the same dim
+tier. Headers (`• Wait for command session`, `• Read command session`, `• Send command input`, `└ Session …`) keep
+normal tool brightness so the call stays identifiable. The spooled branch already bounds to six rows (three head,
+three tail). Complete output stays in the tool-output viewer, Transcript Review, and the spool file referenced in the
+spool message; only the rendered preview is bounded.
 
 The redundant stream label is only dropped for the generic capture label (`output`), which repeats the body already
 shown below the row. Diagnostic labels (`error`, `stderr`, `stdout`, `stdio`) survive so a failed session read does not

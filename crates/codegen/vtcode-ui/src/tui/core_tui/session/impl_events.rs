@@ -1,5 +1,6 @@
 use super::transcript_links::TranscriptLinkClickAction;
 use super::*;
+use crate::tui::core_tui::types::EventCallbackRef;
 use std::time::Instant;
 
 impl Session {
@@ -16,7 +17,7 @@ impl Session {
         &mut self,
         result: modal::ModalListKeyResult,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         match result {
             modal::ModalListKeyResult::NotHandled => false,
@@ -44,7 +45,7 @@ impl Session {
         action: TranscriptLinkClickAction,
         clear_drag_target: bool,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         match action {
             TranscriptLinkClickAction::Open(outbound) => {
@@ -124,7 +125,7 @@ impl Session {
         &mut self,
         mouse_event: MouseEvent,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         if !self.mouse_in_modal_area(mouse_event.column, mouse_event.row) {
             return false;
@@ -152,7 +153,7 @@ impl Session {
         mouse_event: MouseEvent,
         down: bool,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) -> bool {
         if !self.has_active_overlay() {
             return false;
@@ -189,7 +190,7 @@ impl Session {
         &mut self,
         event: CrosstermEvent,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) {
         match event {
             CrosstermEvent::Key(key) => {

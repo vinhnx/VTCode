@@ -44,36 +44,15 @@ pub(super) fn handle_char_class_key(
             session.mark_dirty();
             Some(InlineEvent::Interrupt)
         }),
-        KeyCode::Char('\u{3}') => Some({
-            if session.core.mouse_selection.has_selection {
-                session.core.mouse_selection.request_copy();
-                session.mark_dirty();
-                return Some(None);
-            }
-            let now = Instant::now();
-            if session
-                .core
-                .last_interrupt_press
-                .is_some_and(|last| now.duration_since(last).as_millis() < 1_000)
-            {
-                session.core.last_interrupt_press = None;
-                // No `request_exit()`: the runloop confirms ordinary
-                // quits against live work; Stay keeps this UI alive.
-                session.mark_dirty();
-                return Some(Some(InlineEvent::Exit));
-            }
-            session.core.last_interrupt_press = Some(now);
-            if session.has_active_overlay() {
-                session.close_overlay();
-            }
-            session.mark_dirty();
-            Some(InlineEvent::Interrupt)
-        }),
-        KeyCode::Char('d') if has_control => Some({
-            session.mark_dirty();
-            Some(InlineEvent::Exit)
-        }),
-        KeyCode::Char('b') if has_control && !has_alt && !has_command => Some({
+        // Only reached when `exit` is unbound or rebound.
+        KeyCode::Char('d') | KeyCode::Char('D') if has_control && !has_alt && !has_command => {
+            Some(handle_delete_key(session, false, false))
+        }
+        // Readline's Ctrl+H, which some terminals also send for Backspace.
+        KeyCode::Char('h') | KeyCode::Char('H') if has_control && !has_alt && !has_command => {
+            Some(handle_backspace_key(session, false, false))
+        }
+        KeyCode::Char('b') | KeyCode::Char('B') if has_control && !has_alt && !has_command => Some({
             // If the user explicitly unbinds background_operation, preserve the
             // traditional Readline fallback.
             if session.core.input_enabled() {
@@ -82,7 +61,7 @@ pub(super) fn handle_char_class_key(
             }
             None
         }),
-        KeyCode::Char('f') if has_control && !has_alt && !has_command => Some({
+        KeyCode::Char('f') | KeyCode::Char('F') if has_control && !has_alt && !has_command => Some({
             // Ctrl+F: Move forward a character (Readline)
             if session.core.input_enabled() {
                 session.move_right();
@@ -90,23 +69,21 @@ pub(super) fn handle_char_class_key(
             }
             None
         }),
-        KeyCode::Char('p') if has_control && !has_alt && !has_command => Some({
+        KeyCode::Char('p') | KeyCode::Char('P') if has_control && !has_alt && !has_command => Some({
             // Ctrl+P: Fetch the previous command from history (Readline)
             if session.navigate_history_previous() {
                 session.mark_dirty();
             }
             None
         }),
-        KeyCode::Char('n') if has_control && !has_alt && !has_command => Some({
+        KeyCode::Char('n') | KeyCode::Char('N') if has_control && !has_alt && !has_command => Some({
             // Ctrl+N: Fetch the next command from history (Readline)
             if session.navigate_history_next() {
                 session.mark_dirty();
             }
             None
         }),
-        KeyCode::Char('t') | KeyCode::Char('T') | KeyCode::Char('\u{14}')
-            if (has_control || matches!(key.code, KeyCode::Char('\u{14}'))) && !has_alt && !has_command =>
-        {
+        KeyCode::Char('t') | KeyCode::Char('T') if has_control && !has_alt && !has_command => {
             Some({
                 // The app-level review action handles its configured binding before
                 // this fallback. Ctrl+T reaches here only when review is explicitly
@@ -119,17 +96,9 @@ pub(super) fn handle_char_class_key(
                 None
             })
         }
-        // Composer submit shortcuts are consumed while an overlay owns input:
-        // a Submit emitted here would be deferred invisibly by the overlay
-        // wait and replayed only after the prompt is answered.
-        KeyCode::Char('m') | KeyCode::Char('M')
-            if has_control && !has_alt && !has_command && !session.has_active_overlay() =>
-        {
-            Some({
-                session.mark_dirty();
-                Some(InlineEvent::Submit("/model".into()))
-            })
-        }
+        // Consumed while an overlay owns input: a Submit emitted here would be
+        // deferred invisibly by the overlay wait and replayed only after the
+        // prompt is answered.
         KeyCode::Char('s') | KeyCode::Char('S')
             if has_alt && !has_control && !has_command && !session.has_active_overlay() =>
         {
@@ -189,7 +158,7 @@ pub(super) fn handle_char_class_key(
             }
             None
         }),
-        KeyCode::Char('j') if has_control => Some({
+        KeyCode::Char('j') | KeyCode::Char('J') if has_control && session.core.input_enabled() => Some({
             // Ctrl+J is a line feed character, insert newline for multiline input
             session.insert_char('\n');
             session.mark_dirty();
@@ -213,11 +182,6 @@ pub(super) fn handle_char_class_key(
                 None
             })
         }
-        KeyCode::Char('l') | KeyCode::Char('L') if has_control && !session.has_active_overlay() => Some({
-            session.mark_dirty();
-            Some(InlineEvent::Submit("/clear".into()))
-        }),
-
         KeyCode::Char('o') | KeyCode::Char('O')
             if has_control && !has_alt && !has_command && !session.has_active_overlay() =>
         {
@@ -231,53 +195,28 @@ pub(super) fn handle_char_class_key(
     }
 }
 
-/// BackTab (Shift+Tab): cycle to the previous primary agent.
+/// Shift+Tab: cycle to the next primary agent.
 pub(super) fn handle_backtab_key(session: &mut Session, key: &KeyEvent) -> Option<InlineEvent> {
     session.clear_inline_prompt_suggestion();
     session.mark_dirty();
     if !mode_switch_guard::try_cycle_primary_agent(session, key) {
         return None;
     }
-    Some(InlineEvent::CyclePrimaryAgentPrevious)
+    Some(InlineEvent::CyclePrimaryAgent)
 }
 
-/// Up arrow: queue-edit recall, multi-row intra-buffer move, history traversal.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "arrow-key handling owns the derived modifier flags"
-)]
+/// Up arrow: multi-row intra-buffer move, history traversal.
 pub(super) fn handle_up_key(
     session: &mut Session,
     has_control: bool,
     has_shift: bool,
     has_alt: bool,
     has_command: bool,
-    raw_meta: bool,
-    has_super: bool,
 ) -> Option<InlineEvent> {
-    let edit_queue_modifier = has_alt || (raw_meta && !has_super);
-    if !crate::tui::core_tui::session::terminal_capabilities::queued_input_edit_uses_shift_left()
-        && edit_queue_modifier
-        && !session.core.queued_inputs.is_empty()
-    {
-        let edited = session.pop_latest_queued_input();
-        if let Some(latest) = &edited {
-            session.clear_inline_prompt_suggestion();
-            session.core.input_manager.set_content(latest.label.clone());
-            session
-                .core
-                .set_input_compact_mode(session.input_compact_placeholder().is_some());
-            session.core.scroll_manager.set_offset(0);
-            slash::update_slash_suggestions(session);
-        }
-        session.mark_dirty();
-        Some(InlineEvent::EditQueue {
-            entry_id: edited.as_ref().map(|entry| entry.id.clone()),
-            target_is_steer: edited
-                .as_ref()
-                .is_some_and(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer),
-            text: edited.map_or_else(String::new, |entry| entry.label),
-        })
+    // The queue-edit chord dispatches as an action; unbound, it does nothing
+    // while there is a queue to edit rather than recalling history instead.
+    if has_alt && !session.core.queued_inputs.is_empty() {
+        None
     } else if !has_control && !has_alt && !has_command && !has_shift && session.is_multi_row_composer() {
         // Multi-row composer consumes Up as an intra-buffer visual
         // move (no-op at the first row) and never traverses history.
@@ -335,8 +274,8 @@ pub(super) fn handle_down_key(
     }
 }
 
-/// Tab key: accept an inline suggestion, cycle agents on Shift+Tab, else enqueue the draft.
-pub(super) fn handle_tab_key(session: &mut Session, key: &KeyEvent, has_shift: bool) -> Option<InlineEvent> {
+/// Tab key: accept an inline suggestion, else enqueue the draft.
+pub(super) fn handle_tab_key(session: &mut Session) -> Option<InlineEvent> {
     if !session.core.input_enabled() {
         return None;
     }
@@ -346,23 +285,13 @@ pub(super) fn handle_tab_key(session: &mut Session, key: &KeyEvent, has_shift: b
         return None;
     }
 
-    // Shift+Tab arriving as Tab+SHIFT still switches agents; plain Tab
-    // enqueues the draft like Ctrl+Enter.
-    if has_shift {
-        if mode_switch_guard::try_cycle_primary_agent(session, key) {
-            session.mark_dirty();
-            return Some(InlineEvent::CyclePrimaryAgent);
-        }
-        return None;
-    }
-
     enqueue_tab_draft(session)
 }
 
-/// Backspace key: word/line deletion under Alt/Command, else char deletion.
-pub(super) fn handle_backspace_key(session: &mut Session, has_alt: bool, has_command: bool) -> Option<InlineEvent> {
+/// Backspace key: word/line deletion under Ctrl/Alt/Command, else char deletion.
+pub(super) fn handle_backspace_key(session: &mut Session, by_word: bool, has_command: bool) -> Option<InlineEvent> {
     if session.core.input_enabled() {
-        if has_alt {
+        if by_word {
             session.delete_word_backward();
         } else if has_command {
             session.clear_current_line_or_all();
@@ -375,11 +304,11 @@ pub(super) fn handle_backspace_key(session: &mut Session, has_alt: bool, has_com
     None
 }
 
-/// Delete key: word/line deletion under Alt/Command, else forward char deletion.
-pub(super) fn handle_delete_key(session: &mut Session, has_alt: bool, has_command: bool) -> Option<InlineEvent> {
+/// Delete key: word/line deletion under Ctrl/Alt/Command, else forward char deletion.
+pub(super) fn handle_delete_key(session: &mut Session, by_word: bool, has_command: bool) -> Option<InlineEvent> {
     if session.core.input_enabled() {
-        if has_alt {
-            session.delete_word_backward();
+        if by_word {
+            session.delete_word_forward();
         } else if has_command {
             session.delete_to_end_of_line();
         } else {
@@ -419,17 +348,11 @@ pub(super) fn handle_end_key(session: &mut Session, has_shift: bool) -> Option<I
     None
 }
 
-/// Printable character input: inline-prompt request, help shortcut, Tab-as-char handling, modifier char classes, plain insertion.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "character input owns the derived modifier flags"
-)]
+/// Printable character input: help shortcut, modifier char classes, plain insertion.
 pub(super) fn handle_char_key(
     session: &mut Session,
-    key: &KeyEvent,
     ch: char,
     has_control: bool,
-    has_shift: bool,
     has_alt: bool,
     has_command: bool,
 ) -> Option<InlineEvent> {
@@ -437,32 +360,9 @@ pub(super) fn handle_char_key(
         return None;
     }
 
-    if has_alt && matches!(ch, 'p' | 'P') {
-        session.clear_inline_prompt_suggestion();
-        session.mark_dirty();
-        return Some(InlineEvent::RequestInlinePromptSuggestion(session.core.input_manager.content().to_string()));
-    }
-
     if ch == '?' && !has_control && !has_alt && !has_command && session.core.input_manager.content().is_empty() {
         session.show_help_modal();
         return None;
-    }
-
-    if ch == '\t' {
-        if session.accept_inline_prompt_suggestion() {
-            session.update_input_triggers();
-            return None;
-        }
-        // Terminals that deliver Tab as Char('\t'): plain Tab enqueues
-        // like Ctrl+Enter; Shift+Tab still cycles agents.
-        if has_shift {
-            if mode_switch_guard::try_cycle_primary_agent(session, key) {
-                session.mark_dirty();
-                return Some(InlineEvent::CyclePrimaryAgent);
-            }
-            return None;
-        }
-        return enqueue_tab_draft(session);
     }
 
     if has_command {
@@ -471,15 +371,15 @@ pub(super) fn handle_char_key(
                 session.clear_current_line_or_all();
                 session.update_input_triggers();
                 session.mark_dirty();
-                return None;
             }
             'e' | 'E' => {
                 session.move_to_end_of_line();
                 session.mark_dirty();
-                return None;
             }
             _ => {}
         }
+        // A Command chord is never text.
+        return None;
     }
 
     if has_alt {
@@ -493,31 +393,37 @@ pub(super) fn handle_char_key(
                 session.mark_dirty();
             }
             // Alt+D: Kill (cut) forwards to the end of the current word
-            'd' | 'D' if session.core.input_enabled() => {
+            'd' | 'D' => {
                 session.delete_word_forward();
                 session.update_input_triggers();
                 session.mark_dirty();
             }
+            // Alt+T: Transpose words, when no action is bound to it
+            't' | 'T' => {
+                session.core.transpose_words();
+                session.update_input_triggers();
+                session.mark_dirty();
+            }
             // Alt+U: Uppercase the current word
-            'u' | 'U' if session.core.input_enabled() => {
+            'u' | 'U' => {
                 session.uppercase_word();
                 session.update_input_triggers();
                 session.mark_dirty();
             }
             // Alt+L: Lowercase the current word
-            'l' | 'L' if session.core.input_enabled() => {
+            'l' | 'L' => {
                 session.lowercase_word();
                 session.update_input_triggers();
                 session.mark_dirty();
             }
             // Alt+C: Capitalize the current word
-            'c' | 'C' if session.core.input_enabled() => {
+            'c' | 'C' => {
                 session.capitalize_word();
                 session.update_input_triggers();
                 session.mark_dirty();
             }
             // Alt+\: Delete whitespace around the cursor
-            '\\' if session.core.input_enabled() => {
+            '\\' => {
                 session.delete_whitespace_around_cursor();
                 session.update_input_triggers();
                 session.mark_dirty();
@@ -525,51 +431,6 @@ pub(super) fn handle_char_key(
             _ => {}
         }
         return None;
-    }
-
-    if has_control {
-        match ch {
-            'f' | 'F' => {
-                // Ctrl+F: Move forward a character (Readline)
-                if session.core.input_enabled() {
-                    session.move_right();
-                    session.mark_dirty();
-                }
-                return None;
-            }
-            'b' | 'B' => {
-                // Ctrl+B: Move back a character (Readline)
-                if session.core.input_enabled() {
-                    session.move_left();
-                    session.mark_dirty();
-                }
-                return None;
-            }
-            'p' | 'P' => {
-                // Ctrl+P: Fetch the previous command from history (Readline)
-                if session.navigate_history_previous() {
-                    session.mark_dirty();
-                }
-                return None;
-            }
-            'n' | 'N' => {
-                // Ctrl+N: Fetch the next command from history (Readline)
-                if session.navigate_history_next() {
-                    session.mark_dirty();
-                }
-                return None;
-            }
-            't' | 'T' => {
-                // Ctrl+T: Transpose characters (Readline)
-                if session.core.input_enabled() {
-                    session.transpose_chars();
-                    session.update_input_triggers();
-                    session.mark_dirty();
-                }
-                return None;
-            }
-            _ => {}
-        }
     }
 
     if !has_control {

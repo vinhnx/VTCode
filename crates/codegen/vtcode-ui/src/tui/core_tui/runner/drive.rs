@@ -14,6 +14,8 @@ use crate::tui::core_tui::types::FocusChangeCallback;
 use crate::tui::options::FullscreenInteractionSettings;
 
 use super::events::{EventChannels, EventListener, ScrollAccumulator, TerminalEvent};
+use super::frame_writer::FrameWriter;
+use super::handover::{lend_terminal, reclaim_terminal};
 use super::terminal_io::{MousePointerShape, set_mouse_pointer_shape};
 use super::{TuiCommand, TuiSessionDriver};
 
@@ -37,6 +39,10 @@ fn handle_focus_change_event(event: &crossterm::event::Event, focus_callback: Op
 #[must_use]
 enum EventStreamAction {
     None,
+    /// Another program gets the terminal.
+    Lend,
+    /// The other program is done.
+    Reclaim,
     Stop,
     Start,
 }
@@ -50,12 +56,14 @@ fn handle_inline_command<S: TuiSessionDriver>(
 ) -> Result<EventStreamAction> {
     if command.is_suspend_event_loop() {
         event_channels.pause();
-        return Ok(EventStreamAction::None);
+        return Ok(EventStreamAction::Lend);
     }
     if command.is_resume_event_loop() {
         event_channels.resume();
         session.forget_terminal_title();
-        return Ok(EventStreamAction::None);
+        flush_program_reports(session);
+        session.mark_dirty();
+        return Ok(EventStreamAction::Reclaim);
     }
     if command.is_clear_input_queue() {
         inputs.clear_queue();
@@ -73,10 +81,18 @@ fn handle_inline_command<S: TuiSessionDriver>(
     }
 
     session.handle_command(command);
-    session.flush_program_status();
-    session.flush_program_resume();
+    if !event_channels.rx_paused.load(Ordering::Acquire) {
+        flush_program_reports(session);
+    }
 
     Ok(EventStreamAction::None)
+}
+
+/// Send program status and resume reports. They go to the terminal, so they wait
+/// while an external editor owns it, and `resume` sends what changed meanwhile.
+fn flush_program_reports<S: TuiSessionDriver>(session: &mut S) {
+    session.flush_program_status();
+    session.flush_program_resume();
 }
 
 /// Write the title unless another program, such as an external editor, owns the
@@ -88,23 +104,34 @@ fn sync_terminal_title<S: TuiSessionDriver>(session: &mut S, event_channels: &Ev
 }
 
 /// Process an event-stream action (stop/start) that requires async work.
-async fn process_event_stream_action(
+async fn process_event_stream_action<B: Backend>(
     action: EventStreamAction,
+    terminal: &mut Terminal<B>,
+    output: &FrameWriter<impl io::Write>,
+    mouse_capture: bool,
     event_channels: &EventChannels,
     inputs: &mut EventListener,
     event_stream: &mut super::EventStreamController,
 ) {
-    match action {
+    let handover = match action {
+        EventStreamAction::Lend => lend_terminal(&mut output.clone(), mouse_capture),
+        EventStreamAction::Reclaim => reclaim_terminal(terminal, &mut output.clone(), mouse_capture),
         EventStreamAction::Stop => {
             event_channels.pause();
             event_stream.stop().await;
+            let lent = lend_terminal(&mut output.clone(), mouse_capture);
             super::terminal_io::drain_terminal_events();
             inputs.clear_queue();
+            lent
         }
         EventStreamAction::Start => {
             event_stream.start();
+            Ok(())
         }
-        EventStreamAction::None => {}
+        EventStreamAction::None => Ok(()),
+    };
+    if let Err(error) = handover {
+        tracing::warn!(%error, "failed to switch terminal modes for another program");
     }
 }
 
@@ -133,6 +160,7 @@ const DRAW_WARN_MS: u128 = 8;
 /// leverage latency improvement per Dan Luu's terminal latency research.
 fn render_if_dirty<B: Backend, S: TuiSessionDriver>(
     terminal: &mut Terminal<B>,
+    output: &FrameWriter<impl io::Write>,
     session: &mut S,
     event_channels: &EventChannels,
     cursor_steady: &mut bool,
@@ -183,9 +211,13 @@ fn render_if_dirty<B: Backend, S: TuiSessionDriver>(
     }
 
     let draw_started_at = Instant::now();
-    terminal
+    output.begin_frame().context("failed to begin a terminal frame")?;
+    let drawn = terminal
         .draw(|frame| session.render(frame))
-        .map_err(|e| anyhow::anyhow!("failed to draw inline session: {e}"))?;
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!("failed to draw inline session: {e}"));
+    let sent = output.end_frame().context("failed to send a frame to the terminal");
+    drawn.and(sent)?;
     vtcode_commons::startup_trace::record_first_render();
     let draw_elapsed = draw_started_at.elapsed();
     let input_to_draw_elapsed = input_started_at.map(|started| started.elapsed());
@@ -297,6 +329,7 @@ fn drain_coalesced<C: TuiCommand>(
 
 pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
     terminal: &mut Terminal<B>,
+    output: &FrameWriter<impl io::Write>,
     session: &mut S,
     commands: &mut UnboundedReceiver<S::Command>,
     events: &UnboundedSender<S::Event>,
@@ -305,6 +338,7 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
     runtime_options: DriveRuntimeOptions<S::Event>,
     event_stream: &mut super::EventStreamController,
 ) -> Result<()> {
+    let mouse_capture = runtime_options.fullscreen.mouse_capture;
     let mut cursor_steady = false;
     let mut mouse_pointer = MousePointerShape::Default;
     'main: loop {
@@ -327,7 +361,8 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
         }
         for command in ready {
             let action = handle_inline_command(terminal, session, inputs, &event_channels, command)?;
-            process_event_stream_action(action, &event_channels, inputs, event_stream).await;
+            process_event_stream_action(action, terminal, output, mouse_capture, &event_channels, inputs, event_stream)
+                .await;
         }
 
         sync_terminal_title(session, &event_channels);
@@ -343,7 +378,7 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
         }
 
         // Render if dirty (catches command-driven changes)
-        render_if_dirty(terminal, session, &event_channels, &mut cursor_steady, &mut mouse_pointer, None)?;
+        render_if_dirty(terminal, output, session, &event_channels, &mut cursor_steady, &mut mouse_pointer, None)?;
 
         if session.should_exit() {
             break 'main;
@@ -450,6 +485,7 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
 
                             render_if_dirty(
                                 terminal,
+                                output,
                                 session,
                                 &event_channels,
                                 &mut cursor_steady,
@@ -462,6 +498,7 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
                         session.handle_tick();
                         render_if_dirty(
                             terminal,
+                            output,
                             session,
                             &event_channels,
                             &mut cursor_steady,
@@ -484,6 +521,9 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
                         )?;
                         process_event_stream_action(
                             action,
+                            terminal,
+                            output,
+                            mouse_capture,
                             &event_channels,
                             inputs,
                             event_stream,
@@ -646,8 +686,16 @@ mod tests {
         let (_listener, channels) = EventListener::new();
         channels.pause();
         session.mark_dirty();
-        render_if_dirty(&mut terminal, &mut session, &channels, &mut false, &mut MousePointerShape::Default, None)
-            .unwrap();
+        render_if_dirty(
+            &mut terminal,
+            &FrameWriter::new(io::sink()),
+            &mut session,
+            &channels,
+            &mut false,
+            &mut MousePointerShape::Default,
+            None,
+        )
+        .unwrap();
         assert!(session.take_redraw());
     }
 
@@ -689,8 +737,16 @@ mod tests {
         let (_listener, channels) = EventListener::new();
         session.apply_terminal_visibility_report(false);
         session.mark_dirty();
-        render_if_dirty(&mut terminal, &mut session, &channels, &mut false, &mut MousePointerShape::Default, None)
-            .unwrap();
+        render_if_dirty(
+            &mut terminal,
+            &FrameWriter::new(io::sink()),
+            &mut session,
+            &channels,
+            &mut false,
+            &mut MousePointerShape::Default,
+            None,
+        )
+        .unwrap();
         assert!(session.take_redraw(), "hidden skip must preserve the dirty flag");
     }
 
@@ -703,8 +759,16 @@ mod tests {
 
         session.apply_terminal_visibility_report(false);
         assert!(!session.take_redraw(), "hiding must not mark dirty");
-        render_if_dirty(&mut terminal, &mut session, &channels, &mut false, &mut MousePointerShape::Default, None)
-            .unwrap();
+        render_if_dirty(
+            &mut terminal,
+            &FrameWriter::new(io::sink()),
+            &mut session,
+            &channels,
+            &mut false,
+            &mut MousePointerShape::Default,
+            None,
+        )
+        .unwrap();
         assert!(!session.take_redraw(), "hidden turn with no changes stays clean");
 
         session.apply_terminal_visibility_report(true);

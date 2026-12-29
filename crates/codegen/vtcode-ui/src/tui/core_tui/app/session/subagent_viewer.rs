@@ -147,10 +147,15 @@ impl AppSession {
         };
         let transcript = &mut viewer.transcript;
         match key.code {
+            // Paging chords match Transcript Review.
+            KeyCode::Char('u' | 'U' | 'b' | 'B') if control => transcript.scroll_page_up(),
+            KeyCode::Char('d' | 'D' | 'f' | 'F') if control => transcript.scroll_page_down(),
+            KeyCode::Char(_) if control => return SubagentViewerKeyResult::Handled,
+            KeyCode::Char('b') => transcript.scroll_page_up(),
             KeyCode::Up | KeyCode::Char('k') => transcript.scroll_line_up(),
             KeyCode::Down | KeyCode::Char('j') => transcript.scroll_line_down(),
             KeyCode::PageUp => transcript.scroll_page_up(),
-            KeyCode::PageDown | KeyCode::Char(' ') => transcript.scroll_page_down(),
+            KeyCode::PageDown | KeyCode::Char(' ' | 'f') => transcript.scroll_page_down(),
             KeyCode::Home | KeyCode::Char('g') => transcript.scroll_to_top(),
             KeyCode::End | KeyCode::Char('G') => transcript.scroll_to_bottom(),
             _ => return SubagentViewerKeyResult::Handled,
@@ -211,6 +216,7 @@ impl AppSession {
         if hint_height > 0 {
             let hint_area = Rect::new(inner.x, inner.bottom() - 1, inner.width, 1);
             frame.render_widget(Paragraph::new(Line::styled(VIEWER_HINT, muted)), hint_area);
+            self.core.cta.register_key_hints(hint_area, VIEWER_HINT);
         }
         self.subagent_viewer = Some(viewer);
     }

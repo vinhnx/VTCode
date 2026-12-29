@@ -11,7 +11,7 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::Rect;
 
 use super::super::types::{ActivePlanEntry, ActivityState, LocalAgentEntry, LocalAgentKind};
 use super::mouse_selection::MouseSelectionState;

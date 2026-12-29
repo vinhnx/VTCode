@@ -217,15 +217,16 @@ fn render_shared_search_field(
     frame.render_stateful_widget(&input_widget, area, &mut input_state);
 }
 
+/// Returns the area of the footer lines, empty when there are none.
 pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
     frame: &mut Frame<'_>,
     area: Rect,
     sections: SharedListPanelSections,
     styles: SharedListPanelStyles,
     model: &mut M,
-) {
+) -> Rect {
     if area.width == 0 || area.height == 0 {
-        return;
+        return Rect::ZERO;
     }
     let inner = area;
     frame.render_widget(Block::default().style(styles.base_style), inner);
@@ -259,7 +260,7 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
 
     let chunks = Layout::vertical(constraints).split(inner);
     if chunks.is_empty() {
-        return;
+        return Rect::ZERO;
     }
     // Section text keeps the caller's `text_style` verbatim: adding `DIM`
     // here double-dims modal footers/hints (ratatui's `Cell::set_style`
@@ -301,14 +302,13 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
     }
 
     if idx >= chunks.len() {
-        return;
+        return Rect::ZERO;
     }
 
     let list_area = chunks[idx];
-    if footer_rows > 0
-        && let Some(footer_area) = chunks.get(idx + 1)
-    {
-        frame.render_widget(Paragraph::new(sections.footer).style(section_text_style), *footer_area);
+    let footer_area = chunks.get(idx + 1).copied().unwrap_or(Rect::ZERO);
+    if footer_rows > 0 {
+        frame.render_widget(Paragraph::new(sections.footer).style(section_text_style), footer_area);
     }
     model.set_viewport_rows(list_area.height);
 
@@ -337,6 +337,7 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
         model.set_selected(widget_state.selected);
         model.set_scroll_offset(widget_state.scroll_offset_index());
     }
+    footer_area
 }
 
 #[cfg(test)]

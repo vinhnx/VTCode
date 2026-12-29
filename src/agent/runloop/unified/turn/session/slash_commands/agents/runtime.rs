@@ -4,7 +4,7 @@ use anyhow::{Result, anyhow};
 use std::time::Duration;
 use vtcode_commons::modal_hints::truncate_modal_text;
 use vtcode_core::subagents::{BackgroundSubprocessEntry, SubagentStatusEntry};
-use vtcode_tui_runtime::utils::ansi::MessageStyle;
+use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{
     InlineListItem, InlineListSearchConfig, InlineListSelection, ListOverlayRequest, TransientEvent, TransientHotkey,
     TransientHotkeyAction, TransientHotkeyKey, TransientRequest, TransientSelectionChange, TransientSubmission,
@@ -13,6 +13,7 @@ use vtcode_ui::tui::app::{
 use crate::agent::runloop::unified::quit_guard::redeliver_quit;
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 
+use super::actions::subprocess_completion_identity;
 use super::{
     ACTIVE_AGENT_INSPECTOR_REFRESH_MS, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE, SUBPROCESS_ARCHIVE_PREFIX,
     SUBPROCESS_CANCEL_PREFIX, SUBPROCESS_STOP_PREFIX, SUBPROCESS_TRANSCRIPT_PREFIX, SlashCommandContext,
@@ -21,37 +22,9 @@ use super::{
     wait_for_list_modal_selection,
 };
 
-pub(super) async fn close_subagent_entry(
-    ctx: &mut SlashCommandContext<'_>,
-    controller: &std::sync::Arc<vtcode_core::subagents::SubagentController>,
-    id: &str,
-    display_label: &str,
-) -> Result<SlashCommandControl> {
-    controller.close(id).await?;
-    refresh_local_agents(ctx.handle, Some(controller), ctx.tool_registry.exec_session_manager()).await?;
-    ctx.renderer
-        .line(MessageStyle::Info, &format!("Closed delegated agent {display_label}."))?;
-    Ok(SlashCommandControl::Continue)
-}
-
-pub(super) async fn apply_background_subprocess_action(
-    ctx: &mut SlashCommandContext<'_>,
-    controller: &std::sync::Arc<vtcode_core::subagents::SubagentController>,
-    id: &str,
-    force: bool,
-) -> Result<BackgroundSubprocessEntry> {
-    let entry = if force {
-        controller.force_cancel_background(id).await?
-    } else {
-        controller.graceful_stop_background(id).await?
-    };
-    refresh_local_agents(ctx.handle, Some(controller), ctx.tool_registry.exec_session_manager()).await?;
-    Ok(entry)
-}
-
 pub(super) fn background_completion_control(entry: &BackgroundSubprocessEntry) -> SlashCommandControl {
     SlashCommandControl::BackgroundCompletionHandled {
-        completion_identity: format!("{}:{}", entry.id, entry.exec_session_id),
+        completion_identity: subprocess_completion_identity(entry),
     }
 }
 
@@ -485,7 +458,7 @@ pub(super) async fn show_background_subprocess_inspector(
                     let updated = controller.graceful_stop_background(&record_id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    render_subprocess_status(ctx, &updated)?;
+                    render_subprocess_status(ctx.renderer, &updated)?;
                     return Ok(background_completion_control(&updated));
                 }
                 return Ok(SlashCommandControl::Continue);
@@ -495,7 +468,7 @@ pub(super) async fn show_background_subprocess_inspector(
                     let updated = controller.force_cancel_background(&record_id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    render_subprocess_status(ctx, &updated)?;
+                    render_subprocess_status(ctx.renderer, &updated)?;
                     return Ok(background_completion_control(&updated));
                 }
                 return Ok(SlashCommandControl::Continue);
@@ -521,7 +494,7 @@ pub(super) async fn show_background_subprocess_inspector(
                     let updated = controller.graceful_stop_background(&record_id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    render_subprocess_status(ctx, &updated)?;
+                    render_subprocess_status(ctx.renderer, &updated)?;
                     return Ok(background_completion_control(&updated));
                 }
                 if selection_config_action(action.selection.as_ref(), SUBPROCESS_CANCEL_PREFIX).is_some()
@@ -530,7 +503,7 @@ pub(super) async fn show_background_subprocess_inspector(
                     let updated = controller.force_cancel_background(&record_id).await?;
                     refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager())
                         .await?;
-                    render_subprocess_status(ctx, &updated)?;
+                    render_subprocess_status(ctx.renderer, &updated)?;
                     return Ok(background_completion_control(&updated));
                 }
                 return Ok(SlashCommandControl::Continue);
@@ -813,28 +786,24 @@ pub(super) fn render_active_agent_status_text(
 }
 
 pub(super) fn render_background_subprocess_status_text(
-    ctx: &mut SlashCommandContext<'_>,
+    renderer: &mut AnsiRenderer,
     snapshot: &vtcode_core::subagents::BackgroundSubprocessSnapshot,
 ) -> Result<()> {
-    render_subprocess_status(ctx, &snapshot.entry)?;
+    render_subprocess_status(renderer, &snapshot.entry)?;
     if let Some(path) = snapshot.entry.transcript_path.as_ref().or(snapshot.entry.archive_path.as_ref()) {
-        ctx.renderer
-            .line(MessageStyle::Info, &format!("Transcript: {}", path.display()))?;
+        renderer.line(MessageStyle::Info, &format!("Transcript: {}", path.display()))?;
     }
     let preview = if snapshot.preview.trim().is_empty() {
         background_subprocess_preview_placeholder(&snapshot.entry)
     } else {
         snapshot.preview.clone()
     };
-    ctx.renderer.line(MessageStyle::Output, &format!("Preview: {preview}"))?;
+    renderer.line(MessageStyle::Output, &format!("Preview: {preview}"))?;
     Ok(())
 }
 
-pub(super) fn render_subprocess_status(
-    ctx: &mut SlashCommandContext<'_>,
-    entry: &BackgroundSubprocessEntry,
-) -> Result<()> {
-    ctx.renderer.line(
+pub(super) fn render_subprocess_status(renderer: &mut AnsiRenderer, entry: &BackgroundSubprocessEntry) -> Result<()> {
+    renderer.line(
         MessageStyle::Info,
         &format!(
             "{} {} pid {}",
@@ -843,10 +812,9 @@ pub(super) fn render_subprocess_status(
             entry.pid.map(|pid| pid.to_string()).unwrap_or_else(|| "-".to_string())
         ),
     )?;
-    ctx.renderer
-        .line(MessageStyle::Output, &format!("Summary: {}", background_subprocess_summary(entry)))?;
+    renderer.line(MessageStyle::Output, &format!("Summary: {}", background_subprocess_summary(entry)))?;
     if let Some(error) = entry.error.as_deref() {
-        ctx.renderer.line(MessageStyle::Error, &format!("Error: {error}"))?;
+        renderer.line(MessageStyle::Error, &format!("Error: {error}"))?;
     }
     Ok(())
 }
@@ -864,7 +832,7 @@ pub(super) async fn handle_list_subprocesses_text(ctx: &mut SlashCommandContext<
     }
 
     for entry in entries {
-        render_subprocess_status(ctx, &entry)?;
+        render_subprocess_status(ctx.renderer, &entry)?;
     }
 
     Ok(SlashCommandControl::Continue)

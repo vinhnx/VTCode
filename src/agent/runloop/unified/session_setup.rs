@@ -1,4 +1,5 @@
 mod editor;
+mod event_routes;
 mod goal_setup;
 mod hook_approval;
 mod init;
@@ -13,7 +14,7 @@ mod ui;
 pub(crate) use editor::EditorOpenRequest;
 #[cfg(test)]
 pub(crate) use editor::bounded_editor_open_requests;
-pub(crate) use editor::{EditorOpenDispatcher, EditorOpenRequestSender, spawn_editor_open_coordinator};
+pub(crate) use editor::{EditorOpenDispatcher, spawn_editor_open_coordinator};
 pub(crate) use goal_setup::prepare_goal_runtime;
 pub(crate) use init::active_deferred_tool_policy;
 pub(crate) use init::create_provider_client;

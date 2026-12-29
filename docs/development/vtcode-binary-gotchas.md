@@ -136,7 +136,7 @@ changing the runloop, update path, allocator, or request assembly.
   warnings, diffs, stderr,
   and result bodies retain their boundaries. Complete command output is available in Transcript Review through the
   configured primary binding (default `Ctrl+T`), interleaved with the rest of the conversation. Rich review mode is
-  default and the configured render binding (default `R`) switches to ANSI-free raw text; the visible review hint, close
+  default and the configured render binding (default `R`) switches to ANSI-free raw text; clickable tool rows, the close
   button, and shortcut guide are configurable.
 - Ordinary completed turns publish a non-empty final assistant response through both renderer and `ThreadEvent` harness
   paths. The approved-plan handoff is the control-flow exception: its outer loop creates the implementation request, so

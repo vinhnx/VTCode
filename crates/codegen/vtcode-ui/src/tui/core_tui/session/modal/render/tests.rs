@@ -809,7 +809,17 @@ fn status_strip_uses_tone_and_sits_above_hint() {
     let mut terminal = Terminal::new(TestBackend::new(60, 6)).expect("terminal");
     terminal
         .draw(|frame| {
-            render_modal_list(frame, area, &mut list, &styles, Some("Esc close"), None, false, Some(&status));
+            render_modal_list(
+                frame,
+                area,
+                &mut list,
+                &styles,
+                Some("Esc close"),
+                None,
+                false,
+                Some(&status),
+                &mut ModalRenderOutcome::default(),
+            );
         })
         .expect("render");
     let buffer = terminal.backend().buffer();

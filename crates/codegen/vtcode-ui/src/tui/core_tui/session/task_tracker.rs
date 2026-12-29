@@ -12,6 +12,8 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 use vtcode_commons::preview;
 
+use super::action::Action;
+use super::cta::CtaCommand;
 use super::*;
 use crate::tui::core_tui::types::{TaskTrackerRow, TaskTrackerTone};
 
@@ -53,7 +55,7 @@ impl Session {
 
     /// Paint the tracker below its top padding row at the top of
     /// `input_area`, returning the remainder for the input.
-    pub(crate) fn render_task_tracker(&self, frame: &mut Frame<'_>, input_area: Rect) -> Rect {
+    pub(crate) fn render_task_tracker(&mut self, frame: &mut Frame<'_>, input_area: Rect) -> Rect {
         let height = self.task_tracker_height(frame.area().height);
         let Some(row) = self.task_tracker.as_ref().filter(|_| height > 0 && input_area.height > height) else {
             return input_area;
@@ -61,13 +63,27 @@ impl Session {
         let padding_area = Rect::new(input_area.x, input_area.y, input_area.width, TASK_TRACKER_TOP_PADDING);
         let row_area =
             Rect::new(input_area.x, input_area.y + TASK_TRACKER_TOP_PADDING, input_area.width, TASK_TRACKER_HEIGHT);
-        let line = task_tracker_line(row, row_area.width, &TaskTrackerStyles::from_session(self));
+        let mut line = task_tracker_line(row, row_area.width, &TaskTrackerStyles::from_session(self));
+        if let Some(key) = self.primary_binding_label(Action::ToggleTaskPanel) {
+            push_right_aligned(&mut line, key, row_area.width, self.styles.muted_text_style());
+        }
         let buf = frame.buffer_mut();
         Clear.render(padding_area, buf);
         buf.set_style(padding_area, self.styles.default_style());
         buf.set_style(row_area, self.styles.default_style());
         buf.set_line(row_area.x, row_area.y, &line, row_area.width);
+        self.cta.register(row_area, CtaCommand::Action(Action::ToggleTaskPanel));
         Rect::new(input_area.x, input_area.y + height, input_area.width, input_area.height - height)
+    }
+}
+
+/// Append `text` at the right edge when it fits with a clear gap.
+fn push_right_aligned(line: &mut Line<'static>, text: &str, width: u16, style: Style) {
+    const MIN_GAP: usize = 2;
+    let used = line.width() + text.width();
+    if let Some(gap) = usize::from(width).checked_sub(used).filter(|gap| *gap >= MIN_GAP) {
+        line.push_span(Span::raw(" ".repeat(gap)));
+        line.push_span(Span::styled(text.to_owned(), style));
     }
 }
 

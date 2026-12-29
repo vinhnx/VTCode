@@ -34,6 +34,17 @@ fn handle_interrupt(session: &mut Session) -> Option<InlineEvent> {
 pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) -> Option<InlineEvent> {
     match action {
         Action::Interrupt => handle_interrupt(session),
+        // Readline's Ctrl+D: with a draft it deletes forward, so a slip never
+        // drops the draft. A key the user chose for exit always exits.
+        Action::Exit
+            if session.input_enabled
+                && !session.input_manager.content().is_empty()
+                && !session.rebindable_action_is_overridden(Action::Exit) =>
+        {
+            session.delete_char_forward();
+            session.mark_dirty();
+            None
+        }
         Action::Exit => {
             session.mark_dirty();
             Some(InlineEvent::Exit)
@@ -77,6 +88,7 @@ pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) 
                     session.input_manager.set_content(latest.label.clone());
                     session.input_compact_mode = session.input_compact_placeholder().is_some();
                     session.scroll_manager.set_offset(0);
+                    session.sync_follow_state();
                 }
                 session.mark_dirty();
                 Some(InlineEvent::EditQueue {

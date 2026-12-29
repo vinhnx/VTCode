@@ -296,7 +296,7 @@ pub(crate) fn render_wizard_modal_body(
                 _ => None,
             };
         }
-        outcome.list_area = Some(render_modal_list(
+        render_modal_list(
             frame,
             chunks[idx],
             &mut step.list,
@@ -305,16 +305,29 @@ pub(crate) fn render_wizard_modal_body(
             inline_editor.as_ref(),
             wizard_numbers,
             None,
-        ));
+            &mut outcome,
+        );
         idx += 1;
     }
 
     if hint_row_count > 0
         && let Some(hint_area) = chunks.get(idx)
     {
+        let hint_area = text_alignment_fn(*hint_area);
+        // A long line wraps. Only its first row keeps the column of each hint.
+        let mut row_offset = 0;
+        for line in &hint_lines {
+            let row = Rect {
+                y: hint_area.y + row_offset,
+                height: 1,
+                ..hint_area
+            };
+            outcome.push_hints(row.intersection(hint_area), std::slice::from_ref(line));
+            row_offset += wrapping::wrap_lines_preserving_urls(vec![line.clone()], content_width).len() as u16;
+        }
         render_modal_text_lines(
             frame,
-            text_alignment_fn(*hint_area),
+            hint_area,
             hint_lines,
             workspace_root,
             last_mouse_position,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::session::cta::CtaCommand;
 
 #[test]
 fn header_suggestions_do_not_show_memory_shortcut_when_enabled() {
@@ -326,6 +327,16 @@ fn background_shortcut_rebound_still_toggles_panel() {
     assert!(stale.is_none());
     assert!(session.local_agents_visible(), "unbound Ctrl+B must leave the panel alone");
 }
+/// Clickable agent hints of the composer status row, left to right.
+fn background_hits(session: &AppSession) -> Vec<Rect> {
+    let hits = session
+        .core
+        .cta
+        .areas(|command| matches!(command, CtaCommand::ToggleLocalAgents | CtaCommand::BackgroundOrDrawer));
+    let status_row = hits.iter().map(|hit| hit.y).max();
+    hits.into_iter().filter(|hit| Some(hit.y) == status_row).collect()
+}
+
 #[test]
 fn background_indicator_hit_targets_status_text() {
     let mut running = sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated);
@@ -333,25 +344,31 @@ fn background_indicator_hit_targets_status_text() {
 
     let mut session = app_session_with_input("", 0);
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
-    let _ = rendered_app_session_lines(&mut session, 20);
+    let lines = rendered_app_session_lines(&mut session, 20);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("Waiting on 1 agent... · ↓ or Alt+S local agents")),
+        "a separator keeps the status and its hint apart: {lines:?}"
+    );
 
-    let hits = session.core.background_indicator_hits();
+    let hits = background_hits(&session);
     assert!(!hits.is_empty(), "running background status should be clickable");
     let hit = hits[0];
     assert!(hit.height >= 1);
     assert!(hit.width > 0);
-    assert!(session.core.background_indicator_contains(hit.x, hit.y));
-    let outside = hit.x.saturating_add(hit.width).saturating_add(2);
+    assert!(session.core.cta.command_at(hit.x, hit.y).is_some());
+    let outside = hit.x.saturating_add(hit.width).saturating_add(1);
     if outside < VIEW_WIDTH {
         assert!(
-            !session.core.background_indicator_contains(outside, hit.y),
-            "columns past the indicator must not open the window"
+            session.core.cta.command_at(outside, hit.y).is_none(),
+            "columns past the indicator must not open the window: {hits:?}"
         );
     }
-    assert!(!session.core.background_indicator_contains(hit.x, hit.y.saturating_sub(1)));
+    assert!(session.core.cta.command_at(hit.x, hit.y.saturating_sub(1)).is_none());
 }
 #[test]
-fn combined_hint_hit_covers_key_background_not_local_agents_label() {
+fn combined_hint_separates_the_agents_and_background_hints() {
     let mut running = sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated);
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
 
@@ -363,7 +380,7 @@ fn combined_hint_hit_covers_key_background_not_local_agents_label() {
         "combined hint expected, got: {lines:?}"
     );
 
-    let hits = session.core.background_indicator_hits();
+    let hits = background_hits(&session);
     assert!(hits.len() >= 2, "expected activity + key-background hits, got {hits:?}");
     let key_hit = hits.last().copied().expect("key background hit");
     let activity_hit = hits[0];
@@ -372,23 +389,19 @@ fn combined_hint_hit_covers_key_background_not_local_agents_label() {
         "key hit must be disjoint from the activity span: {hits:?}"
     );
     // Positive: both the key label and the ` background` tail are clickable.
-    assert!(
-        session.core.background_indicator_contains(key_hit.x, key_hit.y),
-        "key label start must be clickable"
-    );
+    assert!(session.core.cta.command_at(key_hit.x, key_hit.y).is_some(), "key label start must be clickable");
     assert!(
         session
             .core
-            .background_indicator_contains(key_hit.x + key_hit.width.saturating_sub(1), key_hit.y),
+            .cta
+            .command_at(key_hit.x + key_hit.width.saturating_sub(1), key_hit.y)
+            .is_some(),
         "background tail must be clickable"
     );
-    // Negative: `Alt+S local agents` sits well left of `{key}` (the combined
-    // hint is `↓ or Alt+S local agents · {key} background`).
-    let alt_s_probe = key_hit.x.saturating_sub(6);
-    assert!(
-        !session.core.background_indicator_contains(alt_s_probe, key_hit.y),
-        "Alt+S local agents label must not be clickable (probe {alt_s_probe})"
-    );
+    // The hint reads `↓ or Alt+S local agents · {key} background`.
+    let agents_end = key_hit.x - 4;
+    assert_eq!(session.core.cta.command_at(agents_end, key_hit.y), Some(CtaCommand::ToggleLocalAgents));
+    assert_eq!(session.core.cta.command_at(agents_end + 1, key_hit.y), None, "the separator is not a hint");
 }
 #[test]
 fn click_on_background_indicator_toggles_window() {
@@ -405,12 +418,7 @@ fn click_on_background_indicator_toggles_window() {
     assert!(!session.local_agents_visible());
     let _ = rendered_app_session_lines(&mut session, 20);
 
-    let hit = session
-        .core
-        .background_indicator_hits()
-        .first()
-        .copied()
-        .expect("indicator hit");
+    let hit = background_hits(&session).first().copied().expect("indicator hit");
     let (tx, _rx) = unbounded_channel();
     let click = CrosstermEvent::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -424,12 +432,7 @@ fn click_on_background_indicator_toggles_window() {
 
     // Re-paint so the indicator hit rect is current while the window is open.
     let _ = rendered_app_session_lines(&mut session, 20);
-    let hit = session
-        .core
-        .background_indicator_hits()
-        .first()
-        .copied()
-        .expect("indicator hit while open");
+    let hit = background_hits(&session).first().copied().expect("indicator hit while open");
     let click = CrosstermEvent::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: hit.x,

@@ -11,6 +11,7 @@ use super::{Session, ToolOutputBlock};
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::session::action::Action;
 use crate::tui::core_tui::session::blank_status_marker;
+use crate::tui::core_tui::session::cta::{self, CtaCommand};
 use crate::tui::core_tui::session::list_panel::input_styles_from_theme;
 use crate::tui::core_tui::session::text_utils::strip_ansi_codes;
 use crate::tui::core_tui::style::{ratatui_color_from_ansi, ratatui_style_from_inline};
@@ -125,10 +126,6 @@ pub(crate) struct ToolOutputViewerState {
     focus_target: Option<u64>,
     viewer_area: Rect,
     content_area: Rect,
-    title_mode_hit_region: Option<Rect>,
-    hovered_mode_control: bool,
-    title_close_hit_region: Option<Rect>,
-    hovered_close_control: bool,
 }
 
 mod render;
@@ -147,58 +144,16 @@ fn rect_contains_or_empty(area: Rect, column: u16, row: u16) -> bool {
     (area.width == 0 || area.height == 0) || area.contains(Position { x: column, y: row })
 }
 
-fn opt_rect_contains(region: Option<Rect>, column: u16, row: u16) -> bool {
-    region.is_some_and(|area| area.contains(Position { x: column, y: row }))
-}
-
-fn set_hover(current: &mut bool, hovered: bool) -> bool {
-    if *current == hovered {
-        return false;
-    }
-    *current = hovered;
-    true
-}
-
-fn review_hint_binding(session: &Session) -> Option<&str> {
-    if !session.core.transcript_review_hints_visible() {
-        return None;
-    }
-    session.core.primary_binding_label(Action::OpenTranscriptReview)
-}
-
-pub(super) fn compact_activity_hint_text(session: &Session) -> Option<String> {
-    review_hint_binding(session).map(str::to_owned)
-}
-
 pub(super) fn compact_activity_segments(
     session: &Session,
     metadata: &vtcode_commons::ui_protocol::CompactActivityMetadata,
 ) -> Vec<crate::tui::core_tui::types::InlineSegment> {
     let styles = crate::tui::ui::shell_syntax::ShellLineStyles::from_session(session);
-    let mut segments = crate::tui::ui::shell_syntax::line_to_compact_segments(metadata, &styles);
-
-    if let Some(binding) = review_hint_binding(session) {
-        let separator_style = session.core.styles.default_inline_style().dim();
-        segments.push(crate::tui::core_tui::types::InlineSegment {
-            text: " · ".to_string(),
-            style: std::sync::Arc::new(separator_style),
-        });
-        // The binding alone is the affordance: underlined so it reads as
-        // clickable, and hit regions are derived from underlined spans, so
-        // clicking it opens review just like pressing it. Repeating
-        // explanatory words on every row is transcript noise.
-        let binding_style = session.core.styles.accent_inline_style().underline().bold();
-        segments.push(crate::tui::core_tui::types::InlineSegment {
-            text: binding.to_string(),
-            style: std::sync::Arc::new(binding_style),
-        });
-    }
-
-    segments
+    crate::tui::ui::shell_syntax::line_to_compact_segments(metadata, &styles)
 }
 
 pub(crate) fn render_tool_output_viewer(
-    session: &Session,
+    session: &mut Session,
     frame: &mut Frame<'_>,
     area: Rect,
     state: &mut ToolOutputViewerState,
@@ -210,48 +165,38 @@ pub(crate) fn render_tool_output_viewer(
     let title_prefix = " Transcript Review ";
     let status = format!(" {}", state.status_label());
     let mode_label = format!(" [{}] ", state.mode.label());
-    let mode_x = area
-        .x
-        .saturating_add(1)
-        .saturating_add(crate::tui::core_tui::session::text_utils::display_width(title_prefix) as u16)
-        .saturating_add(crate::tui::core_tui::session::text_utils::display_width(status.as_str()) as u16);
-    let mode_width = crate::tui::core_tui::session::text_utils::display_width(mode_label.as_str()) as u16;
-    state.title_mode_hit_region = (mode_width > 0 && mode_x < area.right())
-        .then(|| Rect::new(mode_x, area.y, mode_width.min(area.right().saturating_sub(mode_x)), 1));
     let close_label = if session.core.transcript_review_close_button_visible() {
         " [close] "
     } else {
         ""
     };
-    let close_x = mode_x.saturating_add(mode_width);
-    let close_width = crate::tui::core_tui::session::text_utils::display_width(close_label) as u16;
-    state.title_close_hit_region = (close_width > 0 && close_x < area.right())
-        .then(|| Rect::new(close_x, area.y, close_width.min(area.right().saturating_sub(close_x)), 1));
     state.set_viewer_area(area);
 
-    let mode_style = session.core.header_secondary_style().add_modifier(Modifier::BOLD).add_modifier(
-        if state.hovered_mode_control {
-            Modifier::REVERSED | Modifier::UNDERLINED
-        } else {
-            Modifier::empty()
-        },
-    );
-    let close_style = session.core.header_secondary_style().add_modifier(Modifier::BOLD).add_modifier(
-        if state.hovered_close_control {
-            Modifier::REVERSED | Modifier::UNDERLINED
-        } else {
-            Modifier::empty()
-        },
-    );
+    let control_style = session.core.header_secondary_style().add_modifier(Modifier::BOLD);
     let title = Line::from(vec![
         Span::styled(title_prefix, session.core.section_title_style().add_modifier(Modifier::BOLD)),
         Span::styled(status, session.core.header_secondary_style()),
-        Span::styled(mode_label, mode_style),
-        Span::styled(close_label, close_style),
+        Span::styled(mode_label.clone(), control_style),
+        Span::styled(close_label, control_style),
     ]);
+    // The title starts right of the corner and is cut at the opposite one.
+    let title_text = cta::line_text(&title);
+    let title_row = Rect::new(area.x.saturating_add(1), area.y, area.width.saturating_sub(2), 1);
     let block = Block::default().borders(Borders::ALL).title(title);
     frame.render_widget(Clear, area);
     frame.render_widget(block.clone(), area);
+    for (label, action) in [
+        (mode_label.as_str(), Action::ToggleTranscriptRenderMode),
+        (close_label, Action::OpenTranscriptReview),
+    ] {
+        let label = label.trim();
+        if !label.is_empty() {
+            session
+                .core
+                .cta
+                .register_text(title_row, &title_text, label, CtaCommand::Action(action));
+        }
+    }
     let inner = block.inner(area);
     if inner.width == 0 || inner.height == 0 {
         return;
@@ -296,6 +241,7 @@ pub(crate) fn render_tool_output_viewer(
     if show_footer {
         if let Some(hint) = transcript_review_shortcut_hint(session, show_search) {
             let footer_index = chunks.len().saturating_sub(1);
+            session.core.cta.register_key_hints(chunks[footer_index], &hint);
             frame.render_widget(
                 Paragraph::new(Line::styled(hint, session.core.styles.default_style().dim())),
                 chunks[footer_index],

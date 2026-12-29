@@ -320,6 +320,7 @@ mod tests {
     fn message_line(kind: InlineMessageKind, text: &str) -> MessageLine {
         MessageLine {
             diagnostic: None,
+            aside: false,
             kind,
             segments: vec![InlineSegment {
                 text: text.to_string(),

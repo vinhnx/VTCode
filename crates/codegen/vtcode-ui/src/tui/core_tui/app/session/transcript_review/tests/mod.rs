@@ -588,14 +588,7 @@ fn focused_review_jumps_to_the_requested_capture_in_a_group() {
 }
 
 #[test]
-fn compact_activity_hint_uses_the_primary_review_binding() {
-    let session = test_session();
-    let hint = compact_activity_hint_text(&session).expect("default review binding should have a hint");
-    assert_eq!(hint, "Ctrl+T");
-}
-
-#[test]
-fn compact_activity_hint_underlines_click_affordance() {
+fn compact_activity_rows_carry_no_shortcut_hint() {
     let session = test_session();
     let metadata = vtcode_commons::ui_protocol::CompactActivityMetadata {
         group_id: 7,
@@ -607,51 +600,7 @@ fn compact_activity_hint_underlines_click_affordance() {
     };
     let segments = compact_activity_segments(&session, &metadata);
     let text: String = segments.iter().map(|segment| segment.text.as_str()).collect();
-    assert!(text.contains("2 commands"));
-    assert!(text.contains("Ctrl+T"));
-    let action = segments
-        .iter()
-        .find(|segment| segment.text == "Ctrl+T")
-        .expect("click affordance");
-    assert!(action.style.effects.contains(anstyle::Effects::UNDERLINE));
-}
-
-#[test]
-fn compact_activity_hint_refreshes_when_review_binding_changes() {
-    let mut session = test_session();
-    session.handle_command(InlineCommand::RecordToolOutput {
-        id: 12,
-        lines: vec!["• Ran printf hint".to_string(), "  └ output".to_string()],
-    });
-    session.handle_command(InlineCommand::AppendCompactActivity(
-        vtcode_commons::ui_protocol::CompactActivityMetadata {
-            group_id: 12,
-            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
-            command: Some("printf hint".to_string().into()),
-            suffix: None,
-            review_anchor: Some(12),
-            review_anchors: vec![12],
-        },
-    ));
-
-    let initial = session.core.lines[0]
-        .segments
-        .iter()
-        .map(|segment| segment.text.as_str())
-        .collect::<String>();
-    assert!(initial.contains("Ctrl+T"));
-
-    let mut bindings = hashbrown::HashMap::new();
-    bindings.insert("open_transcript_review".to_string(), vec!["ctrl+x".to_string()]);
-    session.handle_command(InlineCommand::SetKeyBindings { bindings });
-
-    let refreshed = session.core.lines[0]
-        .segments
-        .iter()
-        .map(|segment| segment.text.as_str())
-        .collect::<String>();
-    assert!(refreshed.contains("Ctrl+X"));
-    assert!(!refreshed.contains("Ctrl+T"));
+    assert_eq!(text, "• Ran 2 commands");
 }
 
 #[test]
@@ -672,7 +621,6 @@ fn transcript_review_controls_follow_appearance_configuration() {
         "Agent TUI".to_string(),
     );
 
-    assert!(compact_activity_hint_text(&session).is_none());
     assert!(transcript_review_shortcut_hint(&session, false).is_none());
     assert!(transcript_review_shortcut_hint(&session, true).is_none());
     assert!(!session.core.transcript_review_close_button_visible());
@@ -689,39 +637,6 @@ fn transcript_review_controls_follow_appearance_configuration() {
     assert!(segs.len() > 1);
     let text: String = segs.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(text, "• Ran a command");
-    assert!(!text.contains("Ctrl+T"));
-}
-
-#[test]
-fn compact_activity_hint_updates_when_appearance_is_reloaded() {
-    let mut session = test_session();
-    session.handle_command(InlineCommand::RecordToolOutput {
-        id: 48,
-        lines: vec!["• Ran printf reload".to_string(), "  └ complete output".to_string()],
-    });
-    session.handle_command(InlineCommand::AppendCompactActivity(
-        vtcode_commons::ui_protocol::CompactActivityMetadata {
-            group_id: 48,
-            facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
-            command: Some("printf reload".to_string().into()),
-            suffix: None,
-            review_anchor: Some(48),
-            review_anchors: vec![48],
-        },
-    ));
-    // Count form plus the review hint segments (separator, binding).
-    assert!(session.core.lines[0].segments.len() > 3);
-    let hint_text: String = session.core.lines[0].segments.iter().map(|s| s.text.as_str()).collect();
-    assert!(hint_text.contains("Ctrl+T"));
-
-    let mut appearance = session.core.appearance.clone();
-    appearance.show_transcript_review_hints = false;
-    session.handle_command(InlineCommand::SetAppearance { appearance });
-
-    // Without hint, the count-form segments remain.
-    assert!(session.core.lines[0].segments.len() > 1);
-    let plain_text: String = session.core.lines[0].segments.iter().map(|s| s.text.as_str()).collect();
-    assert!(!plain_text.contains("click to expand"));
 }
 
 #[test]

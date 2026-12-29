@@ -15,6 +15,7 @@
 - Panic reports: redact before `0600` writes under `<state>/crash-reports`; 7d retention; never persist raw reports.
 - Every transcript append path captures `current_max_scroll_offset` then calls `adjust_scroll_after_change`, and batching stays in `append_inline` because per-chunk reflow dominates runtime.
 - `transcript_area` is the source of truth for scroll metrics and hit-testing, and modal list hit-testing must use `modal::visible_index_at_row` with the same inputs render used.
+- Clickable hints go through the per-frame registry in `session/cta/`: register only painted cells, call `occlude` for anything drawn on top, and run clicks through the same dispatch as the key. Hover paints over the finished frame, never into a cache.
 - Terminal restore is tracked only after a successful mutation, and render/finalize writes share the terminal-operation lock so no frame reaches main scrollback after restoration.
 
 ## Gotchas

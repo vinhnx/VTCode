@@ -114,6 +114,9 @@ impl PendingBackgroundCompletions {
             );
             return false;
         }
+        if event.termination_requested {
+            self.non_autonomous_identities.insert(identity.clone());
+        }
         self.events.insert(identity, event);
         true
     }

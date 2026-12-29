@@ -74,6 +74,7 @@ pub(crate) struct SessionState {
 
 pub(crate) struct SessionUISetup {
     pub settings_task_guard: BackgroundTaskGuard,
+    pub live_action_task_guard: BackgroundTaskGuard,
     pub renderer: AnsiRenderer,
     pub session: InlineSession,
     pub handle: InlineHandle,
@@ -95,7 +96,6 @@ pub(crate) struct SessionUISetup {
     pub startup_update_cached_notice: Option<StartupUpdateNotice>,
     pub startup_update_notice_rx: Option<tokio::sync::mpsc::UnboundedReceiver<StartupUpdateNotice>>,
     pub startup_update_task_guard: Option<BackgroundTaskGuard>,
-    pub editor_open_sender: crate::agent::runloop::unified::session_setup::EditorOpenRequestSender,
     pub editor_open_dispatcher: Arc<crate::agent::runloop::unified::session_setup::EditorOpenDispatcher>,
     pub editor_open_coordinator_task_guard: BackgroundTaskGuard,
     /// Shell exec-session handle and pty counter, re-bound after the late-filled

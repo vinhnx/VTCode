@@ -46,7 +46,7 @@ pub(in crate::agent::runloop::unified::turn) struct Setup<'a> {
     pub _startup_update_task_guard: Option<TaskGuard>,
     pub _editor_open_coordinator_task_guard: TaskGuard,
     pub _settings_task_guard: TaskGuard,
-    pub editor_open_sender: EditorOpenRequestSender,
+    pub _live_action_task_guard: TaskGuard,
     pub editor_open_dispatcher: Arc<EditorOpenDispatcher>,
     pub startup_update_notice_rx: Option<mpsc::UnboundedReceiver<StartupUpdateNotice>>,
     pub settings_receiver: mpsc::UnboundedReceiver<SessionSettingsControl>,

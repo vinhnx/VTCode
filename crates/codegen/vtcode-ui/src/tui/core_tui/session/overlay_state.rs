@@ -65,6 +65,15 @@ impl Session {
         self.active_overlay.is_some()
     }
 
+    /// Whether the active overlay offers a choice or a field, not only text.
+    pub(crate) fn overlay_awaits_answer(&self) -> bool {
+        match &self.active_overlay {
+            Some(ActiveOverlay::Modal(modal)) => modal.list.is_some() || modal.secure_prompt.is_some(),
+            Some(ActiveOverlay::Wizard(_)) => true,
+            None => false,
+        }
+    }
+
     pub(crate) fn modal_state(&self) -> Option<&ModalState> {
         self.active_overlay.as_ref().and_then(ActiveOverlay::as_modal)
     }
@@ -92,6 +101,9 @@ impl Session {
                 self.clear_last_overlay_list_cache();
                 self.activate_wizard_overlay(request);
             }
+        }
+        if self.overlay_awaits_answer() {
+            self.cta.prompt_shown();
         }
     }
 

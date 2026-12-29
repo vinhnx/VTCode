@@ -225,7 +225,7 @@ impl Widget for FooterWidget<'_> {
 
 /// Default keybind hints for different contexts
 pub mod hints {
-    pub(crate) const IDLE: &str = "? help • / command • @ file • Tab agent";
+    pub(crate) const IDLE: &str = "? help • / command • @ file • Shift+Tab agent";
     pub(crate) const PROCESSING: &str = vtcode_commons::stop_hints::STOP_HINT_COMPACT;
     pub(crate) const MODAL: &str = "↑↓ navigate • Enter select • Esc close";
     pub(crate) const EDITING: &str = "Enter run • Ctrl+Enter queue • /stop • ↑ history";

@@ -35,6 +35,8 @@ pub(super) struct InlineSink {
     pub(super) highlight_config: SyntaxHighlightingConfig,
     pub(super) table_max_width: Option<usize>,
     pub(super) table_max_width_override: Option<usize>,
+    /// Print rows beside the running turn (see `InlineHandle::append_aside`).
+    pub(super) aside: bool,
     /// Buffered transcript lines while a batched load is in progress.
     pending_transcript_batch: Option<Vec<InlineTranscriptLine>>,
 }
@@ -308,6 +310,7 @@ impl InlineSink {
             highlight_config,
             table_max_width: None,
             table_max_width_override: None,
+            aside: false,
             pending_transcript_batch: None,
         }
     }
@@ -339,6 +342,7 @@ impl InlineSink {
     fn append_transcript_line(&mut self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
         match self.pending_transcript_batch.as_mut() {
             Some(batch) => batch.push(InlineTranscriptLine { kind, segments }),
+            None if self.aside => self.handle.append_aside(kind, segments),
             None => self.handle.append_line(kind, segments),
         }
     }

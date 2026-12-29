@@ -24,9 +24,9 @@ use super::overlay::{
 use crate::tui::core_tui::session::config::AppearanceConfig;
 pub use crate::tui::core_tui::types::SubmittedInput;
 use crate::tui::core_tui::types::{
-    ActivePlanEntry, ActivityState, ExecSessionAction, InlineHeaderContext, InlineListItem, InlineListSearchConfig,
-    InlineListSelection, InlineMessageKind, InlineSegment, InlineTextStyle, InlineTheme, InlineTranscriptLine,
-    LocalAgentEntry, SecurePromptConfig,
+    ActivePlanEntry, ActivityState, EventCallback, ExecSessionAction, InlineHeaderContext, InlineListItem,
+    InlineListSearchConfig, InlineListSelection, InlineMessageKind, InlineSegment, InlineTextStyle, InlineTheme,
+    InlineTranscriptLine, LocalAgentEntry, SecurePromptConfig,
 };
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::queue::QueueEntrySnapshot;
@@ -87,6 +87,10 @@ pub enum SubmissionPhase {
 
 define_inline_message_commands! {
     pub enum InlineCommand {
+        /// Print rows beside the running turn. They never join its live block.
+        AppendAside {
+            lines: Vec<InlineTranscriptLine>,
+        },
         /// Report the progress of one submission. Handled by hosts.
         SetSubmissionPhase(SubmissionPhase),
         /// Report how much of the model's context window is in use. Handled by hosts.
@@ -228,6 +232,12 @@ define_inline_message_commands! {
         SetInputEnabled(bool),
         SetImageInputEnabled(bool),
         SetInput(String),
+        /// Put the text back that the user edited elsewhere, starting from
+        /// `draft`. Anything typed in the meantime stays.
+        ApplyEditedDraft {
+            draft: String,
+            edited: String,
+        },
         RestoreInputDraft(SubmittedInput),
         ApplySuggestedPrompt(String),
         SetInlinePromptSuggestion {
@@ -326,7 +336,6 @@ pub enum InlineEvent {
     ForceCancelPtySession,
     RequestInlinePromptSuggestion(String),
     CyclePrimaryAgent,
-    CyclePrimaryAgentPrevious,
     SelectPrimaryAgent {
         name: Option<String>,
     },
@@ -340,7 +349,7 @@ pub enum InlineEvent {
     WatchSubagentTranscript(Option<String>),
 }
 
-pub type InlineEventCallback = Arc<dyn Fn(&InlineEvent) + Send + Sync + 'static>;
+pub type InlineEventCallback = EventCallback<InlineEvent>;
 
 #[derive(Clone)]
 pub(crate) enum InlineCommandSender {
@@ -407,7 +416,6 @@ impl From<crate::tui::core_tui::types::InlineEvent> for InlineEvent {
                 Self::RequestInlinePromptSuggestion(draft)
             }
             crate::tui::core_tui::types::InlineEvent::CyclePrimaryAgent => Self::CyclePrimaryAgent,
-            crate::tui::core_tui::types::InlineEvent::CyclePrimaryAgentPrevious => Self::CyclePrimaryAgentPrevious,
             crate::tui::core_tui::types::InlineEvent::SelectPrimaryAgent { name } => Self::SelectPrimaryAgent { name },
             crate::tui::core_tui::types::InlineEvent::HistoryPrevious => Self::HistoryPrevious,
             crate::tui::core_tui::types::InlineEvent::HistoryNext => Self::HistoryNext,

@@ -95,6 +95,24 @@ fn help_modal_queues_behind_an_active_prompt() {
     assert_eq!(title(&session), "Keyboard Shortcuts", "queued help must resurface");
 }
 
+/// A preview requested by a click can arrive after an approval has opened.
+#[test]
+fn a_text_modal_queues_behind_a_prompt_that_awaits_an_answer() {
+    let mut session = build_session();
+    show_approval_modal(&mut session);
+    session.show_transient(TransientRequest::Modal(ModalOverlayRequest {
+        title: "Preview".to_string(),
+        lines: vec!["output".to_string()],
+        secure_prompt: None,
+        is_help_modal: false,
+    }));
+
+    let title = |session: &Session| session.modal_state().map(|modal| modal.title.clone()).unwrap_or_default();
+    assert_eq!(title(&session), "Command approval");
+    session.handle_command(InlineCommand::CloseTransient);
+    assert_eq!(title(&session), "Preview");
+}
+
 /// A blocking HITL prompt must become the *visible* overlay. Queueing it
 /// behind an already-active modal leaves the runtime waiting for input no
 /// visible UI can produce, so the session hangs on "Waiting for approval"

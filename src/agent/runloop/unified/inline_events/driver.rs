@@ -18,7 +18,7 @@ use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::overlay_prompt::is_answered_mid_turn;
 use crate::agent::runloop::unified::palettes::ActivePalette;
-use crate::agent::runloop::unified::session_setup::{EditorOpenDispatcher, EditorOpenRequestSender};
+use crate::agent::runloop::unified::session_setup::EditorOpenDispatcher;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::welcome::SessionBootstrap;
 use crate::updater::{StartupUpdateNotice, display_update_notice};
@@ -84,7 +84,6 @@ struct InlineEventLoop<'a> {
     thread_id: &'a str,
     lifecycle_hooks: Option<&'a LifecycleHookEngine>,
     harness_emitter: Option<&'a HarnessEventEmitter>,
-    editor_open_sender: &'a EditorOpenRequestSender,
     editor_open_dispatcher: Arc<EditorOpenDispatcher>,
     exec_sessions: Option<vtcode_core::tools::exec_session::ExecSessionManager>,
     tool_registry: Option<vtcode_core::tools::registry::ToolRegistry>,
@@ -126,7 +125,6 @@ impl<'a> InlineEventLoop<'a> {
             thread_id,
             lifecycle_hooks,
             harness_emitter,
-            editor_open_sender,
             editor_open_dispatcher,
             exec_sessions,
             tool_registry,
@@ -165,7 +163,6 @@ impl<'a> InlineEventLoop<'a> {
             thread_id,
             lifecycle_hooks,
             harness_emitter,
-            editor_open_sender,
             editor_open_dispatcher,
             exec_sessions,
             tool_registry,
@@ -367,7 +364,7 @@ impl<'a> InlineEventLoop<'a> {
             harness_emitter,
         );
 
-        context.set_editor_open_sink(self.editor_open_sender.clone(), self.editor_open_dispatcher.clone());
+        context.set_editor_open_dispatcher(self.editor_open_dispatcher.clone());
         if let Some(exec_sessions) = self.exec_sessions.clone() {
             context.set_exec_session_manager(exec_sessions);
         }
@@ -479,7 +476,6 @@ pub(crate) struct InlineEventLoopResources<'a> {
     pub thread_id: &'a str,
     pub lifecycle_hooks: Option<&'a LifecycleHookEngine>,
     pub harness_emitter: Option<&'a HarnessEventEmitter>,
-    pub editor_open_sender: &'a EditorOpenRequestSender,
     pub editor_open_dispatcher: Arc<EditorOpenDispatcher>,
     pub exec_sessions: Option<vtcode_core::tools::exec_session::ExecSessionManager>,
     pub tool_registry: Option<vtcode_core::tools::registry::ToolRegistry>,

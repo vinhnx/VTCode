@@ -60,8 +60,7 @@ use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSes
 use crate::agent::runloop::unified::run_loop_context::TurnRunId;
 use crate::agent::runloop::unified::session_settings::{SessionSettingsControl, SharedSettingsSnapshot};
 use crate::agent::runloop::unified::session_setup::{
-    EditorOpenDispatcher, EditorOpenRequestSender, active_deferred_tool_policy, prepare_goal_runtime,
-    refresh_tool_snapshot,
+    EditorOpenDispatcher, active_deferred_tool_policy, prepare_goal_runtime, refresh_tool_snapshot,
 };
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
@@ -208,7 +207,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         _startup_update_task_guard,
         _editor_open_coordinator_task_guard,
         _settings_task_guard,
-        editor_open_sender,
+        _live_action_task_guard,
         editor_open_dispatcher,
         startup_update_notice_rx,
         startup_update_cached_notice,
@@ -435,7 +434,7 @@ pub(super) async fn run_session_setup<'a>(state: SessionLoopState<'a>) -> Result
         _startup_update_task_guard,
         _editor_open_coordinator_task_guard,
         _settings_task_guard,
-        editor_open_sender,
+        _live_action_task_guard,
         editor_open_dispatcher,
         startup_update_notice_rx,
         settings_receiver,

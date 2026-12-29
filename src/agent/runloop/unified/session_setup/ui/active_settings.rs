@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use tokio::sync::mpsc;
 use vtcode_core::config::types::AgentConfig;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -9,8 +11,11 @@ use crate::agent::runloop::unified::session_settings::{
     read_settings_snapshot,
 };
 
+use crate::agent::runloop::unified::state::CtrlCState;
+
 use super::active_goal::BusyGoal;
 use super::active_quit::BusyQuit;
+use super::active_url::BusyUrl;
 
 enum Picker {
     Model(Box<ModelPickerState>),
@@ -21,23 +26,39 @@ pub(super) async fn run(
     settings: mpsc::UnboundedSender<SessionSettingsControl>,
     mut busy_goal: BusyGoal,
     mut busy_quit: BusyQuit,
+    mut busy_url: BusyUrl,
     handle: InlineHandle,
     config: AgentConfig,
     settings_snapshot: SharedSettingsSnapshot,
+    state: Arc<CtrlCState>,
 ) {
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let mut renderer = AnsiRenderer::with_inline_ui_aside(handle.clone());
     let mut picker = None;
     loop {
+        state.set_settings_dialog_open(picker.is_some() || busy_goal.has_pending());
         let event = tokio::select! {
             event = events.recv() => event,
             () = busy_quit.retry() => Some(InlineEvent::Exit),
+            url = busy_url.retry() => Some(InlineEvent::OpenUrl(url)),
         };
         let Some(event) = event else { return };
-        if busy_quit.answer(&event, &handle) {
+        if !state.is_settings_dialog_open() {
+            // A prompt replaced the dialog.
+            picker = None;
+            busy_goal.cancel();
+        }
+        if busy_quit.answer(&event, &handle) || busy_url.answer(&event, &handle) {
             continue;
         }
         match event {
+            InlineEvent::OpenUrl(url) => {
+                if busy_url.ask(url, &mut renderer, &handle) {
+                    picker = None;
+                    busy_goal.cancel();
+                }
+            }
             InlineEvent::Exit => {
+                busy_url.close(&handle);
                 if busy_quit.ask(&handle).await {
                     // The dialog replaced any open settings surface.
                     picker = None;
@@ -70,6 +91,14 @@ pub(super) async fn run(
                             MessageStyle::Info,
                             "The busy-turn model picker takes no arguments; opening the picker.",
                         );
+                    }
+                    // Loading the models can take a while. A prompt that opened
+                    // meanwhile would be replaced and never answered, so it
+                    // waits until the picker is on screen.
+                    let surface = state.open_mid_turn_dialog();
+                    if surface.is_none() && state.is_turn_active() {
+                        let _ = renderer.line(MessageStyle::Info, "Answer the open prompt first, then run /model.");
+                        continue;
                     }
                     // Read the shared snapshot at open time: it carries any
                     // idle `/model` change applied by the interaction loop, and

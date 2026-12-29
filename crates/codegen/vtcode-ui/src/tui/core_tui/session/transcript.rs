@@ -30,6 +30,15 @@ impl TranscriptScrollAnchor {
     }
 }
 
+/// One painted transcript row and the message that owns it.
+pub(crate) struct VisibleMessageRow {
+    pub(crate) index: usize,
+    /// Row in the whole reflowed transcript.
+    pub(crate) row: usize,
+    /// First inked row of its message.
+    pub(crate) leads: bool,
+}
+
 #[derive(Default, Clone)]
 pub struct CachedMessage {
     pub revision: u64,
@@ -400,6 +409,34 @@ impl Session {
             .filter(|flash| Instant::now() < flash.expires_at)?
             .line_idx;
         self.transcript_message_row_range(width, line_idx)
+    }
+
+    /// Each inked row in `rows`. Blank spacer rows belong to a message but
+    /// show nothing of it.
+    pub(crate) fn visible_message_rows(&mut self, width: u16, rows: std::ops::Range<usize>) -> Vec<VisibleMessageRow> {
+        let cache = self.ensure_reflow_cache(width);
+        let first = cache
+            .row_offsets
+            .partition_point(|&start| start <= rows.start)
+            .saturating_sub(1);
+        let mut visible = Vec::with_capacity(rows.len());
+        for (index, (&start, message)) in cache.row_offsets.iter().zip(&cache.messages).enumerate().skip(first) {
+            if start >= rows.end {
+                break;
+            }
+            let inked = message
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(_, line)| line.line.spans.iter().any(|span| !span.content.trim().is_empty()));
+            for (nth, (offset, _)) in inked.enumerate() {
+                let row = start + offset;
+                if rows.contains(&row) {
+                    visible.push(VisibleMessageRow { index, row, leads: nth == 0 });
+                }
+            }
+        }
+        visible
     }
 
     /// Return the reflowed row range occupied by one logical message.

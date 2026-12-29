@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use tempfile::TempDir;
 use vtcode_config::core::permissions::{AgentPermissionsConfig, PermissionDefault};
 use vtcode_config::{SubagentSource, SubagentSpec};
@@ -76,19 +77,6 @@ fn primary_agent_names_put_builtin_auto_last_before_custom_agents() {
             "zeta".to_string(),
         ]
     );
-}
-
-#[test]
-fn previous_primary_agent_name_cycles_through_explicit_builtin_order() {
-    let specs = vec![
-        test_subagent_spec("auto"),
-        test_subagent_spec("plan"),
-        test_subagent_spec("build"),
-        test_subagent_spec("duck"),
-    ];
-    let active = vtcode_core::primary_agent::ActivePrimaryAgent::from_spec(&specs[0]);
-
-    assert_eq!(previous_primary_agent_name(&active, &specs), Some("plan".to_string()));
 }
 
 #[test]

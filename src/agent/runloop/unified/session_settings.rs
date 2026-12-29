@@ -1,5 +1,6 @@
 use std::sync::{Arc, RwLock};
 
+use vtcode_core::config::ToolDisplayMode;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::ReasoningEffortLevel;
 
@@ -48,6 +49,22 @@ pub(crate) fn shared_settings_snapshot(
         effort,
         vt_cfg: vt_cfg.map(|cfg| Arc::new(cfg.clone())),
     }))
+}
+
+/// Follow a tool display mode that a click switched while the turn borrowed the
+/// configuration.
+pub(crate) fn sync_tool_display_mode(vt_cfg: Option<&mut VTCodeConfig>, mode: ToolDisplayMode) {
+    if let Some(cfg) = vt_cfg {
+        cfg.ui.tool_display_mode = mode;
+    }
+}
+
+/// What the transcript says after the tool display mode was switched.
+pub(crate) fn tool_display_mode_notice(mode: ToolDisplayMode) -> &'static str {
+    match mode {
+        ToolDisplayMode::Compact => "Tool summaries: compact",
+        ToolDisplayMode::Expanded | ToolDisplayMode::Unknown => "Tool summaries: expanded",
+    }
 }
 
 /// Read the current snapshot, recovering from a poisoned lock.

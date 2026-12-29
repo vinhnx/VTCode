@@ -26,7 +26,8 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
             lines: lines.clone(),
             link_ranges: link_ranges.clone(),
         },
-        InlineCommand::RecordToolOutput { .. }
+        InlineCommand::AppendAside { .. }
+        | InlineCommand::RecordToolOutput { .. }
         | InlineCommand::FocusTranscriptReview { .. }
         | InlineCommand::AppendToolOutputLine { .. }
         | InlineCommand::AppendCompactActivity(_)
@@ -79,6 +80,7 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         InlineCommand::SetLocalAgents { .. } => return None,
         InlineCommand::SetSubagentTranscript { .. } => return None,
         InlineCommand::SetActivePlan { .. } => return None,
+        InlineCommand::ApplyEditedDraft { .. } => return None,
         InlineCommand::SetArchivedHistory { .. } => return None,
         InlineCommand::UpdateFilePaletteSearch { .. } => return None,
         InlineCommand::SetSlashCommands { .. } => return None,
@@ -113,4 +115,17 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
             return None;
         }
     })
+}
+
+/// `edited` on top of whatever `composer` gained since it held `draft`.
+pub(super) fn keep_later_typing(composer: &str, draft: &str, edited: String) -> String {
+    let later = composer.strip_prefix(draft).unwrap_or(composer);
+    let mut input = edited;
+    if !later.is_empty() {
+        if !input.is_empty() && !input.ends_with('\n') {
+            input.push('\n');
+        }
+        input.push_str(later);
+    }
+    input
 }

@@ -108,6 +108,10 @@ so VT Code can read edited content back into the composer. When a launch waits f
 editor's wait flag if the configured command omitted it (`code` → `code --wait`, `zed`/`subl`/`mate` → `--wait`,
 `open -a …` → `open -W`); non-waiting real-file opens strip those flags.
 
+`Ctrl+G` and opening tool output in the editor also work while a turn runs. The TUI stays live beside an editor whose
+wait flag VT Code knows (`code`, `code-insiders`, `zed`, `subl`, `mate`, `open`), and text typed in the composer
+meanwhile is kept below the edited draft. Any other editor may need the terminal, so it is treated as terminal-based.
+
 ### Interactive controls
 
 You can manage this feature without editing TOML directly:
@@ -132,8 +136,9 @@ copy_on_select = true
 scroll_speed = 3
 ```
 
-- `mouse_capture` keeps mouse events inside VT Code for click-to-expand, click-to-position, link activation, and wheel
-  scrolling. Set it to `false` when you want the terminal's native text selection while keeping fullscreen rendering.
+- `mouse_capture` keeps mouse events inside VT Code for click-to-expand, click-to-position, link activation, clickable
+  shortcut hints, and wheel scrolling. Set it to `false` when you want the terminal's native text selection while
+  keeping fullscreen rendering.
 - `copy_on_select` controls whether text selected inside VT Code is copied automatically when the mouse selection ends
   (click-drag or double-click word select). Set it to `false` to copy manually instead: `Ctrl+C` copies a transcript or
   composer selection, and `Ctrl+O` copies the last agent response. The option is also editable from `/config` →
@@ -153,14 +158,16 @@ Transcript Review uses the same fullscreen rendering surface:
   review with search, paging, complete copy, and export controls, including from inline mode.
 - The configured `toggle_transcript_render_mode` binding (default `R`) toggles rich rendering and ANSI-free raw
   rendering.
-- Compact successful command rows are contiguous-only; their underlined shortcut suffix is clickable
-  when mouse capture is enabled and focuses the first capture in a group.
+- Compact successful command rows are contiguous-only. Clicking anywhere on a tool row opens its details when mouse capture
+  is enabled, and focuses the first capture in a group. `show_hints = false` makes the rows plain text again; the
+  review shortcut still works.
 - `[` hands the complete conversation to native terminal scrollback until you return.
 - `v` opens the complete conversation in your configured editor.
 - The title's `[close]` control and the footer shortcut guide are mouse/keyboard affordances for the review panel.
 - `open_transcript_review` and `toggle_transcript_render_mode` can be rebound through the existing keybinding
   configuration.
-- `Alt+O` remains a compatibility alias. If the review action is unbound, `Ctrl+T` remains readline transpose.
+- `Alt+O` remains a compatibility alias that opens and closes the review. If the review action is unbound, `Ctrl+T`
+  remains readline transpose.
 - The `focus_input` binding (default `Alt+I`) dismisses palettes, pickers, the review viewer, and modal search states
   and returns to the composer input. Unlike `Esc`, it never interrupts a running turn or clears input, and it leaves
   edit-approval diff previews open since those require an explicit decision.

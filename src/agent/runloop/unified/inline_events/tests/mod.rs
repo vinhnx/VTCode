@@ -117,6 +117,7 @@ fn ctrl_c_handles() -> (Arc<CtrlCState>, Arc<Notify>) {
 fn other_name(command: &InlineCommand) -> &'static str {
     match command {
         InlineCommand::Diagnostic(_) => "Diagnostic",
+        InlineCommand::AppendAside { .. } => "AppendAside",
         InlineCommand::ShowTransient { .. } => "ShowTransient",
         InlineCommand::AppendLine { .. } => "AppendLine",
         InlineCommand::AppendLines { .. } => "AppendLines",
@@ -165,6 +166,7 @@ fn other_name(command: &InlineCommand) -> &'static str {
         InlineCommand::SetInputEnabled(_) => "SetInputEnabled",
         InlineCommand::SetImageInputEnabled(_) => "SetImageInputEnabled",
         InlineCommand::SetInput(_) => "SetInput",
+        InlineCommand::ApplyEditedDraft { .. } => "ApplyEditedDraft",
         InlineCommand::RestoreInputDraft(_) => "RestoreInputDraft",
         InlineCommand::ApplySuggestedPrompt(_) => "ApplySuggestedPrompt",
         InlineCommand::SetInlinePromptSuggestion { .. } => "SetInlinePromptSuggestion",

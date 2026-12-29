@@ -94,6 +94,25 @@ impl InlineHandle {
         }
     }
 
+    /// Print one row while a turn may be running. The turn replaces its live
+    /// block by row count, so a plain append would be overwritten.
+    #[track_caller]
+    pub fn append_aside(&self, kind: InlineMessageKind, segments: Vec<InlineSegment>) {
+        if matches!(kind, InlineMessageKind::Error | InlineMessageKind::Warning) {
+            self.append_line(kind, segments);
+            return;
+        }
+        self.send_command(InlineCommand::AppendAside {
+            lines: vec![InlineTranscriptLine { kind, segments }],
+        });
+    }
+
+    /// Return an externally edited `draft` to the composer. Text typed since
+    /// the draft was taken is kept below it.
+    pub fn apply_edited_draft(&self, draft: String, edited: String) {
+        self.send_command(InlineCommand::ApplyEditedDraft { draft, edited });
+    }
+
     pub fn set_submission_phase(&self, phase: SubmissionPhase) {
         self.submission_open
             .store(phase == SubmissionPhase::Accepted, Ordering::Release);

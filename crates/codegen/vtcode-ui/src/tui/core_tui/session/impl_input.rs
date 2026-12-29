@@ -8,6 +8,7 @@ impl Session {
         self.lines
             .iter()
             .rev()
+            .skip(self.trailing_notice_count())
             .take_while(|line| line.kind == InlineMessageKind::Pty)
             .count()
     }

@@ -340,7 +340,7 @@ pub(super) struct RuntimeParts {
     pub(super) _startup_update_task_guard: Option<TaskGuard>,
     pub(super) _editor_open_coordinator_task_guard: TaskGuard,
     pub(super) _settings_task_guard: TaskGuard,
-    pub(super) editor_open_sender: EditorOpenRequestSender,
+    pub(super) _live_action_task_guard: TaskGuard,
     pub(super) editor_open_dispatcher: Arc<EditorOpenDispatcher>,
     pub(super) startup_update_notice_rx: Option<mpsc::UnboundedReceiver<StartupUpdateNotice>>,
     pub(super) startup_update_cached_notice: Option<StartupUpdateNotice>,
@@ -435,7 +435,7 @@ pub(super) async fn build_runtime_parts(
     let _startup_update_task_guard = ui_setup.startup_update_task_guard;
     let _editor_open_coordinator_task_guard = ui_setup.editor_open_coordinator_task_guard;
     let _settings_task_guard = ui_setup.settings_task_guard;
-    let editor_open_sender = ui_setup.editor_open_sender;
+    let _live_action_task_guard = ui_setup.live_action_task_guard;
     let editor_open_dispatcher = ui_setup.editor_open_dispatcher;
     let startup_update_cached_notice = ui_setup.startup_update_cached_notice;
     let startup_update_notice_rx = ui_setup.startup_update_notice_rx;
@@ -561,7 +561,7 @@ pub(super) async fn build_runtime_parts(
         _startup_update_task_guard,
         _editor_open_coordinator_task_guard,
         _settings_task_guard,
-        editor_open_sender,
+        _live_action_task_guard,
         editor_open_dispatcher,
         startup_update_notice_rx,
         session_bootstrap,

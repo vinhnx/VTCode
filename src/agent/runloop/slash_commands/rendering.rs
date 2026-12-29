@@ -148,15 +148,17 @@ pub(super) async fn render_help(
         renderer.line(MessageStyle::Info, "")?;
         renderer.line(MessageStyle::Info, "Interactive mode features:")?;
         renderer.line(MessageStyle::Info, "  Ctrl+C – Cancel current input or generation")?;
-        renderer.line(MessageStyle::Info, "  Ctrl+D – Exit VT Code session")?;
+        renderer
+            .line(MessageStyle::Info, "  Ctrl+D – Exit VT Code session (with a draft: delete the next character)")?;
         renderer.line(MessageStyle::Info, "  Ctrl+L – Clear screen (keep context)")?;
         renderer.line(MessageStyle::Info, "  Ctrl+R – Reverse search command history")?;
         renderer.line(MessageStyle::Info, "  /history – Open command history picker")?;
         renderer.line(MessageStyle::Info, "  Up/Down arrows – Navigate command history")?;
-        renderer.line(MessageStyle::Info, "  Enter – Submit now (or queue if a turn is active)")?;
-        renderer
-            .line(MessageStyle::Info, "  Tab – Accept suggestion, cycle primary agent when empty, or queue input")?;
-        renderer.line(MessageStyle::Info, "  Ctrl+Enter – Run now / steer the active turn")?;
+        renderer.line(MessageStyle::Info, "  Enter – Submit now (or steer the active turn)")?;
+        renderer.line(
+            MessageStyle::Info,
+            "  Tab or Ctrl+Enter – Queue input for the next turn (Tab accepts a visible suggestion first)",
+        )?;
         renderer.line(MessageStyle::Info, "  Shift+Tab – Cycle primary agent")?;
         renderer.line(MessageStyle::Info, "")?;
         renderer.line(MessageStyle::Info, "Multiline input:")?;

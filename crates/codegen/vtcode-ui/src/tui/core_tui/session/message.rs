@@ -5,6 +5,8 @@ use crate::tui::ui::tui::types::{InlineLinkRange, InlineLinkTarget, InlineMessag
 #[derive(Clone)]
 pub struct MessageLine {
     pub diagnostic: Option<Box<super::diagnostics::DiagnosticPresentation>>,
+    /// Printed beside the running turn, so no live block of that turn owns it.
+    pub aside: bool,
     pub kind: InlineMessageKind,
     pub segments: Vec<InlineSegment>,
     pub link_ranges: Vec<InlineLinkRange>,

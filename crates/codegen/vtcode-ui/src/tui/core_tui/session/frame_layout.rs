@@ -19,6 +19,7 @@ pub(crate) struct SessionFrameLayout {
 impl Session {
     pub(crate) fn begin_frame(&mut self, frame: &mut Frame<'_>) -> Option<Rect> {
         self.set_progress_area(None);
+        self.cta.clear_regions();
         let viewport = frame.area();
         if viewport.height == 0 || viewport.width == 0 {
             return None;
@@ -106,6 +107,7 @@ impl Session {
     }
 
     pub(crate) fn finalize_mouse_selection(&mut self, frame: &mut Frame<'_>, viewport: Rect) {
+        self.paint_cta_hover(frame.buffer_mut());
         if !self.mouse_selection.has_selection && !self.mouse_selection.is_selecting {
             return;
         }

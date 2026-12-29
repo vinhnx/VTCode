@@ -5,7 +5,7 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use super::TurnLoopContext;
 use super::context::effective_vt_cfg;
 use crate::agent::runloop::unified::model_selection::{ModelSwitchCompactionTargets, finalize_model_selection};
-use crate::agent::runloop::unified::session_settings::SessionSettingsControl;
+use crate::agent::runloop::unified::session_settings::{SessionSettingsControl, sync_tool_display_mode};
 use crate::agent::runloop::unified::turn::turn_loop_helpers::{PrecomputedTurnConfig, extract_turn_config};
 
 /// Consume completed selections just before the next model request is built.
@@ -13,6 +13,9 @@ pub(super) async fn apply_pending_session_settings(
     ctx: &mut TurnLoopContext<'_>,
     working_history: &mut Vec<uni::Message>,
 ) -> Result<bool> {
+    if let Some(vt_cfg) = ctx.live_vt_cfg.as_deref_mut() {
+        sync_tool_display_mode(vt_cfg.as_mut(), ctx.renderer.tool_display_mode());
+    }
     let mut controls = Vec::new();
     if let Some(settings) = ctx.settings.as_mut() {
         while let Ok(control) = settings.receiver.try_recv() {

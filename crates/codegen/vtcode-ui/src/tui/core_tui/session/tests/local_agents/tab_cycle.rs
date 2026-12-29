@@ -23,7 +23,7 @@ fn tab_cycles_primary_agent_when_composer_is_empty() {
 
     let cycle = session.process_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
 
-    assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgentPrevious)));
+    assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
 fn tab_character_cycles_primary_agent_when_composer_is_empty() {
@@ -148,15 +148,6 @@ fn tab_cycles_primary_agent_when_queued_input_exists() {
     assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
-fn shift_tab_cycles_previous_primary_agent() {
-    let mut session = app_session_with_input("", 0);
-    load_primary_agent_palette(&mut session);
-
-    let event = session.process_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
-
-    assert!(matches!(event, Some(app_types::InlineEvent::CyclePrimaryAgentPrevious)));
-}
-#[test]
 fn tab_does_not_cycle_primary_agent_in_building_recovery_or_blocked_states() {
     for state in [ActivityState::Building, ActivityState::Recovery, ActivityState::Blocked] {
         // Plain Tab never cycles (it enqueues); Shift+Tab cycling stays locked.
@@ -166,10 +157,7 @@ fn tab_does_not_cycle_primary_agent_in_building_recovery_or_blocked_states() {
 
         let tab = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
         assert!(
-            !matches!(
-                tab,
-                Some(app_types::InlineEvent::CyclePrimaryAgent | app_types::InlineEvent::CyclePrimaryAgentPrevious)
-            ),
+            !matches!(tab, Some(app_types::InlineEvent::CyclePrimaryAgent)),
             "plain Tab must not cycle in {state:?}, got {tab:?}"
         );
 

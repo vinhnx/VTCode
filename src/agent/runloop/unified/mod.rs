@@ -48,6 +48,7 @@ mod status_line;
 mod status_line_command;
 pub(crate) mod stop_requests;
 pub(crate) mod stream_sanitization;
+mod text_editor;
 pub(crate) mod tool_catalog;
 pub(crate) mod tool_output_handler;
 mod tool_pipeline;

@@ -48,7 +48,7 @@ pub(crate) fn request_local_cancel(ctrl_c_state: &Arc<CtrlCState>, ctrl_c_notify
 /// A running turn only watches [`CtrlCState`]/[`Notify`]; `InlineEvent`s
 /// queued in the session channel are not polled mid-turn. The TUI bridges
 /// this gap with a send-time event callback
-/// (`session_setup::build_session_event_callback`), but host sessions have no
+/// (`session_setup::event_routes`), but host sessions have no
 /// TUI worker to invoke one — so the runloop publishes its handles here and
 /// the host fires [`request_local_cancel`] directly.
 pub(crate) type StopHandles = (Arc<CtrlCState>, Arc<Notify>);

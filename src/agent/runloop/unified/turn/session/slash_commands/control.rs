@@ -5,7 +5,7 @@ use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::hooks::SessionEndReason;
 use vtcode_core::llm::provider::MessageRole;
 use vtcode_core::notifications::{NotificationEvent, send_global_notification_force};
-use vtcode_tui_runtime::utils::ansi::MessageStyle;
+use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_tui_runtime::utils::transcript;
 
 use crate::agent::runloop::unified::palettes::ActivePalette;
@@ -314,11 +314,15 @@ pub(crate) async fn handle_clear_screen(ctx: SlashCommandContext<'_>) -> Result<
         )?;
         return Ok(SlashCommandControl::Continue);
     }
-    ctx.renderer.clear_screen();
-    ctx.renderer
-        .line(MessageStyle::Info, "Cleared screen. Conversation context is preserved.")?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    clear_screen(ctx.renderer)?;
     Ok(SlashCommandControl::Continue)
+}
+
+/// Empty the transcript view and keep the conversation.
+pub(crate) fn clear_screen(renderer: &mut AnsiRenderer) -> Result<()> {
+    renderer.clear_screen();
+    renderer.line(MessageStyle::Info, "Cleared screen. Conversation context is preserved.")?;
+    renderer.line_if_not_empty(MessageStyle::Output)
 }
 
 pub(crate) async fn handle_show_transcript_stats(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {

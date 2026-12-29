@@ -113,9 +113,10 @@ fn copy_selected_input_if_requested(session: &mut Session, key: &KeyEvent, has_c
 }
 
 pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<InlineEvent> {
-    let key = action::normalize_terminal_control_event(key);
+    let key = action::normalize_terminal_event(key);
     if !session.has_active_overlay()
         && key.code == KeyCode::F(8)
+        && session.bindings.resolve(&key).is_none()
         && key.kind != KeyEventKind::Release
         && session.toggle_latest_diagnostic()
     {
@@ -287,14 +288,12 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
         }
     }
 
-    // Binding store: resolve user-rebindable actions first. Readline editing
-    // shortcuts remain owned by the hardcoded composer paths below.
-    if let Some(action) = session.bindings.resolve(&key) {
-        let is_readline_key = action::is_readline_editing_key(&key);
-        let is_app_owned_action = matches!(action, Action::OpenTranscriptReview | Action::ToggleTranscriptRenderMode);
-        if !is_readline_key && !is_app_owned_action {
-            return action::dispatch_rebindable_action(session, action);
-        }
+    // Binding store: resolve user-rebindable actions before the fixed composer
+    // keys below, so a key the user configured always wins.
+    if let Some(action) = session.bindings.resolve(&key)
+        && !matches!(action, Action::OpenTranscriptReview | Action::ToggleTranscriptRenderMode)
+    {
+        return action::dispatch_rebindable_action(session, action);
     }
 
     // Emacs/readline character shortcuts dispatch before the main match;
@@ -307,32 +306,25 @@ pub(super) fn process_key(session: &mut Session, key: KeyEvent) -> Option<Inline
         // --- Context-sensitive keys (too complex to rebind) ---
         KeyCode::Esc => handle_escape_key(session),
         KeyCode::Enter => handle_enter_key(session, has_control, has_shift, has_alt),
-        KeyCode::Tab => handle_tab_key(session, &key, has_shift),
+        KeyCode::Tab => handle_tab_key(session),
         KeyCode::BackTab => handle_backtab_key(session, &key),
-        KeyCode::Backspace => handle_backspace_key(session, has_alt, has_command),
-        KeyCode::Delete => handle_delete_key(session, has_alt, has_command),
+        KeyCode::Backspace => handle_backspace_key(session, has_control || has_alt, has_command),
+        KeyCode::Delete => handle_delete_key(session, has_control || has_alt, has_command),
         KeyCode::Left => handle_left_key(session, has_shift, has_control, has_command, has_alt),
-        KeyCode::Right => handle_right_key(session, has_shift, has_command, has_alt),
+        KeyCode::Right => handle_right_key(session, has_shift, has_command, has_control || has_alt),
         KeyCode::Home => handle_home_key(session, has_shift),
         KeyCode::End => handle_end_key(session, has_shift),
 
         // --- Character input ---
-        KeyCode::Char(ch) => handle_char_key(session, &key, ch, has_control, has_shift, has_alt, has_command),
+        KeyCode::Char(ch) => handle_char_key(session, ch, has_control, has_alt, has_command),
         _ => None,
     }
 }
 
 fn can_cycle_primary_agent(session: &Session, key: &KeyEvent) -> bool {
-    // Agent/mode switching lives on Shift+Tab only (BackTab). Plain Tab
-    // enqueues the draft like Ctrl+Enter, so it must not cycle.
-    // Crossterm reports Shift+Tab as BackTab (with or without SHIFT bit);
-    // some terminals report Tab+SHIFT instead — accept both.
-    let valid_modifiers = match key.code {
-        KeyCode::BackTab => key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT,
-        KeyCode::Tab => key.modifiers == KeyModifiers::SHIFT,
-        KeyCode::Char('\t') => key.modifiers == KeyModifiers::SHIFT,
-        _ => false,
-    };
+    // Agent/mode switching lives on Shift+Tab only; plain Tab enqueues the
+    // draft like Ctrl+Enter. Every encoding of Shift+Tab is normalized to this.
+    let valid_modifiers = key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT;
     valid_modifiers && !session.has_active_overlay()
 }
 

@@ -10,7 +10,7 @@ use crate::tui::config::types::UiSurfacePreference;
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::tui::log::{LOG_QUEUE_CAPACITY, clear_tui_log_sender, register_tui_log_sender, set_log_theme_name};
 
-type EventCallback<E> = std::sync::Arc<dyn Fn(&E) + Send + Sync + 'static>;
+use crate::tui::core_tui::types::{EventCallback, EventCallbackRef};
 
 pub trait TuiCommand {
     fn is_suspend_event_loop(&self) -> bool;
@@ -39,15 +39,11 @@ pub trait TuiSessionDriver {
     type Event;
 
     fn handle_command(&mut self, command: Self::Command);
-    #[expect(
-        clippy::type_complexity,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
     fn handle_event(
         &mut self,
         event: crossterm::event::Event,
         events: &UnboundedSender<Self::Event>,
-        callback: Option<&(dyn Fn(&Self::Event) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, Self::Event>>,
     );
     fn handle_tick(&mut self);
     /// Whether the session needs active-rate ticks (animations or transient
@@ -84,7 +80,7 @@ pub trait TuiSessionDriver {
     fn has_status_spinner(&self) -> bool;
     fn thinking_spinner_active(&self) -> bool;
     fn has_active_navigation_ui(&self) -> bool;
-    fn apply_coalesced_scroll(&mut self, line_delta: i32, page_delta: i32);
+    fn apply_coalesced_scroll(&mut self, line_delta: i32);
     fn set_show_logs(&mut self, show: bool);
     fn set_active_pty_sessions(&mut self, sessions: Option<std::sync::Arc<std::sync::atomic::AtomicUsize>>);
     fn set_workspace_root(&mut self, root: Option<std::path::PathBuf>);
@@ -129,6 +125,8 @@ pub(crate) use super::types::PreviewCallback;
 
 mod drive;
 mod events;
+mod frame_writer;
+mod handover;
 mod signal;
 mod surface;
 pub(crate) mod terminal_io;
@@ -136,6 +134,7 @@ mod terminal_modes;
 
 use drive::{DriveRuntimeOptions, drive_terminal};
 use events::{EventListener, EventSender, spawn_event_loop};
+use frame_writer::FrameWriter;
 use signal::SignalCleanupGuard;
 use surface::TerminalSurface;
 use terminal_io::{drain_terminal_events, finalize_terminal, prepare_terminal};
@@ -334,7 +333,8 @@ where
     session.update_terminal_title();
     super::session::terminal_title::apply_iterm2_profile_once();
 
-    let backend = CrosstermBackend::new(stderr);
+    let output = FrameWriter::new(stderr);
+    let backend = CrosstermBackend::new(output.clone());
     let mut terminal = Terminal::new(backend).context("failed to initialize inline terminal")?;
     prepare_terminal(&mut terminal)?;
 
@@ -378,6 +378,7 @@ where
 
     let drive_result = drive_terminal(
         &mut terminal,
+        &output,
         &mut session,
         &mut commands,
         &events,

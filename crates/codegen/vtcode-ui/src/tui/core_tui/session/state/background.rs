@@ -50,23 +50,6 @@ impl Session {
         self.background_finished_count > 0
     }
 
-    pub(crate) fn set_background_indicator_hits(&mut self, hits: Vec<Rect>) {
-        if self.background_indicator_hits != hits {
-            self.background_indicator_hits = hits;
-            self.mark_dirty();
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn background_indicator_hits(&self) -> &[Rect] {
-        &self.background_indicator_hits
-    }
-
-    pub(crate) fn background_indicator_contains(&self, column: u16, row: u16) -> bool {
-        let pos = Position { x: column, y: row };
-        self.background_indicator_hits.iter().any(|area| area.contains(pos))
-    }
-
     /// Input-status indicator while background tasks run. The wording contains
     /// a shimmer needle (`running `) so [`status_requires_shimmer`] animates it
     /// through the shared loading path. When nothing is live but finished

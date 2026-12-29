@@ -144,6 +144,7 @@ impl Session {
         let index = self.lines.len();
         self.lines.push(MessageLine {
             diagnostic: None,
+            aside: false,
             kind,
             segments,
             link_ranges: Vec::new(),
@@ -353,7 +354,23 @@ impl Session {
         self.restore_pinned_anchor(pinned);
     }
 
-    /// Replace the last N message lines with new lines
+    /// Diagnostic rows and rows printed beside the turn at the end of the
+    /// transcript. A live block counts only its own rows, so it stays above them.
+    pub(crate) fn trailing_notice_count(&self) -> usize {
+        self.lines
+            .iter()
+            .rev()
+            .take_while(|line| line.aside || line.diagnostic.is_some())
+            .count()
+    }
+
+    /// Rows that stay below a live block of `count` rows. A new block (no rows
+    /// yet) starts at the end.
+    pub(crate) fn notices_below_live_block(&self, count: usize) -> usize {
+        if count == 0 { 0 } else { self.trailing_notice_count() }
+    }
+
+    /// Replace the last N message lines with new lines, above trailing notices.
     pub(crate) fn replace_last(
         &mut self,
         count: usize,
@@ -361,7 +378,8 @@ impl Session {
         lines: Vec<Vec<InlineSegment>>,
         link_ranges: Option<Vec<Vec<InlineLinkRange>>>,
     ) {
-        self.replace_before_tail(0, count, kind, lines, link_ranges);
+        let tail = self.notices_below_live_block(count);
+        self.replace_before_tail(tail, count, kind, lines, link_ranges);
     }
 
     /// Replace the `count` lines above the last `tail` lines, which stay.
@@ -388,6 +406,7 @@ impl Session {
             let revision = self.next_revision();
             self.lines.push(MessageLine {
                 diagnostic: None,
+                aside: false,
                 kind,
                 segments,
                 link_ranges: link_ranges.next().unwrap_or_default(),
@@ -651,6 +670,7 @@ impl Session {
         let index = self.lines.len();
         self.lines.push(MessageLine {
             diagnostic: None,
+            aside: false,
             kind,
             segments: vec![InlineSegment {
                 text: text.to_owned(),

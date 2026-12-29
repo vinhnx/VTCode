@@ -2,7 +2,18 @@ use std::future::Future;
 use std::time::Duration;
 
 use anyhow::Result;
+use tokio::sync::Mutex;
 use vtcode_ui::tui::app::InlineHandle;
+
+/// The terminal has one owner. Clicks open editors from several tasks, and two
+/// that both suspend the TUI would fight over stdin and restore it too early.
+static TERMINAL: Mutex<()> = Mutex::const_new(());
+
+/// Hold the terminal, so that a test's editor launch never starts.
+#[cfg(test)]
+pub(crate) async fn occupy_terminal() -> tokio::sync::MutexGuard<'static, ()> {
+    TERMINAL.lock().await
+}
 
 /// Runs `launch` on a blocking thread via `spawn_blocking`, giving the
 /// external application exclusive access to the terminal while it runs.
@@ -25,6 +36,7 @@ where
     F: FnOnce() -> Result<T> + Send + 'static,
     T: Send + 'static,
 {
+    let owner = if suspend_tui { Some(TERMINAL.lock().await) } else { None };
     // Create the owned guard on the async side — this suspends the TUI event
     // stream immediately.
     let guard = OwnedTuiSuspensionGuard::new(handle.clone(), suspend_tui);
@@ -40,6 +52,8 @@ where
     // task continues to completion. The guard drops inside the closure when
     // the editor exits, restoring the TUI at the right time.
     tokio::task::spawn_blocking(move || {
+        // Dropped in reverse order: the TUI is back before the next owner.
+        let _owner = owner;
         let _guard = guard;
         launch()
     })
@@ -56,6 +70,7 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<T>>,
 {
+    let _owner = if suspend_tui { Some(TERMINAL.lock().await) } else { None };
     // The async path uses a borrowed guard on the async stack. If the task is
     // cancelled, the future is dropped and the guard restores the TUI
     // immediately — which is correct here because the async launch future is

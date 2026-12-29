@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use ratatui::{
+    layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Paragraph, Wrap},
@@ -11,6 +12,7 @@ use crate::tui::core_tui::blocked_status;
 use crate::tui::core_tui::style::convert_style;
 
 use super::super::types::{InlineHeaderContext, InlineHeaderHighlight};
+use super::cta::{CtaCommand, line_text};
 use super::styling::muted_color;
 use super::terminal_capabilities;
 use super::utils::line_truncation::truncate_line_with_ellipsis_if_overflow;
@@ -706,6 +708,26 @@ impl Session {
         }
 
         Some(Line::from(spans))
+    }
+
+    /// Make the shortcuts of [`Self::header_suggestions_line`] clickable in a
+    /// header line painted at `row`.
+    pub(crate) fn register_header_ctas(&mut self, row: Rect, line: &Line<'_>) {
+        let has_agents = self.has_local_agents();
+        let count_badge = self.background_header_badge_text();
+        if !has_agents && count_badge.is_none() && !self.has_active_foreground_pty() {
+            return;
+        }
+        let text = line_text(line);
+        if let Some(badge) = count_badge {
+            self.cta.register_text(row, &text, &badge, CtaCommand::ToggleLocalAgents);
+        }
+        if has_agents {
+            self.cta
+                .register_text(row, &text, "Alt+S agents", CtaCommand::ToggleLocalAgents);
+        }
+        let background = format!("{} background", self.background_shortcut_label());
+        self.cta.register_text(row, &text, &background, CtaCommand::BackgroundOrDrawer);
     }
 
     pub(crate) fn section_title_style(&self) -> Style {

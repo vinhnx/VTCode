@@ -8,7 +8,6 @@ pub(crate) enum InlineLoopAction {
     SubmitPrompt(SubmittedInput),
     SubmitQueued(super::queue::QueuedInput),
     CyclePrimaryAgent,
-    CyclePrimaryAgentPrevious,
     SelectPrimaryAgent {
         name: Option<String>,
     },

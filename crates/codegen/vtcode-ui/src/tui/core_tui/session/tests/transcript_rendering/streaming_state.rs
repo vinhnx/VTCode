@@ -133,6 +133,7 @@ fn agent_to_tool_has_single_blank() {
     use crate::tui::core_tui::types::InlineMessageKind as Kind;
     let agent_line = MessageLine {
         diagnostic: None,
+        aside: false,
         kind: Kind::Agent,
         segments: vec![make_segment("hello")],
         link_ranges: vec![],
@@ -140,6 +141,7 @@ fn agent_to_tool_has_single_blank() {
     };
     let tool_line = MessageLine {
         diagnostic: None,
+        aside: false,
         kind: Kind::Info,
         segments: vec![make_segment("• Search code")],
         link_ranges: vec![],

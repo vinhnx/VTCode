@@ -100,11 +100,12 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
                 query: filter.to_owned(),
             }
         });
+    let hints = slash_palette_hints(session);
     let sections = SharedListPanelSections {
         header: Vec::new(),
         info: Vec::new(),
         search: search_line,
-        footer: slash_palette_hints(session),
+        footer: hints.clone(),
     };
     let mut model = StaticRowsListPanelModel {
         rows: rendered_rows,
@@ -112,7 +113,7 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
         offset,
         visible_rows: 0,
     };
-    render_shared_list_panel(
+    let footer = render_shared_list_panel(
         frame,
         area,
         sections,
@@ -125,6 +126,7 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
         },
         &mut model,
     );
+    session.core.cta.register_line_hints(footer, &hints);
 
     session
         .slash_palette

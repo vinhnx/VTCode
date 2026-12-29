@@ -17,8 +17,8 @@ pub(crate) use layout::{ModalBodyContext, ModalRenderStyles, ModalSection};
     reason = "Intentional compatibility, platform, test, or API-shape suppression."
 )]
 pub(crate) use render::{
-    inline_editor_for_step, modal_list_item_lines, render_modal_body, render_modal_list, render_wizard_modal_body,
-    render_wizard_tabs,
+    PaintedHint, inline_editor_for_step, modal_list_item_lines, render_modal_body, render_modal_list,
+    render_wizard_modal_body, render_wizard_tabs,
 };
 pub use state::{
     ModalKeyModifiers, ModalListItem, ModalListKeyResult, ModalListState, ModalSearchState, ModalState,

@@ -222,6 +222,24 @@ fn consuming_one_direct_completion_preserves_later_direct_suppression() {
     assert!(pending.should_schedule_continuation(false, false));
 }
 
+/// The user stopped it, so the agent waits for the user. It still learns about
+/// the stop with the next prompt.
+#[test]
+fn work_that_was_stopped_on_request_does_not_start_a_turn() {
+    let mut terminated = exec_completion("run-stopped", "npm run dev", 143);
+    terminated.termination_requested = true;
+    let stopped = background_completion_from_exec_session(terminated).expect("stopped command");
+    let mut pending = PendingBackgroundCompletions::default();
+    assert!(pending.push(stopped));
+    assert!(!pending.should_schedule_continuation(false, false));
+
+    let failed = background_completion_from_exec_session(exec_completion("run-crashed", "npm test", 1))
+        .expect("crashed command");
+    pending.push(failed);
+    assert!(pending.should_schedule_continuation(false, false));
+    assert!(pending.take_transient_note().is_some_and(|note| note.contains("run-stopped")));
+}
+
 #[test]
 fn unrelated_direct_action_does_not_suppress_background_completion() {
     let mut pending = PendingBackgroundCompletions::default();

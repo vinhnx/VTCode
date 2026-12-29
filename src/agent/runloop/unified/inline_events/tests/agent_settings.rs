@@ -45,10 +45,10 @@ async fn previous_agent_event_cycles_primary_agent_backward() {
         InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
 
     let action = context
-        .process_event(InlineEvent::CyclePrimaryAgentPrevious, &mut queue)
+        .process_event(InlineEvent::CyclePrimaryAgent, &mut queue)
         .await
-        .expect("process previous primary agent");
-    assert!(matches!(action, InlineLoopAction::CyclePrimaryAgentPrevious));
+        .expect("process primary agent cycle");
+    assert!(matches!(action, InlineLoopAction::CyclePrimaryAgent));
 }
 #[tokio::test]
 async fn settings_editor_selection_submits_editor_config_command() {

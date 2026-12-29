@@ -364,6 +364,9 @@ where
                     break 'wait Err(error);
                 }
             }
+            event @ (InlineEvent::CyclePrimaryAgent | InlineEvent::SelectPrimaryAgent { .. }) => {
+                defer_agent_switch(session, event);
+            }
             InlineEvent::Transient(_) => {}
             _ => {
                 tracing::debug!(
@@ -378,15 +381,19 @@ where
     outcome
 }
 
-/// Whether a mid-turn quit dialog already acted on this queued event. The
-/// session channel is parked during a turn, so its answers and the `Exit`
-/// that opened it arrive again later and must not answer a newer prompt.
-pub(crate) fn is_answered_mid_turn(ctrl_c_state: &CtrlCState, event: &InlineEvent) -> bool {
-    match event {
-        InlineEvent::Exit => ctrl_c_state.is_answered_quit_event(),
-        event if is_quit_dialog_answer(event) => ctrl_c_state.take_queued_dialog_answer(),
-        _ => false,
+/// Keep an agent switch for the end of the turn, as the user was told. A full
+/// queue loses the switch, never the decision that the prompt waits for.
+fn defer_agent_switch<S: UiSession + ?Sized>(session: &mut S, event: InlineEvent) {
+    if let Err(error) = session.defer_event(event) {
+        tracing::warn!(%error, "dropped an agent switch behind a prompt");
     }
+}
+
+/// Whether a mid-turn quit dialog already acted on this queued event. The
+/// session channel is parked during a turn, so the `Exit` that opened the
+/// dialog arrives again later and must not ask a second time.
+pub(crate) fn is_answered_mid_turn(ctrl_c_state: &CtrlCState, event: &InlineEvent) -> bool {
+    matches!(event, InlineEvent::Exit) && ctrl_c_state.is_answered_quit_event()
 }
 
 /// Whether `event` can answer the quit confirmation dialog.

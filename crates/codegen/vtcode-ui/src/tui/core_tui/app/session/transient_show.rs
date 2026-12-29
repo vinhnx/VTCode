@@ -7,12 +7,13 @@ impl AppSession {
         self.core.clear_inline_prompt_suggestion();
         match request {
             TransientRequest::Modal(request) => {
-                let is_help = request.is_help_modal;
-                let overlay = crate::tui::core_tui::types::OverlayRequest::Modal(request.into());
-                // Help is informational with no caller waiting on a typed
-                // response. Keep it queued behind the active overlay so it
+                // Text without an input field has no caller waiting for a typed
+                // response. Keep it queued behind an overlay that does, so it
                 // cannot replace a blocking prompt and strand that caller.
-                if is_help {
+                let waits_its_turn =
+                    request.is_help_modal || (request.secure_prompt.is_none() && self.core.overlay_awaits_answer());
+                let overlay = crate::tui::core_tui::types::OverlayRequest::Modal(request.into());
+                if waits_its_turn {
                     self.core.show_overlay(overlay);
                 } else {
                     self.core.show_blocking_overlay(overlay);

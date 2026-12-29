@@ -1,8 +1,7 @@
 use super::{
-    DEFAULT_AGENT_TOOL_IDS, active_subagent_entries, background_completion_control, background_subprocess_summary,
-    scaffold_agent_markdown, subprocess_action_prompt, summarize_thread_event_preview, visible_subagent_entries,
+    DEFAULT_AGENT_TOOL_IDS, active_subagent_entries, background_subprocess_summary, scaffold_agent_markdown,
+    subprocess_action_prompt, summarize_thread_event_preview, visible_subagent_entries,
 };
-use crate::agent::runloop::unified::turn::session::slash_commands::SlashCommandControl;
 use chrono::Utc;
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -173,15 +172,11 @@ fn background_subprocess_summary_reports_waiting_state_without_summary() {
 }
 
 #[test]
-fn subprocess_stop_control_suppresses_only_its_matching_completion() {
-    let entry = test_background_entry();
-    let SlashCommandControl::BackgroundCompletionHandled { completion_identity } =
-        background_completion_control(&entry)
-    else {
-        panic!("subprocess stop should retain its completion identity");
-    };
-
-    assert_eq!(completion_identity, "background-rust-engineer:exec-session-123");
+fn subprocess_stop_identifies_only_its_matching_completion() {
+    assert_eq!(
+        super::actions::subprocess_completion_identity(&test_background_entry()),
+        "background-rust-engineer:exec-session-123"
+    );
 }
 
 #[test]

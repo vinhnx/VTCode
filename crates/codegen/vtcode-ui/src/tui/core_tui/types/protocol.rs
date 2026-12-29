@@ -183,7 +183,6 @@ pub enum InlineEvent {
     ForceCancelPtySession,
     RequestInlinePromptSuggestion(String),
     CyclePrimaryAgent,
-    CyclePrimaryAgentPrevious,
     SelectPrimaryAgent {
         name: Option<String>,
     },
@@ -192,7 +191,34 @@ pub enum InlineEvent {
     ToggleToolDisplayMode,
 }
 
-pub type InlineEventCallback = Arc<dyn Fn(&InlineEvent) + Send + Sync + 'static>;
+/// Whether the send-time callback already acted on an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum EventDisposition {
+    /// Queue the event for the session's input loop. That loop is parked while
+    /// a turn runs, so the event waits until the turn ends.
+    Forward,
+    /// The callback acted on the event or handed it to a live task. It must
+    /// not be queued as well, or it would run a second time after the turn.
+    Consumed,
+}
+
+pub type EventCallback<E> = Arc<dyn Fn(&E) -> EventDisposition + Send + Sync + 'static>;
+pub(crate) type EventCallbackRef<'a, E> = &'a (dyn Fn(&E) -> EventDisposition + Send + Sync + 'static);
+
+/// Offer `event` to the send-time callback, then queue it unless consumed.
+pub(crate) fn deliver_event<E: Clone>(
+    event: &E,
+    events: &UnboundedSender<E>,
+    callback: Option<EventCallbackRef<'_, E>>,
+) {
+    if callback.is_some_and(|callback| callback(event) == EventDisposition::Consumed) {
+        return;
+    }
+    let _ = events.send(event.clone());
+}
+
+pub type InlineEventCallback = EventCallback<InlineEvent>;
 pub type FocusChangeCallback = Arc<dyn Fn(bool) + Send + Sync + 'static>;
 pub type PreviewCallback = Arc<dyn Fn(Option<&InlineListSelection>) -> anyhow::Result<()> + Send + Sync + 'static>;
 

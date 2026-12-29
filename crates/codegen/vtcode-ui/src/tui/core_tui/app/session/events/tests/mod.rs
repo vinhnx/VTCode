@@ -75,9 +75,11 @@ fn build_session_with_secure_prompt() -> Session {
 }
 
 mod approval_queue;
+mod cta;
 mod focus_input;
 mod keybindings;
 mod panels_viewer;
 mod review_hints;
 mod routing;
 mod secure_tail;
+mod shortcuts;

@@ -60,6 +60,7 @@ impl AppSession {
         if clear_auto_opened {
             self.local_agents_auto_opened = false;
         }
+        self.local_agents_state.withdraw_stop_question();
         self.close_transient_surface(TransientSurface::LocalAgents);
     }
 

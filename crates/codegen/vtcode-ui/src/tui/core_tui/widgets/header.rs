@@ -72,6 +72,7 @@ impl<'a> Widget for HeaderWidget<'a> {
                         buf.set_stringn(x, y, span.content.as_ref(), area.right().saturating_sub(x) as usize, merged);
                     x = end_x;
                 }
+                self.session.register_header_ctas(Rect::new(area.x, y, area.width, 1), line);
             }
             return;
         }
@@ -110,6 +111,7 @@ impl<'a> Widget for HeaderWidget<'a> {
                     buf.set_stringn(x, y, span.content.as_ref(), inner.right().saturating_sub(x) as usize, merged);
                 x = end_x;
             }
+            self.session.register_header_ctas(Rect::new(inner.x, y, inner.width, 1), line);
         }
     }
 }

@@ -1,5 +1,6 @@
 use super::transcript::TranscriptScrollAnchor;
 use super::*;
+use crate::tui::core_tui::types::{EventCallbackRef, deliver_event};
 
 /// Snapshot of the viewed content taken before a transcript mutation so
 /// the exact view can be re-pinned afterwards, independent of how many
@@ -81,23 +82,12 @@ impl Session {
 
     /// Apply coalesced scroll from accumulated scroll events
     /// This is more efficient than calling scroll_line_up/down multiple times
-    pub(crate) fn apply_coalesced_scroll(&mut self, line_delta: i32, page_delta: i32) {
+    pub(crate) fn apply_coalesced_scroll(&mut self, line_delta: i32) {
         self.mark_scrolling();
         self.ensure_scroll_metrics();
         let previous_offset = self.scroll_manager.offset();
 
-        // Apply page scroll first (larger movements)
         // Inverted offset model: positive delta = scroll down visually = decrease offset
-        if page_delta != 0 {
-            let page_size = self.viewport_height().max(1);
-            if page_delta > 0 {
-                self.scroll_manager.scroll_up(page_size * page_delta.unsigned_abs() as usize);
-            } else {
-                self.scroll_manager.scroll_down(page_size * page_delta.unsigned_abs() as usize);
-            }
-        }
-
-        // Then apply line scroll
         if line_delta != 0 {
             if line_delta > 0 {
                 self.scroll_manager.scroll_up(line_delta.unsigned_abs() as usize);
@@ -278,11 +268,8 @@ impl Session {
         &self,
         event: &InlineEvent,
         events: &UnboundedSender<InlineEvent>,
-        callback: Option<&(dyn Fn(&InlineEvent) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, InlineEvent>>,
     ) {
-        if let Some(cb) = callback {
-            cb(event);
-        }
-        let _ = events.send(event.clone());
+        deliver_event(event, events, callback);
     }
 }

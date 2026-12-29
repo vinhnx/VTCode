@@ -56,7 +56,7 @@ impl AnsiRenderer {
             pending_response_footer: false,
             defer_turn_footer: false,
             turn_started_at: None,
-            tool_display_mode: ToolDisplayMode::Compact,
+            tool_display_mode: SharedToolDisplayMode::default(),
             communication_style: vtcode_commons::ui_protocol::CommunicationStyle::Balanced,
             diff_preview_mode: vtcode_commons::ui_protocol::DiffPreviewMode::Inline,
             compact_command_group: None,
@@ -90,6 +90,16 @@ impl AnsiRenderer {
     /// re-rendering every accumulated snapshot on each chunk.
     pub fn with_inline_ui_silent(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig) -> Self {
         Self::with_inline_ui_mode(handle, highlight_config, true)
+    }
+
+    /// Create a renderer for a task that prints while a turn may be running.
+    /// Its rows stay outside the live block that the turn keeps replacing.
+    pub fn with_inline_ui_aside(handle: InlineHandle) -> Self {
+        let mut renderer = Self::with_inline_ui(handle, SyntaxHighlightingConfig::default());
+        if let Some(sink) = renderer.sink.as_mut() {
+            sink.aside = true;
+        }
+        renderer
     }
 
     fn with_inline_ui_mode(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig, silent: bool) -> Self {
@@ -300,14 +310,17 @@ impl AnsiRenderer {
 
     pub fn set_tool_display_mode(&mut self, mode: ToolDisplayMode) {
         self.flush_compact_command_group();
-        self.tool_display_mode = match mode {
-            ToolDisplayMode::Compact => ToolDisplayMode::Compact,
-            ToolDisplayMode::Expanded | ToolDisplayMode::Unknown => ToolDisplayMode::Expanded,
-        };
+        self.tool_display_mode.set(mode);
     }
 
     pub fn tool_display_mode(&self) -> ToolDisplayMode {
-        self.tool_display_mode
+        self.tool_display_mode.get()
+    }
+
+    /// Follow `mode` from now on, so its other holders can switch this renderer.
+    pub fn share_tool_display_mode(&mut self, mode: SharedToolDisplayMode) {
+        mode.set(self.tool_display_mode());
+        self.tool_display_mode = mode;
     }
 
     /// How much routine agent-internal failure chatter reaches the transcript.
@@ -363,7 +376,7 @@ impl AnsiRenderer {
     /// call site agrees; the stored mode is already normalized to
     /// `Compact`/`Expanded` by [`Self::set_tool_display_mode`].
     pub fn is_compact_display(&self) -> bool {
-        self.tool_display_mode == ToolDisplayMode::Compact
+        self.tool_display_mode() == ToolDisplayMode::Compact
     }
 
     pub fn set_diff_preview_mode(&mut self, mode: vtcode_commons::ui_protocol::DiffPreviewMode) {
@@ -386,11 +399,6 @@ impl AnsiRenderer {
 
     pub fn toggle_tool_display_mode(&mut self) -> ToolDisplayMode {
         self.flush_compact_command_group();
-        let next = match self.tool_display_mode {
-            ToolDisplayMode::Expanded | ToolDisplayMode::Unknown => ToolDisplayMode::Compact,
-            ToolDisplayMode::Compact => ToolDisplayMode::Expanded,
-        };
-        self.tool_display_mode = next;
-        next
+        self.tool_display_mode.toggle()
     }
 }

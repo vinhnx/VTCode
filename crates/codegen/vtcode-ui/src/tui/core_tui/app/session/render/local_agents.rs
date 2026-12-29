@@ -171,7 +171,11 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
 
     let expanded = session.local_agents_state.is_expanded();
     let expand_hint = if expanded { "Ctrl+E collapse" } else { "Ctrl+E expand" };
-    let info_line = if entries.is_empty() {
+    let question = session.local_agents_state.stop_question();
+    let answers = question.map(|(answers, _)| answers);
+    let info_line = if let Some((answers, label)) = question {
+        format!("{answers} · {label} is still running")
+    } else if entries.is_empty() {
         "Background subagents are opt-in. Configure one, then use Ctrl+B or /subprocesses.".to_string()
     } else if !session.local_agents_own_shortcuts() {
         "↑↓ Select an agent to use its shortcuts · Esc close".to_string()
@@ -216,9 +220,15 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
         .style(default_style),
         header_area,
     );
+    // An agent chooses its own label, so only the fixed part is clickable.
+    session.core.cta.register_key_hints(info_area, answers.unwrap_or(&info_line));
     frame.render_widget(
         Paragraph::new(info_line)
-            .style(session.core.styles.muted_text_style())
+            .style(if answers.is_some() {
+                highlight_style
+            } else {
+                muted_style
+            })
             .wrap(Wrap { trim: false }),
         info_area,
     );

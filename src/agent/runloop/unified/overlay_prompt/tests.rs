@@ -140,6 +140,43 @@ async fn startup_overlay_defers_an_early_steer_instead_of_dropping_it() {
 }
 
 #[tokio::test]
+async fn an_agent_switch_asked_for_mid_turn_survives_a_prompt() {
+    use vtcode_ui::tui::app::InlineListSelection;
+    let mut host = new_host_session();
+    let handle = host.session.handle.clone();
+    host.input.send(InlineEvent::CyclePrimaryAgent).expect("agent switch");
+    host.input
+        .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
+            InlineListSelection::ToolApproval(true),
+        ))))
+        .expect("answer");
+    show_overlay_and_wait(
+        &handle,
+        &mut host.session,
+        TransientRequest::List(ListOverlayRequest {
+            title: "Startup question".into(),
+            lines: Vec::new(),
+            footer_hint: None,
+            items: Vec::new(),
+            selected: None,
+            search: None,
+            hotkeys: Vec::new(),
+            status: None,
+            plan_markdown: None,
+        }),
+        &Arc::new(CtrlCState::new()),
+        &Arc::new(Notify::new()),
+        |answer| match answer {
+            TransientSubmission::Selection(InlineListSelection::ToolApproval(value)) => Some(value),
+            _ => None,
+        },
+    )
+    .await
+    .expect("overlay result");
+    assert!(matches!(host.session.next_event().await, Some(InlineEvent::CyclePrimaryAgent)));
+}
+
+#[tokio::test]
 async fn high_frequency_overlay_events_do_not_flood_info_logs() {
     use std::io;
     use std::sync::{Arc, Mutex};

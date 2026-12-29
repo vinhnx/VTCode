@@ -109,3 +109,23 @@ The detailed maintainer notes are in [vtcode-binary-gotchas.md](../vtcode-binary
 - `state/ctrl_c/steering_window.rs` holds one lock over "is the turn still taking steers" and the send, so a late steer
   is either drained and rejected by the runtime or refused into the ordinary queue.
 - A turn that ends blocked with an accepted steer reports `BackgroundCompletionReady`, so the next turn delivers it.
+
+## Events during a turn
+
+The interaction loop drains the session channel only between turns. Anything the user can click or press during a turn must
+therefore act before it reaches that channel. `session_setup/event_routes.rs` does this in the TUI's event callback:
+
+- The match over `InlineEvent` is exhaustive on purpose. A new event does not compile until someone decides who acts on it.
+- Actions that need no loop state always go to the live lane (`session_setup/ui/live_actions.rs`). Actions that the loop
+  owns go there only during a turn. The live lane runs one task per action, so an open editor cannot hold up a click.
+- Link and file dialogs opened during a turn are answered in the settings lane, and the answer is consumed. If it reached the
+  channel, the next approval prompt could read it.
+- Report results through the aside renderer (`AnsiRenderer::with_inline_ui_aside`). Ordinary rows land inside the live tool
+  block and disappear when the block is replaced.
+- Host and desktop sessions have no callback, so the handlers in `inline_events/context.rs` must still cover every event.
+- Only one program may own the terminal. Everything that lends it out goes through `external_editor.rs`.
+
+- `CtrlCState::begin_turn` guards are counted. The loop holds one across the turn's wrap-up, and `!command` holds one, so
+  clicks take the live lane whenever the loop cannot read the queue.
+- Work that ended because its termination was requested never starts a turn on its own. The agent reads about it with the
+  user's next prompt.

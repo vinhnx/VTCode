@@ -8,6 +8,7 @@ use anyhow::Result;
 use std::sync::{LazyLock, Mutex};
 use unicode_width::UnicodeWidthStr;
 use url::Url;
+use vtcode_config::ToolDisplayMode;
 
 static FILE_OPENER_TEST_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
@@ -44,6 +45,21 @@ fn is_compact_display_matches_normalized_mode() {
         assert_eq!(renderer.is_compact_display(), expected, "mode {mode:?}");
         assert_eq!(renderer.is_compact_display(), renderer.tool_display_mode() == ToolDisplayMode::Compact);
     }
+}
+
+/// A running turn borrows the renderer, so a click switches it from outside.
+#[test]
+fn a_shared_display_mode_switches_the_renderer() {
+    let mut renderer = AnsiRenderer::stdout();
+    renderer.set_tool_display_mode(ToolDisplayMode::Expanded);
+    let shared = SharedToolDisplayMode::default();
+    renderer.share_tool_display_mode(shared.clone());
+    assert_eq!(shared.get(), ToolDisplayMode::Expanded, "sharing keeps the configured mode");
+
+    assert_eq!(shared.toggle(), ToolDisplayMode::Compact);
+    assert!(renderer.is_compact_display());
+    assert_eq!(renderer.toggle_tool_display_mode(), ToolDisplayMode::Expanded);
+    assert_eq!(shared.get(), ToolDisplayMode::Expanded);
 }
 
 #[test]
@@ -480,7 +496,7 @@ fn line_function_no_trailing_empty_line() {
         pending_response_footer: false,
         defer_turn_footer: false,
         turn_started_at: None,
-        tool_display_mode: ToolDisplayMode::default(),
+        tool_display_mode: SharedToolDisplayMode::default(),
         communication_style: vtcode_commons::ui_protocol::CommunicationStyle::Balanced,
         diff_preview_mode: vtcode_commons::ui_protocol::DiffPreviewMode::Inline,
         compact_command_group: None,

@@ -15,24 +15,20 @@ pub(crate) fn handle_tool_output_viewer_key(
     has_alt: bool,
     has_command: bool,
 ) -> ToolOutputViewerKeyResult {
-    let toggle_shortcut = has_control
-        && !has_alt
+    // The review binding itself is an app action and never gets here.
+    let toggle_alias = has_alt
+        && !has_control
         && !has_command
-        && session
-            .core
-            .resolve_rebindable_action(key)
-            .is_some_and(|action| action == Action::OpenTranscriptReview);
-    let compatibility_alias =
-        has_alt && !has_control && !has_command && matches!(key.code, KeyCode::Char('o') | KeyCode::Char('O'));
+        && matches!(key.code, KeyCode::Char('o') | KeyCode::Char('O'))
+        && session.core.resolve_rebindable_action(key).is_none();
+    if toggle_alias {
+        return match dispatch_app_action(session, Action::OpenTranscriptReview) {
+            ControlFlow::Break(Some(event)) => ToolOutputViewerKeyResult::Emit(event),
+            ControlFlow::Break(None) | ControlFlow::Continue(()) => ToolOutputViewerKeyResult::Handled,
+        };
+    }
     if session.tool_output_viewer_state().is_none() {
-        if !toggle_shortcut && !compatibility_alias {
-            return ToolOutputViewerKeyResult::NotHandled;
-        }
-
-        let width = session.core.transcript_width.max(1);
-        let height = session.core.transcript_rows.max(1);
-        session.open_tool_output_viewer(width, height, None);
-        return ToolOutputViewerKeyResult::Handled;
+        return ToolOutputViewerKeyResult::NotHandled;
     }
 
     let complete_copy_shortcut =
@@ -47,13 +43,7 @@ pub(crate) fn handle_tool_output_viewer_key(
         return ToolOutputViewerKeyResult::Handled;
     }
 
-    if toggle_shortcut {
-        session.close_tool_output_viewer();
-        return ToolOutputViewerKeyResult::Handled;
-    }
-
-    let viewer_copy_shortcut =
-        matches!(key.code, KeyCode::Char('c') | KeyCode::Char('C') | KeyCode::Char('\u{3}')) && has_control;
+    let viewer_copy_shortcut = matches!(key.code, KeyCode::Char('c') | KeyCode::Char('C')) && has_control;
     if viewer_copy_shortcut && session.core.mouse_selection.has_selection {
         session.core.mouse_selection.request_copy();
         session.mark_dirty();
@@ -154,7 +144,7 @@ pub(crate) fn handle_tool_output_viewer_key(
             session.mark_dirty();
             ToolOutputViewerKeyResult::Handled
         }
-        KeyCode::Char(' ') if !has_control && !has_alt && !has_command => {
+        KeyCode::Char(' ' | 'f') if !has_control && !has_alt && !has_command => {
             viewer.scroll_full_page_down(viewport_height);
             session.mark_dirty();
             ToolOutputViewerKeyResult::Handled

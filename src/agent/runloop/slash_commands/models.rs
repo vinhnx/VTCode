@@ -80,6 +80,15 @@ pub(crate) enum SubprocessManagerAction {
     Cancel { id: String },
 }
 
+/// A slash command that a click submits and that can run beside a turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LiveSlashCommand {
+    Clear,
+    Jobs,
+    Subprocess(SubprocessManagerAction),
+    CloseAgent { id: String },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LocalServerAction {
     Interactive,

@@ -231,26 +231,10 @@ pub(super) fn handle_left_key(
             && !has_command
             && !has_alt
             && crate::tui::core_tui::session::terminal_capabilities::queued_input_edit_uses_shift_left()
-            && !session.core.queued_inputs.is_empty();
+            && !session.core.queued_inputs.is_empty()
+            && session.core.primary_binding_label(Action::EditQueue).is_some();
         if tmux_queue_edit {
-            let edited = session.pop_latest_queued_input();
-            if let Some(latest) = &edited {
-                session.clear_inline_prompt_suggestion();
-                session.core.input_manager.set_content(latest.label.clone());
-                session
-                    .core
-                    .set_input_compact_mode(session.input_compact_placeholder().is_some());
-                session.core.scroll_manager.set_offset(0);
-                slash::update_slash_suggestions(session);
-            }
-            session.mark_dirty();
-            return Some(InlineEvent::EditQueue {
-                entry_id: edited.as_ref().map(|entry| entry.id.clone()),
-                target_is_steer: edited
-                    .as_ref()
-                    .is_some_and(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer),
-                text: edited.map_or_else(String::new, |entry| entry.label),
-            });
+            return dispatch_core_action(session, Action::EditQueue);
         }
 
         session.clear_inline_prompt_suggestion();
@@ -260,7 +244,7 @@ pub(super) fn handle_left_key(
             session.select_left();
         } else if has_command {
             session.move_to_start_of_line();
-        } else if has_alt {
+        } else if has_control || has_alt {
             session.move_left_word();
         } else {
             session.move_left();
@@ -273,7 +257,7 @@ pub(super) fn handle_left_key(
 pub(super) fn handle_right_key(
     session: &mut Session,
     has_shift: bool,
-    has_alt: bool,
+    by_word: bool,
     has_command: bool,
 ) -> Option<InlineEvent> {
     if session.core.input_enabled() {
@@ -284,7 +268,7 @@ pub(super) fn handle_right_key(
             session.select_right();
         } else if has_command {
             session.move_to_end_of_line();
-        } else if has_alt {
+        } else if by_word {
             session.move_right_word();
         } else {
             session.move_right();

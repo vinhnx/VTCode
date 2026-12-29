@@ -27,7 +27,7 @@ impl AppSession {
         // header from the conversation. The notice of a failed command is
         // saved before its output is, so it may already follow that block.
         let recorded_at_line = self.core.lines.len();
-        let live_end = recorded_at_line - self.trailing_notice_count();
+        let live_end = recorded_at_line - self.core.trailing_notice_count();
         let mut anchor_search_start = live_end;
         while anchor_search_start > 0
             && self
@@ -83,16 +83,6 @@ impl AppSession {
         }
     }
 
-    /// Diagnostic rows at the end of the transcript.
-    fn trailing_notice_count(&self) -> usize {
-        self.core
-            .lines
-            .iter()
-            .rev()
-            .take_while(|line| line.diagnostic.is_some())
-            .count()
-    }
-
     fn find_live_pty_anchor(&self, header: Option<&str>, search_start: usize, end: usize) -> Option<usize> {
         let header = header.map(normalize_tool_output_header)?;
         let mut index = end;
@@ -133,7 +123,6 @@ impl AppSession {
             block.anchor_search_start = block.anchor_search_start.saturating_sub(evicted);
             block.recorded_at_line = block.recorded_at_line.map(|line| line.saturating_sub(evicted));
         }
-        self.compact_activity_hit_regions.clear();
         self.tool_output_revision = self.tool_output_revision.wrapping_add(1);
     }
 
@@ -147,11 +136,7 @@ impl AppSession {
         let line_index = self.core.lines.len().saturating_sub(1);
         // An expand notice must win over an earlier live-PTY header anchor:
         // the notice is the row the user clicks to open this capture.
-        let is_expand_notice = self
-            .core
-            .lines
-            .get(line_index)
-            .is_some_and(|line| line.segments.iter().any(|segment| segment.text.contains("click to expand")));
+        let is_expand_notice = self.line_offers_expansion(line_index);
         if let Some(block) = self.tool_output_blocks.iter_mut().find(|block| block.id == id)
             && (block.anchor_line.is_none() || is_expand_notice)
         {
@@ -250,7 +235,7 @@ impl AppSession {
         // The notice of a failed command already follows its live block. Look
         // past it only for the block that this capture is anchored to, so the
         // kept output of another command is never replaced.
-        let notices = self.trailing_notice_count();
+        let notices = self.core.trailing_notice_count();
         let live_end = self.core.lines.len() - notices;
         let owns_block = notices > 0
             && metadata.review_anchor.is_some_and(|id| {
@@ -308,13 +293,6 @@ impl AppSession {
             .iter()
             .find(|entry| entry.line_index == line_index)
             .map(|entry| &entry.metadata)
-    }
-
-    pub(crate) fn compact_activity_review_anchor_at(&self, column: u16, row: u16) -> Option<ToolOutputId> {
-        self.compact_activity_hit_regions
-            .iter()
-            .find(|region| region.area.contains(Position { x: column, y: row }))
-            .map(|region| region.review_anchor)
     }
 
     pub(super) fn close_tool_output_viewer(&mut self) {

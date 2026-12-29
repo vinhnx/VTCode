@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -8,7 +8,6 @@ use vtcode_core::hooks::LifecycleHookEngine;
 use vtcode_core::llm::provider::{self as uni};
 use vtcode_core::tools::exec_session::ExecSessionManager;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::ExecSessionAction;
 use vtcode_ui::tui::app::{
     InlineEvent, InlineHandle, InlineHeaderContext, SubmittedInput, TransientEvent, TransientHotkeyAction,
     TransientSelectionChange, TransientSubmission,
@@ -19,12 +18,15 @@ use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::model_selection::ModelSwitchCompactionTargets;
 use crate::agent::runloop::unified::palettes::ActivePalette;
-use crate::agent::runloop::unified::session_setup::{EditorOpenDispatcher, EditorOpenRequestSender};
+use crate::agent::runloop::unified::session_settings::tool_display_mode_notice;
+use crate::agent::runloop::unified::session_setup::EditorOpenDispatcher;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::welcome::SessionBootstrap;
 
 use super::action::InlineLoopAction;
 use super::control::InlineControlProcessor;
+use super::evidence::{EVIDENCE_LINK_PREFIX, review_evidence};
+use super::exec_session_actions;
 use super::input::InlineInputProcessor;
 use super::interrupts::InlineInterruptCoordinator;
 use super::modal::InlineModalProcessor;
@@ -39,7 +41,6 @@ pub(crate) struct InlineEventContext<'a> {
     modal: InlineModalProcessor<'a>,
     ctrl_c_state: &'a Arc<crate::agent::runloop::unified::state::CtrlCState>,
     editor_workspace: PathBuf,
-    editor_open_sender: Option<EditorOpenRequestSender>,
     editor_open_dispatcher: Option<Arc<EditorOpenDispatcher>>,
     exec_sessions: Option<ExecSessionManager>,
     tool_registry: Option<vtcode_core::tools::registry::ToolRegistry>,
@@ -103,7 +104,6 @@ impl<'a> InlineEventContext<'a> {
             modal,
             ctrl_c_state,
             editor_workspace,
-            editor_open_sender: None,
             editor_open_dispatcher: None,
             exec_sessions: None,
             tool_registry: None,
@@ -118,12 +118,7 @@ impl<'a> InlineEventContext<'a> {
         self.tool_registry = Some(tool_registry);
     }
 
-    pub(crate) fn set_editor_open_sink(
-        &mut self,
-        sender: EditorOpenRequestSender,
-        dispatcher: Arc<EditorOpenDispatcher>,
-    ) {
-        self.editor_open_sender = Some(sender);
+    pub(crate) fn set_editor_open_dispatcher(&mut self, dispatcher: Arc<EditorOpenDispatcher>) {
         self.editor_open_dispatcher = Some(dispatcher);
     }
 
@@ -271,7 +266,17 @@ impl<'a> InlineEventContext<'a> {
                 }
             },
             InlineEvent::Cancel => self.control_processor().cancel()?,
-            InlineEvent::ForceCancelPtySession => self.handle_force_cancel_pty_session().await?,
+            InlineEvent::ForceCancelPtySession => {
+                self.state.reset_interrupt_state();
+                exec_session_actions::force_cancel(
+                    self.state.renderer(),
+                    self.tool_registry.as_ref(),
+                    self.exec_sessions.as_ref(),
+                    self.ctrl_c_state.is_force_kill(),
+                )
+                .await?;
+                self.input_processor().passive()
+            }
             InlineEvent::Exit => {
                 // Ordinary quit funnel: assess from lifecycle state and
                 // hand the decision to the driver, which owns the live
@@ -306,24 +311,24 @@ impl<'a> InlineEventContext<'a> {
                         .or_else(|| exec_sessions.request_foreground_background())
                 });
                 if let Some(result) = result {
-                    match result {
-                        vtcode_core::tools::exec_session::BackgroundShortcutResult::Requested => {
-                            self.handle.show_local_agents();
-                            self.input_processor().passive()
-                        }
-                        vtcode_core::tools::exec_session::BackgroundShortcutResult::AtCapacity => {
-                            self.state.renderer().line(
-                                MessageStyle::Warning,
-                                "Cannot background the foreground process: the runtime already has three live background processes. Wait for or close one first.",
-                            )?;
-                            self.input_processor().passive()
-                        }
-                    }
+                    exec_session_actions::show_background_result(self.state.renderer(), self.handle, result)?;
+                    self.input_processor().passive()
                 } else {
                     self.input_processor().submit("/subprocesses toggle".into())
                 }
             }
-            InlineEvent::ExecSessionAction { id, action } => self.handle_exec_session_action(id, action).await?,
+            InlineEvent::ExecSessionAction { id, action } => {
+                self.state.reset_interrupt_state();
+                exec_session_actions::run(
+                    self.state.renderer(),
+                    self.handle,
+                    self.exec_sessions.as_ref(),
+                    &id,
+                    action,
+                )
+                .await?;
+                self.input_processor().passive()
+            }
             InlineEvent::LaunchEditor { draft } => InlineLoopAction::LaunchEditorWithDraft { draft },
             InlineEvent::RequestInlinePromptSuggestion(draft) => {
                 self.state.reset_interrupt_state();
@@ -333,10 +338,6 @@ impl<'a> InlineEventContext<'a> {
                 self.state.reset_interrupt_state();
                 InlineLoopAction::CyclePrimaryAgent
             }
-            InlineEvent::CyclePrimaryAgentPrevious => {
-                self.state.reset_interrupt_state();
-                InlineLoopAction::CyclePrimaryAgentPrevious
-            }
             InlineEvent::SelectPrimaryAgent { name } => {
                 self.state.reset_interrupt_state();
                 InlineLoopAction::SelectPrimaryAgent { name }
@@ -345,15 +346,9 @@ impl<'a> InlineEventContext<'a> {
                 self.state.reset_interrupt_state();
                 let mode = self.state.renderer().toggle_tool_display_mode();
                 self.modal.sync_live_tool_display_mode(mode);
-                let label = match mode {
-                    vtcode_core::config::ToolDisplayMode::Compact => "compact",
-                    vtcode_core::config::ToolDisplayMode::Expanded | vtcode_core::config::ToolDisplayMode::Unknown => {
-                        "expanded"
-                    }
-                };
                 self.state
                     .renderer()
-                    .line(MessageStyle::Status, &format!("Tool summaries: {label}"))?;
+                    .line(MessageStyle::Status, tool_display_mode_notice(mode))?;
                 InlineLoopAction::Continue
             }
             InlineEvent::OpenToolOutputInEditor(text) => {
@@ -366,49 +361,16 @@ impl<'a> InlineEventContext<'a> {
             }
             InlineEvent::OpenFileInEditor(path) => {
                 self.state.reset_interrupt_state();
-                // The TUI event callback may have forwarded this same event
-                // instance out-of-band already (immediate mid-turn open); the
-                // dispatcher pairs the two deliveries so the click opens
-                // exactly once.
-                if let (Some(sender), Some(dispatcher)) =
-                    (self.editor_open_sender.as_ref(), self.editor_open_dispatcher.as_ref())
-                {
-                    dispatcher.try_forward_deferred(sender, &path, &self.editor_workspace);
+                // The TUI callback opens files itself. This serves the hosts that
+                // have no callback, and the request that it could not take.
+                if let Some(dispatcher) = self.editor_open_dispatcher.as_ref() {
+                    dispatcher.try_open(&path, &self.editor_workspace);
                 }
                 InlineLoopAction::Continue
             }
             InlineEvent::OpenUrl(url) => {
-                if let Some(reference) = url.strip_prefix("vtcode-evidence:") {
-                    let mut fields = reference.split(':');
-                    let session = fields.next();
-                    let offset = fields.next().and_then(|s| s.parse::<u64>().ok());
-                    let digest = fields.next();
-                    if fields.next().is_none()
-                        && let Some(emitter) = self.harness_emitter
-                        && let (Some(session), Some(offset), Some(digest)) = (session, offset, digest)
-                    {
-                        let evidence = async {
-                            let model = emitter
-                                .explanation(vtcode_memory::explanation::ExplanationScope::Session)
-                                .await?;
-                            let reference = model
-                                .evidence_references()
-                                .into_iter()
-                                .find(|e| e.session_id == session && e.offset == offset && e.digest == digest)
-                                .context("evidence expired")?;
-                            emitter.evidence(reference, 0).await
-                        }
-                        .await;
-                        match evidence {
-                            Ok(page) => {
-                                self.handle.review_evidence(page.text.lines().map(str::to_owned).collect());
-                            }
-                            Err(_) => self
-                                .state
-                                .renderer()
-                                .line(MessageStyle::Warning, "Evidence is unavailable or expired.")?,
-                        }
-                    }
+                if let Some(reference) = url.strip_prefix(EVIDENCE_LINK_PREFIX) {
+                    review_evidence(self.state.renderer(), self.handle, self.harness_emitter, reference).await?;
                     return Ok(InlineLoopAction::Continue);
                 }
                 self.state.reset_interrupt_state();
@@ -473,224 +435,6 @@ impl<'a> InlineEventContext<'a> {
         Ok(self.input_processor().passive())
     }
 
-    /// Escape hatch: force-stop foreground exec sessions so a stuck PTY
-    /// cannot keep the runloop loading and the composer locked. Background
-    /// sessions are user-owned and stay untouched — unless the outstanding
-    /// stop was forced ("stop means stop"), which tears down every session.
-    async fn handle_force_cancel_pty_session(&mut self) -> Result<InlineLoopAction> {
-        self.state.reset_interrupt_state();
-        if self.tool_registry.is_none() && self.exec_sessions.is_none() {
-            self.state
-                .renderer()
-                .line(MessageStyle::Warning, "No exec session manager is available to force-cancel.")?;
-            return Ok(self.input_processor().passive());
-        }
-        let forced = self.ctrl_c_state.is_force_kill();
-        self.state.renderer().line(
-            MessageStyle::Status,
-            if forced {
-                "Force-cancelling exec sessions..."
-            } else {
-                "Force-cancelling foreground exec sessions..."
-            },
-        )?;
-        // Prefer the registry-owned path so force-cancelled mutating sessions
-        // retire their verification boundary instead of stranding it. The
-        // manager-direct path is the fallback when no registry is wired; it
-        // cannot observe verification bookkeeping.
-        let (stopped, closed, failed) = if let Some(registry) = self.tool_registry.clone() {
-            if forced {
-                registry.force_cancel_all_sessions_and_observe_cleanup().await
-            } else {
-                registry.force_cancel_foreground_sessions_and_observe_cleanup().await
-            }
-        } else if let Some(exec_sessions) = self.exec_sessions.clone() {
-            if forced {
-                exec_sessions.force_cancel_all_sessions().await
-            } else {
-                exec_sessions.force_cancel_foreground_sessions().await
-            }
-        } else {
-            // Unreachable: availability was checked above. Fall through to
-            // the passive action without touching any session.
-            return Ok(self.input_processor().passive());
-        };
-        if stopped + closed + failed == 0 {
-            self.state
-                .renderer()
-                .line(MessageStyle::Info, "No foreground exec sessions to force-cancel.")?;
-        } else {
-            let mut parts = Vec::new();
-            if stopped > 0 {
-                parts.push(format!("{stopped} force-terminated"));
-            }
-            if closed > 0 {
-                parts.push(format!("{closed} closed"));
-            }
-            if failed > 0 {
-                parts.push(format!("{failed} failed"));
-            }
-            let style = if failed > 0 {
-                MessageStyle::Warning
-            } else {
-                MessageStyle::Info
-            };
-            self.state
-                .renderer()
-                .line(style, &format!("Force-cancel complete: {}.", parts.join(", ")))?;
-        }
-        Ok(self.input_processor().passive())
-    }
-
-    async fn handle_exec_session_action(
-        &mut self,
-        session_id: String,
-        action: ExecSessionAction,
-    ) -> Result<InlineLoopAction> {
-        self.state.reset_interrupt_state();
-        let Some(exec_sessions) = self.exec_sessions.clone() else {
-            self.state
-                .renderer()
-                .line(MessageStyle::Error, "Exec session manager is not available.")?;
-            return Ok(self.input_processor().passive());
-        };
-
-        self.handle.hide_local_agents();
-        match action {
-            ExecSessionAction::Inspect => {
-                let snapshot = match exec_sessions.background_session_snapshot(&session_id).await {
-                    Ok(snapshot) => snapshot,
-                    Err(error) => return self.render_exec_session_error(&session_id, action, error),
-                };
-                self.render_exec_session_inspection(&snapshot)?;
-            }
-            ExecSessionAction::Preview => {
-                let snapshot = match exec_sessions.background_session_snapshot(&session_id).await {
-                    Ok(snapshot) => snapshot,
-                    Err(error) => return self.render_exec_session_error(&session_id, action, error),
-                };
-                self.handle.show_modal(
-                    format!("Exec session {}", snapshot.metadata.id.as_str()),
-                    exec_session_modal_lines(&snapshot),
-                    None,
-                );
-            }
-            ExecSessionAction::GracefulTerminate => {
-                // Coordinate with the runloop's live backend state before
-                // signalling. Terminating an already-exited session is a
-                // no-op kill that would misreport as a fresh termination;
-                // surface the truthful `exited (code)` status instead and
-                // retain the preview for inspection. `is_session_completed`
-                // also clears focus/pending promotion so the composer stops
-                // routing input to a dead session.
-                match exec_sessions.is_session_completed(&session_id).await {
-                    Ok(Some(code)) => {
-                        let _ = exec_sessions.background_session_snapshot(&session_id).await;
-                        self.state.renderer().line(
-                            MessageStyle::Info,
-                            &format!(
-                                "Exec session {session_id} already exited ({code}); output retained. Use ForceTerminateOrClose to close it."
-                            ),
-                        )?;
-                    }
-                    Ok(None) => {
-                        if let Err(error) = exec_sessions.terminate_session(&session_id).await {
-                            return self.render_exec_session_error(&session_id, action, error);
-                        }
-                        // Peek the retained preview so the drawer/inspect path
-                        // shows output captured up to termination.
-                        let _ = exec_sessions.background_session_snapshot(&session_id).await;
-                        self.state.renderer().line(
-                            MessageStyle::Info,
-                            &format!("Requested graceful termination for exec session {session_id}."),
-                        )?;
-                    }
-                    Err(error) => return self.render_exec_session_error(&session_id, action, error),
-                }
-            }
-            ExecSessionAction::ForceTerminateOrClose => {
-                let already_exited = match exec_sessions.force_terminate_or_close(&session_id).await {
-                    Ok(already_exited) => already_exited,
-                    Err(error) => return self.render_exec_session_error(&session_id, action, error),
-                };
-                let message = if already_exited {
-                    format!("Closed completed exec session {session_id}.")
-                } else {
-                    format!("Force-terminated exec session {session_id}; it remains visible until closed.")
-                };
-                self.state.renderer().line(MessageStyle::Info, &message)?;
-            }
-            ExecSessionAction::Focus => {
-                if exec_sessions.focused_session_id().as_deref() == Some(session_id.as_str()) {
-                    exec_sessions.clear_focused_session();
-                    self.state.renderer().line(
-                        MessageStyle::Info,
-                        &format!("Unfocused exec session {session_id}; submitted lines return to the composer."),
-                    )?;
-                } else {
-                    if let Err(error) = exec_sessions.focus_background_session(&session_id).await {
-                        return self.render_exec_session_error(&session_id, action, error);
-                    }
-                    self.state.renderer().line(
-                        MessageStyle::Info,
-                        &format!("Focused exec session {session_id}; submitted lines go to its stdin."),
-                    )?;
-                }
-            }
-        }
-
-        Ok(self.input_processor().passive())
-    }
-
-    fn render_exec_session_error(
-        &mut self,
-        session_id: &str,
-        action: ExecSessionAction,
-        error: anyhow::Error,
-    ) -> Result<InlineLoopAction> {
-        // Session-891943: the only debug ERROR was a UI action on an already
-        // exited session whose result was recorded. Log the action and cause
-        // chain so a missing session is not mistaken for a lost verifier
-        // result, and tell the user to reuse recorded output.
-        tracing::warn!(
-            session_id = %session_id,
-            action = ?action,
-            error = %format!("{error:#}"),
-            "exec session action failed"
-        );
-        self.state.renderer().line(
-            MessageStyle::Error,
-            &format!(
-                "Exec session {session_id} action {action:?} failed: {error:#}. If its command already exited, reuse the recorded output instead of rerunning."
-            ),
-        )?;
-        Ok(self.input_processor().passive())
-    }
-
-    fn render_exec_session_inspection(
-        &mut self,
-        snapshot: &vtcode_core::tools::exec_session::ExecSessionUiSnapshot,
-    ) -> Result<()> {
-        let metadata = &snapshot.metadata;
-        self.state.renderer().line(
-            MessageStyle::Info,
-            &format!("Exec session {}: {}", metadata.id.as_str(), metadata.command_label()),
-        )?;
-        self.state.renderer().line(
-            MessageStyle::Output,
-            &format!(
-                "Status: {} · cwd {} · pid {}",
-                metadata.status_label(),
-                metadata.working_dir.as_deref().unwrap_or("unknown"),
-                metadata.child_pid.map_or_else(|| "-".to_string(), |pid| pid.to_string())
-            ),
-        )?;
-        for line in bounded_preview_or_placeholder(&snapshot.preview).lines() {
-            self.state.renderer().line(MessageStyle::Output, line)?;
-        }
-        Ok(())
-    }
-
     fn handle_interrupt(&mut self) -> InlineLoopAction {
         let _ = self.modal.handle_cancel(self.state.renderer());
         // Esc / Ctrl+C from the TUI is a cancellation-only request; emergency
@@ -711,23 +455,4 @@ impl<'a> InlineEventContext<'a> {
     fn control_processor(&mut self) -> InlineControlProcessor<'_, 'a> {
         InlineControlProcessor::new(&mut self.state)
     }
-}
-
-fn bounded_preview_or_placeholder(preview: &str) -> &str {
-    if preview.trim().is_empty() {
-        "(no output yet)"
-    } else {
-        preview
-    }
-}
-
-fn exec_session_modal_lines(snapshot: &vtcode_core::tools::exec_session::ExecSessionUiSnapshot) -> Vec<String> {
-    let metadata = &snapshot.metadata;
-    vec![
-        format!("Command: {}", metadata.command_label()),
-        format!("Status: {}", metadata.status_label()),
-        format!("Working dir: {}", metadata.working_dir.as_deref().unwrap_or("unknown")),
-        format!("PID: {}", metadata.child_pid.map_or_else(|| "-".to_string(), |pid| pid.to_string())),
-        format!("Preview:\n{}", bounded_preview_or_placeholder(&snapshot.preview)),
-    ]
 }

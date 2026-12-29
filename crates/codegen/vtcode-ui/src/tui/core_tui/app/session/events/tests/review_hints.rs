@@ -1,4 +1,12 @@
+use super::cta::{click, review_rows};
 use super::*;
+use crate::tui::core_tui::session::cta::CtaCommand;
+
+/// The review title button that runs `action`.
+pub(super) fn title_control(session: &Session, action: Action) -> Rect {
+    let areas = session.core.cta.areas(|command| command == CtaCommand::Action(action));
+    areas.into_iter().find(|area| area.y == 0).expect("title control")
+}
 
 #[test]
 fn sticky_prompt_keeps_compact_review_hint_hit_regions_aligned() {
@@ -14,32 +22,17 @@ fn sticky_prompt_keeps_compact_review_hint_hit_regions_aligned() {
     let mut terminal = Terminal::new(backend).expect("test terminal");
     terminal.draw(|frame| session.render(frame)).expect("render sticky activity");
     let body = session.core.transcript_area().unwrap();
-    let region = session
-        .compact_activity_hit_regions
-        .first()
-        .copied()
-        .expect("review hint below header");
-    assert_eq!(region.review_anchor, 42);
+    let region = review_rows(&session, 42).first().copied().expect("tool row below header");
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(body.x, body.y - 1)].symbol(), "o", "sticky prompt is visible");
-    assert!(buffer[(region.area.x, region.area.y)].modifier.contains(Modifier::UNDERLINED));
+    assert_eq!(buffer[(region.x + 2, region.y)].symbol(), "R", "the region covers the painted row");
     let original_top = session.core.transcript_view_top;
     for _ in 0..3 {
         terminal.draw(|frame| session.render(frame)).expect("repeat frame");
         assert_eq!(session.core.transcript_view_top, original_top);
         assert_eq!(session.core.transcript_area(), Some(body));
     }
-    let (events, _received) = tokio::sync::mpsc::unbounded_channel();
-    session.handle_event(
-        CrosstermEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
-            column: region.area.x,
-            row: region.area.y,
-            modifiers: KeyModifiers::NONE,
-        }),
-        &events,
-        None,
-    );
+    click(&mut session, (region.x, region.y));
     assert!(session.tool_output_viewer_state().is_some());
     terminal.draw(|frame| session.render(frame)).expect("render covering viewer");
     assert!(
@@ -51,80 +44,6 @@ fn sticky_prompt_keeps_compact_review_hint_hit_regions_aligned() {
         }),
         "covered header target is invalidated"
     );
-}
-#[test]
-fn compact_review_hint_click_opens_focused_transcript_review() {
-    let mut session = build_session();
-    add_compact_activity(&mut session, 41, "printf hello");
-    let backend = ratatui::backend::TestBackend::new(80, 24);
-    let mut terminal = Terminal::new(backend).expect("test terminal");
-    terminal.draw(|frame| session.render(frame)).expect("render compact activity");
-
-    let region = session
-        .compact_activity_hit_regions
-        .first()
-        .copied()
-        .expect("visible compact review hint should have a hit region");
-    assert_eq!(region.review_anchor, 41);
-
-    let (events, _received) = tokio::sync::mpsc::unbounded_channel();
-    session.handle_event(
-        CrosstermEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
-            column: region.area.x,
-            row: region.area.y,
-            modifiers: KeyModifiers::NONE,
-        }),
-        &events,
-        None,
-    );
-
-    assert!(session.tool_output_viewer_state().is_some());
-}
-#[test]
-fn compact_review_hint_hit_regions_survive_narrow_reflow() {
-    let mut session = build_session();
-    session.core.apply_transcript_width(12);
-    add_compact_activity(&mut session, 45, "printf narrow");
-    let backend = ratatui::backend::TestBackend::new(12, 24);
-    let mut terminal = Terminal::new(backend).expect("test terminal");
-    terminal.draw(|frame| session.render(frame)).expect("render compact activity");
-
-    assert!(!session.compact_activity_hit_regions.is_empty());
-    assert!(
-        session
-            .compact_activity_hit_regions
-            .iter()
-            .all(|region| region.area.width > 0 && region.area.height == 1)
-    );
-}
-#[test]
-fn compact_review_body_click_does_not_open_viewer() {
-    let mut session = build_session();
-    add_compact_activity(&mut session, 42, "printf body");
-    let backend = ratatui::backend::TestBackend::new(80, 24);
-    let mut terminal = Terminal::new(backend).expect("test terminal");
-    terminal.draw(|frame| session.render(frame)).expect("render compact activity");
-    let region = session
-        .compact_activity_hit_regions
-        .first()
-        .copied()
-        .expect("visible compact review hint should have a hit region");
-    let body_column = region.area.x.saturating_sub(1);
-
-    let (events, _received) = tokio::sync::mpsc::unbounded_channel();
-    session.handle_event(
-        CrosstermEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
-            column: body_column,
-            row: region.area.y,
-            modifiers: KeyModifiers::NONE,
-        }),
-        &events,
-        None,
-    );
-
-    assert!(session.tool_output_viewer_state().is_none());
 }
 #[test]
 fn expanded_pty_capture_anchors_to_live_header() {
@@ -175,9 +94,6 @@ fn transcript_eviction_shifts_app_level_review_anchors() {
     add_compact_activity(&mut session, 49, "printf retained");
     let original_line = session.compact_activity_entries[0].line_index;
     assert_eq!(session.tool_output_blocks[0].anchor_line, Some(original_line));
-    session
-        .compact_activity_hit_regions
-        .push(CompactActivityHitRegion { area: Rect::new(1, 1, 1, 1), review_anchor: 49 });
 
     let append_count = ui::TUI_TRANSCRIPT_MAX_MSGS + 1 - session.core.lines.len();
     for index in 0..append_count {
@@ -190,7 +106,6 @@ fn transcript_eviction_shifts_app_level_review_anchors() {
     let shifted_line = original_line - ui::TUI_TRANSCRIPT_EVICT_CHUNK;
     assert_eq!(session.compact_activity_entries[0].line_index, shifted_line);
     assert_eq!(session.tool_output_blocks[0].anchor_line, Some(shifted_line));
-    assert!(session.compact_activity_hit_regions.is_empty());
     assert!(session.compact_activity_for_line(shifted_line).is_some());
 }
 #[test]
@@ -292,13 +207,7 @@ fn transcript_review_title_mode_click_toggles_rendering() {
     let mut terminal = Terminal::new(backend).expect("test terminal");
     terminal.draw(|frame| session.render(frame)).expect("render review");
 
-    let mode_column = (0..80)
-        .find(|column| {
-            session
-                .tool_output_viewer_state()
-                .is_some_and(|viewer| viewer.mode_control_contains(*column, 0))
-        })
-        .expect("rendered review title should expose a mode hit region");
+    let mode_column = title_control(&session, Action::ToggleTranscriptRenderMode).x;
     let (events, _received) = tokio::sync::mpsc::unbounded_channel();
     session.handle_event(
         CrosstermEvent::Mouse(MouseEvent {
@@ -364,13 +273,7 @@ fn transcript_review_header_close_button_closes_on_mouse_click_and_shows_guide()
     let mut terminal = Terminal::new(backend).expect("test terminal");
     terminal.draw(|frame| session.render(frame)).expect("render review");
 
-    let close_column = (0..80)
-        .find(|column| {
-            session
-                .tool_output_viewer_state()
-                .is_some_and(|viewer| viewer.close_control_contains(*column, 0))
-        })
-        .expect("rendered review title should expose a close hit region");
+    let close_column = title_control(&session, Action::OpenTranscriptReview).x;
     let rendered = rendered_buffer_text(&terminal);
     assert!(rendered.contains("[close]"));
     assert!(rendered.contains("Ctrl+T open/close"));

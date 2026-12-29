@@ -24,9 +24,10 @@ pub use overlay::{
 };
 pub use program_status::ProgramStatusWaitGuard;
 pub use protocol::{
-    ActivityState, FocusChangeCallback, InlineCommand, InlineEvent, InlineEventCallback, InlineHandle,
-    InlineMessageKind, InlineSession, PreviewCallback, SubmittedInput,
+    ActivityState, EventCallback, EventDisposition, FocusChangeCallback, InlineCommand, InlineEvent,
+    InlineEventCallback, InlineHandle, InlineMessageKind, InlineSession, PreviewCallback, SubmittedInput,
 };
+pub(crate) use protocol::{EventCallbackRef, deliver_event};
 pub use selection::{
     InlineItemKind, InlineListItem, InlineListSearchConfig, InlineListSelection, OpenAIServiceTierChoice, RewindAction,
     SecurePromptConfig, WizardModalMode, WizardStep,

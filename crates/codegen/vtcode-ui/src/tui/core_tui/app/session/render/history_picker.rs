@@ -153,6 +153,10 @@ pub fn render_history_picker(session: &mut Session, frame: &mut Frame<'_>, area:
     let default_style = default_style(session);
     let muted_style = session.core.styles.muted_text_style();
     let highlight_style = modal_list_highlight_style(session);
+    let hints = vec![Line::from(Span::styled(
+        "↑↓ Navigate · Enter use · Ctrl+S scope · Esc close",
+        muted_style,
+    ))];
     let sections = SharedListPanelSections {
         header: vec![Line::from(Span::styled(
             format!("Search prompts · {scope_label}"),
@@ -164,10 +168,7 @@ pub fn render_history_picker(session: &mut Session, frame: &mut Frame<'_>, area:
             placeholder: Some("Filter history…".to_owned()),
             query,
         }),
-        footer: vec![Line::from(Span::styled(
-            "↑↓ Navigate · Enter use · Ctrl+S scope · Esc close".to_owned(),
-            muted_style,
-        ))],
+        footer: hints.clone(),
     };
 
     let entries = matches
@@ -183,7 +184,7 @@ pub fn render_history_picker(session: &mut Session, frame: &mut Frame<'_>, area:
         muted_style,
     };
 
-    render_shared_list_panel(
+    let footer = render_shared_list_panel(
         frame,
         area,
         sections,
@@ -196,6 +197,7 @@ pub fn render_history_picker(session: &mut Session, frame: &mut Frame<'_>, area:
         },
         &mut panel_model,
     );
+    session.core.cta.register_line_hints(footer, &hints);
 
     let picker = &mut session.history_picker_state;
     picker

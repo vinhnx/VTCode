@@ -941,7 +941,7 @@ python3 scripts/generate_config_field_reference.py
 | `ui.tool_output_spool_bytes` | `integer` | no | `80000` | Maximum bytes of output to display before auto-spooling to disk |
 | `ui.tool_output_spool_dir` | `null \| string` | no | `null` | Optional custom directory for spooled tool output logs |
 | `ui.transcript_review.show_close_button` | `boolean` | no | `true` | Show the mouse-clickable close control in the Transcript Review title. |
-| `ui.transcript_review.show_hints` | `boolean` | no | `true` | Show the click/keyboard affordance on compact command rows. |
+| `ui.transcript_review.show_hints` | `boolean` | no | `true` | Make tool rows clickable and highlight them under the pointer. When disabled, rows are plain text and the review shortcut still works. |
 | `ui.transcript_review.show_shortcut_guide` | `boolean` | no | `true` | Show the keyboard guide footer inside Transcript Review. |
 | `ui.verb_callouts` | `boolean` | no | `true` | Phrase live tool callouts with the desktop verb headline (`Read main.rs`, `Ran cargo check`) instead of the raw tool name (`Running tool: read_file`). Enabled by default; disabling restores raw names. |
 | `ui.vim_mode` | `boolean` | no | `false` | Enable Vim-style prompt editing in the interactive terminal UI. |

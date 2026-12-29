@@ -50,7 +50,6 @@ async fn poll_buffered_ex(
     let session_bootstrap = SessionBootstrap::default();
     let mut startup_update_notice_rx = None;
     let mut header_context = InlineHeaderContext::default();
-    let (editor_open_sender, _editor_open_receiver) = bounded_editor_open_requests();
     let mut webmcp_prompt_receiver = None;
     let resources = InlineEventLoopResources {
         renderer: &mut renderer,
@@ -76,8 +75,7 @@ async fn poll_buffered_ex(
         thread_id: "test-thread",
         lifecycle_hooks: None,
         harness_emitter: None,
-        editor_open_sender: &editor_open_sender,
-        editor_open_dispatcher: Arc::new(EditorOpenDispatcher::new(true)),
+        editor_open_dispatcher: Arc::new(EditorOpenDispatcher::default()),
         exec_sessions: None,
         tool_registry: None,
         background_completion_notify: None,

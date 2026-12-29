@@ -1,15 +1,11 @@
-use anyhow::Context;
 use anyhow::Result;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::fs;
-use std::io::{self, Write as _};
 use std::path::Path;
 
 use vtcode_config::models::{ModelId, Provider};
-use vtcode_core::config::EditorToolConfig;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::threads::ArchivedSessionIntent;
@@ -18,7 +14,6 @@ use vtcode_core::llm::provider as uni;
 use vtcode_core::scheduler::{DurableTaskStore, SchedulerDaemon};
 use vtcode_core::tools::continuation::{PtyContinuationArgs, ReadChunkContinuationArgs};
 use vtcode_core::tools::tool_intent::{VERIFIER_SHELL_FORM_NOTE, verifier_reference};
-use vtcode_tui_runtime::terminal_setup::terminal_app::{EditorLaunchConfig, TerminalAppLauncher};
 use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::ui::{inline_theme_from_core_styles, to_tui_appearance, to_tui_fullscreen};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
@@ -26,9 +21,9 @@ use vtcode_ui::tui::app::{ContentPart as UiContentPart, SubmittedInput};
 
 use crate::agent::runloop::prompt::refine_and_enrich_prompt;
 use crate::agent::runloop::unified::async_mcp_manager::{AsyncMcpManager, approval_policy_from_human_in_the_loop};
-use crate::agent::runloop::unified::external_editor::run_blocking_with_event_loop_suspended;
 use crate::agent::runloop::unified::inline_events::InlineLoopAction;
 use crate::agent::runloop::unified::interactive_features::{PromptSuggestionSource, generate_inline_prompt_suggestion};
+use crate::agent::runloop::unified::text_editor::{edit_draft, open_tool_output, scroll_tool_output};
 use crate::agent::runloop::unified::turn::primary_agent_runtime::{
     PrimaryAgentRuntimeSyncContext, apply_primary_agent_tool_policy_overrides,
     load_primary_agent_specs as load_primary_agent_specs_for_runtime,
@@ -44,7 +39,6 @@ use vtcode_core::core::interfaces::session::PlanningEntrySource;
 use super::super::interaction_loop::{InteractionLoopContext, InteractionOutcome, InteractionState};
 
 const FALLBACK_ARGS_PREVIEW_LIMIT: usize = 240;
-const TOOL_OUTPUT_SCROLLBACK_EXIT_HINT: &str = "[Native tool-output view. Press Esc or q to return to fullscreen.]";
 
 #[derive(Debug, Deserialize)]
 struct ToolErrorPayloadHint {
@@ -56,13 +50,9 @@ struct ToolErrorPayloadHint {
     is_recoverable: Option<bool>,
 }
 
-mod editor_config;
 mod image_input;
 mod recovery;
 
-pub(super) use editor_config::{
-    launch_input_editor_with_draft, open_tool_output_in_editor, open_tool_output_scrollback,
-};
 pub(in crate::agent::runloop::unified::turn) use image_input::selected_model_supports_image_input;
 pub(super) use image_input::submitted_images_are_unsupported;
 pub(super) use recovery::{
@@ -297,10 +287,6 @@ pub(super) async fn resolve_inline_loop_action(
             handle_cycle_primary_agent(ctx, state).await?;
             InlineLoopActionResolution::ContinueLoop
         }
-        InlineLoopAction::CyclePrimaryAgentPrevious => {
-            handle_cycle_primary_agent_previous(ctx, state).await?;
-            InlineLoopActionResolution::ContinueLoop
-        }
         InlineLoopAction::SelectPrimaryAgent { name } => {
             handle_select_primary_agent(ctx, state, name).await?;
             InlineLoopActionResolution::ContinueLoop
@@ -310,11 +296,11 @@ pub(super) async fn resolve_inline_loop_action(
             InlineLoopActionResolution::ContinueLoop
         }
         InlineLoopAction::OpenToolOutputInEditor(text) => {
-            open_tool_output_in_editor(ctx, text).await?;
+            open_tool_output(ctx.renderer, ctx.handle, ctx.vt_cfg.as_ref(), &ctx.config.workspace, &text).await?;
             InlineLoopActionResolution::ContinueLoop
         }
         InlineLoopAction::OpenToolOutputScrollback(text) => {
-            open_tool_output_scrollback(ctx, text).await?;
+            scroll_tool_output(ctx.renderer, ctx.handle, ctx.vt_cfg.as_ref(), text).await?;
             InlineLoopActionResolution::ContinueLoop
         }
         InlineLoopAction::Exit(reason) => InlineLoopActionResolution::Outcome(InteractionOutcome::Exit { reason }),
@@ -419,7 +405,7 @@ pub(super) async fn resolve_inline_loop_action(
             }
         }
         InlineLoopAction::LaunchEditorWithDraft { draft } => {
-            launch_input_editor_with_draft(ctx, &draft).await?;
+            edit_draft(ctx.renderer, ctx.handle, ctx.vt_cfg.as_ref(), &ctx.config.workspace, &draft).await?;
             InlineLoopActionResolution::ContinueLoop
         }
         InlineLoopAction::DiffApproved | InlineLoopAction::DiffRejected => InlineLoopActionResolution::ContinueLoop,
@@ -435,22 +421,6 @@ async fn handle_cycle_primary_agent(
         return Ok(());
     };
     match next_primary_agent_name(ctx.active_primary_agent.active(), &specs) {
-        Some(name) => handle_select_primary_agent(ctx, state, Some(name)).await,
-        None => {
-            ctx.renderer.line(MessageStyle::Error, "No primary agents are available.")?;
-            Ok(())
-        }
-    }
-}
-
-async fn handle_cycle_primary_agent_previous(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-) -> Result<()> {
-    let Some(specs) = load_primary_agent_specs_or_report(ctx).await? else {
-        return Ok(());
-    };
-    match previous_primary_agent_name(ctx.active_primary_agent.active(), &specs) {
         Some(name) => handle_select_primary_agent(ctx, state, Some(name)).await,
         None => {
             ctx.renderer.line(MessageStyle::Error, "No primary agents are available.")?;
@@ -630,22 +600,6 @@ fn next_primary_agent_name(
     Some(match names.iter().position(|name| name == &active.identity.name) {
         Some(index) if index + 1 < names.len() => names[index + 1].clone(),
         Some(_) | None => names[0].clone(),
-    })
-}
-
-fn previous_primary_agent_name(
-    active: &vtcode_core::primary_agent::ActivePrimaryAgent,
-    specs: &[vtcode_config::SubagentSpec],
-) -> Option<String> {
-    let names = primary_agent_names(specs);
-
-    if names.is_empty() {
-        return None;
-    }
-
-    Some(match names.iter().position(|name| name == &active.identity.name) {
-        Some(0) | None => names[names.len() - 1].clone(),
-        Some(index) => names[index - 1].clone(),
     })
 }
 

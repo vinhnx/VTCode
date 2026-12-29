@@ -11,7 +11,9 @@
 mod active_goal;
 mod active_quit;
 mod active_settings;
+mod active_url;
 mod header_context;
+mod live_actions;
 mod local_agents;
 mod persistent_memory;
 mod resume_render;
@@ -42,13 +44,13 @@ use vtcode_core::subagents::SubagentController;
 use vtcode_core::tools::exec_session::ExecSessionManager;
 use vtcode_core::utils::session_archive::SessionArchive;
 use vtcode_skills::command_slash::visible_commands;
-use vtcode_tui_runtime::terminal_setup::terminal_app::TerminalAppLauncher;
 use vtcode_tui_runtime::ui::{is_tui_mode, set_tui_mode, to_tui_slash_commands};
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle, SharedToolDisplayMode};
 use vtcode_tui_runtime::utils::transcript;
 use vtcode_ui::tui::app::{AgentPaletteItem, InlineHandle, InlineSession, SlashCommandItem};
 
 use self::header_context::{HeaderContextInit, initialize_header_context, maybe_render_system_prompt_budget_warning};
+pub(crate) use self::live_actions::LiveAction;
 pub(crate) use self::local_agents::refresh_local_agents;
 #[cfg(test)]
 pub(crate) use self::local_agents::summarize_thread_event_preview;
@@ -87,24 +89,6 @@ pub(crate) struct SessionUiLaunchOptions {
     pub host_session: Option<InlineSession>,
 }
 
-/// Whether transcript file links may open while an agent turn is active.
-///
-/// GUI editors launch detached without touching the TUI event loop, so they
-/// are safe to open mid-turn. Terminal editors suspend the event loop and
-/// take over the terminal, which would contend with the running turn's
-/// rendering — those stay on the deferred idle-loop drain (previous
-/// behavior). The coordinator backend re-resolves this per open; this
-/// snapshot only gates timing, so a mid-session editor reconfiguration at
-/// worst affects immediacy, never correctness.
-pub(super) fn immediate_file_open_allowed(vt_cfg: Option<&VTCodeConfig>) -> bool {
-    let Some(editor_config) = vt_cfg.map(|cfg| cfg.tools.editor.clone()) else {
-        return true;
-    };
-    let preferred_editor =
-        (!editor_config.preferred_editor.trim().is_empty()).then(|| editor_config.preferred_editor.clone());
-    !(editor_config.suspend_tui && TerminalAppLauncher::editor_command_requires_terminal(preferred_editor.as_deref()))
-}
-
 pub(crate) async fn initialize_session_ui(
     config: &CoreAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
@@ -134,6 +118,7 @@ pub(crate) async fn initialize_session_ui(
         input_activity_counter,
         pty_counter,
         settings_event_receiver,
+        live_action_receiver,
         steering_sender,
         goal_handle_slot,
         settings_sender,
@@ -200,6 +185,7 @@ pub(crate) async fn initialize_session_ui(
         goal_handle_slot,
         steering_sender,
         settings_event_receiver,
+        live_action_receiver,
         settings_sender,
         &handle,
         config,
@@ -216,7 +202,7 @@ pub(crate) async fn initialize_session_ui(
     let stages::TerminalSetupParts {
         mut renderer,
         settings_task_guard,
-        editor_open_sender,
+        live_action_task_guard,
         editor_open_coordinator_task_guard,
         file_palette_task_guard,
         background_subprocess_task_guard,
@@ -275,6 +261,7 @@ pub(crate) async fn initialize_session_ui(
 
     Ok(Some(SessionUISetup {
         settings_task_guard,
+        live_action_task_guard,
         renderer,
         session,
         handle,
@@ -296,7 +283,6 @@ pub(crate) async fn initialize_session_ui(
         startup_update_cached_notice: session_state.startup_update_check.cached_notice.clone(),
         startup_update_notice_rx,
         startup_update_task_guard,
-        editor_open_sender,
         editor_open_dispatcher,
         editor_open_coordinator_task_guard,
         exec_sessions: Some(exec_sessions),

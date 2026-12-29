@@ -65,7 +65,7 @@ impl BusyQuit {
             self.waiting = self.state.is_quit_pending();
             return false;
         }
-        let Some(surface) = self.state.open_mid_turn_dialog() else {
+        let Some(surface) = self.state.open_mid_turn_quit_dialog() else {
             // No turn runs (the interaction loop asks), or a prompt is still
             // closing. Ask again once a turn owns a free surface.
             self.waiting = true;
@@ -135,14 +135,12 @@ mod tests {
             assert!(quit.ask(handle).await, "a running turn must not delay the dialog");
             assert!(!quit.ask(handle).await, "one dialog at a time");
 
-            state.note_mid_turn_dialog_answer();
             assert!(quit.answer(&answer, handle));
             assert!(!state.is_quit_pending());
             assert!(!state.is_exit_requested());
             assert!(!state.is_quit_dialog_open());
             // What the parked session channel still holds.
             assert!(is_answered_mid_turn(&state, &InlineEvent::Exit));
-            assert!(is_answered_mid_turn(&state, &answer));
             assert!(!is_answered_mid_turn(&state, &answer), "a later answer belongs to a later prompt");
         }
     }

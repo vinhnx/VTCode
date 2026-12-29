@@ -16,9 +16,11 @@ use crate::tui::core_tui::app::types::{
 use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::Session as CoreSessionState;
 use crate::tui::core_tui::session::action::BindingStore;
+use crate::tui::core_tui::types::EventCallbackRef;
 use vtcode_commons::ui_protocol::TaskItemStatus;
 
 mod agent_palette;
+mod cta;
 /// Diff preview overlay for file changes.
 pub(crate) mod diff_preview;
 pub(crate) mod events;
@@ -84,10 +86,13 @@ pub(crate) struct CompactActivityEntry {
     pub(crate) metadata: CompactActivityMetadata,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CompactActivityHitRegion {
-    pub(crate) area: Rect,
-    pub(crate) review_anchor: ToolOutputId,
+/// Whether `segments` spell `text`, ignoring space around them.
+fn segments_read(segments: &[InlineSegment], text: &str) -> bool {
+    let mut characters = segments
+        .iter()
+        .flat_map(|segment| segment.text.chars())
+        .skip_while(|character| character.is_whitespace());
+    text.chars().all(|expected| characters.next() == Some(expected)) && characters.all(char::is_whitespace)
 }
 
 /// App-level session that layers VT Code features on top of the core session.
@@ -116,7 +121,6 @@ pub struct AppSession {
     pub(crate) tool_output_blocks: Vec<ToolOutputBlock>,
     pub(crate) tool_output_revision: u64,
     pub(crate) compact_activity_entries: Vec<CompactActivityEntry>,
-    pub(crate) compact_activity_hit_regions: Vec<CompactActivityHitRegion>,
     /// Session id owning the trailing live PTY block, when it is a poll run.
     pty_live_owner: Option<String>,
     pub(crate) diff_review_anchors: Vec<vtcode_commons::ui_protocol::DiffReviewAnchor>,
@@ -170,7 +174,6 @@ impl AppSession {
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
-            compact_activity_hit_regions: Vec::new(),
             pty_live_owner: None,
             diff_review_anchors: Vec::new(),
             diff_overlay_queue: VecDeque::new(),
@@ -224,7 +227,6 @@ impl AppSession {
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
             compact_activity_entries: Vec::new(),
-            compact_activity_hit_regions: Vec::new(),
             pty_live_owner: None,
             diff_review_anchors: Vec::new(),
             diff_overlay_queue: VecDeque::new(),
@@ -259,34 +261,34 @@ impl AppSession {
     /// diff is no longer stored opens nothing rather than another edit. The
     /// anchor stays stored because its notice remains in the transcript.
     pub(crate) fn open_diff_review_at_line(&mut self, line_index: usize) -> bool {
-        fn line_text(segments: &[InlineSegment]) -> String {
-            segments.iter().map(|segment| segment.text.as_str()).collect()
-        }
+        self.diff_review_at_line(line_index)
+            .cloned()
+            .is_some_and(|anchor| self.open_diff_review_anchor(anchor))
+    }
 
-        let Some(text) = self.core.lines.get(line_index).map(|line| line_text(&line.segments)) else {
-            return false;
-        };
-        let notice = text.trim();
+    /// Asked for every visible row on every frame, so it must stay cheap: it
+    /// borrows the stored diff and builds no text.
+    pub(super) fn has_diff_review_at_line(&self, line_index: usize) -> bool {
+        self.diff_review_at_line(line_index).is_some()
+    }
+
+    fn diff_review_at_line(&self, line_index: usize) -> Option<&vtcode_commons::ui_protocol::DiffReviewAnchor> {
+        let segments = &self.core.lines.get(line_index)?.segments;
         let mut newest_first = self
             .diff_review_anchors
             .iter()
             .rev()
-            .filter(|anchor| anchor.notice == notice)
+            .filter(|anchor| segments_read(segments, &anchor.notice))
             .peekable();
-        if newest_first.peek().is_none() {
-            return false;
-        }
+        let notice = newest_first.peek()?.notice.as_str();
         let newer_copies = self
             .core
             .lines
             .iter()
             .skip(line_index + 1)
-            .filter(|line| line_text(&line.segments).trim() == notice)
+            .filter(|line| segments_read(&line.segments, notice))
             .count();
-        let Some(anchor) = newest_first.nth(newer_copies).cloned() else {
-            return false;
-        };
-        self.open_diff_review_anchor(anchor)
+        newest_first.nth(newer_copies)
     }
 
     fn open_diff_review_anchor(&mut self, anchor: vtcode_commons::ui_protocol::DiffReviewAnchor) -> bool {
@@ -412,6 +414,12 @@ impl AppSession {
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::SetInput(value));
                 self.update_input_triggers();
             }
+            InlineCommand::ApplyEditedDraft { draft, edited } => {
+                if edited != draft {
+                    let input = commands::keep_later_typing(self.core.input_manager.content(), &draft, edited);
+                    self.handle_command(InlineCommand::SetInput(input));
+                }
+            }
             InlineCommand::RestoreInputDraft(input) => {
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::RestoreInputDraft(input));
                 self.update_input_triggers();
@@ -453,7 +461,6 @@ impl AppSession {
             }
             InlineCommand::SetKeyBindings { bindings } => {
                 self.core.set_bindings(BindingStore::new(bindings));
-                self.refresh_compact_activity_presentations();
             }
             InlineCommand::SetAppearance { appearance } => {
                 let enabling_screen_reader = appearance.screen_reader_mode && !self.core.appearance.screen_reader_mode;
@@ -468,12 +475,19 @@ impl AppSession {
                     interaction,
                 });
             }
+            InlineCommand::AppendAside { lines } => {
+                let count = lines.len();
+                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::AppendLines { lines });
+                for line in self.core.lines.iter_mut().rev().take(count) {
+                    line.aside = true;
+                }
+            }
             InlineCommand::ReplaceLast { count, kind, lines, link_ranges } => {
                 // A count-based replacement belongs to a command launch, not
                 // to a previous session poll run.
                 self.pty_live_owner = None;
-                let remove_count = count.min(self.core.lines.len());
-                let first_removed = self.core.lines.len().saturating_sub(remove_count);
+                let tail = self.core.notices_below_live_block(count);
+                let first_removed = self.core.lines.len().saturating_sub(tail + count);
                 self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
                     count,
@@ -492,7 +506,8 @@ impl AppSession {
                     self.core.trailing_pty_line_count(),
                 );
                 self.pty_live_owner = owner.clone();
-                let first_removed = self.core.lines.len().saturating_sub(count);
+                let tail = self.core.notices_below_live_block(count);
+                let first_removed = self.core.lines.len().saturating_sub(tail + count);
                 self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
                     count,
@@ -504,7 +519,6 @@ impl AppSession {
             InlineCommand::ClearScreen => {
                 self.tool_output_blocks.clear();
                 self.compact_activity_entries.clear();
-                self.compact_activity_hit_regions.clear();
                 self.diff_review_anchors.clear();
                 self.tool_output_revision = self.tool_output_revision.wrapping_add(1);
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ClearScreen);
@@ -563,7 +577,7 @@ impl TuiSessionDriver for AppSession {
         &mut self,
         event: CrosstermEvent,
         events: &UnboundedSender<Self::Event>,
-        callback: Option<&(dyn Fn(&Self::Event) + Send + Sync + 'static)>,
+        callback: Option<EventCallbackRef<'_, Self::Event>>,
     ) {
         AppSession::handle_event(self, event, events, callback);
     }
@@ -685,8 +699,8 @@ impl TuiSessionDriver for AppSession {
         self.transient_host.has_active_navigation_surface()
     }
 
-    fn apply_coalesced_scroll(&mut self, line_delta: i32, page_delta: i32) {
-        self.core.apply_coalesced_scroll(line_delta, page_delta);
+    fn apply_coalesced_scroll(&mut self, line_delta: i32) {
+        self.core.apply_coalesced_scroll(line_delta);
     }
 
     fn set_show_logs(&mut self, show: bool) {
@@ -728,6 +742,8 @@ fn pty_replace_count(owner: Option<&str>, current: Option<&str>, trailing_rows: 
     }
 }
 
+#[cfg(test)]
+mod notice_rows_tests;
 #[cfg(test)]
 mod tests {
     use super::pty_replace_count;

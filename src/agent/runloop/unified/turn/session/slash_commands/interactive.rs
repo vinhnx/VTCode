@@ -5,7 +5,6 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::ui::ensure_selection_ui_available;
 use super::{SlashCommandContext, SlashCommandControl};
-use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 
 pub(crate) async fn handle_toggle_tasks_panel(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
     let visible = !ctx.session_stats.task_panel_visible;
@@ -33,12 +32,7 @@ pub(crate) async fn handle_show_jobs_panel(mut ctx: SlashCommandContext<'_>) -> 
         return render_jobs_text(&mut ctx).await;
     }
 
-    let controller = ctx.tool_registry.subagent_controller();
-    let exec_sessions = ctx.tool_registry.exec_session_manager();
-    if let Err(error) = refresh_local_agents(ctx.handle, controller.as_ref(), exec_sessions).await {
-        tracing::warn!(%error, "Failed to refresh local agents before opening jobs");
-    }
-    ctx.handle.show_local_agents();
+    super::agents::show_agents_drawer(ctx.handle, ctx.tool_registry).await;
     Ok(SlashCommandControl::Continue)
 }
 

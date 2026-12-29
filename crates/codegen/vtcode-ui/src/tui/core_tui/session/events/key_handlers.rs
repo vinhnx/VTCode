@@ -50,6 +50,14 @@ pub(super) fn handle_emacs_char_key(
                 Some(InlineEvent::LaunchEditor { draft })
             })
         }
+        // Readline's Ctrl+H, which some terminals also send for Backspace.
+        KeyCode::Char('h') | KeyCode::Char('H') if has_control && !has_command && !has_alt => {
+            Some(handle_backspace_key(session, false, false))
+        }
+        // Only reached when `exit` is unbound or rebound.
+        KeyCode::Char('d') | KeyCode::Char('D') if has_control && !has_command && !has_alt => {
+            Some(handle_delete_key(session, false, false))
+        }
         KeyCode::Char('w') | KeyCode::Char('W') if has_control && !has_command && !has_alt => Some({
             if session.input_enabled {
                 session.delete_word_backward();
@@ -340,31 +348,15 @@ pub(super) fn handle_enter_key(
     Some(InlineEvent::Submit(submitted))
 }
 
-/// Tab key: accept an inline suggestion, cycle agents on Shift+Tab, else enqueue the draft.
-pub(super) fn handle_tab_key(session: &mut Session, key: &KeyEvent, has_shift: bool) -> Option<InlineEvent> {
-    if !session.input_enabled {
+/// Tab key: accept an inline suggestion, else enqueue the draft.
+pub(super) fn handle_tab_key(session: &mut Session) -> Option<InlineEvent> {
+    if !session.input_enabled || session.accept_inline_prompt_suggestion() {
         return None;
     }
-
-    if session.accept_inline_prompt_suggestion() {
-        return None;
-    }
-
-    // Shift+Tab arriving as Tab+SHIFT still switches agents; plain Tab
-    // enqueues the draft like Ctrl+Enter. Agent cycling lives on
-    // BackTab (Shift+Tab) — see `can_cycle_primary_agent`.
-    if has_shift {
-        if mode_switch_guard::try_cycle_primary_agent(session, key) {
-            session.mark_dirty();
-            return Some(InlineEvent::CyclePrimaryAgent);
-        }
-        return None;
-    }
-
     enqueue_tab_draft(session)
 }
 
-/// BackTab (Shift+Tab): cycle to the previous primary agent.
+/// Shift+Tab: cycle to the next primary agent.
 pub(super) fn handle_backtab_key(session: &mut Session, key: &KeyEvent) -> Option<InlineEvent> {
     if !session.input_enabled {
         return None;
@@ -375,13 +367,13 @@ pub(super) fn handle_backtab_key(session: &mut Session, key: &KeyEvent) -> Optio
     if !mode_switch_guard::try_cycle_primary_agent(session, key) {
         return None;
     }
-    Some(InlineEvent::CyclePrimaryAgentPrevious)
+    Some(InlineEvent::CyclePrimaryAgent)
 }
 
-/// Backspace key: word/line deletion under Alt/Command, else char deletion.
-pub(super) fn handle_backspace_key(session: &mut Session, has_alt: bool, has_command: bool) -> Option<InlineEvent> {
+/// Backspace key: word/line deletion under Ctrl/Alt/Command, else char deletion.
+pub(super) fn handle_backspace_key(session: &mut Session, by_word: bool, has_command: bool) -> Option<InlineEvent> {
     if session.input_enabled {
-        if has_alt {
+        if by_word {
             session.delete_word_backward();
         } else if has_command {
             session.clear_current_line_or_all();
@@ -393,11 +385,11 @@ pub(super) fn handle_backspace_key(session: &mut Session, has_alt: bool, has_com
     None
 }
 
-/// Delete key: word/line deletion under Alt/Command, else forward char deletion.
-pub(super) fn handle_delete_key(session: &mut Session, has_alt: bool, has_command: bool) -> Option<InlineEvent> {
+/// Delete key: word/line deletion under Ctrl/Alt/Command, else forward char deletion.
+pub(super) fn handle_delete_key(session: &mut Session, by_word: bool, has_command: bool) -> Option<InlineEvent> {
     if session.input_enabled {
-        if has_alt {
-            session.delete_word_backward();
+        if by_word {
+            session.delete_word_forward();
         } else if has_command {
             session.delete_to_end_of_line();
         } else {
@@ -422,24 +414,10 @@ pub(super) fn handle_left_key(
             && !has_command
             && !has_alt
             && terminal_capabilities::queued_input_edit_uses_shift_left()
-            && !session.queued_inputs.is_empty();
+            && !session.queued_inputs.is_empty()
+            && session.primary_binding_label(Action::EditQueue).is_some();
         if tmux_queue_edit {
-            let edited = session.pop_latest_queued_input();
-            if let Some(latest) = &edited {
-                session.clear_inline_prompt_suggestion();
-                session.input_manager.set_content(latest.label.clone());
-                session.input_compact_mode = session.input_compact_placeholder().is_some();
-                session.scroll_manager.set_offset(0);
-                session.sync_follow_state();
-            }
-            session.mark_dirty();
-            return Some(InlineEvent::EditQueue {
-                entry_id: edited.as_ref().map(|entry| entry.id.clone()),
-                target_is_steer: edited
-                    .as_ref()
-                    .is_some_and(|entry| entry.kind == crate::tui::queue::QueueEntryKind::Steer),
-                text: edited.map_or_else(String::new, |entry| entry.label),
-            });
+            return action::dispatch_rebindable_action(session, Action::EditQueue);
         }
 
         session.clear_inline_prompt_suggestion();
@@ -449,7 +427,7 @@ pub(super) fn handle_left_key(
             session.select_left();
         } else if has_command {
             session.move_to_start_of_line();
-        } else if has_alt {
+        } else if has_control || has_alt {
             session.move_left_word();
         } else {
             session.move_left();
@@ -464,7 +442,7 @@ pub(super) fn handle_right_key(
     session: &mut Session,
     has_shift: bool,
     has_command: bool,
-    has_alt: bool,
+    by_word: bool,
 ) -> Option<InlineEvent> {
     if session.input_enabled {
         session.clear_inline_prompt_suggestion();
@@ -474,7 +452,7 @@ pub(super) fn handle_right_key(
             session.select_right();
         } else if has_command {
             session.move_to_end_of_line();
-        } else if has_alt {
+        } else if by_word {
             session.move_right_word();
         } else {
             session.move_right();
@@ -519,10 +497,8 @@ pub(super) fn handle_end_key(session: &mut Session, has_shift: bool) -> Option<I
 )]
 pub(super) fn handle_char_key(
     session: &mut Session,
-    key: &KeyEvent,
     ch: char,
     has_control: bool,
-    has_shift: bool,
     has_alt: bool,
     has_command: bool,
 ) -> Option<InlineEvent> {
@@ -535,36 +511,20 @@ pub(super) fn handle_char_key(
         return None;
     }
 
-    if ch == '\t' {
-        if session.accept_inline_prompt_suggestion() {
-            return None;
-        }
-        // Terminals that deliver Tab as Char('\t'): plain Tab enqueues
-        // like Ctrl+Enter; Shift+Tab still cycles agents.
-        if has_shift {
-            if mode_switch_guard::try_cycle_primary_agent(session, key) {
-                session.mark_dirty();
-                return Some(InlineEvent::CyclePrimaryAgent);
-            }
-            return None;
-        }
-        return enqueue_tab_draft(session);
-    }
-
     if has_command {
         match ch {
             'a' | 'A' => {
                 session.clear_current_line_or_all();
                 session.mark_dirty();
-                return None;
             }
             'e' | 'E' => {
                 session.move_to_end_of_line();
                 session.mark_dirty();
-                return None;
             }
             _ => {}
         }
+        // A Command chord is never text.
+        return None;
     }
 
     if has_alt {

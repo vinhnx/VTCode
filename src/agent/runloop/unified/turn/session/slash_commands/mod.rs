@@ -41,6 +41,7 @@ pub(crate) use handlers::{
     goal_indicator_line, goal_prompt_activation, goal_replacement_needs_confirmation, pause_goal_at_session_end,
     pause_goal_at_turn_stop, present_goal_replacement_modal,
 };
+pub(crate) use handlers::{clear_screen, close_agent, run_subprocess_action, show_agents_drawer};
 
 #[cfg(test)]
 mod headless_tests;

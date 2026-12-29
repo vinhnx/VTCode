@@ -53,10 +53,12 @@ mod webmcp;
 #[path = "workspace.rs"]
 mod workspace;
 
+pub(crate) use agents::{close_agent, run_subprocess_action, show_agents_drawer};
 pub(super) use agents::{handle_manage_agents, handle_manage_subprocesses};
 pub(super) use approvals::handle_manage_approvals;
 pub(super) use apps::{handle_new_session, handle_open_docs, handle_open_donate_links, handle_open_feedback};
 pub(super) use compact::handle_compact_conversation;
+pub(crate) use control::clear_screen;
 pub(super) use control::{
     handle_clear_conversation, handle_clear_screen, handle_copy_latest_assistant_reply, handle_exit,
     handle_export_transcript, handle_notify, handle_show_permissions, handle_show_settings,

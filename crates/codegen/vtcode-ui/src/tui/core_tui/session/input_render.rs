@@ -1,3 +1,5 @@
+use super::action::Action;
+use super::cta::CtaCommand;
 use super::text_utils::display_width;
 use super::*;
 use anstyle::{AnsiColor, Color as AnsiColorEnum, Effects};
@@ -559,7 +561,7 @@ impl Session {
         } else {
             truncate_line_with_ellipsis_if_overflow(Line::from(spans), usize::from(left_budget)).spans
         };
-        let mut background_hits = Vec::new();
+        let mut ctas = Vec::new();
         let mut progress_start = 0;
         let mut progress_columns = 0;
 
@@ -596,7 +598,7 @@ impl Session {
                 if separator > 0 {
                     spans.push(Span::raw(" · "));
                 }
-                background_hits.push((start, start + measure_text_width(&status)));
+                ctas.push((start, start + measure_text_width(&status), CtaCommand::ToggleLocalAgents));
                 if self.appearance.should_animate_progress_status() {
                     spans.extend(shimmer_spans_with_style_at_phase(&status, dim_style, self.shimmer_state.phase()));
                 } else {
@@ -607,8 +609,9 @@ impl Session {
         if let Some(hint) = background_hint {
             let used = Line::from(spans.clone()).width() as u16;
             let mut hint_spans = Vec::new();
-            let hit = Self::append_background_hint_spans(
+            let hint_ctas = Self::append_background_hint_spans(
                 &mut hint_spans,
+                used > 0,
                 &hint,
                 self.background_shortcut_label(),
                 dim_style,
@@ -617,23 +620,28 @@ impl Session {
             );
             if Line::from(hint_spans.clone()).width() <= usize::from(left_budget.saturating_sub(used)) {
                 spans.extend(hint_spans);
-                if let Some((start, end)) = hit {
-                    background_hits.push((used + start, used + end));
-                }
+                ctas.extend(
+                    hint_ctas
+                        .into_iter()
+                        .map(|(start, end, command)| (used + start, used + end, command)),
+                );
             }
         }
-        for hint in [
-            self.shell_mode_status_hint().map(str::to_owned),
-            self.build_scroll_indicator(),
-        ]
-        .into_iter()
-        .flatten()
-        {
+        // The whole scroll indicator returns to the newest content.
+        let scroll_indicator = self
+            .build_scroll_indicator()
+            .map(|text| (text, Some(CtaCommand::Action(Action::JumpToLastChange))));
+        let shell_hint = self.shell_mode_status_hint().map(|text| (text.to_owned(), None));
+        for (hint, command) in [shell_hint, scroll_indicator].into_iter().flatten() {
             let used = Line::from(spans.clone()).width() as u16;
             let separator = u16::from(used > 0);
             if measure_text_width(&hint) + separator * 3 <= left_budget.saturating_sub(used) {
                 if separator > 0 {
                     spans.push(Span::raw(" · "));
+                }
+                if let Some(command) = command {
+                    let start = used + separator * 3;
+                    ctas.push((start, start + measure_text_width(&hint), command));
                 }
                 spans.push(Span::styled(hint, dim_style));
             }
@@ -645,7 +653,7 @@ impl Session {
         }
         (!spans.is_empty()).then_some(InputStatusLine {
             line: Line::from(spans),
-            background_hits,
+            ctas,
             progress_start,
             progress_columns,
         })

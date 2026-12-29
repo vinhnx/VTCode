@@ -26,6 +26,7 @@ use crate::tui::core_tui::types::{ActivePlanEntry, GoalTrackerRow, LocalAgentEnt
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::tui::widgets::SessionWidget;
 
+pub(crate) mod cta;
 mod diagnostics;
 mod frame_layout;
 mod goal_tracker;
@@ -369,7 +370,8 @@ pub struct Session {
     pub(crate) background_finished_count: usize,
     /// Absolute hit rects for clickable background-indicator spans on the
     /// input status line (activity text and the `{key} background` hint only).
-    pub(crate) background_indicator_hits: Vec<Rect>,
+    /// Clickable hints painted by the current frame.
+    pub(crate) cta: cta::CtaRegistry,
 
     // --- Keybinding store ---
     bindings: BindingStore,

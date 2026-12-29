@@ -123,7 +123,9 @@ fn unbound_transcript_review_does_not_restore_ctrl_t_viewer_alias() {
     let backend = ratatui::backend::TestBackend::new(80, 24);
     let mut terminal = Terminal::new(backend).expect("test terminal");
     terminal.draw(|frame| session.render(frame)).expect("render compact activity");
-    assert!(session.compact_activity_hit_regions.is_empty());
+    let row = cta::review_rows(&session, 40)[0];
+    cta::click(&mut session, (row.x, row.y));
+    assert!(session.tool_output_viewer_state().is_some(), "without a key, the row still opens by click");
 }
 #[test]
 fn transcript_review_binding_can_open_outside_fullscreen() {

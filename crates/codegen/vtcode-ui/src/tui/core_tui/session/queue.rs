@@ -209,6 +209,13 @@ impl Session {
         }
     }
 
+    /// Rows that the queue overlay paints at the bottom of a `rows`-high
+    /// transcript. The last one is the edit hint.
+    pub(crate) fn queue_overlay_rows(&mut self, width: u16, rows: u16) -> u16 {
+        self.queue_overlay_lines(width)
+            .map_or(0, |lines| u16::try_from(lines.len()).unwrap_or(u16::MAX).min(rows))
+    }
+
     fn reflow_queue_lines(&self, width: u16) -> Vec<Line<'static>> {
         self.queue_input_lines(width)
     }

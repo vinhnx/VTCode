@@ -82,7 +82,7 @@ impl Action {
     }
 
     /// All defined actions.
-    fn all() -> &'static [Action] {
+    pub(crate) fn all() -> &'static [Action] {
         &[
             Action::Interrupt,
             Action::Exit,
@@ -205,94 +205,31 @@ fn default_bindings() -> HashMap<Action, Vec<(KeyCode, KeyModifiers)>> {
     use Action::*;
     let mut m = HashMap::new();
 
-    m.insert(
-        Interrupt,
-        vec![
-            (KeyCode::Char('c'), KeyModifiers::CONTROL),
-            (KeyCode::Char('C'), KeyModifiers::CONTROL),
-            (KeyCode::Char('\u{3}'), KeyModifiers::empty()),
-        ],
-    );
-    m.insert(
-        Exit,
-        vec![
-            (KeyCode::Char('d'), KeyModifiers::CONTROL),
-            (KeyCode::Char('D'), KeyModifiers::CONTROL),
-        ],
-    );
-    m.insert(
-        BackgroundOperation,
-        vec![
-            (KeyCode::Char('b'), KeyModifiers::CONTROL),
-            (KeyCode::Char('B'), KeyModifiers::CONTROL),
-        ],
-    );
-    m.insert(
-        ForceCancel,
-        vec![
-            (KeyCode::Char('x'), KeyModifiers::CONTROL),
-            (KeyCode::Char('X'), KeyModifiers::CONTROL),
-        ],
-    );
-    m.insert(
-        OpenModelPicker,
-        vec![
-            (KeyCode::Char('m'), KeyModifiers::CONTROL),
-            (KeyCode::Char('M'), KeyModifiers::CONTROL),
-        ],
-    );
-    m.insert(
-        ClearScreen,
-        vec![
-            (KeyCode::Char('l'), KeyModifiers::CONTROL),
-            (KeyCode::Char('L'), KeyModifiers::CONTROL),
-        ],
-    );
-    m.insert(ScrollPageUp, vec![(KeyCode::PageUp, KeyModifiers::empty())]);
-    m.insert(ScrollPageDown, vec![(KeyCode::PageDown, KeyModifiers::empty())]);
+    // `resolve` matches letters case-insensitively and normalizes raw control
+    // characters, so each chord is listed once. The first is the one shown.
+    let ctrl = |character| (KeyCode::Char(character), KeyModifiers::CONTROL);
+    let alt = |character| (KeyCode::Char(character), KeyModifiers::ALT);
+    let plain = |code| (code, KeyModifiers::empty());
 
+    m.insert(Interrupt, vec![ctrl('c')]);
+    m.insert(Exit, vec![ctrl('d')]);
+    m.insert(BackgroundOperation, vec![ctrl('b')]);
+    m.insert(ForceCancel, vec![ctrl('x')]);
+    // Ctrl+M is Enter in terminals without the Kitty protocol.
+    m.insert(OpenModelPicker, vec![alt('m'), ctrl('m')]);
+    m.insert(ClearScreen, vec![ctrl('l')]);
+    m.insert(ScrollPageUp, vec![plain(KeyCode::PageUp)]);
+    m.insert(ScrollPageDown, vec![plain(KeyCode::PageDown)]);
     m.insert(EditQueue, vec![(KeyCode::Up, KeyModifiers::ALT), (KeyCode::Up, KeyModifiers::META)]);
-
-    m.insert(HistoryPrevious, vec![(KeyCode::Up, KeyModifiers::empty())]);
-    m.insert(HistoryNext, vec![(KeyCode::Down, KeyModifiers::empty())]);
-
-    m.insert(
-        ToggleToolDisplayMode,
-        vec![
-            (KeyCode::Char('t'), KeyModifiers::ALT),
-            (KeyCode::Char('T'), KeyModifiers::ALT),
-        ],
-    );
-    m.insert(
-        ToggleTaskPanel,
-        vec![
-            (KeyCode::Char('g'), KeyModifiers::ALT),
-            (KeyCode::Char('G'), KeyModifiers::ALT),
-        ],
-    );
-    m.insert(
-        OpenTranscriptReview,
-        vec![
-            (KeyCode::Char('t'), KeyModifiers::CONTROL),
-            (KeyCode::Char('T'), KeyModifiers::CONTROL),
-        ],
-    );
-    m.insert(ToggleTranscriptRenderMode, vec![(KeyCode::Char('r'), KeyModifiers::empty())]);
-    m.insert(
-        GeneratePromptSuggestion,
-        vec![
-            (KeyCode::Char('p'), KeyModifiers::ALT),
-            (KeyCode::Char('P'), KeyModifiers::ALT),
-        ],
-    );
+    m.insert(HistoryPrevious, vec![plain(KeyCode::Up)]);
+    m.insert(HistoryNext, vec![plain(KeyCode::Down)]);
+    m.insert(ToggleToolDisplayMode, vec![alt('t')]);
+    m.insert(ToggleTaskPanel, vec![alt('g')]);
+    m.insert(OpenTranscriptReview, vec![ctrl('t')]);
+    m.insert(ToggleTranscriptRenderMode, vec![plain(KeyCode::Char('r'))]);
+    m.insert(GeneratePromptSuggestion, vec![alt('p')]);
     m.insert(JumpToLastChange, vec![(KeyCode::End, KeyModifiers::CONTROL)]);
-    m.insert(
-        FocusInput,
-        vec![
-            (KeyCode::Char('i'), KeyModifiers::ALT),
-            (KeyCode::Char('I'), KeyModifiers::ALT),
-        ],
-    );
+    m.insert(FocusInput, vec![alt('i')]);
 
     m
 }
@@ -321,29 +258,34 @@ impl BindingStore {
     /// Build from a user-provided overlay on top of the built-in defaults.
     ///
     /// `overlay` is a `HashMap<action_name, Vec<key_spec_string>>` — exactly
-    /// the shape of `KeyBindingConfig::bindings` and
-    /// `UserPreferences::keybindings`.
+    /// the shape of `ui.keybindings`.
     pub(crate) fn new(overlay: HashMap<String, Vec<String>>) -> Self {
         let mut merged: HashMap<Action, Vec<(KeyCode, KeyModifiers)>> = default_bindings();
         let mut configured_actions = HashSet::new();
 
         for (action_name, key_specs) in overlay {
             let Some(action) = Action::from_name(&action_name) else {
-                tracing::debug!(%action_name, "unknown action in keybinding overlay, skipping");
+                tracing::warn!(%action_name, "ui.keybindings names an unknown action; ignoring it");
                 continue;
             };
 
-            let parsed: Vec<(KeyCode, KeyModifiers)> = key_specs.iter().filter_map(|s| parse_key_binding(s)).collect();
+            let parsed: Vec<(KeyCode, KeyModifiers)> = key_specs
+                .iter()
+                .filter_map(|spec| {
+                    let binding = parse_key_binding(spec);
+                    if binding.is_none() {
+                        tracing::warn!(action = action.name(), %spec, "ui.keybindings has an invalid key; ignoring it");
+                    }
+                    binding.map(|(code, modifiers)| normalize_terminal_key(code, modifiers))
+                })
+                .collect();
 
             if key_specs.is_empty() {
                 // Empty list → unbind (remove defaults).
                 merged.remove(&action);
                 configured_actions.insert(action);
             } else if parsed.is_empty() {
-                tracing::warn!(
-                    action = action.name(),
-                    "keybinding overlay contains no valid bindings; keeping defaults"
-                );
+                // Every spec was reported above; the defaults stay.
             } else {
                 merged.insert(action, parsed);
                 configured_actions.insert(action);
@@ -410,7 +352,7 @@ impl BindingStore {
         // character without a CONTROL modifier. Normalize that form before
         // matching so configured bindings behave consistently across terminal
         // implementations (notably macOS terminal paths for Ctrl+T).
-        let (key_code, key_modifiers) = normalize_terminal_control_key(key.code, key.modifiers);
+        let (key_code, key_modifiers) = normalize_terminal_key(key.code, key.modifiers);
         let mut best: Option<(usize, Action)> = None;
 
         // Iterate entries. For `Char` codes we also try a case-insensitive
@@ -488,8 +430,8 @@ fn binding_covers(
         == KeyModifiers::empty()
 }
 
-pub(crate) fn normalize_terminal_control_event(mut key: KeyEvent) -> KeyEvent {
-    let (code, modifiers) = normalize_terminal_control_key(key.code, key.modifiers);
+pub(crate) fn normalize_terminal_event(mut key: KeyEvent) -> KeyEvent {
+    let (code, modifiers) = normalize_terminal_key(key.code, key.modifiers);
     key.code = code;
     key.modifiers = modifiers;
     key
@@ -511,58 +453,26 @@ pub(crate) fn is_double_escape_press(last_press: Option<Instant>, now: Instant) 
     last_press.is_some_and(|last| now.duration_since(last) <= DOUBLE_ESCAPE_WINDOW)
 }
 
-/// Return whether a key belongs to the composer shortcuts that intentionally
-/// remain outside the configurable action dispatch.
-pub(crate) fn is_readline_editing_key(key: &KeyEvent) -> bool {
-    let modifiers = key.modifiers;
-    let has_control = modifiers.contains(KeyModifiers::CONTROL);
-    let has_alt = modifiers.contains(KeyModifiers::ALT);
-    let has_command = modifiers.intersects(KeyModifiers::SUPER | KeyModifiers::META);
-
-    if has_command {
-        return false;
-    }
-
-    (has_control
-        && !has_alt
-        && matches!(
-            key.code,
-            KeyCode::Char('f')
-                | KeyCode::Char('F')
-                | KeyCode::Char('p')
-                | KeyCode::Char('P')
-                | KeyCode::Char('n')
-                | KeyCode::Char('N')
-                | KeyCode::Char('t')
-                | KeyCode::Char('T')
-        ))
-        || (has_alt
-            && !has_control
-            && matches!(
-                key.code,
-                KeyCode::Char('d')
-                    | KeyCode::Char('D')
-                    | KeyCode::Char('u')
-                    | KeyCode::Char('U')
-                    | KeyCode::Char('l')
-                    | KeyCode::Char('L')
-                    | KeyCode::Char('c')
-                    | KeyCode::Char('C')
-                    | KeyCode::Char('\\')
-            ))
-}
-
-fn normalize_terminal_control_key(code: KeyCode, modifiers: KeyModifiers) -> (KeyCode, KeyModifiers) {
-    let Some(control) = (match code {
-        KeyCode::Char(character) => Some(character as u32),
-        _ => None,
-    }) else {
-        return (code, modifiers);
+/// Fold the different encodings of one key press into one key, so bindings and
+/// handlers name it once.
+fn normalize_terminal_key(code: KeyCode, modifiers: KeyModifiers) -> (KeyCode, KeyModifiers) {
+    let character = match code {
+        KeyCode::BackTab => return (KeyCode::BackTab, modifiers | KeyModifiers::SHIFT),
+        KeyCode::Tab | KeyCode::Char('\t') if modifiers.contains(KeyModifiers::SHIFT) => {
+            return (KeyCode::BackTab, modifiers);
+        }
+        KeyCode::Char('\t') => return (KeyCode::Tab, modifiers),
+        // Without the Kitty protocol Ctrl+/ is 0x1F, which crossterm reports
+        // as Ctrl+7.
+        KeyCode::Char('7') if modifiers == KeyModifiers::CONTROL => return (KeyCode::Char('/'), modifiers),
+        KeyCode::Char(character) => character,
+        _ => return (code, modifiers),
     };
 
     // Preserve the terminal's dedicated Tab and Enter paths. In particular,
     // treating C0 tab/return bytes as Ctrl+I/Ctrl+M would bypass multiline
     // input and submit handling on terminals that encode those keys directly.
+    let control = character as u32;
     if !(1..=26).contains(&control) || matches!(control, 9 | 13) {
         return (code, modifiers);
     }
@@ -595,7 +505,8 @@ fn format_key_label(code: KeyCode, modifiers: KeyModifiers) -> String {
         KeyCode::Char(character) => character.to_ascii_uppercase().to_string(),
         KeyCode::Enter => "Enter".to_string(),
         KeyCode::Tab => "Tab".to_string(),
-        KeyCode::BackTab => "Backtab".to_string(),
+        // Always carries Shift, which is already in the label.
+        KeyCode::BackTab => "Tab".to_string(),
         KeyCode::Esc => "Esc".to_string(),
         KeyCode::Backspace => "Backspace".to_string(),
         KeyCode::Delete => "Delete".to_string(),
@@ -874,6 +785,30 @@ mod tests {
             let name = action.name();
             let parsed = Action::from_name(name);
             assert_eq!(parsed, Some(*action));
+        }
+    }
+
+    #[test]
+    fn every_default_binding_is_reachable_and_documented() {
+        let guide = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/user-guide/keyboard-shortcuts.md"),
+        )
+        .expect("the shortcut guide is part of the repository");
+        let store = BindingStore::defaults();
+        for (action, keys) in default_bindings() {
+            for (code, modifiers) in keys {
+                assert_eq!(store.resolve(&KeyEvent::new(code, modifiers)), Some(action), "{action:?}");
+            }
+        }
+        for &action in Action::all() {
+            let row = guide
+                .lines()
+                .find(|line| line.starts_with(&format!("| `{}` ", action.name())))
+                .unwrap_or_else(|| panic!("{} has no row in the custom keybindings table", action.name()));
+            match store.primary_key_label(action) {
+                Some(label) => assert!(row.contains(&format!("`{label}`")), "{row} should name {label}"),
+                None => assert!(row.contains("none"), "{row} has no default key"),
+            }
         }
     }
 

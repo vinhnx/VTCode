@@ -267,19 +267,42 @@ impl TerminalAppLauncher {
 
     /// Return whether a configured editor command names a terminal editor.
     pub fn editor_command_requires_terminal(command: Option<&str>) -> bool {
-        if let Some(command) = command.filter(|value| !value.trim().is_empty()) {
-            return Self::program_from_command(command)
-                .is_some_and(|program| Self::program_requires_terminal(&program));
-        }
-
-        if let Some(environment_command) = Self::editor_command_from_env() {
-            return Self::program_from_command(&environment_command)
-                .is_some_and(|program| Self::program_requires_terminal(&program));
-        }
-
-        Self::common_editor_command()
-            .and_then(Self::program_from_command)
+        Self::resolve_editor_command(command)
+            .and_then(|command| Self::program_from_command(&command))
             .is_some_and(|program| Self::program_requires_terminal(&program))
+    }
+
+    /// The command that opens `file` in the user's editor and ends once the
+    /// window is closed, or `None` when the editor may need the terminal.
+    ///
+    /// It shares nothing with the terminal, so the TUI can stay live beside it.
+    /// An editor counts as windowed only when its wait flag is known.
+    pub fn windowed_editor_command(&self, file: PathBuf, preferred_editor: Option<&str>) -> Result<Option<Command>> {
+        let Some(editor) = Self::resolve_editor_command(preferred_editor) else {
+            return Ok(None);
+        };
+        let mut command =
+            Self::build_editor_command_from_string_with_reuse(&editor, &EditorTarget::new(file, None), true, false)?;
+        let adapter = EditorAdapter::from_program(&command.get_program().to_string_lossy());
+        if adapter.default_wait_flag().is_none() {
+            return Ok(None);
+        }
+        command
+            .current_dir(&self.workspace_root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        Ok(Some(command))
+    }
+
+    /// `preferred`, else `VISUAL` or `EDITOR`, else the first common editor.
+    fn resolve_editor_command(preferred: Option<&str>) -> Option<String> {
+        preferred
+            .map(str::trim)
+            .filter(|command| !command.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(Self::editor_command_from_env)
+            .or_else(|| Self::common_editor_command().map(ToOwned::to_owned))
     }
 
     fn common_editor_command() -> Option<&'static str> {
@@ -789,6 +812,23 @@ mod tests {
         let args: Vec<String> = command.get_args().map(|value| value.to_string_lossy().to_string()).collect();
 
         assert_eq!(args, vec!["/tmp/test.rs".to_string()]);
+    }
+
+    #[test]
+    fn only_editors_with_a_known_wait_flag_run_beside_the_tui() {
+        let launcher = TerminalAppLauncher::new(PathBuf::from("/work"));
+        let command = |editor: &str| {
+            launcher
+                .windowed_editor_command(PathBuf::from("/tmp/draft"), Some(editor))
+                .expect("command should parse")
+        };
+
+        let code = command("/usr/local/bin/code").expect("VS Code opens a window");
+        assert_eq!(code.get_args().collect::<Vec<_>>(), ["--wait", "/tmp/draft"]);
+        assert_eq!(code.get_current_dir(), Some(Path::new("/work")));
+        for editor in ["nvim", "micro", "emacsclient -t"] {
+            assert!(command(editor).is_none(), "{editor}");
+        }
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 Source of truth for porting terminal keyboard shortcuts to VT Code Desktop.
 CLI behavior: `docs/user-guide/keyboard-shortcuts.md` + `session/events.rs`
-(composer) + `session/action.rs` (17 rebindable actions) + `app/session/`
+(composer) + `session/action/mod.rs` (19 rebindable actions) + `app/session/`
 overlay dispatch. Desktop: `crates/codegen/vtcode-desktop/src/desktop/view/`
 (`shortcuts.rs` command table, `composer_*`, `palette*`, `queue.rs`,
 `overlays.rs`). Kit baseline: vendored `gpui-base/input/base/state.rs:keymap`
@@ -83,7 +83,7 @@ difference; **oos** = out of scope (terminal-only).
 | `Ctrl+W`, `Alt+D`, `Ctrl+U`, `Ctrl+K` | composer-context bindings → Kit delete actions (undo-preserving) | done (`composer_keys` tests incl. undo round-trip) |
 | `Ctrl+T`, `Alt+T/U/L/C`, `Alt+\` transpose/case/whitespace | — | gap (no Kit primitive; hand-rolled surgery would break undo) |
 | `Ctrl+G` external editor | — | gap (needs desktop editor story) |
-| `Ctrl+M` model picker | composer-context `ctrl-m` → `OpenModelPicker` | done (`ctrl_m_opens…` test) |
+| `Alt+M` / `Ctrl+M` model picker | composer-context `ctrl-m` → `OpenModelPicker` | done (`ctrl_m_opens…` test) |
 | `Cmd+A`/`Cmd+Backspace` clear input; `Cmd+E` line end | `cmd+a` = Select All; `cmd+backspace` = delete-to-line-start | delta (macOS idiom; clear moves to double-Esc) |
 | `Esc Esc` clear draft / rewind picker | double-Esc clears draft text (snapshot disarm); no rewind surface | done (`double_escape…` tests) |
 
@@ -106,7 +106,7 @@ difference; **oos** = out of scope (terminal-only).
 | `Ctrl+C` interrupt, no auto-resume | `cmd+.` → `CancelRun` (falls through from `Input`) | done (`keyboard_shortcuts_share_session_and_cancellation_guards`) |
 | `Esc` dismiss topmost, restore focus | `dismiss_overlay` chain + `*_return_focus` | done (overlay/palette/preview tests) |
 | `Esc` from transcript → composer | `transcript_focus` branch in `dismiss_overlay` | done (`transcript_arrows…` test) |
-| `Ctrl+D` exit; double `Ctrl+C` exit | window/menu semantics own this | oos |
+| `Ctrl+D` exit (delete forward with a draft); double `Ctrl+C` exit | window/menu semantics own this | oos |
 
 ### Transcript / review / scroll
 

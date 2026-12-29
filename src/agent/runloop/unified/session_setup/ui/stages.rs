@@ -130,7 +130,7 @@ pub(super) fn build_lifecycle_and_context(
 pub(super) struct TerminalSetupParts {
     pub(super) renderer: AnsiRenderer,
     pub(super) settings_task_guard: BackgroundTaskGuard,
-    pub(super) editor_open_sender: crate::agent::runloop::unified::session_setup::EditorOpenRequestSender,
+    pub(super) live_action_task_guard: BackgroundTaskGuard,
     pub(super) editor_open_coordinator_task_guard: BackgroundTaskGuard,
     pub(super) file_palette_task_guard: BackgroundTaskGuard,
     pub(super) background_subprocess_task_guard: Option<BackgroundTaskGuard>,
@@ -154,6 +154,7 @@ pub(super) async fn configure_terminal_and_tasks(
     goal_handle_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
     steering_sender: Option<UnboundedSender<SteeringMessage>>,
     settings_event_receiver: tokio::sync::mpsc::UnboundedReceiver<vtcode_ui::tui::app::InlineEvent>,
+    live_action_receiver: tokio::sync::mpsc::UnboundedReceiver<LiveAction>,
     settings_sender: UnboundedSender<crate::agent::runloop::unified::session_settings::SessionSettingsControl>,
     handle: &InlineHandle,
     config: &CoreAgentConfig,
@@ -184,6 +185,7 @@ pub(super) async fn configure_terminal_and_tasks(
         session.set_skip_confirmations(true);
     }
 
+    let live_action_handles = goal_handle_slot.clone();
     let busy_quit = active_quit::BusyQuit::new(
         Arc::clone(waiter.ctrl_c_state),
         Arc::clone(waiter.ctrl_c_notify),
@@ -195,9 +197,11 @@ pub(super) async fn configure_terminal_and_tasks(
         settings_sender,
         busy_goal,
         busy_quit,
+        active_url::BusyUrl::new(Arc::clone(waiter.ctrl_c_state)),
         handle.clone(),
         config.clone(),
         settings_snapshot.clone(),
+        Arc::clone(waiter.ctrl_c_state),
     )));
     // Merge prompt-template slash commands without blocking first paint.
     // The session spawns with built-ins; this one-shot task appends workspace
@@ -242,7 +246,7 @@ pub(super) async fn configure_terminal_and_tasks(
     });
     let (editor_open_sender, editor_open_coordinator_task_guard) =
         spawn_editor_open_coordinator(config.workspace.clone(), handle);
-    editor_open_dispatcher.set_sender(editor_open_sender.clone());
+    editor_open_dispatcher.set_sender(editor_open_sender);
     let highlight_config = vt_cfg.as_ref().map(|cfg| cfg.syntax_highlighting.clone()).unwrap_or_default();
 
     transcript::set_inline_handle(Arc::new(handle.clone()));
@@ -264,6 +268,19 @@ pub(super) async fn configure_terminal_and_tasks(
         renderer.set_communication_style(cfg.ui.communication_style);
         renderer.set_diff_preview_mode(cfg.ui.diff_preview_mode);
     }
+    let display_mode = SharedToolDisplayMode::default();
+    renderer.share_tool_display_mode(display_mode.clone());
+    let live_action_task_guard = BackgroundTaskGuard::new(tokio::spawn(live_actions::run(
+        live_action_receiver,
+        live_actions::LiveActionContext {
+            handle: handle.clone(),
+            state: Arc::clone(waiter.ctrl_c_state),
+            handles: live_action_handles,
+            settings: settings_snapshot.clone(),
+            workspace: config.workspace.clone(),
+            display_mode,
+        },
+    )));
     let workspace_for_palette = config.workspace.clone();
     let handle_for_palette = handle.clone();
     // Configure immediately with a shallow directory lister so the root is
@@ -319,7 +336,7 @@ pub(super) async fn configure_terminal_and_tasks(
     TerminalSetupFlow::Proceed(Box::new(TerminalSetupParts {
         renderer,
         settings_task_guard,
-        editor_open_sender,
+        live_action_task_guard,
         editor_open_coordinator_task_guard,
         file_palette_task_guard,
         background_subprocess_task_guard,

@@ -427,7 +427,8 @@ fn should_cache_success_output(name: &str, output: &Value, command_success: bool
 /// completion collapses the block to a count row, so the running header
 /// must not flash the full wrapped command first. No config matches the
 /// renderer default (compact); unknown modes normalize to expanded there.
-/// Alt+T syncs the live config slot, so the toggled mode is what this sees.
+/// Alt+T syncs the live config slot: at once between turns, and from the next
+/// model request during one.
 fn compact_command_header(vt_cfg: Option<&VTCodeConfig>) -> bool {
     vt_cfg.is_none_or(|config| matches!(config.ui.tool_display_mode, ToolDisplayMode::Compact))
 }

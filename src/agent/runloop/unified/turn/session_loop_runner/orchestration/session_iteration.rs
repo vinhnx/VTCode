@@ -104,7 +104,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
         _startup_update_task_guard,
         _editor_open_coordinator_task_guard,
         _settings_task_guard,
-        editor_open_sender,
+        _live_action_task_guard,
         editor_open_dispatcher,
         mut startup_update_notice_rx,
         mut settings_receiver,
@@ -180,11 +180,13 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
     let mut last_turn_diagnostics = None;
 
     if !startup_update_requested_restart {
+        // Held between interaction loops, so that clicks take the live lane.
+        let mut parked = None;
         loop {
             turn_prep::end_steering(&ctrl_c_state, &mut runtime, &handle);
             let mut executing_approved_plan = approved_plan_execution_turn;
             approved_plan_execution_turn = false;
-            use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
+            use crate::agent::runloop::unified::turn::session::interaction_loop::{self, InteractionOutcome};
 
             if preamble::run_approved_plan_preamble(preamble::Preamble {
                 pending_approved_plan_execution_input: &mut pending_approved_plan_execution_input,
@@ -282,6 +284,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
             })
             .await;
             let mut goal_turn_activation = None;
+            drop(parked.take());
             let interaction_outcome = if pending_approved_plan_execution_input && can_resume {
                 // An approved-plan handoff is an internal state transition,
                 // not ordinary user steering. Consume it directly so a
@@ -309,101 +312,95 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                     .subagent_controller()
                     .map(|controller| controller.background_completion_notify());
                 let (session_state, runtime_steering) = runtime.split_mut();
-                let mut interaction_ctx =
-                    crate::agent::runloop::unified::turn::session::interaction_loop::InteractionLoopContext {
-                        thread_id: &turn_run_id.0,
-                        active_thread_label: active_thread_label.as_str(),
-                        thread_handle: &thread_handle,
-                        renderer: &mut renderer,
-                        session: &mut session,
-                        handle: &handle,
-                        header_context: &mut header_context,
-                        ctrl_c_state: &ctrl_c_state,
-                        ctrl_c_notify: &ctrl_c_notify,
-                        settings_snapshot: &settings_snapshot,
-                        input_activity_counter: &input_activity_counter,
-                        config,
-                        vt_cfg: &mut *vt_cfg,
-                        provider_client: &mut provider_client,
-                        session_bootstrap: &session_bootstrap,
-                        async_mcp_manager: &async_mcp_manager,
-                        tool_registry: &mut tool_registry,
-                        tools: &tools,
-                        tool_catalog: &tool_catalog,
-                        conversation_history: std::sync::Arc::make_mut(&mut session_state.messages),
-                        agent_touched_paths: &mut agent_touched_paths,
-                        decision_ledger: &decision_ledger,
-                        context_manager: &mut context_manager,
-                        active_primary_agent: &mut active_primary_agent,
-                        session_stats: &mut session_stats,
-                        plan_session: &mut plan_session,
-                        goal_tracker: goal_tracker.clone(),
-                        mcp_panel_state: &mut mcp_panel_state,
-                        linked_directories: &mut linked_directories,
-                        lifecycle_hooks: &mut lifecycle_hooks,
-                        full_auto,
-                        skip_confirmations: *session_skip_confirmations,
-                        approval_recorder: &approval_recorder,
-                        tool_permission_cache: &tool_permission_cache,
-                        permissions_state: &permissions_state,
-                        loaded_skills: &loaded_skills,
-                        default_placeholder: &mut default_placeholder,
-                        follow_up_placeholder: &mut follow_up_placeholder,
-                        checkpoint_manager: checkpoint_manager.as_ref(),
-                        tool_result_cache: &tool_result_cache,
-                        traj: &traj,
-                        harness_emitter: harness_emitter.as_ref(),
-                        safety_validator: &safety_validator,
-                        circuit_breaker: &circuit_breaker,
-                        tool_health_tracker: &tool_health_tracker,
-                        rate_limiter: &rate_limiter,
-                        telemetry: &telemetry,
-                        autonomous_executor: &autonomous_executor,
-                        error_recovery: &error_recovery,
-                        last_forced_redraw: &mut last_forced_redraw,
-                        turn_metadata_cache: &mut interaction_turn_metadata_cache,
-                        harness_config: harness_config.clone(),
-                        runtime_steering,
-                        webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
-                        webmcp_prompt_sender: &webmcp_prompt_sender,
-                        webmcp_bridge: &mut webmcp_bridge,
-                        startup_update_notice_rx: &mut startup_update_notice_rx,
-                        editor_open_sender: &editor_open_sender,
-                        editor_open_dispatcher: editor_open_dispatcher.clone(),
-                        background_completion_notify,
-                        exec_completion_notify: exec_completion_notify.clone(),
-                        background_completion_receiver: &mut background_completion_receiver,
-                        exec_completion_receiver: &mut exec_completion_receiver,
-                        pending_background_completions: &mut pending_background_completions,
-                        pending_monitor_note: &mut pending_monitor_note,
-                    };
+                let mut interaction_ctx = interaction_loop::InteractionLoopContext {
+                    thread_id: &turn_run_id.0,
+                    active_thread_label: active_thread_label.as_str(),
+                    thread_handle: &thread_handle,
+                    renderer: &mut renderer,
+                    session: &mut session,
+                    handle: &handle,
+                    header_context: &mut header_context,
+                    ctrl_c_state: &ctrl_c_state,
+                    ctrl_c_notify: &ctrl_c_notify,
+                    settings_snapshot: &settings_snapshot,
+                    input_activity_counter: &input_activity_counter,
+                    config,
+                    vt_cfg: &mut *vt_cfg,
+                    provider_client: &mut provider_client,
+                    session_bootstrap: &session_bootstrap,
+                    async_mcp_manager: &async_mcp_manager,
+                    tool_registry: &mut tool_registry,
+                    tools: &tools,
+                    tool_catalog: &tool_catalog,
+                    conversation_history: std::sync::Arc::make_mut(&mut session_state.messages),
+                    agent_touched_paths: &mut agent_touched_paths,
+                    decision_ledger: &decision_ledger,
+                    context_manager: &mut context_manager,
+                    active_primary_agent: &mut active_primary_agent,
+                    session_stats: &mut session_stats,
+                    plan_session: &mut plan_session,
+                    goal_tracker: goal_tracker.clone(),
+                    mcp_panel_state: &mut mcp_panel_state,
+                    linked_directories: &mut linked_directories,
+                    lifecycle_hooks: &mut lifecycle_hooks,
+                    full_auto,
+                    skip_confirmations: *session_skip_confirmations,
+                    approval_recorder: &approval_recorder,
+                    tool_permission_cache: &tool_permission_cache,
+                    permissions_state: &permissions_state,
+                    loaded_skills: &loaded_skills,
+                    default_placeholder: &mut default_placeholder,
+                    follow_up_placeholder: &mut follow_up_placeholder,
+                    checkpoint_manager: checkpoint_manager.as_ref(),
+                    tool_result_cache: &tool_result_cache,
+                    traj: &traj,
+                    harness_emitter: harness_emitter.as_ref(),
+                    safety_validator: &safety_validator,
+                    circuit_breaker: &circuit_breaker,
+                    tool_health_tracker: &tool_health_tracker,
+                    rate_limiter: &rate_limiter,
+                    telemetry: &telemetry,
+                    autonomous_executor: &autonomous_executor,
+                    error_recovery: &error_recovery,
+                    last_forced_redraw: &mut last_forced_redraw,
+                    turn_metadata_cache: &mut interaction_turn_metadata_cache,
+                    harness_config: harness_config.clone(),
+                    runtime_steering,
+                    webmcp_prompt_receiver: &mut webmcp_prompt_receiver,
+                    webmcp_prompt_sender: &webmcp_prompt_sender,
+                    webmcp_bridge: &mut webmcp_bridge,
+                    startup_update_notice_rx: &mut startup_update_notice_rx,
+                    editor_open_dispatcher: editor_open_dispatcher.clone(),
+                    background_completion_notify,
+                    exec_completion_notify: exec_completion_notify.clone(),
+                    background_completion_receiver: &mut background_completion_receiver,
+                    exec_completion_receiver: &mut exec_completion_receiver,
+                    pending_background_completions: &mut pending_background_completions,
+                    pending_monitor_note: &mut pending_monitor_note,
+                };
 
-                let mut interaction_state =
-                    crate::agent::runloop::unified::turn::session::interaction_loop::InteractionState {
-                        input_status_state: &mut input_status_state,
-                        dismissed_memory_cleanup_fingerprint: &mut dismissed_memory_cleanup_fingerprint,
-                        queued_inputs: &mut queued_inputs,
-                        prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
-                        queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
-                        model_picker_state: &mut model_picker_state,
-                        palette_state: &mut palette_state,
-                        last_known_mcp_tools: &mut last_known_mcp_tools,
-                        pending_mcp_refresh: &mut pending_mcp_refresh,
-                        mcp_catalog_initialized: &mut mcp_catalog_initialized,
-                        last_mcp_refresh: &mut last_mcp_refresh,
-                        ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
-                        inline_prompt_cost_notice_shown: &mut inline_prompt_cost_notice_shown,
-                    };
+                let mut interaction_state = interaction_loop::InteractionState {
+                    input_status_state: &mut input_status_state,
+                    dismissed_memory_cleanup_fingerprint: &mut dismissed_memory_cleanup_fingerprint,
+                    queued_inputs: &mut queued_inputs,
+                    prefer_latest_queued_input_once: &mut prefer_latest_queued_input_once,
+                    queue_paused_after_interrupt: &mut queue_paused_after_interrupt,
+                    model_picker_state: &mut model_picker_state,
+                    palette_state: &mut palette_state,
+                    last_known_mcp_tools: &mut last_known_mcp_tools,
+                    pending_mcp_refresh: &mut pending_mcp_refresh,
+                    mcp_catalog_initialized: &mut mcp_catalog_initialized,
+                    last_mcp_refresh: &mut last_mcp_refresh,
+                    ctrl_c_notice_displayed: &mut ctrl_c_notice_displayed,
+                    inline_prompt_cost_notice_shown: &mut inline_prompt_cost_notice_shown,
+                };
                 finalize_harness_on_err(
                     harness_emitter.as_ref(),
-                    crate::agent::runloop::unified::turn::session::interaction_loop::run_interaction_loop(
-                        &mut interaction_ctx,
-                        &mut interaction_state,
-                    )
-                    .await,
+                    interaction_loop::run_interaction_loop(&mut interaction_ctx, &mut interaction_state).await,
                 )
                 .await?
             };
+            parked = Some(ctrl_c_state.begin_turn());
             // User-driven mode switches are applied inside the interaction
             // loop. Capture them before any turn outcome can block or
             // hand off so an archive resume never falls back to Duck/Plan.
@@ -649,9 +646,7 @@ pub(super) async fn run_session_iteration(state: SessionLoopState<'_>) -> Result
                 });
 
                 let primary_agent_snapshot = active_primary_agent.active().clone();
-                let active_turn = ctrl_c_state.begin_turn();
                 let result = crate::agent::runloop::unified::turn::run_turn_loop(working_history, turn_loop_ctx).await;
-                drop(active_turn);
                 handle.set_turn_active(false);
 
                 // Prompt overlays can receive queued mode events while the
