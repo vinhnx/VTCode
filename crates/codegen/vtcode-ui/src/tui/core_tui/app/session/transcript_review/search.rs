@@ -3,10 +3,11 @@
 use super::*;
 
 impl ToolOutputViewerState {
-    pub(crate) fn start_search(&mut self) {
+    pub(crate) fn start_search(&mut self, session: &Session) {
         if self.search.active {
             return;
         }
+        self.measure_all(session);
         self.search.active = true;
         self.search.pending_query = self.search.query.clone();
         self.search.restore_scroll_top = self.scroll_top;
@@ -40,10 +41,10 @@ impl ToolOutputViewerState {
         // refreshes kept it updated incrementally). The next `refresh`
         // reconciles any transcript change that landed after the last frame.
     }
-    pub(crate) fn commit_search(&mut self, height: u16) {
+    pub(crate) fn commit_search(&mut self, session: &Session, height: u16) {
         self.search.active = false;
         self.search.query = std::mem::take(&mut self.search.pending_query);
-        self.recompute_matches();
+        self.recompute_matches(session);
         if !self.search.matches.is_empty() {
             self.search.current_match = Some(0);
             self.jump_to_current_match(height);
@@ -66,6 +67,8 @@ impl ToolOutputViewerState {
     pub(crate) fn status_label(&self) -> String {
         let total = self.line_count();
         let line = (self.scroll_top + 1).min(total);
+        // Older blocks are still being measured, so the total is a lower bound.
+        let more = if self.index.fully_measured() { "" } else { "+" };
         let match_status = if self.search.query.is_empty() {
             "search off".to_string()
         } else if self.search.matches.is_empty() {
@@ -74,7 +77,7 @@ impl ToolOutputViewerState {
             let current = self.search.current_match.unwrap_or(0) + 1;
             format!("search '{}' ({}/{})", self.search.query, current, self.search.matches.len())
         };
-        format!("line {line}/{total} • {} • {match_status}", self.mode.label())
+        format!("line {line}/{total}{more} • {} • {match_status}", self.mode.label())
     }
     pub(crate) fn current_match_line(&self) -> Option<usize> {
         self.search
@@ -88,98 +91,66 @@ impl ToolOutputViewerState {
         self.scroll_top = line.min(self.max_scroll(height));
         self.arm_flash(line);
     }
-    pub(crate) fn recompute_matches(&mut self) {
+    /// Whether stored rows must cover the whole review: matches and the scroll
+    /// position to restore are absolute rows.
+    pub(crate) fn search_needs_every_row(&self) -> bool {
+        self.search.active || !self.search.query.is_empty()
+    }
+
+    /// Rescan everything for the committed query.
+    pub(crate) fn recompute_matches(&mut self, session: &Session) {
         // A full rescan rebuilds match identity; the jump that follows re-arms
         // the tint, while mode toggles and 0-match commits correctly clear it.
         self.flash = None;
-        self.search.matches.clear();
-        if self.search.query.is_empty() {
-            self.search.current_match = None;
-            return;
-        }
-
-        let needle = self.search.query.to_ascii_lowercase();
-        let mode = self.mode;
-        let mut row_index = 0usize;
-        for message in &mut self.messages {
-            let lowered_lines = message.lowered_lines.get_or_insert_with(|| match mode {
-                TranscriptRenderMode::Rich => message
-                    .rich_lines
-                    .iter()
-                    .map(line_text)
-                    .map(|line| line.to_ascii_lowercase())
-                    .collect(),
-                TranscriptRenderMode::Raw => message.lines.iter().map(|line| line.to_ascii_lowercase()).collect(),
-            });
-            for line in lowered_lines {
-                if line.contains(&needle) {
-                    self.search.matches.push(row_index);
-                }
-                row_index += 1;
-            }
-        }
-
-        if let Some(current) = self.search.current_match
-            && current < self.search.matches.len()
-        {
-            return;
-        }
-
-        self.search.current_match = (!self.search.matches.is_empty()).then_some(0);
+        self.scan_from(session, 0);
+        self.select_match(None);
     }
 
     /// Incremental rescan after a transcript refresh. The committed query is
     /// unchanged on this path (only `commit_search` changes it, via a full
-    /// rescan), so prefix matches stay valid: blocks reused from the previous
-    /// frame keep their cached lowercase lines, and only the suffix from the
-    /// first rebuilt block onward needs re-scanning. This keeps streaming
-    /// appends O(tail) instead of O(transcript) while search is active.
-    pub(crate) fn recompute_matches_after_refresh(&mut self) {
-        if self.search.query.is_empty() {
-            self.search.matches.clear();
+    /// rescan), so matches before `first_changed` stay valid and streaming
+    /// appends cost O(tail) instead of O(transcript). `current_row` is where
+    /// the selected match sits now, which moves when older blocks are evicted.
+    pub(crate) fn recompute_matches_after_refresh(
+        &mut self,
+        session: &Session,
+        first_changed: usize,
+        current_row: Option<usize>,
+    ) {
+        self.scan_from(session, first_changed);
+        self.select_match(current_row);
+    }
+
+    fn select_match(&mut self, row: Option<usize>) {
+        let Some(last) = self.search.matches.len().checked_sub(1) else {
             self.search.current_match = None;
             return;
-        }
-
-        let first_changed = self.messages.iter().position(|message| message.lowered_lines.is_none());
-        let Some(first_changed) = first_changed else {
-            // Nothing rebuilt (e.g. revision bump with identical sources).
-            return;
         };
+        let wanted = match row {
+            Some(row) => self.search.matches.partition_point(|&found| found < row).min(last),
+            None => self.search.current_match.filter(|&current| current <= last).unwrap_or(0),
+        };
+        self.search.current_match = Some(wanted);
+    }
 
-        let base_row = self.row_offsets.get(first_changed).copied().unwrap_or(0);
+    fn scan_from(&mut self, session: &Session, first: usize) {
+        if self.search.query.is_empty() {
+            self.search.matches.clear();
+            return;
+        }
         // `matches` is built in row order, so a sorted truncate keeps the prefix.
-        let keep = self.search.matches.partition_point(|&row| row < base_row);
+        let mut row = self.index.first_row(first);
+        let keep = self.search.matches.partition_point(|&found| found < row);
         self.search.matches.truncate(keep);
 
         let needle = self.search.query.to_ascii_lowercase();
-        let mode = self.mode;
-        let mut row_index = base_row;
-        for message in self.messages.iter_mut().skip(first_changed) {
-            let lowered_lines = message.lowered_lines.get_or_insert_with(|| match mode {
-                TranscriptRenderMode::Rich => message
-                    .rich_lines
-                    .iter()
-                    .map(line_text)
-                    .map(|line| line.to_ascii_lowercase())
-                    .collect(),
-                TranscriptRenderMode::Raw => message.lines.iter().map(|line| line.to_ascii_lowercase()).collect(),
+        for entry in self.index.entries.iter().skip(first) {
+            let start = row;
+            for_each_matching_row(session, entry, self.index.width, self.mode, &needle, |local_row| {
+                self.search.matches.push(start + local_row);
             });
-            for line in lowered_lines {
-                if line.contains(&needle) {
-                    self.search.matches.push(row_index);
-                }
-                row_index += 1;
-            }
+            row += entry.row_count();
         }
-
-        if let Some(current) = self.search.current_match
-            && current < self.search.matches.len()
-        {
-            return;
-        }
-
-        self.search.current_match = (!self.search.matches.is_empty()).then_some(0);
     }
 }
 

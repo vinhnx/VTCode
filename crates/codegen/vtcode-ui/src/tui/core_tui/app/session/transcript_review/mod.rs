@@ -7,7 +7,7 @@ use ratatui::{
 };
 use ratatui_cheese::input::{Input, InputState};
 
-use super::{Session, ToolOutputBlock};
+use super::Session;
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::session::action::Action;
 use crate::tui::core_tui::session::blank_status_marker;
@@ -66,15 +66,11 @@ pub(crate) struct ReviewFlash {
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(crate) enum ReviewBlockKey {
+    /// Position since the session began, so eviction does not rename it.
     Core(usize),
+    /// The capture's id, whether or not a transcript row stands for it: that
+    /// row can arrive after the capture and be evicted before it.
     Tool(u64),
-    OrphanTool(usize),
-}
-
-impl Default for ReviewBlockKey {
-    fn default() -> Self {
-        Self::Core(0)
-    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -83,24 +79,32 @@ pub(crate) enum ReviewSourceKind {
     Tool(usize),
 }
 
+/// Everything a block's rows depend on besides width and presentation. The
+/// neighbours count because reflow puts gaps and dividers between messages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ReviewStamp {
+    before: u64,
+    own: u64,
+    after: u64,
+    /// The message shows its compact activity instead of its stored text.
+    activity: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ReviewSource {
     key: ReviewBlockKey,
-    revision: u64,
+    stamp: ReviewStamp,
     kind: ReviewSourceKind,
 }
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct CachedToolOutputBlock {
-    key: ReviewBlockKey,
-    revision: u64,
-    /// ANSI-free lines used for search, copying, editor handoff, and raw export.
-    lines: Vec<String>,
-    /// Width-aware styled lines used by the default rich review mode.
-    rich_lines: Vec<Line<'static>>,
-    /// Evidence target for each wrapped tool row, shared across its continuations.
-    evidence_links: Vec<Option<std::sync::Arc<str>>>,
-    lowered_lines: Option<Vec<String>>,
+/// A transcript message laid out for review. Held only near the viewport.
+#[derive(Clone, Debug)]
+pub(crate) struct CoreBody {
+    stamp: ReviewStamp,
+    /// ANSI-free rows used for search, copying, editor handoff, and raw mode.
+    text: Vec<String>,
+    /// The same rows, styled for rich mode.
+    rich: Vec<Line<'static>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -112,13 +116,11 @@ pub(crate) struct ReviewRevision {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ToolOutputViewerState {
-    width: u16,
     height: u16,
-    source_revision: ReviewRevision,
-    messages: Vec<CachedToolOutputBlock>,
-    row_offsets: Vec<usize>,
-    total_lines: usize,
-    cached_export_text: Option<String>,
+    index: ReviewIndex,
+    /// Laid-out messages within one viewport of the screen.
+    bodies: HashMap<ReviewBlockKey, CoreBody>,
+    window: Option<ReviewWindow>,
     scroll_top: usize,
     search: ToolOutputSearchState,
     flash: Option<ReviewFlash>,
@@ -128,17 +130,21 @@ pub(crate) struct ToolOutputViewerState {
     content_area: Rect,
 }
 
+mod index;
 mod render;
 mod scroll;
 mod search;
 mod sources;
 mod state;
 
+pub(crate) use index::{ReviewEntry, ReviewIndex, wrap_rows};
+use render::ReviewWindow;
 #[cfg(test)]
 pub(crate) use search::next_match_index;
-#[cfg(test)]
-pub(crate) use sources::wrap_output_line;
-pub(crate) use sources::{build_cached_block, collect_review_sources, line_text};
+pub(crate) use sources::{
+    build_core_body, collect_review_sources, evidence_target, for_each_capture_row, for_each_matching_row,
+    for_each_row_text, rich_capture_row,
+};
 
 fn rect_contains_or_empty(area: Rect, column: u16, row: u16) -> bool {
     (area.width == 0 || area.height == 0) || area.contains(Position { x: column, y: row })
@@ -216,7 +222,7 @@ pub(crate) fn render_tool_output_viewer(
     let chunks = Layout::vertical(constraints).split(inner);
     let content_height = chunks[0].height;
     state.content_area = chunks[0];
-    let lines = state.visible_lines(usize::from(content_height));
+    let lines = state.visible_lines(session, usize::from(content_height));
     frame.render_widget(Paragraph::new(lines).style(session.core.styles.default_style()), chunks[0]);
 
     if show_search && chunks.len() > 1 {

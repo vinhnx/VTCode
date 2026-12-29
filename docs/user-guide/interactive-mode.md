@@ -177,6 +177,11 @@ ordered user messages, assistant responses, reasoning, summaries, warnings, erro
 normal transcript remains compact and bounded while the review retains full PTY captures and distinct pipe stdout/stderr
 streams.
 
+The review opens at the newest content right away, however long the session is. While older history is still being
+measured, the title shows a growing line total with a `+`, such as `line 40/900+`. Jumping to the top, or starting a
+search, finishes that first. The oldest captures can be dropped while the review is open once a session exceeds its
+retained output limit; captures on screen stay.
+
 Successful command rows are grouped only when they are contiguous in rendered order. With mouse
 capture enabled, click anywhere on a tool row to open its details; a grouped row focuses the first command in that
 group. The row highlights under the pointer. Links inside a row still open the link, and dragging still selects text.

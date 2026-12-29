@@ -104,8 +104,19 @@ fn build_app_session(message_count: usize, match_heavy: bool) -> AppSession {
     session
 }
 
+/// Alt+O toggles review in every screen mode; the default Ctrl+T needs fullscreen.
 fn open_review(session: &mut AppSession, tx: &mpsc::UnboundedSender<InlineEvent>) {
-    session.handle_event(CrosstermEvent::Key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL)), tx, None);
+    session.handle_event(CrosstermEvent::Key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::ALT)), tx, None);
+}
+
+/// Guards the fixtures: a changed binding must fail the bench, not silently
+/// measure the plain transcript.
+fn assert_review_visible(terminal: &Terminal<TestBackend>) {
+    let title = (0..APP_WIDTH)
+        .filter_map(|column| terminal.backend().buffer().cell((column, 0)))
+        .map(|cell| cell.symbol())
+        .collect::<String>();
+    assert!(title.contains("Transcript Review"), "review must be open: {title:?}");
 }
 
 fn set_review_search(session: &mut AppSession, tx: &mpsc::UnboundedSender<InlineEvent>, query: &str) {
@@ -215,6 +226,7 @@ fn transcript_review_benchmark(c: &mut Criterion) {
                 open_review(&mut session, &tx);
                 let mut terminal = Terminal::new(TestBackend::new(APP_WIDTH, APP_HEIGHT)).expect("test backend");
                 draw_app_session(&mut session, &mut terminal);
+                assert_review_visible(&terminal);
                 (session, terminal, tx)
             },
             |(mut session, mut terminal, tx)| {
@@ -237,6 +249,7 @@ fn transcript_review_benchmark(c: &mut Criterion) {
                 open_review(&mut session, &tx);
                 let mut terminal = Terminal::new(TestBackend::new(APP_WIDTH, APP_HEIGHT)).expect("test backend");
                 draw_app_session(&mut session, &mut terminal);
+                assert_review_visible(&terminal);
                 (session, terminal, tx)
             },
             |(mut session, mut terminal, tx)| {
@@ -270,6 +283,7 @@ fn transcript_review_benchmark(c: &mut Criterion) {
                 set_review_search(&mut session, &tx, "alpha");
                 let mut terminal = Terminal::new(TestBackend::new(APP_WIDTH, APP_HEIGHT)).expect("test backend");
                 draw_app_session(&mut session, &mut terminal);
+                assert_review_visible(&terminal);
                 (session, terminal, tx)
             },
             |(mut session, mut terminal, tx)| {
@@ -282,6 +296,112 @@ fn transcript_review_benchmark(c: &mut Criterion) {
                 black_box((&session, &terminal));
             },
             BatchSize::SmallInput,
+        );
+    });
+
+    group.finish();
+}
+
+/// A long session as review sees it: prose, then captures between more prose.
+const REVIEW_CAPTURES: u64 = 40;
+const REVIEW_CAPTURE_LINES: usize = 5_000;
+const REVIEW_SETTLE_FRAMES: usize = 80;
+
+fn build_large_review_session() -> AppSession {
+    let mut session = build_app_session(LARGE_MESSAGE_COUNT, false);
+    for id in 1..=REVIEW_CAPTURES {
+        let lines = (0..REVIEW_CAPTURE_LINES)
+            .map(|row| format!("capture {id} row {row}: compiling crate number {row} with a line long enough to need wrapping at the review width"))
+            .collect();
+        session.handle_command(AppInlineCommand::RecordToolOutput { id, lines });
+        session.handle_command(AppInlineCommand::AppendLine {
+            kind: InlineMessageKind::Agent,
+            segments: vec![segment(format!("finished step {id}"))],
+        });
+    }
+    session
+}
+
+fn large_review_fixture(opened: bool) -> (AppSession, Terminal<TestBackend>, mpsc::UnboundedSender<InlineEvent>) {
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut session = build_large_review_session();
+    let mut terminal = Terminal::new(TestBackend::new(APP_WIDTH, APP_HEIGHT)).expect("test backend");
+    draw_app_session(&mut session, &mut terminal);
+    if opened {
+        open_review(&mut session, &tx);
+        // Older history is measured over several frames; settle it here so the
+        // benches time their own event. `open_first_frame` covers the rest.
+        for _ in 0..REVIEW_SETTLE_FRAMES {
+            draw_app_session(&mut session, &mut terminal);
+        }
+        assert_review_visible(&terminal);
+    }
+    (session, terminal, tx)
+}
+
+/// Review cost on a session near its retained limits. Open, reopen, and scroll
+/// must stay close to one viewport of work however long the history is.
+fn transcript_review_large_benchmark(c: &mut Criterion) {
+    let mut group = c.benchmark_group("transcript_review_large");
+    group.sample_size(10);
+
+    group.bench_function("open_first_frame", |b| {
+        b.iter_batched(
+            || large_review_fixture(false),
+            |(mut session, mut terminal, tx)| {
+                open_review(&mut session, &tx);
+                draw_app_session(&mut session, &mut terminal);
+                (session, terminal)
+            },
+            BatchSize::PerIteration,
+        );
+    });
+
+    group.bench_function("reopen", |b| {
+        let (mut session, mut terminal, tx) = large_review_fixture(true);
+        b.iter(|| {
+            open_review(&mut session, &tx);
+            draw_app_session(&mut session, &mut terminal);
+            open_review(&mut session, &tx);
+            draw_app_session(&mut session, &mut terminal);
+        });
+    });
+
+    group.bench_function("scroll_frame", |b| {
+        let (mut session, mut terminal, tx) = large_review_fixture(true);
+        let mut up = true;
+        b.iter(|| {
+            let code = if up { KeyCode::Up } else { KeyCode::Down };
+            up = !up;
+            session.handle_event(CrosstermEvent::Key(KeyEvent::new(code, KeyModifiers::NONE)), &tx, None);
+            draw_app_session(&mut session, &mut terminal);
+        });
+    });
+
+    group.bench_function("stream_append_large", |b| {
+        b.iter_batched(
+            || large_review_fixture(true),
+            |(mut session, mut terminal, _tx)| {
+                session.handle_command(AppInlineCommand::AppendLine {
+                    kind: InlineMessageKind::Agent,
+                    segments: vec![segment("fresh review append")],
+                });
+                draw_app_session(&mut session, &mut terminal);
+                (session, terminal)
+            },
+            BatchSize::PerIteration,
+        );
+    });
+
+    group.bench_function("search_commit_large", |b| {
+        b.iter_batched(
+            || large_review_fixture(true),
+            |(mut session, mut terminal, tx)| {
+                set_review_search(&mut session, &tx, "row 4999");
+                draw_app_session(&mut session, &mut terminal);
+                (session, terminal)
+            },
+            BatchSize::PerIteration,
         );
     });
 
@@ -392,6 +512,7 @@ criterion_group!(
     transcript_widget_benchmark,
     transcript_reflow_benchmark,
     transcript_review_benchmark,
+    transcript_review_large_benchmark,
     transcript_interaction_benchmark
 );
 criterion_main!(benches);

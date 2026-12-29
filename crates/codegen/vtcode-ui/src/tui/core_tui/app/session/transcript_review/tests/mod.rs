@@ -1,5 +1,6 @@
+use super::sources::line_text;
 use super::*;
-use crate::tui::core_tui::app::session::AppSession;
+use crate::tui::core_tui::app::session::{AppSession, ToolOutputBlock};
 use crate::tui::core_tui::app::types::InlineCommand;
 use crate::tui::core_tui::session::config::AppearanceConfig;
 use crate::tui::core_tui::types::{InlineSegment, InlineTextStyle, InlineTheme};
@@ -8,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use crate::tui::core_tui::runner::TuiSessionDriver;
 
+mod lazy;
 mod search;
+
 fn test_session() -> AppSession {
     AppSession::new(InlineTheme::default(), None, 24)
 }
@@ -18,7 +21,7 @@ fn theme_change_rebuilds_unchanged_capture_styles() {
     let mut session = test_session();
     add_block(&mut session, &["captured output"]);
     let mut viewer = ToolOutputViewerState::open(&session, 40, 10);
-    let before = viewer.messages[0].rich_lines.clone();
+    let before = painted_rows(&session, &viewer);
     session.handle_command(InlineCommand::SetTheme {
         theme: InlineTheme {
             foreground: Some(anstyle::Color::Rgb(anstyle::RgbColor(12, 34, 56))),
@@ -27,8 +30,8 @@ fn theme_change_rebuilds_unchanged_capture_styles() {
     });
     viewer.refresh(&session, 40, 10);
     let fresh = ToolOutputViewerState::open(&session, 40, 10);
-    assert_ne!(before, viewer.messages[0].rich_lines);
-    assert_eq!(viewer.messages[0].rich_lines, fresh.messages[0].rich_lines);
+    assert_ne!(before, painted_rows(&session, &viewer));
+    assert_eq!(painted_rows(&session, &viewer), painted_rows(&session, &fresh));
 }
 
 #[test]
@@ -52,10 +55,23 @@ fn text_segment(text: impl Into<String>) -> InlineSegment {
 
 fn add_block(session: &mut AppSession, lines: &[&str]) {
     session.tool_output_blocks.push(ToolOutputBlock {
+        id: session.tool_output_revision,
         lines: lines.iter().map(|line| (*line).to_string()).collect(),
         ..Default::default()
     });
     session.tool_output_revision += 1;
+}
+
+/// Every row of the review as the current mode paints it.
+fn painted_rows(session: &AppSession, viewer: &ToolOutputViewerState) -> Vec<Line<'static>> {
+    let mut viewer = viewer.clone();
+    viewer.flash = None;
+    viewer.scroll_to_top(session);
+    viewer.visible_lines(session, viewer.line_count())
+}
+
+fn painted_text(session: &AppSession, viewer: &ToolOutputViewerState) -> Vec<String> {
+    painted_rows(session, viewer).iter().map(line_text).collect()
 }
 
 #[test]
@@ -65,8 +81,8 @@ fn unanchored_capture_stays_at_its_recorded_transcript_position() {
     session.handle_command(InlineCommand::RecordToolOutput { id: 91, lines: vec!["captured output".to_string()] });
     session.core.push_line(InlineMessageKind::Agent, vec![text_segment("after")]);
 
-    let mut viewer = ToolOutputViewerState::open(&session, 60, 8);
-    let export = viewer.export_text();
+    let viewer = ToolOutputViewerState::open(&session, 60, 8);
+    let export = viewer.export_text(&session);
     assert!(export.find("before").unwrap() < export.find("captured output").unwrap());
     assert!(export.find("captured output").unwrap() < export.find("after").unwrap());
 }
@@ -77,15 +93,11 @@ fn prompt_gutter_shows_in_review_but_never_in_its_export() {
     let prompt = text_segment("cargo nextest run --locked with every feature enabled");
     session.core.push_line(InlineMessageKind::User, vec![prompt]);
 
-    let mut viewer = ToolOutputViewerState::open(&session, 30, 8);
-    let shown = viewer.messages[0]
-        .rich_lines
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
+    let viewer = ToolOutputViewerState::open(&session, 30, 8);
+    let shown = painted_text(&session, &viewer);
     assert!(shown.iter().any(|row| row.starts_with(">\u{a0}cargo")), "{shown:?}");
     assert!(shown.iter().any(|row| row.starts_with("\u{a0}\u{a0}with")), "{shown:?}");
-    let export = viewer.export_text();
+    let export = viewer.export_text(&session);
     assert!(!export.contains(['>', '\u{a0}']), "{export:?}");
     assert!(export.contains("cargo nextest run --locked\nwith every feature enabled"), "{export:?}");
 }
@@ -97,14 +109,14 @@ fn refresh_appends_without_rebuilding_unchanged_blocks() {
     add_block(&mut session, &["• Ran second", "  └ beta"]);
 
     let mut viewer = ToolOutputViewerState::open(&session, 40, 10);
-    let original_first = viewer.messages[0].revision;
+    let measured = viewer.index.measured_blocks;
 
     add_block(&mut session, &["• Ran third", "  └ gamma"]);
     viewer.refresh(&session, 40, 10);
 
-    assert_eq!(viewer.messages[0].revision, original_first);
-    assert_eq!(viewer.messages.len(), 3);
-    assert!(viewer.export_text().contains("gamma"));
+    assert_eq!(viewer.index.measured_blocks, measured + 1, "only the new capture is laid out");
+    assert_eq!(viewer.index.entries.len(), 3);
+    assert!(viewer.export_text(&session).contains("gamma"));
 }
 
 #[test]
@@ -115,12 +127,7 @@ fn refresh_rebuilds_grouped_info_head_after_detail_append() {
         segments: vec![text_segment("first diagnostic detail")],
     });
     let mut viewer = ToolOutputViewerState::open(&session, 60, 10);
-    assert!(
-        viewer.messages[0]
-            .lines
-            .iter()
-            .any(|line| line.contains("first diagnostic detail"))
-    );
+    assert!(viewer.export_text(&session).contains("first diagnostic detail"));
 
     session.handle_command(InlineCommand::AppendLine {
         kind: InlineMessageKind::Info,
@@ -128,17 +135,10 @@ fn refresh_rebuilds_grouped_info_head_after_detail_append() {
     });
     viewer.refresh(&session, 60, 10);
 
+    assert!(viewer.export_text(&session).contains("second diagnostic detail"));
     assert!(
-        viewer.messages[0]
-            .lines
+        painted_text(&session, &viewer)
             .iter()
-            .any(|line| line.contains("second diagnostic detail"))
-    );
-    assert!(
-        viewer.messages[0]
-            .rich_lines
-            .iter()
-            .map(line_text)
             .any(|line| line.contains("second diagnostic detail"))
     );
 }
@@ -157,7 +157,7 @@ fn grouped_review_revision_aggregates_only_the_group_head() {
     let revisions = sources
         .into_iter()
         .filter_map(|source| match source.kind {
-            ReviewSourceKind::Core(index) if index < 3 => Some(source.revision),
+            ReviewSourceKind::Core(index) if index < 3 => Some(source.stamp.own),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -170,58 +170,47 @@ fn refresh_reflows_blocks_when_width_changes() {
     add_block(&mut session, &["• Ran a command with a long output line"]);
 
     let mut viewer = ToolOutputViewerState::open(&session, 80, 10);
-    let wide_lines = viewer.messages[0].lines.len();
+    let wide_lines = viewer.line_count();
     viewer.refresh(&session, 12, 10);
 
-    assert!(viewer.messages[0].lines.len() > wide_lines);
+    assert!(viewer.line_count() > wide_lines);
 }
 
 #[test]
-fn search_uses_cached_lowercase_lines() {
+fn repeated_search_ignores_case_and_keeps_its_matches() {
     let mut session = test_session();
     add_block(&mut session, &["• Ran Alpha"]);
     add_block(&mut session, &["  └ beta alpha"]);
 
     let mut viewer = ToolOutputViewerState::open(&session, 40, 10);
     viewer.search.query = "alpha".to_string();
-    viewer.recompute_matches();
-    let lowered = viewer.messages[0].lowered_lines.as_ref().expect("lowered lines cached")[0].clone();
+    viewer.recompute_matches(&session);
+    assert_eq!(viewer.search.matches, vec![0, 1]);
 
     viewer.jump_next_match(10);
-    viewer.recompute_matches();
+    viewer.recompute_matches(&session);
 
-    assert!(lowered.contains("alpha"));
     assert_eq!(viewer.search.matches, vec![0, 1]);
 }
 
-fn flash_search_fixture() -> ToolOutputViewerState {
-    let mut viewer = ToolOutputViewerState {
-        messages: vec![CachedToolOutputBlock {
-            lines: vec!["alpha one".into(), "plain filler".into(), "alpha two".into()],
-            rich_lines: vec![
-                Line::raw("alpha one"),
-                Line::raw("plain filler"),
-                Line::raw("alpha two"),
-            ],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    viewer.update_row_offsets();
-    viewer
+fn flash_search_fixture() -> (AppSession, ToolOutputViewerState) {
+    let mut session = test_session();
+    add_block(&mut session, &["alpha one", "plain filler", "alpha two"]);
+    let viewer = ToolOutputViewerState::open(&session, 40, 3);
+    (session, viewer)
 }
 
 #[test]
 fn search_jump_flashes_landing_row_and_next_match_moves_it() {
-    let mut viewer = flash_search_fixture();
-    viewer.start_search();
+    let (session, mut viewer) = flash_search_fixture();
+    viewer.start_search(&session);
     viewer.insert_search_text("alpha");
-    viewer.commit_search(3);
+    viewer.commit_search(&session, 3);
     assert_eq!(viewer.search.matches, vec![0, 2]);
     assert!(viewer.row_flashed(0));
     assert!(!viewer.row_flashed(1));
     assert!(!viewer.row_flashed(2));
-    let lines = viewer.visible_lines(3);
+    let lines = viewer.visible_lines(&session, 3);
     for (row, line) in lines.iter().enumerate().take(3) {
         let modifiers = line.style.add_modifier;
         if row == 0 {
@@ -237,7 +226,7 @@ fn search_jump_flashes_landing_row_and_next_match_moves_it() {
     assert_eq!(viewer.current_match_line(), Some(2));
     assert!(!viewer.row_flashed(0));
     assert!(viewer.row_flashed(2));
-    let lines = viewer.visible_lines(3);
+    let lines = viewer.visible_lines(&session, 3);
     assert!(!lines[0].style.add_modifier.contains(Modifier::BOLD));
     assert!(lines[2].style.add_modifier.contains(Modifier::REVERSED));
     assert!(lines[2].style.add_modifier.contains(Modifier::BOLD));
@@ -245,10 +234,10 @@ fn search_jump_flashes_landing_row_and_next_match_moves_it() {
 
 #[test]
 fn flash_expires_on_deadline_and_keeps_the_persistent_match_mark() {
-    let mut viewer = flash_search_fixture();
-    viewer.start_search();
+    let (session, mut viewer) = flash_search_fixture();
+    viewer.start_search(&session);
     viewer.insert_search_text("alpha");
-    viewer.commit_search(3);
+    viewer.commit_search(&session, 3);
     assert!(viewer.row_flashed(0));
     viewer.flash.as_mut().expect("jump arms a flash").expires_at = Instant::now()
         .checked_sub(Duration::from_secs(1))
@@ -256,43 +245,36 @@ fn flash_expires_on_deadline_and_keeps_the_persistent_match_mark() {
     viewer.expire_flash();
     assert!(viewer.flash.is_none());
     assert!(!viewer.row_flashed(0));
-    let lines = viewer.visible_lines(3);
+    let lines = viewer.visible_lines(&session, 3);
     assert!(lines[0].style.add_modifier.contains(Modifier::REVERSED), "expired flash keeps the match mark");
     assert!(!lines[0].style.add_modifier.contains(Modifier::BOLD), "expired flash drops bold");
 }
 
 #[test]
 fn zero_match_commit_clears_a_live_flash() {
-    let mut viewer = flash_search_fixture();
-    viewer.start_search();
+    let (session, mut viewer) = flash_search_fixture();
+    viewer.start_search(&session);
     viewer.insert_search_text("alpha");
-    viewer.commit_search(3);
+    viewer.commit_search(&session, 3);
     assert!(viewer.flash.is_some());
-    viewer.start_search();
+    viewer.start_search(&session);
     // Pending seeds from the committed query, so this commits "alphazz": zero matches.
     viewer.insert_search_text("zzz");
-    viewer.commit_search(3);
+    viewer.commit_search(&session, 3);
     assert!(viewer.search.matches.is_empty());
     assert!(viewer.flash.is_none(), "a 0-match state tints nothing");
 }
 
 #[test]
-fn export_text_is_cached_until_a_new_block_arrives() {
+fn export_text_includes_a_block_that_arrives_later() {
     let mut session = test_session();
     add_block(&mut session, &["• Ran alpha"]);
-
     let mut viewer = ToolOutputViewerState::open(&session, 40, 10);
-    let exported = viewer.export_text();
-    assert!(exported.contains("alpha"));
-    assert_eq!(viewer.cached_export_text.as_deref(), Some(exported.as_str()));
+    assert_eq!(viewer.export_text(&session), "• Ran alpha");
 
     add_block(&mut session, &["• Ran beta"]);
     viewer.refresh(&session, 40, 10);
-
-    assert_eq!(viewer.cached_export_text, None);
-    let refreshed = viewer.export_text();
-    assert!(refreshed.contains("alpha"));
-    assert!(refreshed.contains("beta"));
+    assert_eq!(viewer.export_text(&session), "• Ran alpha\n• Ran beta");
 }
 
 #[test]
@@ -309,7 +291,7 @@ fn viewer_keeps_complete_output_for_each_tool_call() {
     add_block(&mut session, &["• Ran cargo fmt", "  └ fmt complete"]);
 
     let viewer = ToolOutputViewerState::open(&session, 80, 10);
-    let export = viewer.clone().export_text();
+    let export = viewer.export_text(&session);
 
     assert!(export.contains("first complete line"));
     assert!(export.contains("final complete line"));
@@ -322,15 +304,11 @@ fn raw_export_strips_ansi_from_complete_captures() {
     let mut session = test_session();
     add_block(&mut session, &["\u{1b}[31m• Ran colored\u{1b}[0m", "\u{1b}[32mcomplete\u{1b}[0m"]);
 
-    let mut viewer = ToolOutputViewerState::open(&session, 80, 10);
-    let export = viewer.export_text();
+    let viewer = ToolOutputViewerState::open(&session, 80, 10);
+    let export = viewer.export_text(&session);
 
     // The painted row drops the marker; copied and exported text keeps it.
-    let painted: String = viewer.messages[0].rich_lines[0]
-        .spans
-        .iter()
-        .map(|span| span.content.as_ref())
-        .collect();
+    let painted = painted_text(&session, &viewer).swap_remove(0);
     assert!(painted.starts_with("  Ran colored"), "{painted:?}");
     assert_eq!(export, "• Ran colored\ncomplete");
     assert!(!export.contains('\u{1b}'));
@@ -379,7 +357,7 @@ fn whole_conversation_export_preserves_order_and_complete_tool_output() {
     });
 
     let mut viewer = ToolOutputViewerState::open(&session, 100, 20);
-    let export = viewer.export_text();
+    let export = viewer.export_text(&session);
     let ordered = [
         "user request",
         "assistant before tool",
@@ -398,18 +376,19 @@ fn whole_conversation_export_preserves_order_and_complete_tool_output() {
     assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(
         viewer
-            .messages
+            .index
+            .entries
             .iter()
-            .filter(|message| message.key == ReviewBlockKey::Tool(0))
+            .filter(|entry| entry.source.key == ReviewBlockKey::Tool(0))
             .count(),
         1
     );
 
     let rich_mode = viewer.render_mode();
-    viewer.toggle_render_mode();
+    viewer.toggle_render_mode(&session);
     assert_eq!(rich_mode, TranscriptRenderMode::Rich);
     assert_eq!(viewer.render_mode(), TranscriptRenderMode::Raw);
-    assert_eq!(viewer.export_text(), export);
+    assert_eq!(viewer.export_text(&session), export);
 }
 
 #[test]
@@ -438,8 +417,8 @@ fn whole_review_stops_before_following_anchored_pty_call() {
         lines: vec!["• Ran second".to_string(), "  └ second output".to_string()],
     });
 
-    let mut viewer = ToolOutputViewerState::open(&session, 100, 20);
-    let export = viewer.export_text();
+    let viewer = ToolOutputViewerState::open(&session, 100, 20);
+    let export = viewer.export_text(&session);
     assert!(export.find("first output").unwrap() < export.find("second output").unwrap());
     assert_eq!(export.matches("• Ran second").count(), 1);
 }
@@ -461,8 +440,8 @@ fn whole_conversation_export_keeps_follow_up_guidance() {
         segments: vec![text_segment("• Ran cargo check")],
     });
 
-    let mut viewer = ToolOutputViewerState::open(&session, 100, 20);
-    assert!(viewer.export_text().contains("Review the result before continuing."));
+    let viewer = ToolOutputViewerState::open(&session, 100, 20);
+    assert!(viewer.export_text(&session).contains("Review the result before continuing."));
 }
 
 #[test]
@@ -473,14 +452,14 @@ fn active_transcript_updates_refresh_without_reopening() {
         segments: vec![text_segment("initial response")],
     });
     let mut viewer = ToolOutputViewerState::open(&session, 80, 10);
-    assert!(viewer.export_text().contains("initial response"));
+    assert!(viewer.export_text(&session).contains("initial response"));
 
     session.handle_command(InlineCommand::AppendLine {
         kind: InlineMessageKind::Agent,
         segments: vec![text_segment("streamed continuation")],
     });
     viewer.refresh(&session, 80, 10);
-    let export = viewer.export_text();
+    let export = viewer.export_text(&session);
     assert!(export.contains("streamed continuation"));
 }
 
@@ -522,7 +501,7 @@ fn focused_open_flashes_logical_row_when_viewport_clamps_scroll() {
     let session = two_capture_group_session();
     // Tall viewport: everything fits, so scroll clamps to 0 while the
     // requested capture still starts at its logical row.
-    let viewer = ToolOutputViewerState::open_focused(&session, 80, 20, Some(12));
+    let viewer = ToolOutputViewerState::open_focused(&session, 80, 20, Some(12), ReviewIndex::default());
     assert_eq!(viewer.scroll_top, 0);
     assert!(viewer.row_flashed(2), "tint lands on the capture, not the clamped top");
     assert!(!viewer.row_flashed(0));
@@ -534,7 +513,7 @@ fn viewer_flash_requests_animation_ticks_until_cleared() {
     assert!(!session.needs_animation_tick(), "idle session rests");
     session.open_tool_output_viewer(80, 20, Some(12));
     assert!(
-        session.tool_output_viewer_state.as_ref().expect("viewer open").flash_live(),
+        session.tool_output_viewer_state.as_ref().expect("viewer open").needs_tick(),
         "focused open arms a tint"
     );
     assert!(session.needs_animation_tick(), "armed tint needs ticks");
@@ -567,22 +546,19 @@ fn hidden_viewer_flash_skips_animation_ticks_until_visible() {
 fn focused_review_jumps_to_the_requested_capture_in_a_group() {
     let session = two_capture_group_session();
 
-    let viewer = ToolOutputViewerState::open_focused(&session, 80, 2, Some(12));
+    let mut viewer = ToolOutputViewerState::open_focused(&session, 80, 2, Some(12), ReviewIndex::default());
+    // Rows are absolute only once the history above the target is measured.
+    viewer.measure_all(&session);
 
-    assert_eq!(
-        viewer.messages.iter().map(|message| message.key).collect::<Vec<_>>(),
-        vec![ReviewBlockKey::Tool(11), ReviewBlockKey::Tool(12)]
-    );
+    assert_eq!(viewer.index.keys(), vec![ReviewBlockKey::Tool(11), ReviewBlockKey::Tool(12)]);
     assert_eq!(viewer.scroll_top, 2);
     assert_eq!(viewer.focus_target, None);
     assert!(viewer.row_flashed(2), "deeplink landing tints");
     assert!(!viewer.row_flashed(0), "other rows stay untinted");
     // Baseline-relative: rich rows may already be bold from shell styling; the
     // tint must add REVERSED without adding match-bold.
-    let base_bold = viewer
-        .line_for_mode_at(2)
-        .is_some_and(|line| line.style.add_modifier.contains(Modifier::BOLD));
-    let lines = viewer.visible_lines(2);
+    let base_bold = painted_rows(&session, &viewer)[2].style.add_modifier.contains(Modifier::BOLD);
+    let lines = viewer.visible_lines(&session, 2);
     assert!(lines[0].style.add_modifier.contains(Modifier::REVERSED), "tint reads without a search match");
     assert_eq!(lines[0].style.add_modifier.contains(Modifier::BOLD), base_bold, "tint without a match adds no bold");
 }
@@ -655,7 +631,7 @@ fn repeated_command_captures_keep_their_identity_and_order() {
     }
 
     let viewer = ToolOutputViewerState::open(&session, 100, 20);
-    let export = viewer.clone().export_text();
+    let export = viewer.export_text(&session);
     assert!(
         export.find("first capture").expect("first capture") < export.find("second capture").expect("second capture")
     );
@@ -686,8 +662,8 @@ fn unanchored_failed_capture_stays_before_following_compact_activity() {
         },
     ));
 
-    let mut viewer = ToolOutputViewerState::open(&session, 100, 20);
-    let export = viewer.export_text();
+    let viewer = ToolOutputViewerState::open(&session, 100, 20);
+    let export = viewer.export_text(&session);
     assert!(
         export.find("failed: command exited").expect("failed capture")
             < export.find("success output").expect("successful capture")

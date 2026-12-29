@@ -35,8 +35,7 @@ pub(crate) fn handle_tool_output_viewer_key(
         has_control && !has_alt && !has_command && matches!(key.code, KeyCode::Char('o') | KeyCode::Char('O'));
     if complete_copy_shortcut {
         let text = session
-            .tool_output_viewer_state_mut()
-            .map(|viewer| viewer.export_text())
+            .with_review(|session, viewer| viewer.export_text(session))
             .unwrap_or_default();
         session.core.copy_text_to_clipboard(&text);
         session.mark_dirty();
@@ -51,122 +50,81 @@ pub(crate) fn handle_tool_output_viewer_key(
     }
 
     let fallback_height = session.core.transcript_rows.max(1);
-    let Some(viewer) = session.tool_output_viewer_state_mut() else {
-        return ToolOutputViewerKeyResult::Handled;
+    let held = ReviewKeyModifiers {
+        plain: !has_control && !has_alt && !has_command,
+        only_control: has_control && !has_alt && !has_command,
+        bare_or_control: !has_alt && !has_command,
     };
-    let viewport_height = viewer.content_height_or(fallback_height);
+    let outcome = session.with_review(|session, viewer| route_review_key(session, viewer, key, held, fallback_height));
+    match outcome {
+        Some(ReviewKeyOutcome::Close) => session.close_tool_output_viewer(),
+        Some(ReviewKeyOutcome::Redraw) => session.mark_visual_dirty(),
+        Some(ReviewKeyOutcome::Emit(event)) => return ToolOutputViewerKeyResult::Emit(event),
+        Some(ReviewKeyOutcome::Ignored) | None => {}
+    }
+    ToolOutputViewerKeyResult::Handled
+}
+
+#[derive(Clone, Copy)]
+struct ReviewKeyModifiers {
+    plain: bool,
+    only_control: bool,
+    bare_or_control: bool,
+}
+
+enum ReviewKeyOutcome {
+    Ignored,
+    Redraw,
+    Close,
+    Emit(InlineEvent),
+}
+
+fn route_review_key(
+    session: &Session,
+    viewer: &mut ToolOutputViewerState,
+    key: &KeyEvent,
+    held: ReviewKeyModifiers,
+    fallback_height: u16,
+) -> ReviewKeyOutcome {
+    let height = viewer.content_height_or(fallback_height);
+    let ReviewKeyModifiers { plain, only_control, bare_or_control } = held;
 
     if viewer.search_active() {
         match key.code {
-            KeyCode::Esc => {
-                viewer.cancel_search();
-                session.mark_dirty();
-                return ToolOutputViewerKeyResult::Handled;
-            }
-            KeyCode::Enter => {
-                viewer.commit_search(viewport_height);
-                session.mark_dirty();
-                return ToolOutputViewerKeyResult::Handled;
-            }
-            KeyCode::Backspace => {
-                viewer.backspace_search();
-                session.mark_dirty();
-                return ToolOutputViewerKeyResult::Handled;
-            }
-            KeyCode::Char(ch) if !has_control && !has_alt && !has_command => {
-                viewer.insert_search_text(&ch.to_string());
-                session.mark_dirty();
-                return ToolOutputViewerKeyResult::Handled;
-            }
-            _ => {
-                return ToolOutputViewerKeyResult::Handled;
-            }
+            KeyCode::Esc => viewer.cancel_search(),
+            KeyCode::Enter => viewer.commit_search(session, height),
+            KeyCode::Backspace => viewer.backspace_search(),
+            KeyCode::Char(ch) if plain => viewer.insert_search_text(ch.encode_utf8(&mut [0; 4])),
+            _ => return ReviewKeyOutcome::Ignored,
         }
+        return ReviewKeyOutcome::Redraw;
     }
 
     match key.code {
-        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
-            session.close_tool_output_viewer();
-            ToolOutputViewerKeyResult::Handled
+        KeyCode::Esc | KeyCode::Char('q' | 'Q') => return ReviewKeyOutcome::Close,
+        KeyCode::Char('/') if plain => viewer.start_search(session),
+        KeyCode::Char('n') if plain => viewer.jump_next_match(height),
+        KeyCode::Char('N') if plain => viewer.jump_previous_match(height),
+        KeyCode::Up | KeyCode::Char('k') if plain => viewer.scroll_line_up(session, height),
+        KeyCode::Down | KeyCode::Char('j') if plain => viewer.scroll_line_down(session, height),
+        KeyCode::PageUp => viewer.scroll_half_page_up(session, height),
+        KeyCode::PageDown => viewer.scroll_half_page_down(session, height),
+        KeyCode::Char('u' | 'U') if only_control => viewer.scroll_half_page_up(session, height),
+        KeyCode::Char('d' | 'D') if only_control => viewer.scroll_half_page_down(session, height),
+        KeyCode::Char('b' | 'B') if bare_or_control => viewer.scroll_full_page_up(session, height),
+        KeyCode::Char('f' | 'F') if only_control => viewer.scroll_full_page_down(session, height),
+        KeyCode::Char(' ' | 'f') if plain => viewer.scroll_full_page_down(session, height),
+        KeyCode::Home | KeyCode::Char('g') if plain => viewer.scroll_to_top(session),
+        KeyCode::End | KeyCode::Char('G') if plain => viewer.scroll_to_bottom(height),
+        KeyCode::Char('[') if plain => {
+            return ReviewKeyOutcome::Emit(InlineEvent::OpenToolOutputScrollback(viewer.export_text(session)));
         }
-        KeyCode::Char('/') if !has_control && !has_alt && !has_command => {
-            viewer.start_search();
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
+        KeyCode::Char('v' | 'V') if plain => {
+            return ReviewKeyOutcome::Emit(InlineEvent::OpenToolOutputInEditor(viewer.export_text(session)));
         }
-        KeyCode::Char('n') if !has_control && !has_alt && !has_command => {
-            viewer.jump_next_match(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char('N') if !has_control && !has_alt && !has_command => {
-            viewer.jump_previous_match(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Up | KeyCode::Char('k') if !has_control && !has_alt && !has_command => {
-            viewer.scroll_line_up(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Down | KeyCode::Char('j') if !has_control && !has_alt && !has_command => {
-            viewer.scroll_line_down(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::PageUp => {
-            viewer.scroll_half_page_up(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::PageDown => {
-            viewer.scroll_half_page_down(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char('u') | KeyCode::Char('U') if has_control && !has_alt && !has_command => {
-            viewer.scroll_half_page_up(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char('d') | KeyCode::Char('D') if has_control && !has_alt && !has_command => {
-            viewer.scroll_half_page_down(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char('b') | KeyCode::Char('B') if !has_alt && !has_command => {
-            viewer.scroll_full_page_up(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char('f') | KeyCode::Char('F') if has_control && !has_alt && !has_command => {
-            viewer.scroll_full_page_down(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char(' ' | 'f') if !has_control && !has_alt && !has_command => {
-            viewer.scroll_full_page_down(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Home | KeyCode::Char('g') if !has_control && !has_alt && !has_command => {
-            viewer.scroll_to_top();
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::End | KeyCode::Char('G') if !has_control && !has_alt && !has_command => {
-            viewer.scroll_to_bottom(viewport_height);
-            session.mark_dirty();
-            ToolOutputViewerKeyResult::Handled
-        }
-        KeyCode::Char('[') if !has_control && !has_alt && !has_command => {
-            ToolOutputViewerKeyResult::Emit(InlineEvent::OpenToolOutputScrollback(viewer.export_text()))
-        }
-        KeyCode::Char('v') | KeyCode::Char('V') if !has_control && !has_alt && !has_command => {
-            ToolOutputViewerKeyResult::Emit(InlineEvent::OpenToolOutputInEditor(viewer.export_text()))
-        }
-        _ => ToolOutputViewerKeyResult::Handled,
+        _ => return ReviewKeyOutcome::Ignored,
     }
+    ReviewKeyOutcome::Redraw
 }
 
 pub(crate) enum DiffPreviewKeyResult {

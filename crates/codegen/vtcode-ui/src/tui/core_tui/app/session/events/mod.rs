@@ -100,10 +100,10 @@ fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Opt
             ControlFlow::Break(stop_stream)
         }
         Action::ToggleTranscriptRenderMode => {
-            let Some(viewer) = session.tool_output_viewer_state_mut() else {
+            let toggled = session.with_review(|session, viewer| viewer.toggle_render_mode(session));
+            if toggled.is_none() {
                 return ControlFlow::Continue(());
-            };
-            viewer.toggle_render_mode();
+            }
             session.mark_dirty();
             ControlFlow::Break(None)
         }
@@ -305,7 +305,17 @@ fn process_key_with_clipboard_readers(
         local_agents::LocalAgentsKeyResult::NotHandled => {}
     }
 
+    // While the review search input owns the keyboard, a bare letter is text
+    // even when it is also bound to an action (`r` switches rich/raw).
+    let typing_review_search = matches!(key.code, KeyCode::Char(_))
+        && !has_control
+        && !has_alt
+        && !has_command
+        && session
+            .tool_output_viewer_state()
+            .is_some_and(ToolOutputViewerState::search_active);
     if let Some(action) = configured_action
+        && !typing_review_search
         && let ControlFlow::Break(event) = dispatch_app_action(session, action)
     {
         return event;

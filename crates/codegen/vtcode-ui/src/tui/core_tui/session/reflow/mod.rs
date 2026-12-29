@@ -60,16 +60,23 @@ fn is_prose_line(message: &MessageLine) -> bool {
 }
 
 impl Session {
-    /// Revisions for review sources, aggregating each diagnostic group once.
-    /// The grouped block is cached under its head line; member rows retain
-    /// their local revisions because they render as empty source rows.
-    pub(crate) fn review_message_revisions(&self) -> Vec<u64> {
+    /// Revisions `[before, own, after]` for review sources, aggregating each
+    /// diagnostic group once. The grouped block is cached under its head line;
+    /// member rows retain their local revisions because they render as empty
+    /// source rows. The neighbours are included because spacing and dividers
+    /// depend on them; for a group head, `after` is the line below the group.
+    pub(crate) fn review_message_revisions(&self) -> Vec<[u64; 3]> {
         let mut revisions = Vec::with_capacity(self.lines.len());
+        let revision_at = |index: usize| self.lines.get(index).map_or(0, |line| line.revision);
+        let around = |index: usize, own: u64, following: usize| {
+            let before = index.checked_sub(1).map_or(0, revision_at);
+            [before, own, revision_at(following)]
+        };
         let mut index = 0;
         while index < self.lines.len() {
             let message = &self.lines[index];
             if !is_info_box_line(message) {
-                revisions.push(message.revision);
+                revisions.push(around(index, message.revision, index + 1));
                 index += 1;
                 continue;
             }
@@ -86,8 +93,8 @@ impl Session {
                 index += 1;
             }
 
-            revisions.push(group_revision);
-            revisions.extend(self.lines[group_start + 1..index].iter().map(|line| line.revision));
+            revisions.push(around(group_start, group_revision, index));
+            revisions.extend((group_start + 1..index).map(|member| around(member, revision_at(member), member + 1)));
         }
         revisions
     }

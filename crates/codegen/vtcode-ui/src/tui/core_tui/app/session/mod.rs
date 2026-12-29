@@ -52,7 +52,7 @@ use self::file_palette::FilePalette;
 use self::history_picker::HistoryPickerState;
 use self::local_agents::LocalAgentsState;
 use self::slash_palette::SlashPalette;
-use self::tool_output_viewer::ToolOutputViewerState;
+use self::tool_output_viewer::{ReviewIndex, ToolOutputViewerState};
 use self::transient::{TransientFocusPolicy, TransientHost, TransientSurface, TransientVisibilityChange};
 use crate::tui::core_tui::style::theme_from_styles;
 use crate::tui::options::FullscreenInteractionSettings;
@@ -117,6 +117,10 @@ pub struct AppSession {
     pub(crate) task_panel_metadata: Option<TaskPanelMetadata>,
     diff_preview_state: Option<DiffPreviewState>,
     tool_output_viewer_state: Option<ToolOutputViewerState>,
+    /// Block heights of the last closed review, reused by the next open.
+    closed_review_index: ReviewIndex,
+    /// Viewport of the last frame, which is what the review covers.
+    review_viewport: Rect,
     background_viewer: Option<BackgroundViewerState>,
     pub(crate) tool_output_blocks: Vec<ToolOutputBlock>,
     pub(crate) tool_output_revision: u64,
@@ -170,6 +174,8 @@ impl AppSession {
             task_panel_metadata: None,
             diff_preview_state: None,
             tool_output_viewer_state: None,
+            closed_review_index: ReviewIndex::default(),
+            review_viewport: Rect::default(),
             background_viewer: None,
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
@@ -223,6 +229,8 @@ impl AppSession {
             task_panel_metadata: None,
             diff_preview_state: None,
             tool_output_viewer_state: None,
+            closed_review_index: ReviewIndex::default(),
+            review_viewport: Rect::default(),
             background_viewer: None,
             tool_output_blocks: Vec::new(),
             tool_output_revision: 0,
@@ -476,8 +484,10 @@ impl AppSession {
             }
             InlineCommand::SetAppearance { appearance } => {
                 let enabling_screen_reader = appearance.screen_reader_mode && !self.core.appearance.screen_reader_mode;
-                if enabling_screen_reader && let Some(viewer) = self.tool_output_viewer_state.as_mut() {
-                    viewer.set_render_mode(tool_output_viewer::TranscriptRenderMode::Raw);
+                if enabling_screen_reader {
+                    self.with_retained_review(|session, viewer| {
+                        viewer.set_render_mode(session, tool_output_viewer::TranscriptRenderMode::Raw);
+                    });
                 }
                 self.handle_core_command(crate::tui::core_tui::types::InlineCommand::SetAppearance { appearance });
                 self.refresh_compact_activity_presentations();
@@ -530,6 +540,7 @@ impl AppSession {
             }
             InlineCommand::ClearScreen => {
                 self.tool_output_blocks.clear();
+                self.closed_review_index = ReviewIndex::default();
                 self.compact_activity_entries.clear();
                 self.diff_review_anchors.clear();
                 self.tool_output_revision = self.tool_output_revision.wrapping_add(1);
@@ -600,6 +611,15 @@ impl TuiSessionDriver for AppSession {
         // already ORs `background_status_shimmer_active` into its single update
         // per tick, so no separate drawer-visible pass is needed here.
         self.core.handle_tick();
+        // The core knows nothing about the review, so ask for the frame that
+        // clears its landing tint or measures its next batch.
+        if self
+            .tool_output_viewer_state
+            .as_ref()
+            .is_some_and(ToolOutputViewerState::needs_frame)
+        {
+            self.mark_visual_dirty();
+        }
     }
 
     fn needs_animation_tick(&self) -> bool {
@@ -615,7 +635,7 @@ impl TuiSessionDriver for AppSession {
         // review-viewer landing tint, whose refresh clears it on the tick.
         self.core.needs_animation_tick()
             || (self.core.appearance.should_animate_progress_status() && self.background_activity_active())
-            || self.tool_output_viewer_state.as_ref().is_some_and(|viewer| viewer.flash_live())
+            || self.tool_output_viewer_state.as_ref().is_some_and(|viewer| viewer.needs_tick())
     }
 
     fn render(&mut self, frame: &mut Frame<'_>) {

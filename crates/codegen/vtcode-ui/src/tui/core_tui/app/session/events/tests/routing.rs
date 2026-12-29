@@ -205,9 +205,9 @@ fn paste_routes_to_viewer_only_while_search_is_active() {
     assert!(handle_paste(&mut session, "ignored").is_none());
     assert_eq!(session.core.input_manager.content(), "draft");
 
-    session.tool_output_viewer_state_mut().expect("viewer").start_search();
+    session.with_review(|session, viewer| viewer.start_search(session));
     assert!(handle_paste(&mut session, "beta").is_none());
-    session.tool_output_viewer_state_mut().expect("viewer").commit_search(8);
+    session.with_review(|session, viewer| viewer.commit_search(session, 8));
 
     assert_eq!(session.core.input_manager.content(), "draft");
     assert!(
@@ -217,6 +217,28 @@ fn paste_routes_to_viewer_only_while_search_is_active() {
             .status_label()
             .contains("search 'beta'")
     );
+}
+#[test]
+fn review_search_accepts_the_letter_bound_to_render_mode() {
+    let mut session = build_session();
+    session.record_tool_output_block(1, vec!["error row".to_string()]);
+    session.open_tool_output_viewer(40, 10, None);
+    for code in [
+        KeyCode::Char('/'),
+        KeyCode::Char('r'),
+        KeyCode::Char('o'),
+        KeyCode::Enter,
+    ] {
+        session.process_key(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+    let viewer = session.tool_output_viewer_state().expect("viewer");
+    assert_eq!(viewer.search_query(), "ro");
+    assert_eq!(viewer.render_mode(), tool_output_viewer::TranscriptRenderMode::Rich);
+
+    // Outside the search input the same letter still switches the mode.
+    session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+    let viewer = session.tool_output_viewer_state().expect("viewer");
+    assert_eq!(viewer.render_mode(), tool_output_viewer::TranscriptRenderMode::Raw);
 }
 #[test]
 fn capture_fifo_keeps_open_viewer_blocks() {

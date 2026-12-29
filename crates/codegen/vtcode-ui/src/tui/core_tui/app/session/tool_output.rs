@@ -4,7 +4,21 @@ use super::*;
 
 impl AppSession {
     pub(super) fn open_tool_output_viewer(&mut self, width: u16, height: u16, review_anchor: Option<ToolOutputId>) {
-        self.tool_output_viewer_state = Some(ToolOutputViewerState::open_focused(self, width, height, review_anchor));
+        // The review covers the whole viewport, not the transcript area. Lay it
+        // out for the size it will be painted at, or the first frame would have
+        // to measure everything again.
+        let (width, height) = if self.review_viewport.is_empty() {
+            (width, height)
+        } else {
+            let closed = ToolOutputViewerState::default();
+            (
+                tool_output_viewer::viewer_content_width(self.review_viewport),
+                tool_output_viewer::viewer_content_height(self, &closed, self.review_viewport),
+            )
+        };
+        let index = std::mem::take(&mut self.closed_review_index);
+        self.tool_output_viewer_state =
+            Some(ToolOutputViewerState::open_focused(self, width, height, review_anchor, index));
         self.show_transient_surface(TransientSurface::ToolOutputViewer);
         self.core.mark_dirty();
     }
@@ -52,8 +66,8 @@ impl AppSession {
         self.core.mark_dirty();
     }
 
-    /// FIFO-bound capture blocks by count and by total lines. Blocks shown in
-    /// an open tool-output viewer are pinned so review does not lose content
+    /// FIFO-bound capture blocks by count and by total lines. Blocks on screen
+    /// in an open tool-output viewer are pinned so review does not lose content
     /// mid-read; the newest block is never dropped. Call again after the
     /// viewer closes to re-trim.
     fn trim_tool_output_blocks(&mut self) {
@@ -67,7 +81,7 @@ impl AppSession {
         let pinned = self
             .tool_output_viewer_state
             .as_ref()
-            .map(|viewer| viewer.retained_tool_ids())
+            .map(|viewer| viewer.pinned_tool_ids())
             .unwrap_or_default();
         while over_bounds(self.tool_output_blocks.len(), total_lines) {
             let newest = self.tool_output_blocks.len().saturating_sub(1);
@@ -80,6 +94,7 @@ impl AppSession {
                 break;
             };
             total_lines -= self.tool_output_blocks.remove(pos).lines.len();
+            self.tool_output_revision = self.tool_output_revision.wrapping_add(1);
         }
     }
 
@@ -296,10 +311,10 @@ impl AppSession {
     }
 
     pub(super) fn close_tool_output_viewer(&mut self) {
-        if self.tool_output_viewer_state.is_none() {
+        let Some(viewer) = self.tool_output_viewer_state.take() else {
             return;
-        }
-        self.tool_output_viewer_state = None;
+        };
+        self.closed_review_index = viewer.into_index();
         self.close_transient_surface(TransientSurface::ToolOutputViewer);
         // Unpin and drop any over-cap blocks that were held for the viewer.
         self.trim_tool_output_blocks();

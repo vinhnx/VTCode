@@ -1,10 +1,26 @@
-//! Review source collection and cached block construction.
+//! Review source collection, and the rows of one block as text or styled lines.
+
+use std::ops::ControlFlow;
 
 use super::*;
 
 pub(crate) fn collect_review_sources(session: &Session) -> Vec<ReviewSource> {
     let core_len = session.core.lines.len();
     let review_revisions = session.core.review_message_revisions();
+    let first_core_key = session.core.evicted_message_count;
+    let activity_lines = session
+        .compact_activity_entries
+        .iter()
+        .map(|entry| entry.line_index)
+        .collect::<HashSet<_>>();
+    let tool_source = |block_index: usize| {
+        let block = &session.tool_output_blocks[block_index];
+        ReviewSource {
+            key: ReviewBlockKey::Tool(block.id),
+            stamp: ReviewStamp { own: block.id, ..ReviewStamp::default() },
+            kind: ReviewSourceKind::Tool(block_index),
+        }
+    };
     let mut anchored_blocks = HashMap::<usize, Vec<usize>>::with_capacity(session.tool_output_blocks.len());
     let mut positioned_orphans = Vec::<(usize, usize)>::new();
 
@@ -31,31 +47,27 @@ pub(crate) fn collect_review_sources(session: &Session) -> Vec<ReviewSource> {
         while let Some(&(recorded_at_line, block_index)) = positioned_orphans.get(next_positioned_orphan)
             && recorded_at_line <= index
         {
-            let block = &session.tool_output_blocks[block_index];
-            sources.push(ReviewSource {
-                key: ReviewBlockKey::OrphanTool(block_index),
-                revision: block.id,
-                kind: ReviewSourceKind::Tool(block_index),
-            });
+            sources.push(tool_source(block_index));
             used_blocks.insert(block_index);
             next_positioned_orphan += 1;
         }
 
         if let Some(block_indices) = anchored_blocks.get(&index) {
             for &block_index in block_indices {
-                let block = &session.tool_output_blocks[block_index];
-                sources.push(ReviewSource {
-                    key: ReviewBlockKey::Tool(block.id),
-                    revision: block.id,
-                    kind: ReviewSourceKind::Tool(block_index),
-                });
+                sources.push(tool_source(block_index));
                 used_blocks.insert(block_index);
             }
             index = tool_output_body_end(session, index, &anchored_blocks);
         } else {
+            let [before, own, after] = review_revisions[index];
             sources.push(ReviewSource {
-                key: ReviewBlockKey::Core(index),
-                revision: review_revisions[index],
+                key: ReviewBlockKey::Core(first_core_key + index),
+                stamp: ReviewStamp {
+                    before,
+                    own,
+                    after,
+                    activity: activity_lines.contains(&index),
+                },
                 kind: ReviewSourceKind::Core(index),
             });
             index += 1;
@@ -63,24 +75,14 @@ pub(crate) fn collect_review_sources(session: &Session) -> Vec<ReviewSource> {
     }
 
     for &(_, block_index) in positioned_orphans.iter().skip(next_positioned_orphan) {
-        let block = &session.tool_output_blocks[block_index];
-        sources.push(ReviewSource {
-            key: ReviewBlockKey::OrphanTool(block_index),
-            revision: block.id,
-            kind: ReviewSourceKind::Tool(block_index),
-        });
+        sources.push(tool_source(block_index));
         used_blocks.insert(block_index);
     }
 
-    for (block_index, block) in session.tool_output_blocks.iter().enumerate() {
-        if used_blocks.contains(&block_index) {
-            continue;
+    for block_index in 0..session.tool_output_blocks.len() {
+        if !used_blocks.contains(&block_index) {
+            sources.push(tool_source(block_index));
         }
-        sources.push(ReviewSource {
-            key: ReviewBlockKey::OrphanTool(block_index),
-            revision: block.id,
-            kind: ReviewSourceKind::Tool(block_index),
-        });
     }
 
     sources
@@ -146,79 +148,175 @@ pub(crate) fn tool_output_body_end(
     end
 }
 
-pub(crate) fn build_cached_block(session: &Session, source: ReviewSource, width: u16) -> CachedToolOutputBlock {
-    match source.kind {
-        ReviewSourceKind::Core(index) => {
-            if let Some(activity) = session.compact_activity_for_line(index) {
-                let lines = wrap_output_line(&activity.display_text(), usize::from(width.max(1)));
-                let style = ratatui_style_from_inline(
-                    &session.core.styles.accent_inline_style().bold(),
-                    session.core.theme.foreground,
-                );
-                let mut rich_lines = lines.iter().map(|line| Line::styled(line.clone(), style)).collect::<Vec<_>>();
-                blank_header_marker(&mut rich_lines);
-                return CachedToolOutputBlock {
-                    key: source.key,
-                    revision: source.revision,
-                    lines,
-                    rich_lines,
-                    evidence_links: Vec::new(),
-                    lowered_lines: None,
-                };
-            }
-            let mut rich_lines = session
-                .core
-                .reflow_message_lines_for_review(index, width)
-                .into_iter()
-                .map(|line| line.line)
-                .collect::<Vec<_>>();
-            if rich_lines.is_empty() {
-                rich_lines.push(Line::default());
-            }
-            // The prompt gutter is chrome: raw text, copies, and exports omit it.
-            let is_prompt = session
-                .core
-                .lines
-                .get(index)
-                .is_some_and(|line| line.kind == InlineMessageKind::User);
-            let lines = rich_lines
-                .iter()
-                .map(|line| {
-                    if is_prompt {
-                        without_prompt_gutter(line)
-                    } else {
-                        line_text(line)
-                    }
-                })
-                .collect::<Vec<_>>();
-            CachedToolOutputBlock {
-                key: source.key,
-                revision: source.revision,
-                lines,
-                rich_lines,
-                evidence_links: Vec::new(),
-                lowered_lines: None,
-            }
+/// Lay out one transcript message for review.
+pub(crate) fn build_core_body(session: &Session, index: usize, stamp: ReviewStamp, width: u16) -> CoreBody {
+    if stamp.activity
+        && let Some(activity) = session.compact_activity_for_line(index)
+    {
+        let display = activity.display_text();
+        let text = wrap_rows(&display, usize::from(width)).map(str::to_owned).collect::<Vec<_>>();
+        let style =
+            ratatui_style_from_inline(&session.core.styles.accent_inline_style().bold(), session.core.theme.foreground);
+        let mut rich = text.iter().map(|line| Line::styled(line.clone(), style)).collect::<Vec<_>>();
+        if let Some(header) = rich.first_mut() {
+            blank_header_marker(header);
         }
-        ReviewSourceKind::Tool(index) => {
-            let block = &session.tool_output_blocks[index];
-            let rows = collect_tool_output_rows(block, width);
-            let lines = rows.lines;
-            let mut rich_lines = lines
-                .iter()
-                .map(|line| Line::styled(line.clone(), tool_output_line_style(session, line)))
-                .collect::<Vec<_>>();
-            blank_header_marker(&mut rich_lines);
-            CachedToolOutputBlock {
-                key: source.key,
-                revision: source.revision,
-                lines,
-                rich_lines,
-                evidence_links: rows.evidence_links,
-                lowered_lines: None,
+        return CoreBody { stamp, text, rich };
+    }
+
+    let mut rich = session
+        .core
+        .reflow_message_lines_for_review(index, width)
+        .into_iter()
+        .map(|line| line.line)
+        .collect::<Vec<_>>();
+    if rich.is_empty() {
+        rich.push(Line::default());
+    }
+    // The prompt gutter is chrome: raw text, copies, and exports omit it.
+    let is_prompt = session
+        .core
+        .lines
+        .get(index)
+        .is_some_and(|line| line.kind == InlineMessageKind::User);
+    let text = rich
+        .iter()
+        .map(|line| {
+            if is_prompt {
+                without_prompt_gutter(line)
+            } else {
+                line_text(line)
+            }
+        })
+        .collect();
+    CoreBody { stamp, text, rich }
+}
+
+/// Visit the wrapped rows of a capture, starting at row `start.1` of source
+/// line `start.0`. An empty capture still has one blank row.
+pub(crate) fn for_each_capture_row(
+    session: &Session,
+    index: usize,
+    width: u16,
+    start: (usize, usize),
+    mut visit: impl FnMut(&str) -> ControlFlow<()>,
+) {
+    let lines = session
+        .tool_output_blocks
+        .get(index)
+        .map_or(&[][..], |block| block.lines.as_slice());
+    if lines.is_empty() {
+        let _stopped = visit("");
+        return;
+    }
+    let (first_line, mut skipped) = start;
+    for line in lines.iter().skip(first_line) {
+        let clean = strip_ansi_codes(line);
+        for row in wrap_rows(&clean, usize::from(width)).skip(std::mem::take(&mut skipped)) {
+            if visit(row).is_break() {
+                return;
             }
         }
     }
+}
+
+/// Visit every row of a block as the text that `mode` shows.
+pub(crate) fn for_each_row_text(
+    session: &Session,
+    entry: &ReviewEntry,
+    width: u16,
+    mode: TranscriptRenderMode,
+    mut visit: impl FnMut(&str),
+) {
+    match entry.source.kind {
+        ReviewSourceKind::Core(index) => {
+            let body = build_core_body(session, index, entry.source.stamp, width);
+            match mode {
+                TranscriptRenderMode::Rich => {
+                    for line in &body.rich {
+                        visit(&line_text(line));
+                    }
+                }
+                TranscriptRenderMode::Raw => {
+                    for line in &body.text {
+                        visit(line);
+                    }
+                }
+            }
+        }
+        ReviewSourceKind::Tool(index) => {
+            let mut header = mode == TranscriptRenderMode::Rich;
+            for_each_capture_row(session, index, width, (0, 0), |row| {
+                if std::mem::take(&mut header) {
+                    visit(&line_text(&rich_capture_row(session, row, true)));
+                } else {
+                    visit(row);
+                }
+                ControlFlow::Continue(())
+            });
+        }
+    }
+}
+
+/// Visit the block-local rows that contain `needle`, which must be ASCII
+/// lowercase. Matching ignores ASCII case.
+pub(crate) fn for_each_matching_row(
+    session: &Session,
+    entry: &ReviewEntry,
+    width: u16,
+    mode: TranscriptRenderMode,
+    needle: &str,
+    mut found: impl FnMut(usize),
+) {
+    let mut lowered = String::new();
+    let mut lower = |text: &str| {
+        lowered.clear();
+        lowered.push_str(text);
+        lowered.make_ascii_lowercase();
+        lowered.contains(needle)
+    };
+    let ReviewSourceKind::Tool(index) = entry.source.kind else {
+        let mut row = 0;
+        for_each_row_text(session, entry, width, mode, |text| {
+            if lower(text) {
+                found(row);
+            }
+            row += 1;
+        });
+        return;
+    };
+    let Some(block) = session.tool_output_blocks.get(index) else {
+        return;
+    };
+    for (line_index, line) in block.lines.iter().enumerate() {
+        let clean = strip_ansi_codes(line);
+        // A row can only match if its whole line does, so most lines are
+        // rejected without wrapping. The painted header differs from its text.
+        let header = line_index == 0 && mode == TranscriptRenderMode::Rich;
+        if !header && !lower(&clean) {
+            continue;
+        }
+        let first_row = entry.first_row_of_line(line_index);
+        for (offset, row) in wrap_rows(&clean, usize::from(width)).enumerate() {
+            let matched = if header && offset == 0 {
+                lower(&line_text(&rich_capture_row(session, row, true)))
+            } else {
+                lower(row)
+            };
+            if matched {
+                found(first_row + offset);
+            }
+        }
+    }
+}
+
+/// One capture row as the rich mode paints it.
+pub(crate) fn rich_capture_row(session: &Session, text: &str, is_header: bool) -> Line<'static> {
+    let mut line = Line::styled(text.to_owned(), tool_output_line_style(session, text));
+    if is_header {
+        blank_header_marker(&mut line);
+    }
+    line
 }
 
 /// Text of one prompt row without the gutter span reflow puts in front of it.
@@ -234,10 +332,8 @@ fn without_prompt_gutter(line: &Line<'static>) -> String {
 /// Paint the header row without its marker, as the transcript does. Raw text
 /// and exports keep it: without color it is what separates one call from the
 /// next. Later rows are output and keep their bullets.
-fn blank_header_marker(rows: &mut [Line<'static>]) {
-    if let Some(header) = rows.first_mut() {
-        let _bytes = blank_status_marker(header);
-    }
+fn blank_header_marker(header: &mut Line<'static>) {
+    let _bytes = blank_status_marker(header);
 }
 
 pub(crate) fn line_text(line: &Line<'static>) -> String {
@@ -271,11 +367,6 @@ pub(crate) fn tool_output_line_style(session: &Session, line: &str) -> Style {
     style
 }
 
-struct ToolOutputRows {
-    lines: Vec<String>,
-    evidence_links: Vec<Option<std::sync::Arc<str>>>,
-}
-
 pub(crate) fn evidence_target(line: &str) -> Option<std::sync::Arc<str>> {
     let (_, suffix) = line.split_once("[evidence](vtcode-evidence:")?;
     let (reference, _) = suffix.split_once(')')?;
@@ -295,48 +386,4 @@ pub(crate) fn evidence_target(line: &str) -> Option<std::sync::Arc<str>> {
         return None;
     }
     Some(format!("vtcode-evidence:{reference}").into())
-}
-
-fn collect_tool_output_rows(block: &ToolOutputBlock, width: u16) -> ToolOutputRows {
-    let max_width = usize::from(width.max(1));
-    let mut lines = Vec::new();
-    let mut evidence_links = Vec::new();
-    for line in &block.lines {
-        let clean = strip_ansi_codes(line);
-        let target = evidence_target(&clean);
-        let wrapped = wrap_output_line(&clean, max_width);
-        evidence_links.extend(std::iter::repeat_n(target, wrapped.len()));
-        lines.extend(wrapped);
-    }
-    if lines.is_empty() {
-        lines.push(String::new());
-        evidence_links.push(None);
-    }
-    ToolOutputRows { lines, evidence_links }
-}
-
-pub(crate) fn wrap_output_line(line: &str, width: usize) -> Vec<String> {
-    // Plain-text hard wrap for ANSI-free review/export lines. Kept separate
-    // from `text_utils::wrap_line` (styled, word-boundary wrapping) on purpose:
-    // unifying them would change wrapping behavior for tool output.
-    if line.is_empty() {
-        return vec![String::new()];
-    }
-
-    let mut wrapped = Vec::new();
-    let mut current = String::new();
-    let mut current_width: usize = 0;
-    for ch in line.chars() {
-        let char_width = crate::tui::core_tui::session::text_utils::char_display_width(ch);
-        if !current.is_empty() && current_width.saturating_add(char_width) > width {
-            wrapped.push(std::mem::take(&mut current));
-            current_width = 0;
-        }
-        current.push(ch);
-        current_width = current_width.saturating_add(char_width);
-    }
-    if !current.is_empty() {
-        wrapped.push(current);
-    }
-    wrapped
 }

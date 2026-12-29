@@ -503,6 +503,12 @@ Related TUI invariants to preserve when optimizing the render path:
 - Capture retention is bounded (`TUI_TOOL_OUTPUT_CAPTURE_MAX_LINES`, `TUI_TOOL_OUTPUT_TOTAL_MAX_LINES`,
   `TUI_TOOL_OUTPUT_BLOCKS_MAX`, `TUI_COMPACT_ACTIVITY_MAX_ENTRIES`). The total line count bounds memory, so many
   small captures do not displace a long one.
+- Transcript Review stores block heights, never text. `ReviewIndex` measures blocks from the newest backwards, one
+  bounded batch per frame, and rows are read from the session when painted, searched, or exported. Only messages within
+  one viewport of the screen stay laid out. Do not add per-row caches; use `wrap_rows` for every count and slice so
+  painting, search, and export agree.
+- Closing the review keeps the heights, so reopening measures only what changed. A closed review does no work.
+- An open review pins only the captures on screen. Pinning every capture would disable the retention bounds above.
 
 The [local responsiveness replay](../../scripts/perf/README.md#responsiveness-replay) compares release builds
 with fixed terminal dimensions, restored history, and mouse input controls.

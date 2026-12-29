@@ -239,7 +239,7 @@ fn review_evidence_alt_click_uses_wrapped_rows_without_stealing_plain_selection(
             .find(|row| {
                 session
                     .tool_output_viewer_state()
-                    .is_some_and(|viewer| viewer.evidence_at(1, *row).is_some())
+                    .is_some_and(|viewer| viewer.evidence_at(&session, 1, *row).is_some())
             })
             .expect("evidence row");
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -258,10 +258,23 @@ fn review_evidence_alt_click_uses_wrapped_rows_without_stealing_plain_selection(
         session.handle_event(CrosstermEvent::Mouse(mouse), &sender, None);
         assert!(matches!(receiver.try_recv(), Ok(InlineEvent::OpenUrl(url)) if url == target));
         assert!(session.tool_output_viewer_state().is_some());
-        session.tool_output_viewer_state_mut().unwrap().toggle_render_mode();
+        session.with_review(|session, viewer| viewer.toggle_render_mode(session));
         terminal.draw(|frame| session.render(frame)).expect("raw render");
-        assert_eq!(session.tool_output_viewer_state().unwrap().evidence_at(1, row), Some(target.as_str()));
-        assert!(session.tool_output_viewer_state().unwrap().evidence_at(0, 0).is_none());
+        assert_eq!(
+            session
+                .tool_output_viewer_state()
+                .unwrap()
+                .evidence_at(&session, 1, row)
+                .as_deref(),
+            Some(target.as_str())
+        );
+        assert!(
+            session
+                .tool_output_viewer_state()
+                .unwrap()
+                .evidence_at(&session, 0, 0)
+                .is_none()
+        );
     }
 }
 #[test]

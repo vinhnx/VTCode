@@ -217,6 +217,32 @@ impl AppSession {
             .and(self.tool_output_viewer_state.as_ref())
     }
 
+    /// Run `act` on the visible review together with the session it reads.
+    /// The review holds no text of its own, so it first adopts any transcript
+    /// change that arrived since the last frame.
+    pub(super) fn with_review<T>(
+        &mut self,
+        act: impl FnOnce(&mut Session, &mut ToolOutputViewerState) -> T,
+    ) -> Option<T> {
+        if !self.transient_host.is_visible(TransientSurface::ToolOutputViewer) {
+            return None;
+        }
+        self.with_retained_review(act)
+    }
+
+    /// Like [`Self::with_review`], also while another overlay covers the
+    /// review. For settings that must hold when it is uncovered.
+    pub(super) fn with_retained_review<T>(
+        &mut self,
+        act: impl FnOnce(&mut Session, &mut ToolOutputViewerState) -> T,
+    ) -> Option<T> {
+        let mut viewer = self.tool_output_viewer_state.take()?;
+        viewer.sync(self);
+        let result = act(self, &mut viewer);
+        self.tool_output_viewer_state = Some(viewer);
+        Some(result)
+    }
+
     pub(super) fn tool_output_viewer_state_mut(&mut self) -> Option<&mut ToolOutputViewerState> {
         if !self.transient_host.is_visible(TransientSurface::ToolOutputViewer) {
             return None;

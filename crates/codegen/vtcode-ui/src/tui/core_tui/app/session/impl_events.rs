@@ -44,20 +44,26 @@ impl Session {
 
     fn handle_tool_output_viewer_scroll(&mut self, column: u16, row: u16, down: bool) -> bool {
         let fallback_height = self.core.transcript_rows.max(1);
-        let Some(viewer) = self.tool_output_viewer_state_mut() else {
-            return self.scroll_background_viewer(down);
-        };
-        if !viewer.viewer_contains(column, row) {
-            return false;
+        let scrolled = self.with_review(|session, viewer| {
+            if !viewer.viewer_contains(column, row) {
+                return false;
+            }
+            let viewport_height = viewer.content_height_or(fallback_height);
+            if down {
+                viewer.scroll_line_down(session, viewport_height);
+            } else {
+                viewer.scroll_line_up(session, viewport_height);
+            }
+            true
+        });
+        match scrolled {
+            Some(true) => {
+                self.mark_visual_dirty();
+                true
+            }
+            Some(false) => false,
+            None => self.scroll_background_viewer(down),
         }
-        let viewport_height = viewer.content_height_or(fallback_height);
-        if down {
-            viewer.scroll_line_down(viewport_height);
-        } else {
-            viewer.scroll_line_up(viewport_height);
-        }
-        self.mark_dirty();
-        true
     }
 
     fn panel_row_index(&self, layout: &list_panel::ListPanelLayout, column: u16, row: u16) -> Option<usize> {
@@ -538,12 +544,13 @@ impl Session {
                         if self.tool_output_viewer_state().is_some() {
                             if mouse_event.modifiers == crossterm::event::KeyModifiers::ALT
                                 && let Some(target) = self
-                                    .tool_output_viewer_state()
-                                    .and_then(|viewer| viewer.evidence_at(mouse_event.column, mouse_event.row))
-                                    .map(str::to_owned)
+                                    .with_review(|session, viewer| {
+                                        viewer.evidence_at(session, mouse_event.column, mouse_event.row)
+                                    })
+                                    .flatten()
                             {
                                 self.handle_link_click_action(
-                                    TranscriptLinkClickAction::Open(CoreInlineEvent::OpenUrl(target)),
+                                    TranscriptLinkClickAction::Open(CoreInlineEvent::OpenUrl(target.to_string())),
                                     true,
                                     events,
                                     callback,

@@ -14,6 +14,7 @@ impl Session {
         let Some(viewport) = self.core.begin_frame(frame) else {
             return;
         };
+        self.review_viewport = viewport;
         let mut metrics = self.core.measure_frame(viewport);
         // The slash palette renders its own focused search field with a visible
         // cursor. Keeping the base input rendered alongside it produces a double
@@ -100,6 +101,7 @@ impl Session {
             let width = tool_output_viewer::viewer_content_width(layout.viewport);
             let height = tool_output_viewer::viewer_content_height(self, &state, layout.viewport);
             state.refresh(self, width, height);
+            state.advance_measuring(self);
             self.core.cta.occlude(layout.viewport);
             tool_output_viewer::render_tool_output_viewer(self, frame, layout.viewport, &mut state);
             self.tool_output_viewer_state = Some(state);

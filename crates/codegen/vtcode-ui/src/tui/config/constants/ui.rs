@@ -69,6 +69,11 @@ pub const TUI_TOOL_OUTPUT_CAPTURE_MAX_LINES: usize = 20_000;
 pub const TUI_TOOL_OUTPUT_TOTAL_MAX_LINES: usize = 64 * TUI_TOOL_OUTPUT_CAPTURE_MAX_LINES;
 /// Maximum number of retained full tool/PTY capture blocks.
 pub const TUI_TOOL_OUTPUT_BLOCKS_MAX: usize = 512;
+/// Blocks of older history that Transcript Review measures per frame. Counted
+/// in work rather than time so a frame costs the same on every run.
+pub const TUI_REVIEW_MEASURE_BATCH_BLOCKS: usize = 256;
+/// Source bytes after which a Transcript Review measuring batch stops.
+pub const TUI_REVIEW_MEASURE_BATCH_BYTES: usize = 1024 * 1024;
 /// Maximum compact-activity rows retained (FIFO).
 pub const TUI_COMPACT_ACTIVITY_MAX_ENTRIES: usize = 512;
 /// Maximum UTF-8 bytes retained for a collapsed paste's expand payload. Larger
