@@ -1,4 +1,6 @@
 use anstyle::RgbColor;
+use vtcode_commons::color256_theme::rgb_to_ansi256_for_theme;
+use vtcode_commons::colors::color_to_rgb;
 use vtcode_config::constants::ui;
 
 pub(crate) const MAX_DARK_BG_TEXT_LUMINANCE: f32 = 0.92;
@@ -93,6 +95,44 @@ pub(crate) fn ensure_contrast(
     } else {
         white
     }
+}
+
+/// Granularity of the search for a readable shade.
+const READABLE_STEPS: u32 = 20;
+
+/// `color`, moved toward white or black only as far as `min_contrast` on
+/// `background` requires, so the hue survives where it can.
+///
+/// The result has the color depth of `background`: on an indexed background the
+/// shade that is measured is the indexed one that gets painted. Named ANSI
+/// colors are returned unchanged because the terminal decides what they are.
+pub(crate) fn readable_on(color: anstyle::Color, background: anstyle::Color, min_contrast: f32) -> anstyle::Color {
+    use anstyle::{Ansi256Color, Color};
+
+    if matches!(color, Color::Ansi(_)) || matches!(background, Color::Ansi(_)) {
+        return color;
+    }
+    let (Some(source), Some(background_rgb)) = (color_to_rgb(&color), color_to_rgb(&background)) else {
+        return color;
+    };
+    let on_light = relative_luminance(background_rgb) > ui::THEME_FILLED_TEXT_LUMINANCE_CROSSOVER;
+    let target = if on_light {
+        RgbColor(0, 0, 0)
+    } else {
+        RgbColor(255, 255, 255)
+    };
+    let paint = |shade: RgbColor| match background {
+        Color::Ansi256(_) => {
+            Color::Ansi256(Ansi256Color(rgb_to_ansi256_for_theme(shade.0, shade.1, shade.2, on_light)))
+        }
+        Color::Ansi(_) | Color::Rgb(_) => Color::Rgb(shade),
+    };
+    (0..=READABLE_STEPS)
+        .map(|step| paint(mix(source, target, step as f32 / READABLE_STEPS as f32)))
+        .find(|candidate| {
+            color_to_rgb(candidate).is_some_and(|rgb| contrast_ratio(rgb, background_rgb) >= min_contrast)
+        })
+        .unwrap_or_else(|| paint(target))
 }
 
 pub(crate) fn mix(color: RgbColor, target: RgbColor, ratio: f32) -> RgbColor {

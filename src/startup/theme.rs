@@ -50,6 +50,7 @@ pub(super) async fn determine_theme(
         safe_colors_only: config.ui.safe_colors_only,
     };
     ui_theme::set_color_accessibility_config(color_config);
+    vtcode_commons::diff_theme::set_diff_palette(config.ui.diff_palette);
 
     let loaded_dot = read_user_preference.then(load_user_config);
     let loaded_dot = match loaded_dot {

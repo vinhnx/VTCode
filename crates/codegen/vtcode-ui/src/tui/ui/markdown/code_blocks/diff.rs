@@ -100,6 +100,8 @@ pub(crate) fn render_diff_code_block_with_context(
     let hunk_style = style_hunk_header_ansi(style_context);
     let added_style = style_content_ansi(DiffLineType::Insert, style_context);
     let removed_style = style_content_ansi(DiffLineType::Delete, style_context);
+    let added_text = source_text_style(DiffLineType::Insert, style_context, theme_styles);
+    let removed_text = source_text_style(DiffLineType::Delete, style_context, theme_styles);
     let added_marker_style = style_sign_ansi(DiffLineType::Insert, style_context);
     let removed_marker_style = style_sign_ansi(DiffLineType::Delete, style_context);
     let file_old_style = style_file_header_old_ansi(style_context);
@@ -164,9 +166,10 @@ pub(crate) fn render_diff_code_block_with_context(
                     push_highlighted_diff_body(
                         &mut line,
                         body,
-                        current_language.as_deref(),
-                        added_style,
-                        added_background,
+                        current_language
+                            .as_deref()
+                            .filter(|_| row_takes_syntax(DiffLineType::Insert, style_context)),
+                        added_text,
                         word_ranges,
                         added_word,
                     );
@@ -185,15 +188,7 @@ pub(crate) fn render_diff_code_block_with_context(
                     line.push_segment(removed_style, " ");
                 } else {
                     let word_ranges = word_ranges_by_line.get(line_index).map(Vec::as_slice).unwrap_or(&[]);
-                    push_highlighted_diff_body(
-                        &mut line,
-                        body,
-                        current_language.as_deref(),
-                        removed_style,
-                        removed_background,
-                        word_ranges,
-                        removed_word,
-                    );
+                    push_highlighted_diff_body(&mut line, body, None, removed_text, word_ranges, removed_word);
                 }
                 paint_line_background(&mut line, removed_background);
                 line.set_line_background(removed_background);
@@ -210,6 +205,20 @@ pub(crate) fn render_diff_code_block_with_context(
     lines
 }
 
+/// Base style for changed source text: neutral on a tint, the marker color on
+/// terminals that cannot show one.
+fn source_text_style(
+    kind: DiffLineType,
+    style_context: crate::tui::utils::diff_styles::DiffRenderStyleContext,
+    theme_styles: &ThemeStyles,
+) -> Style {
+    let style = style_content_ansi(kind, style_context);
+    match style.get_bg_color() {
+        Some(background) => style.fg_color(Some(readable_diff_fg(theme_styles.foreground, background))),
+        None => style,
+    }
+}
+
 /// Fill unpainted holes on a tinted diff row, including any blockquote/list
 /// prefix that was added before the diff marker.
 pub(super) fn paint_line_background(line: &mut MarkdownLine, background: Option<AnstyleColor>) {
@@ -223,57 +232,22 @@ pub(super) fn paint_line_background(line: &mut MarkdownLine, background: Option<
     }
 }
 
-/// Push a `+`/`-` diff body while preserving syntax foregrounds and applying
-/// the stronger background only to changed intraline ranges.
+/// Push a `+`/`-` diff body: syntax colors where `language` is given, `base`
+/// elsewhere, and the stronger background on changed intraline ranges.
 pub(super) fn push_highlighted_diff_body(
     line: &mut MarkdownLine,
     body: &str,
     language: Option<&str>,
-    fallback: Style,
-    row_background: Option<AnstyleColor>,
+    base: Style,
     word_ranges: &[(usize, usize)],
     word_background: Option<AnstyleColor>,
 ) {
-    let segments = render_diff_content_segments(body, language, fallback);
-    if segments.is_empty() {
-        line.push_segment(fallback.bg_color(row_background), " ");
-        return;
-    }
-
-    let mut cursor = 0usize;
-    for segment in segments {
-        let segment_len = segment.text.len();
-        let segment_end = cursor.saturating_add(segment_len);
-        let mut boundaries = vec![0, segment_len];
-        for &(start, end) in word_ranges {
-            if start < segment_end && end > cursor {
-                boundaries.push(start.max(cursor).saturating_sub(cursor).min(segment_len));
-                boundaries.push(end.min(segment_end).saturating_sub(cursor).min(segment_len));
-            }
-        }
-        boundaries.sort_unstable();
-        boundaries.dedup();
-
-        for pair in boundaries.windows(2) {
-            let start = pair[0];
-            let end = pair[1];
-            if start >= end {
-                continue;
-            }
-            let global_start = cursor.saturating_add(start);
-            let global_end = cursor.saturating_add(end);
-            let changed = word_background.is_some()
-                && word_ranges
-                    .iter()
-                    .any(|&(range_start, range_end)| global_start < range_end && global_end > range_start);
-            let background = if changed { word_background } else { row_background };
-            let mut style = segment.style.bg_color(background);
-            if style.get_fg_color().is_none() {
-                style = style.fg_color(fallback.get_fg_color());
-            }
-            line.push_segment(style, &segment.text[start..end]);
-        }
-        cursor = segment_end;
+    let segments: Vec<_> = render_diff_content_segments(body, language, base)
+        .into_iter()
+        .map(|segment| (segment.style, segment.text))
+        .collect();
+    for run in diff_text_runs(body, base, Some(&segments), 0, word_ranges, word_background) {
+        line.push_segment(run.style, &body[run.range]);
     }
 }
 

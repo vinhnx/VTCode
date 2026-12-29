@@ -167,3 +167,26 @@ fn wrapped_marker_only_diff_rows_do_not_lose_source_text() {
         assert_eq!(without_whitespace(&rows.concat()), without_whitespace(source));
     }
 }
+
+#[test]
+fn side_by_side_rows_that_fit_are_not_wrapped() {
+    let tint = Style::default().bg(Color::Rgb(20, 58, 45));
+    // One row ends in padding after a path-like token, one in source text.
+    for source in ["let a = 1; // note   ", "let abcdefgh = 12345;"] {
+        // The old side is empty, so the first glyph is the divider.
+        let content = vec![
+            Span::raw(" ".repeat(44)),
+            Span::raw("│"),
+            Span::styled("+", tint),
+            Span::styled("    2│", tint),
+            Span::styled(source, tint),
+        ];
+        let width = content.iter().map(Span::width).sum::<usize>();
+        for slack in 0..6 {
+            let rows: Vec<String> = wrap_detail(content.clone(), width + slack).iter().map(row_text).collect();
+            assert_eq!(rows.len(), 1, "slack {slack}: {rows:?}");
+            assert!(rows[0].contains(source.trim_end()), "{rows:?}");
+        }
+        assert!(wrap_detail(content, width - 8).len() > 1, "a row wider than the view still wraps");
+    }
+}

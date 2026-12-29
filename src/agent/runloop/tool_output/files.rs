@@ -629,7 +629,7 @@ fn shorten_path(path: &str, max_len: usize) -> String {
 /// Render diff bodies with the design-system diff treatment.
 ///
 /// Bodies keep the soft add/delete row tint plus stronger intraline chips, and
-/// changed text shares its marker's foreground; ANSI16 and no-color remain
+/// added text keeps its syntax colors; ANSI16 and no-color remain
 /// foreground-only. File headers are stripped by the caller, so this starts
 /// at the first hunk — no duplicated `---`/`+++` rows. `file_path` names the
 /// file for the full review instead.

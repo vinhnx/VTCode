@@ -5,7 +5,7 @@
 //! Shared theme registry and runtime state for VT Code UI crates.
 
 mod color_math;
-pub(crate) use color_math::{contrast_ratio, recede_toward_background};
+pub(crate) use color_math::{contrast_ratio, readable_on, recede_toward_background};
 mod gpui_kit;
 mod registry;
 mod runtime;

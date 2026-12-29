@@ -5,13 +5,14 @@
 
 // Re-export diff theme from vtcode-commons
 pub use vtcode_commons::diff_theme::{
-    DiffColorLevel, DiffTheme, diff_add_bg, diff_add_fg, diff_add_word_bg, diff_del_bg, diff_del_fg, diff_del_word_bg,
-    diff_gutter_bg_add_light, diff_gutter_bg_del_light, diff_gutter_fg, diff_gutter_fg_light, diff_hunk_bg,
-    diff_meta_fg,
+    DiffColorLevel, DiffPalette, DiffTheme, diff_add_bg, diff_add_fg, diff_add_word_bg, diff_del_bg, diff_del_fg,
+    diff_del_word_bg, diff_gutter_bg_add_light, diff_gutter_bg_del_light, diff_gutter_fg, diff_gutter_fg_light,
+    diff_hunk_bg, diff_meta_fg,
 };
 pub use vtcode_commons::styling::DiffColorPalette;
 
 use crate::tui::ui::syntax_highlight::{DiffScopeBackgroundRgbs, diff_scope_background_rgbs};
+use crate::tui::utils::diff_syntax::readable_diff_fg;
 use ratatui::style::{Color as RatatuiColor, Modifier, Style as RatatuiStyle};
 use vtcode_commons::color256_theme::rgb_to_ansi256_for_theme;
 
@@ -109,7 +110,9 @@ fn resolve_diff_backgrounds_for(
     scope_backgrounds: DiffScopeBackgroundRgbs,
 ) -> ResolvedDiffBackgrounds {
     let mut resolved = fallback_diff_backgrounds(theme, level);
-    if level == DiffColorLevel::Ansi16 {
+    // A syntax theme brings its own red and green, which would undo the
+    // colorblind-friendly choice.
+    if level == DiffColorLevel::Ansi16 || DiffPalette::detect().is_colorblind_on(theme) {
         return resolved;
     }
 
@@ -256,16 +259,27 @@ pub(crate) fn style_file_header_new(style_context: DiffRenderStyleContext) -> Ra
 
 /// Style for the source text of a row.
 ///
-/// Changed text takes the foreground of its `+`/`-` marker, which is
-/// contrast-checked against the row tint and the changed-span chip. Syntax
-/// foregrounds are chosen for the theme background, so callers layer them on
-/// untinted context rows only.
+/// Tinted rows use the theme foreground: the tint and the `+`/`-` marker say
+/// what changed, so the text does not have to. Rows without a tint (ANSI16)
+/// keep the marker color as their only cue.
 pub(crate) fn style_source_text(kind: DiffLineType, context: DiffRenderStyleContext) -> RatatuiStyle {
     let mut style = style_content(kind, context);
-    if kind != DiffLineType::Context {
-        style.fg = style_sign(kind, context).fg;
+    if let Some(background) = style.bg {
+        let foreground = crate::theme::active_styles().foreground;
+        let readable = readable_diff_fg(foreground, ratatui_color_to_anstyle(background));
+        style.fg = Some(ratatui_color_from_anstyle(readable));
     }
     style
+}
+
+/// Whether the source text of a row takes syntax colors. Deleted text stays
+/// neutral, and an added row without a tint needs its marker color.
+pub(crate) fn row_takes_syntax(kind: DiffLineType, context: DiffRenderStyleContext) -> bool {
+    match kind {
+        DiffLineType::Context => true,
+        DiffLineType::Insert => context.level != DiffColorLevel::Ansi16,
+        DiffLineType::Delete => false,
+    }
 }
 
 /// Content style for plain (non-syntax-highlighted) diff lines.
@@ -334,7 +348,7 @@ pub(crate) fn style_file_header_new_ansi(style_context: DiffRenderStyleContext) 
     style_file_header_ansi(DiffLineType::Insert, style_context)
 }
 
-fn ratatui_color_to_anstyle(color: RatatuiColor) -> AnstyleColor {
+pub(crate) fn ratatui_color_to_anstyle(color: RatatuiColor) -> AnstyleColor {
     match color {
         RatatuiColor::Reset => AnstyleColor::Ansi(anstyle::AnsiColor::Black),
         RatatuiColor::Black => AnstyleColor::Ansi(anstyle::AnsiColor::Black),
@@ -696,5 +710,83 @@ mod tests {
         set_active_theme(&original).expect("restore the previously active theme");
 
         assert!(unreadable.is_empty(), "{unreadable:#?}");
+    }
+
+    #[test]
+    #[serial_test::serial(theme_runtime)]
+    fn syntax_and_neutral_text_are_readable_on_every_tint() {
+        use crate::theme::{active_styles, active_theme_id, available_themes, set_active_theme};
+        use crate::tui::utils::diff_syntax::{DiffSyntax, diff_text_runs};
+        use vtcode_commons::colors::color_to_rgb;
+        use vtcode_commons::diff_theme::set_diff_palette;
+        use vtcode_diff::{DiffDisplayKind, DiffDisplayLine};
+
+        let source = "pub fn run(&self) -> u8 { let x = \"s\"; 42 } // note";
+        let line = DiffDisplayLine::body(DiffDisplayKind::Addition, None, Some(1), source.to_owned());
+        let original = active_theme_id();
+        let mut unreadable = Vec::new();
+        let rgb = |color: &anstyle::Color| {
+            let anstyle::RgbColor(red, green, blue) = color_to_rgb(color).expect("known color");
+            (red, green, blue)
+        };
+        for palette in [DiffPalette::Default, DiffPalette::ColorblindDark] {
+            set_diff_palette(palette);
+            for id in available_themes() {
+                set_active_theme(id).expect("built-in theme");
+                let theme = active_diff_theme();
+                let highlighted = DiffSyntax::highlight(std::slice::from_ref(&line), "a.rs");
+                let syntax = highlighted.line(0).expect("rust syntax");
+                let surface = active_styles().background;
+                for run in diff_text_runs(source, anstyle::Style::new(), Some(syntax), 0, &[], None) {
+                    let foreground = run.style.get_fg_color().expect("syntax color");
+                    let ratio = contrast_ratio(rgb(&foreground), rgb(&surface));
+                    if ratio < 4.5 {
+                        unreadable.push(format!("{id} unchanged row: {ratio:.2} {run:?}"));
+                    }
+                }
+                for level in [DiffColorLevel::TrueColor, DiffColorLevel::Ansi256] {
+                    for (background, chip) in [
+                        (diff_add_bg(theme, level), diff_add_word_bg(theme, level)),
+                        (diff_del_bg(theme, level), diff_del_word_bg(theme, level)),
+                    ] {
+                        let base = anstyle::Style::new()
+                            .fg_color(Some(active_styles().foreground))
+                            .bg_color(Some(background));
+                        for syntax in [None, Some(syntax)] {
+                            for run in diff_text_runs(source, base, syntax, 0, &[(8, 40)], Some(chip)) {
+                                let foreground = run.style.get_fg_color().expect("text color");
+                                let painted = run.style.get_bg_color().expect("tint");
+                                let ratio = contrast_ratio(rgb(&foreground), rgb(&painted));
+                                if ratio < 4.5 {
+                                    unreadable.push(format!("{palette:?} {id} {level:?}: {ratio:.2} {run:?}"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        set_diff_palette(DiffPalette::Default);
+        set_active_theme(&original).expect("restore the previously active theme");
+
+        assert!(unreadable.is_empty(), "{unreadable:#?}");
+    }
+
+    #[test]
+    #[serial_test::serial(theme_runtime)]
+    fn colorblind_tints_survive_a_syntax_theme_with_its_own_diff_colors() {
+        let scopes = DiffScopeBackgroundRgbs {
+            inserted: Some((1, 60, 1)),
+            deleted: Some((60, 1, 1)),
+        };
+        let resolve = |theme| resolve_diff_backgrounds_for(theme, DiffColorLevel::TrueColor, scopes).add;
+        let default = resolve(DiffTheme::Dark);
+        vtcode_commons::diff_theme::set_diff_palette(DiffPalette::ColorblindDark);
+        let (dark, light) = (resolve(DiffTheme::Dark), resolve(DiffTheme::Light));
+        vtcode_commons::diff_theme::set_diff_palette(DiffPalette::Default);
+
+        assert_eq!(default, Some(RatatuiColor::Rgb(1, 60, 1)));
+        assert_eq!(dark, Some(RatatuiColor::Rgb(0, 27, 41)));
+        assert_eq!(light, Some(RatatuiColor::Rgb(1, 60, 1)), "light themes keep the default colors");
     }
 }

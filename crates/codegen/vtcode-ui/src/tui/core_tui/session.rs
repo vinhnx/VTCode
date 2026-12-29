@@ -13,6 +13,7 @@ use ratatui::{
     widgets::{Clear, Widget},
 };
 use tokio::sync::mpsc::{Receiver, UnboundedSender};
+use vtcode_commons::diff_theme::DiffPalette;
 
 use super::{
     style::{measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline},
@@ -77,6 +78,7 @@ pub(crate) mod mode_switch_guard;
 mod overlay_state;
 mod reflow;
 pub(crate) use reflow::blank_status_marker;
+mod retint;
 mod scroll_state;
 mod spinner;
 mod state;
@@ -234,6 +236,8 @@ pub struct Session {
     /// Follow live terminal light/dark reports (Contour `CSI ? 997` DSR) and
     /// switch themes automatically. Opt-in via `SetColorSchemeAuto`.
     pub(crate) auto_color_scheme: bool,
+    /// Diff palette that the printed diffs in `lines` are painted in.
+    painted_diff_palette: DiffPalette,
     header_context: InlineHeaderContext,
     pub(crate) header_rows: u16,
     pub(crate) labels: MessageLabels,

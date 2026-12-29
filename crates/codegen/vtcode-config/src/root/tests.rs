@@ -211,6 +211,19 @@ fn diff_preview_mode_defaults_to_inline_and_parses_side_by_side() {
 }
 
 #[test]
+fn diff_palette_defaults_and_round_trips_the_colorblind_choice() {
+    assert_eq!(UiConfig::default().diff_palette, DiffPalette::Default);
+    assert_eq!(toml::from_str::<UiConfig>("").expect("empty parses").diff_palette, DiffPalette::Default);
+
+    let colorblind: UiConfig = toml::from_str("diff_palette = \"colorblind-dark\"").expect("palette parses");
+    assert_eq!(colorblind.diff_palette, DiffPalette::ColorblindDark);
+
+    let round_trip = toml::to_string(&colorblind).expect("palette serializes");
+    assert!(round_trip.contains("diff_palette = \"colorblind-dark\""));
+    assert!(toml::from_str::<UiConfig>("diff_palette = \"purple\"").is_err());
+}
+
+#[test]
 fn busy_enter_behavior_defaults_to_steer_and_parses_queue() {
     assert_eq!(UiConfig::default().busy_enter_behavior, BusyEnterBehavior::Steer);
     assert_eq!(toml::from_str::<UiConfig>("").expect("empty parses").busy_enter_behavior, BusyEnterBehavior::Steer);

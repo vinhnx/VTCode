@@ -2,6 +2,7 @@ use crate::agent::runloop::unified::shell::{detect_explicit_run_command, strip_r
 use anstyle::{AnsiColor, Color as AnsiColorEnum, Effects, Reset, Style as AnsiStyle};
 use anyhow::{Context, Result};
 use std::path::Path;
+use vtcode_commons::diff_theme::DiffPalette;
 use vtcode_core::command_safety::shell_parser::parse_shell_commands_tree_sitter;
 use vtcode_core::config::constants::defaults;
 use vtcode_core::config::loader::layers::ConfigLayerSource;
@@ -53,35 +54,62 @@ pub(crate) fn sync_runtime_theme_selection(
     }
 }
 
+/// Save the diff palette and keep the running configuration in step.
+pub(crate) fn persist_diff_palette(
+    renderer: &mut AnsiRenderer,
+    workspace: &Path,
+    vt_cfg: Option<&mut VTCodeConfig>,
+    palette: DiffPalette,
+) -> Result<()> {
+    if let Some(vt_cfg) = vt_cfg {
+        vt_cfg.ui.diff_palette = palette;
+    }
+    let saved = ConfigManager::load_from_workspace(workspace)
+        .context("Failed to load configuration for diff palette update")
+        .and_then(|manager| {
+            let value = toml::Value::try_from(palette).context("Failed to serialize the diff palette")?;
+            write_explicit_choice(&manager, workspace, "ui.diff_palette", value)
+        });
+    if let Err(err) = saved {
+        renderer.line(MessageStyle::Error, &format!("Failed to persist diff palette in vtcode.toml: {err:#}"))?;
+    }
+    Ok(())
+}
+
+/// Write `value` even when it equals the default, which a sparse save drops.
+fn write_explicit_choice(manager: &ConfigManager, workspace: &Path, path: &str, value: toml::Value) -> Result<()> {
+    let in_layer = |accept: fn(&ConfigLayerSource) -> bool| {
+        manager
+            .layer_stack()
+            .layers()
+            .iter()
+            .any(|layer| layer.is_enabled() && accept(&layer.source))
+    };
+    let only_user_file = in_layer(|source| matches!(source, ConfigLayerSource::User { .. }))
+        && !in_layer(|source| matches!(source, ConfigLayerSource::Workspace { .. }));
+    ConfigService::write(ConfigWriteRequest {
+        workspace: workspace.to_path_buf(),
+        target: if only_user_file {
+            ConfigWriteTarget::User
+        } else {
+            ConfigWriteTarget::Workspace
+        },
+        path: path.to_owned(),
+        value,
+        strategy: ConfigWriteStrategy::Replace,
+        expected_layer_version: None,
+    })
+    .with_context(|| format!("Failed to save {path} to configuration"))?;
+    Ok(())
+}
+
 fn persist_theme_config(workspace: &Path, theme_id: &str) -> Result<()> {
     let mut manager =
         ConfigManager::load_from_workspace(workspace).context("Failed to load configuration for theme update")?;
     if theme_id == defaults::DEFAULT_THEME {
         // A sparse save drops default values, and an unset theme follows the
         // terminal, so the default has to be written out to count as a choice.
-        let in_layer = |accept: fn(&ConfigLayerSource) -> bool| {
-            manager
-                .layer_stack()
-                .layers()
-                .iter()
-                .any(|layer| layer.is_enabled() && accept(&layer.source))
-        };
-        let only_user_file = in_layer(|source| matches!(source, ConfigLayerSource::User { .. }))
-            && !in_layer(|source| matches!(source, ConfigLayerSource::Workspace { .. }));
-        ConfigService::write(ConfigWriteRequest {
-            workspace: workspace.to_path_buf(),
-            target: if only_user_file {
-                ConfigWriteTarget::User
-            } else {
-                ConfigWriteTarget::Workspace
-            },
-            path: "agent.theme".to_owned(),
-            value: toml::Value::String(theme_id.to_owned()),
-            strategy: ConfigWriteStrategy::Replace,
-            expected_layer_version: None,
-        })
-        .context("Failed to save theme to configuration")?;
-        return Ok(());
+        return write_explicit_choice(&manager, workspace, "agent.theme", toml::Value::String(theme_id.to_owned()));
     }
     let mut config = manager.config().clone();
     if config.agent.theme != theme_id {
@@ -316,6 +344,29 @@ fn extract_run_command_for_highlight(input: &str) -> Option<(usize, &str)> {
 mod tests {
     use super::*;
     use vtcode_core::utils::ansi_parser::strip_ansi;
+
+    #[test]
+    fn diff_palette_choice_is_saved_both_ways() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        // An existing workspace file keeps the write out of the user's config.
+        let file = workspace.path().join("vtcode.toml");
+        std::fs::write(&file, "[ui]\ndiff_preview_mode = \"side-by-side\"\n").expect("workspace config");
+        let (sender, _commands) = tokio::sync::mpsc::unbounded_channel();
+        let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        let mut running = VTCodeConfig::default();
+
+        for (palette, name) in [
+            (DiffPalette::ColorblindDark, "colorblind-dark"),
+            (DiffPalette::Default, "default"),
+        ] {
+            persist_diff_palette(&mut renderer, workspace.path(), Some(&mut running), palette).expect("save");
+
+            let saved: toml::Value = toml::from_str(&std::fs::read_to_string(&file).expect("read")).expect("toml");
+            assert_eq!(saved["ui"]["diff_palette"].as_str(), Some(name));
+            assert_eq!(saved["ui"]["diff_preview_mode"].as_str(), Some("side-by-side"));
+            assert_eq!(running.ui.diff_palette, palette);
+        }
+    }
 
     #[test]
     fn highlights_run_prefix_user_input() {

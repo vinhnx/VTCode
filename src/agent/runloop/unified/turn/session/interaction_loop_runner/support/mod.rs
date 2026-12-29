@@ -170,6 +170,7 @@ pub(super) fn apply_live_theme_and_appearance(
         safe_colors_only: cfg.ui.safe_colors_only,
     };
     theme::set_color_accessibility_config(color_config);
+    vtcode_commons::diff_theme::set_diff_palette(cfg.ui.diff_palette);
 
     let selected = cfg.agent.theme.trim();
     let selected = if selected.is_empty() {

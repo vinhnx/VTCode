@@ -2,32 +2,70 @@
 //!
 //! Uses subtle red/green tints for diff line backgrounds.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use anstyle::{AnsiColor, Color};
 
 use crate::ansi_capabilities::{ColorScheme, detect_color_scheme};
 use crate::color_policy::color_output_enabled;
 use crate::color256_theme::rgb_to_ansi256_for_theme;
 
-/// Selectable diff palette. The default remains terminal-adaptive red/green.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Selectable diff palette (`ui.diff_palette`). The default is
+/// terminal-adaptive red/green.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum DiffPalette {
+    /// Green additions and red deletions (default).
     #[default]
     Default,
+    /// Blue additions and red deletions. Light themes keep the default colors.
     ColorblindDark,
 }
 
+/// Environment variable that overrides `ui.diff_palette`.
+pub const DIFF_PALETTE_ENV: &str = "VTCODE_DIFF_PALETTE";
+
+/// Whether the configured palette is [`DiffPalette::ColorblindDark`].
+static COLORBLIND_DARK_CONFIGURED: AtomicBool = AtomicBool::new(false);
+
+/// Apply the configured `ui.diff_palette`. [`DIFF_PALETTE_ENV`] still wins.
+pub fn set_diff_palette(palette: DiffPalette) {
+    COLORBLIND_DARK_CONFIGURED.store(palette == DiffPalette::ColorblindDark, Ordering::Relaxed);
+}
+
+/// The palette set by [`set_diff_palette`], ignoring the environment.
+pub fn configured_diff_palette() -> DiffPalette {
+    if COLORBLIND_DARK_CONFIGURED.load(Ordering::Relaxed) {
+        DiffPalette::ColorblindDark
+    } else {
+        DiffPalette::Default
+    }
+}
+
 impl DiffPalette {
-    /// Read the CLI palette selection. Unknown values preserve the default.
-    pub fn from_env_value(value: Option<&str>) -> Self {
-        match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
-            Some("colorblind-dark") => Self::ColorblindDark,
-            _ => Self::Default,
+    /// Parse a palette name; `None` for a missing or unknown value.
+    pub fn from_env_value(value: Option<&str>) -> Option<Self> {
+        match value?.trim().to_ascii_lowercase().as_str() {
+            "default" => Some(Self::Default),
+            "colorblind-dark" => Some(Self::ColorblindDark),
+            _ => None,
         }
     }
 
-    /// Read `VTCODE_DIFF_PALETTE`, falling back to the default palette.
+    /// The palette chosen by [`DIFF_PALETTE_ENV`], if it names one.
+    pub fn env_override() -> Option<Self> {
+        Self::from_env_value(std::env::var(DIFF_PALETTE_ENV).ok().as_deref())
+    }
+
+    /// The palette to paint with: the environment, then the configured value.
     pub fn detect() -> Self {
-        Self::from_env_value(std::env::var("VTCODE_DIFF_PALETTE").ok().as_deref())
+        Self::env_override().unwrap_or_else(configured_diff_palette)
+    }
+
+    /// Whether this palette replaces the default colors on `theme`.
+    pub fn is_colorblind_on(self, theme: DiffTheme) -> bool {
+        self == Self::ColorblindDark && !theme.is_light()
     }
 }
 
@@ -36,27 +74,94 @@ mod diff_palette_tests {
     use anstyle::{AnsiColor, Color, RgbColor};
 
     use super::{
-        DiffColorLevel, DiffPalette, DiffTheme, diff_add_bg_with_palette, diff_add_fg_with_palette,
-        diff_add_word_bg_with_palette, diff_del_bg_with_palette, diff_del_fg_with_palette,
-        diff_del_word_bg_with_palette,
+        DiffColorLevel, DiffPalette, DiffTheme, PaletteColor, configured_diff_palette, diff_add_bg_with_palette,
+        diff_add_fg_with_palette, diff_add_word_bg_with_palette, diff_del_bg_with_palette, diff_del_fg_with_palette,
+        diff_del_word_bg_with_palette, repaint_diff_bg, repaint_diff_fg, set_diff_palette,
     };
 
     #[test]
-    fn parses_palette_selection_without_changing_default_for_unknown_values() {
-        assert_eq!(DiffPalette::from_env_value(None), DiffPalette::Default);
-        assert_eq!(DiffPalette::from_env_value(Some("auto")), DiffPalette::Default);
-        assert_eq!(DiffPalette::from_env_value(Some(" COLORBLIND-DARK ")), DiffPalette::ColorblindDark);
+    fn palette_names_parse_and_unknown_values_leave_the_choice_to_the_config() {
+        assert_eq!(DiffPalette::from_env_value(None), None);
+        assert_eq!(DiffPalette::from_env_value(Some("auto")), None);
+        assert_eq!(DiffPalette::from_env_value(Some("default")), Some(DiffPalette::Default));
+        assert_eq!(DiffPalette::from_env_value(Some(" COLORBLIND-DARK ")), Some(DiffPalette::ColorblindDark));
     }
 
     #[test]
-    fn colorblind_dark_palette_uses_distinct_blue_and_orange_colors() {
+    #[serial_test::serial(diff_palette)]
+    fn environment_overrides_the_configured_palette() {
+        set_diff_palette(DiffPalette::ColorblindDark);
+        let configured = DiffPalette::detect();
+        let env = crate::env_lock::lock();
+        env.set_var(super::DIFF_PALETTE_ENV, "default");
+        let overridden = DiffPalette::detect();
+        drop(env);
+        let still_configured = configured_diff_palette();
+        set_diff_palette(DiffPalette::Default);
+
+        assert_eq!(configured, DiffPalette::ColorblindDark);
+        assert_eq!(overridden, DiffPalette::Default);
+        assert_eq!(still_configured, DiffPalette::ColorblindDark);
+    }
+
+    #[test]
+    fn repainting_swaps_every_role_both_ways_and_leaves_other_colors() {
+        let backgrounds: [PaletteColor; 4] = [
+            diff_add_bg_with_palette,
+            diff_del_bg_with_palette,
+            diff_add_word_bg_with_palette,
+            diff_del_word_bg_with_palette,
+        ];
+        let markers: [PaletteColor; 2] = [diff_add_fg_with_palette, diff_del_fg_with_palette];
+        let palettes = [DiffPalette::Default, DiffPalette::ColorblindDark];
+        for level in [DiffColorLevel::TrueColor, DiffColorLevel::Ansi256] {
+            for (from, to) in [(palettes[0], palettes[1]), (palettes[1], palettes[0])] {
+                for role in backgrounds {
+                    let color = role(DiffTheme::Dark, level, from);
+                    assert_eq!(repaint_diff_bg(color, to), Some(role(DiffTheme::Dark, level, to)));
+                }
+                for role in markers {
+                    let color = role(DiffTheme::Dark, level, from);
+                    assert_eq!(repaint_diff_fg(color, to), Some(role(DiffTheme::Dark, level, to)));
+                }
+            }
+        }
+        assert_eq!(repaint_diff_bg(Color::Rgb(RgbColor(1, 2, 3)), DiffPalette::ColorblindDark), None);
+        assert_eq!(repaint_diff_fg(Color::Ansi(AnsiColor::BrightRed), DiffPalette::ColorblindDark), None);
+    }
+
+    #[test]
+    #[serial_test::serial(diff_palette)]
+    fn marker_colors_of_every_palette_are_recognized() {
+        for level in [
+            DiffColorLevel::TrueColor,
+            DiffColorLevel::Ansi256,
+            DiffColorLevel::Ansi16,
+        ] {
+            for palette in [DiffPalette::Default, DiffPalette::ColorblindDark] {
+                set_diff_palette(palette);
+                for theme in [DiffTheme::Dark, DiffTheme::Light] {
+                    for role in [diff_add_fg_with_palette, diff_del_fg_with_palette] {
+                        let color = role(theme, level, palette);
+                        assert!(super::is_diff_marker_fg(color), "{palette:?} {theme:?} {level:?}: {color:?}");
+                    }
+                }
+            }
+        }
+        set_diff_palette(DiffPalette::Default);
+        assert!(!super::is_diff_marker_fg(Color::Ansi(AnsiColor::BrightBlue)), "not a marker by default");
+        assert!(!super::is_diff_marker_fg(Color::Rgb(RgbColor(250, 250, 250))));
+    }
+
+    #[test]
+    fn colorblind_dark_palette_uses_distinct_blue_and_red_colors() {
         let theme = DiffTheme::Dark;
         let level = DiffColorLevel::TrueColor;
         let palette = DiffPalette::ColorblindDark;
 
-        assert_eq!(diff_add_bg_with_palette(theme, level, palette), Color::Rgb(RgbColor(15, 48, 76)));
-        assert_eq!(diff_del_bg_with_palette(theme, level, palette), Color::Rgb(RgbColor(72, 40, 18)));
-        assert_eq!(diff_add_fg_with_palette(theme, level, palette), Color::Rgb(RgbColor(88, 190, 255)));
+        assert_eq!(diff_add_bg_with_palette(theme, level, palette), Color::Rgb(RgbColor(0, 27, 41)));
+        assert_eq!(diff_del_bg_with_palette(theme, level, palette), Color::Rgb(RgbColor(61, 1, 0)));
+        assert_eq!(diff_add_fg_with_palette(theme, level, palette), Color::Rgb(RgbColor(81, 184, 224)));
     }
 
     #[test]
@@ -70,7 +175,6 @@ mod diff_palette_tests {
 
     #[test]
     fn colorblind_dark_foregrounds_are_readable_on_the_row_and_the_changed_words() {
-        type PaletteColor = fn(DiffTheme, DiffColorLevel, DiffPalette) -> Color;
         let sides: [(&str, PaletteColor, [PaletteColor; 2]); 2] = [
             ("add", diff_add_fg_with_palette, [diff_add_bg_with_palette, diff_add_word_bg_with_palette]),
             ("delete", diff_del_fg_with_palette, [diff_del_bg_with_palette, diff_del_word_bg_with_palette]),
@@ -212,12 +316,79 @@ fn capability_color(rgb: (u8, u8, u8), theme: DiffTheme, level: DiffColorLevel) 
     }
 }
 
+/// A color with an explicit 256-color index, for dark tints that quantizing
+/// would turn black or too bright to read white text on.
+fn indexed_color(rgb: (u8, u8, u8), index: u8, level: DiffColorLevel) -> Color {
+    match level {
+        DiffColorLevel::Ansi256 => Color::Ansi256(anstyle::Ansi256Color(index)),
+        DiffColorLevel::TrueColor | DiffColorLevel::Ansi16 => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
+    }
+}
+
 /// Colorblind foreground: `named` where the terminal has only sixteen colors.
-fn colorblind_dark_fg(rgb: (u8, u8, u8), named: AnsiColor, theme: DiffTheme, level: DiffColorLevel) -> Color {
+fn colorblind_dark_fg(rgb: (u8, u8, u8), index: u8, named: AnsiColor, level: DiffColorLevel) -> Color {
     match level {
         DiffColorLevel::Ansi16 => Color::Ansi(named),
-        DiffColorLevel::TrueColor | DiffColorLevel::Ansi256 => capability_color(rgb, theme, level),
+        DiffColorLevel::TrueColor | DiffColorLevel::Ansi256 => indexed_color(rgb, index, level),
     }
+}
+
+type PaletteColor = fn(DiffTheme, DiffColorLevel, DiffPalette) -> Color;
+
+/// Repaint a dark-theme diff background from the other palette in `target`.
+/// `None` when `color` is not one of that palette's row or word tints.
+pub fn repaint_diff_bg(color: Color, target: DiffPalette) -> Option<Color> {
+    repaint(
+        color,
+        target,
+        &[
+            diff_add_bg_with_palette,
+            diff_del_bg_with_palette,
+            diff_add_word_bg_with_palette,
+            diff_del_word_bg_with_palette,
+        ],
+    )
+}
+
+/// Repaint a dark-theme diff marker foreground from the other palette in
+/// `target`. `None` when `color` is not one of that palette's markers.
+pub fn repaint_diff_fg(color: Color, target: DiffPalette) -> Option<Color> {
+    repaint(color, target, &[diff_add_fg_with_palette, diff_del_fg_with_palette])
+}
+
+fn repaint(color: Color, target: DiffPalette, roles: &[PaletteColor]) -> Option<Color> {
+    let source = match target {
+        DiffPalette::Default => DiffPalette::ColorblindDark,
+        DiffPalette::ColorblindDark => DiffPalette::Default,
+    };
+    let level = match color {
+        Color::Rgb(_) => DiffColorLevel::TrueColor,
+        Color::Ansi256(_) => DiffColorLevel::Ansi256,
+        Color::Ansi(_) => return None,
+    };
+    roles
+        .iter()
+        .find(|role| role(DiffTheme::Dark, level, source) == color)
+        .map(|role| role(DiffTheme::Dark, level, target))
+}
+
+/// Whether `color` is a `+`/`-` marker color of any palette, so code that has
+/// to recognize a printed diff row never keeps its own copy of the colors.
+///
+/// Named colors are common in other output, so they count for the active
+/// palette only.
+pub fn is_diff_marker_fg(color: Color) -> bool {
+    let (level, palettes) = match color {
+        Color::Rgb(_) => (DiffColorLevel::TrueColor, &[DiffPalette::Default, DiffPalette::ColorblindDark][..]),
+        Color::Ansi256(_) => (DiffColorLevel::Ansi256, &[DiffPalette::Default, DiffPalette::ColorblindDark][..]),
+        Color::Ansi(_) => (DiffColorLevel::Ansi16, &[DiffPalette::detect()][..]),
+    };
+    palettes.iter().any(|&palette| {
+        [DiffTheme::Dark, DiffTheme::Light].into_iter().any(|theme| {
+            diff_add_fg_with_palette(theme, level, palette) == color
+                || diff_del_fg_with_palette(theme, level, palette) == color
+        })
+    })
 }
 
 /// Foreground color for an addition marker or fallback body.
@@ -227,8 +398,8 @@ pub fn diff_add_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 
 /// Foreground color for an addition in the selected diff palette.
 pub fn diff_add_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
-    if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return colorblind_dark_fg((88, 190, 255), AnsiColor::BrightBlue, theme, level);
+    if palette.is_colorblind_on(theme) {
+        return colorblind_dark_fg((81, 184, 224), 74, AnsiColor::BrightBlue, level);
     }
     match level {
         DiffColorLevel::Ansi16 => Color::Ansi(if theme.is_light() {
@@ -249,8 +420,8 @@ pub fn diff_del_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 
 /// Foreground color for a deletion in the selected diff palette.
 pub fn diff_del_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
-    if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return colorblind_dark_fg((255, 174, 96), AnsiColor::BrightYellow, theme, level);
+    if palette.is_colorblind_on(theme) {
+        return colorblind_dark_fg((255, 120, 120), 210, AnsiColor::BrightYellow, level);
     }
     match level {
         DiffColorLevel::Ansi16 => Color::Ansi(if theme.is_light() {
@@ -312,8 +483,8 @@ pub fn diff_add_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 
 /// Addition row background in the selected diff palette.
 pub fn diff_add_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
-    if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((15, 48, 76), theme, level);
+    if palette.is_colorblind_on(theme) {
+        return indexed_color((0, 27, 41), 17, level);
     }
     match theme {
         DiffTheme::Dark => capability_color((20, 58, 45), theme, level),
@@ -328,8 +499,8 @@ pub fn diff_del_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 
 /// Deletion row background in the selected diff palette.
 pub fn diff_del_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
-    if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((72, 40, 18), theme, level);
+    if palette.is_colorblind_on(theme) {
+        return indexed_color((61, 1, 0), 52, level);
     }
     match theme {
         DiffTheme::Dark => capability_color((70, 38, 42), theme, level),
@@ -347,11 +518,15 @@ pub fn diff_add_word_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 
 /// Stronger addition-token background in the selected diff palette.
 pub fn diff_add_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
-    if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((22, 72, 108), theme, level);
+    if palette.is_colorblind_on(theme) {
+        return indexed_color((0, 62, 92), 18, level);
     }
     match theme {
-        DiffTheme::Dark => capability_color((36, 100, 70), theme, level),
+        // 28 is stronger than the row tint (22) and dark enough for white text.
+        DiffTheme::Dark => indexed_color((36, 100, 70), 28, level),
+        // Quantizing the true color gives a mid green that no text is readable
+        // on when the terminal keeps the standard 256-color palette.
+        DiffTheme::Light if level == DiffColorLevel::Ansi256 => capability_color((175, 255, 175), theme, level),
         DiffTheme::Light => capability_color((168, 230, 190), theme, level),
     }
 }
@@ -363,8 +538,8 @@ pub fn diff_del_word_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 
 /// Stronger deletion-token background in the selected diff palette.
 pub fn diff_del_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
-    if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((116, 62, 28), theme, level);
+    if palette.is_colorblind_on(theme) {
+        return indexed_color((110, 14, 12), 88, level);
     }
     match theme {
         DiffTheme::Dark => capability_color((140, 52, 58), theme, level),

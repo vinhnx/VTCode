@@ -7,7 +7,7 @@ fn word_chips_apply_stronger_bg_on_changed_spans() {
     let style = anstyle::Style::new()
         .fg_color(Some(anstyle::Color::Rgb(anstyle::RgbColor(85, 255, 85))))
         .bg_color(Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45))));
-    let rendered = highlight_diff_content(content, style, &[(8, 9)], word_bg).expect("rendered");
+    let rendered = highlight_diff_content(content, style, RowSyntax::default(), &[(8, 9)], word_bg).expect("rendered");
     assert!(rendered.contains("48;2;36;100;70"));
     assert!(rendered.contains("48;2;20;58;45"));
     // The row, the chip, and the tail all share one foreground.
@@ -46,6 +46,7 @@ fn inline_diff_row_tint_reaches_the_requested_width() {
         3,
         git.add_word.and_then(|style| style.get_bg_color()),
         &git,
+        RowSyntax::default(),
         Some(48),
         true,
         false,
@@ -69,6 +70,7 @@ fn compact_diff_row_drops_the_visible_gutter_but_keeps_semantic_styling() {
         5,
         git.add_word.and_then(|style| style.get_bg_color()),
         &git,
+        RowSyntax::default(),
         Some(28),
         false,
         false,
@@ -82,7 +84,7 @@ fn compact_diff_row_drops_the_visible_gutter_but_keeps_semantic_styling() {
     assert!(!stripped.contains('│'));
     assert!(!stripped.contains('7'));
     assert!(rendered.contains("48;2;20;58;45"), "compact row tint missing: {rendered:?}");
-    assert!(rendered.contains("38;2;85;255;85"), "compact semantic foreground missing: {rendered:?}");
+    assert!(!rendered.contains("38;2;85;255;85"), "text must not take the marker color: {rendered:?}");
     assert!(rendered.contains("48;2;36;100;70"), "compact word tint missing: {rendered:?}");
 }
 #[test]
@@ -96,6 +98,7 @@ fn compact_diff_row_truncates_before_applying_color() {
         5,
         git.add_word.and_then(|style| style.get_bg_color()),
         &git,
+        RowSyntax::default(),
         Some(28),
         false,
         false,
@@ -105,7 +108,7 @@ fn compact_diff_row_truncates_before_applying_color() {
 
     assert_eq!(vtcode_commons::preview::display_width(&stripped), 28);
     assert!(rendered.contains("48;2;20;58;45"), "truncated row tint missing: {rendered:?}");
-    assert!(rendered.contains("38;2;85;255;85"), "compact semantic foreground missing: {rendered:?}");
+    assert!(!rendered.contains("38;2;85;255;85"), "text must not take the marker color: {rendered:?}");
 }
 #[test]
 fn compact_context_content_is_not_reclassified_as_a_deletion() {
@@ -168,6 +171,7 @@ fn wrap_for_reflow_keeps_long_diff_bodies_whole() {
         3,
         git.add_word.and_then(|style| style.get_bg_color()),
         &git,
+        RowSyntax::default(),
         Some(28),
         true,
         true,
@@ -181,13 +185,19 @@ fn wrap_for_reflow_keeps_long_diff_bodies_whole() {
         "wrap mode logical row may exceed measured width: {stripped:?}"
     );
 }
-#[test]
-#[serial_test::serial]
-fn transcript_changed_text_shares_the_marker_foreground() {
+
+type StyledRow = Vec<(String, Option<anstyle::Color>, Option<anstyle::Color>)>;
+
+/// Print `diff` in the TUI transcript and return `(text, foreground, background)` for each row.
+fn transcript_rows(
+    diff: &str,
+    git: &GitStyles,
+    mode: vtcode_commons::ui_protocol::DiffPreviewMode,
+    width: usize,
+) -> Vec<StyledRow> {
     use vtcode_commons::color_policy::{
         ColorOutputPolicy, ColorOutputPolicySource, current_color_output_policy, set_color_output_policy,
     };
-    use vtcode_commons::ui_protocol::DiffPreviewMode;
 
     // The test process has no terminal, so color has to be asked for.
     let original_policy = current_color_output_policy();
@@ -195,8 +205,64 @@ fn transcript_changed_text_shares_the_marker_foreground() {
         enabled: true,
         source: ColorOutputPolicySource::CliColorAlways,
     });
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+    renderer.set_diff_preview_mode(mode);
+    renderer.set_table_max_width(Some(width));
+    let printed = render_diff_content_block(
+        &mut renderer,
+        diff,
+        None,
+        Some("apply_patch"),
+        git,
+        &LsStyles::from_env(),
+        MessageStyle::ToolDetail,
+        ToolOutputMode::Full,
+        100,
+    );
+    set_color_output_policy(original_policy);
+    printed.expect("diff should render");
 
-    let diff = "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -1 +1 @@\n-let old = 1;\n+let new = 2;\n";
+    let mut rows = Vec::new();
+    while let Ok(command) = receiver.try_recv() {
+        if let vtcode_tui_runtime::ui::InlineCommand::AppendLine { segments, .. } = command {
+            rows.push(
+                segments
+                    .iter()
+                    .map(|segment| (segment.text.clone(), segment.style.color, segment.style.bg_color))
+                    .collect(),
+            );
+        }
+    }
+    rows
+}
+
+/// Foregrounds of the pieces on `background` that hold a letter.
+fn text_foregrounds(rows: &[StyledRow], backgrounds: [Option<anstyle::Color>; 2]) -> Vec<Option<anstyle::Color>> {
+    let mut colors = Vec::new();
+    for (text, foreground, background) in rows.iter().flatten() {
+        if background.is_some()
+            && backgrounds.contains(background)
+            && text.chars().any(char::is_alphabetic)
+            && !colors.contains(foreground)
+        {
+            colors.push(*foreground);
+        }
+    }
+    colors
+}
+
+fn tints(row: Option<anstyle::Style>, word: Option<anstyle::Style>) -> [Option<anstyle::Color>; 2] {
+    [row, word].map(|style| style.and_then(|style| style.get_bg_color()))
+}
+
+#[test]
+#[serial_test::serial]
+fn added_text_keeps_syntax_colors_and_deleted_text_is_neutral() {
+    use vtcode_commons::ui_protocol::DiffPreviewMode;
+
+    let diff =
+        "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -1 +1 @@\n-let old = \"a\"; // note\n+let new = \"b\"; // note\n";
     for theme in [DiffTheme::Light, DiffTheme::Dark] {
         let git = GitStyles::new_for(theme, DiffColorLevel::TrueColor);
         for (mode, width) in [
@@ -204,50 +270,38 @@ fn transcript_changed_text_shares_the_marker_foreground() {
             (DiffPreviewMode::Inline, 24),
             (DiffPreviewMode::SideBySide, 100),
         ] {
-            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-            let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
-            renderer.set_diff_preview_mode(mode);
-            renderer.set_table_max_width(Some(width));
-            render_diff_content_block(
-                &mut renderer,
-                diff,
-                None,
-                Some("apply_patch"),
-                &git,
-                &LsStyles::from_env(),
-                MessageStyle::ToolDetail,
-                ToolOutputMode::Full,
-                100,
-            )
-            .expect("diff should render");
+            let rows = transcript_rows(diff, &git, mode, width);
+            let added = text_foregrounds(&rows, tints(git.add, git.add_word));
+            let deleted = text_foregrounds(&rows, tints(git.remove, git.remove_word));
 
-            let mut segments = Vec::new();
-            while let Ok(command) = receiver.try_recv() {
-                if let vtcode_tui_runtime::ui::InlineCommand::AppendLine { segments: row, .. } = command {
-                    segments.extend(row);
-                }
-            }
-            for (token, foreground) in [
-                ("let", None),
-                ("old", Some(git.deletion_fg)),
-                ("new", Some(git.addition_fg)),
-                ("+", Some(git.addition_fg)),
-            ] {
-                let matching: Vec<_> = segments
-                    .iter()
-                    .filter(|segment| segment.style.bg_color.is_some() && segment.text.contains(token))
-                    .collect();
-                assert!(token == "+" && width == 24 || !matching.is_empty(), "{mode:?} {width}: no {token:?}");
-                for segment in matching {
-                    let color = segment.style.color;
-                    let expected = foreground.map_or_else(
-                        || color == Some(git.deletion_fg) || color == Some(git.addition_fg),
-                        |foreground| color == Some(foreground),
-                    );
-                    assert!(expected, "{theme:?} {mode:?} {width}: {token:?} drawn as {color:?}");
-                }
-            }
+            assert!(added.len() >= 3, "{theme:?} {mode:?} {width}: added text drawn as {added:?}");
+            assert!(!added.contains(&Some(git.addition_fg)), "{theme:?} {mode:?} {width}: {added:?}");
+            assert!(!deleted.is_empty(), "{theme:?} {mode:?} {width}: no deleted text");
+            assert!(!deleted.contains(&Some(git.deletion_fg)), "{theme:?} {mode:?} {width}: {deleted:?}");
+            // One color per background at most: the row and the changed words.
+            assert!(deleted.len() <= 2, "{theme:?} {mode:?} {width}: deleted text drawn as {deleted:?}");
         }
     }
-    set_color_output_policy(original_policy);
+}
+
+#[test]
+#[serial_test::serial]
+fn wrapped_side_by_side_rows_keep_syntax_aligned_with_the_source() {
+    use vtcode_commons::ui_protocol::DiffPreviewMode;
+
+    let git = GitStyles::new_for(DiffTheme::Dark, DiffColorLevel::TrueColor);
+    let diff = format!(
+        "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -1,2 +1,2 @@\n let same = 1;\n-let old = 1;\n+let \u{65b0} = \"{}\"; // tail\n",
+        "\u{65b0}x".repeat(40)
+    );
+    let color_of = |width: usize, needle: &str| {
+        let rows = transcript_rows(&diff, &git, DiffPreviewMode::SideBySide, width);
+        let found = rows.iter().flatten().rev().find(|(text, ..)| text.contains(needle));
+        found.unwrap_or_else(|| panic!("{needle} missing at {width}: {rows:?}")).1
+    };
+
+    for needle in ["\u{65b0}x", "tail"] {
+        assert_eq!(color_of(80, needle), color_of(400, needle), "{needle} changed color when wrapped");
+    }
+    assert_ne!(color_of(80, "\u{65b0}x"), color_of(80, "tail"));
 }

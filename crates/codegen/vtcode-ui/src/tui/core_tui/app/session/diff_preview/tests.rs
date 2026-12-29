@@ -8,6 +8,7 @@ use crate::tui::ui::syntax_highlight::DiffScopeBackgroundRgbs;
 use crate::tui::utils::diff_styles::{
     DiffColorLevel, DiffLineType, DiffTheme, diff_render_style_context_for, style_line_bg, style_sign, style_word_bg,
 };
+use crate::tui::utils::diff_syntax::readable_diff_fg;
 use ratatui::text::{Line, Span};
 use vtcode_commons::ui_protocol::DiffPreviewMode as DiffLayoutMode;
 use vtcode_diff::{DiffDisplayKind, DiffDisplayLine, DiffLayout, DiffRowKind, LayoutOptions, layout_display_lines};
@@ -195,7 +196,7 @@ fn configured_side_by_side_resolves_back_after_resize() {
 }
 
 #[test]
-fn preview_caches_syntax_for_unchanged_lines_only() {
+fn preview_caches_syntax_for_unchanged_and_added_lines() {
     let preview = DiffPreviewState::new_with_mode(
         "src/main.rs".to_owned(),
         "fn main() {\n    let old = 1;\n}\n".to_owned(),
@@ -208,11 +209,11 @@ fn preview_caches_syntax_for_unchanged_lines_only() {
         .collect();
 
     // Hunk header, `fn main() {`, `-old`, `+new`, `}`.
-    assert_eq!(cached, [false, true, false, false, true]);
+    assert_eq!(cached, [false, true, false, true, true]);
 }
 
 #[test]
-fn changed_rows_use_the_marker_foreground_and_context_keeps_syntax() {
+fn added_rows_keep_syntax_and_deleted_rows_are_neutral() {
     let syntax_fg = anstyle::Color::Rgb(anstyle::RgbColor(1, 2, 3));
     let syntax = [(anstyle::Style::new().fg_color(Some(syntax_fg)), "let value = 2;".to_owned())];
     for theme in [DiffTheme::Light, DiffTheme::Dark] {
@@ -235,7 +236,12 @@ fn changed_rows_use_the_marker_foreground_and_context_keeps_syntax() {
                     .filter(|span| !span.content.trim().is_empty())
                     .collect();
                 assert_eq!(body.len(), 3, "the changed word keeps its own chip: {body:?}");
-                assert!(body.iter().all(|span| span.style.fg == marker_fg), "{theme:?} {kind:?}: {body:?}");
+                assert!(body.iter().all(|span| span.style.fg != marker_fg), "{theme:?} {kind:?}: {body:?}");
+                let syntax_applied = body.iter().any(|span| {
+                    let background = context_background(span);
+                    span.style.fg == Some(ratatui_fg(readable_diff_fg(syntax_fg, background)))
+                });
+                assert_eq!(syntax_applied, kind == DiffDisplayKind::Addition, "{theme:?} {kind:?}: {body:?}");
             }
         }
 
@@ -244,8 +250,23 @@ fn changed_rows_use_the_marker_foreground_and_context_keeps_syntax() {
             build_inline_diff_line(&line, Some(&syntax), 0, context, 40, 3, true),
             build_side_pane_line(&line, Some(&syntax), 0, context, 40),
         ] {
-            assert_eq!(rendered.spans[3].style.fg, Some(ratatui::style::Color::Rgb(1, 2, 3)));
+            let surface = crate::theme::active_styles().background;
+            assert_eq!(rendered.spans[3].style.fg, Some(ratatui_fg(readable_diff_fg(syntax_fg, surface))));
         }
+    }
+}
+
+fn context_background(span: &Span<'_>) -> anstyle::Color {
+    match span.style.bg {
+        Some(ratatui::style::Color::Rgb(red, green, blue)) => anstyle::Color::Rgb(anstyle::RgbColor(red, green, blue)),
+        other => panic!("true color row tint expected, got {other:?}"),
+    }
+}
+
+fn ratatui_fg(color: anstyle::Color) -> ratatui::style::Color {
+    match color {
+        anstyle::Color::Rgb(anstyle::RgbColor(red, green, blue)) => ratatui::style::Color::Rgb(red, green, blue),
+        other => panic!("true color text expected, got {other:?}"),
     }
 }
 

@@ -137,6 +137,10 @@ impl Session {
                 let (gutter, body) = split_spans_at(content, offset);
                 (gutter, body, body_width)
             }
+            // A row that fits has no continuation to reserve a prefix for.
+            None if first_prefix_width + text_utils::display_width(&line_text) <= max_width => {
+                (Vec::new(), content, max_width.saturating_sub(first_prefix_width))
+            }
             None => (Vec::new(), content, content_width),
         };
         let diff_continuation = diff_hang.map(|(_, width, _)| " ".repeat(first_prefix_width + width));

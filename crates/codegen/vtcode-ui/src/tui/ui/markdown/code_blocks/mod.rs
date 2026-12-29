@@ -4,9 +4,10 @@ use crate::tui::ui::syntax_highlight;
 use crate::tui::ui::theme::ThemeStyles;
 use crate::tui::utils::diff_styles::{
     DiffLineType, DiffTheme, current_diff_render_style_context, diff_add_fg, diff_del_fg, diff_render_style_context,
-    style_content_ansi, style_file_header_new_ansi, style_file_header_old_ansi, style_hunk_header_ansi,
-    style_sign_ansi,
+    row_takes_syntax, style_content_ansi, style_file_header_new_ansi, style_file_header_old_ansi,
+    style_hunk_header_ansi, style_sign_ansi,
 };
+use crate::tui::utils::diff_syntax::{diff_text_runs, readable_diff_fg};
 use anstyle::{Color as AnstyleColor, Effects, Style};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::fmt::Write;

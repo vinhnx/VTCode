@@ -257,16 +257,20 @@ fn handoff_display_styles_add_delete_rows_and_headers() {
     assert!(styled.contains(&format!("{file_new}+++ b/main.js{Reset}")));
 
     // The marker keeps the accessible foreground; the row body carries the
-    // same tint so add/delete rows read as bands.
-    let add_bg = git_styles.add.expect("add style").get_bg_color().expect("add tint");
+    // same tint with neutral text.
+    let add_body = git_styles.add.expect("add style");
+    let add_bg = add_body.get_bg_color().expect("add tint");
+    assert_ne!(add_body.get_fg_color(), Some(git_styles.addition_fg));
     let add_row = AnsiStyle::new().fg_color(Some(git_styles.addition_fg)).bg_color(Some(add_bg));
     assert!(styled.contains(&format!("{add_row}+")));
-    assert!(styled.contains(&format!("{add_row}const value = 2;{Reset}")));
+    assert!(styled.contains(&format!("{add_body}const value = 2;{Reset}")));
+    let del_body = git_styles.remove.expect("remove style");
+    assert_ne!(del_body.get_fg_color(), Some(git_styles.deletion_fg));
     let del_row = AnsiStyle::new()
         .fg_color(Some(git_styles.deletion_fg))
-        .bg_color(git_styles.remove.expect("remove style").get_bg_color());
+        .bg_color(del_body.get_bg_color());
     assert!(styled.contains(&format!("{del_row}-")));
-    assert!(styled.contains(&format!("{del_row}const value = 1;{Reset}")));
+    assert!(styled.contains(&format!("{del_body}const value = 1;{Reset}")));
 }
 
 #[test]

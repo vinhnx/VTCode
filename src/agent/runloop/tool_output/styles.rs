@@ -10,7 +10,9 @@ use vtcode_core::utils::diff_styles::{
 };
 use vtcode_core::utils::style_helpers::bold_color;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
+use vtcode_ui::theme::active_styles;
 use vtcode_ui::tui::utils::diff_styles::active_diff_theme;
+use vtcode_ui::tui::utils::diff_syntax::readable_diff_fg;
 
 pub(crate) struct GitStyles {
     pub(crate) add: Option<AnsiStyle>,
@@ -29,6 +31,8 @@ pub(crate) struct GitStyles {
     pub(crate) deletion_fg: Color,
     /// Accessible gutter foreground for the active terminal level.
     pub(crate) gutter_fg: Color,
+    /// Whether syntax colors suit the background behind unchanged rows.
+    pub(crate) context_syntax: bool,
 }
 
 impl GitStyles {
@@ -45,7 +49,11 @@ impl GitStyles {
         } else {
             DiffTheme::detect()
         };
-        Self::new_for(theme, DiffColorLevel::detect())
+        Self {
+            // Syntax colors follow the UI theme, plain output the terminal.
+            context_syntax: theme == active_diff_theme(),
+            ..Self::new_for(theme, DiffColorLevel::detect())
+        }
     }
 
     pub(crate) fn new_for(theme: DiffTheme, level: DiffColorLevel) -> Self {
@@ -59,12 +67,15 @@ impl GitStyles {
             .effects(anstyle::Effects::BOLD);
 
         let body_style = |is_addition: bool| {
-            let fg = if is_addition { addition_fg } else { deletion_fg };
-            // Changed text shares its marker's foreground, which is
-            // contrast-checked against the row tint and the word chip.
-            AnsiStyle::new()
-                .fg_color(Some(fg))
-                .bg_color(if is_addition { addition_bg } else { deletion_bg })
+            let (marker_fg, bg) = if is_addition {
+                (addition_fg, addition_bg)
+            } else {
+                (deletion_fg, deletion_bg)
+            };
+            // The tint and the marker say what changed, so the text stays
+            // neutral. Without a tint the marker color is the only cue.
+            let fg = bg.map_or(marker_fg, |bg| readable_diff_fg(active_styles().foreground, bg));
+            AnsiStyle::new().fg_color(Some(fg)).bg_color(bg)
         };
         let word_style = |is_addition: bool| {
             let bg = if is_addition {
@@ -86,6 +97,7 @@ impl GitStyles {
             addition_fg,
             deletion_fg,
             gutter_fg,
+            context_syntax: true,
         }
     }
 }
@@ -244,12 +256,11 @@ mod tests {
         let git = GitStyles::new_for(DiffTheme::Dark, DiffColorLevel::TrueColor);
         let remove = git.remove.expect("remove style should exist");
         let add = git.add.expect("add style should exist");
-        // DIMMED red is unreadable; the body shares the marker's
-        // contrast-checked foreground on the row tint.
+        // DIMMED text is unreadable on a tint; the body stays neutral.
         assert!(!remove.get_effects().contains(Effects::DIMMED));
         assert!(!add.get_effects().contains(Effects::DIMMED));
-        assert_eq!(remove.get_fg_color(), Some(git.deletion_fg));
-        assert_eq!(add.get_fg_color(), Some(git.addition_fg));
+        assert_eq!(remove.get_fg_color(), Some(active_styles().foreground));
+        assert_eq!(add.get_fg_color(), Some(active_styles().foreground));
         assert_eq!(remove.get_bg_color(), Some(diff_del_bg(DiffTheme::Dark, DiffColorLevel::TrueColor)));
         assert_eq!(add.get_bg_color(), Some(diff_add_bg(DiffTheme::Dark, DiffColorLevel::TrueColor)));
 

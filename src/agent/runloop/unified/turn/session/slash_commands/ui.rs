@@ -100,7 +100,11 @@ pub(crate) async fn handle_start_theme_palette(
         return Ok(SlashCommandControl::Continue);
     }
     if show_theme_palette(ctx.renderer, mode)? {
-        *ctx.palette_state = Some(ActivePalette::Theme { mode, original_theme_id: theme::active_theme_id() });
+        *ctx.palette_state = Some(ActivePalette::Theme {
+            mode,
+            original_theme_id: theme::active_theme_id(),
+            original_diff_palette: vtcode_commons::diff_theme::configured_diff_palette(),
+        });
     }
     Ok(SlashCommandControl::Continue)
 }

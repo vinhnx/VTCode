@@ -42,8 +42,8 @@ pub fn blend_colors(color1: &Color, color2: &Color, ratio: f32) -> Option<Color>
     Some(Color::Rgb(RgbColor(r, g, b)))
 }
 
-/// Convert an ANSI color to RGB, if possible
-fn color_to_rgb(color: &Color) -> Option<RgbColor> {
+/// Convert a terminal color to RGB, approximating the named and indexed ones.
+pub fn color_to_rgb(color: &Color) -> Option<RgbColor> {
     match color {
         Color::Rgb(rgb) => Some(*rgb),
         Color::Ansi(ansi_color) => ansi_to_rgb(*ansi_color),

@@ -205,13 +205,30 @@ Side-by-side falls back to the unified view when the terminal is too narrow for 
 both the file-edit approval overlay and expanded tool-output diffs in the transcript (write_file, apply_patch, and
 detected `git diff` shell output).
 
-For a dark, colorblind-friendly diff palette, set `VTCODE_DIFF_PALETTE=colorblind-dark` before starting VT Code. Added
-lines use blue/cyan and removed lines use orange; the default remains the terminal-adaptive palette. A terminal with only
-16 colors shows bright blue and bright yellow. Unknown values are ignored and use the default.
-
 Large previews remain inspectable: VT Code bounds rendered rows with a head/tail omission marker and can skip expensive
 syntax or intraline work without suppressing the underlying diff. In a preview overlay, use Up/Down or PageUp/PageDown
 to scroll and Tab/Shift-Tab to jump between hunks.
+
+### Diff colors
+
+The row tint and the `+`/`-` marker show what changed. Added and unchanged lines keep their syntax colors, and removed
+lines use the theme's neutral text color. VT Code adjusts colors that would be hard to read on their background.
+
+`ui.diff_palette` selects the tint and marker colors:
+
+```toml
+[ui]
+# "default": green additions and red deletions
+# "colorblind-dark": blue additions and red deletions, on dark themes
+diff_palette = "colorblind-dark"
+```
+
+You can also change it in `/settings` (Interface), or with the last row of `/theme`, which previews the palette on the
+diffs already on screen. Press Enter to save it or Esc to go back. Light themes always use the default palette.
+
+`VTCODE_DIFF_PALETTE` accepts the same values and overrides the saved choice. Unknown values are ignored. A terminal with
+only 16 colors has no row tints, so the changed text itself is colored: green and red by default, or bright blue and
+bright yellow with the colorblind palette.
 
 For the full shortcut list and tmux notes, see [Keyboard Shortcuts](../user-guide/keyboard-shortcuts.md) and
 [Interactive Mode Reference](../user-guide/interactive-mode.md).

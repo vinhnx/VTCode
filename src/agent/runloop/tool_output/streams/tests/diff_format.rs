@@ -46,6 +46,35 @@ fn diff_stream_preview_keeps_head_tail_and_omission_marker() {
     );
 }
 #[tokio::test]
+async fn a_diff_that_arrived_cut_offers_no_review() {
+    use vtcode_commons::ui_protocol::DiffPreviewMode;
+    for mode in [DiffPreviewMode::Inline, DiffPreviewMode::SideBySide] {
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        renderer.set_table_max_width(Some(120));
+        renderer.set_diff_preview_mode(mode);
+
+        render_diff_content_block(
+            &mut renderer,
+            "@@ -1,9 +1,9 @@\n-old\n+new\n\n... 140 lines omitted ...\n+last\n",
+            None,
+            Some("apply_patch"),
+            &GitStyles::new(),
+            &LsStyles::from_env(),
+            MessageStyle::ToolDetail,
+            ToolOutputMode::Compact,
+            50,
+        )
+        .expect("cut diff should render");
+
+        // The omitted lines are gone, so a link here would open nothing.
+        let output = strip_ansi_codes(&collect_inline_output(&mut receiver)).to_string();
+        assert!(output.contains("140 lines omitted"), "{mode:?}: {output:?}");
+        assert!(!output.contains("review full diff"), "{mode:?}: {output:?}");
+    }
+}
+
+#[tokio::test]
 async fn safety_capped_diff_body_advertises_expand_and_records_anchor() {
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
@@ -176,16 +205,17 @@ fn format_diff_line_truncates_long_addition() {
     assert!(!rendered.contains("48;2;36;100;70"), "no chip on truncated line");
 }
 #[test]
-fn diff_bodies_stay_solid_no_syntax_brightness() {
+fn diff_bodies_without_syntax_stay_solid() {
     let tint = anstyle::Style::new().bg_color(Some(anstyle::Color::Rgb(anstyle::RgbColor(20, 58, 45))));
-    let rendered = highlight_diff_content("- **bold** and `code`", tint, &[], None).expect("solid body");
+    let rendered =
+        highlight_diff_content("- **bold** and `code`", tint, RowSyntax::default(), &[], None).expect("solid body");
     // Solid tint only: no bright syntax SGR, no bold, no extra fg.
     assert!(rendered.contains("48;2;20;58;45"));
     assert!(!rendered.contains("38;2;"));
     assert!(!rendered.contains("\u{1b}[1m"));
     assert!(!rendered.contains("\u{1b}[91m"));
     assert!(!rendered.contains("\u{1b}[92m"));
-    assert!(highlight_diff_content("plain", anstyle::Style::new(), &[], None).is_none());
+    assert!(highlight_diff_content("plain", anstyle::Style::new(), RowSyntax::default(), &[], None).is_none());
 }
 #[test]
 fn diff_review_path_comes_from_git_marker_and_patch_headers() {

@@ -22,9 +22,11 @@ use super::Session;
 use crate::tui::core_tui::app::types::{DiffPreviewMode, DiffPreviewState, TrustMode};
 use crate::tui::core_tui::style::ratatui_style_from_ansi;
 use crate::tui::utils::diff_styles::{
-    DiffColorLevel, DiffLineType, current_diff_render_style_context, style_file_header_new, style_file_header_old,
-    style_gutter, style_hunk_header, style_line_bg, style_sign, style_source_text, style_word_bg,
+    DiffColorLevel, DiffLineType, current_diff_render_style_context, ratatui_color_to_anstyle, row_takes_syntax,
+    style_file_header_new, style_file_header_old, style_gutter, style_hunk_header, style_line_bg, style_sign,
+    style_source_text, style_word_bg,
 };
+use crate::tui::utils::diff_syntax::diff_text_runs;
 use controls::{control_lines, register_controls, render_controls};
 
 pub(crate) fn render_diff_preview(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
@@ -310,7 +312,8 @@ fn render_diff_content_side_by_side(frame: &mut Frame<'_>, area: Rect, preview: 
             continue;
         }
 
-        // Unchanged rows show the same text in both panes.
+        // Unchanged rows show the same text in both panes; in a changed pair
+        // the syntax belongs to the added side.
         let (syntax, offset) = syntax_cursor.advance(row);
 
         // Left pane
@@ -443,18 +446,24 @@ impl<'a> SyntaxCursor<'a> {
 
     /// Syntax for `row` and the byte offset of the row within its source line.
     fn advance(&mut self, row: &DiffRow) -> (Option<&'a [(AnsiStyle, String)]>, usize) {
-        let Some(cell) = row.left.as_ref().filter(|_| row.kind == DiffRowKind::Context) else {
+        let (cell, kind) = match row.kind {
+            DiffRowKind::Context => (row.left.as_ref(), DiffDisplayKind::Context),
+            // Unified rows keep their only cell on the left, paired rows put
+            // the added line on the right.
+            DiffRowKind::Addition | DiffRowKind::Deletion => {
+                let added = [row.right.as_ref(), row.left.as_ref()].into_iter().flatten();
+                (added.into_iter().find(|cell| cell.marker == '+'), DiffDisplayKind::Addition)
+            }
+            _ => (None, DiffDisplayKind::Context),
+        };
+        let Some(cell) = cell else {
             return (None, 0);
         };
         if !row.continuation {
             let lines = self.preview.display_lines.get(self.next..).unwrap_or_default();
             self.current = lines
                 .iter()
-                .position(|line| {
-                    line.kind == DiffDisplayKind::Context
-                        && line.old_line == cell.old_line
-                        && line.new_line == cell.new_line
-                })
+                .position(|line| line.kind == kind && line.old_line == cell.old_line && line.new_line == cell.new_line)
                 .map(|found| self.next + found);
             self.next = self.current.map_or(self.next, |index| index + 1);
             self.offset = 0;
@@ -506,7 +515,7 @@ fn build_inline_diff_line(
     let sign_style = style_sign(line_type, style_context);
     let line_bg = style_line_bg(line_type, style_context);
     let content_style = style_source_text(line_type, style_context);
-    let syntax = syntax.filter(|_| line_type == DiffLineType::Context);
+    let syntax = syntax.filter(|_| row_takes_syntax(line_type, style_context));
     let word_bg = style_word_bg(line_type, style_context).bg;
 
     let mut spans = Vec::with_capacity(4);
@@ -566,7 +575,7 @@ fn build_side_pane_spans(
     let gutter_style = style_gutter(line_type, style_context);
     let sign_style = style_sign(line_type, style_context);
     let content_style = style_source_text(line_type, style_context);
-    let syntax = syntax.filter(|_| line_type == DiffLineType::Context);
+    let syntax = syntax.filter(|_| row_takes_syntax(line_type, style_context));
     let line_bg = style_line_bg(line_type, style_context);
     let word_bg = style_word_bg(line_type, style_context).bg;
 
@@ -622,66 +631,18 @@ fn styled_content_spans(
         return vec![Span::styled(String::new(), fallback)];
     }
 
-    let mut boundaries = vec![0, text.len()];
-    let mut syntax_intervals = Vec::new();
-    let mut syntax_cursor = 0usize;
-    if let Some(syntax) = syntax {
-        for (style, segment) in syntax {
-            let start = syntax_cursor;
-            let end = syntax_cursor.saturating_add(segment.len());
-            syntax_cursor = end;
-            if start < syntax_offset.saturating_add(text.len()) && end > syntax_offset {
-                boundaries.push(start.max(syntax_offset).saturating_sub(syntax_offset));
-                boundaries.push(end.min(syntax_offset.saturating_add(text.len())).saturating_sub(syntax_offset));
-                syntax_intervals.push((start, end, *style));
-            }
-        }
-    }
-    for &(start, end) in changed {
-        if start < text.len() && end > 0 {
-            boundaries.push(start.min(text.len()));
-            boundaries.push(end.min(text.len()));
-        }
-    }
-    boundaries.sort_unstable();
-    boundaries.dedup();
-
-    boundaries
-        .windows(2)
-        .filter_map(|pair| {
-            let start = pair[0];
-            let end = pair[1];
-            if start >= end {
-                return None;
-            }
-            let global_start = syntax_offset.saturating_add(start);
-            let global_end = syntax_offset.saturating_add(end);
-            let mut style = syntax_intervals
-                .iter()
-                .find(|(interval_start, interval_end, _)| {
-                    global_start >= *interval_start && global_end <= *interval_end
-                })
-                .map_or(fallback, |(_, _, syntax_style)| {
-                    let mut resolved = ratatui_style_from_ansi(*syntax_style);
-                    resolved.bg = line_bg.or(fallback.bg);
-                    resolved.remove_modifier(Modifier::DIM)
-                });
-            if style.bg.is_none() {
-                style.bg = line_bg.or(fallback.bg);
-            }
-            if style.fg.is_none() {
-                if let Some(fallback_fg) = fallback.fg {
-                    style = style.fg(fallback_fg);
-                }
-            }
-            if changed
-                .iter()
-                .any(|&(changed_start, changed_end)| start < changed_end && end > changed_start)
-            {
-                style.bg = word_bg.or(line_bg).or(fallback.bg);
+    let base = AnsiStyle::new()
+        .fg_color(fallback.fg.map(ratatui_color_to_anstyle))
+        .bg_color(line_bg.or(fallback.bg).map(ratatui_color_to_anstyle));
+    let word_bg = word_bg.map(ratatui_color_to_anstyle);
+    diff_text_runs(text, base, syntax, syntax_offset, changed, word_bg)
+        .into_iter()
+        .map(|run| {
+            let mut style = ratatui_style_from_ansi(run.style);
+            if run.changed {
                 style = style.add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
             }
-            Some(Span::styled(text[start..end].to_owned(), style))
+            Span::styled(text[run.range].to_owned(), style)
         })
         .collect()
 }

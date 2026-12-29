@@ -85,6 +85,7 @@ impl Session {
             theme,
             appearance,
             auto_color_scheme: false,
+            painted_diff_palette: DiffPalette::detect(),
             header_context: InlineHeaderContext::default(),
             labels: MessageLabels::default(),
 

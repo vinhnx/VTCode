@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::accessibility::reduce_motion_preference;
 use crate::status_line::StatusLineConfig;
 use crate::terminal_title::TerminalTitleConfig;
+use vtcode_commons::diff_theme::DiffPalette;
 use vtcode_commons::ui_protocol::AmbiguousWidthMode;
 use vtcode_commons::ui_protocol::AppIconPreference;
 use vtcode_commons::ui_protocol::BusyEnterBehavior;
@@ -318,6 +319,12 @@ pub struct UiConfig {
     #[serde(default = "default_diff_preview_mode")]
     pub diff_preview_mode: DiffPreviewMode,
 
+    /// Diff colors on dark themes. The colorblind palette marks additions in
+    /// blue instead of green. `VTCODE_DIFF_PALETTE` overrides this value.
+    /// Options: "default" or "colorblind-dark".
+    #[serde(default)]
+    pub diff_palette: DiffPalette,
+
     /// Transcript Review presentation controls.
     #[serde(default)]
     pub transcript_review: UiTranscriptReviewConfig,
@@ -527,6 +534,7 @@ impl Default for UiConfig {
             hide_header: default_hide_header(),
             show_header_agent_mode: default_show_header_agent_mode(),
             diff_preview_mode: default_diff_preview_mode(),
+            diff_palette: DiffPalette::default(),
             transcript_review: UiTranscriptReviewConfig::default(),
         }
     }

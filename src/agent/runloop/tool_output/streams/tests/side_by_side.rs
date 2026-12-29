@@ -136,17 +136,29 @@ fn side_by_side_diff_resets_empty_pane_and_keeps_tints_isolated() {
     added.changed = vec![(4, 9)];
 
     let mut buffer = String::new();
-    let left_only =
-        format_side_by_side_row_ansi(&SideBySideRow { left: Some(deleted), right: None }, 2, 24, &git, &mut buffer)
-            .to_owned();
+    let left_only = format_side_by_side_row_ansi(
+        &SideBySideRow { left: Some(deleted), right: None },
+        RowSyntax::default(),
+        2,
+        24,
+        &git,
+        &mut buffer,
+    )
+    .to_owned();
     assert!(left_only.contains("48;2;70;38;42"));
     assert!(left_only.contains("48;2;140;52;58"));
     assert!(!left_only.contains("48;2;20;58;45"));
     assert!(left_only.contains("\x1b[0m\x1b[49m"), "empty right pane must reset its background");
 
-    let right_only =
-        format_side_by_side_row_ansi(&SideBySideRow { left: None, right: Some(added) }, 2, 24, &git, &mut buffer)
-            .to_owned();
+    let right_only = format_side_by_side_row_ansi(
+        &SideBySideRow { left: None, right: Some(added) },
+        RowSyntax::default(),
+        2,
+        24,
+        &git,
+        &mut buffer,
+    )
+    .to_owned();
     assert!(right_only.contains("48;2;20;58;45"));
     assert!(right_only.contains("48;2;36;100;70"));
     assert!(!right_only.contains("48;2;70;38;42"));
@@ -157,8 +169,14 @@ fn ansi16_side_by_side_diff_stays_foreground_only() {
     let git = GitStyles::new_for(DiffTheme::Dark, DiffColorLevel::Ansi16);
     let added = test_diff_line(DiffDisplayKind::Addition, None, Some(3), "new value");
     let mut buffer = String::new();
-    let rendered =
-        format_side_by_side_row_ansi(&SideBySideRow { left: None, right: Some(added) }, 2, 24, &git, &mut buffer);
+    let rendered = format_side_by_side_row_ansi(
+        &SideBySideRow { left: None, right: Some(added) },
+        RowSyntax::default(),
+        2,
+        24,
+        &git,
+        &mut buffer,
+    );
 
     assert!(!rendered.contains("48;"), "ANSI16 must not paint a background: {rendered:?}");
     assert!(!rendered.contains("49m"), "ANSI16 must not emit background resets: {rendered:?}");

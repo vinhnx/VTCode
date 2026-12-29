@@ -208,6 +208,7 @@ async fn cancelling_url_guard_restores_previous_palette() {
     let mut palette_state: Option<ActivePalette> = Some(ActivePalette::Theme {
         mode: ThemePaletteMode::Select,
         original_theme_id: theme::DEFAULT_THEME_ID.to_string(),
+        original_diff_palette: Default::default(),
     });
     let mut config = runtime_config();
     let mut vt_cfg = None;

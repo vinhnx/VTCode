@@ -38,6 +38,9 @@
 //! For very large outputs, files are saved to the user cache's
 //! `large-output/<session_hash>/call_<id>.output`
 //! with a notification displayed to the client.
+/// Visible source bytes of one diff that still get syntax colors. Printing is
+/// synchronous, so larger diffs keep their row tints only.
+const MAX_DIFF_SYNTAX_BYTES: usize = 50_000;
 const INLINE_STREAM_MAX_LINES: usize = 30;
 /// Number of head lines to show for run-command output previews
 const RUN_COMMAND_HEAD_PREVIEW_LINES: usize = 3;
@@ -116,8 +119,8 @@ pub(crate) use diff_blocks::{render_diff_content_block, select_line_style_for_ki
 #[cfg(test)]
 pub(crate) use diff_format::format_diff_line_with_gutter;
 pub(crate) use diff_format::{
-    diff_display_text, format_diff_line_with_gutter_to_width, highlight_diff_content, select_render_line_style,
-    should_show_diff_gutter,
+    RowSyntax, diff_display_text, format_diff_line_with_gutter_to_width, highlight_diff_content,
+    select_render_line_style, should_show_diff_gutter,
 };
 pub(crate) use diff_paths::{
     is_generic_diff_review_label, is_pretruncated_diff_content, line_exceeds_wrap_safety_cap, parse_omitted_line_count,

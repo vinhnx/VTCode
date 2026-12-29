@@ -1,56 +1,41 @@
 //! Split from streams.rs; see module docs there.
 
 use super::*;
+use vtcode_ui::tui::utils::diff_syntax::{SyntaxSegment, diff_text_runs};
 
-/// Paint `content` in `style`, with `word_bg` behind the changed `word_ranges`.
+/// Syntax of the source line that a row shows, and the byte offset at which the
+/// row starts in it (non-zero for wrapped panes).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RowSyntax<'a> {
+    pub(crate) segments: Option<&'a [SyntaxSegment]>,
+    pub(crate) offset: usize,
+}
+
+/// Paint `content` in `style` under its syntax colors, with `word_bg` behind the
+/// changed `word_ranges`.
 pub(crate) fn highlight_diff_content(
     content: &str,
     style: AnsiStyle,
+    syntax: RowSyntax<'_>,
     word_ranges: &[(usize, usize)],
     word_bg: Option<anstyle::Color>,
 ) -> Option<String> {
-    // ANSI16/no-color styles have no background, so there is no tint or word
-    // chip to paint. Return `None` so the caller falls through to the
-    // foreground fallback body style.
-    if content.is_empty() {
+    // Without a tint or syntax there is nothing to layer. Return `None` so the
+    // caller falls through to the foreground fallback body style.
+    if content.is_empty() || (style.get_bg_color().is_none() && syntax.segments.is_none()) {
         return None;
     }
-    style.get_bg_color()?;
     let mut out = String::with_capacity(content.len() + 16);
     // Reset first so no prior SGR state bleeds into this run.
     out.push_str(&Reset.to_string());
-
-    let Some(word_bg) = word_bg.filter(|_| !word_ranges.is_empty()) else {
-        out.push_str(&style.render().to_string());
-        out.push_str(content);
-        out.push_str(&Reset.to_string());
-        return Some(out);
-    };
-
-    // Two-level: line tint on unchanged spans; stronger chip on changed.
-    let mut cursor = 0usize;
-    for &(start, end) in word_ranges {
-        let start = start.min(content.len());
-        let end = end.min(content.len()).max(start);
-        if start > cursor {
-            out.push_str(&style.render().to_string());
-            out.push_str(&content[cursor..start]);
-            out.push_str(&Reset.to_string());
-        }
-        if end > start {
-            out.push_str(&style.bg_color(Some(word_bg)).render().to_string());
-            out.push_str(&content[start..end]);
-            out.push_str(&Reset.to_string());
-        }
-        cursor = end.max(cursor);
-    }
-    if cursor < content.len() {
-        out.push_str(&style.render().to_string());
-        out.push_str(&content[cursor..]);
+    for run in diff_text_runs(content, style, syntax.segments, syntax.offset, word_ranges, word_bg) {
+        out.push_str(&run.style.render().to_string());
+        out.push_str(&content[run.range]);
         out.push_str(&Reset.to_string());
     }
     Some(out)
 }
+
 pub(crate) fn diff_display_text(line: &DiffDisplayLine, line_number_width: usize, show_gutter: bool) -> String {
     if show_gutter || !line.kind.is_diff() {
         return line.numbered_text(line_number_width);
@@ -109,6 +94,7 @@ pub(crate) fn format_diff_line_with_gutter<'a>(
         line_number_width,
         word_bg,
         git_styles,
+        RowSyntax::default(),
         None,
         true,
         false,
@@ -126,6 +112,7 @@ pub(crate) fn format_diff_line_with_gutter_to_width<'a>(
     line_number_width: usize,
     word_bg: Option<anstyle::Color>,
     git_styles: &GitStyles,
+    syntax: RowSyntax<'_>,
     target_width: Option<usize>,
     show_gutter: bool,
     wrap_for_reflow: bool,
@@ -145,11 +132,6 @@ pub(crate) fn format_diff_line_with_gutter_to_width<'a>(
                 target_width.map_or(MAX_LINE_LENGTH, |width| width.min(MAX_LINE_LENGTH))
             };
             let text = line.numbered_text(line_number_width);
-            let text = if wrap_for_reflow && text.contains("lines omitted") && !text.contains("review full diff") {
-                format!("{text} — review full diff")
-            } else {
-                text
-            };
             let text = if display_width(&text) > max_width {
                 truncate_with_ellipsis(&text, max_width, "...")
             } else {
@@ -244,7 +226,7 @@ pub(crate) fn format_diff_line_with_gutter_to_width<'a>(
     } else {
         &[]
     };
-    if let Some(highlighted) = highlight_diff_content(content, body_style, word_ranges, word_bg) {
+    if let Some(highlighted) = highlight_diff_content(content, body_style, syntax, word_ranges, word_bg) {
         out.push_str(&highlighted);
     } else {
         let _ = write!(out, "{}", body_style.render());

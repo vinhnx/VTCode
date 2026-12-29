@@ -360,9 +360,9 @@ impl<'a> InlineModalProcessor<'a> {
 
     fn restore_palette(&mut self, renderer: &mut AnsiRenderer, palette: ActivePalette) -> Result<()> {
         match palette {
-            ActivePalette::Theme { mode, original_theme_id } => {
+            ActivePalette::Theme { mode, original_theme_id, original_diff_palette } => {
                 if show_theme_palette(renderer, mode)? {
-                    *self.palette.state = Some(ActivePalette::Theme { mode, original_theme_id });
+                    *self.palette.state = Some(ActivePalette::Theme { mode, original_theme_id, original_diff_palette });
                 }
             }
             ActivePalette::Sessions { mode, listings, limit, show_all } => {

@@ -215,6 +215,7 @@ impl Session {
                 self.theme = theme.clone();
                 self.styles.set_theme(theme);
                 self.retint_lines_for_theme_change(&previous_theme);
+                self.repaint_diffs_for_active_palette();
                 self.ensure_prompt_style_color();
                 self.invalidate_header_cache();
                 self.invalidate_transcript_cache();

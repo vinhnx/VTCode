@@ -1,5 +1,7 @@
+use crate::tui::utils::diff_styles::ratatui_color_to_anstyle;
 use ratatui::prelude::*;
 use vtcode_commons::activity_summary::{RAN, RUNNING};
+use vtcode_commons::diff_theme::is_diff_marker_fg;
 
 use super::super::message::{MessageLine, TranscriptLine};
 use crate::tui::core_tui::types::InlineMessageKind;
@@ -243,7 +245,7 @@ pub(super) fn diff_row_bg(spans: &[Span<'_>]) -> Option<Color> {
 /// foreground-only fallback.
 ///
 /// Matches `---`/`+++`/`@@` headers and `+`/`-` bodies by marker plus a diff
-/// foreground (red/green/cyan family) so fg-only rows stay exempt from DIM
+/// foreground (red/green/cyan family or a diff palette marker) so fg-only rows stay exempt from DIM
 /// and prose justification. Ordinary bullets (`- foo`) or tool output
 /// without a diff fg never match.
 pub(super) fn is_diff_row_spans(spans: &[Span<'_>]) -> bool {
@@ -269,20 +271,12 @@ pub(super) fn is_diff_row_spans(spans: &[Span<'_>]) -> bool {
     spans.iter().any(|span| {
         matches!(
             span.style.fg,
-            Some(
-                Color::Red
-                    | Color::LightRed
-                    | Color::Green
-                    | Color::LightGreen
-                    | Color::Cyan
-                    | Color::LightCyan
-                    | Color::Rgb(255, 90, 90)
-                    | Color::Rgb(255, 180, 180)
-                    | Color::Rgb(85, 255, 85)
-                    | Color::Rgb(140, 20, 25)
-                    | Color::Rgb(0, 92, 43)
-            )
-        ) || (is_header && matches!(span.style.fg, Some(Color::Indexed(_))))
+            Some(Color::Red | Color::LightRed | Color::Green | Color::LightGreen | Color::Cyan | Color::LightCyan)
+        ) || span
+            .style
+            .fg
+            .is_some_and(|color| is_diff_marker_fg(ratatui_color_to_anstyle(color)))
+            || (is_header && matches!(span.style.fg, Some(Color::Indexed(_))))
     })
 }
 
@@ -397,6 +391,8 @@ mod tests {
         assert!(is_diff_row_spans(&[fg_span("+ light insertion", Color::Rgb(0, 92, 43))]));
         assert!(is_diff_row_spans(&[fg_span("- light deletion", Color::Rgb(140, 20, 25))]));
         assert!(is_diff_row_spans(&[fg_span("+ dark insertion", Color::Rgb(85, 255, 85))]));
+        assert!(is_diff_row_spans(&[fg_span("+ colorblind insertion", Color::Rgb(81, 184, 224))]));
+        assert!(is_diff_row_spans(&[fg_span("- colorblind deletion", Color::Indexed(210))]));
         assert!(is_diff_row_spans(&[fg_span("@@ -100 +100 @@", Color::Cyan)]));
         assert!(is_diff_row_spans(&[fg_span("--- a/README.md", Color::LightRed)]));
         assert!(is_diff_row_spans(&[fg_span("+++ b/main.rs", Color::Indexed(42))]));

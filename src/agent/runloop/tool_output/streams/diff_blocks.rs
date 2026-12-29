@@ -1,6 +1,7 @@
 //! Split from streams.rs; see module docs there.
 
 use super::*;
+use vtcode_ui::tui::utils::diff_syntax::DiffSyntax;
 
 #[allow(
     clippy::too_many_arguments,
@@ -54,6 +55,11 @@ pub(crate) fn render_diff_content_block(
         advertise_full_review(&mut bounded_lines, &notice);
     }
     let lines_slice = bounded_lines.as_slice();
+    let syntax = if renderer.capabilities().supports_color() && has_row_background {
+        visible_syntax(lines_slice, &review_path, git_styles)
+    } else {
+        DiffSyntax::default()
+    };
     let safety_capped = can_expand_full
         && lines_slice
             .iter()
@@ -62,7 +68,7 @@ pub(crate) fn render_diff_content_block(
     let result = if renderer.diff_preview_mode() == vtcode_commons::ui_protocol::DiffPreviewMode::SideBySide
         && diff_side_by_side_fits(available_width)
     {
-        render_diff_content_side_by_side(renderer, lines_slice, git_styles, fallback_style)
+        render_diff_content_side_by_side(renderer, lines_slice, &syntax, git_styles, fallback_style)
     } else {
         // Without ANSI styling the row tint and foreground fallback disappear,
         // so keep the marker/line-number gutter as the only remaining add/delete
@@ -70,6 +76,7 @@ pub(crate) fn render_diff_content_block(
         render_diff_content_inline(
             renderer,
             lines_slice,
+            &syntax,
             tool_name,
             git_styles,
             ls_styles,
@@ -94,6 +101,18 @@ pub(crate) fn render_diff_content_block(
     result
 }
 
+/// Syntax of the rows about to be printed.
+fn visible_syntax(lines: &[DiffDisplayLine], file_path: &str, git_styles: &GitStyles) -> DiffSyntax {
+    if lines.iter().map(|line| line.text.len()).sum::<usize>() > MAX_DIFF_SYNTAX_BYTES {
+        return DiffSyntax::default();
+    }
+    let mut syntax = DiffSyntax::highlight(lines, file_path);
+    if !git_styles.context_syntax {
+        syntax.retain(|index| lines[index].kind == DiffDisplayKind::Addition);
+    }
+    syntax
+}
+
 /// Turns the omission row into the notice that opens the full review.
 fn advertise_full_review(lines: &mut [DiffDisplayLine], notice: &str) {
     for line in lines.iter_mut().filter(|line| line.kind == DiffDisplayKind::Metadata) {
@@ -110,6 +129,7 @@ fn advertise_full_review(lines: &mut [DiffDisplayLine], notice: &str) {
 fn render_diff_content_inline(
     renderer: &mut AnsiRenderer,
     lines_slice: &[DiffDisplayLine],
+    syntax: &DiffSyntax,
     tool_name: Option<&str>,
     git_styles: &GitStyles,
     ls_styles: &LsStyles,
@@ -130,7 +150,7 @@ fn render_diff_content_inline(
     };
     let mut formatted_buffer = String::with_capacity(256);
     let mut display_buffer = String::with_capacity(256);
-    for line in lines_slice {
+    for (index, line) in lines_slice.iter().enumerate() {
         display_buffer.clear();
         let raw_line = diff_display_text(line, line_number_width, show_gutter);
         if raw_line.is_empty() {
@@ -174,6 +194,7 @@ fn render_diff_content_inline(
                 line_number_width,
                 word_bg,
                 git_styles,
+                RowSyntax { segments: syntax.line(index), offset: 0 },
                 target_width,
                 show_gutter,
                 wrap_for_reflow,
@@ -217,9 +238,16 @@ fn render_diff_content_inline(
 fn render_diff_content_side_by_side(
     renderer: &mut AnsiRenderer,
     lines_slice: &[DiffDisplayLine],
+    syntax: &DiffSyntax,
     git_styles: &GitStyles,
     fallback_style: MessageStyle,
 ) -> Result<()> {
+    // The right pane shows every unchanged and added line, in order.
+    let mut new_side = lines_slice
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| matches!(line.kind, DiffDisplayKind::Context | DiffDisplayKind::Addition))
+        .map(|(index, _)| index);
     let rows = side_by_side_rows(lines_slice);
     let line_number_width = diff_display_line_number_width(lines_slice);
     let color_enabled = renderer.capabilities().supports_color();
@@ -239,13 +267,24 @@ fn render_diff_content_side_by_side(
     };
     let body_width = pane_width.saturating_sub(pane_gutter_width(line_number_width));
     let rows = rows.into_iter().flat_map(|row| {
-        if wrap_for_reflow {
+        let segments = row
+            .right
+            .as_ref()
+            .and_then(|_| new_side.next())
+            .and_then(|index| syntax.line(index));
+        let parts = if wrap_for_reflow {
             wrap_side_by_side_row(row, body_width)
         } else {
             vec![row]
-        }
+        };
+        let mut next_offset = 0usize;
+        parts.into_iter().map(move |part| {
+            let offset = next_offset;
+            next_offset += part.right.as_ref().map_or(0, |line| line.text.len());
+            (part, RowSyntax { segments, offset })
+        })
     });
-    for row in rows {
+    for (row, row_syntax) in rows {
         display_buffer.clear();
         let raw_line = format_side_by_side_row_plain_to_width(&row, line_number_width, pane_width);
         if raw_line.is_empty() {
@@ -280,7 +319,14 @@ fn render_diff_content_side_by_side(
         // Pass a bg-less override so an empty left/right cell cannot inherit
         // the sibling pane's tint via the line-level style.
         let rendered_owned = if color_enabled && !was_truncated {
-            Some(format_side_by_side_row_ansi(&row, line_number_width, pane_width, git_styles, &mut formatted_buffer))
+            Some(format_side_by_side_row_ansi(
+                &row,
+                row_syntax,
+                line_number_width,
+                pane_width,
+                git_styles,
+                &mut formatted_buffer,
+            ))
         } else {
             None
         };
@@ -392,6 +438,7 @@ fn pane_cell_plain(line: Option<&DiffDisplayLine>, number_width: usize, pane_wid
 /// ANSI-styled dual-pane row with per-pane backgrounds.
 pub(crate) fn format_side_by_side_row_ansi<'a>(
     row: &SideBySideRow,
+    syntax: RowSyntax<'_>,
     number_width: usize,
     pane_width: usize,
     git_styles: &GitStyles,
@@ -419,8 +466,8 @@ pub(crate) fn format_side_by_side_row_ansi<'a>(
         return out.as_str();
     }
 
-    let left = format_side_by_side_pane_ansi(row.left.as_ref(), number_width, pane_width, git_styles);
-    let right = format_side_by_side_pane_ansi(row.right.as_ref(), number_width, pane_width, git_styles);
+    let left = format_side_by_side_pane_ansi(row.left.as_ref(), syntax, number_width, pane_width, git_styles);
+    let right = format_side_by_side_pane_ansi(row.right.as_ref(), syntax, number_width, pane_width, git_styles);
     // Start the row with a full reset + default bg so nothing carries over
     // from the previous line.
     out.push_str(reset_background);
@@ -443,6 +490,7 @@ fn diff_background_reset(git_styles: &GitStyles) -> &'static str {
 
 fn format_side_by_side_pane_ansi(
     line: Option<&DiffDisplayLine>,
+    syntax: RowSyntax<'_>,
     number_width: usize,
     pane_width: usize,
     git_styles: &GitStyles,
@@ -477,8 +525,11 @@ fn format_side_by_side_pane_ansi(
     // Avoid DIM: its attenuation is terminal-dependent and can fail contrast
     // against the stronger intraline background.
     let gutter_style = AnsiStyle::new().fg_color(Some(git_styles.gutter_fg)).bg_color(bg);
-    // Changed text shares the marker foreground; color-capable rows add the row
-    // tint and reserve the stronger tint for changed spans.
+    // The syntax belongs to the new side; deleted text stays neutral.
+    let syntax = match line.kind {
+        DiffDisplayKind::Deletion => RowSyntax::default(),
+        _ => syntax,
+    };
     let body_style = match line.kind {
         DiffDisplayKind::Addition => git_styles.add.unwrap_or_default(),
         DiffDisplayKind::Deletion => git_styles.remove.unwrap_or_default(),
@@ -493,7 +544,7 @@ fn format_side_by_side_pane_ansi(
     // Skip chips on truncated rows — `changed` offsets are into the original
     // text and would highlight the wrong slice after truncation.
     let word_ranges: &[(usize, usize)] = if truncated { &[] } else { &line.changed };
-    match highlight_diff_content(&body, body_style, word_ranges, word_bg) {
+    match highlight_diff_content(&body, body_style, syntax, word_ranges, word_bg) {
         Some(hl) => {
             out.push_str(&hl);
         }

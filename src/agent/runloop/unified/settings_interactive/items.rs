@@ -136,6 +136,7 @@ static CURATED_GROUPS: &[CuratedSettingsGroup] = &[
             "ui.terminal_title.global_indicator",
             "ui.busy_enter_behavior",
             "ui.color_scheme_mode",
+            "ui.diff_palette",
             "ui.fullscreen.mouse_capture",
             "ui.fullscreen.copy_on_select",
             "ui.fullscreen.scroll_speed",
