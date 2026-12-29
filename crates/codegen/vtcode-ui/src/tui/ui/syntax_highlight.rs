@@ -32,7 +32,7 @@
 //! - Input guardrails prevent highlighting huge files
 //! - Parser state preserved across multiline constructs
 
-use crate::tui::ui::theme::get_syntax_theme_for_ui_theme;
+use crate::tui::ui::theme::{get_syntax_theme_for_ui_theme, is_light_theme};
 use anstyle::{Ansi256Color, AnsiColor, Effects, RgbColor, Style as AnstyleStyle};
 use std::sync::LazyLock;
 use syntect::highlighting::{FontStyle, Highlighter, Theme, ThemeSet};
@@ -43,6 +43,9 @@ use vtcode_commons::ansi_codes::RESET;
 
 /// Default syntax highlighting theme
 const DEFAULT_THEME_NAME: &str = "base16-ocean.dark";
+
+/// Stand-in for a light syntax theme that is not bundled.
+const DEFAULT_LIGHT_THEME_NAME: &str = "InspiredGitHub";
 
 /// Input size guardrail - skip highlighting for files > 512 KB
 const MAX_INPUT_SIZE_BYTES: usize = 512 * 1024;
@@ -181,7 +184,21 @@ pub fn should_highlight(code: &str) -> bool {
 /// Based on OpenAI Codex PRs #11447 and #12581.
 #[inline]
 pub fn get_active_syntax_theme() -> &'static str {
-    get_syntax_theme_for_ui_theme(&crate::tui::ui::theme::active_theme_id())
+    bundled_syntax_theme(&crate::tui::ui::theme::active_theme_id())
+}
+
+/// The syntax theme for `ui_theme`, or a bundled one of the same lightness when
+/// the recommended theme is not in the theme set. A light stand-in under a dark
+/// UI theme would paint near-white diff rows and near-black code.
+fn bundled_syntax_theme(ui_theme: &str) -> &'static str {
+    let recommended = get_syntax_theme_for_ui_theme(ui_theme);
+    if SHARED_THEME_SET.themes.contains_key(recommended) {
+        recommended
+    } else if is_light_theme(ui_theme) {
+        DEFAULT_LIGHT_THEME_NAME
+    } else {
+        DEFAULT_THEME_NAME
+    }
 }
 
 /// Raw RGB diff backgrounds extracted from syntax theme scopes.
@@ -448,6 +465,27 @@ mod tests {
     fn test_get_active_syntax_theme() {
         let theme = get_active_syntax_theme();
         assert!(!theme.is_empty());
+    }
+
+    #[test]
+    fn every_ui_theme_gets_a_bundled_syntax_theme() {
+        let mut stand_ins = [0_usize; 2];
+        for id in crate::tui::ui::theme::available_themes() {
+            let name = bundled_syntax_theme(id);
+            let theme = SHARED_THEME_SET
+                .themes
+                .get(name)
+                .unwrap_or_else(|| panic!("{id}: {name} is not bundled"));
+            if name == get_syntax_theme_for_ui_theme(id) {
+                continue;
+            }
+            // A stand-in follows the UI theme; a bundled recommendation is kept.
+            let background = theme.settings.background.expect("bundled themes set a background");
+            let is_light = u16::from(background.r) + u16::from(background.g) + u16::from(background.b) > 3 * 127;
+            assert_eq!(is_light, is_light_theme(id), "{id}: {name}");
+            stand_ins[usize::from(is_light)] += 1;
+        }
+        assert!(stand_ins.iter().all(|&count| count > 0), "no dark or no light stand-in: {stand_ins:?}");
     }
 
     #[test]

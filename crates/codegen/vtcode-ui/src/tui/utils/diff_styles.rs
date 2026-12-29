@@ -669,4 +669,32 @@ mod tests {
         assert_eq!(light_preview, DiffTheme::Light);
         assert_eq!(light_theme, DiffTheme::Light);
     }
+
+    #[test]
+    #[serial_test::serial(theme_runtime)]
+    fn changed_text_is_readable_under_every_built_in_theme() {
+        use crate::theme::{active_theme_id, available_themes, set_active_theme};
+
+        let original = active_theme_id();
+        let mut unreadable = Vec::new();
+        for id in available_themes() {
+            set_active_theme(id).expect("built-in theme");
+            let context = diff_render_style_context_for(
+                active_diff_theme(),
+                DiffColorLevel::TrueColor,
+                diff_scope_background_rgbs(),
+            );
+            for kind in [DiffLineType::Insert, DiffLineType::Delete] {
+                let text = style_source_text(kind, context);
+                let foreground = test_color_rgb(text.fg.expect("text foreground"));
+                let row = test_color_rgb(text.bg.expect("row background"));
+                if contrast_ratio(foreground, row) < 4.5 {
+                    unreadable.push(format!("{id} {kind:?}: {foreground:?} on {row:?}"));
+                }
+            }
+        }
+        set_active_theme(&original).expect("restore the previously active theme");
+
+        assert!(unreadable.is_empty(), "{unreadable:#?}");
+    }
 }

@@ -206,8 +206,8 @@ both the file-edit approval overlay and expanded tool-output diffs in the transc
 detected `git diff` shell output).
 
 For a dark, colorblind-friendly diff palette, set `VTCODE_DIFF_PALETTE=colorblind-dark` before starting VT Code. Added
-lines use blue/cyan and removed lines use orange; the default remains the terminal-adaptive palette. Unknown values are
-ignored and use the default.
+lines use blue/cyan and removed lines use orange; the default remains the terminal-adaptive palette. A terminal with only
+16 colors shows bright blue and bright yellow. Unknown values are ignored and use the default.
 
 Large previews remain inspectable: VT Code bounds rendered rows with a head/tail omission marker and can skip expensive
 syntax or intraline work without suppressing the underlying diff. In a preview overlay, use Up/Down or PageUp/PageDown

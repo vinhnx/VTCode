@@ -33,11 +33,12 @@ impl DiffPalette {
 
 #[cfg(test)]
 mod diff_palette_tests {
-    use anstyle::{Color, RgbColor};
+    use anstyle::{AnsiColor, Color, RgbColor};
 
     use super::{
         DiffColorLevel, DiffPalette, DiffTheme, diff_add_bg_with_palette, diff_add_fg_with_palette,
-        diff_del_bg_with_palette,
+        diff_add_word_bg_with_palette, diff_del_bg_with_palette, diff_del_fg_with_palette,
+        diff_del_word_bg_with_palette,
     };
 
     #[test]
@@ -56,6 +57,52 @@ mod diff_palette_tests {
         assert_eq!(diff_add_bg_with_palette(theme, level, palette), Color::Rgb(RgbColor(15, 48, 76)));
         assert_eq!(diff_del_bg_with_palette(theme, level, palette), Color::Rgb(RgbColor(72, 40, 18)));
         assert_eq!(diff_add_fg_with_palette(theme, level, palette), Color::Rgb(RgbColor(88, 190, 255)));
+    }
+
+    #[test]
+    fn colorblind_dark_foregrounds_stay_within_sixteen_colors() {
+        let add = diff_add_fg_with_palette(DiffTheme::Dark, DiffColorLevel::Ansi16, DiffPalette::ColorblindDark);
+        let del = diff_del_fg_with_palette(DiffTheme::Dark, DiffColorLevel::Ansi16, DiffPalette::ColorblindDark);
+
+        assert_eq!(add, Color::Ansi(AnsiColor::BrightBlue));
+        assert_eq!(del, Color::Ansi(AnsiColor::BrightYellow));
+    }
+
+    #[test]
+    fn colorblind_dark_foregrounds_are_readable_on_the_row_and_the_changed_words() {
+        type PaletteColor = fn(DiffTheme, DiffColorLevel, DiffPalette) -> Color;
+        let sides: [(&str, PaletteColor, [PaletteColor; 2]); 2] = [
+            ("add", diff_add_fg_with_palette, [diff_add_bg_with_palette, diff_add_word_bg_with_palette]),
+            ("delete", diff_del_fg_with_palette, [diff_del_bg_with_palette, diff_del_word_bg_with_palette]),
+        ];
+        for (side, foreground, backgrounds) in sides {
+            let resolve =
+                |color: PaletteColor| color(DiffTheme::Dark, DiffColorLevel::TrueColor, DiffPalette::ColorblindDark);
+            for background in backgrounds {
+                let (foreground, background) = (resolve(foreground), resolve(background));
+                let ratio = contrast_ratio(foreground, background);
+                assert!(ratio >= 4.5, "{side}: {foreground:?} on {background:?} is {ratio:.2}");
+            }
+        }
+    }
+
+    fn contrast_ratio(foreground: Color, background: Color) -> f32 {
+        let luminance = |color: Color| {
+            let Color::Rgb(RgbColor(red, green, blue)) = color else {
+                panic!("true color expected, got {color:?}");
+            };
+            let linear = |component: u8| {
+                let value = f32::from(component) / 255.0;
+                if value <= 0.04045 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        };
+        let (foreground, background) = (luminance(foreground), luminance(background));
+        (foreground.max(background) + 0.05) / (foreground.min(background) + 0.05)
     }
 }
 
@@ -165,6 +212,14 @@ fn capability_color(rgb: (u8, u8, u8), theme: DiffTheme, level: DiffColorLevel) 
     }
 }
 
+/// Colorblind foreground: `named` where the terminal has only sixteen colors.
+fn colorblind_dark_fg(rgb: (u8, u8, u8), named: AnsiColor, theme: DiffTheme, level: DiffColorLevel) -> Color {
+    match level {
+        DiffColorLevel::Ansi16 => Color::Ansi(named),
+        DiffColorLevel::TrueColor | DiffColorLevel::Ansi256 => capability_color(rgb, theme, level),
+    }
+}
+
 /// Foreground color for an addition marker or fallback body.
 pub fn diff_add_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
     diff_add_fg_with_palette(theme, level, DiffPalette::detect())
@@ -173,7 +228,7 @@ pub fn diff_add_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 /// Foreground color for an addition in the selected diff palette.
 pub fn diff_add_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((88, 190, 255), theme, level);
+        return colorblind_dark_fg((88, 190, 255), AnsiColor::BrightBlue, theme, level);
     }
     match level {
         DiffColorLevel::Ansi16 => Color::Ansi(if theme.is_light() {
@@ -195,7 +250,7 @@ pub fn diff_del_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 /// Foreground color for a deletion in the selected diff palette.
 pub fn diff_del_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((255, 174, 96), theme, level);
+        return colorblind_dark_fg((255, 174, 96), AnsiColor::BrightYellow, theme, level);
     }
     match level {
         DiffColorLevel::Ansi16 => Color::Ansi(if theme.is_light() {
@@ -293,7 +348,7 @@ pub fn diff_add_word_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 /// Stronger addition-token background in the selected diff palette.
 pub fn diff_add_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((26, 91, 137), theme, level);
+        return capability_color((22, 72, 108), theme, level);
     }
     match theme {
         DiffTheme::Dark => capability_color((36, 100, 70), theme, level),
@@ -309,7 +364,7 @@ pub fn diff_del_word_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 /// Stronger deletion-token background in the selected diff palette.
 pub fn diff_del_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette == DiffPalette::ColorblindDark && !theme.is_light() {
-        return capability_color((134, 72, 32), theme, level);
+        return capability_color((116, 62, 28), theme, level);
     }
     match theme {
         DiffTheme::Dark => capability_color((140, 52, 58), theme, level),

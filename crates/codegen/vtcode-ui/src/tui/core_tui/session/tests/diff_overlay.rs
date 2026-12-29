@@ -522,7 +522,8 @@ fn diff_overlay_paints_the_theme_background_behind_every_cell() {
         };
         let mut session = AppSession::new(theme, None, VIEW_ROWS);
         session.core.appearance.diff_preview_mode = layout;
-        open_unified_review(&mut session, "notes.md", "@@ -1,2 +1,2 @@\n same\n-old\n+new\n");
+        // Plain text has no syntax colors, so its rows show the theme's own.
+        open_unified_review(&mut session, "notes.txt", "@@ -1,2 +1,2 @@\n same\n-old\n+new\n");
         session.core.apply_view_rows(VIEW_ROWS);
         let mut terminal = Terminal::new(TestBackend::new(VIEW_WIDTH, VIEW_ROWS)).expect("test terminal");
         let frame = terminal.draw(|frame| session.render(frame)).expect("draw");
