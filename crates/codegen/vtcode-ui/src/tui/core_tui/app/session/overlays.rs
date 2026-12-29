@@ -82,6 +82,17 @@ impl AppSession {
         self.set_task_panel_visible(target);
     }
 
+    /// Show the goal panel, or hide it when it is showing. Without a goal
+    /// there is nothing to show.
+    pub(super) fn toggle_goal_panel(&mut self) {
+        if self.transient_host.is_visible(TransientSurface::GoalPanel) {
+            self.close_transient_surface(TransientSurface::GoalPanel);
+        } else if self.core.goal_tracker().is_some() {
+            self.show_transient_surface(TransientSurface::GoalPanel);
+        }
+        self.core.mark_dirty();
+    }
+
     pub(super) fn visible_transient_surface(&self) -> Option<TransientSurface> {
         self.transient_host.top()
     }

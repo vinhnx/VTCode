@@ -77,13 +77,16 @@ elapsed time and token usage while active.
 
 | Command | Purpose |
 | --- | --- |
-| `/goal` | Show the thread goal (status, objective, elapsed time, token usage) |
+| `/goal` | Show or hide the goal panel (status, objective, elapsed time, token usage) |
 | `/goal <objective>` | Set a goal and start working; replacing an unfinished goal asks for confirmation |
 | `/goal pause` | Pause the loop (the clock stops) |
 | `/goal resume` | Resume a paused goal and continue working |
 | `/goal edit` | Show the saved objective (`/goal <text>` replaces it) |
 | `/goal clear` | Clear the goal entirely |
 | `/goal budget [<tokens>\|0 to clear]` | Show, set, or clear the token budget |
+
+In the CLI, `/goal` opens the goal panel below the composer and closes it when it is open; clicking the goal row does
+the same. The panel updates live, so it adds nothing to the transcript.
 
 In the CLI, `/goal` remains available while a task is running. Status and control commands update the
 shared goal immediately; setting or resuming a goal steers its activation prompt into the active turn

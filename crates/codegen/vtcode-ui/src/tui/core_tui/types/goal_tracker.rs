@@ -28,4 +28,6 @@ pub struct GoalTrackerRow {
     pub progress: Vec<String>,
     /// Objective, or the pause note while paused. Truncated to fit first.
     pub detail: String,
+    /// Body lines of the goal panel that a click on the row opens.
+    pub panel: Vec<String>,
 }

@@ -733,6 +733,7 @@ fn track_goal(session: &mut Session, tone: GoalTrackerTone) {
         status: "Status".into(),
         progress: vec!["17m".into()],
         detail: "Ship the release ".repeat(20),
+        panel: vec!["1234 tokens · automatic turn 2/12".into(), "Ship the release".into()],
     })));
 }
 
@@ -748,7 +749,6 @@ fn the_goal_row_offers_the_step_its_state_allows() {
         for (busy, target, command) in [
             (false, label, format!("/goal {label}")),
             (true, label, format!("/goal {label}")),
-            (true, "Status", "/goal status".to_owned()),
         ] {
             let mut session = build_session();
             session.handle_command(InlineCommand::SetInput("my draft".into()));
@@ -773,6 +773,67 @@ fn the_goal_row_offers_the_step_its_state_allows() {
             assert_eq!(session.core.input_manager.content(), "my draft");
         }
     }
+}
+
+#[test]
+fn a_goal_row_click_toggles_the_panel_and_sends_nothing() {
+    for busy in [false, true] {
+        let mut session = build_session();
+        session.handle_command(InlineCommand::SetInput("my draft".into()));
+        track_goal(&mut session, GoalTrackerTone::Active);
+        session.handle_core_command(CoreInlineCommand::SetTurnActive(busy));
+        let lines = session.core.lines.len();
+
+        for _ in 0..3 {
+            let at = locate(&draw(&mut session), "Status");
+            assert!(click(&mut session, at).is_empty(), "busy={busy}");
+            let screen = rendered_buffer_text(&draw(&mut session));
+            assert!(screen.contains("1234 tokens · automatic turn 2/12"), "busy={busy}:\n{screen}");
+
+            let hide = locate(&draw(&mut session), "hide");
+            assert!(click(&mut session, hide).is_empty());
+            let screen = rendered_buffer_text(&draw(&mut session));
+            assert!(!screen.contains("1234 tokens"), "busy={busy}:\n{screen}");
+        }
+
+        // The option is a click target of its own, apart from the toggle.
+        let (column, row) = locate(&draw(&mut session), "pause");
+        assert!(click(&mut session, (column - 1, row)).is_empty());
+        assert_eq!(session.visible_transient_surface(), None, "the gap between the two does nothing");
+        assert_eq!(click(&mut session, (column, row)).len(), 1);
+        assert_eq!(session.visible_transient_surface(), None, "an option leaves the panel as it was");
+
+        assert_eq!(session.core.lines.len(), lines, "the transcript stays as it was");
+        assert_eq!(session.core.input_manager.content(), "my draft");
+    }
+}
+
+#[test]
+fn the_goal_panel_follows_its_goal() {
+    let mut session = build_session();
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::ToggleGoalPanel),
+    });
+    assert_eq!(session.visible_transient_surface(), None, "no goal, no panel");
+
+    track_goal(&mut session, GoalTrackerTone::Active);
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::ToggleGoalPanel),
+    });
+    session.process_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    assert_eq!(session.core.input_manager.content(), "x", "typing still reaches the composer");
+    session.handle_command(InlineCommand::CloseTransient);
+    assert!(rendered_buffer_text(&draw(&mut session)).contains("1234 tokens"), "a host close keeps the panel");
+
+    session.toggle_task_panel();
+    assert!(!rendered_buffer_text(&draw(&mut session)).contains("1234 tokens"), "the newest panel is on top");
+    session.toggle_task_panel();
+    assert!(rendered_buffer_text(&draw(&mut session)).contains("1234 tokens"));
+
+    session.handle_command(InlineCommand::SetGoalTracker(None));
+    assert_eq!(session.visible_transient_surface(), None, "a cleared goal closes its panel");
+    track_goal(&mut session, GoalTrackerTone::Active);
+    assert_eq!(session.visible_transient_surface(), None, "a new goal does not reopen it");
 }
 
 #[test]

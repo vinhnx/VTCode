@@ -106,6 +106,8 @@ pub enum TransientRequest {
     SlashPalette,
     TaskPanel(TaskPanelTransientRequest),
     LocalAgents(LocalAgentsTransientRequest),
+    /// Show the goal panel, or hide it when it is showing.
+    ToggleGoalPanel,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -9,6 +9,7 @@ use vtcode_desktop_protocol::slash_command::{GoalSlashCommand, GoalSlashCommandP
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineListSelection, SubmittedInput};
 
+use crate::agent::runloop::unified::goal_tracker_view::present_goal_status;
 use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::stop_requests::{HostGoalHandles, StopHandleSlot, host_goal_handles};
 use crate::agent::runloop::unified::turn::session::slash_commands::{
@@ -136,7 +137,8 @@ impl BusyGoal {
             goal.token_total.load(std::sync::atomic::Ordering::Relaxed),
             consent,
         )?;
-        let mut lines = effect.lines;
+        let toggles_panel = matches!(command, GoalSlashCommand::Status);
+        let mut lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, renderer, handle);
         if effect.mutated
             && let Some(emitter) = &goal.emitter
             && let Err(error) = emitter.emit(tracker.to_goal_updated_event())
@@ -327,6 +329,40 @@ mod tests {
 
         let events = std::fs::read_to_string(fixture._dir.path().join("events.jsonl")).unwrap();
         assert!(events.contains("\"goal.updated\""), "busy mutations must emit goal updates");
+    }
+
+    #[tokio::test]
+    async fn goal_status_opens_the_panel_instead_of_filling_the_transcript() {
+        let mut fixture = fixture();
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), None, steerable_turn());
+        fixture.goal.tracker.lock().await.create_goal(
+            "goal-1".into(),
+            "Ship it".into(),
+            None,
+            0,
+            "2026-01-01T00:00:00Z".into(),
+        );
+        let mut run = async |command: &str| {
+            goal.handle_command(command.into(), &mut fixture.renderer, &fixture.handle)
+                .await
+                .unwrap();
+            let (mut toggles, mut printed) = (0, Vec::new());
+            while let Ok(command) = fixture.commands.try_recv() {
+                match command {
+                    InlineCommand::ShowTransient { .. } => toggles += 1,
+                    InlineCommand::AppendLine { segments, .. } => {
+                        printed.push(segments.iter().map(|segment| segment.text.as_str()).collect::<String>());
+                    }
+                    _ => {}
+                }
+            }
+            (toggles, printed.join("|"))
+        };
+
+        assert_eq!(run("/goal").await, (1, String::new()));
+        assert_eq!(run("/goal status").await, (1, String::new()));
+        let (toggles, printed) = run("/goal pause").await;
+        assert_eq!((toggles, printed.trim()), (0, "Goal paused."), "the row shows the rest");
     }
 
     #[tokio::test]

@@ -467,9 +467,9 @@ fn transient_input_state(request: &TransientRequest) -> Option<bool> {
         TransientRequest::FilePalette(request) => request.visible,
         TransientRequest::AgentPalette(request) => request.visible,
         TransientRequest::LocalAgents(request) => request.visible,
-        // The task panel is a passive surface; it keeps the input enabled and
-        // therefore must not hold bridge events while it is visible.
-        TransientRequest::TaskPanel(_) => None,
+        // The task and goal panels are passive surfaces; they keep the input
+        // enabled and therefore must not hold bridge events while visible.
+        TransientRequest::TaskPanel(_) | TransientRequest::ToggleGoalPanel => None,
     }
 }
 

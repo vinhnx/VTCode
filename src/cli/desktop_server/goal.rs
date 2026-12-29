@@ -78,11 +78,11 @@ pub(super) async fn handle_goal_execute(context: &ServiceContext, request: &Requ
     }
     let snapshot = guard.goal_snapshot();
     drop(guard);
-    let lines = effect.lines;
+    let lines = effect.lines.into_iter().chain(effect.status);
 
     let result = protocol::GoalExecuteResult {
         session_id: params.session_id,
-        lines: lines.into_iter().map(|(_, line)| line).collect(),
+        lines: lines.map(|(_, line)| line).collect(),
         mutated: effect.mutated,
         submit: effect.submit,
         goal: snapshot,

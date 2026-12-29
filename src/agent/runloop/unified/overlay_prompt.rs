@@ -34,7 +34,8 @@ impl OverlayAttention {
             | TransientRequest::HistoryPicker
             | TransientRequest::SlashPalette
             | TransientRequest::TaskPanel(_)
-            | TransientRequest::LocalAgents(_) => "VT Code".to_string(),
+            | TransientRequest::LocalAgents(_)
+            | TransientRequest::ToggleGoalPanel => "VT Code".to_string(),
         };
         match self {
             Self::Permission => NotificationEvent::PermissionPrompt {

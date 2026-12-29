@@ -427,6 +427,11 @@ impl InlineHandle {
         }));
     }
 
+    /// Show the goal panel, or hide it when it is showing.
+    pub fn toggle_goal_panel(&self) {
+        self.show_transient(TransientRequest::ToggleGoalPanel);
+    }
+
     pub fn show_local_agents(&self) {
         self.show_transient(TransientRequest::LocalAgents(LocalAgentsTransientRequest { visible: Some(true) }));
     }

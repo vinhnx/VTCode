@@ -131,6 +131,10 @@ impl Session {
                 self.local_agents_state.select_index(index);
                 is_open_next.then(|| self.selected_local_agent_inspect_event()).flatten()
             }
+            CtaCommand::ToggleGoalPanel => {
+                self.toggle_goal_panel();
+                None
+            }
             CtaCommand::Goal(argument) => {
                 let command = format!("/goal {argument}").into();
                 // Only the live channel is read while a turn runs.

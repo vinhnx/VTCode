@@ -57,6 +57,28 @@ fn finished_goal_reads_achieved_without_a_resume_hint() {
     assert_eq!(row.detail, "Ship the release");
 }
 
+#[test]
+fn the_panel_lists_usage_the_pause_note_and_the_whole_objective() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tracker = GoalTracker::new(dir.path().join("session-1"));
+    let objective = "Ship the release\nthen write the notes";
+    tracker.create_goal("goal-1".into(), objective.into(), Some(5_000), 0, "2026-01-01T00:00:00Z".into());
+    tracker.set_continuation_limit(12);
+    assert!(tracker.claim_auto_continue_turn(12).is_some());
+    tracker.record_token_observation(1_234);
+    assert_eq!(
+        goal_tracker_row(&tracker).unwrap().panel,
+        [
+            "1234/5000 tokens · automatic turn 1/12",
+            "Ship the release",
+            "then write the notes"
+        ]
+    );
+
+    assert!(tracker.pause_with_message(GoalPauseReason::User, "Paused by user.".into()));
+    assert_eq!(goal_tracker_row(&tracker).unwrap().panel[1], "Note: Paused by user.");
+}
+
 fn pushed_row(command: Option<InlineCommand>) -> Option<GoalTrackerRow> {
     match command {
         Some(InlineCommand::SetGoalTracker(row)) => row,
@@ -70,7 +92,12 @@ async fn view_task_pushes_changes_only_and_stops_when_the_tracker_drops() {
     let dir = tempfile::tempdir().unwrap();
     let tracker = Arc::new(Mutex::new(tracker_with_goal(&dir, None)));
     let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
-    let task = tokio::spawn(run_goal_tracker_view(Arc::downgrade(&tracker), InlineHandle::new_for_tests(sender), TICK));
+    let task = tokio::spawn(run_goal_tracker_view(
+        Arc::downgrade(&tracker),
+        Arc::default(),
+        InlineHandle::new_for_tests(sender),
+        TICK,
+    ));
 
     let first = pushed_row(commands.recv().await).expect("initial row");
     assert_eq!(first.status, "Pursuing");
@@ -105,6 +132,7 @@ async fn view_task_stops_when_the_ui_closes() {
     drop(commands);
     let task = tokio::spawn(run_goal_tracker_view(
         Arc::downgrade(&tracker),
+        Arc::default(),
         InlineHandle::new_for_tests(sender),
         Duration::from_millis(20),
     ));

@@ -41,6 +41,7 @@ pub(crate) enum CtaCommand {
     LocalAgentRow(usize),
     /// Run `/goal` with this argument.
     Goal(&'static str),
+    ToggleGoalPanel,
     /// Open the details of one tool call.
     OpenReview(ToolOutputId),
     /// A transcript row that already toggles on click. Registered for hover
@@ -66,9 +67,11 @@ impl CtaCommand {
             Self::Action(Action::ClearScreen) | Self::Key(..) | Self::Goal(_) | Self::OpenReview(_) => {
                 CtaActivation::Release
             }
-            Self::Action(_) | Self::BackgroundOrDrawer | Self::ToggleLocalAgents | Self::LocalAgentRow(_) => {
-                CtaActivation::Press
-            }
+            Self::Action(_)
+            | Self::BackgroundOrDrawer
+            | Self::ToggleLocalAgents
+            | Self::LocalAgentRow(_)
+            | Self::ToggleGoalPanel => CtaActivation::Press,
             Self::ExpandRow(_) => CtaActivation::Unowned,
         }
     }

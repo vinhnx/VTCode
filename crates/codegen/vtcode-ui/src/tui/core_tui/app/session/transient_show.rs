@@ -118,6 +118,7 @@ impl AppSession {
                     self.core.mark_dirty();
                 }
             }
+            TransientRequest::ToggleGoalPanel => self.toggle_goal_panel(),
             TransientRequest::LocalAgents(LocalAgentsTransientRequest { visible }) => {
                 if let Some(visible) = visible {
                     if visible {

@@ -11,10 +11,11 @@ use tokio::sync::Mutex;
 
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
+use crate::agent::runloop::unified::goal_tracker_view::{goal_status_lines, present_goal_status};
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use vtcode_core::exec::events::goal::GoalState;
 use vtcode_desktop_protocol::slash_command::{GOAL_SLASH_HELP, GoalSlashCommand};
-use vtcode_memory::{GoalPauseReason, GoalStatus, GoalTracker};
+use vtcode_memory::{GoalPauseReason, GoalTracker};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::InlineListSelection;
 
@@ -35,6 +36,7 @@ pub(crate) const GOAL_BLOCKED_MARKER: &str = "GOAL BLOCKED:";
 /// objectives must still end: "no further high-value work" counts as achieved.
 pub(crate) const GOAL_COMPLETION_CONTRACT: &str = "If the goal is fully achieved and verified against current evidence, or an open-ended objective has no further high-value work left, end your turn without further tool calls and with a final message whose first line is exactly \"GOAL ACHIEVED:\" followed by a one-line summary. If the remaining work needs a human, an external system, or a user decision, end your turn with a final message whose first line is exactly \"GOAL BLOCKED:\" followed by what is needed; do not keep reporting the same remaining work.";
 const GOAL_ACTIVATION_LABEL: &str = "\n\nGoal activation ID: ";
+const GOAL_BUDGET_SPENT: &str = "Goal hit its budget; clear it or set a new goal.";
 pub(crate) const GOAL_CONFIRM_REPLACE_ACTION: &str = "goal:confirm-replace";
 pub(crate) const GOAL_CANCEL_REPLACE_ACTION: &str = "goal:cancel-replace";
 
@@ -78,6 +80,8 @@ pub(crate) const GOAL_AUTO_CONTINUE_PREFIX: &str = "Continue working toward the 
 pub(crate) struct GoalCommandEffect {
     /// Lines to render, in order.
     pub lines: Vec<(MessageStyle, String)>,
+    /// The goal as it now stands, for surfaces that do not show it live.
+    pub status: Vec<(MessageStyle, String)>,
     /// Whether the tracker changed and must be persisted and emitted.
     pub mutated: bool,
     /// Turn prompt to submit after rendering (`Set` starts work on the
@@ -93,7 +97,7 @@ pub(crate) fn apply_goal_command(
 ) -> GoalCommandEffect {
     tracker.record_token_observation(session_tokens);
     match command {
-        GoalSlashCommand::Status => effect(status_lines(tracker), false),
+        GoalSlashCommand::Status => status_effect(Vec::new(), tracker, false),
         GoalSlashCommand::Set { objective } => {
             let replaced = tracker.has_goal();
             tracker.create_goal(
@@ -109,18 +113,14 @@ pub(crate) fn apply_goal_command(
                 Vec::new()
             };
             lines.push((MessageStyle::Info, format!("Goal set: {objective}")));
-            lines.extend(status_lines(tracker));
             GoalCommandEffect {
-                lines,
-                mutated: true,
                 submit: goal_start_prompt(tracker, objective),
+                ..status_effect(lines, tracker, true)
             }
         }
         GoalSlashCommand::Pause => {
             if tracker.pause(GoalPauseReason::User) {
-                let mut lines = vec![(MessageStyle::Info, "Goal paused.".to_string())];
-                lines.extend(status_lines(tracker));
-                effect(lines, true)
+                status_effect(vec![(MessageStyle::Info, "Goal paused.".to_string())], tracker, true)
             } else if !tracker.has_goal() {
                 effect(no_goal_lines(), false)
             } else {
@@ -131,13 +131,12 @@ pub(crate) fn apply_goal_command(
         GoalSlashCommand::Resume => {
             if tracker.resume() {
                 if tracker.enforce_budget() {
-                    return effect(status_lines(tracker), true);
+                    return status_effect(vec![(MessageStyle::Info, GOAL_BUDGET_SPENT.to_string())], tracker, true);
                 }
-                let mut lines = vec![(MessageStyle::Info, "Goal resumed.".to_string())];
-                lines.extend(status_lines(tracker));
+                let lines = vec![(MessageStyle::Info, "Goal resumed.".to_string())];
                 let objective = tracker.objective().unwrap_or_default();
                 let submit = goal_start_prompt(tracker, &format!("Continue working toward the goal: \"{objective}\"."));
-                GoalCommandEffect { lines, mutated: true, submit }
+                GoalCommandEffect { submit, ..status_effect(lines, tracker, true) }
             } else if !tracker.has_goal() {
                 effect(no_goal_lines(), false)
             } else {
@@ -146,10 +145,7 @@ pub(crate) fn apply_goal_command(
                     Some("Complete") => {
                         effect(vec![(MessageStyle::Info, "Goal is already complete.".to_string())], false)
                     }
-                    Some("Budget limited") => effect(
-                        vec![(MessageStyle::Info, "Goal hit its budget; clear it or set a new goal.".to_string())],
-                        false,
-                    ),
+                    Some("Budget limited") => effect(vec![(MessageStyle::Info, GOAL_BUDGET_SPENT.to_string())], false),
                     _ => effect(vec![(MessageStyle::Info, "Goal cannot resume.".to_string())], false),
                 }
             }
@@ -174,9 +170,7 @@ pub(crate) fn apply_goal_command(
                 Some(cap) => {
                     tracker.set_token_budget(Some(*cap));
                     tracker.enforce_budget();
-                    let mut lines = vec![(MessageStyle::Info, format!("Budget set: {cap} tokens."))];
-                    lines.extend(status_lines(tracker));
-                    effect(lines, true)
+                    status_effect(vec![(MessageStyle::Info, format!("Budget set: {cap} tokens."))], tracker, true)
                 }
             }
         }
@@ -250,7 +244,14 @@ pub(crate) fn commit_goal_command(
 }
 
 fn effect(lines: Vec<(MessageStyle, String)>, mutated: bool) -> GoalCommandEffect {
-    GoalCommandEffect { lines, mutated, submit: None }
+    GoalCommandEffect { lines, status: Vec::new(), mutated, submit: None }
+}
+
+fn status_effect(lines: Vec<(MessageStyle, String)>, tracker: &GoalTracker, mutated: bool) -> GoalCommandEffect {
+    GoalCommandEffect {
+        status: goal_status_lines(tracker).unwrap_or_else(no_goal_lines),
+        ..effect(lines, mutated)
+    }
 }
 
 /// One-line TUI indicator for the goal loop, printed once per turn boundary
@@ -287,24 +288,6 @@ fn budget_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
         },
         None => no_goal_lines(),
     }
-}
-
-fn status_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
-    let (Some(status), Some(snapshot)) = (tracker.status(), tracker.goal_snapshot()) else {
-        return no_goal_lines();
-    };
-    let checkmark = if status == GoalStatus::Complete { "✓ " } else { "" };
-    let mut lines =
-        vec![(MessageStyle::Info, format!("Goal {checkmark}[{}]: {}", status.display_name(), snapshot.objective))];
-    let mut usage = format!("Elapsed {} · {}", snapshot.elapsed_label(), snapshot.tokens_label());
-    if let Some(turns) = snapshot.continuation_label() {
-        usage.push_str(&format!(" · automatic {turns}"));
-    }
-    lines.push((MessageStyle::Info, usage));
-    if let Some(message) = &snapshot.pause_message {
-        lines.push((MessageStyle::Info, format!("Note: {message}")));
-    }
-    lines
 }
 
 /// Ask the user before discarding a goal that is still being pursued.
@@ -417,8 +400,10 @@ pub(crate) async fn handle_goal_command(
             extra.push((MessageStyle::Error, format!("Could not emit goal event: {err:#}")));
         }
     }
+    let toggles_panel = matches!(command, GoalSlashCommand::Status);
+    let lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, ctx.renderer, ctx.handle);
     drop(tracker);
-    for (style, line) in effect.lines.into_iter().chain(extra) {
+    for (style, line) in lines.into_iter().chain(extra) {
         ctx.renderer.line(style, &line)?;
     }
     if let Some(prompt) = effect.submit {
@@ -488,6 +473,7 @@ pub(crate) fn pause_goal_at_turn_stop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vtcode_memory::GoalStatus;
 
     #[test]
     fn explicit_goal_prompt_is_bound_even_when_the_same_objective_is_set_twice() {
@@ -511,7 +497,12 @@ mod tests {
     }
 
     fn texts(effect: &GoalCommandEffect) -> Vec<&str> {
-        effect.lines.iter().map(|(_, line)| line.as_str()).collect()
+        effect
+            .lines
+            .iter()
+            .chain(&effect.status)
+            .map(|(_, line)| line.as_str())
+            .collect()
     }
 
     #[test]

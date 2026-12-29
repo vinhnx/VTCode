@@ -14,6 +14,7 @@ pub(super) enum BottomPanelKind {
     HistoryPicker,
     SlashPalette,
     TaskPanel,
+    GoalPanel,
     LocalAgents,
 }
 
@@ -65,6 +66,9 @@ pub(super) fn resolve_bottom_panel_spec(
         }
         Some(TransientSurface::TaskPanel) => {
             panel_from_split(session, split_context, BottomPanelKind::TaskPanel, split_inline_task_panel_area)
+        }
+        Some(TransientSurface::GoalPanel) => {
+            panel_from_split(session, split_context, BottomPanelKind::GoalPanel, split_inline_goal_panel_area)
         }
         Some(TransientSurface::LocalAgents) => {
             panel_from_split(session, split_context, BottomPanelKind::LocalAgents, split_inline_local_agents_area)
@@ -119,7 +123,16 @@ fn normalize_panel_height(raw_height: u16, max_panel_height: u16) -> u16 {
 
 fn split_inline_task_panel_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
     let panel_lines = task_panel::body_lines(&session.task_panel_lines, session.task_panel_metadata.as_ref());
-    let visible_lines = task_panel::row_count(panel_lines, area.width);
+    split_docked_rows_area(panel_lines, area)
+}
+
+fn split_inline_goal_panel_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
+    let lines = session.core.goal_tracker().map_or(&[][..], |row| &row.panel);
+    split_docked_rows_area(lines, area)
+}
+
+fn split_docked_rows_area(lines: &[String], area: Rect) -> (Rect, Option<Rect>) {
+    let visible_lines = task_panel::row_count(lines, area.width);
     let desired_list_rows = list_panel::rows_to_u16(visible_lines.min(ui::INLINE_LIST_MAX_ROWS_MULTILINE));
     let fixed_rows = list_panel::fixed_section_rows(1, 1, 0);
     list_panel::split_bottom_list_panel(area, fixed_rows, desired_list_rows)

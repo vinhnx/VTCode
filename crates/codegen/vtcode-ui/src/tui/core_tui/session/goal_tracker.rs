@@ -41,6 +41,10 @@ impl Session {
         }
     }
 
+    pub(crate) fn goal_tracker(&self) -> Option<&GoalTrackerRow> {
+        self.goal_tracker.as_ref()
+    }
+
     /// Rows reserved for the tracker in a viewport of `viewport_rows`:
     /// the top padding row plus the tracker text row.
     pub(crate) fn goal_tracker_height(&self, viewport_rows: u16) -> u16 {
@@ -81,7 +85,7 @@ impl Session {
             );
         }
         self.cta
-            .register(Rect::new(row_area.x, row_area.y, text_width, GOAL_TRACKER_HEIGHT), CtaCommand::Goal("status"));
+            .register(Rect::new(row_area.x, row_area.y, text_width, GOAL_TRACKER_HEIGHT), CtaCommand::ToggleGoalPanel);
         Rect::new(input_area.x, input_area.y + height, input_area.width, input_area.height - height)
     }
 }
@@ -181,6 +185,7 @@ mod tests {
             status: "Pursuing".into(),
             progress: vec!["17m 11s".into()],
             detail: detail.into(),
+            panel: Vec::new(),
         }
     }
 

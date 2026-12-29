@@ -23,6 +23,7 @@ pub(crate) enum TransientSurface {
     AgentPalette,
     FilePalette,
     TaskPanel,
+    GoalPanel,
     LocalAgents,
 }
 
@@ -37,6 +38,7 @@ impl TransientSurface {
             | Self::AgentPalette
             | Self::FilePalette
             | Self::TaskPanel
+            | Self::GoalPanel
             | Self::LocalAgents => TransientPlacement::BottomDocked,
         }
     }
@@ -48,12 +50,12 @@ impl TransientSurface {
             }
             Self::HistoryPicker | Self::LocalAgents => TransientFocusPolicy::CapturedInput,
             Self::SlashPalette | Self::AgentPalette | Self::FilePalette => TransientFocusPolicy::SharedInput,
-            Self::TaskPanel => TransientFocusPolicy::Passive,
+            Self::TaskPanel | Self::GoalPanel => TransientFocusPolicy::Passive,
         }
     }
 
     fn is_navigation_surface(self) -> bool {
-        !matches!(self, Self::TaskPanel)
+        self.focus_policy() != TransientFocusPolicy::Passive
     }
 }
 

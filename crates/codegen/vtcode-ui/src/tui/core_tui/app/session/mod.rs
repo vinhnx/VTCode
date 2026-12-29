@@ -320,7 +320,7 @@ impl AppSession {
         };
         let active = self
             .visible_transient_surface()
-            .is_some_and(|surface| !matches!(surface, TransientSurface::TaskPanel));
+            .is_some_and(|surface| surface.focus_policy() != TransientFocusPolicy::Passive);
         signal.set_active(active);
     }
 
@@ -387,6 +387,12 @@ impl AppSession {
             InlineCommand::SetSubagentTranscript { id, lines } => self.apply_subagent_transcript(&id, lines),
             InlineCommand::SetActivePlan { entry } => {
                 self.core.set_active_plan(entry);
+            }
+            InlineCommand::SetGoalTracker(row) => {
+                if row.is_none() {
+                    self.close_transient_surface(TransientSurface::GoalPanel);
+                }
+                self.core.set_goal_tracker(row);
             }
             InlineCommand::SetArchivedHistory { entries } => {
                 let mut input_entries = Vec::new();
