@@ -205,6 +205,10 @@ Side-by-side falls back to the unified view when the terminal is too narrow for 
 both the file-edit approval overlay and expanded tool-output diffs in the transcript (write_file, apply_patch, and
 detected `git diff` shell output).
 
+For a dark, colorblind-friendly diff palette, set `VTCODE_DIFF_PALETTE=colorblind-dark` before starting VT Code. Added
+lines use blue/cyan and removed lines use orange; the default remains the terminal-adaptive palette. Unknown values are
+ignored and use the default.
+
 Large previews remain inspectable: VT Code bounds rendered rows with a head/tail omission marker and can skip expensive
 syntax or intraline work without suppressing the underlying diff. In a preview overlay, use Up/Down or PageUp/PageDown
 to scroll and Tab/Shift-Tab to jump between hunks.

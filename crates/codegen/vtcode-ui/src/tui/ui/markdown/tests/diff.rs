@@ -468,14 +468,30 @@ fn markdown_diff_prose_file_body_uses_row_tint_without_syntax_split() {
     assert_eq!(added_line.line_background.is_some(), diff_backgrounds_enabled());
 }
 #[test]
+fn test_diff_markdown_content_preserves_syntax_highlighting() {
+    let fallback = Style::new().fg_color(Some(anstyle::Color::Ansi(anstyle::AnsiColor::BrightGreen)));
+    let text = "- **Agent-first**: prose `code`";
+
+    for hint in [Some("md"), Some("markdown")] {
+        let segments = render_diff_content_segments(text, hint, fallback);
+        assert!(segments.len() > 1, "Markdown hint {hint:?} must be syntax highlighted");
+        assert_eq!(segments.iter().map(|segment| segment.text.as_str()).collect::<String>(), text);
+        assert!(
+            segments
+                .iter()
+                .any(|segment| segment.style.get_fg_color() != fallback.get_fg_color()),
+            "Markdown hint {hint:?} must not force the diff marker foreground onto the body"
+        );
+    }
+}
+
+#[test]
 fn test_diff_prose_content_skips_syntax_highlighting() {
     let fallback = Style::new().fg_color(Some(anstyle::Color::Ansi(anstyle::AnsiColor::BrightGreen)));
-    for hint in [Some("md"), Some("markdown"), Some("txt")] {
-        let segments = render_diff_content_segments("- **Agent-first**: prose `code`", hint, fallback);
-        assert_eq!(segments.len(), 1, "prose hint {hint:?} must stay solid");
-        assert_eq!(segments[0].text, "- **Agent-first**: prose `code`");
-        assert_eq!(segments[0].style, fallback);
-    }
+    let plain_text = render_diff_content_segments("- ordinary prose", Some("txt"), fallback);
+    assert_eq!(plain_text.len(), 1);
+    assert_eq!(plain_text[0].text, "- ordinary prose");
+    assert_eq!(plain_text[0].style, fallback.fg_color(None));
 }
 #[test]
 fn test_diff_unknown_language_stays_solid_fallback() {

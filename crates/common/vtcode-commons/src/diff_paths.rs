@@ -52,12 +52,13 @@ pub fn language_hint_from_path(path: &str) -> Option<String> {
         .map(|ext| ext.to_ascii_lowercase())
 }
 
-/// Whether a language hint refers to prose (markdown/text) where code syntax
-/// highlighting hurts diff readability.
+/// Whether a language hint refers to plain prose where token highlighting is
+/// not useful. Markdown is excluded because its inline syntax benefits from
+/// highlighting when shown as a diff.
 ///
 /// Dimension key: `hint_str` is the lowercase file extension (e.g. `md`).
 pub fn is_prose_language_hint(hint: Option<&str>) -> bool {
-    matches!(hint, Some("md" | "markdown" | "txt" | "text" | "rst" | "adoc" | "textile"))
+    matches!(hint, Some("txt" | "text" | "rst" | "adoc" | "textile"))
 }
 
 /// Whether a line is a unified diff addition content line (`+...`, excluding `+++` marker).
@@ -312,9 +313,11 @@ mod tests {
 
     #[test]
     fn detects_prose_language_hints() {
-        for hint in ["md", "markdown", "txt", "text", "rst", "adoc"] {
+        for hint in ["txt", "text", "rst", "adoc", "textile"] {
             assert!(is_prose_language_hint(Some(hint)), "{hint} should be prose");
         }
+        assert!(!is_prose_language_hint(Some("md")));
+        assert!(!is_prose_language_hint(Some("markdown")));
         assert!(!is_prose_language_hint(Some("rs")));
         assert!(!is_prose_language_hint(Some("toml")));
         assert!(!is_prose_language_hint(None));

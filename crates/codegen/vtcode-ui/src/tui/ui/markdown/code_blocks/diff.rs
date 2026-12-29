@@ -366,10 +366,10 @@ pub(crate) fn render_diff_content_segments(
         return vec![MarkdownSegment::new(fallback_style, " ")];
     }
 
-    // Prose diffs render as solid fallback: syntax colors on tinted diff
-    // backgrounds hurt contrast and obscure add/del semantics.
+    // Keep prose readable by using the terminal's normal text foreground;
+    // the row background and +/- marker still communicate the change.
     if is_prose_language_hint(language) {
-        return vec![MarkdownSegment::new(fallback_style, text)];
+        return vec![MarkdownSegment::new(fallback_style.fg_color(None), text)];
     }
 
     // Unknown/missing languages must stay solid so the diff add/del color
