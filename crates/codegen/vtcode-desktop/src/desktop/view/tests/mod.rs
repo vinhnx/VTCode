@@ -134,11 +134,23 @@ pub(super) fn assert_chord_resolves_to(
     context: &str,
     expected: &dyn gpui_kit::Action,
 ) {
-    let resolved = live_chord_bindings(cx, chord, context);
-    assert!(!resolved.is_empty(), "chord {chord} must stay live in {context}");
+    assert_chord_resolves_to_in_stack(cx, chord, &[context], expected);
+}
+
+/// Stack-aware sibling of [`assert_chord_resolves_to`] for bindings scoped to
+/// an ancestor context (for example `VTCodeComposer > Input`).
+pub(super) fn assert_chord_resolves_to_in_stack(
+    cx: &gpui_kit::App,
+    chord: &str,
+    contexts: &[&str],
+    expected: &dyn gpui_kit::Action,
+) {
+    let resolved = live_chord_bindings_in(cx, chord, contexts);
+    let label = contexts.join(" > ");
+    assert!(!resolved.is_empty(), "chord {chord} must stay live in {label}");
     assert!(
         gpui_kit::Action::partial_eq(resolved[0].action(), expected),
-        "chord {chord} resolved to the wrong action in {context}"
+        "chord {chord} resolved to the wrong action in {label}"
     );
 }
 
@@ -166,13 +178,20 @@ pub(super) fn assert_chord_dead(cx: &gpui_kit::App, chord: &str, context: &str) 
 }
 
 fn live_chord_bindings(cx: &gpui_kit::App, chord: &str, context: &str) -> Vec<gpui_kit::KeyBinding> {
+    live_chord_bindings_in(cx, chord, &[context])
+}
+
+pub(super) fn live_chord_bindings_in(cx: &gpui_kit::App, chord: &str, contexts: &[&str]) -> Vec<gpui_kit::KeyBinding> {
     // `parse` needs a `'static` source; none of these chords use `secondary-`,
     // so the host-OS parse resolves them identically.
     let keystroke = gpui_kit::Keystroke::parse_with_os(chord, super::shortcuts::host_operating_system()).unwrap();
-    let context = gpui_kit::KeyContext::parse(context).unwrap();
+    let contexts = contexts
+        .iter()
+        .map(|context| gpui_kit::KeyContext::parse(context).unwrap())
+        .collect::<Vec<_>>();
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
-    let (resolved, _) = keymap.bindings_for_input(&[keystroke], &[context]);
+    let (resolved, _) = keymap.bindings_for_input(&[keystroke], &contexts);
     resolved.into_iter().collect()
 }
 

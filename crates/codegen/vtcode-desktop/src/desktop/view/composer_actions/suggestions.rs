@@ -357,6 +357,7 @@ impl DesktopView {
                 .composer
                 .update(cx, |input, cx| input.replace(insertion, window, cx));
         }
+        self.refresh_composer_decorations(cx);
         self.focus_composer(window, cx);
     }
 

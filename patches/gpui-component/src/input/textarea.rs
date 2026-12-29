@@ -187,7 +187,7 @@ impl Styled for Textarea {
 impl Textarea {
     /// The [`Input`] this textarea renders, for a compound control that frames
     /// it.
-    pub(crate) fn into_input(self) -> Input {
+    pub fn into_input(self) -> Input {
         Input::from_state(self.state.clone())
             .when_some(self.token_renderer, |this, render| {
                 this.token(move |token, window, cx| render(token, window, cx))

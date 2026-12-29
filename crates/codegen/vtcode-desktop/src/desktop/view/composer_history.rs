@@ -313,6 +313,7 @@ impl DesktopView {
                 self.composer_panel
                     .composer
                     .update(cx, |input, cx| input.replace_all(stash, window, cx));
+                self.refresh_composer_decorations(cx);
                 self.move_composer_caret_to_end(window, cx);
                 // Programmatic writes emit no synchronous signal, so refresh
                 // suggestions explicitly for a recalled `@…` trigger.
@@ -332,6 +333,7 @@ impl DesktopView {
         self.composer_panel
             .composer
             .update(cx, |input, cx| input.replace_all(entry, window, cx));
+        self.refresh_composer_decorations(cx);
         self.move_composer_caret_to_end(window, cx);
         // Programmatic writes emit no synchronous signal, so refresh
         // suggestions explicitly for a recalled `@…` trigger.
@@ -360,6 +362,7 @@ impl DesktopView {
         self.composer_panel
             .composer
             .update(cx, |input, cx| input.replace_all(text, window, cx));
+        self.refresh_composer_decorations(cx);
         self.move_composer_caret_to_end(window, cx);
         cx.notify();
     }

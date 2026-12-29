@@ -72,9 +72,13 @@ fn welcome_chip_opens_the_same_workspace_picker(cx: &mut TestAppContext) {
 
         assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
         assert_eq!(window.find("open-workspace-folder").label(), Some("Choose folder…"));
+        let picker = window.find("workspace-picker-list").bounds();
+        let trigger = window.find("welcome-workspace").bounds();
+        // The one-row composer moves this welcome trigger lower; when vertical
+        // space is tight, the popover's offset is clamped to zero.
         assert!(
-            window.find("workspace-picker-list").bounds().top() > window.find("welcome-workspace").bounds().bottom(),
-            "welcome picker must open below its trigger"
+            picker.top() >= trigger.bottom(),
+            "welcome picker must open below its trigger: picker={picker:?}, trigger={trigger:?}"
         );
         let row_id = opaque_path_element_id("recent-workspace-popover", &target_path.display().to_string());
         assert!(window.try_find(row_id.clone()).is_some(), "main container lists the recent project");

@@ -169,12 +169,11 @@ impl Session {
         } else {
             self.header_context.app_name.trim()
         };
-        let prompt = format!("{}{}", ui::HEADER_VERSION_PROMPT, app_name);
         let version_text =
             format!(" {}{}{}", ui::HEADER_VERSION_LEFT_DELIMITER, version.trim(), ui::HEADER_VERSION_RIGHT_DELIMITER);
 
         let prompt_style = self.section_title_style();
-        let brand = Span::styled(prompt, prompt_style);
+        let brand = Span::styled(app_name.to_string(), prompt_style);
         let version = Span::styled(version_text, self.header_secondary_style());
         if self.appearance.hide_header && width > 0 {
             self.header_compact_title(brand, version, usize::from(width))

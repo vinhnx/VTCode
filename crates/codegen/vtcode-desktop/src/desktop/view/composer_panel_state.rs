@@ -1,4 +1,4 @@
-//! Composer panel state: the prompt editor entity, its expansion and height
+//! Composer panel state: the prompt input entity, its expansion and height
 //! motion, inline history recall, trigger-pill geometry, and the slash
 //! command / resource catalogs that feed composer suggestions. Extracted
 //! from `DesktopView` as the second sub-entity cluster.
@@ -6,26 +6,26 @@
 use std::cell::Cell;
 use std::time::Instant;
 
-use gpui_kit::component::input::EditorState;
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::{Entity, Subscription};
 use vtcode_desktop_protocol as protocol;
 
-use super::composer_highlight::SharedComposerHighlightStyles;
+use super::composer_highlight::ComposerHighlightStyles;
 use super::composer_render::ComposerPillBounds;
 use super::motion::ComposerHeightMotion;
 
 /// Retained per-view composer state. Owned by `DesktopView` as
 /// `composer_panel`; field doc comments carry the invariants.
 pub(crate) struct ComposerPanelState {
-    /// `EditorState` hosts the token highlighter and matches the other inputs.
-    pub(super) composer: Entity<EditorState>,
+    /// `TextareaState` hosts the token decorations and matches the other inputs.
+    pub(super) composer: Entity<TextareaState>,
     pub(super) composer_expanded: bool,
     /// Manual collapse override, retired in render once the draft fits again.
     pub(super) composer_collapse_override: Cell<bool>,
     /// Sampled rows easing the composer between its two surfaces.
     pub(super) composer_height_motion: ComposerHeightMotion,
-    /// Theme-derived highlighter colors.
-    pub(super) composer_highlight_styles: SharedComposerHighlightStyles,
+    /// Theme-derived token decoration colors.
+    pub(super) composer_highlight_styles: ComposerHighlightStyles,
     pub(super) _composer_subscription: Subscription,
     /// Last Escape with nothing to dismiss (CLI `Esc Esc` parity): a second
     /// press clears the composer draft only when the draft is unchanged since
@@ -54,11 +54,11 @@ pub(crate) struct ComposerPanelState {
 }
 
 impl ComposerPanelState {
-    /// The editor entity, its highlighter styles, and the editor-event
-    /// subscription are built by bootstrap, which holds the window and theme.
+    /// The textarea entity, its token styles, and the input-event subscription
+    /// are built by bootstrap, which holds the window and theme.
     pub(super) fn new(
-        composer: Entity<EditorState>,
-        composer_highlight_styles: SharedComposerHighlightStyles,
+        composer: Entity<TextareaState>,
+        composer_highlight_styles: ComposerHighlightStyles,
         composer_subscription: Subscription,
     ) -> Self {
         Self {

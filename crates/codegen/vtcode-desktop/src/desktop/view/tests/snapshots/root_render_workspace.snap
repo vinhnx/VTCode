@@ -2,23 +2,23 @@
 source: crates/codegen/vtcode-desktop/src/desktop/view/tests/mod.rs
 expression: dump
 ---
-welcome role=Some(Group) label=Some("VT Code welcome") value=None bounds=(0,48,957,716) visible=true checked=None selected=None expanded=None focused=None disabled=None
-transcript-scroll role=Some(Region) label=Some("Conversation") value=None bounds=(0,48,957,716) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+welcome role=Some(Group) label=Some("VT Code welcome") value=None bounds=(0,48,957,750) visible=true checked=None selected=None expanded=None focused=None disabled=None
+transcript-scroll role=Some(Region) label=Some("Conversation") value=None bounds=(0,48,957,750) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
 conversation-column role=None label=None value=None bounds=(0,48,957,836) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-brand-glyph role=None label=None value=None bounds=(94,612,40,40) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-brand-mark role=None label=None value=None bounds=(94,612,40,40) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-signature role=None label=None value=None bounds=(94,612,768,104) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-prompt role=Some(Heading) label=Some("What are we building?") value=None bounds=(94,668,768,48) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-workspace role=Some(Button) label=Some("Change workspace, current: T") value=None bounds=(94,729,53,18) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
-welcome-workspace-label role=None label=None value=None bounds=(106,729,9,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
-welcome-workspace-chevron role=None label=None value=None bounds=(124,732,12,12) visible=true checked=None selected=None expanded=None focused=None disabled=None
-message-composer-frame role=None label=None value=None bounds=(94,772,768,104) visible=true checked=None selected=None expanded=None focused=None disabled=None
-composer-focus-region role=None label=None value=None bounds=(94,772,768,104) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
-composer-light role=None label=None value=None bounds=(102,772,752,1) visible=true checked=None selected=None expanded=None focused=None disabled=None
-input-state role=Some(MultilineTextInput) label=Some("Message to VT Code") value=Some("") bounds=(98,773,752,56) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
-input role=None label=None value=None bounds=(98,773,752,56) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
-message-composer role=Some(Group) label=Some("Message composer") value=None bounds=(108,773,742,98) visible=true checked=None selected=None expanded=None focused=None disabled=None
-composer-actions role=None label=None value=None bounds=(108,829,742,38) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-brand-glyph role=None label=None value=None bounds=(94,646,40,40) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-brand-mark role=None label=None value=None bounds=(94,646,40,40) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-signature role=None label=None value=None bounds=(94,646,768,104) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-prompt role=Some(Heading) label=Some("What are we building?") value=None bounds=(94,702,768,48) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-workspace role=Some(Button) label=Some("Change workspace, current: T") value=None bounds=(94,763,53,18) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
+welcome-workspace-label role=None label=None value=None bounds=(106,763,9,18) visible=true checked=None selected=None expanded=None focused=None disabled=None
+welcome-workspace-chevron role=None label=None value=None bounds=(124,766,12,12) visible=true checked=None selected=None expanded=None focused=None disabled=None
+message-composer-frame role=None label=None value=None bounds=(94,806,768,70) visible=true checked=None selected=None expanded=None focused=None disabled=None
+composer-focus-region role=None label=None value=None bounds=(94,806,768,70) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+composer-light role=None label=None value=None bounds=(102,806,752,1) visible=true checked=None selected=None expanded=None focused=None disabled=None
+input-state role=Some(MultilineTextInput) label=Some("Message to VT Code") value=Some("") bounds=(98,807,752,28) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+input role=None label=None value=None bounds=(98,807,752,28) visible=true checked=None selected=None expanded=None focused=Some(true) disabled=None
+message-composer role=Some(Group) label=Some("Message composer") value=None bounds=(108,807,742,64) visible=true checked=None selected=None expanded=None focused=None disabled=None
+composer-actions role=None label=None value=None bounds=(108,835,742,32) visible=true checked=None selected=None expanded=None focused=None disabled=None
 send-prompt role=Some(Button) label=Some("Send message") value=None bounds=(818,835,32,32) visible=true checked=None selected=None expanded=None focused=None disabled=Some(true)
 attach-files role=Some(Button) label=Some("Attach files") value=None bounds=(108,839,24,24) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
 composer-secondary-options role=None label=None value=None bounds=(108,839,261,24) visible=false checked=None selected=None expanded=None focused=None disabled=None

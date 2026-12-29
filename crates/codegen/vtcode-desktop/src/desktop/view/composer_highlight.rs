@@ -2,19 +2,15 @@
 //!
 //! The terminal composer uses the same tokenizer,
 //! [`vtcode_commons::prompt_tokens`]; this module adapts it to the GPUI input
-//! highlighter. Themes supply the colors, so no palette is hard-coded here.
+//! text decorations. Themes supply the colors, so no palette is hard-coded
+//! here.
 
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::ops::Range;
 
-use gpui_kit::component::input::{
-    EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, InputHighlighterFactory, Rope,
-};
+use gpui_kit::component::input::TextDecoration;
 use gpui_kit::component::theme::ThemeColor;
-use gpui_kit::{Context, FontWeight, HighlightStyle, Hsla, SharedString, Window};
+use gpui_kit::{FontWeight, HighlightStyle, Hsla};
 use vtcode_commons::prompt_tokens::{InputTokenKind, tokenize_input};
-
-/// Language name that selects this highlighter on the composer `EditorState`.
-pub(super) const PROMPT_LANGUAGE: &str = "vtcode-prompt";
 
 /// A decorated span, in UTF-8 byte offsets into the composer text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,8 +36,8 @@ pub(super) fn tokenize_prompt(text: &str) -> Vec<PromptToken> {
         .collect()
 }
 
-/// Theme-derived styles for each token kind. Kept behind `Rc<RefCell<_>>` so a
-/// theme change can update the colors without rebuilding the highlighter.
+/// Theme-derived styles for each token kind. A theme change re-applies the
+/// decoration set with a fresh value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct ComposerHighlightStyles {
     slash: HighlightStyle,
@@ -96,77 +92,13 @@ fn token_style(foreground: Hsla, bold: bool, underline: bool) -> HighlightStyle 
     }
 }
 
-pub(super) type SharedComposerHighlightStyles = Rc<RefCell<ComposerHighlightStyles>>;
-
-/// Build the factory installed on the composer's `EditorState`. Only our
-/// language name produces a highlighter, so the Kit tree-sitter adapter still
-/// handles any other language an editor might ask for.
-pub(super) fn prompt_highlighter_factory(styles: SharedComposerHighlightStyles) -> InputHighlighterFactory {
-    Rc::new(move |language| {
-        (language == PROMPT_LANGUAGE)
-            .then(|| Box::new(PromptHighlighter::new(styles.clone())) as Box<dyn InputHighlighter>)
-    })
-}
-
-struct PromptHighlighter {
-    styles: SharedComposerHighlightStyles,
-    tokens: Vec<PromptToken>,
-}
-
-impl PromptHighlighter {
-    fn new(styles: SharedComposerHighlightStyles) -> Self {
-        Self { styles, tokens: Vec::new() }
-    }
-}
-
-impl InputHighlighter for PromptHighlighter {
-    fn language(&self) -> SharedString {
-        PROMPT_LANGUAGE.into()
-    }
-
-    fn update(
-        &mut self,
-        _edit: Option<InputEdit>,
-        text: &Rope,
-        _folding: bool,
-        _window: &mut Window,
-        _cx: &mut Context<EditorState>,
-    ) {
-        self.tokens = tokenize_prompt(&text.to_string());
-    }
-
-    fn styles(
-        &self,
-        range: &Range<usize>,
-        _resolver: &dyn HighlightStyleResolver,
-    ) -> Vec<(Range<usize>, HighlightStyle)> {
-        let styles = self.styles.borrow();
-        let mut runs = Vec::new();
-        let mut cursor = range.start;
-        for token in &self.tokens {
-            if token.range.end <= range.start {
-                continue;
-            }
-            if token.range.start >= range.end {
-                break;
-            }
-            let start = token.range.start.max(range.start);
-            let end = token.range.end.min(range.end);
-            if start > cursor {
-                runs.push((cursor..start, HighlightStyle::default()));
-            }
-            runs.push((start..end, styles.for_kind(token.kind)));
-            cursor = end;
-        }
-        if cursor < range.end {
-            runs.push((cursor..range.end, HighlightStyle::default()));
-        }
-        runs
-    }
-
-    fn fold_ranges(&self, _text: &Rope) -> Vec<FoldRange> {
-        Vec::new()
-    }
+/// Decoration spans for `text` in the given palette. Ranges are UTF-8 byte
+/// offsets into the draft, as GPUI text decorations require.
+pub(super) fn prompt_decorations(text: &str, styles: &ComposerHighlightStyles) -> Vec<TextDecoration> {
+    tokenize_prompt(text)
+        .into_iter()
+        .map(|token| TextDecoration::new(token.range, styles.for_kind(token.kind)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -206,49 +138,40 @@ mod tests {
         assert_eq!(tokens[0].kind, InputTokenKind::AgentReference);
     }
 
-    struct NoResolver;
-
-    impl HighlightStyleResolver for NoResolver {
-        fn style(&self, _name: &str) -> Option<HighlightStyle> {
-            None
-        }
-    }
-
     #[test]
-    fn runs_cover_the_requested_range() {
-        let styles = Rc::new(RefCell::new(ComposerHighlightStyles::from_colors(&ThemeColor::default())));
-        let mut highlighter = PromptHighlighter::new(styles);
+    fn decorations_cover_prompt_tokens_with_canvas_readable_colors() {
+        let styles = ComposerHighlightStyles::from_colors(&ThemeColor::default());
         let text = "/model hello @README.md";
-        highlighter.tokens = tokenize_prompt(text);
-        let runs = highlighter.styles(&(0..text.len()), &NoResolver);
-        assert_eq!(runs.first().map(|run| run.0.start), Some(0));
-        assert_eq!(runs.last().map(|run| run.0.end), Some(text.len()));
-        for pair in runs.windows(2) {
-            assert_eq!(pair[0].0.end, pair[1].0.start);
-        }
-        // The slash-command run carries a canvas-readable accent, not the
-        // default style or the on-fill `accent_foreground` slot.
+        let decorations = prompt_decorations(text, &styles);
+        assert_eq!(decorations.len(), 2);
+        assert_eq!(decorations[0].range, 0.."/model".len());
+        assert_eq!(decorations[1].range, text.find("@README.md").unwrap()..text.len());
+        assert_eq!(decorations[0].style, styles.for_kind(InputTokenKind::SlashCommand));
+        assert_eq!(decorations[1].style, styles.for_kind(InputTokenKind::FileReference));
+        // The slash-command decoration carries a canvas-readable accent, not
+        // the on-fill `accent_foreground` slot.
         let default = ThemeColor::default();
         assert_eq!(
-            runs[0].1.color,
+            decorations[0].style.color,
             Some(crate::desktop::themes::readable_indicator_color(
                 default.background,
                 default.foreground,
                 default.accent,
             ))
         );
-        assert!(runs.iter().any(|run| run.1 == HighlightStyle::default()));
     }
 
     #[test]
-    fn theme_change_updates_styles_without_rebuilding() {
-        let styles = Rc::new(RefCell::new(ComposerHighlightStyles::from_colors(&ThemeColor::default())));
-        let mut highlighter = PromptHighlighter::new(styles.clone());
-        highlighter.tokens = tokenize_prompt("/model");
-        let before = highlighter.styles(&(0..6), &NoResolver)[0].1;
-        *styles.borrow_mut() = ComposerHighlightStyles::from_colors(&ThemeColor::light());
-        let after = highlighter.styles(&(0..6), &NoResolver)[0].1;
-        assert_ne!(before, after);
+    fn theme_change_updates_decoration_styles() {
+        let text = "/model";
+        let dark = ComposerHighlightStyles::from_colors(&ThemeColor::default());
+        let light = ComposerHighlightStyles::from_colors(&ThemeColor::light());
+        let before = prompt_decorations(text, &dark);
+        let after = prompt_decorations(text, &light);
+        assert_eq!(before.len(), 1);
+        assert_eq!(after.len(), 1);
+        assert_eq!(before[0].range, after[0].range);
+        assert_ne!(before[0].style, after[0].style);
     }
 
     /// Prompt tokens render as plain text on the composer canvas, so their

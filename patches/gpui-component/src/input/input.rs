@@ -3,8 +3,9 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, DefiniteLength, Edges, ElementId, Entity, Global, Hsla,
-    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Rems, RenderOnce, Role,
-    SharedString, StyleRefinement, Styled, TextAlign, TouchPhase, Window, div, px, relative,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Rems,
+    RenderOnce, Role, SharedString, StyleRefinement, Styled, TextAlign, TouchPhase, Window, div, px,
+    relative,
 };
 
 use crate::button::{Button, ButtonRounded, ButtonVariants as _};
@@ -233,6 +234,7 @@ pub struct Input {
     prefix: Option<AnyElement>,
     suffix: Option<AnyElement>,
     height: Option<DefiniteLength>,
+    editor_paddings: Option<Edges<Pixels>>,
     appearance: bool,
     cleanable: bool,
     mask_toggle: bool,
@@ -351,6 +353,7 @@ impl Input {
             prefix: None,
             suffix: None,
             height: None,
+            editor_paddings: None,
             appearance: true,
             cleanable: false,
             mask_toggle: false,
@@ -452,6 +455,16 @@ impl Input {
     /// Set height of the input (Multi-line only).
     pub fn h(mut self, height: impl Into<DefiniteLength>) -> Self {
         self.height = Some(height.into());
+        self
+    }
+
+    /// Override the text-area padding applied around the control's text.
+    ///
+    /// `None` (the default) keeps Kit's size-derived padding. The desktop
+    /// composer uses this to drop the bottom inset so the draft sits directly
+    /// above the action row.
+    pub fn editor_paddings(mut self, paddings: Edges<Pixels>) -> Self {
+        self.editor_paddings = Some(paddings);
         self
     }
 
@@ -759,7 +772,7 @@ impl RenderOnce for Input {
             cx,
         );
         let presentation = state.presentation(cx);
-        state.set_editor_paddings(
+        let editor_paddings = self.editor_paddings.unwrap_or_else(|| {
             if presentation.is_multi_line() {
                 let gutter_padding = if presentation.is_code_editor() {
                     self.size.input_px().min(px(6.))
@@ -779,9 +792,9 @@ impl RenderOnce for Input {
                 }
             } else {
                 Edges::default()
-            },
-            cx,
-        );
+            }
+        });
+        state.set_editor_paddings(editor_paddings, cx);
         state.set_disabled(self.disabled, cx);
         state.set_readonly(self.readonly, cx);
         state.set_text_align(text_align, cx);

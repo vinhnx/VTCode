@@ -429,15 +429,13 @@ impl DesktopView {
         cx.notify();
     }
 
-    /// Repaint composer tokens with the newly applied palette. The highlighter
-    /// reads its colors through the shared cell, so resetting the language is
-    /// enough to force a retokenize with the new theme.
+    /// Repaint composer tokens with the newly applied palette. Decorations
+    /// carry their resolved styles, so re-seed the colors and re-apply
+    /// the decoration set for the current draft.
     pub(super) fn refresh_composer_highlight(&mut self, cx: &mut Context<Self>) {
-        *self.composer_panel.composer_highlight_styles.borrow_mut() =
+        self.composer_panel.composer_highlight_styles =
             composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
-        self.composer_panel.composer.update(cx, |composer, cx| {
-            composer.set_highlighter(composer_highlight::PROMPT_LANGUAGE, cx);
-        });
+        self.refresh_composer_decorations(cx);
     }
 
     pub(super) fn apply_typography(&mut self, cx: &mut Context<Self>) {

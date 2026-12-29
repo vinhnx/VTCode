@@ -196,34 +196,22 @@ impl DesktopView {
                 view.commit_queue_edit(window, cx);
             }
         });
-        let composer_highlight_styles =
-            Rc::new(RefCell::new(composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors)));
+        let composer_highlight_styles = composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
         let composer = cx.new(|cx| {
-            let styles = composer_highlight_styles.clone();
-            let mut state = EditorState::new(window, cx)
+            TextareaState::new(window, cx)
                 .placeholder(shortcuts::composer_placeholder(&preferences.shortcuts))
                 .submit_on_enter(true)
-                // The composer is prose, not source: no line numbers, folding,
-                // auto-indent or bracket pairing. Only the token highlighter
-                // styles runs of text.
-                .line_number(false)
-                .folding(false)
-                .auto_close(false)
-                // Code-editor affordances the old Textarea never had: no
-                // indentation guides and no auto-indent on newlines.
-                .indent_guides(false)
-                .smart_indent(false)
-                .language(composer_highlight::PROMPT_LANGUAGE)
                 // Pinned, not defaulted: off-macOS Kit binds ctrl-f to Search
                 // on the deeper input context, and only a non-searchable input
                 // propagates it back out to our fixed ctrl-f caret binding.
-                .searchable(false);
-            state.set_highlighter_factory(composer_highlight::prompt_highlighter_factory(styles), cx);
-            state
+                .searchable(false)
         });
         composer.read(cx).focus_handle(cx).focus(window, cx);
         let composer_subscription = cx.subscribe_in(&composer, window, |view, _, event, window, cx| {
             if matches!(event, InputEvent::Change) {
+                // Edits adjust existing decoration ranges, but token
+                // boundaries move with the text: retokenize for the new draft.
+                view.refresh_composer_decorations(cx);
                 // Recall abandonment is NOT reset here: `Change` flushes after
                 // the update, and recall's own writes emit it too, so a reset
                 // here would self-clear every traversal step in production.

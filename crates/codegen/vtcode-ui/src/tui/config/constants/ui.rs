@@ -89,9 +89,6 @@ pub const MODAL_LIST_SUMMARY_SEPARATOR: &str = vtcode_config::constants::ui::MET
 pub const MODAL_LIST_SUMMARY_NO_MATCHES: &str = "No matches";
 pub const MODAL_LIST_SUMMARY_RESET_HINT: &str = "Press Esc to reset";
 pub const MODAL_LIST_NO_RESULTS_MESSAGE: &str = "No matching options";
-/// Brand mark before the product name. Not `>`: that marker belongs to the
-/// user's own messages.
-pub const HEADER_VERSION_PROMPT: &str = "V ";
 /// Opens a user message in the transcript. The no-break space sets this gutter
 /// apart from typed text, so copying can drop it without touching a real `> `.
 pub const USER_MESSAGE_MARKER: &str = ">\u{a0}";

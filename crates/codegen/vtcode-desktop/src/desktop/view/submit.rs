@@ -139,6 +139,7 @@ impl DesktopView {
             self.composer_panel
                 .composer
                 .update(cx, |state, cx| state.set_value("", window, cx));
+            self.refresh_composer_decorations(cx);
             self.composer_panel.composer_expanded = false;
             self.composer_panel.composer_collapse_override.set(false);
         }

@@ -100,15 +100,20 @@ And in `src/tab/tab_bar.rs` (application-owned keyboard contract):
   automatically. The default leaves upstream styling unchanged. VT Code
   supplies the recessed track through the bar's normal styled background.
 
-And in `src/input/editor.rs` (composer input framing):
+And in `src/input/editor.rs`, `src/input/textarea.rs`, and
+`src/input/input.rs` (composer input framing):
 
+- `Textarea::into_input()` is public (upstream keeps it `pub(crate)`) so
+  the desktop composer can frame its `TextareaState` in an `InputGroup`.
 - `Editor::into_input()` — renders the editor as an [`Input`], mirroring
-  `Textarea::into_input` (public here; upstream keeps the textarea form
-  `pub(crate)` and has no editor form). The desktop composer calls it to
-  frame the token-highlighted `EditorState` in an `InputGroup`. Forwards
-  every `Editor` presentation field; upstream 0.10.0 added
-  `accessibility_id` forwarding to the textarea form only, and `Editor`
-  has no such field, so there is no drift to mirror.
+  `Textarea::into_input` (upstream has no editor form). Forwards every
+  `Editor` presentation field; upstream 0.10.0 added `accessibility_id`
+  forwarding to the textarea form only, and `Editor` has no such field,
+  so there is no drift to mirror.
+- `Input::editor_paddings(Edges<Pixels>)` — overrides Kit's size-derived
+  multiline text padding for this element. The desktop composer passes a
+  zero bottom inset (and the standard top/side inset) so the draft sits
+  directly above the action row instead of leaving Kit's `input_py()` gap.
 
 VT Code's transcript pauses tail-following when the reader interacts with
 a row (expanding a tool call or diff) while the runloop streams. The

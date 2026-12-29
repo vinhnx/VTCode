@@ -3,9 +3,9 @@
 use super::*;
 use gpui_kit::base::ElementExt as _;
 
-/// Rows the composer gives an empty or short draft. Kit's `Editor` never lays
-/// out fewer than two, so a lower value would clip it.
-pub(super) const COMPOSER_MIN_LINES: usize = 2;
+/// Rows the composer gives an empty or short draft. One row matches a
+/// single-line prompt; the surface grows as the draft wraps.
+pub(super) const COMPOSER_MIN_LINES: usize = 1;
 /// Rows the compact composer grows to. A draft that needs more engages the
 /// tall surface instead of squeezing the text.
 pub(super) const COMPOSER_COMPACT_MAX_LINES: usize = 5;
@@ -319,10 +319,12 @@ impl DesktopView {
                                             // Block addons inset by the size input
                                             // token; zero it so button frames start
                                             // on the transcript spine like the draft.
-                                            // Kit also applies `pb_2()` to block-end
-                                            // addons; cancel it here so the panel
-                                            // does not stack three bottom gaps.
+                                            // Kit applies `py_1p5()` and `pb_2()` to
+                                            // block-end addons; cancel both so the
+                                            // action row sits directly below the
+                                            // draft and does not stack bottom gaps.
                                             .px_0()
+                                            .pt_0()
                                             .pb_0()
                                             .child(buttons),
                                     );

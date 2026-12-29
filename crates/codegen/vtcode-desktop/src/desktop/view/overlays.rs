@@ -426,6 +426,7 @@ impl DesktopView {
             self.composer_panel
                 .composer
                 .update(cx, |input, cx| input.replace_all(stash, window, cx));
+            self.refresh_composer_decorations(cx);
             self.move_composer_caret_to_end(window, cx);
         }
         let return_focus = self.palette_panel.palette_return_focus.take();

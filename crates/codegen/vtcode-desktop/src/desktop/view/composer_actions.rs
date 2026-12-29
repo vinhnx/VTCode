@@ -6,6 +6,18 @@ use super::composer_render::{COMPOSER_COMPACT_MAX_LINES, COMPOSER_MIN_LINES};
 use super::*;
 
 impl DesktopView {
+    /// Re-tokenize the live draft and re-apply its token decorations. Edits
+    /// move existing ranges, but token boundaries change with the text, and
+    /// programmatic `set_value` emits no `Change`; both paths call this.
+    pub(super) fn refresh_composer_decorations(&mut self, cx: &mut Context<Self>) {
+        let styles = self.composer_panel.composer_highlight_styles;
+        let text = self.composer_panel.composer.read(cx).value();
+        let decorations = composer_highlight::prompt_decorations(text.as_ref(), &styles);
+        self.composer_panel
+            .composer
+            .update(cx, |composer, cx| composer.set_decorations(decorations, cx));
+    }
+
     /// True when the draft needs more than the compact row budget.
     pub(super) fn composer_over_row_limit(&self, cx: &App) -> bool {
         self.composer_draft_rows(cx) > COMPOSER_COMPACT_MAX_LINES
@@ -36,7 +48,7 @@ impl DesktopView {
     }
 
     /// Toggle the tall composer surface used to edit long prompts. The same
-    /// `EditorState` backs both sizes, so drafts and undo history survive.
+    /// `TextareaState` backs both sizes, so drafts and undo history survive.
     /// A manual collapse while the draft is over the row limit suppresses
     /// auto-expansion until the draft shrinks back down.
     pub(super) fn toggle_composer_expanded(&mut self, cx: &mut Context<Self>) {
@@ -107,6 +119,7 @@ impl DesktopView {
         self.composer_panel
             .composer
             .update(cx, |input, cx| input.set_value("", window, cx));
+        self.refresh_composer_decorations(cx);
         self.reset_history_recall();
     }
 
@@ -204,6 +217,7 @@ impl DesktopView {
                 self.composer_panel
                     .composer
                     .update(cx, |input, cx| input.set_value(format!("@{filter}"), window, cx));
+                self.refresh_composer_decorations(cx);
                 self.ensure_mention_scan(cx);
                 self.update_composer_suggestions(window, cx);
                 true

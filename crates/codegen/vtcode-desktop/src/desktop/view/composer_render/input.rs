@@ -1,5 +1,5 @@
-//! Composer draft editor construction: geometry motion and the
-//! editor element inside the composer box.
+//! Composer draft input construction: geometry motion and the
+//! textarea element inside the composer box.
 
 use super::*;
 
@@ -11,7 +11,7 @@ impl DesktopView {
         // one line, and ghost labels inset by button padding (matching
         // transcript tool rows).
         let composer_size = gpui_kit::component::Size::default();
-        // The compact surface rests at two rows and follows the draft up to
+        // The compact surface rests at one row and follows the draft up to
         // five, one row at a time without easing, so the row being typed is
         // never clipped. The tall surface is a fixed sixteen rows, so the
         // toggle always shows. Long drafts switch surfaces instead of fighting
@@ -34,26 +34,25 @@ impl DesktopView {
             // Before first layout, match the `rems(1.25)` line height set on the
             // element instead of guessing from the UI font size.
             .unwrap_or(gpui_kit::rems(1.25).to_pixels(window.rem_size()));
-        // Kit pads the text inside the editor, so the slot carries that padding
-        // on top of the rows; without it the last row is clipped.
-        let composer_height = px(line_height.as_f32() * lines) + composer_size.input_py() * 2.;
-        // Strip the editor's code-editor chrome (border, background, mono font,
-        // taller leading) so it renders like the Textarea it replaced.
-        Editor::new(&self.composer_panel.composer)
+        // The textarea carries only its top padding: the bottom inset is zero
+        // so the draft sits directly above the action row, and the slot height
+        // is the rows plus that top padding.
+        let composer_height = px(line_height.as_f32() * lines) + composer_size.input_py();
+        Textarea::new(&self.composer_panel.composer)
             .bordered(false)
             .appearance(false)
             .h(composer_height)
+            // Neutralize the group's multiline `min_h_16()` floor; the explicit
+            // composer height owns the geometry, including the one-row rest.
+            .min_h(composer_height)
             .font_family(cx.theme().font_family.clone())
             // The draft and its placeholder share the controls' type size, so
             // the box reads as one surface. It still scales with the UI font.
             .text_size(themes::layout::typography::ROW)
             .line_height(gpui_kit::rems(1.25))
             .aria_label(rust_i18n::t!("app.composer.input_label").to_string())
-            // Kit insets multiline editor text by the size input token
-            // with no override (`set_editor_paddings` is crate-private
-            // and unconditional), so shift the element back by that same
-            // public token: the draft starts on the transcript spine.
-            // Pinned with Kit =0.9.0 (verified: set_editor_paddings still crate-private); recheck the formula on upgrade.
+            // Shift the element back by the horizontal inset so the draft
+            // starts on the transcript spine, matching the button frames.
             .ml(-composer_size.input_px())
             .cursor_text()
             // Files copied in Finder arrive on the clipboard as
@@ -77,8 +76,16 @@ impl DesktopView {
                 }
                 true
             })
-            .min_h(px(32.))
             .into_input()
+            // Override Kit's size-derived multiline padding: keep the top and
+            // side insets, drop the bottom inset that read as dead space above
+            // the action row.
+            .editor_paddings(Edges {
+                top: composer_size.input_py(),
+                right: composer_size.input_px(),
+                bottom: px(0.),
+                left: composer_size.input_px(),
+            })
             .accessibility_id("composer")
     }
 }

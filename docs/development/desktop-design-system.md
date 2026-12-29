@@ -100,7 +100,7 @@ on focus. The Zen context row above it is a second box with the same inset.
 out evenly to both sides. It is dim at rest and full while the draft is focused. A box paints its border over its own
 children, so the light is a sibling drawn after the frame, outside layout.
 
-The draft rests at two rows and grows with the text to five, one row at a time and without easing, so the row being typed
+The draft rests at one row and grows with the text to five, one row at a time and without easing, so the row being typed
 is never clipped. A longer draft moves to the sixteen-row surface, and only that switch eases.
 The draft and placeholder use `typography::ROW`, the same size as the controls beneath them.
 

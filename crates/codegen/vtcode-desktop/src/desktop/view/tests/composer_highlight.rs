@@ -2,20 +2,34 @@ use super::super::themes;
 use super::*;
 
 #[gpui_kit::test]
-fn composer_installs_the_prompt_token_highlighter(cx: &mut TestAppContext) {
+fn composer_decorates_prompt_tokens_after_edits_replacements_and_theme_changes(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.activate_composer(window, cx));
         window.render_frame(cx);
-        let language = view.read(cx).composer_panel.composer.read(cx).language_name().to_string();
-        assert_eq!(language, super::super::composer_highlight::PROMPT_LANGUAGE);
+        window.input("/model @README.md", cx);
     })
     .unwrap();
-    // A theme change must keep the highlighter installed while swapping colors.
+    // Input events flush their subscriptions at the update boundary.
+    cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).composer_panel.composer.read(cx).value(), "/model @README.md");
+        let decorations = view.read(cx).composer_panel.composer.read(cx).decorations().to_vec();
+        assert_eq!(decorations.len(), 2, "typing retokenizes slash and file mentions");
+        assert_eq!(decorations[0].range, 0.."/model".len());
+        let before = decorations[0].style;
         view.update(cx, |view, cx| view.apply_theme(themes::ThemeId::solarized::LIGHT.into(), window, cx));
         window.render_frame(cx);
-        let language = view.read(cx).composer_panel.composer.read(cx).language_name().to_string();
-        assert_eq!(language, super::super::composer_highlight::PROMPT_LANGUAGE);
+        let decorations = view.read(cx).composer_panel.composer.read(cx).decorations().to_vec();
+        assert_eq!(decorations.len(), 2, "theme change keeps token decorations");
+        assert_ne!(before, decorations[0].style, "theme change repaints token colors");
+
+        view.update(cx, |view, cx| view.replace_composer_text("/help", window, cx));
+        window.render_frame(cx);
+        let decorations = view.read(cx).composer_panel.composer.read(cx).decorations().to_vec();
+        assert_eq!(decorations.len(), 1, "programmatic writes retokenize the replacement draft");
+        assert_eq!(decorations[0].range, 0.."/help".len());
     })
     .unwrap();
 }
@@ -26,9 +40,9 @@ fn composer_slash_color_follows_contrast_changes(cx: &mut TestAppContext) {
     // contrast pass; the other token colors come from stable semantic slots.
     let (window, view) = open_desktop(cx);
     cx.update_window(window, |_, window, cx| {
-        let before = *view.read(cx).composer_panel.composer_highlight_styles.borrow();
+        let before = view.read(cx).composer_panel.composer_highlight_styles;
         view.update(cx, |view, cx| view.set_contrast(100.0, window, cx));
-        let after = *view.read(cx).composer_panel.composer_highlight_styles.borrow();
+        let after = view.read(cx).composer_panel.composer_highlight_styles;
         let expected = super::super::composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
         assert_ne!(before, after, "contrast must re-derive the slash-command color");
         assert_eq!(after, expected);
@@ -44,7 +58,7 @@ fn composer_token_colors_follow_saved_theme_on_startup(cx: &mut TestAppContext) 
             view.preferences.contrast = 100;
             view.load_preferences(window, cx);
         });
-        let after = *view.read(cx).composer_panel.composer_highlight_styles.borrow();
+        let after = view.read(cx).composer_panel.composer_highlight_styles;
         let expected = super::super::composer_highlight::ComposerHighlightStyles::from_colors(&cx.theme().colors);
         assert_eq!(after, expected, "startup restore must seed token colors from the saved palette");
     })
@@ -65,13 +79,19 @@ fn composer_rests_compact_and_grows_with_the_draft(cx: &mut TestAppContext) {
             bottom_gap <= px(9.),
             "no dead band under the button row: {bottom_gap:?} frame={rest:?} send={send:?}"
         );
+        let editor = window.find("input-state").bounds();
+        let addon = window.find("composer-actions").bounds();
         assert!(
-            window.find("input-state").bounds().size.height <= px(row.as_f32() * 2. + 17.),
-            "an empty draft takes two rows plus the editor padding"
+            editor.size.height <= px(row.as_f32() + 9.),
+            "an empty draft takes one row plus the editor top padding: {editor:?}"
+        );
+        assert!(
+            (addon.top() - editor.bottom()).abs() <= px(1.),
+            "the draft sits directly above the action row: editor={editor:?} addon={addon:?}"
         );
 
         // Growth is immediate, one row each, and stops at five.
-        for (rows, extra) in [(1_usize, 0.), (2, 0.), (3, 1.), (4, 2.), (5, 3.)] {
+        for (rows, extra) in [(1_usize, 0.), (2, 1.), (3, 2.), (4, 3.), (5, 4.)] {
             let draft = vec!["line"; rows].join("\n");
             view.update(cx, |view, cx| {
                 view.composer_panel

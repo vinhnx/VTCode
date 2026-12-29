@@ -26,10 +26,10 @@ use gpui_kit::component::empty::{
 };
 use gpui_kit::component::group_box::GroupBox;
 use gpui_kit::component::input::{
-    Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor,
-    EditorState, Enter, IndentInline, Input, InputEvent, InputGroup, InputGroupAddon, InputGroupAddonAlignment,
-    InputState, MoveDown, MoveLeft, MoveRight, MoveToEnd, MoveUp, OutdentInline, Paste, Position, Redo, SelectAll,
-    Textarea, TextareaState, Undo,
+    Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd, DeleteToPreviousWordStart, Enter,
+    IndentInline, Input, InputEvent, InputGroup, InputGroupAddon, InputGroupAddonAlignment, InputState, MoveDown,
+    MoveLeft, MoveRight, MoveToEnd, MoveUp, OutdentInline, Paste, Position, Redo, SelectAll, Textarea, TextareaState,
+    Undo,
 };
 use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant};
 use gpui_kit::component::menu::DropdownMenu;
@@ -54,11 +54,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, Animation, AnimationExt, AnyElement, App, Axis, Context, CursorStyle, DragMoveEvent, Entity, ExternalPaths,
-    FocusHandle, Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, Menu, MenuItem, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, NavigationDirection, NoAction, OsAction, PathPromptOptions, Pixels, Render,
-    ScrollHandle, Size, Subscription, SystemMenuType, Task, TestSupportExt, WeakEntity, Window, anchored, deferred,
-    div, img, point, px, size,
+    Anchor, Animation, AnimationExt, AnyElement, App, Axis, Context, CursorStyle, DragMoveEvent, Edges, Entity,
+    ExternalPaths, FocusHandle, Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, Menu, MenuItem, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, NoAction, OsAction, PathPromptOptions, Pixels,
+    Render, ScrollHandle, Size, Subscription, SystemMenuType, Task, TestSupportExt, WeakEntity, Window, anchored,
+    deferred, div, img, point, px, size,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -398,7 +398,7 @@ struct DesktopView {
     _home_focus_out_subscription: Subscription,
     _window_bounds_subscription: Subscription,
     workspace: Option<PathBuf>,
-    /// Composer state (editor, history recall, pill bounds, suggestion catalogs).
+    /// Composer state (prompt input, history recall, pill bounds, suggestion catalogs).
     pub(super) composer_panel: ComposerPanelState,
     /// Thread list state: loaded sessions and paging, open tabs, keyboard highlight, and threads-panel/browser list focus and scroll.
     pub(super) session_list: SessionListState,

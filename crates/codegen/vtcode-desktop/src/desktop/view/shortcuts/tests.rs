@@ -135,7 +135,7 @@ fn composer_context_chords_stay_with_their_commands(cx: &mut TestAppContext) {
         // Once the owner unbinds, the chord is still owned by the fixed
         // composer binding. Handing it to another command would shadow that
         // command whenever the composer has focus (deeper context wins).
-        for (chord, owner) in EDITOR_CONTEXT_CHORDS {
+        for (chord, owner) in COMPOSER_INPUT_CHORDS {
             let overrides = BTreeMap::from([
                 (owner.as_str().to_string(), String::new()),
                 ("commands".to_string(), chord.to_string()),
@@ -150,20 +150,33 @@ fn composer_context_chords_stay_with_their_commands(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn editor_context_owner_table_pins_defaults_and_fixed_bindings(cx: &mut TestAppContext) {
+fn composer_input_owner_table_pins_defaults_and_fixed_bindings(cx: &mut TestAppContext) {
     // Structural pin: if `init_keybindings` drops or changes one of its
-    // `Input && mode == editor` rows, or a command default drifts, this fails
-    // instead of leaving stale reservation rules in `bindings()`.
-    for (chord, owner) in EDITOR_CONTEXT_CHORDS {
+    // composer-input rows, or a command default drifts, this fails instead of
+    // leaving stale reservation rules in `bindings()`.
+    for (chord, owner) in COMPOSER_INPUT_CHORDS {
         let command = COMMANDS.iter().find(|command| command.id == owner).unwrap();
         assert_eq!(command.default_binding, chord, "{:?} default drifted", owner);
     }
     cx.update(|cx| {
         init_keybindings(cx, &Default::default());
-        for (chord, owner) in EDITOR_CONTEXT_CHORDS {
+        for (chord, owner) in COMPOSER_INPUT_CHORDS {
             let expected = action(owner);
-            assert_chord_resolves_to(cx, chord, "Input mode=editor", expected.as_ref());
+            assert_chord_resolves_to_in_stack(
+                cx,
+                chord,
+                &[key_context::DESKTOP, key_context::COMPOSER, "Input"],
+                expected.as_ref(),
+            );
         }
+        // The predicate stays scoped to the composer: a bare `Input` outside
+        // the composer region never matches it.
+        let predicate = gpui_kit::KeyBindingContextPredicate::parse(COMPOSER_INPUT_CONTEXT).unwrap();
+        let desktop = gpui_kit::KeyContext::parse(key_context::DESKTOP).unwrap();
+        let composer = gpui_kit::KeyContext::parse(key_context::COMPOSER).unwrap();
+        let input = gpui_kit::KeyContext::parse("Input").unwrap();
+        assert!(predicate.eval(&[desktop.clone(), composer, input.clone()]));
+        assert!(!predicate.eval(&[desktop, input]));
     });
 }
 
@@ -199,7 +212,7 @@ fn every_modified_fixed_chord_is_reserved(cx: &mut TestAppContext) {
         let reserved: HashSet<String> = bootstrap::FIXED_RESERVED_CHORDS
             .iter()
             .copied()
-            .chain(EDITOR_CONTEXT_CHORDS.iter().map(|(chord, _)| *chord))
+            .chain(COMPOSER_INPUT_CHORDS.iter().map(|(chord, _)| *chord))
             .chain(os_reserved)
             .map(|chord| gpui_kit::Keystroke::parse_with_os(chord, os).unwrap().unparse(os))
             .collect();
@@ -432,7 +445,9 @@ fn secondary_alias_resolves_to_the_host_modifier(cx: &mut TestAppContext) {
     });
 }
 
-use super::super::tests::{assert_chord_dead, assert_chord_resolves_once_to, assert_chord_resolves_to};
+use super::super::tests::{
+    assert_chord_dead, assert_chord_resolves_once_to, assert_chord_resolves_to, assert_chord_resolves_to_in_stack,
+};
 
 /// Mirror a save reinstall through the live keymap: old table, shadows,
 /// then the fresh table, exactly as `bootstrap::reinstall_shortcuts` binds.

@@ -104,8 +104,8 @@ fn composer_labels_scale_with_the_ui_font_size(cx: &mut TestAppContext) {
     }
 }
 
-/// The input text itself must track the UI font size. Three lines exceed the
-/// 32px input minimum at both extremes, so the frame height is content-driven.
+/// The input text itself must track the UI font size. Three lines make the
+/// frame height content-driven at both extremes.
 #[gpui_kit::test]
 fn composer_input_text_scales_with_the_ui_font_size(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
