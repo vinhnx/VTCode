@@ -10,7 +10,8 @@ fn build_model_status_with_context_and_spooled(
 
 use super::{
     InputStatusState, auto_status_components, cached_cleaned_reasoning, cached_model_display, clear_input_status,
-    invalidate_for_config_reload, join_status_components, status_line_shows_clock, update_thread_context,
+    invalidate_for_config_reload, join_status_components, status_line_shows_clock, sync_terminal_title,
+    sync_terminal_title_items, update_thread_context,
 };
 use vtcode_core::config::StatusLineConfig;
 use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
@@ -20,6 +21,58 @@ fn status_line_shows_thread_context() {
     let status = build_model_status_with_context_and_spooled(Some("main"), false, None);
 
     assert_eq!(status.as_deref(), Some("main"));
+}
+
+#[test]
+fn terminal_title_sync_sends_only_changed_values() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut state = InputStatusState {
+        thread_context: Some("feature/title · 2 agents".to_string()),
+        git_summary: Some(crate::agent::runloop::git::GitStatusSummary { branch: "main".to_string(), dirty: false }),
+        ..Default::default()
+    };
+    let items = vec!["spinner".to_string(), "project".to_string()];
+
+    sync_terminal_title(&handle, &mut state, Some(&items), "feature/title");
+    assert!(matches!(
+        receiver.try_recv().expect("title items command"),
+        InlineCommand::SetTerminalTitleItems { items: Some(sent) } if sent == items
+    ));
+    assert!(matches!(
+        receiver.try_recv().expect("thread label command"),
+        InlineCommand::SetTerminalTitleThreadLabel { label: Some(label) } if label == "feature/title"
+    ));
+    assert!(matches!(
+        receiver.try_recv().expect("git branch command"),
+        InlineCommand::SetTerminalTitleGitBranch { branch: Some(branch) } if branch == "main"
+    ));
+
+    sync_terminal_title(&handle, &mut state, Some(&items), "feature/title");
+    assert!(receiver.try_recv().is_err(), "unchanged title state must not send commands");
+}
+
+#[test]
+fn closing_the_title_setup_leaves_the_refresh_cache_accurate() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut state = InputStatusState::default();
+    let saved = vec!["project".to_string()];
+    let draft = vec!["project".to_string(), "model".to_string()];
+
+    sync_terminal_title(&handle, &mut state, Some(&saved), "");
+    sync_terminal_title_items(&handle, &mut state, Some(&draft));
+    // The draft was abandoned without an explicit restore: the refresh must
+    // notice that the TUI still shows it.
+    sync_terminal_title(&handle, &mut state, Some(&saved), "");
+
+    let sent = std::iter::from_fn(|| receiver.try_recv().ok())
+        .filter_map(|command| match command {
+            InlineCommand::SetTerminalTitleItems { items } => items,
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(sent, [saved.clone(), draft, saved]);
 }
 
 #[test]

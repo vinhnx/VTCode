@@ -22,6 +22,10 @@ fn emit_iterm2_profile_restore(writer: &mut impl Write, original: &str) -> io::R
     writer.write_all(vtcode_commons::ansi_codes::set_iterm2_profile(original).as_bytes())
 }
 
+fn emit_terminal_title_clear(writer: &mut impl Write) -> io::Result<()> {
+    writer.write_all(vtcode_commons::ansi_codes::set_terminal_title_and_icon("").as_bytes())
+}
+
 /// Emit the terminal-restoration escape sequence.
 ///
 /// When `clear_alternate` is true we are currently on the alternate screen
@@ -103,9 +107,9 @@ fn emit_restore_to_all_targets(clear_alternate: bool) -> Option<io::Error> {
     if let Err(error) = emit_cursor_restore_sequence(&mut stderr, clear_alternate) {
         first_error.get_or_insert_with(|| io::Error::other(error.to_string()));
     }
-    // Clear the terminal title on the canonical stream as well so a previous
-    // session title does not leak into the shell.
-    let _ = write!(stderr, "\x1b]0;default\x07");
+    // Clear icon and title explicitly: OSC 0 aliases both, but some terminals
+    // keep them separate and would otherwise retain the session's icon label.
+    let _ = emit_terminal_title_clear(&mut stderr);
     if let Some(original) = profile_restore.as_deref() {
         let _ = emit_iterm2_profile_restore(&mut stderr, original);
     }
@@ -117,7 +121,7 @@ fn emit_restore_to_all_targets(clear_alternate: bool) -> Option<io::Error> {
         let _ = emit_cursor_restore_sequence(&mut tty, clear_alternate);
         let _ = tty.flush();
         let _ = write!(tty, "\x1b]22;default\x07");
-        let _ = write!(tty, "\x1b]0;default\x07");
+        let _ = emit_terminal_title_clear(&mut tty);
         if let Some(original) = profile_restore.as_deref() {
             let _ = emit_iterm2_profile_restore(&mut tty, original);
         }
@@ -513,5 +517,12 @@ mod tests {
         let mut default_bytes: Vec<u8> = Vec::new();
         emit_iterm2_profile_restore(&mut default_bytes, "Default").unwrap();
         assert_eq!(String::from_utf8(default_bytes).unwrap(), "\x1b]1337;SetProfile=Default\x07");
+    }
+
+    #[test]
+    fn terminal_title_restore_clears_icon_and_title_explicitly() {
+        let mut bytes: Vec<u8> = Vec::new();
+        emit_terminal_title_clear(&mut bytes).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), "\x1b]1;\x07\x1b]2;\x07");
     }
 }

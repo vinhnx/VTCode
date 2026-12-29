@@ -285,6 +285,21 @@ async fn statusline_command_parses_optional_instructions() {
     ));
 }
 #[tokio::test]
+async fn title_command_is_interactive_only() {
+    let workspace = std::env::current_dir().expect("workspace");
+    let mut renderer = renderer_for_tests();
+
+    let outcome = handle_slash_command("title", &mut renderer, &workspace)
+        .await
+        .expect("title should parse");
+    assert!(matches!(outcome, SlashCommandOutcome::StartTerminalTitleSetup));
+
+    let with_args = handle_slash_command("title project", &mut renderer, &workspace)
+        .await
+        .expect("title with arguments should parse");
+    assert!(matches!(with_args, SlashCommandOutcome::Handled));
+}
+#[tokio::test]
 async fn interactive_mode_commands_parse_to_expected_outcomes() {
     let workspace = std::env::current_dir().expect("workspace");
     let mut renderer = renderer_for_tests();

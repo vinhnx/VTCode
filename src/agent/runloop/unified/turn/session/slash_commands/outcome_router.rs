@@ -18,6 +18,7 @@ pub(super) async fn route_outcome(
         | SlashCommandOutcome::StartHistoryPicker
         | SlashCommandOutcome::StartFileBrowser { .. }
         | SlashCommandOutcome::StartStatuslineSetup { .. }
+        | SlashCommandOutcome::StartTerminalTitleSetup
         | SlashCommandOutcome::StartModelSelection
         | SlashCommandOutcome::ToggleFastMode { .. }
         | SlashCommandOutcome::TogglePersistentMode { .. }
@@ -98,6 +99,7 @@ async fn route_ui_and_settings_outcome(
         SlashCommandOutcome::StartStatuslineSetup { instructions } => {
             handlers::handle_start_statusline_setup(ctx, instructions).await
         }
+        SlashCommandOutcome::StartTerminalTitleSetup => handlers::handle_start_terminal_title_setup(ctx).await,
         SlashCommandOutcome::StartModelSelection => handlers::handle_start_model_selection(ctx).await,
         SlashCommandOutcome::ToggleFastMode { enable } => handlers::handle_toggle_fast_mode(ctx, enable).await,
         SlashCommandOutcome::TogglePersistentMode { enable } => {

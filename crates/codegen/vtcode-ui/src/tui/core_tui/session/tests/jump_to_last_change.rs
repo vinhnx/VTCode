@@ -284,9 +284,25 @@ fn footer_hint_appends_jump_label_while_scrolled() {
     let after = session.render_input_status_line(VIEW_WIDTH).expect("input status line");
     let after_text = after.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
     assert!(
-        after_text.contains("Jump to last change [Ctrl+End]"),
-        "scrolled view must show the jump hint, got: {after_text}"
+        after_text.contains("Jump to last change [Enter]"),
+        "scrolled view must show the contextual Enter shortcut, got: {after_text}"
     );
+}
+
+#[test]
+fn footer_hint_uses_the_explicit_jump_binding_when_enter_cannot_run() {
+    let mut session = prepare_sized_session(10);
+    session.handle_command(InlineCommand::SetInputStatus {
+        left: Some("session status".to_string()),
+        right: None,
+    });
+    session.scroll_page_up();
+    session.set_input_enabled(false);
+
+    let rendered = session.render_input_status_line(VIEW_WIDTH).expect("input status line");
+    let text = rendered.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
+    assert!(text.contains("Jump to last change [Ctrl+End]"), "{text}");
+    assert!(!text.contains("Jump to last change [Enter]"), "{text}");
 }
 
 #[test]

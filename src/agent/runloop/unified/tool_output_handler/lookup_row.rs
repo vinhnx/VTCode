@@ -31,7 +31,6 @@ pub(super) fn render_lookup_row(
         return false;
     };
     let mut lines = crate::agent::runloop::unified::tool_summary::tool_summary_lines(name, args, workspace_root);
-    let mut hidden_lines = 0;
     if matches!(call, CallActivity::Read(_)) {
         lines.extend(
             crate::agent::runloop::tool_output::read_file_summary(output).map(|summary| format!("  └ {summary}")),
@@ -39,14 +38,13 @@ pub(super) fn render_lookup_row(
     } else {
         for stream in canonical_pipe_streams(output) {
             let stream_lines = normalize_terminal_output_lines(stream.text);
-            hidden_lines += stream_lines.len();
             append_merged_output_lines(&mut lines, stream_lines);
         }
         append_structured_command_context(&mut lines, output);
     }
     append_follow_up_capture_lines(&mut lines, output, None);
     let capture = handle.record_tool_output(lines);
-    renderer.render_compact_lookup_activity(call, hidden_lines, Some(capture));
+    renderer.render_compact_lookup_activity(call, Some(capture));
     true
 }
 

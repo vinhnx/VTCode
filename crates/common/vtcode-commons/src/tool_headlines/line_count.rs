@@ -1,4 +1,4 @@
-/// Output-size suffix of a `• Ran …` row, live and completed.
+/// Output-size suffix of a live PTY command row.
 #[must_use]
 pub fn line_count_suffix(lines: usize) -> String {
     let noun = if lines == 1 { "line" } else { "lines" };

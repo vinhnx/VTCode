@@ -32,6 +32,10 @@ impl Session {
     /// Replace the tracked task row; redraws only when it changed.
     pub(crate) fn set_task_tracker(&mut self, row: Option<TaskTrackerRow>) {
         if self.task_tracker != row {
+            let progress = row
+                .as_ref()
+                .map(|row| row.status.split_whitespace().next().unwrap_or(&row.status).to_string());
+            self.set_task_panel_progress_label(progress);
             self.task_tracker = row;
             self.mark_visual_dirty();
         }

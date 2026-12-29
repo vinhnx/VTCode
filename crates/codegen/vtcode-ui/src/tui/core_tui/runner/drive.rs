@@ -54,6 +54,7 @@ fn handle_inline_command<S: TuiSessionDriver>(
     }
     if command.is_resume_event_loop() {
         event_channels.resume();
+        session.forget_terminal_title();
         return Ok(EventStreamAction::None);
     }
     if command.is_clear_input_queue() {
@@ -76,6 +77,14 @@ fn handle_inline_command<S: TuiSessionDriver>(
     session.flush_program_resume();
 
     Ok(EventStreamAction::None)
+}
+
+/// Write the title unless another program, such as an external editor, owns the
+/// terminal. This is the same gate that `render_if_dirty` applies to frames.
+fn sync_terminal_title<S: TuiSessionDriver>(session: &mut S, event_channels: &EventChannels) {
+    if !event_channels.rx_paused.load(Ordering::Acquire) {
+        session.update_terminal_title();
+    }
 }
 
 /// Process an event-stream action (stop/start) that requires async work.
@@ -320,6 +329,8 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
             let action = handle_inline_command(terminal, session, inputs, &event_channels, command)?;
             process_event_stream_action(action, &event_channels, inputs, event_stream).await;
         }
+
+        sync_terminal_title(session, &event_channels);
 
         // Keep active-rate ticks while animations or transient expiries are
         // pending, independently of recent user input. Input, commands (new
@@ -638,6 +649,37 @@ mod tests {
         render_if_dirty(&mut terminal, &mut session, &channels, &mut false, &mut MousePointerShape::Default, None)
             .unwrap();
         assert!(session.take_redraw());
+    }
+
+    #[test]
+    fn a_suspended_terminal_keeps_its_title_and_resume_writes_ours_again() {
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let mut session = Session::new(InlineTheme::default(), None, 24);
+        let (mut listener, channels) = EventListener::new();
+        let mut run = |session: &mut Session, command| {
+            let _ = handle_inline_command(&mut terminal, session, &mut listener, &channels, command).unwrap();
+            sync_terminal_title(session, &channels);
+        };
+        let items = |id: &str| CoreCommand::SetTerminalTitleItems { items: Some(vec![id.to_owned()]) };
+
+        run(&mut session, items("status"));
+        assert_eq!(session.last_terminal_title(), Some("Ready"));
+
+        run(&mut session, CoreCommand::SuspendEventLoop);
+        run(&mut session, CoreCommand::SetTerminalTitleThreadLabel { label: Some("draft".to_owned()) });
+        run(&mut session, items("thread"));
+        assert_eq!(session.last_terminal_title(), Some("Ready"), "no title is written while suspended");
+
+        run(&mut session, CoreCommand::ResumeEventLoop);
+        assert_eq!(session.last_terminal_title(), Some("draft"));
+
+        // An unchanged title must still be rewritten: the other program may
+        // have replaced it.
+        channels.pause();
+        let _ =
+            handle_inline_command(&mut terminal, &mut session, &mut listener, &channels, CoreCommand::ResumeEventLoop)
+                .unwrap();
+        assert_eq!(session.last_terminal_title(), None, "resume forgets the cached title");
     }
 
     #[test]

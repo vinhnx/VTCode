@@ -70,6 +70,11 @@ impl TransientProgress {
         self.active.is_some_and(|current| current.phase.is_animated())
     }
 
+    pub(crate) fn is_waiting_for_approval(&self) -> bool {
+        self.active
+            .is_some_and(|current| current.phase == ProgressPhase::WaitingForApproval)
+    }
+
     pub(crate) fn text(&self) -> Option<String> {
         self.active.map(|current| current.phase.format(self.elapsed_secs))
     }

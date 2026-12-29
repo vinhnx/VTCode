@@ -628,6 +628,10 @@ impl TuiSessionDriver for AppSession {
         self.core.mark_dirty();
     }
 
+    fn update_terminal_title(&mut self) {
+        self.core.update_terminal_title();
+    }
+
     fn attach_program_status_terminal(&mut self) {
         self.core.program_status.attach_terminal();
     }
@@ -650,6 +654,14 @@ impl TuiSessionDriver for AppSession {
 
     fn reannounce_program_resume(&mut self) {
         self.core.program_resume.reannounce();
+    }
+
+    fn forget_terminal_title(&mut self) {
+        self.core.forget_terminal_title();
+    }
+
+    fn clear_terminal_title(&mut self) {
+        self.core.clear_terminal_title();
     }
 
     fn is_running_activity(&self) -> bool {

@@ -214,16 +214,6 @@ fn completion_line_style_matches_status_severity() {
     assert_eq!(completion_line_style(ToolDisplayStatus::Success), MessageStyle::Status);
 }
 #[test]
-fn compact_hidden_line_count_excludes_distinct_stderr() {
-    let output = serde_json::json!({
-        "output": "stdout line\nstderr line",
-        "stdout": "stdout line",
-        "stderr": "stderr line"
-    });
-
-    assert_eq!(compact_hidden_line_count(&output, None), 1);
-}
-#[test]
 fn command_extraction_uses_canonical_command_text_shapes() {
     assert_eq!(
         extract_command_line(&serde_json::json!({"command": ["git", "status", "--short"]})),

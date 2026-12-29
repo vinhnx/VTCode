@@ -183,6 +183,32 @@ impl Session {
                 // the uncached footer/status presentation.
                 self.invalidate_header_cache();
             }
+            InlineCommand::SetTerminalTitleItems { items } => {
+                if self.terminal_title_items != items {
+                    self.terminal_title_items = items.clone();
+                    self.mark_visual_dirty();
+                } else {
+                    command_needs_redraw = false;
+                }
+            }
+            InlineCommand::SetTerminalTitleThreadLabel { label } => {
+                let label = label.clone().filter(|value| !value.trim().is_empty());
+                if self.terminal_title_thread_label != label {
+                    self.terminal_title_thread_label = label;
+                    self.mark_visual_dirty();
+                } else {
+                    command_needs_redraw = false;
+                }
+            }
+            InlineCommand::SetTerminalTitleGitBranch { branch } => {
+                let branch = branch.clone().filter(|value| !value.trim().is_empty());
+                if self.terminal_title_git_branch != branch {
+                    self.terminal_title_git_branch = branch;
+                    self.mark_visual_dirty();
+                } else {
+                    command_needs_redraw = false;
+                }
+            }
             InlineCommand::SetTheme { theme } => {
                 let previous_theme = self.theme.clone();
                 self.theme = theme.clone();

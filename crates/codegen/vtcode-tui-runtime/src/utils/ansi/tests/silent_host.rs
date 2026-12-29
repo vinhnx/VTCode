@@ -48,9 +48,9 @@ fn silent_renderer_suppresses_line_and_markdown_commands_but_records_transcript(
         .unwrap();
     assert_eq!(renderer.stream_markdown_response("streamed **snapshot**", 2).unwrap(), 0);
     renderer.finish_streamed_response().unwrap();
-    renderer.render_compact_command_activity("cargo check", 12, None, None).unwrap();
+    renderer.render_compact_command_activity("cargo check", None, None).unwrap();
     renderer
-        .collapse_pty_block_to_compact_activity("cargo build", 0, None, None)
+        .collapse_pty_block_to_compact_activity("cargo build", None, None)
         .unwrap();
     renderer.clear_screen();
     renderer.record_diff_review(vtcode_commons::ui_protocol::DiffReviewAnchor {
@@ -79,7 +79,7 @@ fn silent_renderer_suppresses_line_and_markdown_commands_but_records_transcript(
     let compact_rows = log.iter().filter(|line| line.contains("Ran ")).collect::<Vec<_>>();
     assert_eq!(compact_rows.len(), 1, "compact activity must replace the prior transcript row: {log:?}");
     assert!(compact_rows[0].contains("Ran 2 commands"), "{log:?}");
-    assert!(compact_rows[0].contains("+12 lines"), "{log:?}");
+    assert!(!compact_rows[0].contains("lines"), "compact summaries omit output-size counters: {log:?}");
     assert!(log.iter().all(|line| !line.contains("Ran a command")), "{log:?}");
     transcript::clear();
 }

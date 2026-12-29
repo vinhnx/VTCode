@@ -169,6 +169,7 @@ pub(crate) enum SlashCommandOutcome {
     StartStatuslineSetup {
         instructions: Option<String>,
     },
+    StartTerminalTitleSetup,
     ClearScreen,
     ClearConversation,
     CompactConversation {

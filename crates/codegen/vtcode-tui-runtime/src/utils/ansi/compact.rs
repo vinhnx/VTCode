@@ -84,7 +84,6 @@ impl AnsiRenderer {
         &mut self,
         call: CallActivity<'static>,
         command: Option<String>,
-        hidden_line_count: usize,
         suffix: Option<String>,
         review_anchor: Option<ToolOutputId>,
     ) -> (CompactActivityMetadata, bool) {
@@ -93,7 +92,6 @@ impl AnsiRenderer {
             calls.finished(call, CallOutcome::Succeeded);
             group.facts = calls.facts();
             group.command = None;
-            group.hidden_line_count = group.hidden_line_count.saturating_add(hidden_line_count);
             group.suffix = None;
             if let Some(review_anchor) = review_anchor {
                 if group.review_anchor.is_none() {
@@ -115,7 +113,6 @@ impl AnsiRenderer {
             group_id,
             facts: calls.facts(),
             command: command.map(CompactStr::from),
-            hidden_line_count,
             suffix: suffix.map(CompactStr::from),
             review_anchor,
             review_anchors: review_anchor.into_iter().collect(),
@@ -129,7 +126,6 @@ impl AnsiRenderer {
     pub fn render_compact_command_activity(
         &mut self,
         command: impl Into<String>,
-        hidden_line_count: usize,
         suffix: Option<String>,
         review_anchor: Option<ToolOutputId>,
     ) -> Result<()> {
@@ -156,13 +152,8 @@ impl AnsiRenderer {
             return Ok(());
         }
 
-        let (activity, replaces_previous) = self.next_compact_activity(
-            CallActivity::Command(None),
-            Some(command),
-            hidden_line_count,
-            suffix,
-            review_anchor,
-        );
+        let (activity, replaces_previous) =
+            self.next_compact_activity(CallActivity::Command(None), Some(command), suffix, review_anchor);
         self.show_compact_activity(activity, replaces_previous);
         Ok(())
     }
@@ -170,15 +161,9 @@ impl AnsiRenderer {
     /// Render one successful read or search as compact activity, coalescing it
     /// with the activity row directly above. Inline surfaces only: plain output
     /// has no row to extend and no capture to open.
-    pub fn render_compact_lookup_activity(
-        &mut self,
-        call: CallActivity<'static>,
-        hidden_line_count: usize,
-        review_anchor: Option<ToolOutputId>,
-    ) {
+    pub fn render_compact_lookup_activity(&mut self, call: CallActivity<'static>, review_anchor: Option<ToolOutputId>) {
         self.end_session_poll_run();
-        let (activity, replaces_previous) =
-            self.next_compact_activity(call, None, hidden_line_count, None, review_anchor);
+        let (activity, replaces_previous) = self.next_compact_activity(call, None, None, review_anchor);
         self.show_compact_activity(activity, replaces_previous);
     }
 
@@ -208,7 +193,6 @@ impl AnsiRenderer {
     pub fn collapse_pty_block_to_compact_activity(
         &mut self,
         command: impl Into<String>,
-        hidden_line_count: usize,
         suffix: Option<String>,
         review_anchor: Option<ToolOutputId>,
     ) -> Result<()> {
@@ -218,13 +202,8 @@ impl AnsiRenderer {
             return Ok(());
         }
 
-        let (activity, replaces_previous) = self.next_compact_activity(
-            CallActivity::Command(None),
-            Some(command.into()),
-            hidden_line_count,
-            suffix,
-            review_anchor,
-        );
+        let (activity, replaces_previous) =
+            self.next_compact_activity(CallActivity::Command(None), Some(command.into()), suffix, review_anchor);
         let text = activity.display_text();
         if self.silent {
             if replaces_previous {

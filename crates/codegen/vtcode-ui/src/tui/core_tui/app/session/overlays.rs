@@ -1,6 +1,11 @@
 use super::*;
 
 impl AppSession {
+    /// Seed the title items before the runner writes its first title.
+    pub(crate) fn set_terminal_title_items(&mut self, items: Option<Vec<String>>) {
+        self.core.set_terminal_title_items(items);
+    }
+
     pub(crate) fn set_transient_activity_signal(&mut self, signal: Arc<TransientActivitySignal>) {
         self.transient_active_signal = Some(signal);
         self.sync_transient_activity_signal();

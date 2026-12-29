@@ -108,15 +108,11 @@ impl Session {
         format!("{count} background{}", if count == 1 { "" } else { "s" })
     }
 
-    /// Short static header badge for background work (`• N background(s)`
-    /// live, `✓ N done` retained). Intentionally free of shimmer needles so
-    /// the header never animates or reflows while a long-lived task runs.
+    /// Short static header badge for live background work. Finished history
+    /// belongs to the bottom status line, not the top-level CLI header.
     pub(crate) fn background_header_badge_text(&self) -> Option<String> {
-        if self.has_background_activity() {
-            return Some(format!("• {}", Self::background_count_label(self.background_activity_count)));
-        }
-        self.has_background_history()
-            .then(|| format!("✓ {} done", self.background_finished_count))
+        self.has_background_activity()
+            .then(|| format!("• {}", Self::background_count_label(self.background_activity_count)))
     }
 
     pub(crate) fn background_shortcut_label(&self) -> &str {
@@ -152,5 +148,18 @@ impl Session {
 
     pub(crate) fn is_shimmer_active(&self) -> bool {
         self.has_status_spinner() || self.thinking_spinner.is_active
+    }
+
+    /// Whether any canonical global loading observer is live, independent of
+    /// whether accessibility policy currently animates it.
+    pub(crate) fn loading_activity_active(&self) -> bool {
+        vtcode_commons::ui_protocol::LoadingActivity {
+            blocked: matches!(self.activity_state, ActivityState::Blocked),
+            turn: self.status_indicator_active(),
+            thinking: self.thinking_spinner.is_active,
+            progress: self.progress.is_animated(),
+            background: self.background_status_shimmer_active(),
+        }
+        .is_active()
     }
 }

@@ -209,7 +209,6 @@ fn collapsing_pty_group_reanchors_only_group_members() {
         group_id: 44,
         facts: vtcode_commons::activity_summary::ActivityFacts { commands: 2, ..Default::default() },
         command: None,
-        hidden_line_count: 2,
         suffix: None,
         review_anchor: Some(44),
         review_anchors: vec![44],
@@ -243,7 +242,6 @@ fn finish_failed_command(session: &mut Session, live_header: &str, command: &str
         group_id: 7,
         facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
         command: None,
-        hidden_line_count: 1,
         suffix: Some("✗ exit 1".into()),
         review_anchor: Some(7),
         review_anchors: vec![7],
@@ -267,7 +265,7 @@ fn a_failed_command_keeps_one_row_above_its_notice() {
         let rows = finish_failed_command(&mut session, live_header, "ls /missing/directory");
 
         assert_eq!(rows.len(), 2, "{live_header}: {rows:?}");
-        assert!(rows[0].starts_with("• Ran a command · +1 line · ✗ exit 1"), "{rows:?}");
+        assert!(rows[0].starts_with("• Ran a command · ✗ exit 1"), "{rows:?}");
         assert_eq!(rows[1], "Tool 'exec_command' failed.");
         assert!(session.core.lines[1].diagnostic.is_some(), "the notice keeps its details");
         assert_eq!(session.compact_activity_entries[0].line_index, 0);

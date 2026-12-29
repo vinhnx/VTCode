@@ -1,4 +1,4 @@
-use super::{Action, Session, measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline};
+use super::{Session, measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline};
 use crate::tui::config::constants::ui;
 use ratatui::{
     buffer::Buffer,
@@ -835,8 +835,7 @@ impl Session {
             format!("↑ {}/{}", top, total)
         };
         if self.should_show_jump_to_last_change() {
-            let key_label = self.primary_binding_label(Action::JumpToLastChange).unwrap_or("Ctrl+End");
-            label.push_str(&format!(" · ⤓ Jump to last change [{key_label}]"));
+            label.push_str(&format!(" · ⤓ Jump to last change [{}]", self.jump_key_label()));
         }
         Some(label)
     }

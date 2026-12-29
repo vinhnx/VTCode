@@ -199,6 +199,52 @@ fn scrolled_enter_with_empty_draft_rejoins_tail_silently() {
 }
 
 #[test]
+fn scrolled_enter_with_empty_draft_jumps_before_jobs_shortcut() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    push_scrolled_transcript(&mut session);
+    session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
+    session.set_input("   ".to_string());
+    assert!(session.should_show_jump_to_last_change());
+
+    let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(event.is_none(), "first Enter jumps instead of opening jobs");
+    assert_eq!(session.scroll_offset(), 0);
+    assert!(!session.user_scrolled, "reaching the bottom clears the jump state");
+    assert!(session.build_scroll_indicator().is_none(), "the bottom jump message clears");
+    assert_eq!(session.input_manager.content(), "   ", "the draft is preserved");
+}
+
+#[test]
+fn scrolled_enter_keeps_the_backslash_newline_escape() {
+    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    push_scrolled_transcript(&mut session);
+    session.set_input("literal\\".to_string());
+    let offset = session.scroll_offset();
+
+    let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(event.is_none());
+    assert_eq!(session.input_manager.content(), "literal\n");
+    assert_eq!(session.scroll_offset(), offset, "newline escape must not reconcile the viewport");
+}
+
+#[test]
+fn app_scrolled_enter_keeps_busy_command_routing() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    push_scrolled_transcript(&mut session.core);
+    set_app_session_busy_status(&mut session);
+    session.core.set_input("/pause".to_string());
+    let offset = session.core.scroll_offset();
+
+    let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+
+    assert!(matches!(event, Some(app_types::InlineEvent::Pause)));
+    assert!(session.core.input_manager.content().is_empty(), "command routing consumes the draft");
+    assert!(offset > 0, "fixture must start scrolled");
+}
+
+#[test]
 fn scrolled_control_enter_keeps_immediate_submit() {
     let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
     push_scrolled_transcript(&mut session);

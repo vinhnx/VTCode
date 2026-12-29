@@ -310,8 +310,7 @@ async fn compact_command_output_emits_group_metadata_and_complete_capture() {
     let capture_id = capture_id.expect("complete command capture should be retained");
     let activity = activity.expect("compact command activity should be emitted");
     assert_eq!(activity.review_anchor, Some(capture_id));
-    assert_eq!(activity.hidden_line_count, 2);
-    assert_eq!(activity.display_text(), "• Ran a command · +2 lines");
+    assert_eq!(activity.display_text(), "• Ran a command");
     assert!(
         commands
             .iter()
@@ -592,5 +591,5 @@ async fn a_command_left_running_says_so_in_its_compact_row() {
             _ => None,
         })
         .collect::<Vec<_>>();
-    assert_eq!(rows, ["• Ran a command · +1 line · in background", "• Ran a command · +1 line"]);
+    assert_eq!(rows, ["• Ran a command · in background", "• Ran a command"]);
 }

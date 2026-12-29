@@ -92,6 +92,23 @@ execution relationships. Add `--scope session` to include earlier retained tasks
 active. `/explain --export html` saves a report and prints its path without opening the browser. See
 [explanation usage](./commands.md#execution-explanations) for examples, attribution rules, and missing-evidence states.
 
+## Terminal Title
+
+While the TUI runs, VT Code manages the terminal window and tab title. Configure the ordered items interactively with
+`/title`, or set `ui.terminal_title.items` in `vtcode.toml`. The default is `["spinner", "project"]`; an empty list
+disables VT Code-managed titles and clears any title VT Code previously set.
+
+- `spinner` follows the shared global loading animation and is suppressed when `ui.terminal_title.global_indicator` is
+  `false`.
+- `status` maps activity to `Ready`, `Thinking`, `Working`, `Waiting`, `Undoing`, or `Action Required`. Branch names,
+  commands, and file names never change it.
+- `app-name`, `project`, `thread`, `git-branch`, `model`, and `task-progress` render their configured values when
+  available; unavailable items and duplicates are omitted.
+
+Reduced motion and screen-reader mode replace the Braille spinner with static labels such as `Thinking` or `Working`.
+The title uses explicit `OSC 1` icon-name and `OSC 2` window-title sequences, and teardown clears both. VT Code leaves
+the title alone while an external editor owns the terminal, and writes its own again when the editor closes.
+
 ## Reduced Motion
 
 Set `ui.reduce_motion_mode = true` to keep progress labels visible while stopping shimmer and spinner animation. You can
@@ -128,6 +145,7 @@ Code, and the tool-output viewer/search happens inside the app instead of your t
 | :------------------ | :--------------------------------------------------------------------------------------------------- |
 | `PgUp` / `PgDn`     | Scroll the live transcript by half a page.                                                           |
 | `Ctrl+Home`         | Jump to the oldest transcript content.                                                               |
+| `Enter`             | Return to the live bottom without clearing the draft; press again to submit.                         |
 | `Ctrl+End`          | Jump to the last transcript change and resume auto-follow.                                           |
 | Mouse wheel         | Scroll the live transcript when mouse capture is enabled.                                            |
 | Click sticky prompt | Jump to the original user message; auto-follow stays paused unless the destination is at the bottom. |
@@ -311,14 +329,14 @@ Transcript Review.
   retained background `exec-session` rows.
 - In `/config jobs`, `Enter` inspects the selected item; raw `exec-session` rows use `Ctrl+R` for stdin focus, `Ctrl+P`
   for a bounded-output preview, `Ctrl+K` for graceful termination, and `Ctrl+X` to force-terminate or close the session.
-- Pressing `Enter` on an empty draft opens `/config jobs` when active jobs exist; otherwise VT Code keeps the normal
-  empty-enter behavior.
+- Pressing `Enter` on an empty draft first returns to the live bottom when scrolled. At the bottom, it opens
+  `/config jobs` when active jobs exist; otherwise VT Code keeps the normal empty-enter behavior.
 
 ## Running Commands and Agents
 
-- A running command shows its output size as it grows: `Running cargo check · +128 lines`. When it finishes, the row
-  collapses to `Ran a command · +128 lines`. The row of a command that keeps running after its call returned ends with
-  `· in background`, and its count stops at that moment.
+- A running command shows its output size as it grows: `Running cargo check · +128 lines`. When it finishes, the compact
+  row collapses to `Ran a command` without an output-size counter. The row of a command that keeps running after its call
+  returned ends with `· in background`, and its live count stops at that moment.
 - Successful commands, file reads, and searches in a row share one line, such as
   `Ran 2 commands, read 3 files, searched once`. Open Transcript Review to see each call. Edits keep their own row and
   diff.

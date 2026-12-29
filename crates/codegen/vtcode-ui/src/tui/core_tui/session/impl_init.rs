@@ -61,7 +61,7 @@ impl Session {
         view_rows: u16,
         show_logs: bool,
         appearance: Option<AppearanceConfig>,
-        _app_name: String,
+        app_name: String,
         bindings: Option<BindingStore>,
     ) -> Self {
         let resolved_rows = view_rows.max(2);
@@ -207,6 +207,14 @@ impl Session {
 
             // --- Workspace Path ---
             workspace_root: None,
+
+            // --- Terminal Title ---
+            app_name,
+            terminal_title_items: None,
+            terminal_title_thread_label: None,
+            terminal_title_git_branch: None,
+            terminal_title_task_progress: None,
+            last_terminal_title: None,
 
             // --- Streaming State ---
             is_streaming_final_answer: false,

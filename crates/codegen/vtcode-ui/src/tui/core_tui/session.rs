@@ -81,6 +81,7 @@ mod spinner;
 mod state;
 mod sticky_prompt;
 pub mod terminal_capabilities;
+pub(crate) mod terminal_title;
 #[cfg(test)]
 mod tests;
 mod tool_renderer;
@@ -100,6 +101,7 @@ use self::queue::QueueOverlay;
 use self::render_state::RenderState;
 use self::scroll::ScrollManager;
 pub(crate) use self::spinner::pulse_spinner_frame_for_phase;
+pub(crate) use self::spinner::title_spinner_frame;
 pub(crate) use self::spinner::{ShimmerState, ThinkingSpinner};
 use self::styling::SessionStyles;
 use self::transcript::TranscriptReflowCache;
@@ -391,6 +393,20 @@ pub struct Session {
     // --- Workspace Path ---
     /// Workspace root used to detect and render file links in the transcript.
     workspace_root: Option<std::path::PathBuf>,
+
+    // --- Terminal Title ---
+    /// Product/app name used in terminal title branding.
+    app_name: String,
+    /// Raw config items for terminal title rendering (`None` means defaults).
+    terminal_title_items: Option<Vec<String>>,
+    /// Active thread label shown when configured.
+    terminal_title_thread_label: Option<String>,
+    /// Active git branch shown when configured.
+    terminal_title_git_branch: Option<String>,
+    /// Latest task tracker progress label.
+    terminal_title_task_progress: Option<String>,
+    /// Last title written, avoiding redundant OSC output.
+    last_terminal_title: Option<String>,
 
     // --- Streaming State ---
     /// Track if the assistant is currently streaming a final answer.

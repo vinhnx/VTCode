@@ -160,6 +160,15 @@ define_inline_message_commands! {
         /// the status text, which reduced motion and custom labels change.
         SetTurnActive(bool),
         UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate),
+        SetTerminalTitleItems {
+            items: Option<Vec<String>>,
+        },
+        SetTerminalTitleThreadLabel {
+            label: Option<String>,
+        },
+        SetTerminalTitleGitBranch {
+            branch: Option<String>,
+        },
         SetTheme {
             theme: InlineTheme,
         },

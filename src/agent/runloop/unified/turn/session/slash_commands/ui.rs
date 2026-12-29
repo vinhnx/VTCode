@@ -19,8 +19,11 @@ use crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner;
 
 #[path = "ui/statusline.rs"]
 mod statusline;
+#[path = "ui/terminal_title.rs"]
+mod terminal_title;
 
 pub(crate) use statusline::handle_start_statusline_setup;
+pub(crate) use terminal_title::handle_start_terminal_title_setup;
 
 pub(in super::super) fn ensure_selection_ui_available(
     ctx: &mut SlashCommandContext<'_>,

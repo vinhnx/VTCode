@@ -254,16 +254,6 @@ pub(super) fn handle_enter_key(
         return None;
     }
 
-    if !has_control
-        && !has_shift
-        && !has_alt
-        && session.input_manager.content().trim().is_empty()
-        && session.active_pty_session_count() > 0
-    {
-        session.mark_dirty();
-        return Some(InlineEvent::Submit("/jobs".into()));
-    }
-
     // Check for backslash + Enter quick escape (insert newline without submitting)
     if !has_control && session.input_manager.content().ends_with('\\') {
         let mut content = session.input_manager.content().to_string();
@@ -272,6 +262,21 @@ pub(super) fn handle_enter_key(
         session.input_manager.set_content(content);
         session.mark_dirty();
         return None;
+    }
+
+    if !has_control && session.consume_enter_jump_to_latest() {
+        session.mark_dirty();
+        return None;
+    }
+
+    if !has_control
+        && !has_shift
+        && !has_alt
+        && session.input_manager.content().trim().is_empty()
+        && session.active_pty_session_count() > 0
+    {
+        session.mark_dirty();
+        return Some(InlineEvent::Submit("/jobs".into()));
     }
 
     if has_control {
@@ -302,11 +307,6 @@ pub(super) fn handle_enter_key(
         } else {
             Some(InlineEvent::Submit(submitted))
         };
-    }
-
-    if session.consume_enter_jump_to_latest() {
-        session.mark_dirty();
-        return None;
     }
 
     let Some(submitted) = take_submitted_input(session) else {

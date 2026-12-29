@@ -1,12 +1,12 @@
 use super::*;
 
 #[test]
-fn header_badge_reports_finished_history_statically() {
+fn finished_history_stays_in_the_bottom_status_not_the_header() {
     let mut session = fresh_session();
     session.set_background_finished_count(2);
 
-    assert_eq!(session.background_header_badge_text().as_deref(), Some("✓ 2 done"));
-    assert!(session.header_meta_line().to_string().contains("✓ 2 done"));
+    assert_eq!(session.background_header_badge_text(), None);
+    assert!(!session.header_meta_line().to_string().contains("done"));
 
     let idle = session
         .render_input_status_line(VIEW_WIDTH)

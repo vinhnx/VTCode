@@ -172,6 +172,14 @@ fn handle_statusline_command(args: &str) -> Result<SlashCommandOutcome> {
     })
 }
 
+fn handle_title_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
+    if !args.is_empty() {
+        renderer.line(MessageStyle::Error, "Usage: /title")?;
+        return Ok(SlashCommandOutcome::Handled);
+    }
+    Ok(SlashCommandOutcome::StartTerminalTitleSetup)
+}
+
 fn handle_clear_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     match args {
         "" => Ok(SlashCommandOutcome::ClearScreen),
@@ -543,6 +551,7 @@ pub(in crate::agent::runloop::slash_commands) async fn execute_built_in_command_
         "doctor" => handle_doctor_command(args, renderer, renderer.supports_inline_ui()),
         "config" | "settings" | "setttings" => handle_config_command(args, renderer),
         "statusline" => handle_statusline_command(args),
+        "title" => handle_title_command(args, renderer),
         "clear" => handle_clear_command(args, renderer),
         "transcript" => handle_transcript_command(args, renderer),
         "explain" => Ok(SlashCommandOutcome::Explain { args: args.to_owned() }),

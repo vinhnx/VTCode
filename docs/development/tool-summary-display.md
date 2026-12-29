@@ -34,9 +34,10 @@ other failed command with `✗ exit N`.
 
 A running command
 shows its text and arguments, for example `Running cargo check --locked · +12 lines`. When it finishes, the row reads
-`Ran a command · +12 lines`, and consecutive calls read `Ran 2 commands`. The review suffix is the configured shortcut
-alone, underlined so it reads — and clicks — as the expand affordance; repeating explanatory words on every row was
-transcript noise. Expanded running PTY blocks show a bounded live tail that is replaced in place as output arrives.
+`Ran a command` without an output-size counter, and consecutive calls read `Ran 2 commands`. The review suffix is the
+configured shortcut alone, underlined so it reads — and clicks — as the expand affordance; repeating explanatory words on
+every row was transcript noise. Expanded running PTY blocks show a bounded live tail that is replaced in place as output
+arrives.
 Compact running blocks suppress output rows and show only the one-line headline (capped to the terminal width), so the
 block is one row high from birth to completion and never changes height; completion only swaps the headline for the
 count row. After completion, successful bodies collapse to the activity row in both modes. Expanded mode keeps the

@@ -110,16 +110,6 @@ pub(super) fn handle_enter_key(
         return None;
     }
 
-    if !has_control
-        && !has_shift
-        && !has_alt
-        && session.core.input_manager.content().trim().is_empty()
-        && session.active_pty_session_count() > 0
-    {
-        session.mark_dirty();
-        return Some(InlineEvent::Submit("/jobs".into()));
-    }
-
     // Check for backslash + Enter quick escape (insert newline without submitting)
     if !has_control && session.core.input_manager.content().ends_with('\\') {
         // Remove the backslash and insert a newline
@@ -129,6 +119,21 @@ pub(super) fn handle_enter_key(
         session.core.input_manager.set_content(content);
         session.mark_dirty();
         return None;
+    }
+
+    if !has_control && session.core.consume_enter_jump_to_latest() {
+        session.mark_dirty();
+        return None;
+    }
+
+    if !has_control
+        && !has_shift
+        && !has_alt
+        && session.core.input_manager.content().trim().is_empty()
+        && session.active_pty_session_count() > 0
+    {
+        session.mark_dirty();
+        return Some(InlineEvent::Submit("/jobs".into()));
     }
 
     if has_control {
@@ -171,11 +176,6 @@ pub(super) fn handle_enter_key(
         } else {
             Some(InlineEvent::Submit(submitted))
         };
-    }
-
-    if session.core.consume_enter_jump_to_latest() {
-        session.mark_dirty();
-        return None;
     }
 
     let should_submit_now = slash::should_submit_immediately_from_palette(session);

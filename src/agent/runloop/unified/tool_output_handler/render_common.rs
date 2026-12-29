@@ -180,7 +180,6 @@ pub(super) async fn render_tool_output_common(
         if compact_success {
             renderer.collapse_pty_block_to_compact_activity(
                 compact_command_text(name, args_val, workspace_root),
-                compact_hidden_line_count(output, complete_capture.as_deref()),
                 None,
                 viewer_id,
             )?;
@@ -202,7 +201,6 @@ pub(super) async fn render_tool_output_common(
             renderer.flush_compact_command_group();
             renderer.collapse_pty_block_to_compact_activity(
                 compact_command_text(name, args_val, workspace_root),
-                compact_hidden_line_count(output, complete_capture.as_deref()),
                 background_suffix(output),
                 viewer_id,
             )?;
@@ -248,7 +246,6 @@ pub(super) async fn render_tool_output_common(
             renderer.flush_compact_command_group();
             renderer.collapse_pty_block_to_compact_activity(
                 compact_command_text(name, args_val, workspace_root),
-                compact_hidden_line_count(output, complete_capture.as_deref()),
                 Some(non_success_row_suffix(args_val, output, status)),
                 viewer_id,
             )?;
@@ -411,7 +408,6 @@ pub(super) async fn render_tool_output_common(
     {
         renderer.render_compact_command_activity(
             compact_command_text(name, args_val, workspace_root),
-            compact_hidden_line_count(output, complete_capture.as_deref()),
             Some(non_success_row_suffix(args_val, output, status)),
             viewer_id,
         )?;
@@ -432,7 +428,6 @@ pub(super) async fn render_tool_output_common(
     if compact_command {
         renderer.render_compact_command_activity(
             compact_command_text(name, args_val, workspace_root),
-            compact_hidden_line_count(output, complete_capture.as_deref()),
             background_suffix(output),
             viewer_id,
         )?;

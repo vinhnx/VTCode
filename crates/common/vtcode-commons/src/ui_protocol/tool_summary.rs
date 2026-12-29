@@ -25,8 +25,6 @@ pub struct CompactActivityMetadata {
     /// First-command headline, retained for compatibility. Rows render the
     /// count form for one or many commands.
     pub command: Option<CompactStr>,
-    /// Number of complete output lines hidden behind the review affordance.
-    pub hidden_line_count: usize,
     /// Optional status or artifact text that remains visible in the row.
     pub suffix: Option<CompactStr>,
     /// First complete capture represented by the row, used as the review focus.
@@ -53,9 +51,6 @@ impl CompactActivityMetadata {
     pub fn display_text(&self) -> String {
         let mut text = format!("• {}", self.sentence());
 
-        if self.hidden_line_count > 0 {
-            text.push_str(&crate::tool_headlines::line_count_suffix(self.hidden_line_count));
-        }
         if let Some(suffix) = self.suffix.as_deref().filter(|suffix| !suffix.is_empty()) {
             text.push_str(" · ");
             text.push_str(suffix);
@@ -111,13 +106,12 @@ mod tests {
             group_id: 1,
             facts: ActivityFacts { commands: 1, ..Default::default() },
             command: Some("cargo check".into()),
-            hidden_line_count: 3,
             suffix: None,
             review_anchor: Some(7),
             review_anchors: vec![7],
         };
 
-        assert_eq!(activity.display_text(), "• Ran a command · +3 lines");
+        assert_eq!(activity.display_text(), "• Ran a command");
     }
 
     #[test]
@@ -126,13 +120,12 @@ mod tests {
             group_id: 2,
             facts: ActivityFacts { commands: 4, ..Default::default() },
             command: None,
-            hidden_line_count: 12,
             suffix: Some("output retained".into()),
             review_anchor: Some(9),
             review_anchors: vec![9],
         };
 
-        assert_eq!(activity.display_text(), "• Ran 4 commands · +12 lines · output retained");
+        assert_eq!(activity.display_text(), "• Ran 4 commands · output retained");
     }
 }
 

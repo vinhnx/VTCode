@@ -39,6 +39,9 @@ pub struct SessionOptions {
     pub slash_commands: Vec<SlashCommandItem>,
     pub appearance: Option<AppearanceConfig>,
     pub app_name: String,
+    /// Ordered terminal title items, applied before the first title write.
+    /// `None` uses the defaults; an empty list writes no title.
+    pub terminal_title_items: Option<Vec<String>>,
     pub non_interactive_hint: Option<String>,
     /// User-customizable keybindings (action_name → key spec list).
     /// Merged on top of built-in defaults.
@@ -376,6 +379,7 @@ impl Default for SessionOptions {
             slash_commands: Vec::new(),
             appearance: None,
             app_name: "Agent TUI".to_string(),
+            terminal_title_items: None,
             non_interactive_hint: None,
             key_bindings: HashMap::new(),
             preview_callback: None,
@@ -430,6 +434,7 @@ pub fn spawn_session_with_options(theme: InlineTheme, options: SessionOptions) -
                     options.app_name,
                     bindings,
                 );
+                session.set_terminal_title_items(options.terminal_title_items);
                 session.set_transient_activity_signal(transient_active_for_session.clone());
                 session
             },

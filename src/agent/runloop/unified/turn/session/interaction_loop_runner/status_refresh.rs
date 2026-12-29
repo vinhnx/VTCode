@@ -80,6 +80,7 @@ pub(super) async fn refresh_interaction_ui(
     refresh_runtime_counters(&mut ctx, state).await;
     refresh_status_line(&ctx, state, request).await;
     refresh_balance(&ctx, state).await;
+    sync_terminal_title(&ctx, state);
 }
 
 fn refresh_image_capability(ctx: &StatusRefreshContext<'_>) {
@@ -226,4 +227,14 @@ async fn refresh_balance(ctx: &StatusRefreshContext<'_>, state: &mut Interaction
         }
         status.last_balance_refresh = None;
     }
+}
+
+fn sync_terminal_title(ctx: &StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
+    let title_items = status_line::configured_title_items(ctx.vt_cfg);
+    status_line::sync_terminal_title(
+        ctx.handle,
+        state.input_status_state,
+        title_items.as_deref(),
+        ctx.active_thread_label,
+    );
 }

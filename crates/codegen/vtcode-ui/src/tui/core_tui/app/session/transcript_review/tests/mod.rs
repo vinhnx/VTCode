@@ -424,7 +424,6 @@ fn whole_review_stops_before_following_anchored_pty_call() {
             group_id: 1,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("first".to_string().into()),
-            hidden_line_count: 1,
             suffix: None,
             review_anchor: Some(1),
             review_anchors: vec![1],
@@ -496,7 +495,6 @@ fn two_capture_group_session() -> AppSession {
             group_id: 1,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("first".to_string().into()),
-            hidden_line_count: 1,
             suffix: None,
             review_anchor: Some(11),
             review_anchors: vec![11],
@@ -511,7 +509,6 @@ fn two_capture_group_session() -> AppSession {
             group_id: 1,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 2, ..Default::default() },
             command: None,
-            hidden_line_count: 2,
             suffix: None,
             review_anchor: Some(11),
             review_anchors: vec![11, 12],
@@ -604,7 +601,6 @@ fn compact_activity_hint_underlines_click_affordance() {
         group_id: 7,
         facts: vtcode_commons::activity_summary::ActivityFacts { commands: 2, ..Default::default() },
         command: None,
-        hidden_line_count: 0,
         suffix: None,
         review_anchor: Some(7),
         review_anchors: vec![7],
@@ -632,7 +628,6 @@ fn compact_activity_hint_refreshes_when_review_binding_changes() {
             group_id: 12,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("printf hint".to_string().into()),
-            hidden_line_count: 1,
             suffix: None,
             review_anchor: Some(12),
             review_anchors: vec![12],
@@ -685,16 +680,15 @@ fn transcript_review_controls_follow_appearance_configuration() {
         group_id: 1,
         facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
         command: Some("printf configured".to_string().into()),
-        hidden_line_count: 1,
         suffix: None,
         review_anchor: Some(1),
         review_anchors: vec![1],
     };
     let segs = compact_activity_segments(&session, &metadata);
-    // Unified count form: •, Ran, count + hidden count, no headline.
+    // Unified count form without output-size metadata.
     assert!(segs.len() > 1);
     let text: String = segs.iter().map(|s| s.text.as_str()).collect();
-    assert_eq!(text, "• Ran a command · +1 line");
+    assert_eq!(text, "• Ran a command");
     assert!(!text.contains("Ctrl+T"));
 }
 
@@ -710,13 +704,12 @@ fn compact_activity_hint_updates_when_appearance_is_reloaded() {
             group_id: 48,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("printf reload".to_string().into()),
-            hidden_line_count: 1,
             suffix: None,
             review_anchor: Some(48),
             review_anchors: vec![48],
         },
     ));
-    // Count form: •, Ran, count, hidden count, plus hint segments (separator, binding).
+    // Count form plus the review hint segments (separator, binding).
     assert!(session.core.lines[0].segments.len() > 3);
     let hint_text: String = session.core.lines[0].segments.iter().map(|s| s.text.as_str()).collect();
     assert!(hint_text.contains("Ctrl+T"));
@@ -772,7 +765,6 @@ fn unanchored_failed_capture_stays_before_following_compact_activity() {
             group_id: 22,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("successful command".to_string().into()),
-            hidden_line_count: 1,
             suffix: None,
             review_anchor: Some(22),
             review_anchors: vec![22],

@@ -38,6 +38,7 @@ use vtcode_ui::tui::app::{
 use super::EditorOpenDispatcher;
 use super::ui::SessionUiLaunchOptions;
 use crate::agent::runloop::unified::overlay_prompt::is_quit_dialog_answer;
+use crate::agent::runloop::unified::status_line::configured_title_items;
 
 /// Shared handle to the live `ExecSessionManager`.
 ///
@@ -236,6 +237,7 @@ pub(crate) async fn initialize_session_shell(
             slash_commands: slash_command_items,
             appearance: vt_cfg.map(to_tui_appearance),
             app_name: app_constants::DISPLAY_NAME.to_string(),
+            terminal_title_items: configured_title_items(vt_cfg),
             non_interactive_hint: Some("Use `vtcode ask \"your prompt\"` for non-interactive input.".to_string()),
             key_bindings: user_key_bindings,
             preview_callback: Some(preview_callback),

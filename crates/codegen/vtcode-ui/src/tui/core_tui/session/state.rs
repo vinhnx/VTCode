@@ -42,6 +42,13 @@ impl Session {
         self.mark_dirty();
     }
 
+    pub(crate) fn set_task_panel_progress_label(&mut self, label: Option<String>) {
+        if self.terminal_title_task_progress != label {
+            self.terminal_title_task_progress = label;
+            self.mark_visual_dirty();
+        }
+    }
+
     pub(crate) fn clear_inline_prompt_suggestion(&mut self) {
         if self.inline_prompt_suggestion.suggestion.is_none() {
             return;
@@ -586,6 +593,26 @@ impl Session {
     /// animated, and its `· N background(s)` suffix plus the header badge are static.
     pub(crate) fn background_status_shimmer_active(&self) -> bool {
         self.has_background_activity() && !self.progress.is_active()
+    }
+
+    /// Whether the current overlay, approval progress, or blocked turn needs user attention.
+    pub(crate) fn title_attention_required(&self) -> bool {
+        if matches!(self.activity_state, ActivityState::Blocked) || self.progress.is_waiting_for_approval() {
+            return true;
+        }
+        if let Some(modal) = self.modal_state() {
+            if modal.attention_required() {
+                return true;
+            }
+            let normalized_title = modal.title.trim().to_ascii_lowercase();
+            if normalized_title.contains("approval")
+                || normalized_title.contains("permission")
+                || normalized_title.contains("input required")
+            {
+                return true;
+            }
+        }
+        self.wizard_overlay().is_some()
     }
 
     pub(crate) fn use_steady_cursor(&self) -> bool {

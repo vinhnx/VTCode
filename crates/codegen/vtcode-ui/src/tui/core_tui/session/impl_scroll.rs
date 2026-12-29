@@ -151,13 +151,11 @@ impl Session {
     }
 
     /// Plain-Enter viewport reconciliation shared by both Enter funnels
-    /// (core + app): when the draft is non-empty and the transcript sits
-    /// away from the tail, jump to the latest message with the draft
-    /// preserved and report the key consumed so the caller submits nothing.
-    /// Blank drafts fall through to the submit path, whose take already
-    /// re-follows the tail while clearing.
+    /// (core + app): when the transcript sits away from the tail, jump to
+    /// the latest message with the draft preserved and report the key
+    /// consumed so the caller neither submits nor opens the jobs panel.
     pub(crate) fn consume_enter_jump_to_latest(&mut self) -> bool {
-        if self.input_manager.content().trim().is_empty() || self.scroll_offset() == 0 {
+        if self.scroll_offset() == 0 {
             return false;
         }
         self.scroll_to_bottom();
@@ -170,6 +168,16 @@ impl Session {
     /// bottom edge there is nothing to jump to.
     pub(crate) fn should_show_jump_to_last_change(&self) -> bool {
         self.user_scrolled && self.last_change_line_idx.is_some()
+    }
+
+    /// The key the jump hint names: plain Enter while the composer accepts it,
+    /// otherwise the rebindable jump action, which works either way.
+    pub(crate) fn jump_key_label(&self) -> &str {
+        if self.input_enabled {
+            "Enter"
+        } else {
+            self.primary_binding_label(Action::JumpToLastChange).unwrap_or("Ctrl+End")
+        }
     }
 
     /// Scroll so the most recent change is pinned to the bottom edge.

@@ -16,6 +16,7 @@
 - Companion setup preserves operator CLI/config policy, never grants trust or inherits proxy credentials, and keeps raw stderr private.
 - `cli/desktop_server` handlers parse and render only: call the CLI's function, or move it to a shared home first ([ownership table](../docs/development/desktop-workspace.md#shared-core-separate-shells)).
 - Internal harness follow-ups use `try_queue_synthetic_follow_up_input` and preserve recovery budgets; never classify them as fresh user requests.
+- Terminal-title config sync belongs in the interaction status refresh, and `SessionOptions` seeds the same items before the first title write; empty `ui.terminal_title.items` disables management, and teardown clears explicit `OSC 1`/`OSC 2` state.
 
 ## Gotchas
 

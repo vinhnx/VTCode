@@ -2,10 +2,6 @@
 
 use vtcode_commons::line_blocks::{contains_distinct_line_blocks, contains_line_block};
 
-pub(super) fn streams_are_aliases(left: &str, right: &str) -> bool {
-    contains_line_block(left, right) || contains_line_block(right, left)
-}
-
 pub(super) fn output_text<'a>(output: &'a serde_json::Value, key: &str) -> Option<&'a str> {
     output
         .get(key)

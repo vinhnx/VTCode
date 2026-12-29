@@ -261,7 +261,7 @@ async fn compact_warning_remains_visible_and_flushes_command_group() {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
 
     renderer
-        .render_compact_command_activity("printf first", 0, None, None)
+        .render_compact_command_activity("printf first", None, None)
         .expect("seed compact command should render");
     render_tool_output_common(
         &mut renderer,
@@ -322,7 +322,7 @@ async fn compact_warning_flushes_non_pty_command_alias_group() {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
 
     renderer
-        .render_compact_command_activity("printf first", 0, None, None)
+        .render_compact_command_activity("printf first", None, None)
         .expect("seed compact command should render");
     render_tool_output_common(
         &mut renderer,

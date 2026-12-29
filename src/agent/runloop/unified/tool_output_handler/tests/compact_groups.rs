@@ -98,7 +98,7 @@ async fn compact_command_artifacts_start_a_fresh_group() {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
 
     renderer
-        .render_compact_command_activity("printf first", 1, None, None)
+        .render_compact_command_activity("printf first", None, None)
         .expect("seed compact command should render");
     render_tool_output_common(
         &mut renderer,
@@ -131,7 +131,7 @@ async fn compact_pty_artifacts_flush_a_preceding_command_group() {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
 
     renderer
-        .render_compact_command_activity("printf first", 0, None, None)
+        .render_compact_command_activity("printf first", None, None)
         .expect("seed compact command should render");
     render_tool_output_common(
         &mut renderer,
@@ -382,7 +382,7 @@ async fn reads_searches_and_commands_share_one_row() {
         read("src/main.rs"),
     ])
     .await;
-    assert_eq!(activity_rows(&commands), ["• Ran a command, read 2 files, searched once · +3 lines"]);
+    assert_eq!(activity_rows(&commands), ["• Ran a command, read 2 files, searched once"]);
 
     let captures: Vec<String> = commands
         .iter()
@@ -411,7 +411,7 @@ async fn a_spooled_lookup_says_where_its_full_result_is() {
             tools::CODE_SEARCH,
             serde_json::json!({"query": "Widget"}),
             serde_json::json!({"output": "x:1", "spool_path": spool_path}),
-            "• Searched once · +1 line",
+            "• Searched once",
         ),
     ] {
         let commands = render_calls(&[(name, args, output)]).await;

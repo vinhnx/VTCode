@@ -94,6 +94,8 @@ be retained per VT Code runtime. A modal that owns input before action dispatch 
 
 With the composer focused, Shift/Alt+Enter inserts a newline before command dispatch, including `/stop`, `/plan`, and
 `/help` while a turn runs. Modified Enter preserves a trailing backslash; plain backslash+Enter consumes it.
+When scrolled, plain Enter first returns to the live bottom without clearing the draft; command routing and the
+backslash escape keep precedence.
 Overlay bindings still take precedence.
 
 ## Transcript Review and fullscreen

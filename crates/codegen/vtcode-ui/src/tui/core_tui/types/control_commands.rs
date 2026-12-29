@@ -78,6 +78,18 @@ macro_rules! impl_inline_control_methods {
             self.send_command($command::SetTurnActive(active));
         }
 
+        pub fn set_terminal_title_items(&self, items: Option<Vec<String>>) {
+            self.send_command($command::SetTerminalTitleItems { items });
+        }
+
+        pub fn set_terminal_title_thread_label(&self, label: Option<String>) {
+            self.send_command($command::SetTerminalTitleThreadLabel { label });
+        }
+
+        pub fn set_terminal_title_git_branch(&self, branch: Option<String>) {
+            self.send_command($command::SetTerminalTitleGitBranch { branch });
+        }
+
         pub fn set_theme(&self, theme: vtcode_commons::ui_protocol::InlineTheme) {
             self.send_command($command::SetTheme { theme });
         }

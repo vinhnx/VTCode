@@ -350,13 +350,6 @@ pub fn line_to_compact_segments(
         segment(" ", &styles.output),
         segment(rest, &styles.count),
     ];
-    if metadata.hidden_line_count > 0 {
-        segments.push(InlineSegment {
-            text: vtcode_commons::tool_headlines::line_count_suffix(metadata.hidden_line_count),
-            style: Arc::clone(&styles.truncation),
-        });
-    }
-
     if let Some(suffix) = metadata.suffix.as_deref().filter(|s| !s.is_empty()) {
         segments.push(InlineSegment {
             text: " · ".to_string(),
@@ -400,7 +393,6 @@ mod tests {
             group_id: 1,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("grep -rn pattern docs | grep -v node_modules".into()),
-            hidden_line_count: 0,
             suffix: None,
             review_anchor: None,
             review_anchors: vec![],
@@ -424,13 +416,12 @@ mod tests {
     }
 
     #[test]
-    fn compact_row_count_form_carries_hidden_lines_and_suffix() {
+    fn compact_row_count_form_carries_suffix_without_line_counter() {
         let styles = ShellLineStyles::new();
         let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {
             group_id: 1,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
             command: Some("cargo check".into()),
-            hidden_line_count: 3,
             suffix: Some("output retained".into()),
             review_anchor: Some(7),
             review_anchors: vec![7],
@@ -439,7 +430,7 @@ mod tests {
             .iter()
             .map(|s| s.text.as_str())
             .collect();
-        assert_eq!(text, "• Ran a command · +3 lines · output retained");
+        assert_eq!(text, "• Ran a command · output retained");
         assert_eq!(text, meta.display_text(), "segments must match display_text");
     }
 
@@ -458,7 +449,6 @@ mod tests {
                 group_id: 1,
                 facts: vtcode_commons::activity_summary::ActivityFacts { commands: 1, ..Default::default() },
                 command: None,
-                hidden_line_count: 0,
                 suffix: suffix.map(Into::into),
                 review_anchor: None,
                 review_anchors: Vec::new(),
@@ -476,7 +466,6 @@ mod tests {
             group_id: 1,
             facts: vtcode_commons::activity_summary::ActivityFacts { commands: 4, ..Default::default() },
             command: None,
-            hidden_line_count: 10,
             suffix: Some("output retained".into()),
             review_anchor: Some(1),
             review_anchors: vec![1],
@@ -569,7 +558,6 @@ mod tests {
                 group_id: 1,
                 facts,
                 command: None,
-                hidden_line_count: 4,
                 suffix: None,
                 review_anchor: None,
                 review_anchors: Vec::new(),

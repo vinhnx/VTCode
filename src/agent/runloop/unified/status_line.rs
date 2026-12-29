@@ -6,6 +6,7 @@ use anyhow::Result;
 use chrono::Local;
 
 use vtcode_core::config::constants::ui;
+use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::{StatusLineConfig, StatusLineMode};
 use vtcode_core::llm::provider::LLMProvider;
 use vtcode_core::models::ModelId;
@@ -67,6 +68,10 @@ pub(crate) struct InputStatusState {
     /// dirty-only status update runs (no clock tick), the clock string is
     /// reused instead of calling `chrono::Local::now()` again.
     pub(crate) clock_string_second: Option<u64>,
+    /// Last values sent to the terminal-title setters.
+    pub(crate) last_title_items: Option<Vec<String>>,
+    pub(crate) last_title_thread_label: Option<String>,
+    pub(crate) last_title_git_branch: Option<String>,
 }
 
 const GIT_STATUS_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
@@ -206,6 +211,59 @@ pub(crate) fn clear_input_status(handle: &InlineHandle, state: &mut InputStatusS
     state.right = None;
     state.status_dirty = true;
     state.input_status_sync_pending = true;
+}
+
+/// Title items from the configuration, or `None` for the TUI defaults. Startup
+/// and the status refresh share it, so the first title already follows the
+/// configuration.
+pub(crate) fn configured_title_items(vt_cfg: Option<&VTCodeConfig>) -> Option<Vec<String>> {
+    vt_cfg.map(|cfg| {
+        vtcode_core::config::effective_title_items(
+            cfg.ui.terminal_title.items.as_deref(),
+            cfg.ui.terminal_title.global_indicator,
+        )
+    })
+}
+
+/// Send title items to the TUI and remember them, so every sender shares one
+/// cache and the next refresh can tell whether the TUI is out of date.
+pub(crate) fn sync_terminal_title_items(
+    handle: &InlineHandle,
+    state: &mut InputStatusState,
+    title_items: Option<&[String]>,
+) {
+    if state.last_title_items.as_deref() != title_items {
+        let next = title_items.map(<[String]>::to_vec);
+        handle.set_terminal_title_items(next.clone());
+        state.last_title_items = next;
+    }
+}
+
+pub(crate) fn sync_terminal_title(
+    handle: &InlineHandle,
+    state: &mut InputStatusState,
+    title_items: Option<&[String]>,
+    thread_label: &str,
+) {
+    sync_terminal_title_items(handle, state, title_items);
+
+    let thread_label = (!thread_label.trim().is_empty()).then(|| thread_label.trim().to_string());
+    if state.last_title_thread_label.as_deref() != thread_label.as_deref() {
+        let next = thread_label.clone();
+        handle.set_terminal_title_thread_label(next.clone());
+        state.last_title_thread_label = next;
+    }
+
+    let git_branch = state
+        .git_summary
+        .as_ref()
+        .map(|summary| summary.branch.as_str())
+        .filter(|branch| !branch.trim().is_empty());
+    if state.last_title_git_branch.as_deref() != git_branch {
+        let next = git_branch.map(str::to_owned);
+        handle.set_terminal_title_git_branch(next.clone());
+        state.last_title_git_branch = next;
+    }
 }
 
 pub(crate) async fn update_input_status_if_changed(

@@ -30,30 +30,6 @@ pub(super) fn compact_command_text(name: &str, args: &serde_json::Value, workspa
     compact_command_preview(args, workspace_root).unwrap_or_else(|| name.to_string())
 }
 
-pub(super) fn compact_hidden_line_count(output: &serde_json::Value, complete_capture: Option<&str>) -> usize {
-    if let Some(capture) = complete_capture {
-        return normalize_terminal_output_lines(capture).len();
-    }
-
-    canonical_pipe_streams(output)
-        .into_iter()
-        .map(|stream| {
-            if stream.label == Some("stderr") {
-                return 0;
-            }
-
-            let line_count = normalize_terminal_output_lines(stream.text).len();
-            if stream.label.is_none()
-                && let Some(stderr) = output_text(output, "stderr")
-                && streams_are_aliases(stream.text, stderr)
-            {
-                return line_count.saturating_sub(normalize_terminal_output_lines(stderr).len());
-            }
-            line_count
-        })
-        .sum()
-}
-
 /// Returns whether the completed body still needs a transcript block. Live
 /// PTY streams already show the body in place, so their completion only adds
 /// poll ticks (or a final status header on failures).

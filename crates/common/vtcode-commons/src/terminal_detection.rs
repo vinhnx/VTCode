@@ -71,6 +71,21 @@ pub fn should_apply_iterm2_profile(iterm_session: bool, tmux_session: bool, prof
     ITerm2ProfileConditions { iterm_session, tmux_session, profile_installed }.should_apply()
 }
 
+/// Environment plus install gate evaluated against the live process.
+pub fn should_apply_iterm2_profile_now() -> bool {
+    let iterm_session = env::var("ITERM_SESSION_ID").is_ok();
+    let tmux_session = env::var("TMUX").is_ok();
+    let installed = dirs::home_dir()
+        .map(|home| installed_iterm2_profile_path(&home))
+        .is_some_and(|path| path.exists());
+    ITerm2ProfileConditions {
+        iterm_session,
+        tmux_session,
+        profile_installed: installed,
+    }
+    .should_apply()
+}
+
 /// The profile name to restore after VT Code's one-shot icon switch.
 ///
 /// Reads iTerm2's `ITERM_PROFILE`, which is fixed at session creation and is

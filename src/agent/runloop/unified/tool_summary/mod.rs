@@ -369,7 +369,7 @@ fn prepare_summary_data(
 
 fn render_compact_tool_summary_data(renderer: &mut AnsiRenderer, data: &SummaryData) -> Result<()> {
     if let Some(command) = data.summary.strip_prefix("Ran ") {
-        return renderer.render_compact_command_activity(command.to_string(), 0, None, None);
+        return renderer.render_compact_command_activity(command.to_string(), None, None);
     }
 
     // A non-command result is a hard grouping boundary. Its own detail lines

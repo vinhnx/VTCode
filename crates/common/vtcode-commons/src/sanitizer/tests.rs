@@ -573,7 +573,7 @@ fn provider_diagnostic_cleans_escaped_sequences_in_a_cut_json_body() {
         "x".repeat(2 * PROVIDER_DIAGNOSTIC_MAX_BYTES)
     );
     let output = sanitize_provider_diagnostic(long);
-    assert!(output.starts_with(r#"{"error":"[REDACTED_SECRET] xxx"#), "{}", &output[..80]);
+    assert!(output.starts_with(r#"{"error":"[REDACTED_SECRET] xxx"#), "{output:.80}");
     assert!(output.len() <= PROVIDER_DIAGNOSTIC_MAX_BYTES);
 }
 

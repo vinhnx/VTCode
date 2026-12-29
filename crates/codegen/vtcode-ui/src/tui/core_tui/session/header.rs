@@ -619,18 +619,10 @@ impl Session {
             badges.push(Span::styled(format!(" {label} "), badge_style));
         }
 
-        // Persistent background-work badge. The bottom-line background copy is
-        // idle-only (loading moves to the transcript progress row), so the
-        // header carries the always-visible count with short static text that
-        // never shimmers or changes width per-second.
+        // Live background work stays visible while the bottom line is occupied
+        // by turn progress. Finished history is shown only in the bottom status.
         if let Some(badge) = self.background_header_badge_text() {
-            let style = if self.has_background_activity() {
-                // Live work stays prominent: primary bold, unlike the muted
-                // tone used for retained history below.
-                self.header_primary_style().add_modifier(Modifier::BOLD)
-            } else {
-                self.header_secondary_style()
-            };
+            let style = self.header_primary_style().add_modifier(Modifier::BOLD);
             badges.push(Span::styled(badge, style));
         }
 

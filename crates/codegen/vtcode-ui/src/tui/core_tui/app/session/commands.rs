@@ -56,6 +56,13 @@ pub(super) fn to_core_command(command: &InlineCommand) -> Option<crate::tui::cor
         InlineCommand::SetActivityState(state) => CoreCommand::SetActivityState(*state),
         InlineCommand::SetTurnActive(active) => CoreCommand::SetTurnActive(*active),
         InlineCommand::UpdateProgress(update) => CoreCommand::UpdateProgress(*update),
+        InlineCommand::SetTerminalTitleItems { items } => CoreCommand::SetTerminalTitleItems { items: items.clone() },
+        InlineCommand::SetTerminalTitleThreadLabel { label } => {
+            CoreCommand::SetTerminalTitleThreadLabel { label: label.clone() }
+        }
+        InlineCommand::SetTerminalTitleGitBranch { branch } => {
+            CoreCommand::SetTerminalTitleGitBranch { branch: branch.clone() }
+        }
         InlineCommand::SetTheme { theme } => CoreCommand::SetTheme { theme: theme.clone() },
         InlineCommand::SetColorSchemeAuto { enabled } => CoreCommand::SetColorSchemeAuto { enabled: *enabled },
         InlineCommand::SetAppearance { appearance } => CoreCommand::SetAppearance { appearance: appearance.clone() },
