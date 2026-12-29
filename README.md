@@ -4,7 +4,7 @@
 <img src="./resources/logo/vt_code_adaptive.svg" alt="VT Code" width="600" />
 
 <p>
-  <sub>Open-source coding agent with one shared runloop across the terminal TUI and native macOS app.</sub>
+  <sub>One open-source coding agent for the terminal TUI and native macOS, powered by a shared runloop.</sub>
 </p>
 
 [![Rust](https://img.shields.io/badge/rust-1.100.1%2B-D99A4E?style=flat-square&logo=rust&logoColor=white)](https://github.com/vinhnx/vtcode)
@@ -21,9 +21,9 @@
   <tr>
     <td align="center" valign="top">
       <video src="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4" controls preload="none"
-        poster="./resources/videos/vtcode-mac-film-poster.png" width="480">
+        poster="./resources/screenshots/vtcode-mac-film-poster.png" width="480">
         <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4">
-          <img src="./resources/videos/vtcode-mac-film-poster.png" width="480"
+          <img src="./resources/screenshots/vtcode-mac-film-poster.png" width="480"
             alt="VT Code Desktop running an agent coding task" loading="lazy" />
         </a>
       </video>
@@ -32,9 +32,9 @@
     </td>
     <td align="center" valign="top">
       <video src="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4" controls preload="none"
-        poster="./resources/videos/vtcode-cli-film-poster.png" width="480">
+        poster="./resources/screenshots/vtcode-cli-film-poster.png" width="480">
         <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4">
-          <img src="./resources/videos/vtcode-cli-film-poster.png" width="480"
+          <img src="./resources/screenshots/vtcode-cli-film-poster.png" width="480"
             alt="VT Code terminal TUI running an agent coding task" loading="lazy" />
         </a>
       </video>
@@ -47,18 +47,16 @@
 
 ## Overview
 
-VT Code is an open-source coding agent for the terminal TUI and native macOS
-app. Both interfaces share a single runloop, provider configuration, tool
-policy, and session store, so you can start a task in the TUI and continue it
-in the desktop app. VT Code is licensed under **MIT OR Apache-2.0** (see
-[License](#license)).
+VT Code brings one coding agent to the terminal TUI and native macOS app. Both
+interfaces share a runloop, provider configuration, tool policy, and session
+store, so you can start a task in one and continue in the other. The project is
+available under **MIT OR Apache-2.0**; see [License](#license).
 
-The default model-facing toolset includes six tools: `apply_patch`,
+The default toolset exposes six model-facing tools: `apply_patch`,
 `exec_command`, `write_stdin`, `search_tools`, `record_decision`, and
-`message_user`. The advanced profile also exposes `code_search` and web tools.
-Skills, MCP servers, subagents, and planning load on demand through
-`search_tools`. See
-[Tool Specifications](./docs/tools/tool_specs.md).
+`message_user`. The advanced profile adds `code_search` and web tools. Skills,
+MCP servers, subagents, and planning load on demand through `search_tools`.
+See [Tool Specifications](./docs/tools/tool_specs.md).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
@@ -68,14 +66,14 @@ Skills, MCP servers, subagents, and planning load on demand through
 | **Run headlessly** | `vtcode exec` runs the full tool loop non-interactively; `vtcode ask` answers without tools. |
 | **Resume and revert** | `vtcode continue` resumes the last session; `vtcode revert --turn <N>` rolls back to a snapshot. |
 | **Extend on demand** | Load skills, MCP servers, subagents, plugins, and planning capabilities through `search_tools`. |
-| **Use any provider** | Hosted and local providers are supported. Add provider secrets with `vtcode secret add <provider>`; credentials stay in secure storage, not `vtcode.toml`. |
+| **Configure providers** | Use hosted or local providers. Add credentials with `vtcode secret add <provider>`; they stay in secure storage, not `vtcode.toml`. |
 
 <!-- markdownlint-enable MD060 -->
 
 ## Quick start
 
-Set up VT Code in three steps on macOS, Linux, or Windows/WSL. For all install
-methods, upgrade instructions, and platform details, see the
+Set up VT Code in three steps on macOS, Linux, or Windows/WSL. For installation
+methods, upgrades, and platform details, see the
 [installation guide](./docs/installation/README.md).
 
 ### 1. Install
