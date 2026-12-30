@@ -217,14 +217,16 @@ async fn an_idle_client_is_dropped_after_the_request_timeout() {
 }
 
 /// A hostile name with many dead addresses must not hold a tunnel slot for the
-/// sum of its dial timeouts.
+/// sum of its dial timeouts. No client socket takes part: a paused clock jumps
+/// ahead while real I/O is pending, which would count towards the deadline.
 #[tokio::test(start_paused = true)]
 async fn a_name_with_many_dead_addresses_is_given_up_within_one_deadline() {
     let mut network = FakeNetwork::new(&[&["93.184.215.14"; 200]]).await;
     network.blackhole = true;
-    let proxy = EgressProxy::start_with(network.clone()).await.unwrap();
+    let host = Host::parse("tarpit.example").unwrap();
     let started = tokio::time::Instant::now();
-    assert_eq!(status(&proxy, "tarpit.example:443").await, "502");
+    let result = connect_upstream(&network, &host, 443).await;
+    assert_eq!(result.unwrap_err(), Refusal::Unreachable);
     let waited = started.elapsed();
     assert!(waited >= CONNECT_TIMEOUT && waited < CONNECT_TIMEOUT + DIAL_TIMEOUT, "{waited:?}");
     assert!(network.dials().len() < 200);

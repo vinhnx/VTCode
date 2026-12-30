@@ -157,9 +157,7 @@ async fn serve<N: Network>(listener: TcpListener, network: Arc<N>) {
 async fn tunnel<N: Network>(client: TcpStream, network: Arc<N>) {
     let mut client = BufReader::new(client);
     let result = match read_request(&mut client).await {
-        Ok((host, port)) => timeout(CONNECT_TIMEOUT, open_upstream(&*network, &host, port))
-            .await
-            .unwrap_or(Err(Refusal::Unreachable)),
+        Ok((host, port)) => connect_upstream(&*network, &host, port).await,
         Err(refusal) => Err(refusal),
     };
     // Relay errors are ordinary disconnects. Host names are never logged: they
@@ -229,6 +227,13 @@ fn parse_authority(target: &str) -> Option<(Host, u16)> {
         Host::parse(host).ok()?
     };
     Some((host, port))
+}
+
+/// Open the destination within one deadline for the lookup and every dial.
+async fn connect_upstream(network: &impl Network, host: &Host, port: u16) -> Result<TcpStream, Refusal> {
+    timeout(CONNECT_TIMEOUT, open_upstream(network, host, port))
+        .await
+        .unwrap_or(Err(Refusal::Unreachable))
 }
 
 /// Resolve once, check every answer, then dial only the checked addresses.
