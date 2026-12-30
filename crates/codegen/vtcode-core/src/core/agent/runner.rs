@@ -401,10 +401,8 @@ impl AgentRunner {
                 warn!("Failed to attach MCP client: {err:#}");
             }
         }
-        if session_config.effective().context.dynamic.enabled
-            && let Err(err) =
-                crate::context::initialize_dynamic_context(&workspace, &session_config.effective().context.dynamic)
-                    .await
+        if let Err(err) =
+            crate::context::initialize_dynamic_context(&workspace, &session_config.effective().context.dynamic).await
         {
             warn!("Failed to initialize dynamic context directories: {}", err);
         }

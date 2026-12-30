@@ -849,8 +849,8 @@ below based on the topic area.
 
 - **File**: `docs/guides/memory-management.md`
   - **Content**: Guidance and Persistent Memory for VT Code
-  - **Topics**: Authored Guidance, Persistent Memory, Interactive Controls, `/init` and Scaffolding, Recommended
-    Practices
+  - **Topics**: Authored Guidance, Persistent Memory, Interactive Controls, `/init` and Scaffolding, Session State and
+    Git
   - **User Questions**: "What can you tell me about Guidance and Persistent Memory for VT Code?", "How does Authored
     Guidance work?", "How does Persistent Memory work?"
 

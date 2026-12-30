@@ -318,7 +318,6 @@ pub(super) async fn apply_final_hydration_wiring(
     }
 
     if let Some(cfg) = vt_cfg
-        && cfg.context.dynamic.enabled
         && let Err(err) =
             vtcode_core::context::initialize_dynamic_context(&config.workspace, &cfg.context.dynamic).await
     {
