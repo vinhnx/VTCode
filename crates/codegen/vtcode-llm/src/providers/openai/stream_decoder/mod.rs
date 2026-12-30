@@ -336,7 +336,11 @@ fn create_chat_event_stream(
 
                 if let Some(data_payload) = extract_data_payload(event) {
                     let trimmed_payload = data_payload.trim();
-                    if trimmed_payload.is_empty() || trimmed_payload == "[DONE]" {
+                    if trimmed_payload == "[DONE]" {
+                        aggregator.mark_ended();
+                        continue;
+                    }
+                    if trimmed_payload.is_empty() {
                         continue;
                     }
 
@@ -423,7 +427,7 @@ fn create_chat_event_stream(
             })?;
         }
 
-        let response = aggregator.finalize();
+        let response = aggregator.finalize_ended("OpenAI")?;
         let response = strip_reasoning_for_model(&model, response);
         yield ChatStreamEvent::Completed { response: Box::new(response) };
     };

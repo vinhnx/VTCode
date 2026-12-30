@@ -300,7 +300,11 @@ impl StepFunProvider {
                         continue;
                     };
                     let trimmed = data_payload.trim();
-                    if trimmed.is_empty() || trimmed == "[DONE]" {
+                    if trimmed == "[DONE]" {
+                        aggregator.mark_ended();
+                        continue;
+                    }
+                    if trimmed.is_empty() {
                         continue;
                     }
 
@@ -404,7 +408,7 @@ impl StepFunProvider {
                 })?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended(PROVIDER_NAME)?) };
         };
 
         Ok(Box::pin(stream))

@@ -88,7 +88,11 @@ impl LLMProvider for OpenRouterProvider {
 
                     if let Some(data_payload) = crate::providers::shared::extract_data_payload(event) {
                         let trimmed = data_payload.trim();
-                        if trimmed.is_empty() || trimmed == "[DONE]" {
+                        if trimmed == "[DONE]" {
+                            aggregator.mark_ended();
+                            continue;
+                        }
+                        if trimmed.is_empty() {
                             continue;
                         }
 
@@ -158,7 +162,7 @@ impl LLMProvider for OpenRouterProvider {
                     .map_err(|overflow| format_parse_error("OpenRouter", &overflow))?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended("OpenRouter")?) };
         };
 
         Ok(Box::pin(stream))
@@ -191,7 +195,11 @@ impl LLMProvider for OpenRouterProvider {
                         crate::providers::shared::extract_data_payload(event)
                     {
                         let trimmed = data_payload.trim();
-                        if trimmed.is_empty() || trimmed == "[DONE]" {
+                        if trimmed == "[DONE]" {
+                            aggregator.mark_ended();
+                            continue;
+                        }
+                        if trimmed.is_empty() {
                             continue;
                         }
 
@@ -335,7 +343,7 @@ impl LLMProvider for OpenRouterProvider {
             }
 
             yield NormalizedStreamEvent::Done {
-                response: Box::new(aggregator.finalize()),
+                response: Box::new(aggregator.finalize_ended("OpenRouter")?),
             };
         };
 

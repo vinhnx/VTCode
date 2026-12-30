@@ -1,6 +1,7 @@
 use super::{
     ChatStreamEvent, ChatToolCallState, ResponsesToolCallState, chat_event_to_normalized,
-    final_response_output_is_empty, merge_final_response_metadata, streamed_response_is_usable,
+    create_chat_normalized_stream, create_chat_stream, final_response_output_is_empty, merge_final_response_metadata,
+    streamed_response_is_usable,
 };
 use crate::provider::{LLMResponse, NormalizedStreamEvent, ReasoningSource, ToolCall};
 use crate::providers::shared::StreamAggregator;
@@ -251,4 +252,58 @@ fn responses_tool_call_state_fabricates_distinct_ids_per_decoder() {
         ids.push(calls[0].id.clone());
     }
     assert_ne!(ids[0], ids[1], "fabricated ids must differ across responses");
+}
+
+/// A chat stream is complete once the provider reports a finish reason or
+/// sends `[DONE]`. A connection that closes before either was cut off.
+#[tokio::test]
+async fn a_chat_stream_that_closes_early_is_a_network_error() {
+    use futures::StreamExt;
+    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+
+    let text = r#"data: {"choices":[{"index":0,"delta":{"content":"half"}}]}"#;
+    let finish = r#"data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#;
+    let cases = [
+        (format!("{text}\n\n"), false),
+        (format!("{text}\n\n{finish}\n\n"), true),
+        (format!("{text}\n\ndata: [DONE]\n\n"), true),
+    ];
+    for (body, complete) in cases {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "text/event-stream")
+                    .set_body_string(body.clone()),
+            )
+            .mount(&server)
+            .await;
+        for normalized in [false, true] {
+            let response = reqwest::Client::new().post(server.uri()).send().await.unwrap();
+            let failure = if normalized {
+                let events: Vec<_> = create_chat_normalized_stream(response, "m".to_string()).collect().await;
+                events.into_iter().find_map(Result::err)
+            } else {
+                let events: Vec<_> = create_chat_stream(response, "m".to_string()).collect().await;
+                events.into_iter().find_map(Result::err)
+            };
+            if complete {
+                assert!(failure.is_none(), "{body}: {failure:?}");
+            } else {
+                assert!(matches!(failure, Some(crate::provider::LLMError::Network { .. })), "{body}: {failure:?}");
+            }
+        }
+        let response = reqwest::Client::new().post(server.uri()).send().await.unwrap();
+        let events: Vec<_> = crate::providers::common::spawn_openai_compatible_stream(
+            response,
+            "Compat",
+            "m".to_string(),
+            &["reasoning_content"],
+            crate::providers::shared::OpenAiDeltaOrder::ReasoningFirst,
+            false,
+        )
+        .collect()
+        .await;
+        assert_eq!(events.last().unwrap().is_ok(), complete, "{body}");
+    }
 }

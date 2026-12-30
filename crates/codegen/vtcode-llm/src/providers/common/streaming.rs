@@ -26,12 +26,11 @@ pub(crate) fn spawn_openai_compatible_stream(
     // Prevents indefinite hangs when upstream server stops responding.
     let stream_timeout = std::time::Duration::from_secs(300);
     let handle = tokio::spawn(async move {
-        let aggregator_model = model.clone();
-        let mut aggregator = crate::providers::shared::StreamAggregator::new(aggregator_model);
+        let mut aggregator = crate::providers::shared::StreamAggregator::new(model);
 
         let result = tokio::time::timeout(
             stream_timeout,
-            crate::providers::shared::process_openai_stream(bytes_stream, provider_name, model, |value| {
+            crate::providers::shared::process_openai_stream(bytes_stream, provider_name, |value| {
                 crate::providers::shared::handle_openai_compatible_chunk(
                     &value,
                     &mut aggregator,
@@ -46,9 +45,15 @@ pub(crate) fn spawn_openai_compatible_stream(
         .await;
 
         match result {
-            Ok(Ok(_)) => {
-                let response = aggregator.finalize();
-                let _ = tx.send(Ok(LLMStreamEvent::Completed { response: Box::new(response) }));
+            Ok(Ok(saw_done)) => {
+                if saw_done {
+                    aggregator.mark_ended();
+                }
+                let _ = tx.send(
+                    aggregator
+                        .finalize_ended(provider_name)
+                        .map(|response| LLMStreamEvent::Completed { response: Box::new(response) }),
+                );
             }
             Ok(Err(err)) => {
                 let _ = tx.send(Err(err));

@@ -574,6 +574,7 @@ impl HuggingFaceProvider {
                     };
 
                     if data == "[DONE]" {
+                        aggregator.mark_ended();
                         break 'outer;
                     }
 
@@ -634,9 +635,11 @@ impl HuggingFaceProvider {
                                         return;
                                     }
                                 }
+                                aggregator.mark_ended();
                                 break 'outer;
                             }
                             "response.done" => {
+                                aggregator.mark_ended();
                                 break 'outer;
                             }
                             _ => {}
@@ -687,6 +690,7 @@ impl HuggingFaceProvider {
                                     });
                                 }
 
+                                aggregator.mark_ended();
                                 break 'outer;
                             }
                         }
@@ -704,7 +708,7 @@ impl HuggingFaceProvider {
                 })?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended(PROVIDER_NAME)?) };
         };
 
         Ok(Box::pin(stream))

@@ -275,7 +275,7 @@ async fn process_openai_stream_fails_closed_on_boundaryless_tail_over_cap() {
         Ok::<bytes::Bytes, !>(bytes::Bytes::from("y".repeat(MAX_SSE_TAIL_BYTES / 2))),
         Ok::<bytes::Bytes, !>(bytes::Bytes::from_static(b"zz")),
     ]);
-    let result = process_openai_stream(byte_stream, "test-provider", "test-model".to_string(), |_| Ok(())).await;
+    let result = process_openai_stream(byte_stream, "test-provider", |_| Ok(())).await;
     let err = result.expect_err("boundary-less tail over the cap must fail closed");
     match err {
         LLMError::Provider { message, .. } => {
@@ -294,7 +294,7 @@ async fn process_openai_stream_accepts_boundaryless_tail_under_cap() {
     let tail = "x".repeat(MAX_SSE_TAIL_BYTES - 1);
     let byte_stream = stream::iter(vec![Ok::<bytes::Bytes, !>(bytes::Bytes::from(tail))]);
     let mut calls = 0;
-    let result = process_openai_stream(byte_stream, "test-provider", "test-model".to_string(), |_| {
+    let result = process_openai_stream(byte_stream, "test-provider", |_| {
         calls += 1;
         Ok(())
     })
@@ -318,7 +318,7 @@ async fn process_openai_stream_parses_single_event_over_the_legacy_cap() {
         Ok::<bytes::Bytes, !>(bytes::Bytes::from_static(b"\n\n")),
     ]);
     let mut seen = Vec::new();
-    let result = process_openai_stream(byte_stream, "test-provider", "test-model".to_string(), |value| {
+    let result = process_openai_stream(byte_stream, "test-provider", |value| {
         seen.push(value);
         Ok(())
     })
@@ -341,7 +341,7 @@ async fn process_openai_stream_measures_the_retained_tail_after_drain() {
         Ok::<bytes::Bytes, !>(bytes::Bytes::from(first)),
         Ok::<bytes::Bytes, !>(bytes::Bytes::from(second)),
     ]);
-    let result = process_openai_stream(byte_stream, "test-provider", "test-model".to_string(), |_| Ok(())).await;
+    let result = process_openai_stream(byte_stream, "test-provider", |_| Ok(())).await;
     assert!(result.is_ok(), "drained tail must not trip the bound: {result:?}");
 }
 
@@ -353,7 +353,7 @@ async fn process_openai_stream_still_delivers_small_events() {
         b"data: {\"choices\": [{\"delta\": {\"content\": \"hi\"}}]}\n\n",
     ))]);
     let mut seen = Vec::new();
-    let result = process_openai_stream(byte_stream, "test-provider", "test-model".to_string(), |value| {
+    let result = process_openai_stream(byte_stream, "test-provider", |value| {
         seen.push(value);
         Ok(())
     })
