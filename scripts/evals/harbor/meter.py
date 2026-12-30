@@ -14,6 +14,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 UPSTREAM = "https://api.deepseek.com/chat/completions"
@@ -38,12 +39,31 @@ def cost_usd(usage: dict[str, Any], now: datetime) -> float:
 
 @dataclass
 class Ledger:
-    """Spending so far. A request is refused once `cap_usd` is reached."""
+    """Spending so far. A request is refused once `cap_usd` is reached.
+
+    With a `path`, each call is written there at once, so a run that is interrupted still counts toward the cap.
+    """
 
     cap_usd: float
     spent_usd: float = 0.0
     calls: list[dict[str, Any]] = field(default_factory=list)
+    path: Path | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @classmethod
+    def open(cls, path: Path, cap_usd: float) -> Ledger:
+        """Continue the spending recorded in `path`."""
+        spent = 0.0
+        text = path.read_text() if path.exists() else ""
+        for line in text.splitlines():
+            try:
+                spent += json.loads(line)["cost_usd"]
+            except ValueError:
+                continue  # A killed run can leave a partial last line.
+        if text and not text.endswith("\n"):
+            with path.open("a") as handle:
+                handle.write("\n")
+        return cls(cap_usd=cap_usd, spent_usd=spent, path=path)
 
     def exhausted(self) -> bool:
         with self.lock:
@@ -54,7 +74,11 @@ class Ledger:
         cost = cost_usd(usage, now)
         with self.lock:
             self.spent_usd += cost
-            self.calls.append({"at": now.isoformat(), "cost_usd": cost, "estimated": estimated, "usage": usage})
+            call = {"at": now.isoformat(), "cost_usd": cost, "estimated": estimated, "usage": usage}
+            self.calls.append(call)
+            if self.path is not None:
+                with self.path.open("a") as handle:
+                    handle.write(json.dumps(call) + "\n")
 
 
 def prepare_request(raw: bytes, model: str, effort: str) -> dict[str, Any]:

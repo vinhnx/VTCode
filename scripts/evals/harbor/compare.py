@@ -111,8 +111,17 @@ def summarize_trial(job_dir: Path) -> dict[str, Any]:
     }
 
 
+def new_job_name(jobs_dir: Path, task: str, build: str) -> str:
+    """A job folder no earlier attempt has used, so leftovers of an interrupted trial are never read as its result."""
+    attempt = 1
+    while (jobs_dir / f"{task}-{build}-{attempt}").exists():
+        attempt += 1
+    return f"{task}-{build}-{attempt}"
+
+
 def run_trial(args: argparse.Namespace, task: str, build: str, binary: Path, port: int, token: str) -> dict[str, Any]:
-    job = f"{task}-{build}"
+    jobs_dir = args.output / "jobs"
+    job = new_job_name(jobs_dir, task, build)
     environment = {key: value for key, value in os.environ.items() if key != "DEEPSEEK_API_KEY"}
     environment |= {"VTCODE_EVAL_METER_TOKEN": token, "PYTHONPATH": str(HERE)}
     command = [
@@ -122,12 +131,12 @@ def run_trial(args: argparse.Namespace, task: str, build: str, binary: Path, por
         "--agent-kwarg", f"binary={binary}",
         "--agent-kwarg", f"base_url=http://{CONTAINER_HOST}:{port}/v1",
         "--allow-agent-host", CONTAINER_HOST,
-        "--jobs-dir", str(args.output / "jobs"), "--job-name", job,
+        "--jobs-dir", str(jobs_dir), "--job-name", job,
         "--n-concurrent", "1", "--max-retries", "0",
         "--agent-setup-timeout-multiplier", "3", "--environment-build-timeout-multiplier", "3",
     ]  # fmt: skip
     status = subprocess.run(command, env=environment, check=False).returncode
-    return {"task": task, "build": build, "harbor_exit": status, **summarize_trial(args.output / "jobs" / job)}
+    return {"task": task, "build": build, "harbor_exit": status, **summarize_trial(jobs_dir / job)}
 
 
 def parse_args() -> argparse.Namespace:
@@ -136,7 +145,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--baseline", type=Path, required=True, help="x86_64 Linux vtcode binary to compare against")
     parser.add_argument("--candidate", type=Path, required=True, help="x86_64 Linux vtcode binary under test")
     parser.add_argument("--tasks-file", type=Path, required=True, help="JSON list of candidate task names")
-    parser.add_argument("--output", type=Path, required=True, help="directory for Harbor jobs and results.jsonl")
+    parser.add_argument(
+        "--output", type=Path, required=True, help="directory for Harbor jobs, results.jsonl and spend.jsonl"
+    )
     parser.add_argument("--count", type=int, default=12, help="size of the fixed task sample")
     parser.add_argument("--limit", type=int, help="run only the first tasks of the sample, for a pilot")
     parser.add_argument("--cap-usd", type=float, default=5.0, help="spending cap over every run in --output")
@@ -159,7 +170,7 @@ def main() -> int:
     results = args.output / "results.jsonl"
     earlier = [json.loads(line) for line in results.read_text().splitlines()] if results.exists() else []
     finished = {(row["task"], row["build"]) for row in earlier}
-    ledger = meter.Ledger(cap_usd=args.cap_usd, spent_usd=sum(row["cost_usd"] for row in earlier))
+    ledger = meter.Ledger.open(args.output / "spend.jsonl", args.cap_usd)
     token = secrets.token_urlsafe(24)
     server = meter.serve(ledger, api_key, token, MODEL, EFFORT)
 

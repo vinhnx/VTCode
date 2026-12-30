@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import sys
+import tempfile
 import tomllib
 import unittest
 from datetime import UTC, datetime
@@ -79,8 +80,32 @@ class MeterTests(unittest.TestCase):
         self.assertTrue(ledger.calls[0]["estimated"])
         self.assertGreater(ledger.spent_usd, 0)
 
+    def test_spending_survives_a_run_that_never_finished_its_trial(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "spend.jsonl"
+            interrupted = meter.Ledger.open(path, cap_usd=5)
+            interrupted.record({"completion_tokens": 1_000_000}, estimated=False)
+            interrupted.record({"completion_tokens": 500_000}, estimated=False)
+            with path.open("a") as handle:
+                handle.write('{"cost_usd": 1')  # Killed while writing.
+
+            resumed = meter.Ledger.open(path, cap_usd=5)
+            self.assertGreater(interrupted.spent_usd, 0)
+            self.assertAlmostEqual(resumed.spent_usd, interrupted.spent_usd)
+            resumed.record({"completion_tokens": 1_000_000}, estimated=False)
+            self.assertAlmostEqual(meter.Ledger.open(path, cap_usd=5).spent_usd, resumed.spent_usd)
+
 
 class CompareTests(unittest.TestCase):
+    def test_a_rerun_never_reuses_the_folder_of_an_interrupted_trial(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            jobs = Path(folder)
+            first = compare.new_job_name(jobs, "task", "candidate")
+            (jobs / first).mkdir()
+            second = compare.new_job_name(jobs, "task", "candidate")
+            self.assertNotEqual(first, second)
+            self.assertFalse((jobs / second).exists())
+
     def test_config_matches_the_leaderboard_settings(self) -> None:
         config = tomllib.loads(compare.lite_config("http://host:1/v1"))
         provider = config["custom_providers"][0]

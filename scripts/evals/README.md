@@ -195,7 +195,8 @@ uv run --env-file .env scripts/evals/harbor/compare.py --deep-swe ../deep-swe --
 
 - `harbor/meter.py` proxies the model calls. It keeps `DEEPSEEK_API_KEY` out of the containers, sets the reasoning
   effort as the leaderboard does, and refuses requests once `--cap-usd` (default 5) is spent. Running again with the
-  same `--output` skips finished trials and counts their cost toward the cap.
+  same `--output` skips finished trials. Every call is logged to `spend.jsonl` there and counts toward the cap, also when
+  its trial was interrupted.
 - The sample is the `--count` task names with the lowest SHA-256, so it is fixed before the first run. `--limit` runs
   only the first of them.
 - Twelve tasks can show that a failure is gone. They cannot predict a leaderboard score.
