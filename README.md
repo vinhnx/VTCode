@@ -45,18 +45,24 @@
 </table>
 <!-- markdownlint-enable MD033 -->
 
+**Jump to:** [Quick start](#quick-start) · [Usage](#usage) ·
+[Evaluation results](#evaluation-results) · [Desktop app](#desktop-app) ·
+[Documentation](#documentation) · [Development](#development) ·
+[Contributing](#contributing) · [Security](#security) ·
+[Community](#community) · [Support](#support-vt-code) · [License](#license)
+
 ## Overview
 
-VT Code brings one coding agent to the terminal TUI and native macOS app. Both
-share a runloop, provider configuration, tool policy, and session store: start
-a task in one interface and continue it in the other. VT Code is available
-under **MIT OR Apache-2.0**; see [License](#license).
+The terminal TUI and native macOS app share the same runloop, provider
+configuration, tool policy, and session store. Start a task in either interface
+and continue it in the other. VT Code is available under **MIT OR Apache-2.0**;
+see [License](#license).
 
-The default profile gives the model six tools: `apply_patch`, `exec_command`,
+The default profile exposes six tools: `apply_patch`, `exec_command`,
 `write_stdin`, `search_tools`, `record_decision`, and `message_user`. The
-advanced profile also includes `code_search` and web tools. Load skills, MCP
-servers, subagents, and planning as needed through `search_tools`. See
-[Tool Specifications](./docs/tools/tool_specs.md).
+advanced profile adds `code_search` and web tools. Use `search_tools` to
+discover optional tools and capabilities, including skills, MCP servers,
+subagents, and planning. See [Tool Specifications](./docs/tools/tool_specs.md).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
@@ -65,7 +71,7 @@ servers, subagents, and planning as needed through `search_tools`. See
 | **Edit safely** | Review `apply_patch` diffs before committing; sandbox and approval policies control shell access. |
 | **Run headlessly** | Use `vtcode exec` for the full tool loop, or `vtcode ask` for answers without tools. |
 | **Resume and revert** | `vtcode continue` resumes the last session; `vtcode revert --turn <N>` rolls back to a snapshot. |
-| **Extend on demand** | Load skills, MCP servers, subagents, plugins, and planning as needed with `search_tools`. |
+| **Extend on demand** | Load skills, MCP servers, subagents, plugins, and planning only when a task needs them. |
 | **Configure providers** | Use hosted or local providers. Add credentials with `vtcode secret add <provider>`; credentials stay in secure storage, not `vtcode.toml`. |
 
 <!-- markdownlint-enable MD060 -->
