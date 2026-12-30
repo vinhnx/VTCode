@@ -26,6 +26,7 @@ pub fn get_syntax_theme_for_ui_theme(ui_theme: &str) -> &'static str {
         "tokyo-storm" | "tokyo-moon" => "tokyo-night",
         "ciapre" => "ciapre-dark",
         "vitesse-light-soft" => "vitesse-light",
+        "vitesse-dark-soft" | "vitesse-black" => "vitesse-dark",
         id => match code_theme(id) {
             Some(theme) => theme.id,
             None if is_light_theme(id) => "base16-ocean.light",

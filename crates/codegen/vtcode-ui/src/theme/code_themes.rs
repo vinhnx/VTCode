@@ -196,6 +196,35 @@ const SOURCES: &[Source] = &[
         ],
     },
     Source {
+        id: "vitesse-dark",
+        label: "Vitesse Dark",
+        light: false,
+        colors: [
+            0x121212, 0xDBD7CA, 0x758575, 0x4D9375, 0xC98A7D, 0x4C9A91, 0x4D9375, 0x80A665, 0x5DA994, 0xBD976A,
+            0xB8A965, 0xCB7676, 0x666666, 0x4D9375, 0xBD976A,
+        ],
+    },
+    // Noir and Mono are VT Code's own: the colors of the UI themes of the same
+    // name, with neutral steps between them for the roles those do not have.
+    Source {
+        id: "noir",
+        label: "Noir",
+        light: false,
+        colors: [
+            0x0A0A0B, 0xF4F4F5, 0x8A8A92, 0xCC8A3E, 0xAEA47F, 0xC16A68, 0xC16A68, 0xDDD6BC, 0xD9A866, 0xF4F4F5,
+            0xD4D4D8, 0xA1A1AA, 0xA1A1AA, 0xCC8A3E, 0xAEA47F,
+        ],
+    },
+    Source {
+        id: "mono",
+        label: "Mono",
+        light: false,
+        colors: [
+            0x000000, 0xDBD7CA, 0x808080, 0xFFFFFF, 0xBBBBBB, 0xBBBBBB, 0xFFFFFF, 0xFFFFFF, 0xDBD7CA, 0xDBD7CA,
+            0xDBD7CA, 0x999999, 0x999999, 0xFFFFFF, 0xBBBBBB,
+        ],
+    },
+    Source {
         id: "github-dark",
         label: "GitHub Dark",
         light: false,
@@ -370,6 +399,16 @@ mod tests {
         let default = |light| default_code_theme(light).map(|theme| (theme.id, theme.light));
         assert_eq!(default(true), Some(("vitesse-light", true)));
         assert_eq!(default(false), Some(("ciapre-dark", false)));
+    }
+
+    #[test]
+    fn noir_and_mono_share_the_canvas_of_their_ui_theme() {
+        for id in ["noir", "mono"] {
+            let ui_theme = crate::theme::registry::theme_definition(id).expect("built-in UI theme");
+            let colors = code_theme(id).expect("built-in code theme").colors;
+            assert_eq!(colors.background, ui_theme.palette.background, "{id}");
+            assert_eq!(colors.foreground, ui_theme.palette.foreground, "{id}");
+        }
     }
 
     #[test]

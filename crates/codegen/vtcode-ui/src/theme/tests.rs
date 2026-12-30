@@ -249,6 +249,11 @@ fn ui_themes_recommend_their_own_code_theme() {
         ("ayu", "base16-ocean.dark"),
         ("vitesse-light", "vitesse-light"),
         ("vitesse-light-soft", "vitesse-light"),
+        ("vitesse-dark", "vitesse-dark"),
+        ("vitesse-dark-soft", "vitesse-dark"),
+        ("vitesse-black", "vitesse-dark"),
+        ("noir", "noir"),
+        ("mono", "mono"),
         ("nord-light", "base16-ocean.light"),
     ] {
         assert_eq!(get_syntax_theme_for_ui_theme(ui_theme), expected, "{ui_theme}");

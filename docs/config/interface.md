@@ -251,7 +251,7 @@ These two are the defaults. `"auto"` picks the code theme that belongs to the UI
 | Lightness | Ids |
 | --- | --- |
 | Light | `vitesse-light`, `github-light`, `vscode-light`, `one-light`, `catppuccin-latte`, `solarized-light`, `gruvbox-light` |
-| Dark | `github-dark`, `github-dark-dimmed`, `github-dark-high-contrast`, `vscode-dark`, `one-dark-pro`, `dracula`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `solarized-dark`, `gruvbox-dark`, `nord`, `tokyo-night`, `night-owl`, `monokai`, `ciapre-dark`, `ciapre-blue` |
+| Dark | `vitesse-dark`, `noir`, `mono`, `github-dark`, `github-dark-dimmed`, `github-dark-high-contrast`, `vscode-dark`, `one-dark-pro`, `dracula`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `solarized-dark`, `gruvbox-dark`, `nord`, `tokyo-night`, `night-owl`, `monokai`, `ciapre-dark`, `ciapre-blue` |
 
 A theme that is unknown, or made for the other lightness, is ignored and the default applies. The older `theme` key still
 works where `light_theme` or `dark_theme` has its default value. Choosing a theme in `/theme code` or `/settings` turns
