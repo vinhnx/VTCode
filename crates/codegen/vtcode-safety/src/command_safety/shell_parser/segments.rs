@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 
 use anyhow::anyhow;
 
-use super::live_text::{LiveText, scan};
+use super::live_text::{LiveText, scan, substitution_after};
 
 // === Injection detection (moved from tools::validation::commands) ===
 
@@ -62,6 +62,8 @@ pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>>
     scan(command, |event| {
         let rejected = match event {
             LiveText::Substitution(kind, at) => substitution_error(kind, at),
+            // Without operators or substitutions, the quotes decide nothing.
+            LiveText::Ambiguous(at) if reads_as_one_segment(command, at) => return ControlFlow::Continue(()),
             LiveText::Ambiguous(at) => {
                 anyhow!("shell quoting or heredoc at byte {at} is ambiguous; use plain quotes and a plain delimiter")
             }
@@ -86,7 +88,7 @@ pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>>
                 segment_start = at + 1;
                 return ControlFlow::Continue(());
             }
-            LiveText::Plain(..) | LiveText::Escaped(_) | LiveText::QuotedDollar => return ControlFlow::Continue(()),
+            LiveText::Plain(..) | LiveText::Escaped(_) | LiveText::QuotedDollar(_) => return ControlFlow::Continue(()),
         };
         rejection = Some(rejected);
         ControlFlow::Break(())
@@ -97,6 +99,14 @@ pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>>
 
     push_segment(command, segment_start, command.len(), &mut segments);
     Ok(segments)
+}
+
+/// Whether the text from `at` on splits nowhere and runs nothing, even if none
+/// of its quotes count. A newline anywhere may belong to an unclear heredoc.
+fn reads_as_one_segment(command: &str, at: usize) -> bool {
+    !command.contains('\n')
+        && !command[at..].contains([';', '|', '&', '`'])
+        && substitution_after(command, at).is_none()
 }
 
 fn push_segment(command: &str, start: usize, end: usize, segments: &mut Vec<String>) {

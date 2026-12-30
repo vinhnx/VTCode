@@ -14,8 +14,8 @@ use super::segments::SubstitutionKind;
 pub(super) enum LiveText {
     /// A command substitution the shell performs, with its byte offset.
     Substitution(SubstitutionKind, usize),
-    /// Another `$` inside double quotes or an expanding heredoc body.
-    QuotedDollar,
+    /// Another `$` inside double quotes or an expanding heredoc body, with its offset.
+    QuotedDollar(usize),
     /// An unquoted, unescaped byte.
     Plain(usize, u8),
     /// An unquoted byte after a backslash.
@@ -48,7 +48,7 @@ pub(crate) fn find_command_substitution(script: &str) -> Option<(SubstitutionKin
         match event {
             LiveText::Substitution(kind, at) => found = Some((kind, at)),
             LiveText::Ambiguous(from) => {
-                found = (from..script.len()).find_map(|at| Some((substitution_at(script.as_bytes(), at)?, at)));
+                found = substitution_after(script, from);
             }
             _ => return ControlFlow::Continue(()),
         }
@@ -57,12 +57,19 @@ pub(crate) fn find_command_substitution(script: &str) -> Option<(SubstitutionKin
     found
 }
 
+/// First substitution from `from` on, whatever quotes surround it.
+pub(super) fn substitution_after(script: &str, from: usize) -> Option<(SubstitutionKind, usize)> {
+    (from..script.len()).find_map(|at| Some((substitution_at(script.as_bytes(), at)?, at)))
+}
+
 /// Whether the shell expands anything, or the script cannot be followed.
 pub(super) fn has_live_expansion(script: &str) -> bool {
     let mut found = false;
     scan(script, |event| {
         found = match event {
-            LiveText::Substitution(..) | LiveText::QuotedDollar | LiveText::Escaped(_) | LiveText::Ambiguous(_) => true,
+            LiveText::Substitution(..) | LiveText::QuotedDollar(_) | LiveText::Escaped(_) | LiveText::Ambiguous(_) => {
+                true
+            }
             LiveText::Plain(at, b'(') => !starts_command_group(script.as_bytes(), at),
             LiveText::Plain(_, byte) => is_expansion_byte(byte),
             LiveText::HeredocBodies { .. } => false,
@@ -83,8 +90,12 @@ fn is_expansion_byte(byte: u8) -> bool {
 
 /// Whether the `(` at `at` stands where a command can, or directly after `<` or
 /// `>`. Anywhere else zsh reads a glob, whose qualifiers can run code: `.(e:id:)`.
-fn starts_command_group(bytes: &[u8], at: usize) -> bool {
-    let before = &bytes[..at];
+pub(super) fn starts_command_group(bytes: &[u8], at: usize) -> bool {
+    let mut before = &bytes[..at];
+    // The shell removes a backslash and newline before it reads tokens.
+    while let Some(joined) = before.strip_suffix(b"\\\n") {
+        before = joined;
+    }
     if matches!(before.last(), Some(b'<' | b'>')) {
         return true;
     }
@@ -137,7 +148,7 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
                     continue;
                 }
                 b'$' => {
-                    visit(LiveText::QuotedDollar)?;
+                    visit(LiveText::QuotedDollar(at))?;
                     if let Some((close, opener)) = expansion_opener(bytes, at) {
                         quoted_closers.extend(close);
                         at = opener;
@@ -349,9 +360,17 @@ fn plain_quote_end(bytes: &[u8], at: usize) -> Option<usize> {
     let quote = bytes.get(at)?;
     let text = bytes.get(at + 1..)?;
     let length = text.iter().position(|byte| byte == quote)?;
-    text[..length]
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || b" _-./,:".contains(byte))
+    let text = &text[..length];
+    text.iter()
+        .enumerate()
+        .all(|(index, byte)| match byte {
+            // A simple variable. A `$` before anything else can open an
+            // expansion or, before the closing quote, an ANSI-C string.
+            b'$' => text
+                .get(index + 1)
+                .is_some_and(|next| next.is_ascii_alphanumeric() || *next == b'_'),
+            _ => byte.is_ascii_alphanumeric() || b" _-./,:%+=@!~^*?".contains(byte),
+        })
         .then_some(at + length + 2)
 }
 
@@ -465,7 +484,7 @@ fn visit_expanding_body(
         if let Some(kind) = substitution_at(bytes, at) {
             visit(LiveText::Substitution(kind, at))?;
         } else if bytes[at] == b'$' {
-            visit(LiveText::QuotedDollar)?;
+            visit(LiveText::QuotedDollar(at))?;
         }
         at += if bytes[at] == b'\\' { 2 } else { 1 };
     }

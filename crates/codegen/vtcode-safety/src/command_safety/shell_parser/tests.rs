@@ -458,11 +458,19 @@ fn every_command_argument_kind_is_extracted() {
         // Redirections route output and are not arguments.
         ("sleep 3 2>/dev/null", vec!["sleep", "3"]),
     ] {
-        assert_eq!(
-            parse_shell_commands_tree_sitter(script),
-            Ok(vec![expected.into_iter().map(String::from).collect()])
-        );
+        let commands = parse_shell_commands_tree_sitter(script).expect("script parses");
+        assert_eq!(commands[0], expected, "{script:?}");
     }
+}
+
+#[test]
+fn commands_inside_arguments_follow_their_command() {
+    assert_eq!(
+        parse_shell_commands_tree_sitter("diff <(ls a) $(date) end"),
+        Ok([&["diff", "<(ls a)", "$(date)", "end"][..], &["ls", "a"], &["date"]]
+            .map(|words| words.iter().map(|word| (*word).to_owned()).collect())
+            .to_vec())
+    );
 }
 
 #[test]

@@ -110,6 +110,7 @@ pub fn validate_command_safety(command: &str) -> anyhow::Result<()> {
         bail!("dynamic shell expansion in find commands is not allowed");
     }
 
+    reject_zsh_code(command)?;
     shell_parser::validate_redirection_paths(command)?;
     let segments = shell_parser::split_shell_segments(command)?;
 
@@ -164,6 +165,7 @@ pub fn validate_shell_script(script: &str) -> anyhow::Result<()> {
     if let Some((kind, byte_idx)) = shell_parser::find_command_substitution(script) {
         return Err(shell_parser::substitution_error(kind, byte_idx));
     }
+    reject_zsh_code(script)?;
     shell_parser::validate_redirection_paths(script)?;
     let commands = shell_parser::parse_shell_commands(script)
         .map_err(|error| anyhow::anyhow!("invalid explicit shell script: {error}"))?;
@@ -171,12 +173,24 @@ pub fn validate_shell_script(script: &str) -> anyhow::Result<()> {
         if command_might_be_dangerous(&command) {
             return Err(dangerous_command_rejection(&command));
         }
+        for script in dangerous_commands::builtin_scripts(&command) {
+            validate_shell_script(&script)?;
+        }
         let display = command.join(" ");
         if let Some(pattern) = shell_parser::additional_dangerous_pattern(&display) {
             bail!("Potential dangerous command: {pattern}");
         }
     }
     Ok(())
+}
+
+fn reject_zsh_code(script: &str) -> anyhow::Result<()> {
+    match shell_parser::find_zsh_code(script) {
+        Some(at) => Err(anyhow::anyhow!(
+            "zsh can run the text at byte {at} as code (a glob qualifier or a parameter flag); quote it or list the files another way"
+        )),
+        None => Ok(()),
+    }
 }
 
 const DANGEROUS_COMMAND_DETECTED: &str = "Potential dangerous command detected";

@@ -14,18 +14,35 @@
 //! - `dd if=/dev/zero of=/dev/sda` (very destructive)
 //! - `sudo rm` (privilege escalation + destruction)
 
+mod nested;
+
+use nested::nested_script;
+pub(super) use nested::{builtin_scripts, nests_too_many_scripts, script_words, strip_nested_script_quotes};
+
 /// Checks if a command appears dangerous to execute.
 /// Returns true if the command should be blocked before execution.
 pub fn command_might_be_dangerous(command: &[String]) -> bool {
     let Some(unwrapped) = unwrap_command_prefix(command) else {
         return !command.is_empty();
     };
-    // Some words only exist when a variable is set. A reading without them
-    // that does not unwrap is not runnable, so only a positive match counts.
+    // A changed reading that does not unwrap is not runnable, so only a
+    // positive match counts.
     unwrapped_command_is_dangerous(unwrapped)
-        || super::without_vanishing_words(command)
+        || other_readings(command)
             .iter()
-            .any(|reduced| unwrap_command_prefix(reduced).is_some_and(unwrapped_command_is_dangerous))
+            .any(|reading| unwrap_command_prefix(reading).is_some_and(unwrapped_command_is_dangerous))
+}
+
+/// `command` as the shell can run it although its words look different: some
+/// words only exist when a variable is set, and quotes are not part of a word.
+fn other_readings(command: &[String]) -> Vec<Vec<String>> {
+    let mut readings = super::without_vanishing_words(command);
+    let unquoted: Vec<_> = std::iter::once(command)
+        .chain(readings.iter().map(Vec::as_slice))
+        .filter_map(super::vanishing_words::without_quotes)
+        .collect();
+    readings.extend(unquoted);
+    readings
 }
 
 fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
@@ -56,14 +73,17 @@ fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
 
     // Support bash -lc "..." parsing for chained commands
     // If the command is bash -c "..." or similar, parse the script and check each command
-    if let Some(script) = nested_shell_script(command) {
-        let script = strip_nested_script_quotes(script);
+    if let Some(script) = nested_script(command) {
+        let script = script.as_ref();
         // Command substitution is resolved by the *inner* shell, after the
         // outer single quotes have already made it inert for the top-level
         // scan (`sh -c 'echo $(touch /tmp/probe)'`). Nothing in the nested
         // text is statically known until the substitution runs, so the script
         // cannot be admitted as safe.
-        if crate::command_safety::shell_parser::find_command_substitution(script).is_some() {
+        if crate::command_safety::shell_parser::find_command_substitution(script).is_some()
+            || crate::command_safety::shell_parser::find_zsh_code(script).is_some()
+            || nests_too_many_scripts(script)
+        {
             return true;
         }
         // Checks on nested redirections see nothing when the grammar rejects the
@@ -85,32 +105,6 @@ fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
     false
 }
 
-/// Return the inline script of a `bash`/`sh`/`zsh -c` style command.
-///
-/// The returned slice is raw argument text, so it may still carry the shell
-/// quotes around the script; run it through [`strip_nested_script_quotes`]
-/// before analyzing its contents. Delegates to the one canonical recognizer
-/// so the approval layer and the sandbox preflight cannot disagree about which
-/// flags carry a script (`-lic`, `-icl`, `-x -c`, `env bash -c`, …).
-pub(super) fn nested_shell_script(command: &[String]) -> Option<&str> {
-    crate::command_safety::shell_parser::shell_inline_script(command)
-}
-
-/// Strip one matching pair of shell quotes from a nested `-c` script.
-///
-/// `parse_shell_commands` preserves raw argument text, so a nested script
-/// arrives as `'…'` or `"…"`. The shell removes those quotes before running the
-/// script, so analyzing the quoted blob would both miss the real commands and
-/// mistake quoted glob characters for a dynamic executable.
-pub(super) fn strip_nested_script_quotes(script: &str) -> &str {
-    for quote in ['\'', '"'] {
-        if let Some(inner) = script.strip_prefix(quote).and_then(|rest| rest.strip_suffix(quote)) {
-            return inner;
-        }
-    }
-    script
-}
-
 /// Returns whether the command crosses an inline-code boundary that must be
 /// admitted by an enforceable sandbox or explicit human approval.
 ///
@@ -120,9 +114,9 @@ pub(super) fn strip_nested_script_quotes(script: &str) -> &str {
 /// prove safe.
 pub fn command_requires_approval(command: &[String]) -> bool {
     literal_command_requires_approval(command)
-        || super::without_vanishing_words(command)
+        || other_readings(command)
             .iter()
-            .any(|reduced| literal_command_requires_approval(reduced))
+            .any(|reading| literal_command_requires_approval(reading))
 }
 
 fn literal_command_requires_approval(command: &[String]) -> bool {
@@ -133,9 +127,8 @@ fn literal_command_requires_approval(command: &[String]) -> bool {
         return true;
     }
 
-    if let Some(script) = nested_shell_script(command)
-        && let Ok(commands) =
-            crate::command_safety::shell_parser::parse_shell_commands(strip_nested_script_quotes(script))
+    if let Some(script) = nested_script(command)
+        && let Ok(commands) = crate::command_safety::shell_parser::parse_shell_commands(&script)
     {
         return commands.iter().any(|nested| command_requires_approval(nested));
     }
@@ -184,7 +177,18 @@ pub(super) struct UnwrappedCommand<'a> {
 /// Unwrapping them keeps a destructive command visible to the dangerous
 /// detector and to the mounted-target approval, which would otherwise only
 /// see the runner (`nohup rm -rf …`).
-const PROGRAM_RUNNERS: &[&str] = &["builtin", "command", "exec", "nohup", "setsid", "time"];
+/// `-`, `nocorrect` and `noglob` are zsh modifiers.
+const PROGRAM_RUNNERS: &[&str] = &[
+    "-",
+    "builtin",
+    "command",
+    "exec",
+    "nocorrect",
+    "noglob",
+    "nohup",
+    "setsid",
+    "time",
+];
 
 /// Options that make `command`/`builtin` print a path instead of running it.
 const LOOKUP_ONLY_OPTIONS: &[&str] = &["-p", "-v", "-V"];
@@ -397,6 +401,7 @@ fn is_inline_code_execution(command: &[String]) -> bool {
     };
     let arguments = &command[1..];
     match executable.as_str() {
+        "eval" => !arguments.is_empty(),
         "python" | "python3" | "python.exe" | "python3.exe" => arguments.iter().any(|argument| argument == "-c"),
         "node" | "node.exe" | "ruby" | "ruby.exe" | "perl" | "perl.exe" | "osascript" => {
             arguments.iter().any(|argument| argument == "-e")

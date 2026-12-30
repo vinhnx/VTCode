@@ -23,6 +23,7 @@ mod approval;
 mod ast;
 mod dynamic_find;
 mod live_text;
+mod zsh_code;
 
 use anyhow::Result;
 
@@ -32,6 +33,7 @@ pub(crate) use ast::bash_grammar_has_command_substitution;
 pub use ast::{BashNode, BashTree, prewarm_bash_parser};
 pub use dynamic_find::contains_dynamic_find_syntax;
 pub(crate) use live_text::find_command_substitution;
+pub(crate) use zsh_code::find_zsh_code;
 
 /// Parses a shell script into individual commands using tree-sitter bash grammar.
 ///
@@ -335,7 +337,7 @@ fn collect_output_destinations(script: &str, destinations: &mut Vec<String>, dep
             continue;
         }
         let inner = super::dangerous_commands::strip_nested_script_quotes(script);
-        collect_output_destinations(inner, destinations, depth + 1);
+        collect_output_destinations(&inner, destinations, depth + 1);
     }
 }
 
@@ -447,19 +449,15 @@ fn parse_with_tree_sitter(script: &str, reject_syntax_errors: bool) -> Result<Ve
 }
 
 fn collect_commands_from_node(node: BashNode<'_>, commands: &mut Vec<Vec<String>>) {
-    match node.kind() {
-        "command" | "simple_command" => {
-            if let Some(cmd) = extract_command_from_node(node)
-                && !cmd.is_empty()
-            {
-                commands.push(cmd);
-            }
-        }
-        _ => {
-            for child in node.children() {
-                collect_commands_from_node(child, commands);
-            }
-        }
+    if matches!(node.kind(), "command" | "simple_command")
+        && let Some(command) = extract_command_from_node(node)
+        && !command.is_empty()
+    {
+        commands.push(command);
+    }
+    // An argument can hold commands of its own: `diff <(ls a) <(ls b)`.
+    for child in node.children() {
+        collect_commands_from_node(child, commands);
     }
 }
 

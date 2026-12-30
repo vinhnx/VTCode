@@ -705,3 +705,277 @@ fn preflight_checks_redirection_destinations_in_nested_shell_commands() {
         assert!(validate_command_safety(command).is_ok(), "must allow {command}");
     }
 }
+
+/// Zsh runs the `e` and `+` qualifiers of a glob, and evaluates subscripts in
+/// them, so the text is a program the preflight check cannot read.
+#[test]
+fn zsh_glob_qualifiers_that_run_code_are_rejected() {
+    for script in [
+        "ls .(e:id:)",
+        "ls *(e/id/)",
+        "ls *(eaida)",
+        "ls *(e[id])",
+        "ls *(e{id})",
+        "ls .(+id)",
+        "ls .(oe:id:)",
+        "ls .(o+id)",
+        "ls *(.e:id:)",
+        "ls *(^m-1e:id:)",
+        "ls *(mh-1,Lk+0,f755,e:id:)",
+        "ls *(f:u+x:e:id:)",
+        "ls *([1,2]+id)",
+        "ls *(#qe:id|cat:)",
+        "ls .(e\nid\n)",
+        "ls .(e:'rm|cat (x)':)",
+        // Quotes and backslashes do not turn a qualifier off.
+        "ls .('e':id:)",
+        "ls .(\"e:id:\")",
+        "ls .(\\e:id:)",
+        "ls \"$d\"(e:id:)",
+        "ls ${d}(e:id:)",
+        "ls {.,/}(e:id:)",
+        "ls .\\\n(e:id:)",
+        "for f in *(e:id:); do ls; done",
+        "a=(*(e:id:))",
+        // The code can come from a variable.
+        "ls .($f)",
+        "ls .(\"$f\")",
+        "ls .([$x])",
+        "ls .('[$(id)]')",
+        "ls a=('[[ $(id) ]]')",
+        "ls ('[$(id)]')",
+        "ls ([$x])",
+        // Unclear quotes before the glob leave it live.
+        "echo \"${x:-don't}\" .(e:id:)",
+        "zsh -c 'ls .(e:id:)'",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "zsh runs the qualifier in {script:?}");
+    }
+    assert!(validate_command_safety("ls .(e:id:)").is_err(), "raw commands get the same check");
+}
+
+#[test]
+fn nested_groups_are_read_in_linear_time() {
+    let started = std::time::Instant::now();
+    let _verdict = shell_parser::find_zsh_code(&".(".repeat(100_000));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[test]
+fn parentheses_that_run_no_hidden_code_are_allowed() {
+    for script in [
+        "ls *.(jpeg|toml)",
+        "ls *(.)",
+        "ls *(om[1,5])",
+        "ls *(m-7)",
+        "ls *(Lk+10)",
+        "ls !(keep)",
+        "ls +(e)",
+        "greet() { echo hi; }; greet",
+        "a=(etc foo etc)",
+        "a=(\"[$x]\" b)",
+        "a+=(-e x -e y)",
+        "if (test -e a -o -e b); then ls; fi",
+        "if ([ \"$x\" = a ]); then ls; fi",
+        "echo $(( (1 + 2) * 3 ))",
+        "diff <(ls a) <(ls b)",
+        "echo '.(e:id:)'",
+        "echo \"see f(e:x:)\"",
+    ] {
+        let verdict = validate_shell_script(script);
+        assert!(verdict.is_ok(), "must allow {script:?}: {verdict:?}");
+    }
+}
+
+/// `${(e)x}` expands the value of `x` again, and `$~x` reads it as a glob, so
+/// text that looked quoted becomes a program.
+#[test]
+fn zsh_parameter_flags_that_reread_values_are_rejected() {
+    for script in [
+        "echo ${(e)x}",
+        "echo \"${(Ue)x}\"",
+        "echo ${${(%e)x}}",
+        "ls $~f",
+        "ls ${~f}",
+        "ls $=~f",
+        "ls ${=~f}",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "zsh reads the value as code in {script:?}");
+    }
+    for script in [
+        "echo ${(j:,:)x}",
+        "echo ${(U)x}",
+        "echo ${x~}",
+        "ls ~/src $x",
+        "echo '${(e)x}'",
+    ] {
+        assert!(validate_shell_script(script).is_ok(), "must allow {script:?}");
+    }
+}
+
+#[test]
+fn eval_text_is_checked_as_a_script_and_needs_approval() {
+    for script in [
+        "eval rm -rf /",
+        "eval 'rm -rf /'",
+        "eval r'm -r'f /",
+        "eval -- 'ls; rm -rf /'",
+        "eval eval 'rm -rf /'",
+        "'eval' 'rm -rf /'",
+        "\\eval 'rm -rf /'",
+        "builtin eval 'rm -rf /'",
+        "command e\"va\"l 'rm -rf /'",
+        "eval ${X} 'rm -rf /'",
+        "eval \"$script\"",
+        "eval 'echo $(id)'",
+        "eval 'echo x > /etc/passwd'",
+        "eval 'ls .(e:id:)'",
+        "bash -c \"eval 'rm -rf /'\"",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "eval must not hide {script:?}");
+    }
+    for script in ["eval ls", "eval 'ls -la'", "'eval' ls", "builtin eval ls"] {
+        assert!(validate_shell_script(script).is_ok(), "harmless text stays usable: {script:?}");
+        let argv = ["zsh", "-c", script].map(str::to_owned);
+        assert!(command_requires_approval(&argv), "eval needs a sandbox or approval: {script:?}");
+    }
+    let without_eval = ["zsh", "-c", "echo eval ls"].map(str::to_owned);
+    assert!(!command_requires_approval(&without_eval));
+    // Hostile nesting must end quickly instead of exhausting the stack.
+    assert!(validate_shell_script(&"command eval ".repeat(5_000)).is_err());
+}
+
+#[test]
+fn trap_text_is_checked_as_a_script() {
+    for script in [
+        "trap 'rm -rf /' EXIT",
+        "trap -- 'ls; rm -rf /' EXIT INT",
+        "'trap' r'm -r'f' /' EXIT",
+        "builtin trap '- rm -rf /' EXIT",
+        "trap ${X} 'rm -rf /' EXIT",
+        "trap \"$handler\" EXIT",
+        "trap 'echo $(id)' EXIT",
+        "trap 'echo x > /etc/passwd' EXIT",
+        "trap 'ls .(e:id:)' EXIT",
+        "eval \"trap 'rm -rf /' EXIT\"",
+        "trap 'eval \"rm -rf /\"' EXIT",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "trap must not hide {script:?}");
+    }
+    for script in [
+        "trap 'rm \"$file\"' EXIT",
+        "trap 'kill \"$pid\"; echo done' EXIT INT",
+        "trap cleanup EXIT",
+        "trap '' INT",
+        "trap - EXIT",
+        "trap -p EXIT",
+        "trap -l",
+        "trap",
+    ] {
+        let verdict = validate_shell_script(script);
+        assert!(verdict.is_ok(), "must allow {script:?}: {verdict:?}");
+        let argv = ["bash", "-c", script].map(str::to_owned);
+        assert!(validate_command_argv(&argv).is_ok(), "must allow {script:?} in argv");
+        assert!(!command_requires_approval(&argv), "readable text needs no extra approval: {script:?}");
+    }
+    let interpreter = ["bash", "-c", "trap \"python3 -c 'print(1)'\" EXIT"].map(str::to_owned);
+    assert!(command_requires_approval(&interpreter));
+}
+
+/// The shell removes quotes before it looks up a program or an option.
+#[test]
+fn quoted_words_do_not_hide_a_dangerous_command() {
+    for script in [
+        "\"rm\" -rf /",
+        "'rm' -rf /",
+        "\\rm -rf /",
+        "r''m '-rf' /",
+        "git 'reset' --hard",
+        "git reset \"--hard\"",
+        "git ${X} 'reset' --hard",
+        "'sudo' rm -rf /",
+        "rm $'-rf' /",
+        "rm -rf$'' /",
+        "rm $'\\x2drf' /",
+        "rm $'\\055\\u0072f' /",
+        "rm $'-rf\\0x' /",
+        "git reset $'--hard'",
+        "eval $'ls;rm\\x20-rf /'",
+        "noglob rm -rf /",
+        "nocorrect rm -rf /",
+        "- rm -rf /",
+        "bash -c 'rm'\" -rf /\"",
+        "bash -c \"echo \\$(id)\"",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "quotes must not hide {script:?}");
+    }
+    let interpreter = ["bash", "-c", "'python3' '-c' 'print(1)'"].map(str::to_owned);
+    assert!(command_requires_approval(&interpreter));
+    for script in [
+        "echo 'rm -rf /'",
+        "git commit -m 'reset --hard'",
+        "printf $'\\x1b[0m a\\tb\\n'",
+        "grep 'a;b' \"x y\"",
+        "'ls' -la",
+    ] {
+        assert!(validate_shell_script(script).is_ok(), "quoted data stays data: {script:?}");
+    }
+    let quoted_ends = ["bash", "-c", "'rm' -rf '/'"].map(str::to_owned);
+    assert!(validate_command_argv(&quoted_ends).is_err(), "the outer quotes belong to two words");
+    let script_with_data = ["bash", "-c", "echo 'a; rm -rf /'"].map(str::to_owned);
+    assert!(validate_command_argv(&script_with_data).is_ok(), "an argv script is not quoted twice");
+}
+
+/// Commands inside an argument run too: process substitutions, and the text
+/// that the grammar reads as a subshell there.
+#[test]
+fn commands_inside_arguments_are_checked() {
+    for script in [
+        "diff <(rm -rf x) y",
+        "ls > /dev/null 2> >(rm -rf x)",
+        "tee >(cat | sudo rm -rf x)",
+        "ls (a;rm -rf x)",
+        "ls (\"\";rm -rf x",
+    ] {
+        assert!(validate_shell_script(script).is_err(), "the inner command must be seen: {script:?}");
+    }
+    let nested = ["bash", "-c", "diff <(python3 -c 'print(1)') y"].map(str::to_owned);
+    assert!(command_requires_approval(&nested));
+    assert!(validate_shell_script("diff <(ls a) <(ls b)").is_ok());
+}
+
+#[test]
+fn nested_quotes_that_hide_nothing_are_allowed() {
+    for script in [
+        "echo \"${x:-\"$y\"}\"",
+        "echo \"${x:-\"$HOME/a b\"}\"",
+        "echo \"${x//'\"'/}\"",
+        "echo ${x//'\"'/_}",
+        "echo ${x:-'it is fine!'}",
+        "echo \"${x:-don't}\"",
+        "echo \"${x:?\"must be set (see docs)\"}\"",
+        "echo \"${1:-\"${2:-\"none\"}\"}\"",
+        "echo \"$(( \"$x\" + 1 ))\"",
+        "grep -E 'a$(b)' \"${dir:-\"$PWD\"}/f\"",
+    ] {
+        assert!(validate_command_safety(script).is_ok(), "must allow {script:?}");
+        assert!(validate_shell_script(script).is_ok(), "must allow {script:?}");
+    }
+    for script in [
+        "echo \"${x:-\"$y\"}\" '$(z)'",
+        "echo \"${a[\"$k\"]}\" 'use `ls`'",
+        "echo ${x#\"$p\"} '$(z)'",
+    ] {
+        assert!(validate_shell_script(script).is_ok(), "a simple variable leaves later quotes clear: {script:?}");
+    }
+    // Text that could still be an operator or a substitution stays rejected.
+    for script in [
+        "echo \"${x:-'\"; id; \"'}\"",
+        "echo \"${x:-don't}\" | sh",
+        "echo \"${x:-don't}\"\nid",
+        "echo \"${x:-\"$\"'$(id)'}\"",
+        "cat <<'P\\Y'\nid",
+    ] {
+        assert!(validate_command_safety(script).is_err(), "must stay rejected: {script:?}");
+    }
+}

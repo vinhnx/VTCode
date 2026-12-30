@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 ))]
 use std::process::Command;
 
-use super::dangerous_commands::{unwrap_command_prefix, unwrap_command_prefix_with_context};
+use super::dangerous_commands::{
+    nests_too_many_scripts, script_words, unwrap_command_prefix, unwrap_command_prefix_with_context,
+};
 use super::shell_parser::shell_inline_script;
 
 /// One recursive-`rm` operand and the directory it resolves against.
@@ -99,6 +101,13 @@ fn collect_literal_rm_targets(command: &[String], base: Option<&Path>, targets: 
         collect_script_rm_targets(script, base, targets);
         return;
     }
+    if let Some(words) = script_words(command) {
+        let script = words.join(" ");
+        if script_mentions_rm(&script) {
+            collect_script_rm_targets(&script, base, targets);
+        }
+        return;
+    }
 
     let Some(executable) = command.first() else {
         return;
@@ -128,7 +137,12 @@ fn collect_literal_rm_targets(command: &[String], base: Option<&Path>, targets: 
 
 /// Collect recursive-`rm` operands from a shell script.
 fn collect_script_rm_targets(script: &str, base: Option<&Path>, targets: &mut Vec<RmTarget>) {
-    let Some(commands) = parse_rm_shell_commands(script) else {
+    let commands = if nests_too_many_scripts(script) {
+        None
+    } else {
+        parse_rm_shell_commands(script)
+    };
+    let Some(commands) = commands else {
         // A malformed script cannot be proven to delete only ordinary paths.
         // Keep the delete reviewable instead of failing open.
         targets.push(RmTarget { operand: String::new(), base: None });
@@ -240,6 +254,11 @@ fn changes_shell_directory(command: &[String]) -> bool {
     let Some(command) = unwrap_command_prefix(command) else {
         return false;
     };
+    if let Some(words) = script_words(command) {
+        // Text that cannot be read may change the directory too.
+        return parse_rm_shell_commands(&words.join(" "))
+            .is_none_or(|nested| nested.iter().any(|command| changes_shell_directory(command)));
+    }
     matches!(command.first().map(String::as_str), Some("cd" | "pushd" | "popd"))
 }
 

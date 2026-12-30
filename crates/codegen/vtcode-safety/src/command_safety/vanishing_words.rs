@@ -28,6 +28,94 @@ pub fn without_vanishing_words(command: &[String]) -> Vec<Vec<String>> {
     readings
 }
 
+/// `command` as the shell looks it up, with the quotes gone from every word.
+/// `None` when that changes nothing.
+///
+/// A word that holds blanks once unquoted stays as it is: it is data or a
+/// nested script, whose own quotes still count.
+pub(super) fn without_quotes(command: &[String]) -> Option<Vec<String>> {
+    let unquoted: Vec<String> = command
+        .iter()
+        .map(|word| {
+            let text = unquote(word);
+            if text.contains(char::is_whitespace) {
+                word.clone()
+            } else {
+                text
+            }
+        })
+        .collect();
+    (unquoted != command).then_some(unquoted)
+}
+
+/// `word` without its quotes and escapes.
+pub(super) fn unquote(word: &str) -> String {
+    let mut text = Scanner { chars: word.chars(), shell: Shell::Bash, nested: 0 };
+    let mut rest = String::new();
+    let mut in_double = false;
+    while let Some(character) = text.chars.next() {
+        match character {
+            '\'' if !in_double => rest.extend(text.chars.by_ref().take_while(|&inner| inner != '\'')),
+            '"' => in_double = !in_double,
+            '\\' => match text.chars.next() {
+                Some('\n') | None => {}
+                Some(escaped) => {
+                    if in_double && !"$`\"\\".contains(escaped) {
+                        rest.push('\\');
+                    }
+                    rest.push(escaped);
+                }
+            },
+            '$' if !in_double && text.peek() == Some('\'') => {
+                let _quote = text.chars.next();
+                push_ansi_c(&mut text.chars, &mut rest);
+            }
+            other => rest.push(other),
+        }
+    }
+    rest
+}
+
+/// Decode the rest of a `$'...'` onto `rest`, whose escapes can spell any text.
+fn push_ansi_c(chars: &mut Chars<'_>, rest: &mut String) {
+    // A program sees nothing after a NUL.
+    let mut ended = false;
+    while let Some(character) = chars.next() {
+        let decoded = match character {
+            '\'' => return,
+            '\\' => match chars.next() {
+                Some('x') => coded_character(chars, 16, 2, 0),
+                Some('u') => coded_character(chars, 16, 4, 0),
+                Some('U') => coded_character(chars, 16, 8, 0),
+                Some(digit @ '0'..='7') => coded_character(chars, 8, 2, digit.to_digit(8).unwrap_or(0)),
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some(other) => other,
+                None => return,
+            },
+            other => other,
+        };
+        ended |= decoded == '\0';
+        if !ended {
+            rest.push(decoded);
+        }
+    }
+}
+
+/// The character that up to `most` digits after `first` stand for.
+fn coded_character(chars: &mut Chars<'_>, radix: u32, most: usize, first: u32) -> char {
+    let mut code = first;
+    for _ in 0..most {
+        let Some(digit) = chars.clone().next().and_then(|next| next.to_digit(radix)) else {
+            break;
+        };
+        let _digit = chars.next();
+        code = code.wrapping_mul(radix).wrapping_add(digit);
+    }
+    char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
+}
+
 /// A word whose expansions yield nothing.
 enum Reading {
     /// It has none, or only quotes are left, which keep an empty argument.

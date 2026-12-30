@@ -325,6 +325,27 @@ fn clustered_shell_flags_cannot_hide_a_recursive_delete() {
 
 /// A shell builtin that runs the next word must not hide the delete.
 #[test]
+fn eval_and_trap_text_cannot_hide_a_recursive_delete() {
+    let project = tempfile::tempdir().expect("project directory");
+    let mounts = [PathBuf::from("/Volumes/Backup")];
+    for (script, expected) in [
+        ("eval 'rm --recursive /Volumes/Backup/Photos'", true),
+        ("eval rm --recursive /Volumes/Backup/Photos", true),
+        ("trap 'rm --recursive /Volumes/Backup/Photos' EXIT", true),
+        ("eval 'cd /Volumes/Backup'; rm --recursive Photos", true),
+        ("trap 'rm --recursive build' EXIT", false),
+        ("eval 'rm --recursive build'", false),
+    ] {
+        let argv = command(&["bash", "-c", script]);
+        let approval = approval_with_mount_points(&argv, Some(script), project.path(), Some(&mounts));
+        assert_eq!(approval, expected, "{script:?}");
+    }
+    // Hostile nesting must end quickly instead of exhausting the stack.
+    let nested = format!("{}rm --recursive build", "command eval ".repeat(5_000));
+    assert!(approval_with_mount_points(&[], Some(&nested), project.path(), Some(&mounts)));
+}
+
+#[test]
 fn builtin_prefix_cannot_hide_a_recursive_delete() {
     let project = tempfile::tempdir().expect("project directory");
     let mounts = [PathBuf::from("/Volumes/Backup")];
