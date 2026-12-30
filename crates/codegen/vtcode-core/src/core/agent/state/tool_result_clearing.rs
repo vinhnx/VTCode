@@ -16,9 +16,16 @@ const CLEARED_TOOL_RESULT_NOTE: &str = "Older tool result cleared to bound conte
 /// covers. It must not invite a re-read: the newer copy is still in context.
 const SUPERSEDED_READ_NOTE: &str = "Earlier read of this file cleared because a later read in this conversation covers the same content; use that newer result instead of re-reading.";
 
-/// Cap local clearing at 60% of the history capacity left after the request
-/// prefix and output reserve. Zero capacity is unknown; zero trigger or an
-/// explicit opt-out keeps clearing disabled.
+/// Clearing trigger when neither the config nor the provider bounds the window.
+const UNKNOWN_CAPACITY_TRIGGER_TOKENS: u64 = 40_000;
+
+/// Start clearing at 60% of the capacity left after the request prefix and
+/// output reserve, so evidence survives in proportion to the model's window. A
+/// configured trigger can only lower that point. Zero capacity is unknown; an
+/// explicit zero trigger or opt-out keeps clearing disabled.
+///
+/// Pass zero `prompt_overhead_tokens` when the consumer measures the whole
+/// prompt (Anthropic's native `input_tokens` trigger) instead of history alone.
 #[must_use]
 pub fn resolve_tool_result_clearing_trigger(
     config: &crate::config::VTCodeConfig,
@@ -28,12 +35,12 @@ pub fn resolve_tool_result_clearing_trigger(
     reserved_output_tokens: usize,
 ) -> u64 {
     let clearing = &config.agent.harness.tool_result_clearing;
-    if !clearing.enabled || clearing.trigger_tokens == 0 {
+    if !clearing.enabled || clearing.trigger_tokens == Some(0) {
         return 0;
     }
     let capacity = crate::compaction::effective_context_budget(Some(config), provider, model);
     if capacity == 0 {
-        return clearing.trigger_tokens;
+        return clearing.trigger_tokens.unwrap_or(UNKNOWN_CAPACITY_TRIGGER_TOKENS);
     }
     let history_budget = capacity
         .saturating_sub(reserved_output_tokens)
@@ -44,7 +51,7 @@ pub fn resolve_tool_result_clearing_trigger(
         .saturating_mul(3)
         .saturating_add((history_budget % 5) * 3 / 5)
         .max(1);
-    clearing.trigger_tokens.min(cap)
+    clearing.trigger_tokens.map_or(cap, |configured| configured.min(cap))
 }
 
 /// Request-only local stand-in for Anthropic `clear_tool_uses_20250919`.

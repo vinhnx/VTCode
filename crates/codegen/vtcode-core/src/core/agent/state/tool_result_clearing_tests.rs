@@ -110,15 +110,31 @@ fn clearing_trigger_intersects_limits_and_subtracts_overhead_and_output() {
     assert_eq!(resolve(&config, 64_000, 2_000, 4_000), 34_800);
     assert_eq!(resolve(&config, 0, usize::MAX, usize::MAX), 40_000);
     assert_eq!(resolve(&config, 1, 2_000, 4_000), 1);
-    config.agent.harness.tool_result_clearing.trigger_tokens = 37;
+    config.agent.harness.tool_result_clearing.trigger_tokens = Some(37);
     assert_eq!(resolve(&config, 64_000, 0, 0), 37);
     config.agent.harness.tool_result_clearing.enabled = false;
     assert_eq!(resolve(&config, 64_000, 0, 0), 0);
     config.agent.harness.tool_result_clearing.enabled = true;
-    config.agent.harness.tool_result_clearing.trigger_tokens = 0;
+    config.agent.harness.tool_result_clearing.trigger_tokens = Some(0);
     assert_eq!(resolve(&config, 64_000, 0, 0), 0);
-    config.agent.harness.tool_result_clearing.trigger_tokens = u64::MAX;
+    config.agent.harness.tool_result_clearing.trigger_tokens = Some(u64::MAX);
     assert_eq!(resolve(&config, usize::MAX, 0, 0), (usize::MAX as u64 / 5) * 3 + (usize::MAX as u64 % 5) * 3 / 5);
+}
+
+#[test]
+fn automatic_clearing_trigger_scales_with_the_window_and_explicit_values_only_lower_it() {
+    let mut config = VTCodeConfig::default();
+    let resolve = |config: &VTCodeConfig, capacity| {
+        resolve_tool_result_clearing_trigger(config, &CapacityProvider(capacity), "unknown-test-model", 2_000, 4_000)
+    };
+    assert_eq!(resolve(&config, 1_000_000), 596_400);
+    assert_eq!(resolve(&config, 200_000), 116_400);
+    assert_eq!(resolve(&config, 0), 40_000, "unknown capacity keeps a bounded fallback");
+
+    config.agent.harness.tool_result_clearing.trigger_tokens = Some(40_000);
+    assert_eq!(resolve(&config, 1_000_000), 40_000);
+    config.agent.harness.tool_result_clearing.trigger_tokens = Some(90_000);
+    assert_eq!(resolve(&config, 0), 90_000, "an explicit value also applies to an unknown window");
 }
 
 fn batch_history() -> Vec<Message> {

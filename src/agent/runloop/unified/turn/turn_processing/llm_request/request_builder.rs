@@ -369,7 +369,9 @@ pub(super) async fn build_turn_request(
             active_loaded_skill_names: catalog_details_changed.then_some(active_loaded_skill_names.as_slice()),
         },
     );
-    let context_management = resolve_context_management(ctx, turn_snapshot, request_model);
+    let reserved_output_tokens = max_tokens_opt
+        .map_or(vtcode_core::compaction::memory_envelope::DEFAULT_OUTPUT_RESERVE_TOKENS, |tokens| tokens as usize);
+    let context_management = resolve_context_management(ctx, turn_snapshot, request_model, reserved_output_tokens);
     append_collapsed_tool_output_notice(ctx);
     // Few-shot examples (once per user turn) are persisted at the start of a
     // user turn so every request of the turn, and every later turn, replays
@@ -429,9 +431,7 @@ pub(super) async fn build_turn_request(
             ctx.provider_client.as_ref(),
             request_model,
             prompt_overhead_tokens,
-            max_tokens_opt.map_or(vtcode_core::compaction::memory_envelope::DEFAULT_OUTPUT_RESERVE_TOKENS, |tokens| {
-                tokens as usize
-            }),
+            reserved_output_tokens,
         );
         let mut cleared_history = vtcode_core::core::agent::state::clear_old_tool_results_with_recent_batches(
             &normalized_history,

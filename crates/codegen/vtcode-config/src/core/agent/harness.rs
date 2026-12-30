@@ -298,13 +298,14 @@ pub struct ToolResultClearingConfig {
     /// Durable history and events retain full outputs.
     #[serde(default = "default_tool_result_clearing_enabled")]
     pub enabled: bool,
-    /// Local clearing caps this at 60% of the provider/session history budget
-    /// after output reserves and system/tool-schema overhead (minimum positive
-    /// cap: 1). Lower configured triggers win; unknown capacity keeps this
-    /// value. Configured values must be positive. Native edit thresholds keep
-    /// the configured value.
-    #[serde(default = "default_tool_result_clearing_trigger_tokens")]
-    pub trigger_tokens: u64,
+    /// Token count at which clearing starts. Unset (the default) scales with the
+    /// model: 60% of the provider/session budget after the output reserve, and
+    /// for local clearing also after system/tool-schema overhead (minimum
+    /// positive value: 1), or 40000 when the capacity is unknown. A configured
+    /// value must be positive and only lowers that point, except for an unknown
+    /// capacity, where it applies as written.
+    #[serde(default)]
+    pub trigger_tokens: Option<u64>,
     /// Protect newest results. Local clearing also retains all results from
     /// their originating assistant tool-call batches, matching call IDs across
     /// reordered completions and intervening directives.
@@ -331,7 +332,7 @@ impl Default for ToolResultClearingConfig {
     fn default() -> Self {
         Self {
             enabled: default_tool_result_clearing_enabled(),
-            trigger_tokens: default_tool_result_clearing_trigger_tokens(),
+            trigger_tokens: None,
             keep_tool_uses: default_tool_result_clearing_keep_tool_uses(),
             keep_recent_tool_batches: default_tool_result_clearing_keep_recent_tool_batches(),
             clear_at_least_tokens: default_tool_result_clearing_clear_at_least_tokens(),
@@ -342,7 +343,7 @@ impl Default for ToolResultClearingConfig {
 
 impl ToolResultClearingConfig {
     pub(crate) fn validate(&self) -> Result<(), String> {
-        if self.trigger_tokens == 0 {
+        if self.trigger_tokens == Some(0) {
             return Err("tool_result_clearing.trigger_tokens must be greater than 0".to_string());
         }
         if self.keep_tool_uses == 0 {
@@ -406,13 +407,6 @@ const fn default_verification_max_consecutive_failures() -> u8 {
 #[inline]
 const fn default_tool_result_clearing_enabled() -> bool {
     true
-}
-
-#[inline]
-const fn default_tool_result_clearing_trigger_tokens() -> u64 {
-    // 40k: research/audit turns were observed at ~1M input tokens/turn with
-    // the old 100k trigger — tool results piled up long before any clearing.
-    40_000
 }
 
 #[inline]

@@ -13,6 +13,7 @@ use std::str::FromStr;
 
 use vtcode_config::context::default_max_context_tokens;
 use vtcode_core::core::agent::features::FeatureSet;
+use vtcode_core::core::agent::state::resolve_tool_result_clearing_trigger;
 use vtcode_core::tools::handlers::anthropic_native_memory_enabled_for_runtime;
 
 use crate::agent::runloop::unified::turn::compaction::{
@@ -26,13 +27,22 @@ pub(super) fn resolve_context_management(
     ctx: &TurnProcessingContext<'_>,
     turn: &TurnRequestSnapshot,
     active_model: &str,
+    reserved_output_tokens: usize,
 ) -> Option<serde_json::Value> {
     let Some(vt_cfg) = ctx.vt_cfg else {
         return resolve_server_compaction_context_management(turn, None, None);
     };
 
     if turn.provider_name.eq_ignore_ascii_case("anthropic") {
-        return build_anthropic_context_management(vt_cfg, turn, active_model);
+        // The native trigger counts the whole prompt, so no prefix is subtracted.
+        let clearing_trigger_tokens = resolve_tool_result_clearing_trigger(
+            vt_cfg,
+            ctx.provider_client.as_ref(),
+            active_model,
+            0,
+            reserved_output_tokens,
+        );
+        return build_anthropic_context_management(vt_cfg, turn, active_model, clearing_trigger_tokens);
     }
 
     resolve_server_compaction_context_management(
@@ -63,6 +73,7 @@ fn build_anthropic_context_management(
     vt_cfg: &vtcode_core::config::loader::VTCodeConfig,
     turn: &TurnRequestSnapshot,
     active_model: &str,
+    clearing_trigger_tokens: u64,
 ) -> Option<serde_json::Value> {
     if !turn.capabilities.context_edits {
         return None;
@@ -79,7 +90,7 @@ fn build_anthropic_context_management(
                 "trigger".to_string(),
                 serde_json::json!({
                     "type": "input_tokens",
-                    "value": clearing.trigger_tokens,
+                    "value": clearing_trigger_tokens,
                 }),
             ),
             (
