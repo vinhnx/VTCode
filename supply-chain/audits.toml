@@ -37,6 +37,12 @@ criteria = "safe-to-run"
 version = "0.2.1"
 notes = "New dev-only dependency via insta (snapshot test harness); not shipped. Single-file 212-line crate with zero unsafe blocks, no build script, sole dependency vte. Strips ANSI sequences via a vte Performer; reviewed the full source."
 
+[[audits.tiny_http]]
+who = "OpenCode AI review"
+criteria = "safe-to-deploy"
+delta = "0.12.0 -> 0.12.2"
+notes = "Reviewed the crates.io source diff. The update rejects ambiguous Transfer-Encoding/Content-Length framing (CVE-2026-66752), validates request and response headers against CR/LF injection (CVE-2026-66753), bounds unread-body draining, moves TLS handshakes off the accept thread with a timeout, and fixes task-pool scheduling. No unsafe blocks or new process/filesystem capabilities were introduced; the existing 0.12.0 version is covered by Mozilla's imported audit."
+
 [[audits.vte]]
 who = "vinhnx"
 criteria = "safe-to-run"

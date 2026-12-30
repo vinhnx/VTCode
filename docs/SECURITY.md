@@ -140,7 +140,8 @@ CI also runs `cargo audit` against the entire Rust lockfile, including optional 
 graphs. Bun audits the root tooling, WebMCP, and computer-use browser helper lockfiles without installing dependencies.
 
 ```bash
-cargo audit --no-yanked
+# Mirrors the full-lockfile Cargo Audit command in .github/workflows/deny.yml.
+cargo audit --no-yanked --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0733
 bun audit
 (cd apps/webmcp && bun audit)
 (cd crates/codegen/vtcode-computer-use/browser && bun audit)
