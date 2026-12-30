@@ -20,24 +20,18 @@
 <table align="center" border="0" cellpadding="8" cellspacing="0">
   <tr>
     <td align="center" valign="top">
-      <video src="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4" controls preload="none"
-        poster="./resources/screenshots/vtcode-mac-film-poster.png" width="480">
-        <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4">
-          <img src="./resources/screenshots/vtcode-mac-film-poster.png" width="480"
-            alt="VT Code Desktop running an agent coding task" loading="lazy" />
-        </a>
-      </video>
+      <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4">
+        <img src="./resources/screenshots/vtcode-mac-film-poster.png" width="480"
+          alt="Watch VT Code Desktop run an agent coding task" loading="lazy" />
+      </a>
       <br />
       <sub>Desktop app</sub>
     </td>
     <td align="center" valign="top">
-      <video src="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4" controls preload="none"
-        poster="./resources/screenshots/vtcode-cli-film-poster.png" width="480">
-        <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4">
-          <img src="./resources/screenshots/vtcode-cli-film-poster.png" width="480"
-            alt="VT Code terminal TUI running an agent coding task" loading="lazy" />
-        </a>
-      </video>
+      <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4">
+        <img src="./resources/screenshots/vtcode-cli-film-poster.png" width="480"
+          alt="Watch VT Code terminal TUI run an agent coding task" loading="lazy" />
+      </a>
       <br />
       <sub>Terminal TUI</sub>
     </td>
