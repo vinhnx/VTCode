@@ -477,13 +477,14 @@ Loop-family and repeated-shell keys retain a readable prefix plus a digest of th
 exceeds the prefix limit. Commands, paths, and search patterns that differ only after that limit must remain distinct;
 genuine repeats still advance the same streak. These keys control loop detection, not execution authorization.
 
-In the headless runner, progress does not count toward a loop limit. An edit that changes files in a way not made
-before is not counted; failed edits and undo/redo cycles are, and the sixth ends tool use. A repeated tracker update
-is answered by the tracker and only its sixth repeat stops the run. At seven consecutive read-only calls the runner
-pauses reading: those calls are answered without running until the agent edits a file or runs a command, and the third
-response in a row that keeps reading is a hard stop. The runner also allows 30 read-only calls in total since the last
-new edit. The thirtieth pauses reading in the same way, except that only a new edit refills the budget; commands still
-run. Subagents keep the immediate stops at five reads in a row and 20 in total, which their instructions announce. A limit set explicitly for a tool still counts every call.
+In the headless runner, progress does not count toward a loop limit. An edit that changes files in a way not made before
+is not counted; failed edits and undo/redo cycles are, and the sixth ends tool use. A repeated tracker update is
+answered by the tracker and only its sixth repeat stops the run. At seven consecutive read-only calls the runner pauses
+reading: those calls are answered without running until the agent edits a file or runs a command, and the third response
+in a row that keeps reading is a hard stop. The runner also allows 30 read-only calls in total since the last new edit.
+The thirtieth pauses reading in the same way, except that only a new edit refills the budget; commands still run.
+Subagents keep the immediate stops at five reads in a row and 20 in total, which their instructions announce. A limit
+set explicitly for a tool still counts every call.
 
 When a model request fails for a transient reason (timeout, dropped stream, rate limit, 5xx), the headless runner waits
 and sends the same request again, up to `agent.max_task_retries` times. The conversation is kept and the task is never

@@ -32,16 +32,15 @@ ceiling means automatic capacity resolution. If capacity remains unknown, the co
 out. Anthropic's native edit uses the same rule without subtracting the prefix, because its trigger counts the whole
 prompt.
 
-Retention protects a recent evidence window bounded by half the resolved trigger, counting both assistant inputs and tool results. It walks complete batches newest-first
-and stops before the next batch would exceed that budget. This keeps source available across short follow-up searches
-without leaving an unbounded tail when projecting full durable history. Count-based retention additionally protects
-the union of the newest `keep_tool_uses` results (expanded to their complete originating
-assistant tool-call batches) and the newest `keep_recent_tool_batches` assistant messages containing tool calls.
-Recent batches are selected by originating message order, independently of completion order. For batches of 1, 4,
-and 3 results, the default count policy protects the newest two rounds: 7 results; the evidence window may retain more.
-Setting `keep_recent_tool_batches = 0`
-disables additional batch-count retention; the bounded evidence window still applies.
-The `clear_old_tool_results` API remains a wrapper with zero additional recent batches.
+Retention protects a recent evidence window bounded by half the resolved trigger, counting both assistant inputs and
+tool results. It walks complete batches newest-first and stops before the next batch would exceed that budget. This
+keeps source available across short follow-up searches without leaving an unbounded tail when projecting full durable
+history. Count-based retention additionally protects the union of the newest `keep_tool_uses` results (expanded to their
+complete originating assistant tool-call batches) and the newest `keep_recent_tool_batches` assistant messages
+containing tool calls. Recent batches are selected by originating message order, independently of completion order. For
+batches of 1, 4, and 3 results, the default count policy protects the newest two rounds: 7 results; the evidence window
+may retain more. Setting `keep_recent_tool_batches = 0` disables additional batch-count retention; the bounded evidence
+window still applies. The `clear_old_tool_results` API remains a wrapper with zero additional recent batches.
 
 Call-ID matching handles reused IDs, reordered completions, and intervening system messages. Unmatched results retain
 the count-based policy. Small results stay unchanged when a stub would not reduce estimated tokens. Paired arguments

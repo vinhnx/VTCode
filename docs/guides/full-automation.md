@@ -176,8 +176,8 @@ never finish; set `agent.harness.max_budget_usd` to bound spending.
 Each revision round follows a fixed LLM-call lifecycle:
 
 1. **Planner** expands the task into a spec, contract, feature list, and tracker. If the planner call fails (provider
-   error after its retries, output truncated after its one retry, or unparseable JSON), the run continues with deterministic fallbacks
-   for every artifact, and the `planning_completed` event names the failure.
+   error after its retries, output truncated after its one retry, or unparseable JSON), the run continues with
+   deterministic fallbacks for every artifact, and the `planning_completed` event names the failure.
 2. **Build** executes the tracker (may issue multiple turns, including tool calls, until it signals completion). A
    tool-free reply counts as a completion signal when it uses a completion phrase, restates the previous reply, or is
    the last reply `agent.idle_turn_limit` allows. A last idle reply that asks a question, reports blocked or
