@@ -21,10 +21,9 @@ pub(crate) async fn handle_slash_command(
 
     let (command, rest) = split_command_and_args(trimmed);
     let command_key = command.to_ascii_lowercase();
-    let command_key = normalize_command_key(&command_key);
     let args = rest.trim();
 
-    if let Some(section) = config_consolidated_section(command_key) {
+    if let Some(section) = config_consolidated_section(&command_key) {
         let section_args = if args.is_empty() {
             section.to_string()
         } else {
@@ -35,11 +34,11 @@ pub(crate) async fn handle_slash_command(
         }
     }
 
-    if let Some(spec) = find_command_skill_by_slash_name(command_key) {
+    if let Some(spec) = find_command_skill_by_slash_name(&command_key) {
         return execute_command_skill_spec(spec, args, trimmed, renderer, workspace).await;
     }
 
-    if let Some(template) = find_prompt_template(workspace, command_key).await {
+    if let Some(template) = find_prompt_template(workspace, &command_key).await {
         let template_args = match parse_prompt_template_args(args) {
             Ok(parsed) => parsed,
             Err(message) => {
@@ -60,7 +59,7 @@ pub(crate) async fn execute_command_skill_by_name(
     renderer: &mut AnsiRenderer,
     workspace: &Path,
 ) -> Result<SlashCommandOutcome> {
-    let command_key = normalize_command_key(slash_name.trim());
+    let command_key = slash_name.trim();
     if let Some(section) = config_consolidated_section(command_key) {
         let Some(spec) = find_command_skill_by_slash_name("config") else {
             anyhow::bail!("unknown command skill '{slash_name}'");
@@ -142,19 +141,11 @@ fn dispatch_traditional_command_skill(
     })
 }
 
-pub(in crate::agent::runloop::slash_commands) fn normalize_command_key(command_key: &str) -> &str {
-    match command_key {
-        "settings" | "setttings" => "config",
-        "subprocesses" => "subprocess",
-        "context" => "compact",
-        other => other,
-    }
-}
-
 /// Hidden backward-compat aliases consolidated under `/config`.
 ///
-/// These names no longer appear in the `/` palette or skill registry; typing
-/// them still works by routing through `/config <section>`. `/doctor` is a
+/// These names are no longer commands of their own; typing them still works by
+/// routing through `/config <section>`. The catalog lists them as aliases of
+/// `/config`, so the palette runs them as typed. `/doctor` is a
 /// first-class command (see `COMMAND_SKILL_SPECS`) and deliberately stays out
 /// of this map so `prompt-audit` and its own usage text reach its handler.
 pub(in crate::agent::runloop::slash_commands) fn config_consolidated_section(

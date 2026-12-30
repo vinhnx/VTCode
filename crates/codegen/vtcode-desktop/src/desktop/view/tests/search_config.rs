@@ -259,6 +259,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
             view.composer_panel.slash_commands = vec![vtcode_desktop_protocol::SlashCommandInfo {
                 name: "config".into(),
                 description: "Open CLI configuration".into(),
+                aliases: Vec::new(),
             }];
             view.composer_panel.composer.update(cx, |input, cx| {
                 input.set_value("/config", window, cx);

@@ -123,20 +123,24 @@ impl DesktopView {
                 )
             }
             ComposerTriggerKind::SlashCommand => {
-                let matching =
+                let row = |name: &str, description: Option<&str>| {
+                    let mut command = command(format!("/{name}"), PaletteAction::CompleteSlashCommand(name.to_owned()));
+                    command.description = description.map(|text| text.to_owned().into());
+                    command.keywords = vec![name.to_owned(), format!("/{name}")];
+                    command
+                };
+                let listed =
                     vtcode_commons::search::rank_commands(&self.composer_panel.slash_commands, &query, |entry| {
                         (entry.name.as_str(), entry.description.as_str())
                     })
                     .into_iter()
-                    .map(|entry| {
-                        let mut command = command(
-                            format!("/{}", entry.name),
-                            PaletteAction::CompleteSlashCommand(entry.name.clone()),
-                        );
-                        command.description = Some(entry.description.clone().into());
-                        command.keywords = vec![entry.name.clone(), format!("/{}", entry.name)];
-                        command
-                    })
+                    .map(|entry| row(&entry.name, Some(&entry.description)));
+                // Enter runs the first row, so it has to be what was typed.
+                let matching = self
+                    .unlisted_slash_command(&query)
+                    .map(|description| row(&query, description))
+                    .into_iter()
+                    .chain(listed)
                     .collect();
                 (
                     PaletteKind::SlashCommands,
@@ -164,6 +168,20 @@ impl DesktopView {
             self.show_palette(kind, groups, window, cx);
             self.palette_panel.palette_query = query.into();
         }
+    }
+
+    /// Whether `name` is a command that the list leaves out: an alias of a
+    /// listed one, or one that only this app knows. Gives its description.
+    fn unlisted_slash_command(&self, name: &str) -> Option<Option<&str>> {
+        let commands = &self.composer_panel.slash_commands;
+        if commands.iter().any(|entry| entry.name.eq_ignore_ascii_case(name)) {
+            return None;
+        }
+        commands
+            .iter()
+            .find(|entry| entry.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(name)))
+            .map(|entry| Some(entry.description.as_str()))
+            .or_else(|| composer_controls::SlashCommandName::parse(&name.to_ascii_lowercase()).map(|_| None))
     }
 
     /// Show a finished file scan in an open mention list. The highlight stays

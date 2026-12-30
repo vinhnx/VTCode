@@ -940,7 +940,7 @@ below based on the topic area.
 - **File**: `docs/guides/color_guidelines.md`
   - **Content**: Terminal Color Guidelines
   - **Topics**: Standards Implemented, Configuration Reference, Light/Dark Mode Detection, Bold-is-Bright Compatibility,
-    Available Themes
+    Code themes
   - **User Questions**: "What can you tell me about Terminal Color Guidelines?", "How does Standards Implemented work?",
     "How does Configuration Reference work?"
 

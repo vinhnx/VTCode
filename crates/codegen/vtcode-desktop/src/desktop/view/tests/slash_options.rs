@@ -215,10 +215,12 @@ fn composer_supports_cli_file_mentions_and_slash_command_completion(cx: &mut Tes
                 vtcode_desktop_protocol::SlashCommandInfo {
                     name: "review".into(),
                     description: "Review current changes".into(),
+                    aliases: Vec::new(),
                 },
                 vtcode_desktop_protocol::SlashCommandInfo {
                     name: "redo".into(),
                     description: "Restore the last checkpoint".into(),
+                    aliases: Vec::new(),
                 },
             ];
             view.focus_composer(window, cx);
@@ -539,12 +541,19 @@ fn invalid_slash_command_catalogs_are_rejected() {
     let valid = vec![vtcode_desktop_protocol::SlashCommandInfo {
         name: "review-template".into(),
         description: "Review a workspace template".into(),
+        aliases: Vec::new(),
     }];
     assert!(super::super::valid_slash_command_catalog(&valid));
     for name in ["", "bad command", "bad/command", "bad\ncommand"] {
         assert!(!super::super::valid_slash_command_catalog(&[vtcode_desktop_protocol::SlashCommandInfo {
             name: name.into(),
             description: "Safe description".into(),
+            aliases: Vec::new(),
+        }]));
+        assert!(!super::super::valid_slash_command_catalog(&[vtcode_desktop_protocol::SlashCommandInfo {
+            name: "config".into(),
+            description: "Safe description".into(),
+            aliases: vec![name.into()],
         }]));
     }
 }
@@ -872,4 +881,40 @@ fn runtime_option_change_preserves_the_thread_and_applies_the_snapshot(cx: &mut 
         });
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_typed_command_that_is_not_listed_comes_before_lookalikes(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let entry = |name: &str, aliases: &[&str]| vtcode_desktop_protocol::SlashCommandInfo {
+        name: name.into(),
+        description: format!("Run {name}"),
+        aliases: aliases.iter().map(ToString::to_string).collect(),
+    };
+    cx.update_window(window, |_, window, cx| {
+        // An alias, a command only the desktop knows, and one that is listed.
+        for (draft, end, expected) in [("/Log", 4, "Log"), ("/go", 3, "go"), ("/login", 6, "login")] {
+            view.update(cx, |view, cx| {
+                view.composer_panel.slash_commands = vec![
+                    entry("login", &[]),
+                    entry("goal", &[]),
+                    entry("config", &["settings", "log"]),
+                ];
+                view.composer_panel.composer.update(cx, |input, cx| {
+                    input.set_value(draft, window, cx);
+                    input.set_cursor_position(gpui_kit::component::input::Position::new(0, end), window, cx);
+                });
+                view.update_composer_suggestions(window, cx);
+                let (_, rows) = &view.palette_panel.palette_groups[0];
+                let first = rows.first().map(|row| &row.action);
+                assert_eq!(first, Some(&super::super::PaletteAction::CompleteSlashCommand(expected.into())), "{draft}");
+            });
+            window.render_frame(cx);
+            view.update(cx, |view, cx| {
+                assert!(view.accept_composer_suggestion(window, cx), "{draft}");
+                assert_eq!(view.composer_panel.composer.read(cx).value(), format!("/{expected} "));
+            });
+        }
+    })
+    .expect("desktop window");
 }

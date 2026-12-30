@@ -383,9 +383,11 @@ pub(super) fn try_handle_slash_navigation(
             // the generic Enter arm (busy-queue/block/help-modal
             // checks + Submit). Tab remains the complete-without-run
             // path for editing args before submitting.
-            // A typed `/quit` is complete: the palette lists only `/exit`, and
-            // its closest match would run an unrelated command.
-            if is_quit_text(session.core.input_manager.content()) {
+            // A typed `/quit` or `/settings` is complete: the palette lists
+            // only `/exit` and `/config`, and the closest match could run an
+            // unrelated command.
+            let input = session.core.input_manager.content();
+            if is_quit_text(input) || session.slash_palette.starts_with_alias(input) {
                 clear_slash_suggestions(session);
             } else {
                 let _ = apply_selected_slash_suggestion(session);

@@ -194,6 +194,9 @@ pub struct SlashCommandInfo {
     pub name: String,
     /// Short description shown in composer completion.
     pub description: String,
+    /// Unlisted names that run the same command. Missing from older services.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 /// Canonical runtime event notification.

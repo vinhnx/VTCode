@@ -14,7 +14,6 @@ mod parsing;
 mod rendering;
 
 pub(crate) use builtins::parse_live_slash_command;
-use dispatch::normalize_command_key;
 pub(crate) use dispatch::{execute_command_skill_by_name, handle_slash_command};
 pub(crate) use models::{
     AgentDefinitionScope, AgentManagerAction, ApprovalsCommandAction, CompactConversationCommand, LiveSlashCommand,

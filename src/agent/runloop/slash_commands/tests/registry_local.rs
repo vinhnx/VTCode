@@ -69,6 +69,11 @@ async fn slash_command_aliases_resolve_to_canonical_backends() {
             !matches!(outcome, SlashCommandOutcome::SubmitPrompt { .. }),
             "/{alias} fell through to plain prompt submission",
         );
+        // The popup runs the closest command for a name it does not know.
+        assert!(
+            command_skill_specs().iter().any(|spec| spec.aliases().contains(&alias)),
+            "/{alias} is missing from the command catalog",
+        );
     }
 }
 #[tokio::test]

@@ -74,6 +74,7 @@ impl DesktopView {
             self.composer_panel.slash_commands.push(protocol::SlashCommandInfo {
                 name: cli.to_string(),
                 description: "Continue the selected thread in the CLI".to_string(),
+                aliases: Vec::new(),
             });
         }
     }

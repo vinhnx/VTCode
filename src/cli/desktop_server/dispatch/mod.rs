@@ -39,6 +39,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
                 .map(|command| protocol::SlashCommandInfo {
                     name: command.name.to_string(),
                     description: command.description.to_string(),
+                    aliases: command.aliases.iter().map(ToString::to_string).collect(),
                 })
                 .collect(),
         };

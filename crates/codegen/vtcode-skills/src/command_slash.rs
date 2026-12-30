@@ -13,6 +13,8 @@ pub struct SlashCommandInfo {
     pub description: &'static str,
     /// Catalog category used to hide commands that only apply to terminals.
     pub category: &'static str,
+    /// Unlisted names that run the same command (e.g. `"settings"`).
+    pub aliases: &'static [&'static str],
 }
 
 /// Collection of slash command definitions in the order they should be displayed.
@@ -23,6 +25,7 @@ pub static SLASH_COMMANDS: LazyLock<Vec<SlashCommandInfo>> = LazyLock::new(|| {
             name: spec.slash_name,
             description: spec.description,
             category: spec.category(),
+            aliases: spec.aliases(),
         })
         .collect()
 });

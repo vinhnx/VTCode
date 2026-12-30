@@ -19,11 +19,24 @@ pub enum InlineMessageKind {
 pub struct SlashCommandItem {
     pub name: String,
     pub description: String,
+    /// Other names the command accepts. They are not listed, but typing one in
+    /// full must run it as typed.
+    pub aliases: &'static [&'static str],
 }
 
 impl SlashCommandItem {
     pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
-        Self { name: name.into(), description: description.into() }
+        Self {
+            name: name.into(),
+            description: description.into(),
+            aliases: &[],
+        }
+    }
+
+    #[must_use]
+    pub fn with_aliases(mut self, aliases: &'static [&'static str]) -> Self {
+        self.aliases = aliases;
+        self
     }
 }
 

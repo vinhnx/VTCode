@@ -206,6 +206,7 @@ async fn initialize_exposes_the_desktop_slash_command_catalog() {
         .map(|command| protocol::SlashCommandInfo {
             name: command.name.to_string(),
             description: command.description.to_string(),
+            aliases: command.aliases.iter().map(ToString::to_string).collect(),
         })
         .collect::<Vec<_>>();
     assert_eq!(initialized.slash_commands, expected);

@@ -413,3 +413,42 @@ fn typed_quit_is_not_replaced_by_the_closest_command() {
         "{submit:?}"
     );
 }
+
+#[test]
+fn typed_alias_runs_itself_and_highlights_its_command() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.slash_palette.set_commands(vec![
+        app_types::SlashCommandItem::new("login", "Sign in to a provider"),
+        app_types::SlashCommandItem::new("config", "Browse settings").with_aliases(&["settings", "log"]),
+    ]);
+    // `log` is also the start of `login`.
+    for ch in "/Log".chars() {
+        let _ = session.process_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+    }
+    assert_eq!(session.slash_palette.selected_command().map(|command| command.name.as_str()), Some("config"));
+
+    let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(
+        matches!(&submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/Log"),
+        "{submit:?}"
+    );
+}
+
+#[test]
+fn a_row_chosen_after_typing_an_alias_wins_over_the_alias() {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.slash_palette.set_commands(vec![
+        app_types::SlashCommandItem::new("login", "Sign in to a provider"),
+        app_types::SlashCommandItem::new("config", "Browse settings").with_aliases(&["log"]),
+    ]);
+    for ch in "/log".chars() {
+        let _ = session.process_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+    }
+    let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+
+    let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(
+        matches!(&submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/login"),
+        "{submit:?}"
+    );
+}

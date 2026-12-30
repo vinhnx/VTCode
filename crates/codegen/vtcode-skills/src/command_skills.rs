@@ -28,7 +28,8 @@ pub struct CommandSkillSpec {
     pub usage: &'static str,
     category: &'static str,
     /// Additional slash names that resolve to this command (the canonical name
-    /// stays `slash_name`). Used so legacy commands keep working after a rename.
+    /// stays `slash_name`). Used so legacy commands keep working after a rename,
+    /// and by the palette to run them as typed.
     aliases: &'static [&'static str],
     pub backend: CommandSkillBackend,
 }
@@ -37,6 +38,11 @@ impl CommandSkillSpec {
     /// Category used to group the command in host-specific command surfaces.
     pub const fn category(self) -> &'static str {
         self.category
+    }
+
+    /// Additional slash names that run this command.
+    pub const fn aliases(self) -> &'static [&'static str] {
+        self.aliases
     }
 
     #[cfg(test)]
@@ -82,14 +88,14 @@ impl BuiltInCommandSkill {
 }
 
 macro_rules! built_in_command_spec {
-    ($slash:literal, $description:literal, $usage:literal, $category:literal) => {
+    ($slash:literal, $description:literal, $usage:literal, $category:literal $(, aliases: [$($alias:literal),+ $(,)?])?) => {
         CommandSkillSpec {
             slash_name: $slash,
             skill_name: concat!("cmd-", $slash),
             description: $description,
             usage: $usage,
             category: $category,
-            aliases: &[],
+            aliases: &[$($($alias),+)?],
             backend: CommandSkillBackend::BuiltInCommand { executor: BuiltInCommandExecutor::SlashAlias },
         }
     };
@@ -123,7 +129,19 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "config",
         "Browse settings and run workspace panels: memory, permissions, model, ide, tasks, jobs, log, subprocess, notify, checkup, or reset the active layer (usage: /config [memory|permissions|model|ide|tasks|jobs|log|subprocess|notify|checkup|<path>|reset])",
         "/config [memory|permissions|model|ide|tasks|jobs|log|subprocess|notify|checkup|<path>|reset]",
-        "configuration"
+        "configuration",
+        aliases: [
+            "settings",
+            "setttings",
+            "permissions",
+            "tasks",
+            "jobs",
+            "log",
+            "subprocess",
+            "subprocesses",
+            "notify",
+            "checkup",
+        ]
     ),
     built_in_command_spec!(
         "doctor",
@@ -273,7 +291,8 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "share",
         "Export the current session as JSON, Markdown, or self-contained HTML timeline (usage: /share [json|markdown|md|html|--format <fmt>])",
         "/share [json|markdown|md|html|--format <fmt>]",
-        "session"
+        "session",
+        aliases: ["context"]
     ),
     built_in_command_spec!(
         "rewind",
@@ -475,6 +494,16 @@ mod tests {
         let model = find_command_skill_by_slash_name("models").expect("models alias");
         assert_eq!(model.slash_name, "model");
         assert!(model.is_built_in());
+    #[test]
+    fn slash_names_and_aliases_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for spec in command_skill_specs() {
+            for name in std::iter::once(spec.slash_name).chain(spec.aliases().iter().copied()) {
+                assert!(seen.insert(name), "/{name} names two commands");
+            }
+        }
+    }
+
     }
 
     #[test]
@@ -530,21 +559,7 @@ mod tests {
 
     #[test]
     fn removed_config_consolidated_commands_are_not_registered() {
-        for removed in [
-            "checkup",
-            "permissions",
-            "ide",
-            "tasks",
-            "jobs",
-            "log",
-            "subprocess",
-            "notify",
-            "memory",
-            "effort",
-            "continue",
-            "edit",
-            "analyze",
-        ] {
+        for removed in ["ide", "memory", "effort", "continue", "edit", "analyze"] {
             assert!(
                 find_command_skill_by_slash_name(removed).is_none(),
                 "/{removed} must not be registered; use /config instead"
@@ -554,3 +569,8 @@ mod tests {
         assert!(config.usage.contains("checkup"));
     }
 }
+        // Still typed by hand, so `/config` answers to them without listing them.
+        for alias in ["checkup", "permissions", "tasks", "jobs", "log", "subprocess", "notify"] {
+            let spec = find_command_skill_by_slash_name(alias).unwrap_or_else(|| panic!("/{alias} alias"));
+            assert_eq!(spec.slash_name, "config", "/{alias} must not be a command of its own");
+        }

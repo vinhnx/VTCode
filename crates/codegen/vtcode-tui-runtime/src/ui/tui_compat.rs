@@ -94,7 +94,7 @@ pub fn tui_theme_styles_from_core(styles: &ThemeStyles) -> TuiThemeStyles {
 pub fn to_tui_slash_commands(commands: &[SlashCommandInfo]) -> Vec<SlashCommandItem> {
     commands
         .iter()
-        .map(|cmd| SlashCommandItem::new(cmd.name, cmd.description))
+        .map(|cmd| SlashCommandItem::new(cmd.name, cmd.description).with_aliases(cmd.aliases))
         .collect()
 }
 

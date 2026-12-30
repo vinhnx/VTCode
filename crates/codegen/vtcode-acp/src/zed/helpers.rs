@@ -482,6 +482,7 @@ mod tests {
             name: "status",
             description: "Show status",
             category: "tools",
+            aliases: &[],
         };
         let templates = vec![
             PromptTemplate {

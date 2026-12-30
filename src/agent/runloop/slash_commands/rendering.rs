@@ -204,8 +204,7 @@ fn resolve_help_command(name: &str) -> Option<&'static SlashCommandInfo> {
     let trimmed = name.trim();
     find_command(trimmed).or_else(|| {
         let lower = trimmed.to_ascii_lowercase();
-        let canonical = super::normalize_command_key(&lower);
-        find_command(canonical)
+        find_command_skill_by_slash_name(&lower).and_then(|spec| find_command(spec.slash_name))
     })
 }
 
@@ -216,6 +215,7 @@ mod tests {
     #[test]
     fn help_resolution_supports_aliases() {
         assert_eq!(resolve_help_command("settings").map(|command| command.name), Some("config"));
+        assert_eq!(resolve_help_command("Context").map(|command| command.name), Some("compact"));
     }
 
     #[test]

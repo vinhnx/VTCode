@@ -275,11 +275,27 @@ impl SlashPalette {
         true
     }
 
+    /// The commands for `prefix`, best match first. The command that owns an
+    /// alias typed in full comes before names that only resemble it.
     fn suggestions_for(&self, prefix: &str) -> Vec<SlashCommandItem> {
-        rank_commands(&self.commands, prefix, |info| (info.name.as_str(), info.description.as_str()))
-            .into_iter()
-            .cloned()
-            .collect()
+        let owner = self.alias_owner(prefix);
+        let ranked = rank_commands(&self.commands, prefix, |info| (info.name.as_str(), info.description.as_str()));
+        let others = ranked.into_iter().filter(|command| Some(*command) != owner);
+        owner.into_iter().chain(others).cloned().collect()
+    }
+
+    fn alias_owner(&self, name: &str) -> Option<&SlashCommandItem> {
+        self.commands
+            .iter()
+            .find(|command| command.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(name)))
+    }
+
+    /// Whether `input` starts with an unlisted name that a command accepts.
+    pub(super) fn starts_with_alias(&self, input: &str) -> bool {
+        input
+            .strip_prefix('/')
+            .and_then(|command| command.split(char::is_whitespace).next())
+            .is_some_and(|name| self.alias_owner(name).is_some())
     }
 
     fn ensure_selection(&mut self) -> bool {
