@@ -381,7 +381,11 @@ Contact: `vinhnguyen2308 [at] gmail [dot] com`.
 
 <div align="center">
 
-**Current sponsors: [Codemod](https://codemod.com/) and [CodeRabbit](https://www.coderabbit.ai/).**
+**Current sponsors: [Codemod](https://codemod.com/), [CodeRabbit](https://www.coderabbit.ai/), and [Exa](https://exa.ai/).**
+
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png)
+
+Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](<https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_99b6ff1e89016c2760626380843db829>)
 
 [![@codemod](https://avatars.githubusercontent.com/u/78830094?s=80)](https://github.com/codemod)&nbsp;
 [![@coderabbitai](https://avatars.githubusercontent.com/u/132028505?s=80)](https://github.com/coderabbitai)&nbsp;
