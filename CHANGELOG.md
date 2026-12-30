@@ -5,6 +5,85 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.195.3 - 2026-12-30
+
+### Highlights
+
+#### Bug Fixes
+
+- Keep the sidebar hover peek readable (8108a9f5)
+- Keep the side pane launcher docked (491473b4)
+- Open the side pane for empty sessions (a2bc0195)
+- Show effective composer shortcut (70a28a94)
+- Keep a self-opened side pane out of the way (ae75a8c2)
+- Stop sending parallel_tool_config to OpenAI (9844fe41)
+- Cut repeated progress updates (de620e7b)
+- Harden tracker checks and patch mismatch errors (ae4d094e)
+- Keep R CMD check as a required check (9ad18626)
+- Drop goals cleared while a steered image loads (12496c2d)
+- Make transcript diffs readable and reviewable (a42862d8)
+- Remove a checked expect from diff rendering (4162e34c)
+- Clear the panic governance findings (8cc3b88d)
+- Name a remedy only for the subcommand that was blocked (39a2f4e0)
+- Keep provider errors plain and redact them after decoding (dd60e65c)
+- Say which status a checklist-level update needs (15c44b3c)
+- Read streamed arguments and failure messages in session audits (9a76689e)
+- Redact secrets split over two lines in patch mismatches (631bb07d)
+- Show disguised links encoded in the open-link prompt (bc5f34d4)
+- Preserve syntax highlighting and add colorblind palette (da1b9ea4)
+- Keep diff and syntax colors readable on every theme (ab29a199)
+- Keep content borders clear of the window buttons (bc9ac10f)
+- Stop goal and tracker loops that make no progress (66305da8)
+- Run a typed command alias instead of its closest match (7a3ab61c)
+- Do not trust cached model lists dated in the future (dcf3a2a9)
+- Update zbus for RUSTSEC-2026-0740 (94c947b8)
+- Find command substitutions hidden by heredocs and quotes (d470aedb)
+- Find more command substitutions the preflight check missed (e2282122)
+- Close shell forms that hid code from the preflight check (ec021398)
+- Read scripts as each shell does and reject stored code (58baae2f)
+
+#### Documentation
+
+- Embed demo videos with poster images (7b155c20)
+- Refine README media layout (5886fa1d)
+- Polish README copy (e5e5a577)
+- Refresh README overview and demo posters (ef5630b9)
+- Add Exa sponsor to README (e5c25c94)
+- Refine navigation and copy (5d747bda)
+- Describe the current colors of changed lines (bd2999a4)
+- Refine README and theme sample (0a6d6c34)
+
+#### Features
+
+- Attach images named by steered messages (873eb028)
+- Cap the docked sidebar and widen compact peeks (c3d20b69)
+- Restore terminal titles and return to the bottom on Enter (d3e597a9)
+- Make shortcut hints clickable and keep clicks live mid-turn (f369eeb6)
+- Make the goal row and agent rows clickable and mark click targets (33a7cefd)
+- Show the goal in a panel instead of the transcript (423b5432)
+- Refine composer sizing and TUI header (dfda3b84)
+- Fix subagents and stop background tasks one by one (fcecf7a0)
+- Restore syntax colors in diffs and add a colorblind palette (a409bab9)
+- Keep threads open side by side (49b3ccc5)
+- Add selectable code themes to the CLI and the desktop app (65bb4630)
+- Add Vitesse Dark, Noir, and Mono code themes (096876b9)
+- Make code themes easier to find from the slash menu (2e7d5ade)
+- Add Goal and Tasks panes and redesign queued prompts (118f9298)
+
+### Other Changes
+
+#### Performance
+
+- Open Transcript Review without laying out the whole session (5c86aed4)
+
+#### Refactors
+
+- Move Anthropic compat tests to their own file (b3a8e1d5)
+
+#### Tests
+
+- Keep sockets out of the dial deadline test (a7e4297f)
+
 ## 0.195.2 - 2026-12-28
 
 ### Highlights
