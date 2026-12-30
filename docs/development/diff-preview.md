@@ -15,10 +15,11 @@ Application crates own policy and presentation:
   blocks) use the light or dark palette of the active theme (`active_diff_theme`); plain CLI output uses the terminal's
   own scheme (`DiffTheme::detect`). A dark theme in a light terminal therefore keeps dark tints, and the review
   overlay paints the theme background itself. Rows already in the
-  transcript keep their colors after a live theme switch.
-- added and removed text uses the foreground of its `+`/`-` marker in the transcript and the review overlay, unified and
-  side-by-side. That pair is contrast-checked against the row tint and the changed-span chip. Context rows in the
-  overlay, and fenced Markdown diffs, keep syntax colors.
+  transcript keep their colors after a live theme switch; a change of `ui.diff_palette` repaints them.
+- the row tint and the `+`/`-` marker carry the change. Added and unchanged text keeps its syntax colors and removed text
+  uses the theme's neutral foreground, in the transcript, the review overlay, and fenced Markdown diffs. `diff_syntax.rs`
+  shades each color until it is readable on the row tint or changed-span chip. ANSI16 has no tint, so changed text there
+  takes the marker color.
 - syntax highlighting is injectable application work, so the reusable crate does not depend on `syntect` or VT Code
   themes.
 - approval state, modal priority, `Enter`/`Esc` behavior, and runtime events are unchanged and remain outside the diff
@@ -61,7 +62,7 @@ when told it was cut, and `split_unified_files` rejects anything it could not re
 - Hunk headers keep their authored range counts. Previews render `@@ -65,19 +65,0 @@` verbatim (and
   `display_lines_from_hunks` synthesizes the same git-compatible form via `format_hunk_header`); collapsing to the
   start-only `@@ -65 +65 @@` is rejected because it misreports a multi-line or pure-deletion hunk as a one-line change.
-- The review overlay highlights only unchanged lines, as part of each file's new side in original order and once per
+- The review overlay highlights added and unchanged lines, as part of each file's new side in original order and once per
   file, bounded by the existing byte/line caps. Parser state therefore survives hunk boundaries (multi-line strings and
   comments split across hunks stay correctly highlighted). Oversized files fall back to per-hunk highlighting. The
   language comes from each file's own header, or from the reviewed path when the body has none.
