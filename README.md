@@ -4,7 +4,7 @@
 <img src="./resources/logo/vt_code_adaptive.svg" alt="VT Code" width="600" />
 
 <p>
-  <sub>One open-source coding agent for the terminal TUI and native macOS app, built on a shared runloop.</sub>
+  <sub>An open-source coding agent for the terminal TUI and native macOS app, powered by a shared runloop.</sub>
 </p>
 
 [![Rust](https://img.shields.io/badge/rust-1.100.1%2B-D99A4E?style=flat-square&logo=rust&logoColor=white)](https://github.com/vinhnx/vtcode)
@@ -53,26 +53,26 @@
 
 ## Overview
 
-The terminal TUI and native macOS app share the same runloop, provider
-configuration, tool policy, and session store. Start a task in either interface
-and continue it in the other. VT Code is available under **MIT OR Apache-2.0**;
-see [License](#license).
+Use VT Code in either the terminal TUI or native macOS app. Both interfaces share
+the same runloop, provider configuration, tool policy, and session store, so you
+can start a task in one and continue it in the other. VT Code is available under
+**MIT OR Apache-2.0**; see [License](#license).
 
-The default profile exposes six tools: `apply_patch`, `exec_command`,
+The default profile includes six tools: `apply_patch`, `exec_command`,
 `write_stdin`, `search_tools`, `record_decision`, and `message_user`. The
-advanced profile adds `code_search` and web tools. Use `search_tools` to
-discover optional tools and capabilities, including skills, MCP servers,
-subagents, and planning. See [Tool Specifications](./docs/tools/tool_specs.md).
+advanced profile adds `code_search` and web tools. Use `search_tools` to find
+optional tools and capabilities, including skills, MCP servers, subagents, and
+planning. See [Tool Specifications](./docs/tools/tool_specs.md).
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
 | At a glance | What you get |
 | ----------- | ------------ |
-| **Edit safely** | Review `apply_patch` diffs before committing; sandbox and approval policies control shell access. |
-| **Run headlessly** | Use `vtcode exec` for the full tool loop, or `vtcode ask` for answers without tools. |
+| **Edit safely** | Review proposed `apply_patch` diffs before committing; sandbox and approval policies govern shell access. |
+| **Run headlessly** | Use `vtcode exec` to run the full tool loop, or `vtcode ask` for answers without tools. |
 | **Resume and revert** | `vtcode continue` resumes the last session; `vtcode revert --turn <N>` rolls back to a snapshot. |
-| **Extend on demand** | Load skills, MCP servers, subagents, plugins, and planning only when a task needs them. |
-| **Configure providers** | Use hosted or local providers. Add credentials with `vtcode secret add <provider>`; credentials stay in secure storage, not `vtcode.toml`. |
+| **Extend on demand** | Load skills, MCP servers, subagents, plugins, and planning when a task needs them. |
+| **Configure providers** | Use hosted or local providers. Add credentials with `vtcode secret add <provider>`; they stay in secure storage, not `vtcode.toml`. |
 
 <!-- markdownlint-enable MD060 -->
 
@@ -94,17 +94,16 @@ Choose an install method:
 | Windows PowerShell | `irm https://raw.githubusercontent.com/vinhnx/vtcode/main/scripts/install.ps1 \| iex` |
 
 Review the [installer script](https://github.com/vinhnx/vtcode/blob/main/scripts/install.sh)
-before running it. Verify with `vtcode --version`; if your shell cannot find
-`vtcode`, reopen it to refresh `PATH`. Windows builds are best-effort and may
-lag behind macOS and Linux. Install optional search tools with
-`vtcode dependencies install search-tools`. For the Desktop app, see
+before running it. After installation, verify with `vtcode --version`. If your
+shell cannot find `vtcode`, reopen it to refresh `PATH`. Windows builds are
+best-effort and may lag behind macOS and Linux. Install optional search tools
+with `vtcode dependencies install search-tools`. For the Desktop app, see
 [Desktop app](#desktop-app).
 
 ### 2. Configure
 
-From your project directory, scaffold the configuration and add a provider
-credential. `vtcode init` creates the files shown below and preserves existing
-files unless you pass `--force`:
+In your project directory, initialize VT Code and add a provider credential.
+`vtcode init` preserves existing files unless you pass `--force`:
 
 ```bash
 cd path/to/your/project
@@ -163,11 +162,11 @@ before committing. See
 
 ## Evaluation results
 
-This baseline was measured on 2026-12-13 with VT Code 0.190.0, `meta` /
-`muse-ember-1.1`, a debug build, and the repository's full-auto config. Each
-suite ran autonomously in an isolated worktree. A task counted as passed only
-after environment probes and process grading; the agent's own report did not
-count. These are dated baseline results, not scores for the current release.
+These are dated baseline results, not scores for the current release. They were
+measured on 2026-12-13 with VT Code 0.190.0, `meta` / `muse-ember-1.1`, a debug
+build, and the repository's full-auto config. Each suite ran autonomously in an
+isolated worktree. A task counted as passed only after environment probes and
+process grading; the agent's own report did not count.
 
 <!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
 
@@ -209,9 +208,9 @@ brew install --cask vinhnx/tap/vtcode-desktop
 
 Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without
 Homebrew, run `vtcode update --with-desktop` or `vtcode desktop --install` to
-reinstall the latest release in place. Then launch with `vtcode desktop` or
-from Finder. The release asset and cask are Apple Silicon builds; Intel Macs
-must build from source. See the
+install the latest release in place. Launch with `vtcode desktop` or from
+Finder. The release asset and cask are Apple Silicon builds; Intel Macs must
+build from source. See the
 [installation guide](./docs/installation/README.md).
 
 > [!WARNING]
@@ -259,7 +258,7 @@ Use the [documentation index](./docs/index.md) for a repo-wide map, or the
 
 ## Development
 
-The workspace contains 28 member crates and the root `vtcode` binary (see the
+The workspace has 28 member crates plus the root `vtcode` binary (see the
 [architecture guide](./docs/architecture.md) for the full list). The default
 build includes the root binary, `vtcode-core`, `vtcode-skills`,
 `vtcode-tui-runtime`, and `vtcode-ui`. This diagram shows the core harness

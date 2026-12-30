@@ -476,7 +476,7 @@ mod tests {
                 continue;
             };
             for theme in code_themes().iter().filter(|theme| theme.light == is_light_theme(ui_theme)) {
-                let code = "fn main() { let x = 42; } // note";
+                let code = "fn main() { let palette = 42; } // theme preview";
                 for (style, text) in
                     highlight_line_to_anstyle_segments(code, Some("rust"), theme.id, true).expect("one line")
                 {
