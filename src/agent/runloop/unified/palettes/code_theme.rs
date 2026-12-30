@@ -17,7 +17,7 @@ use vtcode_ui::tui::ui::code_theme::{
     CodeThemeSelection, code_theme_selection, retire_older_theme, set_code_theme_selection,
 };
 
-use super::{ActivePalette, THEME_ACTIVE_BADGE, THEME_SEARCH_PLACEHOLDER, repaint_theme};
+use super::{ActivePalette, THEME_ACTIVE_BADGE, repaint_theme};
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::unified::display::persist_choice;
 
@@ -57,6 +57,8 @@ fn choice_selection(id: &str) -> InlineListSelection {
 pub(super) fn open_selection() -> InlineListSelection {
     InlineListSelection::ConfigAction(OPEN_ACTION.to_string())
 }
+
+const CODE_THEME_SEARCH_PLACEHOLDER: &str = "code theme name or id";
 
 /// The row of the theme picker that leads to the code themes.
 pub(super) fn open_row() -> InlineListItem {
@@ -104,7 +106,7 @@ pub(crate) fn open(renderer: &mut AnsiRenderer, original: CodeThemeSelection) ->
         Some(choice_selection(current)),
         Some(InlineListSearchConfig {
             label: String::new(),
-            placeholder: Some(THEME_SEARCH_PLACEHOLDER.to_string()),
+            placeholder: Some(CODE_THEME_SEARCH_PLACEHOLDER.to_string()),
             fuzzy: false,
         }),
     );

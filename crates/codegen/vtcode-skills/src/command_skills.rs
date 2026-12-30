@@ -178,7 +178,7 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
     ),
     built_in_command_spec!(
         "theme",
-        "Switch UI or code theme (usage: /theme <theme-id>, /theme code [code-theme-id])",
+        "Switch code theme (syntax colors) or UI theme (usage: /theme [theme-id | code [code-theme-id]])",
         "/theme [theme-id | code [code-theme-id]]",
         "configuration"
     ),
@@ -551,6 +551,19 @@ mod tests {
         assert!(desktop.is_built_in());
         assert_eq!(desktop.usage, "/desktop");
         assert_eq!(desktop.category(), "integration");
+    }
+
+    #[test]
+    fn searching_for_code_themes_lists_the_theme_command_first() {
+        for query in ["code", "codetheme", "code theme", "syntax"] {
+            let names = vtcode_commons::search::rank_commands(command_skill_specs(), query, |spec| {
+                (spec.slash_name, spec.description)
+            })
+            .into_iter()
+            .map(|spec| spec.slash_name)
+            .collect::<Vec<_>>();
+            assert_eq!(names.first(), Some(&"theme"), "/{query}: {names:?}");
+        }
     }
 
     #[test]

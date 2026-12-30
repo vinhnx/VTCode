@@ -30,7 +30,7 @@ use super::display::{persist_diff_palette, persist_theme_preference, sync_runtim
 
 const THEME_PALETTE_TITLE: &str = "Theme";
 const THEME_ACTIVE_BADGE: &str = "Active";
-const THEME_SEARCH_PLACEHOLDER: &str = "name, id, or appearance";
+const THEME_SEARCH_PLACEHOLDER: &str = "name, id, appearance, or \"code\"";
 const DIFF_PALETTE_ACTION: &str = "ui.diff_palette:toggle";
 const SESSION_FORK_PALETTE_TITLE: &str = "Fork session";
 const SESSION_FORK_MODE_PALETTE_TITLE: &str = "Fork mode";
