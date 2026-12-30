@@ -158,14 +158,14 @@ bounded.
   `tool_documentation_mode = minimal`, and does not inherit the parent's MCP servers unless explicitly requested. This
   prevents replaying the full parent bootstrap on every child turn.
 - **Tool-result clearing is on by default.** Old tool results are stripped from context once it grows past
-  `trigger_tokens` (default 40k), protecting the most recent `keep_tool_uses` (default 2) results. Requests that will
+  `trigger_tokens` (by default 60% of the available window), protecting the most recent `keep_tool_uses` (default 2) results. Requests that will
   not carry native context edits get the request-only local rewrite (`clear_old_tool_results_with_recent_batches`):
   non-Anthropic providers,
   Anthropic routes whose model capability profile lacks context edits, and headless (`vtcode exec`) Anthropic runs,
   which never attach native context management. The local rewrite stubs older tool-result bodies while preserving
-  `tool_call_id` pairing. The local trigger is capped at 60% of the history budget: the resolved provider/session
-  context limit minus reserved output tokens and system/tool-schema overhead. Lower configured triggers still win;
-  unknown capacity preserves the configured trigger. Set `enabled = false` to opt out. Local retention extends
+  `tool_call_id` pairing. The trigger is at most 60% of the history budget: the resolved provider/session
+  context limit minus reserved output tokens and system/tool-schema overhead. A configured trigger can only lower it;
+  unknown capacity uses the configured trigger, or 40,000 when unset. Set `enabled = false` to opt out. Local retention extends
   to every result in each protected result's originating assistant tool-call batch, even with reordered completions
   or intervening system directives. It additionally protects the newest `keep_recent_tool_batches` assistant
   tool-call messages (default 2), by originating message order. The union protects 7 results for rounds of 1/4/3.
@@ -186,9 +186,9 @@ bounded.
   tool outputs (session data 2026-09-28); the extra schema tokens are cheaper. Deferred web schemas left models calling
   `default.web_fetch` with empty arguments and burning the turn in preflight recovery (session-20261127). Planner,
   skills, and agent tools defer until `search_tools` surfaces them (planner tools stay eager while planning is active).
-- **Tool-result clearing defaults** (`agent.harness.tool_result_clearing`): `trigger_tokens: 40000`,
-  `keep_tool_uses: 2`. Research/audit turns were observed at ~1M input tokens/turn with the old 100k trigger — tool
-  results piled up long before any clearing. Durable history is unchanged. `clear_tool_inputs` defaults to `true`, so
+- **Tool-result clearing defaults** (`agent.harness.tool_result_clearing`): `trigger_tokens` unset
+  (scales with the window), `keep_tool_uses: 2`. A fixed value costs less per request but makes agents on large windows
+  read the same files again; set one, such as `trigger_tokens = 40000`, to favor smaller requests. Durable history is unchanged. `clear_tool_inputs` defaults to `true`, so
   paired `apply_patch` / `write_file` arguments are replaced with a JSON placeholder when their results are actually
   stubbed, without increasing projected tokens. Retained results keep their arguments and signatures;
   set it `false` to keep full tool-call inputs on the wire.

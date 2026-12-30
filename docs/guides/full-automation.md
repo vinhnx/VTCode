@@ -170,10 +170,13 @@ When enabled, `vtcode exec --full-auto` writes a small set of working artefacts 
 This keeps long-running work resumable and makes evaluator-driven revision rounds explicit instead of relying on the
 generator to judge itself.
 
+A run may use up to `automation.full_auto.max_turns` model turns (default 500). The limit is a backstop for runs that
+never finish; set `agent.harness.max_budget_usd` to bound spending.
+
 Each revision round follows a fixed LLM-call lifecycle:
 
 1. **Planner** expands the task into a spec, contract, feature list, and tracker. If the planner call fails (provider
-   error, output truncated after its one retry, or unparseable JSON), the run continues with deterministic fallbacks
+   error after its retries, output truncated after its one retry, or unparseable JSON), the run continues with deterministic fallbacks
    for every artifact, and the `planning_completed` event names the failure.
 2. **Build** executes the tracker (may issue multiple turns, including tool calls, until it signals completion). A
    tool-free reply counts as a completion signal when it uses a completion phrase, restates the previous reply, or is

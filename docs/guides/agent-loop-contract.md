@@ -481,8 +481,14 @@ In the headless runner, progress does not count toward a loop limit. An edit tha
 before is not counted; failed edits and undo/redo cycles are, and the sixth ends tool use. A repeated tracker update
 is answered by the tracker and only its sixth repeat stops the run. At seven consecutive read-only calls the runner
 pauses reading: those calls are answered without running until the agent edits a file or runs a command, and the third
-response in a row that keeps reading is a hard stop. Subagents keep the immediate stop at five reads, which their
-instructions announce. A limit set explicitly for a tool still counts every call.
+response in a row that keeps reading is a hard stop. The runner also allows 30 read-only calls in total since the last
+new edit. The thirtieth pauses reading in the same way, except that only a new edit refills the budget; commands still
+run. Subagents keep the immediate stops at five reads in a row and 20 in total, which their instructions announce. A limit set explicitly for a tool still counts every call.
+
+When a model request fails for a transient reason (timeout, dropped stream, rate limit, 5xx), the headless runner waits
+and sends the same request again, up to `agent.max_task_retries` times. The conversation is kept and the task is never
+restarted, because its edits are already in the workspace. When the retries run out, the run fails. A stop signal ends
+the wait. Planning turns keep their own request allowance instead.
 
 In the headless/subagent runner, the first hard loop stop grants one tool-free synthesis turn (`tool_choice: none`)
 so the run reports what it found; the run then ends `loop_detected` with that answer as its final agent message. A
