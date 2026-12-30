@@ -1,5 +1,6 @@
 mod cache;
 mod endpoints;
+mod inventory;
 
 use hashbrown::{HashMap, HashSet};
 use std::future::Future;
@@ -24,6 +25,7 @@ use vtcode_core::llm::providers::ollama::fetch_ollama_models;
 
 use self::cache::CachedDynamicModelStore;
 use self::endpoints::ProviderEndpointConfig;
+pub(crate) use self::inventory::prewarm;
 
 use super::options::ModelOption;
 use super::selection::{SelectionDetail, selection_from_dynamic_with_api_key_env};
@@ -44,14 +46,72 @@ pub(crate) struct DynamicModelRegistry {
 }
 
 impl DynamicModelRegistry {
-    pub(super) async fn load(options: &[ModelOption], workspace: Option<&Path>, vt_cfg: Option<&VTCodeConfig>) -> Self {
+    /// The models the last probes saved, of any age. It asks no server and
+    /// starts no process.
+    pub(super) async fn cached(options: &[ModelOption], vt_cfg: Option<&VTCodeConfig>) -> Self {
+        Self::from_cache(&CachedDynamicModelStore::load().await, options, vt_cfg)
+    }
+
+    fn from_cache(
+        cache_store: &CachedDynamicModelStore,
+        options: &[ModelOption],
+        vt_cfg: Option<&VTCodeConfig>,
+    ) -> Self {
         let static_index = build_static_model_index(options);
-        let mut registry = Self {
+        let mut registry = Self::with_static_models(&static_index);
+        let endpoints = ProviderEndpointConfig::gather(vt_cfg);
+        let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+        let openai_api_key_env = configured_openai_api_key_env(vt_cfg);
+        let copilot_base = vt_cfg.map_or_else(
+            || copilot_cache_base(&vtcode_config::auth::CopilotAuthConfig::default()),
+            |cfg| copilot_cache_base(&cfg.auth.copilot),
+        );
+        for provider in [
+            Provider::OpenAI,
+            Provider::Ollama,
+            Provider::LlamaCpp,
+            Provider::LmStudio,
+            Provider::Copilot,
+        ] {
+            let base_url = match provider {
+                Provider::Copilot => copilot_base.clone(),
+                _ => endpoints.resolved_base_url(provider),
+            };
+            if let Some(models) = cache_store.saved_models(provider, &base_url) {
+                let api_key_env = openai_api_key_env.as_deref().filter(|_| provider == Provider::OpenAI);
+                registry.register_provider_models(provider, models, &static_index, storage_mode, api_key_env);
+            }
+        }
+        registry
+    }
+
+    fn with_static_models(static_index: &StaticModelIndex) -> Self {
+        Self {
             seen_model_ids: static_index.values().flatten().cloned().collect(),
             ..Self::default()
-        };
+        }
+    }
+
+    /// The models of every provider, asking those whose saved list has expired.
+    pub(super) async fn load(options: &[ModelOption], workspace: Option<&Path>, vt_cfg: Option<&VTCodeConfig>) -> Self {
+        Self::load_with(CachedDynamicModelStore::load().await, options, workspace, vt_cfg).await
+    }
+
+    /// Like [`Self::load`], but asks every provider, also about a recent list.
+    async fn probe(options: &[ModelOption], workspace: Option<&Path>, vt_cfg: Option<&VTCodeConfig>) -> Self {
+        let cache_store = CachedDynamicModelStore::load().await.expired();
+        Self::load_with(cache_store, options, workspace, vt_cfg).await
+    }
+
+    async fn load_with(
+        mut cache_store: CachedDynamicModelStore,
+        options: &[ModelOption],
+        workspace: Option<&Path>,
+        vt_cfg: Option<&VTCodeConfig>,
+    ) -> Self {
+        let static_index = build_static_model_index(options);
+        let mut registry = Self::with_static_models(&static_index);
         let endpoints = ProviderEndpointConfig::gather(vt_cfg);
-        let mut cache_store = CachedDynamicModelStore::load().await;
         let workspace_root = Arc::new(
             workspace
                 .map(Path::to_path_buf)
@@ -530,6 +590,27 @@ mod tests {
         assert_eq!(indexes.len(), 1);
         let detail = registry.detail(indexes[0]).expect("only local dynamic model should remain");
         assert_eq!(detail.model_id, "custom-local-model");
+    }
+
+    /// An old list still opens the picker, under the endpoint in use only.
+    #[test]
+    fn the_cached_inventory_needs_no_server() {
+        let settings = VTCodeConfig::default();
+        let base_url = ProviderEndpointConfig::gather(Some(&settings)).resolved_base_url(Provider::Ollama);
+        let store = CachedDynamicModelStore::with_entries([
+            (Provider::Ollama, base_url.as_str(), 1, "custom-local-model"),
+            (Provider::LmStudio, "http://elsewhere.example/v1", 1, "other-server-model"),
+        ]);
+
+        let registry = DynamicModelRegistry::from_cache(&store, MODEL_OPTIONS.as_slice(), Some(&settings));
+
+        let models = registry
+            .entries
+            .iter()
+            .map(|detail| detail.model_id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(models, ["custom-local-model"]);
+        assert!(registry.error_for(Provider::LmStudio).is_none());
     }
 
     #[test]

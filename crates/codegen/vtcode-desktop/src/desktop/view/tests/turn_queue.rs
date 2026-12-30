@@ -508,8 +508,7 @@ fn inline_edit_commits_a_queued_prompt_in_place(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.prompt_queue
-                .queue_edit_input
+            view.queue_edit_input
                 .update(cx, |input, cx| input.set_value("revised", window, cx));
         });
         view.update(cx, |view, cx| view.commit_queue_edit(window, cx));
@@ -545,8 +544,7 @@ fn inline_edit_cancel_leaves_the_prompt_untouched(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| {
-            view.prompt_queue
-                .queue_edit_input
+            view.queue_edit_input
                 .update(cx, |input, cx| input.set_value("discarded", window, cx));
         });
         view.update(cx, |view, cx| view.cancel_queue_edit(window, cx));

@@ -119,7 +119,7 @@ fn borrowed_decoration_keeps_plain_text_undecorated() {
 }
 
 #[test]
-fn borrowed_and_visible_decoration_agree_on_mixed_links() {
+fn decoration_finds_explicit_and_raw_links() {
     use crate::tui::ui::tui::types::InlineLinkTarget;
 
     // Asymmetric rows: explicit link first, raw URL last, plain middle —
@@ -155,16 +155,9 @@ fn borrowed_and_visible_decoration_agree_on_mixed_links() {
 
     let mut borrowed_session = Session::new(InlineTheme::default(), None, 60);
     borrowed_session.set_workspace_root(Some(root.path().to_path_buf()));
-    let borrowed = borrowed_session.decorate_borrowed_transcript_links(&lines, area);
+    let _ = borrowed_session.decorate_borrowed_transcript_links(&lines, area);
     let borrowed_targets = borrowed_session.transcript_file_link_targets.clone();
 
-    let mut owned_session = Session::new(InlineTheme::default(), None, 60);
-    owned_session.set_workspace_root(Some(root.path().to_path_buf()));
-    let owned = owned_session.decorate_visible_transcript_links(lines.clone(), area);
-    let owned_targets = owned_session.transcript_file_link_targets.clone();
-
-    assert_eq!(borrowed, owned);
-    assert_eq!(borrowed_targets, owned_targets);
     // Independently derived: explicit URL + raw file + raw URL = 3 targets
     // across rows 0 and 2; plain row 1 contributes none.
     assert_eq!(borrowed_targets.len(), 3);
@@ -175,12 +168,7 @@ fn borrowed_and_visible_decoration_agree_on_mixed_links() {
     // Cached (no raw detection) fast path: explicit survives, raw links vanish.
     let mut cached_borrowed = Session::new(InlineTheme::default(), None, 60);
     cached_borrowed.set_workspace_root(Some(root.path().to_path_buf()));
-    let cached_borrowed_lines = cached_borrowed.decorate_borrowed_cached_transcript_links(&lines, area);
-    let mut cached_owned = Session::new(InlineTheme::default(), None, 60);
-    cached_owned.set_workspace_root(Some(root.path().to_path_buf()));
-    let cached_owned_lines = cached_owned.decorate_visible_cached_transcript_links(lines, area);
-    assert_eq!(cached_borrowed_lines, cached_owned_lines);
-    assert_eq!(cached_borrowed.transcript_file_link_targets, cached_owned.transcript_file_link_targets);
+    let _ = cached_borrowed.decorate_borrowed_cached_transcript_links(&lines, area);
     assert_eq!(cached_borrowed.transcript_file_link_targets.len(), 1);
 }
 

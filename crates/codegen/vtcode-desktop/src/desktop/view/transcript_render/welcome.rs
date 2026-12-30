@@ -7,7 +7,7 @@ impl DesktopView {
     /// across route/thread transitions. Shared with the picker-state guard so
     /// a stale open flag cannot reopen a picker whose chip is gone.
     pub(in crate::desktop::view) fn welcome_workspace_chip_visible(&self) -> bool {
-        self.workspace.is_some() && !self.connecting() && !self.pending_blank_transition() && self.empty_conversation()
+        self.workspace.is_some() && !self.connecting() && !self.thread_opening() && self.empty_conversation()
     }
 
     pub(super) fn render_welcome(&self, connecting: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {

@@ -71,7 +71,15 @@ impl SessionEventRoutes {
                     if let Some(seq) = seq {
                         self.state.cancel_pending_steer(seq, text);
                     }
+                } else if let Some(entry_id) = entry_id {
+                    self.state.forget_queue_entry(entry_id);
                 }
+                EventDisposition::Forward
+            }
+            InlineEvent::ClearQueue => {
+                // Steers are cancelled only here: one that is sent after the
+                // clear must survive when the poll drains this event.
+                self.state.discard_visible_queue();
                 EventDisposition::Forward
             }
             InlineEvent::Transient(TransientEvent::Submitted(_) | TransientEvent::Cancelled) => {

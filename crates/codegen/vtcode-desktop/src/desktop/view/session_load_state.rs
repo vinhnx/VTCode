@@ -8,7 +8,8 @@ use super::*;
 #[derive(Default)]
 pub(crate) struct SessionLoadState {
     pub(super) session_request: Option<&'static str>,
-    pub(super) pending_new_thread: bool,
+    /// The thread on screen is still being opened in a service of its own.
+    pub(super) opening: Option<thread_lanes::OpeningThread>,
     pub(super) session_load_task: Option<Task<()>>,
     pub(super) session_load_generation: u64,
     pub(super) history_start_index: usize,

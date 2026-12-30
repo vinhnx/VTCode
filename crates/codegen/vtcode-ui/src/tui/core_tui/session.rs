@@ -27,6 +27,7 @@ use crate::tui::core_tui::types::{ActivePlanEntry, GoalTrackerRow, LocalAgentEnt
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::tui::widgets::SessionWidget;
 
+pub(crate) mod composer_stack;
 pub(crate) mod cta;
 mod diagnostics;
 mod frame_layout;
@@ -51,7 +52,7 @@ pub mod modal;
 pub mod mouse_selection;
 mod navigation;
 mod progress;
-mod queue;
+pub(crate) mod queue;
 pub(crate) mod render;
 mod render_state;
 mod scroll;
@@ -97,10 +98,10 @@ use self::message::{MessageLabels, MessageLine};
 use self::modal::{ModalState, WizardModalState};
 
 pub use self::action::{Action, BindingStore, parse_key_binding};
+use self::composer_stack::{PaintedStack, StackRow};
 use self::config::AppearanceConfig;
 pub(crate) use self::input::status_requires_shimmer;
 use self::mouse_selection::{DragAutoScroll, DragAutoScrollDirection, MouseSelectionState};
-use self::queue::QueueOverlay;
 use self::render_state::RenderState;
 use self::scroll::ScrollManager;
 pub(crate) use self::spinner::pulse_spinner_frame_for_phase;
@@ -336,8 +337,9 @@ pub struct Session {
     subagent_preview: Option<String>,
     goal_tracker: Option<GoalTrackerRow>,
     task_tracker: Option<TaskTrackerRow>,
-    queue_overlay_cache: Option<QueueOverlay>,
-    queue_overlay_version: u64,
+    /// Row for subagents and background commands; the app layer builds it.
+    agents_stack_row: Option<StackRow>,
+    painted_stack: PaintedStack,
     active_overlay: Option<ActiveOverlay>,
     overlay_queue: VecDeque<OverlayRequest>,
     last_overlay_list_selection: Option<InlineListSelection>,

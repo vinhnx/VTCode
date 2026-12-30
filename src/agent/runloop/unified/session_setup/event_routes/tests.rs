@@ -405,6 +405,59 @@ fn steer_row_edit_tombstones_at_send_time_before_the_poll_drains_it() {
     assert!(state.is_steer_cancelled(seq_second), "local-id steer edit must tombstone at send time");
 }
 
+/// The runloop applies both events only between turns, and until then every
+/// steer outcome republishes the cached queue.
+#[test]
+fn discarded_rows_do_not_come_back_while_the_turn_runs() {
+    use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
+    use vtcode_ui::tui::queue::{QueuedInput, queue_snapshot};
+
+    let state = Arc::new(CtrlCState::new());
+    state.open_steering_window();
+    let (steering_tx, mut steering_rx) = unbounded_channel::<SteeringMessage>();
+    let callback = SessionEventRoutes {
+        state: state.clone(),
+        steering: Some(steering_tx),
+        ..idle_routes()
+    }
+    .into_callback();
+    let (commands, mut published) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(commands);
+    let mut republished = || {
+        state.publish_merged_queued_inputs(&handle);
+        let mut labels = Vec::new();
+        while let Ok(command) = published.try_recv() {
+            if let InlineCommand::SetQueuedInputs { entries } = command {
+                labels = entries.into_iter().map(|entry| entry.label).collect();
+            }
+        }
+        labels
+    };
+    let queue = ["a", "b", "c"].map(|text| QueuedInput::new(text.into(), None)).into();
+    let entries = queue_snapshot(&queue);
+    let deleted = entries[1].1.id.clone();
+    state.publish_merged_with_queue(&handle, entries);
+
+    let _ = callback(&InlineEvent::EditQueue {
+        entry_id: Some(deleted),
+        text: "b".into(),
+        target_is_steer: false,
+    });
+    assert_eq!(republished(), ["a", "c"]);
+
+    let _ = callback(&InlineEvent::Steer("steer".into()));
+    let Ok(SteeringMessage::FollowUpInput(steer)) = steering_rx.try_recv() else {
+        panic!("the steer goes to the turn");
+    };
+    assert_eq!(republished(), ["a", "c", "steer"]);
+    let _ = callback(&InlineEvent::ClearQueue);
+    assert!(republished().is_empty());
+    assert!(state.is_steer_cancelled(steer.client_id.expect("row identity")));
+
+    let _ = callback(&InlineEvent::Steer("later".into()));
+    assert_eq!(republished(), ["later"], "a clear never reaches a later steer");
+}
+
 #[test]
 fn steer_after_the_turn_closed_steering_falls_back_to_the_queue() {
     let state = Arc::new(CtrlCState::new());

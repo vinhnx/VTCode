@@ -18,6 +18,8 @@ struct ActivityCallout<'a> {
     tests_failed: bool,
     /// Line counts and the edits they open.
     changes: Option<((u64, u64), RecordedScope)>,
+    /// The row stands for a command that could move to the background.
+    foreground_command: bool,
     expanded: bool,
 }
 
@@ -117,6 +119,7 @@ impl DesktopView {
                     let answer = work.answer_id.as_ref()?;
                     Some((work.change_totals?, RecordedScope::Turn(answer.to_string())))
                 }),
+                foreground_command: false,
                 expanded,
             },
             move |view| view.transcript.set_turn_group_expanded(&toggle_turn, !expanded),
@@ -142,6 +145,8 @@ impl DesktopView {
                 changes: digest
                     .change_totals
                     .map(|totals| (totals, RecordedScope::Group(head.id.clone()))),
+                // An opened group shows the row of the command itself.
+                foreground_command: digest.foreground_command && !head.activity_expanded,
                 expanded: head.activity_expanded,
             },
             move |view| view.transcript.toggle_activity_group(&toggle_id),
@@ -223,6 +228,7 @@ impl DesktopView {
             }
         };
         let has_counts = trailing.is_some();
+        let background = callout.foreground_command && self.foreground_command_running();
         let row = div()
             .w_full()
             .flex()
@@ -237,6 +243,9 @@ impl DesktopView {
                     .map(|button| {
                         if has_counts {
                             button.pr(themes::layout::gap::COMPACT)
+                        } else if background {
+                            // The action follows the chevron.
+                            button
                         } else {
                             button.flex_1()
                         }
@@ -278,11 +287,16 @@ impl DesktopView {
                         cx.notify();
                     })),
             );
-        match trailing {
+        let row = match trailing {
             Some((counts, toggle)) => row.child(counts).child(toggle),
             None => row,
+        };
+        if background {
+            let group: gpui_kit::SharedString = format!("{kind}-row-{id}").into();
+            let action = self.background_row_action(format!("{kind}-background-{id}"), group.clone());
+            return row.group(group).child(action).into_any_element();
         }
-        .into_any_element()
+        row.into_any_element()
     }
 
     /// Jump button beside an expanded tool row's copy action that opens that

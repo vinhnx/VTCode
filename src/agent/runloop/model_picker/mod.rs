@@ -6,7 +6,7 @@
 //! |---|---|--|
 //! | `options` | Static model catalog + override-aware option list | `ModelOption`, `MODEL_OPTIONS`, `build_filtered_options`, `find_option_index`, `option_indexes_for_provider` |
 //! | `selection` | `SelectionDetail` construction from options, dynamic entries, custom providers, or raw input | `SelectionDetail`, `parse_model_selection`, `selection_from_option`, `selection_from_dynamic`, `selections_from_custom_provider` |
-//! | `dynamic_models` | Dynamic model inventory (Ollama, LM Studio, LlamaCpp, Copilot) with cache | `DynamicModelRegistry` |
+//! | `dynamic_models` | Dynamic model inventory (Ollama, LM Studio, LlamaCpp, Copilot) with disk cache; opens on the last known list and renews it in the background | `DynamicModelRegistry`, `prewarm` |
 //! | `rendering` | Step-one list rendering (inline + plain) | `render_step_one_inline`, `render_step_one_plain`, `custom_provider_subtitle`, `static_model_subtitle`, `dynamic_model_subtitle` |
 //! | `rendering/prompts` | Per-step prompt text (reasoning, API key, service tier, MiMo auth, Decisions probe) | `render_reasoning_inline`, `prompt_reasoning_plain`, `show_secure_api_modal`, `prompt_api_key_plain`, `render_service_tier_inline`, `prompt_service_tier_plain`, `render_mimo_auth_method_inline`, `prompt_mimo_auth_method_plain`, `render_decisions_probe_inline`, `prompt_decisions_probe_plain` |
 //! | `interaction` | Ratatui interactive list selection for reasoning, service tier, model list, Decisions probe | `select_model_with_ratatui_list`, `select_reasoning_with_ratatui`, `select_service_tier_with_ratatui`, `select_decisions_probe_with_ratatui` |
@@ -52,7 +52,7 @@ use vtcode_ui::tui::ui::interactive_list::SelectionInterrupted;
 
 use catalog::custom_provider_selections;
 pub(crate) use catalog::{
-    ModelChoice, discover_models, external_preset_choices, model_choices, resolve_model_choice,
+    ModelChoice, cached_models, discover_models, external_preset_choices, model_choices, resolve_model_choice,
     supported_reasoning_efforts,
 };
 pub(crate) use config_persistence::persist_selection;
@@ -122,7 +122,7 @@ impl RatatuiOutcome {
     }
 }
 
-pub(crate) use self::dynamic_models::DynamicModelRegistry;
+pub(crate) use self::dynamic_models::{DynamicModelRegistry, prewarm as prewarm_models};
 pub(crate) use selection::ModelSelectionResult;
 #[cfg(test)]
 pub(super) use vtcode_config::read_workspace_env_value as read_workspace_env;
@@ -213,7 +213,7 @@ impl ModelPickerState {
             .map(|cfg| picker_provider_order_with_whitelist(&cfg.providers_whitelist))
             .unwrap_or_else(|| picker_provider_order().to_vec());
         let inline_enabled = renderer.supports_inline_ui();
-        let dynamic_models = DynamicModelRegistry::load(&options, workspace.as_deref(), vt_cfg.as_ref()).await;
+        let dynamic_models = DynamicModelRegistry::open(&options, workspace.as_deref(), vt_cfg.as_ref()).await;
         let custom_providers = custom_provider_selections(vt_cfg.as_ref());
         let external_presets =
             external_preset_selections(vt_cfg.as_ref().map_or(&[][..], |cfg| cfg.providers_whitelist.as_slice()));
@@ -303,7 +303,7 @@ impl ModelPickerState {
 
     pub async fn refresh_dynamic_models(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
         renderer.line(MessageStyle::Info, "Refreshing local model inventory...")?;
-        self.dynamic_models = DynamicModelRegistry::load(
+        self.dynamic_models = DynamicModelRegistry::refresh(
             &self.settings.options,
             self.settings.workspace.as_deref(),
             self.settings.vt_cfg.as_ref(),

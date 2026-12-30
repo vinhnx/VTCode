@@ -35,12 +35,34 @@ impl DesktopView {
             .dispatches_desktop_action(BackgroundOperation, self.focus_handle.clone())
     }
 
-    /// Under the conversation: the way to the work that runs beside it, and
-    /// the way to send the running command there.
+    /// The same action on the row of the running command itself. It keeps its
+    /// place and shows while the pointer is over `group` or it has the keyboard
+    /// focus, so nothing moves and a quiet transcript stays quiet.
+    pub(super) fn background_row_action(&self, id: String, group: gpui_kit::SharedString) -> AnyElement {
+        let label = "Run in background";
+        div()
+            .id(format!("{id}-reveal"))
+            .test_support()
+            .flex_none()
+            .opacity(0.)
+            .group_hover(group, |style| style.opacity(1.))
+            .in_focus(|style| style.opacity(1.))
+            .child(
+                desktop_ghost_button(id)
+                    .icon(IconName::ChevronsDown)
+                    .accessibility_label(label)
+                    .xsmall()
+                    .tooltip_with_action(label, &BackgroundOperation, Some(key_context::DESKTOP))
+                    .desktop_disabled(self.activity.background_pending)
+                    .dispatches_desktop_action(BackgroundOperation, self.focus_handle.clone()),
+            )
+            .into_any_element()
+    }
+
+    /// Under the conversation: the way to the work that runs beside it.
     pub(super) fn render_task_links(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let background = self.activity_tasks().background_running();
-        let foreground = self.foreground_command_running();
-        if background == 0 && !foreground {
+        if background == 0 {
             return None;
         }
         let label = match background {
@@ -55,19 +77,16 @@ impl DesktopView {
             .items_center()
             .gap_2()
             .pb_2()
-            .when(background > 0, |row| {
-                row.child(pane_link(
-                    desktop_ghost_button("transcript-background-tasks")
-                        .icon(IconName::Activity)
-                        .label(label.clone())
-                        .accessibility_label(label)
-                        .xsmall(),
-                    PaneTarget::Tab(SidePaneTab::Activity),
-                    self,
-                    cx,
-                ))
-            })
-            .when(foreground, |row| row.child(self.background_button("run-in-background")));
+            .child(pane_link(
+                desktop_ghost_button("transcript-background-tasks")
+                    .icon(IconName::Activity)
+                    .label(label.clone())
+                    .accessibility_label(label)
+                    .xsmall(),
+                PaneTarget::Tab(SidePaneTab::Activity),
+                self,
+                cx,
+            ));
         Some(self.conversation_content_column(div().child(links)).into_any_element())
     }
 

@@ -151,6 +151,13 @@ impl Session {
                 self.toggle_goal_panel();
                 None
             }
+            CtaCommand::QueuedRow(key) => {
+                self.select_queued(key);
+                None
+            }
+            CtaCommand::EditQueued(key) => self.edit_queued(key),
+            CtaCommand::DeleteQueued(key) => self.delete_queued(key),
+            CtaCommand::ClearQueue => self.clear_queue(),
             CtaCommand::Goal(argument) => {
                 let command = format!("/goal {argument}").into();
                 // Only the live channel is read while a turn runs.
@@ -195,17 +202,6 @@ impl Session {
             };
             let screen_row = area.y + (row - top) as u16;
             self.core.cta.register(Rect::new(area.x, screen_row, area.width, 1), command);
-        }
-
-        let queue_rows = self.core.queue_overlay_rows(width, area.height);
-        if queue_rows > 0 {
-            let overlay = Rect::new(area.x, area.bottom() - queue_rows, area.width, queue_rows);
-            self.core.cta.occlude(overlay);
-            let hint = crate::tui::core_tui::session::terminal_capabilities::queued_input_edit_hint();
-            let hint_row = Rect::new(area.x, area.bottom() - 1, area.width, 1);
-            self.core
-                .cta
-                .register_text(hint_row, hint, hint, CtaCommand::Action(Action::EditQueue));
         }
     }
 

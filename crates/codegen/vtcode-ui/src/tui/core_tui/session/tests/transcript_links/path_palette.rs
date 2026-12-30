@@ -411,20 +411,6 @@ fn transcript_shows_content_when_viewport_smaller_than_padding() {
     );
 }
 #[test]
-fn pty_busy_state_does_not_overlay_transcript_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
-    session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
-
-    let mut visible = vec![TranscriptLine::default(); 2];
-    session.overlay_queue_lines(&mut visible, VIEW_WIDTH);
-    let rendered: Vec<String> = visible.iter().map(|line| line_text(&line.line)).collect();
-
-    assert!(
-        !rendered.iter().any(|line| line.contains("Running...")),
-        "busy PTY state should not inject transcript status overlay"
-    );
-}
-#[test]
 fn narrow_lines_skip_redundant_wrap_in_decorate_detected_link_lines() {
     let line = Line::from(Span::raw("short link text"));
     let area = Rect::new(0, 0, 80, 1);

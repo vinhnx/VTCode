@@ -208,6 +208,17 @@ impl TranscriptItem {
             .is_some_and(|id| id.ends_with(vtcode_exec_events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX))
     }
 
+    /// Whether the turn waits for this command, so it can still move to the
+    /// background. One that waits for approval has not started, and a poll row
+    /// waits on a command that has a row of its own.
+    pub(in crate::desktop) fn runs_in_foreground(&self) -> bool {
+        self.is_running_tool()
+            && !self.awaiting_approval
+            && self.is_command_run_row()
+            && self.session_poll.is_none()
+            && !self.captures_detached_command()
+    }
+
     /// Observed run time: live for a running row, final once it settles.
     /// `None` for restored rows, whose start was never seen.
     pub(in crate::desktop) fn observed_elapsed(&self) -> Option<std::time::Duration> {

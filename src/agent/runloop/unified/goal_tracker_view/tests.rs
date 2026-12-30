@@ -48,13 +48,32 @@ fn paused_goals_explain_why_and_how_to_resume() {
 }
 
 #[test]
-fn finished_goal_reads_achieved_without_a_resume_hint() {
+fn an_achieved_goal_leaves_the_composer_but_stays_in_the_tracker() {
     let dir = tempfile::tempdir().unwrap();
     let mut tracker = tracker_with_goal(&dir, None);
+    assert!(goal_tracker_row(&tracker).is_some());
     assert!(tracker.complete());
-    let row = goal_tracker_row(&tracker).unwrap();
-    assert_eq!((row.tone, row.status.as_str()), (GoalTrackerTone::Complete, "Achieved"));
-    assert_eq!(row.detail, "Ship the release");
+    assert_eq!(goal_tracker_row(&tracker), None);
+    assert_eq!(tracker.status(), Some(GoalStatus::Complete));
+    let lines = goal_status_lines(&tracker).expect("/goal still reports it");
+    assert!(lines[0].1.contains("Ship the release"), "{lines:?}");
+}
+
+#[test]
+fn every_unfinished_goal_keeps_its_row() {
+    for reason in [
+        GoalPauseReason::User,
+        GoalPauseReason::NoProgress,
+        GoalPauseReason::ModelBlocked,
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tracker = tracker_with_goal(&dir, None);
+        assert!(tracker.pause_with_message(reason, "Waiting.".into()));
+        assert!(goal_tracker_row(&tracker).is_some());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = tracker_with_goal(&dir, Some(10)).goal_snapshot().unwrap();
+    assert!(row_for(GoalStatus::BudgetLimited, &snapshot).is_some());
 }
 
 #[test]

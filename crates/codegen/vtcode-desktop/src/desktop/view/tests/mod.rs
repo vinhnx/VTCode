@@ -17,6 +17,7 @@ pub(super) use serde_json::json;
 
 pub(super) use super::login_items::LoginItemStatus;
 pub(super) use super::navigation_history::{NavigationLocation, PendingNavigation};
+pub(super) use super::thread_lanes::test_services::{FakeService, accepted_handshake, take_launched};
 pub(super) use super::typography;
 pub(super) use super::{
     ActivityState, DesktopButtonExt, DesktopView, DiscardIntent, FixedRowSizeCache, MAX_UI_EVENTS_PER_TICK, Route,
@@ -47,6 +48,30 @@ fn next_request_after_refresh(
             return (method.to_string(), params);
         }
     }
+}
+
+/// The service that a thread switch started, past its handshake, with the
+/// thread it was asked to load.
+fn opened_thread(view: &Entity<DesktopView>, cx: &mut impl AppContext) -> (FakeService, String) {
+    let mut service = take_launched().expect("the thread opens in a service of its own");
+    view.update(cx, |view, cx| {
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::INITIALIZE.into(),
+                result: Some(accepted_handshake()),
+                error: None,
+            },
+            cx,
+        );
+    });
+    let mut loads = Vec::new();
+    while let Ok(BackendCommand::Request { method, params }) = service.requests.try_recv() {
+        if method == vtcode_desktop_protocol::method::SESSION_LOAD {
+            loads.push(params["sessionId"].as_str().expect("a load names its thread").to_owned());
+        }
+    }
+    assert_eq!(loads.len(), 1, "one click sends one load");
+    (service, loads.remove(0))
 }
 
 /// Settles Kit fade animations (e.g. `pick-model-fade`, 180ms) by moving the
@@ -850,6 +875,7 @@ mod take_latest;
 mod terminal_pane;
 mod theme_picker;
 mod themes_transcript;
+mod thread_lanes;
 mod thread_tabs;
 mod toolbar_glass;
 mod transcript_follow;

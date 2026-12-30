@@ -126,6 +126,14 @@ impl<'a> InlineQueueState<'a> {
         self.mark_sync_dirty();
     }
 
+    /// Drop every queued input at the user's request.
+    pub(crate) fn clear(&mut self) {
+        self.queued_inputs.clear();
+        *self.prefer_latest_once = false;
+        *self.paused = false;
+        self.mark_sync_dirty();
+    }
+
     /// Whether the preserved queue is paused after an interrupt. While
     /// paused, entries stay visible in the overlay but the driver must not
     /// auto-dispatch them; a fresh submission resumes via [`Self::resume`].

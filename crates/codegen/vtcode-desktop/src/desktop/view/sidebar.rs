@@ -119,7 +119,7 @@ impl DesktopView {
                         )
                         .icon(IconName::X)
                         .accessibility_label(rust_i18n::t!(i18n::NAVIGATION_CLOSE_THREAD).to_string())
-                        .desktop_disabled(self.selected_session_id.is_none() || !self.new_thread_available())
+                        .desktop_disabled(!self.close_thread_available())
                         .dispatches_desktop_action(CloseSession, self.focus_handle.clone()),
                 ),
         );
@@ -227,6 +227,7 @@ impl DesktopView {
             pins: &self.preferences.pinned,
             tags: &self.preferences.workspace_tags,
             current_workspace: self.workspace.as_ref().and_then(|path| path.to_str()),
+            attention: &|session| self.session_attention(session),
         };
         let section_rows =
             Rc::new(sidebar_rows(&session_rows, &section_context, &self.preferences.sidebar_organization));
@@ -341,7 +342,7 @@ impl DesktopView {
                                         let selected = view.selected_session_id.as_deref() == Some(&session_id);
                                         let label = session_display_title(&session_id, session.title.as_deref());
                                         let running = view.is_session_running(&session_id);
-                                        let attention = session.needs_attention;
+                                        let attention = view.session_attention(session);
                                         // A live marker takes the age's place.
                                         let age = (show_age && !running && attention.is_none())
                                             .then(|| compact_age(session.updated_at, now))

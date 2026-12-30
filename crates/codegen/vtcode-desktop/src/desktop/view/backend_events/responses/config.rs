@@ -3,6 +3,37 @@
 use super::*;
 
 impl DesktopView {
+    /// Ask a service that just connected for what the window still needs.
+    fn request_discovery(&mut self) {
+        let window_ready = self.session_list.session_list_received && self.config_page.cli_config_settings.is_some();
+        let mut requests = Vec::new();
+        if self.session_load.opening.is_none() {
+            // A load refreshes the configuration when it completes.
+            requests.push(protocol::method::CONFIG_DISCOVER);
+        }
+        if !window_ready {
+            requests.push(protocol::method::CONFIG_SETTINGS_READ);
+        }
+        // A restarted workspace keeps the last list on screen until this one.
+        if !window_ready || self.models.is_empty() {
+            requests.push(protocol::method::CONFIG_MODELS);
+        }
+        let mut queued = requests.into_iter().all(|method| self.request(method, json!({})));
+        if !window_ready {
+            // The page resets on workspace change in `prepare_workspace`;
+            // discovery re-requests the current depth either way.
+            queued = queued && self.request_session_list(self.session_list.session_list_limit);
+            if queued {
+                self.request_update_status();
+            } else {
+                self.session_list.session_list_failed = true;
+            }
+        }
+        if !queued {
+            self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
+        }
+    }
+
     pub(super) fn handle_config_response(&mut self, method: &str, result: &Value, cx: &mut Context<Self>) -> bool {
         match method {
             protocol::method::WORKSPACE_REVIEW => {
@@ -25,31 +56,9 @@ impl DesktopView {
                         self.service_info = Some(info);
                         self.status = rust_i18n::t!("app.service.connected_service").to_string();
                         vtcode_commons::startup_trace::record_milestone("desktop_backend_ready");
-                        let mut discovery_queued = true;
-                        for method in [
-                            protocol::method::CONFIG_DISCOVER,
-                            protocol::method::CONFIG_SETTINGS_READ,
-                            protocol::method::CONFIG_MODELS,
-                        ] {
-                            if !self.request(method, json!({})) {
-                                self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
-                                discovery_queued = false;
-                                break;
-                            }
-                        }
-                        // The page resets on workspace change in
-                        // `prepare_workspace`; discovery re-requests the
-                        // current depth either way.
-                        let limit = self.session_list.session_list_limit;
-                        if discovery_queued && !self.request_session_list(limit) {
-                            self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
-                            discovery_queued = false;
-                        }
-                        if discovery_queued {
-                            self.request_update_status();
-                        } else {
-                            self.session_list.session_list_failed = true;
-                        }
+                        // The thread the user waits for goes first.
+                        self.advance_opening(cx);
+                        self.request_discovery();
                     }
                     _ => {
                         self.service_info = None;
@@ -57,6 +66,7 @@ impl DesktopView {
                         self.fail_pending_navigation();
                         self.error = Some(rust_i18n::t!("app.service.invalid_init").to_string());
                         self.status = rust_i18n::t!("app.service.init_failed").to_string();
+                        self.abandon_opening(cx);
                     }
                 }
             }
@@ -189,8 +199,10 @@ impl DesktopView {
                     // provider/model under the same session id; keep the
                     // thread, transcript, and tabs.
                     let model = snapshot.model.clone();
+                    for known in &mut self.models {
+                        known.current = known.provider == snapshot.provider && known.id == snapshot.model;
+                    }
                     self.configuration = Some(snapshot);
-                    self.models.clear();
                     let _ = self.request(protocol::method::CONFIG_MODELS, json!({}));
                     self.status = rust_i18n::t!("app.service.switched_model", model = model.as_str()).to_string();
                 }

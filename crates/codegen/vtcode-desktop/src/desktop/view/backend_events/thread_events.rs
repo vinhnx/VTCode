@@ -191,7 +191,7 @@ impl DesktopView {
                 self.turn_lifecycle.stop_notice = None;
                 self.turn_lifecycle.active_turn_id = notification.turn_id;
                 self.turn_lifecycle.recorded_turn_id = recorded_turn_id;
-                self.turn_lifecycle.active_turn_started_at = Some(Instant::now());
+                self.turn_lifecycle.active_turn_started_at = Some(self.event_time());
                 self.set_selected_session_completed(false);
                 // The turn starts in the model phase; the shimmer mirrors the
                 // CLI "Waiting for model" label until the first tool call.
@@ -210,11 +210,10 @@ impl DesktopView {
                 self.transcript.end_request_turn(&turn);
                 self.transcript.settle_unanswered_turn(&turn);
                 self.transcript.combine_request_cards(&LiveTurn::default(), false);
-                let elapsed = self
-                    .turn_lifecycle
-                    .active_turn_started_at
-                    .take()
-                    .map(|started| humanize_elapsed(started.elapsed().as_secs().cast_signed()));
+                let ended_at = self.event_time();
+                let elapsed = self.turn_lifecycle.active_turn_started_at.take().map(|started| {
+                    humanize_elapsed(ended_at.saturating_duration_since(started).as_secs().cast_signed())
+                });
                 if let (Some(turn_id), Some(final_id), Some(timestamp)) =
                     (notification.turn_id.as_deref(), resolved_final.as_deref(), &event.completed_at)
                     && let Ok(timestamp) = chrono::DateTime::parse_from_rfc3339(timestamp)

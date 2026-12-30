@@ -27,14 +27,15 @@ fn session_copy_is_localized_for_every_language() {
             "app.session.unsent_blocks_change",
             "app.session.running_thread_label",
             "app.session.running_switch_title",
-            "app.session.running_switch_new_body",
-            "app.session.running_switch_load_body",
             "app.session.running_switch_close_body",
             "app.session.running_switch_queue_warning",
             "app.session.running_switch_stop",
             "app.session.running_switch_stopping",
-            "app.session.running_switch_failed",
+            "app.session.running_close_failed",
             "app.session.delete_selected_blocked",
+            "app.session.delete_running_blocked",
+            "app.session.quit_confirm_threads_one",
+            "app.session.quit_confirm_threads_other",
         ] {
             let value = rust_i18n::t!(key, locale = locale).to_string();
             assert!(!value.is_empty(), "{locale}/{key}");

@@ -335,17 +335,11 @@ fn sticky_prompt_grapheme_preview_does_not_split_joined_emoji() {
 }
 
 #[test]
-fn sticky_prompt_queue_overlay_and_selection_exclude_header() {
+fn sticky_prompt_selection_excludes_header() {
     let mut session = history();
-    session.push_queued_input("queued draft".into());
     let before = render(&mut session, AREA);
     assert_eq!(header_text(&before, AREA), "same prompt");
     let body = session.transcript_area().unwrap();
-    let body_text = (body.y..body.bottom())
-        .map(|row| header_text(&before, Rect::new(body.x, row, body.width, 1)))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(body_text.contains("queued draft"));
     session.mouse_selection.start_selection(body.x, body.y + 1);
     session.mouse_selection.update_selection(body.x + 5, AREA.y);
     let mut highlighted = before.clone();

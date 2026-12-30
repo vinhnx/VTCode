@@ -344,10 +344,12 @@ fn background_indicator_hit_targets_status_text() {
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
     let lines = rendered_app_session_lines(&mut session, 20);
     assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("Waiting on 1 agent... · ↓ or Alt+S background tasks")),
-        "a separator keeps the status and its hint apart: {lines:?}"
+        lines.iter().any(|line| line.starts_with("Agents 1 running")),
+        "the stack row carries the status: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with("↓ or Alt+S background tasks")),
+        "the status line keeps only its hint: {lines:?}"
     );
 
     let hits = background_hits(&session);

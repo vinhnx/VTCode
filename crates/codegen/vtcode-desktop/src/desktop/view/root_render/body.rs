@@ -51,7 +51,7 @@ impl DesktopView {
                     let _ = view.create_session_from_ui(window, cx);
                 }))
             })
-            .when(self.selected_session_id.is_some() && self.new_thread_available(), |body| {
+            .when(self.close_thread_available(), |body| {
                 body.on_action(cx.listener(|view, _: &CloseSession, window, cx| {
                     view.close_active_route(window, cx);
                     let _ = view.close_session_from_ui(window, cx);
@@ -258,11 +258,11 @@ impl DesktopView {
             .on_action(cx.listener(|view, _: &OpenAddContext, window, cx| view.open_add_context(window, cx)))
             .on_action(cx.listener(|view, _: &OpenSettings, window, cx| view.toggle_settings(window, cx)))
             .on_action(cx.listener(|view, _: &AboutApplication, window, cx| view.open_about(window, cx)))
-            .on_action(cx.listener(|view, action: &tabs::CloseThreadTab, window, cx| {
-                view.close_tab(&action.session_id, window, cx)
-            }))
-            .on_action(cx.listener(|view, action: &tabs::CloseOtherThreadTabs, window, cx| {
-                view.close_other_tabs(&action.session_id, window, cx)
+            .on_action(
+                cx.listener(|view, action: &tabs::CloseThreadTab, _window, cx| view.close_tab(&action.session_id, cx)),
+            )
+            .on_action(cx.listener(|view, action: &tabs::CloseOtherThreadTabs, _window, cx| {
+                view.close_other_tabs(&action.session_id, cx)
             }))
             .on_action(
                 cx.listener(|view, action: &tabs::CopyThreadTitle, _, cx| {

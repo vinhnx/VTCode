@@ -572,7 +572,7 @@ impl DesktopView {
         let prompt = entry.prompt.clone();
         self.prompt_queue.editing_queue_echo_id = Some(echo_id.to_string());
         self.clear_error();
-        self.prompt_queue.queue_edit_input.update(cx, |input, cx| {
+        self.queue_edit_input.update(cx, |input, cx| {
             input.set_value(prompt, window, cx);
             input.focus(window, cx);
             input.select_all(window, cx);
@@ -654,7 +654,7 @@ impl DesktopView {
         let Some(echo_id) = self.prompt_queue.editing_queue_echo_id.clone() else {
             return;
         };
-        let text = self.prompt_queue.queue_edit_input.read(cx).value().trim().to_string();
+        let text = self.queue_edit_input.read(cx).value().trim().to_string();
         if text.is_empty() {
             self.error = Some("Queued prompt cannot be empty.".to_string());
             cx.notify();

@@ -260,6 +260,8 @@ pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> R
         webmcp: Mutex::new(None),
     };
     context.state.lock().await.release_notes_warm = Some(spawn_release_notes_warm());
+    context.live.seed_models().await;
+    live_config::refresh_discovered_models(&context);
     crate::startup::spawn_system_prompt_size_check(startup.config.clone(), startup.workspace.clone());
     // An in-app install keeps the superseded bundle aside so the service that
     // performed the swap is not running from a directory being deleted. Now
@@ -326,10 +328,31 @@ fn spawn_update_status_response(
     mut warm: watch::Receiver<()>,
     notifications: mpsc::Sender<OutboundNotification>,
 ) {
-    tokio::spawn(async move {
+    let status = async move {
         while warm.changed().await.is_ok() {}
-        let encoded = update_status_snapshot()
-            .and_then(|status| Ok(protocol::success_response(id.clone(), serde_json::to_value(status)?)?))
+        Ok(serde_json::to_value(update_status_snapshot()?)?)
+    };
+    spawn_response(id, protocol::method::UPDATE_STATUS, status, notifications);
+}
+
+/// Whether `composer/resources` can be answered beside the request loop. The
+/// loop answers it otherwise, with the reason.
+async fn may_read_resources(context: &ServiceContext) -> bool {
+    context.state.lock().await.initialized && ensure_no_active_turn(context).await.is_ok()
+}
+
+/// Answer a request from its own task, for work that must not hold up the
+/// requests behind it.
+fn spawn_response(
+    id: RequestId,
+    method: &'static str,
+    result: impl Future<Output = Result<Value>> + Send + 'static,
+    notifications: mpsc::Sender<OutboundNotification>,
+) {
+    tokio::spawn(async move {
+        let encoded = result
+            .await
+            .and_then(|value| Ok(protocol::success_response(id.clone(), value)?))
             .map_or_else(
                 |error| {
                     let message = sanitize_public_error(&error.to_string());
@@ -339,12 +362,11 @@ fn spawn_update_status_response(
             );
         match encoded {
             Ok(frame) => {
-                let method = protocol::method::UPDATE_STATUS;
                 let _disconnected = notifications
                     .send(OutboundNotification::Frame { method, frame, generation: None })
                     .await;
             }
-            Err(error) => tracing::warn!(target: "vtcode.desktop", %error, "failed to encode update status"),
+            Err(error) => tracing::warn!(target: "vtcode.desktop", method, %error, "failed to encode a response"),
         }
     });
 }
@@ -390,6 +412,19 @@ where
             spawn_update_status_response(request.id, warm, context.notifications.clone());
             return Ok(true);
         }
+    }
+
+    // Reading every skill and plugin takes a while on a cold disk. It needs no
+    // session, so the requests behind it, such as a prompt, go first.
+    if request.method == protocol::method::COMPOSER_RESOURCES && may_read_resources(context).await {
+        let workspace = context.workspace.clone();
+        spawn_response(
+            request.id,
+            protocol::method::COMPOSER_RESOURCES,
+            async move { Ok(serde_json::to_value(composer_resources::discover_bounded(workspace).await?)?) },
+            context.notifications.clone(),
+        );
+        return Ok(true);
     }
 
     let response = if request.method == protocol::method::SHUTDOWN {

@@ -7,7 +7,7 @@ use vtcode_exec_events::{
     goal::{GoalSnapshot, GoalState, GoalUpdatedEvent},
 };
 
-fn snapshot(objective: &str, state: GoalState) -> GoalSnapshot {
+pub(super) fn snapshot(objective: &str, state: GoalState) -> GoalSnapshot {
     GoalSnapshot {
         goal_id: "goal-1".into(),
         state,
@@ -640,4 +640,37 @@ fn goal_bar_keeps_label_objective_and_actions_on_one_line(cx: &mut TestAppContex
         }
     })
     .unwrap();
+}
+
+/// An achieved goal leaves the composer by itself, live and after a reload. The
+/// transcript says so once; goals the user can still act on stay.
+#[gpui_kit::test]
+fn an_achieved_goal_clears_itself(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    let updated = |state| {
+        VersionedThreadEvent::new(ThreadEvent::GoalUpdated(Box::new(GoalUpdatedEvent {
+            goal: Some(snapshot("Ship it", state)),
+        })))
+    };
+    view.update(cx, |view, _| {
+        for state in [
+            GoalState::Active,
+            GoalState::Paused,
+            GoalState::Blocked,
+            GoalState::BudgetLimited,
+        ] {
+            view.set_goal_snapshot(Some(snapshot("Ship it", state)));
+            assert_eq!(view.goal_bar.goal_snapshot.as_ref().map(|goal| goal.state), Some(state));
+        }
+        view.goal_bar.goal_expanded = true;
+        view.set_goal_snapshot(Some(snapshot("Ship it", GoalState::Complete)));
+        assert!(view.goal_bar.goal_snapshot.is_none());
+        assert!(!view.goal_bar.goal_expanded, "the next goal opens compact");
+
+        view.restore_goal_snapshot(&[updated(GoalState::Active), updated(GoalState::Complete)]);
+        assert!(view.goal_bar.goal_snapshot.is_none());
+        let items = view.transcript.items().count();
+        view.note_goal_transition(Some(&snapshot("Ship it", GoalState::Complete)));
+        assert_eq!(view.transcript.items().count(), items, "a restored completion is not news");
+    });
 }

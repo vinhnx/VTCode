@@ -213,6 +213,10 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
             let params = parse_params(&request.params)?;
             Ok((turn_queue::remove_queued_turn(context, params).await?, false))
         }
+        method::TURN_QUEUE_CLEAR => {
+            let params = parse_params(&request.params)?;
+            Ok((turn_queue::clear_queue(context, params).await?, false))
+        }
         method::TURN_QUEUE_RESUME => {
             let params = parse_params(&request.params)?;
             Ok((turn_queue::resume_queue(context, params).await?, false))

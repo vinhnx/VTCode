@@ -144,10 +144,9 @@ impl DesktopView {
         self.confirm_dialogs.running_confirm.is_some() || self.armed_running_switch.is_some()
     }
 
-    /// Whether a session change may proceed via the stop-then-proceed
-    /// confirm: a turn is running, but nothing else blocks the deferred send
-    /// once the turn stops (same transition gate as `submit_allowed`, plus
-    /// the retained-draft guard the deferred send inherits).
+    /// Whether closing the running thread may proceed via the
+    /// stop-then-proceed confirm: a turn is running, but nothing else blocks
+    /// the deferred send once the turn stops.
     pub(super) fn running_switch_available(&self) -> bool {
         self.running
             && !self.running_switch_pending()
@@ -157,29 +156,32 @@ impl DesktopView {
             && self.submissions.retained_submission.is_none()
     }
 
-    /// Whether the New-thread action is reachable: idle sends immediately,
-    /// a running turn opens the stop-then-proceed confirm instead.
+    /// Whether the New-thread action is reachable. A running turn does not
+    /// matter: the new thread opens beside it.
     pub(super) fn new_thread_available(&self) -> bool {
-        (self.session_change_allowed(None) || self.running_switch_available()) && !self.running_switch_pending()
+        if self.selected_session_id.is_some() {
+            self.thread_switch_allowed()
+        } else {
+            self.session_change_allowed(None) && !self.running_switch_pending()
+        }
     }
 
-    /// Whether loading `session_id` is reachable. The already-selected
-    /// session never routes through the confirm: reloading it mid-turn is a
-    /// no-op the modal copy cannot describe.
+    /// Whether the selected thread may close now, directly or after the user
+    /// confirms that its turn stops.
+    pub(super) fn close_thread_available(&self) -> bool {
+        self.selected_session_id.is_some()
+            && !self.running_switch_pending()
+            && (self.session_change_allowed(None) || self.running_switch_available())
+    }
+
+    /// Whether showing `session_id` is reachable. Choosing the shown thread
+    /// reloads it, which needs it idle.
     pub(super) fn load_session_available(&self, session_id: &str) -> bool {
-        if self.running_switch_pending() {
-            return false;
-        }
         if self.selected_session_id.as_deref() == Some(session_id) {
-            return self.session_change_allowed(Some(session_id));
+            return !self.running_switch_pending() && self.session_change_allowed(Some(session_id));
         }
-        self.session_change_allowed(Some(session_id)) || self.running_switch_available()
-    }
-
-    /// Whether `session_id` owns the live turn. The service runs a single
-    /// session, so only the selected session can read as running.
-    pub(super) fn is_session_running(&self, session_id: &str) -> bool {
-        self.running && self.selected_session_id.as_deref() == Some(session_id)
+        self.thread_switch_allowed()
+            && (self.selected_session_id.is_some() || self.submissions.retained_submission.is_none())
     }
 
     pub(super) fn request_session_change(
@@ -210,7 +212,11 @@ impl DesktopView {
         sent
     }
 
+    /// Show an empty thread. The current one stays open beside it.
     pub(super) fn begin_new_thread(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.selected_session_id.is_some() {
+            return self.open_picked_thread(None, cx);
+        }
         if !self.session_change_allowed(None) {
             if self.submissions.retained_submission.is_some() && self.session_change_idle() {
                 self.error = Some(rust_i18n::t!("app.session.unsent_blocks_change").to_string());
@@ -218,57 +224,33 @@ impl DesktopView {
             }
             return false;
         }
-        if let Some(session_id) = self.selected_session_id.clone() {
-            if !self.request_session_change(
-                protocol::method::SESSION_CLOSE,
-                json!({ keys::SESSION_ID: session_id }),
-                cx,
-            ) {
-                return false;
-            }
-            self.session_load.pending_new_thread = true;
-        } else {
-            self.reset_preserving_composer_attachments();
-            self.clear_error();
-            self.record_current_navigation();
-            self.open_side_pane_for_empty_session(cx);
-        }
-        self.status = if self.session_load.pending_new_thread {
-            rust_i18n::t!(i18n::SESSION_PREPARING_NEW_THREAD).to_string()
-        } else {
-            rust_i18n::t!(i18n::SESSION_THREAD_READY).to_string()
-        };
+        self.reset_preserving_composer_attachments();
+        self.clear_error();
+        self.record_current_navigation();
+        self.open_side_pane_for_empty_session(cx);
+        self.status = rust_i18n::t!(i18n::SESSION_THREAD_READY).to_string();
         cx.notify();
         true
     }
 
-    /// UI entry for New thread: idle sends immediately, a running turn opens
-    /// the stop-then-proceed confirm, anything else falls through to the raw
-    /// path (which reports the retained-draft block itself). Returns whether
-    /// the intent was accepted (sent or confirming).
+    /// UI entry for New thread. Returns whether it opened.
     pub(super) fn create_session_from_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.running_switch_pending() {
             return false;
         }
-        if !self.session_change_allowed(None) && self.running_switch_available() {
-            self.open_running_confirm(RunningSwitchIntent::NewThread, window, cx);
-            true
-        } else {
-            let started = self.begin_new_thread(cx);
-            if started {
-                self.focus_composer(window, cx);
-            }
-            started
+        let started = self.begin_new_thread(cx);
+        if started {
+            self.focus_composer(window, cx);
         }
+        started
     }
 
     pub(super) fn load_session(&mut self, session_id: String, cx: &mut Context<Self>) -> bool {
         self.request_session_change(protocol::method::SESSION_LOAD, json!({ keys::SESSION_ID: session_id }), cx)
     }
 
-    /// UI entry for thread switching. Returns true only when the load request
-    /// was actually sent: opening the confirm returns false so panels stay
-    /// open behind the modal.
+    /// UI entry for thread switching. Returns whether the thread is shown or
+    /// on its way.
     pub(super) fn load_session_from_ui(
         &mut self,
         session_id: String,
@@ -278,29 +260,17 @@ impl DesktopView {
         if self.running_switch_pending() {
             return false;
         }
-        if !self.session_change_allowed(Some(&session_id))
-            && self.selected_session_id.as_deref() != Some(session_id.as_str())
-            && self.running_switch_available()
-        {
-            self.open_running_confirm(
-                RunningSwitchIntent::LoadSession { target: session_id, untab: Vec::new() },
-                window,
-                cx,
-            );
-            false
-        } else {
-            let loading = self.load_session(session_id, cx);
-            if loading {
-                self.uncover_conversation(window, cx);
-            }
-            loading
+        let opened = self.open_picked_thread(Some(session_id), cx);
+        if opened {
+            self.uncover_conversation(window, cx);
         }
+        opened
     }
 
     /// Open a thread from any navigation row (sidebar, Pinned section). Anchors
     /// the keyboard highlight first so the next arrow press continues from the
-    /// row the user just clicked, and only dismisses panels when a load was
-    /// actually sent — a running-confirm must keep its backdrop.
+    /// row the user just clicked, and only dismisses panels when the thread
+    /// opens.
     pub(super) fn open_session_row(&mut self, session_id: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.session_list.keyboard_focused_session = Some(session_id.clone());
         if !self.load_session_from_ui(session_id, window, cx) {
@@ -469,15 +439,15 @@ impl DesktopView {
             self.request_session_change(protocol::method::SESSION_CLOSE, json!({ keys::SESSION_ID: session_id }), cx);
     }
 
-    /// UI entry for Close thread, with the same idle/running/blocked routing
-    /// as [`Self::create_session_from_ui`]. Returns whether the intent was
+    /// UI entry for Close thread: idle sends at once, a running turn asks
+    /// first, because closing ends it. Returns whether the intent was
     /// accepted (sent or confirming).
     pub(super) fn close_session_from_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.running_switch_pending() {
             return false;
         }
         if self.selected_session_id.is_some() && !self.session_change_allowed(None) && self.running_switch_available() {
-            self.open_running_confirm(RunningSwitchIntent::CloseSession, window, cx);
+            self.open_running_confirm(window, cx);
             true
         } else {
             let already_closing = self.session_load.session_request == Some(protocol::method::SESSION_CLOSE);
@@ -517,6 +487,19 @@ impl DesktopView {
         self.session_load.history_page_error = None;
     }
 
+    /// Drop what names rows of the shown transcript.
+    pub(super) fn clear_transcript_marks(&mut self) {
+        self.transcript_view.keyboard_focused_message = None;
+        self.transcript_view.transcript_flash = None;
+        self.transcript_view.transcript_flash_generation =
+            self.transcript_view.transcript_flash_generation.wrapping_add(1);
+        self.transcript_view.hovered_message = None;
+        self.transcript_view.command_output_scrolls.clear();
+        self.transcript_view.filter_matches = None;
+        self.tool_tail_cache.clear();
+        self.activity_digest_cache.clear();
+    }
+
     /// Clear session-owned projections together so another conversation cannot inherit them.
     ///
     /// Zen is app-level, not session-owned: a thread creation or switch must
@@ -527,16 +510,8 @@ impl DesktopView {
         self.ui_progress_active = false;
         self.cancel_session_load_task();
         self.active_primary_agent_display = None;
-        self.transcript_view.keyboard_focused_message = None;
-        self.transcript_view.transcript_flash = None;
-        self.transcript_view.transcript_flash_generation =
-            self.transcript_view.transcript_flash_generation.wrapping_add(1);
-        self.transcript_view.hovered_message = None;
-        self.transcript_view.command_output_scrolls.clear();
-        self.tool_tail_cache.clear();
-        self.activity_digest_cache.clear();
+        self.clear_transcript_marks();
         self.transcript_view.transcript_layout_settled = false;
-        self.transcript_view.filter_matches = None;
         self.transcript.clear();
         self.clear_restored_activity();
         self.session_load.history_start_index = 0;
@@ -578,7 +553,7 @@ impl DesktopView {
         self.submissions.first_submission = None;
         self.clear_queue_state();
         self.session_load.session_request = None;
-        self.session_load.pending_new_thread = false;
+        self.session_load.opening = None;
         self.interrupt_armed_running_switch();
         self.interrupt_quit_confirm();
         self.submissions.retained_submission = None;
@@ -614,12 +589,14 @@ impl DesktopView {
     }
 
     pub(super) fn request(&self, method: &str, params: Value) -> bool {
-        self.backend.as_ref().is_some_and(|backend| {
-            backend
-                .commands
-                .try_send(BackendCommand::Request { method: method.to_string(), params })
-                .is_ok()
-        })
+        let sent = self
+            .backend
+            .as_ref()
+            .is_some_and(|backend| send_request(&backend.commands, method, params));
+        if sent {
+            self.lanes.requested(method);
+        }
+        sent
     }
 
     /// Request the recent-thread list with an explicit page limit, newest
@@ -675,13 +652,23 @@ impl DesktopView {
                                 .and_then(|existing| existing.title.clone());
                         }
                     }
+                    // A new parked thread is not in the archive that this
+                    // service reads until its first turn is saved.
+                    let parked: Vec<SessionSummary> = std::mem::take(&mut self.session_list.sessions)
+                        .into_iter()
+                        .filter(|known| {
+                            self.is_session_parked(&known.session_id)
+                                && !refreshed.iter().any(|listed| listed.session_id == known.session_id)
+                        })
+                        .collect();
+                    let received = refreshed.len();
+                    drop(refreshed.splice(0..0, parked));
                     self.session_list.sessions = refreshed;
                     // An exact-limit hit below the maximum may hide older
                     // threads. An exact multiple costs one empty refetch;
                     // over-limit answers (older servers ignore the limit)
                     // read as complete.
-                    self.session_list.session_list_has_older = self.session_list.sessions.len()
-                        == self.session_list.session_list_limit
+                    self.session_list.session_list_has_older = received == self.session_list.session_list_limit
                         && self.session_list.session_list_limit < protocol::MAX_SESSION_LIST_LIMIT;
                     self.prune_tabs();
                     self.continue_pending_workspace_navigation(cx);

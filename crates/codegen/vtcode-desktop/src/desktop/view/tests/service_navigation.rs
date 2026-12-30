@@ -322,6 +322,7 @@ fn malformed_acknowledgement_retains_unconfirmed_submission(cx: &mut TestAppCont
 fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    let mut service = None;
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
@@ -330,16 +331,12 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
         });
         window.render_frame(cx);
         window.press("cmd-n", cx);
+        assert!(view.read(cx).selected_session_id.is_none(), "a new thread opens beside the current one");
+        assert!(requests.try_recv().is_err());
+        service = take_launched();
         view.update(cx, |view, cx| {
-            view.handle_backend_event(
-                BackendEvent::Response {
-                    method: vtcode_desktop_protocol::method::SESSION_CLOSE.into(),
-                    result: Some(json!({ "closed": true })),
-                    error: None,
-                },
-                cx,
-            );
-            view.selected_session_id = Some("session".into());
+            view.session_load.session_request = None;
+            view.selected_session_id = Some("other".into());
             cx.notify();
         });
         window.render_frame(cx);
@@ -355,11 +352,10 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
             )
         });
         view.update(cx, |view, _| {
-            view.selected_session_id = Some("session".into());
+            view.selected_session_id = Some("other".into());
             view.running = true;
             view.turn_lifecycle.active_turn_id = Some("turn".into());
         });
-        window.press("cmd-n", cx);
         window.press("cmd-shift-w", cx);
         window.press("escape", cx);
         assert!(view.read(cx).running, "Escape without an overlay must not cancel a run");
@@ -369,22 +365,20 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
         assert!(view.read(cx).turn_lifecycle.cancel_request_sent);
     })
     .unwrap();
+    let mut service = service.expect("the new thread has a service of its own");
     for expected in [
-        vtcode_desktop_protocol::method::SESSION_CLOSE,
+        vtcode_desktop_protocol::method::INITIALIZE,
         vtcode_desktop_protocol::method::SESSION_CLOSE,
         vtcode_desktop_protocol::method::TURN_CANCEL,
         vtcode_desktop_protocol::method::EXEC_FORCE_CANCEL,
     ] {
-        let (method, params) = next_request_after_refresh(&mut requests);
+        let (method, params) = next_request_after_refresh(&mut service.requests);
         assert_eq!(method, expected);
         if method == vtcode_desktop_protocol::method::TURN_CANCEL {
-            assert_eq!(
-                params,
-                json!({ "sessionId": "session", "turnId": "turn", "clearQueue": false, "force": false })
-            );
+            assert_eq!(params, json!({ "sessionId": "other", "turnId": "turn", "clearQueue": false, "force": false }));
         }
     }
-    assert!(requests.try_recv().is_err(), "active work blocks session changes for shortcuts too");
+    assert!(service.requests.try_recv().is_err(), "active work blocks session changes for shortcuts too");
 }
 
 #[gpui_kit::test]
@@ -453,11 +447,9 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
         window.click("navigate-back", cx);
     })
     .unwrap();
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("back button should load the previous thread");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "previous-session" }));
+    let (_service, opened) = opened_thread(&view, cx);
+    assert_eq!(opened, "previous-session");
+    assert!(requests.try_recv().is_err(), "the thread shown before is not told");
 
     view.update(cx, |view, cx| {
         view.handle_backend_event(
@@ -471,7 +463,7 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
             },
             cx,
         );
-        assert_eq!(view.selected_session_id.as_deref(), Some("current-session"));
+        assert_eq!(view.selected_session_id.as_deref(), Some("previous-session"));
         assert_eq!(view.session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
     });
     cx.run_until_parked();
@@ -488,9 +480,12 @@ fn navigation_toolbar_and_shortcuts_traverse_thread_history(cx: &mut TestAppCont
         window.press("cmd-]", cx);
     })
     .unwrap();
-    let (method, params) = next_request_after_refresh(&mut requests);
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "current-session" }));
+    view.update(cx, |view, _| {
+        assert_eq!(view.selected_session_id.as_deref(), Some("current-session"));
+        assert_eq!(view.navigation_history.back_index(), Some(0));
+        assert!(view.session_load.opening.is_none(), "a thread that stayed open needs no load");
+    });
+    assert!(take_launched().is_none());
 }
 
 fn mouse_history_fixture(
@@ -551,11 +546,9 @@ fn mouse_navigation_buttons_still_traverse_thread_history(cx: &mut TestAppContex
 
     let (window, view, mut requests) = mouse_history_fixture(cx);
     press_mouse_navigation(window, NavigationDirection::Back, cx);
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("mouse back button should load the previous thread");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "mouse-previous" }));
+    let (_service, opened) = opened_thread(&view, cx);
+    assert_eq!(opened, "mouse-previous");
+    assert!(requests.try_recv().is_err(), "the thread shown before is not told");
 
     view.update(cx, |view, cx| {
         view.handle_backend_event(
@@ -581,13 +574,14 @@ fn mouse_navigation_buttons_still_traverse_thread_history(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     press_mouse_navigation(window, NavigationDirection::Forward, cx);
-    let (method, params) = next_request_after_refresh(&mut requests);
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "mouse-current" }));
+    view.update(cx, |view, _| {
+        assert_eq!(view.selected_session_id.as_deref(), Some("mouse-current"));
+        assert!(view.session_load.opening.is_none(), "a thread that stayed open needs no load");
+    });
 }
 
 #[gpui_kit::test]
-fn navigating_back_to_a_blank_thread_closes_the_service_session(cx: &mut TestAppContext) {
+fn navigating_back_to_a_blank_thread_opens_one_at_once(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(2);
     cx.update_window(window, |_, window, cx| {
@@ -600,29 +594,13 @@ fn navigating_back_to_a_blank_thread_closes_the_service_session(cx: &mut TestApp
                 .record(NavigationLocation { workspace, session_id: Some("current".into()) });
             view.selected_session_id = Some("current".into());
             view.navigate_back(cx);
-            assert_eq!(view.selected_session_id.as_deref(), Some("current"));
-            assert_eq!(view.pending_navigation.map(|pending| pending.target_index), Some(0));
-        });
-        window.render_frame(cx);
-        assert_eq!(window.find("new-thread-pending").role(), Some(gpui_kit::Role::Status));
-        let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-            panic!("close")
-        };
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-        assert_eq!(params, json!({ "sessionId": "current" }));
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(
-                BackendEvent::Response {
-                    method: vtcode_desktop_protocol::method::SESSION_CLOSE.into(),
-                    result: Some(json!({ "closed": true })),
-                    error: None,
-                },
-                cx,
-            );
             assert!(view.selected_session_id.is_none());
             assert!(view.pending_navigation.is_none());
             assert_eq!(view.navigation_history.forward_index(), Some(1));
         });
+        window.render_frame(cx);
+        assert!(window.try_find("welcome").is_some());
+        assert!(requests.try_recv().is_err(), "the thread shown before stays open");
     })
     .unwrap();
 }

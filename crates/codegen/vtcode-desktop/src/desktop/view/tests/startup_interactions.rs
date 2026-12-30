@@ -253,12 +253,13 @@ fn first_send_creates_one_session_then_submits_the_captured_message(cx: &mut Tes
 }
 
 #[gpui_kit::test]
-fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAppContext) {
+fn new_thread_opens_at_once_and_creates_a_session_on_first_send(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
+            view.workspace = Some(std::env::temp_dir());
             view.selected_session_id = Some("old".into());
             view.transcript.push(TranscriptItem::new(
                 "old-message".into(),
@@ -272,89 +273,29 @@ fn new_thread_shows_pending_then_creates_a_runtime_on_first_send(cx: &mut TestAp
             view.composer_panel
                 .composer
                 .update(cx, |input, cx| input.set_value("New draft", window, cx));
-            let _ = view.begin_new_thread(cx);
-        });
-        window.render_frame(cx);
-        let pending = window.find("new-thread-pending");
-        assert_eq!(pending.role(), Some(gpui_kit::Role::Status));
-        assert_eq!(pending.label(), Some("Preparing a new thread…"));
-        assert!(window.try_find("message-old-message").is_none());
-        assert_eq!(
-            view.read(cx).selected_session_id.as_deref(),
-            Some("old"),
-            "old session remains recoverable until close succeeds"
-        );
-        view.update(cx, |view, cx| {
-            view.composer_panel
-                .composer
-                .update(cx, |input, cx| input.set_value("Edited while closing", window, cx));
-            view.handle_backend_event(
-                BackendEvent::Response {
-                    method: vtcode_desktop_protocol::method::SESSION_CLOSE.into(),
-                    result: Some(json!({ "closed": true })),
-                    error: None,
-                },
-                cx,
-            );
+            assert!(view.begin_new_thread(cx));
             assert!(view.selected_session_id.is_none());
             assert!(view.transcript.is_empty());
             assert_eq!(view.attachment_panel.attachments[0].path, "notes.txt");
-            assert_eq!(view.composer_panel.composer.read(cx).value(), "Edited while closing");
+            assert_eq!(view.composer_panel.composer.read(cx).value(), "New draft");
         });
         window.render_frame(cx);
-        assert!(window.try_find("new-thread-pending").is_none());
+        assert!(window.try_find("message-old-message").is_none());
         assert!(window.try_find("welcome").is_some());
-        let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-            panic!("close")
+        assert!(requests.try_recv().is_err(), "the old thread is left alone");
+        let mut service = take_launched().expect("the new thread has a service of its own");
+        let BackendCommand::Request { method, .. } = service.requests.try_recv().unwrap() else {
+            panic!("initialize")
         };
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-        assert_eq!(params, json!({ "sessionId": "old" }));
-        let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
-            panic!("refresh")
-        };
-        assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_DISCOVER, "the draft shows the default route");
-        assert!(requests.try_recv().is_err(), "opening a draft must not create a runtime");
+        assert_eq!(method, vtcode_desktop_protocol::method::INITIALIZE);
+        view.update(cx, |view, _| view.session_load.session_request = None);
+        assert!(service.requests.try_recv().is_err(), "opening a draft must not create a session");
         view.update(cx, |view, cx| view.submit_prompt(window, cx));
-        let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
+        let BackendCommand::Request { method, .. } = service.requests.try_recv().unwrap() else {
             panic!("create")
         };
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CREATE);
-        assert_eq!(view.read(cx).submissions.first_submission.as_ref().unwrap().prompt, "Edited while closing");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn failed_new_thread_close_restores_the_previous_conversation(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let (commands, _requests) = tokio::sync::mpsc::channel(2);
-    cx.update_window(window, |_, window, cx| {
-        view.update(cx, |view, cx| {
-            view.backend = Some(BackendHandle { commands });
-            view.selected_session_id = Some("old".into());
-            view.transcript.push(TranscriptItem::new(
-                "old-message".into(),
-                "assistant".into(),
-                "VT Code".into(),
-                "Old conversation".into(),
-            ));
-            let _ = view.begin_new_thread(cx);
-            view.handle_backend_event(
-                BackendEvent::Response {
-                    method: vtcode_desktop_protocol::method::SESSION_CLOSE.into(),
-                    result: None,
-                    error: Some("Close failed".into()),
-                },
-                cx,
-            );
-            assert_eq!(view.selected_session_id.as_deref(), Some("old"));
-            assert_eq!(view.transcript.len(), 1);
-            assert_eq!(view.error.as_deref(), Some("Close failed"));
-            assert!(!view.session_load.pending_new_thread);
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("new-thread-pending").is_none());
-        assert!(window.try_find("welcome").is_none(), "the previous transcript remains selected");
+        assert_eq!(view.read(cx).submissions.first_submission.as_ref().unwrap().prompt, "New draft");
     })
     .unwrap();
 }

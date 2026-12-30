@@ -356,6 +356,9 @@ where
             | InlineEvent::QueueSubmit(_)
             | InlineEvent::Steer(_)
             | InlineEvent::RejectedSteerFallback { .. }
+            // Dropping these would run a prompt that the user took back.
+            | InlineEvent::EditQueue { .. }
+            | InlineEvent::ClearQueue
             | InlineEvent::GoalCommand(_)) => {
                 // A host can submit before it receives the startup overlay.
                 // InlineSession holds deferred events until the overlay closes.

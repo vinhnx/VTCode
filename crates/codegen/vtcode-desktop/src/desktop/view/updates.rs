@@ -121,28 +121,25 @@ impl DesktopView {
         self.app_update.update_install_state = state;
     }
 
-    /// Reset in-flight update bookkeeping when the service goes away. The
+    /// Fail an install whose service went away before it ended. The
     /// client sets an optimistic `Downloading 0 bytes` phase the moment Install
     /// is clicked, and a crashing or exiting service has no terminal progress
     /// tick (or error response) to replace it. Without this the About row
-    /// would claim a download that can never finish, keep Install suppressed,
-    /// and show "Checking…" forever for a request that died with the service.
-    /// Failing locally re-arms both actions; the service becomes authoritative
-    /// again on the next successful status/check response.
+    /// would claim a download that can never finish and keep Install
+    /// suppressed. Failing locally re-arms the action; the service becomes
+    /// authoritative again on the next successful status/check response.
     ///
     /// The disconnect message is install-specific: an in-app update replaces
     /// the bundle the service itself lives in, so the service can go away
     /// after the swap has already succeeded. "Local service disconnected"
     /// alone reads as a definite failure and hides the restart/CLI recovery
     /// path; see `update_install_status_description` for the appended hint.
-    pub(super) fn reset_update_state_on_disconnect(&mut self) {
+    pub(super) fn interrupt_update_install(&mut self) {
         if self.app_update.update_install_state.is_in_flight() {
             self.app_update.update_install_state = protocol::UpdateInstallState::Failed {
                 message: rust_i18n::t!("app.settings.about.install_disconnected").to_string(),
             };
         }
-        self.app_update.update_request_pending = false;
-        self.app_update.update_backfill_in_flight = false;
     }
 
     /// Store a status snapshot and re-derive the release-notes banner. Shared
@@ -155,7 +152,14 @@ impl DesktopView {
                 // adopting it keeps a restarted client (or one that missed a
                 // progress tick) consistent with the install. Progress
                 // notifications still drive the live row between refreshes.
-                self.app_update.update_install_state = status.install.clone();
+                // Each service knows only its own install, so the word of
+                // another one must not hide an install that still runs, nor
+                // one that ended and waits for the restart.
+                let waits_for_restart = status.install == protocol::UpdateInstallState::Idle
+                    && matches!(self.app_update.update_install_state, protocol::UpdateInstallState::Completed { .. });
+                if !waits_for_restart && !self.lanes.another_installs() {
+                    self.app_update.update_install_state = status.install.clone();
+                }
                 self.app_update.update_status = Some(status);
                 // The viewer implies viewable content; a refresh that drops
                 // the installed version's notes closes it rather than

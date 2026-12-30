@@ -45,11 +45,12 @@ impl DesktopView {
         if matches!(method, protocol::method::INITIALIZE | protocol::method::SESSION_LIST) {
             self.session_list.session_list_failed = true;
         }
-        if method == protocol::method::SESSION_CLOSE {
-            self.session_load.pending_new_thread = false;
-        }
         if method == protocol::method::CONFIG_OPTIONS {
             self.pending_permission_choice = None;
+        }
+        if method == protocol::method::TURN_QUEUE_CLEAR {
+            self.clear_queue_by_row(cx);
+            return;
         }
         if method == protocol::method::COMPOSER_RESOURCES {
             self.composer_panel.resources_loading = false;
@@ -149,6 +150,12 @@ impl DesktopView {
                 // on is untouched.
                 let entry = self.prompt_queue.queued_submissions.remove(index);
                 self.transcript.remove(&entry.echo_id);
+                self.submissions.retain_refused(SubmissionDraft {
+                    prompt: entry.prompt,
+                    attachments: entry.attachments,
+                    echo_id: entry.echo_id,
+                    delivery_uncertain: false,
+                });
             }
         } else if method == protocol::method::TURN_CANCEL {
             self.turn_lifecycle.cancel_request_sent = false;
@@ -202,6 +209,9 @@ impl DesktopView {
         } else {
             rust_i18n::t!("app.service.request_failed").to_string()
         };
+        if matches!(method, protocol::method::INITIALIZE | protocol::method::SESSION_LOAD) {
+            self.abandon_opening(cx);
+        }
         if gate_freed {
             // A failed request still frees the transition gate:
             // retry a waiting handoff now that error state is

@@ -57,7 +57,6 @@ impl DesktopView {
             && !self.thread_tabs_visible()
             && !self.pane_layout.zen_mode
             && (!self.transcript.is_empty() || self.selected_session_id.is_some())
-            && !self.pending_blank_transition()
     }
 
     /// Use one horizontal inset and width cap for the composer and its empty state.
@@ -178,7 +177,7 @@ impl DesktopView {
             .when(self.release_notes_banner_visible(), |column| column.child(self.render_release_notes_banner(cx)))
             .when(self.should_show_trust_banner(), |column| column.child(self.render_trust_banner(cx)))
             .when(self.should_render_forced_trust_panel(), |column| column.child(self.render_forced_trust_panel(cx)))
-            .when(self.pending_navigation.is_some() && !self.pending_blank_transition(), |column| {
+            .when(self.pending_navigation.is_some() && !self.thread_opening(), |column| {
                 column.child(self.render_navigation_loading(cx))
             })
             .child(self.render_transcript(route_changed, window, cx))

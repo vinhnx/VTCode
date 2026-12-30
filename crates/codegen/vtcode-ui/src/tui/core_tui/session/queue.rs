@@ -1,17 +1,43 @@
-use super::text_utils::display_width;
-use super::{Session, message::TranscriptLine};
-use ratatui::prelude::*;
-use vtcode_commons::preview;
-
-pub(crate) struct QueueOverlay {
-    width: u16,
-    version: u64,
-    lines: Vec<Line<'static>>,
-}
+//! The TUI's mirror of the queued prompts, and their row in the composer stack.
 
 use std::collections::VecDeque;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
+use super::Session;
+use super::action::Action;
+use super::composer_stack::{StackAction, StackRow, StackTone};
+use super::cta::CtaCommand;
+use super::terminal_capabilities::queued_input_edit_hint;
+use crate::tui::core_tui::types::InlineEvent;
 use crate::tui::queue::{QueueEntryKind, QueueEntrySnapshot, mint_entry_id, push_capped};
+
+/// Longest prompt text, in characters, that a one-line preview keeps.
+const PREVIEW_MAX_CHARS: usize = 400;
+
+/// Names a queued prompt in a click target. A row that moved up since the press
+/// has another key, so a late release never hits the prompt that replaced it.
+pub(crate) fn queue_entry_key(entry: &QueueEntrySnapshot) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    entry.id.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A queued prompt on one line. Entries can arrive over host sync, so terminal
+/// controls and bidi marks are neutralized.
+pub(crate) fn queue_entry_preview(entry: &QueueEntrySnapshot) -> String {
+    let flattened = entry.label.replace(['\r', '\n'], " ⏎ ");
+    vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, PREVIEW_MAX_CHARS)
+}
+
+/// `2 queued`, `1 steering`, or `2 queued · 1 steering`.
+pub(crate) fn queue_counts(entries: &VecDeque<QueueEntrySnapshot>) -> Vec<String> {
+    let steering = entries.iter().filter(|entry| entry.kind == QueueEntryKind::Steer).count();
+    [(entries.len() - steering, "queued"), (steering, "steering")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, state)| format!("{count} {state}"))
+        .collect()
+}
 
 impl Session {
     /// One-line hint shown inside an active wizard when composer input is
@@ -63,8 +89,7 @@ impl Session {
 
     pub(crate) fn set_queued_inputs_entries(&mut self, entries: Vec<QueueEntrySnapshot>) {
         self.queued_inputs = entries.into();
-        self.sync_wizard_queued_hint();
-        self.invalidate_queue_overlay();
+        self.queue_changed();
     }
 
     /// Optimistic local push for immediate overlay feedback. Uses the
@@ -94,133 +119,92 @@ impl Session {
             label: entry,
         };
         push_capped(&mut self.queued_inputs, snapshot);
+        self.queue_changed();
+    }
+
+    fn queue_changed(&mut self) {
         self.sync_wizard_queued_hint();
-        self.invalidate_queue_overlay();
+        self.queued_inputs_preview_cache = None;
+        self.mark_visual_dirty();
     }
 
-    pub(crate) fn pop_latest_queued_input(&mut self) -> Option<QueueEntrySnapshot> {
-        let result = self.queued_inputs.pop_back();
-        if result.is_some() {
-            self.sync_wizard_queued_hint();
-            self.invalidate_queue_overlay();
-        }
-        result
+    /// Take a queued prompt out of the queue and back into the composer. Text
+    /// that it replaces there stays in the input history, one `Up` away.
+    pub(crate) fn edit_queued_input(&mut self, index: usize) -> Option<InlineEvent> {
+        let entry = self.queued_inputs.remove(index)?;
+        self.queue_changed();
+        self.clear_inline_prompt_suggestion();
+        let replaced = self.input_manager.current_history_entry();
+        self.input_manager.add_to_history(replaced);
+        self.input_manager.set_content(entry.label.clone());
+        self.input_compact_mode = self.input_compact_placeholder().is_some();
+        self.scroll_manager.set_offset(0);
+        self.sync_follow_state();
+        self.mark_dirty();
+        Some(retire_event(entry))
     }
 
-    fn queue_input_lines(&self, width: u16) -> Vec<Line<'static>> {
-        if width == 0 || self.queued_inputs.is_empty() {
-            return Vec::new();
-        }
-
-        const VISIBLE_ITEMS: usize = 5;
-
-        let max_width = width as usize;
-        let mut lines = Vec::new();
-        let mut prefix_style = self.styles.accent_style();
-        prefix_style = prefix_style.add_modifier(Modifier::BOLD);
-        let message_style = self.styles.default_style();
-
-        let prefix = "↳ ";
-        let prefix_width = display_width(prefix);
-        let available = max_width.saturating_sub(prefix_width);
-
-        // The queue is strict FIFO (first queued = first dispatched), so the
-        // overlay renders in insertion order: oldest on top, newest directly
-        // above the input field. The oldest will be sent first. Multi-line
-        // items must be flattened so a raw newline/carriage-return cannot
-        // break the layout. Number each entry `[i/n]` so the dispatch order
-        // is explicit and a "last-only" drain is immediately visible.
-        let total = self.queued_inputs.len();
-        for (idx, entry) in self.queued_inputs.iter().take(VISIBLE_ITEMS).enumerate() {
-            let flattened = entry.label.replace(['\r', '\n'], " ⏎ ");
-            let flattened = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, flattened.chars().count());
-            let numbered = format!("[{}/{total}] {flattened}", idx + 1);
-            let trimmed = truncate_to_width(&numbered, available);
-            let mut spans = Vec::with_capacity(2);
-            // Skip the prefix when it does not fit (tiny terminal width).
-            if available > 0 {
-                spans.push(Span::styled(prefix.to_owned(), prefix_style));
-            }
-            spans.push(Span::styled(trimmed, message_style));
-            lines.push(Line::from(spans));
-        }
-
-        let muted_style = self.styles.default_style().add_modifier(Modifier::DIM);
-        let hidden = self.queued_inputs.len().saturating_sub(VISIBLE_ITEMS);
-        if hidden > 0 {
-            lines.push(Line::from(vec![Span::styled(
-                format!("+{hidden} more queued ({} total)", self.queued_inputs.len()),
-                muted_style,
-            )]));
-        }
-        lines.push(Line::from(vec![Span::styled(
-            super::terminal_capabilities::queued_input_edit_hint().to_string(),
-            muted_style,
-        )]));
-
-        lines
+    /// Drop a queued prompt without touching the composer.
+    pub(crate) fn delete_queued_input(&mut self, index: usize) -> Option<InlineEvent> {
+        let entry = self.queued_inputs.remove(index)?;
+        self.queue_changed();
+        Some(retire_event(entry))
     }
 
-    fn invalidate_queue_overlay(&mut self) {
-        self.queue_overlay_version = self.queue_overlay_version.wrapping_add(1);
-        self.queue_overlay_cache = None;
-        self.request_transcript_clear();
+    /// Drop every queued prompt from the mirror; `false` when there was none.
+    pub(crate) fn clear_queued_inputs(&mut self) -> bool {
+        if self.queued_inputs.is_empty() {
+            return false;
+        }
+        self.queued_inputs.clear();
+        self.queue_changed();
+        true
     }
 
-    fn queue_overlay_lines(&mut self, width: u16) -> Option<&[Line<'static>]> {
-        if width == 0 || self.queued_inputs.is_empty() {
-            self.queue_overlay_cache = None;
-            return None;
-        }
-
-        let version = self.queue_overlay_version;
-        let needs_rebuild = match &self.queue_overlay_cache {
-            Some(cache) => cache.width != width || cache.version != version,
-            None => true,
-        };
-
-        if needs_rebuild {
-            let lines = self.reflow_queue_lines(width);
-            self.queue_overlay_cache = Some(QueueOverlay { width, version, lines });
-        }
-
-        self.queue_overlay_cache.as_ref().and_then(|cache| {
-            if cache.lines.is_empty() {
-                None
-            } else {
-                Some(cache.lines.as_slice())
-            }
+    /// What the key that takes back the newest prompt reads as, if it is bound.
+    fn queue_edit_hint(&self) -> Option<String> {
+        let key = self.primary_binding_label(Action::EditQueue)?;
+        Some(if self.rebindable_action_is_overridden(Action::EditQueue) {
+            format!("{key} edit")
+        } else {
+            queued_input_edit_hint().to_string()
         })
     }
 
-    pub(crate) fn overlay_queue_lines(&mut self, visible_lines: &mut [TranscriptLine], content_width: u16) {
-        if visible_lines.is_empty() || content_width == 0 {
-            return;
-        }
-
-        if let Some(queue_lines) = self.queue_overlay_lines(content_width) {
-            let queue_visible = queue_lines.len().min(visible_lines.len());
-            let start = visible_lines.len().saturating_sub(queue_visible);
-            let slice_start = queue_lines.len().saturating_sub(queue_visible);
-            let overlay = &queue_lines[slice_start..];
-            for (target, source) in visible_lines[start..].iter_mut().zip(overlay.iter()) {
-                *target = TranscriptLine { line: source.clone(), explicit_links: Vec::new() };
-            }
-        }
-    }
-
-    /// Rows that the queue overlay paints at the bottom of a `rows`-high
-    /// transcript. The last one is the edit hint.
-    pub(crate) fn queue_overlay_rows(&mut self, width: u16, rows: u16) -> u16 {
-        self.queue_overlay_lines(width)
-            .map_or(0, |lines| u16::try_from(lines.len()).unwrap_or(u16::MAX).min(rows))
-    }
-
-    fn reflow_queue_lines(&self, width: u16) -> Vec<Line<'static>> {
-        self.queue_input_lines(width)
+    pub(super) fn queue_stack_row(&self) -> Option<StackRow> {
+        let next = self.queued_inputs.front()?;
+        let mut counts = queue_counts(&self.queued_inputs).into_iter();
+        let clear = StackAction {
+            text: "clear".to_string(),
+            command: CtaCommand::ClearQueue,
+            mouse_only: true,
+        };
+        let edit = self.queue_edit_hint().map(|text| StackAction {
+            text,
+            command: CtaCommand::Action(Action::EditQueue),
+            mouse_only: false,
+        });
+        Some(StackRow {
+            label: "Queue",
+            tone: StackTone::Active,
+            live: false,
+            status: counts.next().unwrap_or_default(),
+            progress: counts.collect(),
+            detail: format!("next: {}", queue_entry_preview(next)),
+            command: CtaCommand::Action(Action::ToggleQueuePanel),
+            actions: std::iter::once(clear)
+                .chain(edit)
+                .chain(self.toggle_key_action(Action::ToggleQueuePanel))
+                .collect(),
+        })
     }
 }
 
-fn truncate_to_width(text: &str, max_width: usize) -> String {
-    preview::truncate_with_ellipsis(text, max_width, "…")
+/// Tells the host to drop the row that the mirror no longer has.
+fn retire_event(entry: QueueEntrySnapshot) -> InlineEvent {
+    InlineEvent::EditQueue {
+        target_is_steer: entry.kind == QueueEntryKind::Steer,
+        entry_id: Some(entry.id),
+        text: entry.label,
+    }
 }

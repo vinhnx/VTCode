@@ -30,7 +30,7 @@ pub enum Action {
     ScrollPageUp,
     /// Scroll the conversation view down by one page.
     ScrollPageDown,
-    /// Open the input edit queue for reordering queued prompts.
+    /// Take the newest queued prompt back into the composer.
     EditQueue,
     /// Recall the previous input from history.
     HistoryPrevious,
@@ -42,6 +42,8 @@ pub enum Action {
     ToggleToolDisplayMode,
     /// Toggle the task panel visibility.
     ToggleTaskPanel,
+    /// Toggle the queued prompts panel visibility.
+    ToggleQueuePanel,
     /// Open or close the whole-conversation transcript review overlay.
     OpenTranscriptReview,
     /// Toggle rich and raw transcript review rendering.
@@ -73,6 +75,7 @@ impl Action {
             Action::ToggleLogs => "toggle_logs",
             Action::ToggleToolDisplayMode => "toggle_tool_display_mode",
             Action::ToggleTaskPanel => "toggle_task_panel",
+            Action::ToggleQueuePanel => "toggle_queue_panel",
             Action::OpenTranscriptReview => "open_transcript_review",
             Action::ToggleTranscriptRenderMode => "toggle_transcript_render_mode",
             Action::GeneratePromptSuggestion => "generate_prompt_suggestion",
@@ -98,6 +101,7 @@ impl Action {
             Action::ToggleLogs,
             Action::ToggleToolDisplayMode,
             Action::ToggleTaskPanel,
+            Action::ToggleQueuePanel,
             Action::OpenTranscriptReview,
             Action::ToggleTranscriptRenderMode,
             Action::GeneratePromptSuggestion,
@@ -225,6 +229,7 @@ fn default_bindings() -> HashMap<Action, Vec<(KeyCode, KeyModifiers)>> {
     m.insert(HistoryNext, vec![plain(KeyCode::Down)]);
     m.insert(ToggleToolDisplayMode, vec![alt('t')]);
     m.insert(ToggleTaskPanel, vec![alt('g')]);
+    m.insert(ToggleQueuePanel, vec![alt('q')]);
     m.insert(OpenTranscriptReview, vec![ctrl('t')]);
     m.insert(ToggleTranscriptRenderMode, vec![plain(KeyCode::Char('r'))]);
     m.insert(GeneratePromptSuggestion, vec![alt('p')]);

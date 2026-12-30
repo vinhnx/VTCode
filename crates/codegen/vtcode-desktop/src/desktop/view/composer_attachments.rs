@@ -71,29 +71,37 @@ impl DesktopView {
         }
         for (attachment, thumbnail) in results {
             match attachment {
-                Ok(attachment)
-                    if self
-                        .attachment_panel
-                        .attachments
-                        .iter()
-                        .any(|existing| existing.path == attachment.path) => {}
-                Ok(_) if self.attachment_panel.attachments.len() >= MAX_ATTACHMENTS => {
-                    self.error = Some(attachment_limit_error());
-                    break;
-                }
                 Ok(attachment) => {
-                    if let Some(image) = thumbnail {
-                        let _ = self
-                            .attachment_panel
-                            .attachment_thumbnails
-                            .insert(attachment.path.clone(), image);
+                    if !self.stage_attachment(attachment, thumbnail) {
+                        break;
                     }
-                    self.attachment_panel.attachments.push(attachment)
                 }
                 Err(error) => self.error = Some(error),
             }
         }
         cx.notify();
+    }
+
+    /// Add a file to the composer unless it is there already. Returns false,
+    /// with the error shown, when no more files fit.
+    pub(super) fn stage_attachment(
+        &mut self,
+        attachment: protocol::TurnAttachment,
+        thumbnail: Option<Arc<gpui_kit::Image>>,
+    ) -> bool {
+        let staged = &mut self.attachment_panel;
+        if staged.attachments.iter().any(|existing| existing.path == attachment.path) {
+            return true;
+        }
+        if staged.attachments.len() >= MAX_ATTACHMENTS {
+            self.error = Some(attachment_limit_error());
+            return false;
+        }
+        if let Some(image) = thumbnail {
+            let _previous = staged.attachment_thumbnails.insert(attachment.path.clone(), image);
+        }
+        staged.attachments.push(attachment);
+        true
     }
 
     pub(super) fn attach_context_file(&mut self, path: String, cx: &mut Context<Self>) {

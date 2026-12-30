@@ -30,15 +30,12 @@ fn busy_enter_queues_for_next_turn() {
         other => panic!("expected non-batchable QueueSubmit, got: {other:?}"),
     }
     // Synchronization + UI feedback: optimistic local queue updated on the
-    // same &mut borrow that emitted the event, composer cleared, overlay
-    // shows the queued entry above the input.
+    // same &mut borrow that emitted the event, composer cleared, and
+    // the queue row above the input names it.
     assert_eq!(session.queued_input_labels(), vec!["keep searching in docs/".to_string()]);
     assert_eq!(session.input_manager.content(), "");
-    let transcript = visible_transcript(&mut session);
-    assert!(
-        transcript.iter().any(|line| line.contains("↳ [1/1] keep searching in docs/")),
-        "queued input must render in the queue overlay, got: {transcript:?}"
-    );
+    let screen = rendered_session_lines(&mut session, 24).join("\n");
+    assert!(screen.contains("Queue 1 queued · next: keep searching in docs/"), "{screen}");
 }
 #[test]
 fn retained_foreground_session_queues_busy_composer() {
@@ -199,15 +196,8 @@ fn busy_plain_enter_queues_preserve_fifo_order() {
     );
 
     assert_eq!(session.queued_input_labels(), vec!["first queued".to_string(), "second queued".to_string()]);
-    let transcript = visible_transcript(&mut session);
-    assert!(
-        transcript.iter().any(|line| line.contains("↳ [1/2] first queued")),
-        "oldest queued entry must render first, got: {transcript:?}"
-    );
-    assert!(
-        transcript.iter().any(|line| line.contains("↳ [2/2] second queued")),
-        "newest queued entry must render second, got: {transcript:?}"
-    );
+    let screen = rendered_session_lines(&mut session, 24).join("\n");
+    assert!(screen.contains("Queue 2 queued · next: first queued"), "the oldest prompt runs next: {screen}");
 }
 #[test]
 fn composer_status_yields_to_turn_activity_status() {

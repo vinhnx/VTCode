@@ -50,6 +50,7 @@ pub(crate) struct TakenPendingSteer {
 }
 
 mod mid_turn_quit;
+mod queue_discard;
 mod quit_gate;
 mod steering_window;
 pub(crate) use mid_turn_quit::MidTurnDialog;

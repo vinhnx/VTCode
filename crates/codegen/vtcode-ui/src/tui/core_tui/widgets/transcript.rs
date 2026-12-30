@@ -74,19 +74,13 @@ impl<'a> Widget for TranscriptWidget<'a> {
             .session
             .collect_transcript_window_cached(content_width, visible_start, viewport_rows);
 
-        // Check if we need to mutate the lines (queue overlay). Bottom padding
-        // rows need no mutation — the buffer is already default-styled empty
-        // space, so padding the line list only forced a per-frame clone.
-        let needs_mutation = !self.session.queued_inputs.is_empty();
-
-        // Fast path: no queue overlay, no live indicator shimmer, no
-        // explicit links, and no landing tint — paint cached rows in place
+        // Fast path: no live indicator shimmer, no explicit links, and no landing tint — paint cached rows in place
         // without cloning Lines into Paragraph (hotpath: that clone was
         // ~15KB/frame). The tint forces the slow path only while it lives.
         let has_links = cached_lines.iter().any(|line| !line.explicit_links.is_empty());
         let spinner_active = active_indicator_shimmer_phase(self.session).is_some();
         let flash_rows = self.session.transcript_flash_rows(content_width);
-        if !needs_mutation && !has_links && !spinner_active && flash_rows.is_none() {
+        if !has_links && !spinner_active && flash_rows.is_none() {
             self.session.clear_transcript_file_link_targets();
             if self.session.transcript_clear_required {
                 Clear.render(scroll_area, buf);
@@ -100,21 +94,9 @@ impl<'a> Widget for TranscriptWidget<'a> {
             return;
         }
 
-        let mut visible_lines = if needs_mutation {
-            // Need to mutate (queue overlay), so clone, pad to the viewport
-            // (overlay paints at the bottom), and modify.
-            let mut lines = cached_lines.to_vec();
-            let fill_count = viewport_rows.saturating_sub(lines.len());
-            if fill_count > 0 {
-                let target_len = lines.len() + fill_count;
-                lines.resize_with(target_len, TranscriptLine::default);
-            }
-            self.session.overlay_queue_lines(&mut lines, content_width);
-            self.session.decorate_visible_cached_transcript_links(lines, scroll_area)
-        } else {
-            self.session
-                .decorate_borrowed_cached_transcript_links(cached_lines.as_slice(), scroll_area)
-        };
+        let mut visible_lines = self
+            .session
+            .decorate_borrowed_cached_transcript_links(cached_lines.as_slice(), scroll_area);
         apply_active_file_operation_spinner(self.session, &mut visible_lines);
         if let Some(range) = flash_rows {
             apply_transcript_flash(&mut visible_lines, visible_start, range);

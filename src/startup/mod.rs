@@ -559,18 +559,18 @@ impl StartupContext {
     }
 }
 
-/// Defer the warning-only prompt-size calculation until the first interactive
-/// frame has been drawn. Non-interactive diagnostics call the same check
-/// synchronously during validation.
-pub(crate) fn defer_system_prompt_size_check(config: &VTCodeConfig, workspace: &Path) {
-    if !config.agent.system_prompt_budget_warning {
-        return;
-    }
-
+/// Defer work that nobody waits for until the first interactive frame has been
+/// drawn: the warning-only prompt-size calculation, which non-interactive
+/// diagnostics run synchronously during validation, and the model inventory,
+/// so that `/model` opens on a current list.
+pub(crate) fn defer_background_startup(config: &VTCodeConfig, workspace: &Path) {
     let config = config.clone();
     let workspace = workspace.to_path_buf();
     vtcode_commons::startup_trace::install_first_render_hook(move || {
-        spawn_system_prompt_size_check(config, workspace);
+        crate::agent::runloop::model_picker::prewarm_models(Some(workspace.clone()), Some(config.clone()));
+        if config.agent.system_prompt_budget_warning {
+            spawn_system_prompt_size_check(config, workspace);
+        }
     });
 }
 

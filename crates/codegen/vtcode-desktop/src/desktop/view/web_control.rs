@@ -337,6 +337,24 @@ impl DesktopView {
     }
 }
 
+/// Answer an agent whose thread is not on screen. The page belongs to the one
+/// that is.
+pub(super) fn refuse_hidden_thread(backend: &BackendHandle, request: BrowserRequest) {
+    let outcome = match request.operation {
+        BrowserOperation::End => BrowserOutcome::Done,
+        _ => refused(BrowserRefusal::ControlEnded),
+    };
+    let reply = BrowserReply {
+        session_id: request.session_id,
+        turn_id: request.turn_id,
+        request_id: request.request_id,
+        outcome,
+    };
+    if let Ok(params) = serde_json::to_value(reply) {
+        let _sent = send_request(&backend.commands, protocol::method::BROWSER_RESPOND, params);
+    }
+}
+
 fn refused(reason: BrowserRefusal) -> BrowserOutcome {
     BrowserOutcome::Refused { reason }
 }

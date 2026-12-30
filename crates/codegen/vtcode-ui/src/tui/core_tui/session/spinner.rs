@@ -159,6 +159,11 @@ impl ShimmerState {
     pub fn phase(&self) -> f32 {
         self.phase
     }
+
+    #[cfg(test)]
+    pub(crate) fn at_phase(phase: f32) -> Self {
+        Self { phase, ..Self::new() }
+    }
 }
 
 impl Default for ShimmerState {

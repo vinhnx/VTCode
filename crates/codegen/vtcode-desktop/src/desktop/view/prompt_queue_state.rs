@@ -11,6 +11,7 @@ pub(super) struct QueuedSteerError {
 
 /// Retained per-view state owned by `DesktopView` as `prompt_queue`; field
 /// doc comments carry the invariants.
+#[derive(Default)]
 pub(crate) struct PromptQueueState {
     /// Optimistic queued prompts, oldest first.
     pub(super) queued_submissions: Vec<QueuedSubmission>,
@@ -29,6 +30,8 @@ pub(crate) struct PromptQueueState {
     /// Whether a stop paused the service queue (from its latest snapshot).
     /// Paused rows wait for Resume or the next submission.
     pub(super) queue_paused: bool,
+    /// Whether the queue row shows only its first line.
+    pub(super) collapsed: bool,
     /// Whether a take-latest request is in flight.
     pub(super) take_latest_pending: bool,
     /// Queued-row echo id to receipt id for steers whose runtime outcome is
@@ -48,30 +51,4 @@ pub(crate) struct PromptQueueState {
     /// Echo id and pre-edit prompt of an in-flight edit, so a rejected request
     /// can restore the mirror to the text the service still holds.
     pub(super) queue_edit_pending: Option<(String, String)>,
-    /// Shared single-line input for the inline queue-prompt editor.
-    pub(super) queue_edit_input: Entity<InputState>,
-    /// Enter-to-commit subscription for the shared queue edit input.
-    pub(super) _queue_edit_subscription: Subscription,
-}
-
-impl PromptQueueState {
-    pub(super) fn new(queue_edit_input: Entity<InputState>, queue_edit_subscription: Subscription) -> Self {
-        Self {
-            queued_submissions: Vec::new(),
-            queue_depth: 0,
-            queue_has_dispatch_ids: false,
-            unmatched_dispatch_ids: std::collections::VecDeque::new(),
-            queue_previews: Vec::new(),
-            queue_dropped_total: 0,
-            queue_paused: false,
-            take_latest_pending: false,
-            steer_pending: std::collections::BTreeMap::new(),
-            steer_response_pending: false,
-            pending_dispatch_error: None,
-            editing_queue_echo_id: None,
-            queue_edit_pending: None,
-            queue_edit_input,
-            _queue_edit_subscription: queue_edit_subscription,
-        }
-    }
 }

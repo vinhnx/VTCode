@@ -652,12 +652,7 @@ fn system_notification_click_reselects_the_notified_thread(cx: &mut TestAppConte
     .unwrap();
     click_delivered_system_banner(cx);
 
-    let BackendCommand::Request { method, params } = requests.try_recv().expect("click reloads the notified thread")
-    else {
-        panic!("click must send session/load, not stop");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "thread-a" }));
+    assert_eq!(opened_thread(&view, cx).1, "thread-a");
     cx.update_window(window, |_, _, cx| {
         assert!(view.read(cx).current_route() == Route::Workspace, "click lands on the thread surface");
     })
@@ -915,12 +910,7 @@ fn turn_undo_success_toast_returns_to_the_undone_thread(cx: &mut TestAppContext)
     })
     .unwrap();
 
-    let BackendCommand::Request { method, params } = requests.try_recv().expect("click reloads the undone thread")
-    else {
-        panic!("click must send session/load, not stop");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "thread-a" }));
+    assert_eq!(opened_thread(&view, cx).1, "thread-a");
     cx.update_window(window, |_, _, cx| {
         assert!(view.read(cx).current_route() == Route::Workspace, "click lands on the undone thread");
     })

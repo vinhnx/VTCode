@@ -116,7 +116,7 @@ pub(super) fn build_lifecycle_and_context(
         None
     };
     if let Some(vt_cfg) = vt_cfg {
-        crate::startup::defer_system_prompt_size_check(vt_cfg, &config.workspace);
+        crate::startup::defer_background_startup(vt_cfg, &config.workspace);
     }
     Ok(LifecycleContextParts {
         lifecycle_hooks,

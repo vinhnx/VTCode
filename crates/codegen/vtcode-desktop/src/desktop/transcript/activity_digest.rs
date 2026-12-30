@@ -21,6 +21,8 @@ pub(in crate::desktop) struct ActivityDigest {
     /// Added and deleted lines over every edit. `None` when nothing changed
     /// or one edit has no counts.
     pub change_totals: Option<(u64, u64)>,
+    /// A command in the group could move to the background.
+    pub foreground_command: bool,
 }
 
 /// Digests of the groups on screen, valid for one transcript revision.
@@ -55,7 +57,9 @@ impl Transcript {
 
     pub(super) fn digest<'a>(&'a self, rows: impl Iterator<Item = &'a TranscriptItem>) -> ActivityDigest {
         let mut calls = ActivityCollector::default();
+        let mut foreground_command = false;
         for row in rows {
+            foreground_command |= row.runs_in_foreground();
             if row.is_tool() {
                 add_tool(&mut calls, row, self.recorded_change(&row.id));
             } else if row.diff.is_some() {
@@ -69,6 +73,7 @@ impl Transcript {
         ActivityDigest {
             facts: calls.facts(),
             change_totals: calls.change_totals(),
+            foreground_command,
         }
     }
 

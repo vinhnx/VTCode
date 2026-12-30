@@ -44,6 +44,12 @@ pub(crate) enum CtaCommand {
     /// Run `/goal` with this argument.
     Goal(&'static str),
     ToggleGoalPanel,
+    /// Select a queued prompt, named by its `queue_entry_key`.
+    QueuedRow(u64),
+    /// Take a queued prompt back into the composer.
+    EditQueued(u64),
+    DeleteQueued(u64),
+    ClearQueue,
     /// Open the details of one tool call.
     OpenReview(ToolOutputId),
     /// A transcript row that already toggles on click. Registered for hover
@@ -70,11 +76,15 @@ impl CtaCommand {
             | Self::Key(..)
             | Self::StopLocalAgent(_)
             | Self::Goal(_)
+            | Self::EditQueued(_)
+            | Self::DeleteQueued(_)
+            | Self::ClearQueue
             | Self::OpenReview(_) => CtaActivation::Release,
             Self::Action(_)
             | Self::BackgroundOrDrawer
             | Self::ToggleLocalAgents
             | Self::LocalAgentRow(_)
+            | Self::QueuedRow(_)
             | Self::ToggleGoalPanel => CtaActivation::Press,
             Self::ExpandRow(_) => CtaActivation::Unowned,
         }

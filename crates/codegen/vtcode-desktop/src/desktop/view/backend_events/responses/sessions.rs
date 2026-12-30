@@ -46,42 +46,13 @@ impl DesktopView {
             }
             protocol::method::SESSION_CLOSE => {
                 self.refresh_configuration_after_session_change();
-                let pending_navigation = self.pending_navigation.take();
-                let navigating = pending_navigation.is_some();
-                let new_thread = self.session_load.pending_new_thread;
-                let closing = self.selected_session_id.clone();
-                let preserved = (new_thread || pending_navigation.is_some()).then(|| {
-                    (
-                        std::mem::take(&mut self.attachment_panel.attachments),
-                        std::mem::take(&mut self.attachment_panel.attachment_thumbnails),
-                    )
-                });
-                self.selected_session_id = None;
-                if !new_thread
-                    && pending_navigation.is_none()
-                    && let Some(closing) = closing.as_deref()
-                {
-                    self.remove_tab(closing);
+                if let Some(closing) = self.selected_session_id.take() {
+                    self.remove_tab(&closing);
                 }
                 self.reset_session_state();
-                if let Some((attachments, thumbnails)) = preserved {
-                    self.attachment_panel.attachments = attachments;
-                    self.attachment_panel.attachment_thumbnails = thumbnails;
-                    self.prune_attachment_thumbnails();
-                }
-                if let Some(pending) = pending_navigation {
-                    let _moved = self.navigation_history.navigate_to(pending.target_index);
-                } else {
-                    self.record_current_navigation();
-                }
-                self.status = if new_thread || pending_navigation.is_some() {
-                    rust_i18n::t!(i18n::SESSION_THREAD_READY).to_string()
-                } else {
-                    rust_i18n::t!("app.session.closed_new").to_string()
-                };
-                if !navigating {
-                    self.open_side_pane_for_empty_session(cx);
-                }
+                self.record_current_navigation();
+                self.status = rust_i18n::t!("app.session.closed_new").to_string();
+                self.open_side_pane_for_empty_session(cx);
             }
             protocol::method::SESSION_LOAD => {
                 self.refresh_configuration_after_session_change();

@@ -655,6 +655,7 @@ fn turn_queue_types_round_trip_with_camel_case_and_legacy_defaults() -> Result<(
     assert_eq!(method::TURN_QUEUE_TAKE_LATEST, "turn/queue/take-latest");
     assert_eq!(method::TURN_QUEUE_STATUS, "turn/queue-status");
     assert_eq!(method::TURN_QUEUE_REMOVE, "turn/queue/remove");
+    assert_eq!(method::TURN_QUEUE_CLEAR, "turn/queue/clear");
     assert_eq!(method::TURN_QUEUE_RESUME, "turn/queue/resume");
 
     let legacy_accepted: TurnAccepted = serde_json::from_value(serde_json::json!({

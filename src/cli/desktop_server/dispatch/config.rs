@@ -114,9 +114,7 @@ pub(super) async fn handle_config_method(context: &ServiceContext, request: &Req
         }
         method::COMPOSER_RESOURCES => {
             ensure_no_active_turn(context).await?;
-            let resources = timeout(Duration::from_secs(3), composer_resources::discover(context.workspace.clone()))
-                .await
-                .context("CLI resource discovery timed out")??;
+            let resources = composer_resources::discover_bounded(context.workspace.clone()).await?;
             Ok((serde_json::to_value(resources)?, false))
         }
         method::CONFIG_OPTIONS => {

@@ -1,4 +1,5 @@
 use super::layout::{BottomPanelKind, resolve_bottom_panel_spec, split_input_and_bottom_panel_area};
+use super::queue_panel::render_queue_panel;
 use super::task_panel;
 use super::*;
 use crate::tui::core_tui::app::session::transient::TransientSurface;
@@ -57,8 +58,7 @@ impl Session {
             self.core.cta.occlude(layout.main_area);
             self.render_background_viewer(frame, layout.main_area);
         }
-        let input_area = self.core.render_goal_tracker(frame, input_area);
-        let input_area = self.core.render_task_tracker(frame, input_area);
+        let input_area = self.core.render_composer_stack(frame, input_area);
         self.core.render_input(frame, input_area);
         if let Some(panel_area) = bottom_panel_area {
             match panel.kind {
@@ -79,6 +79,9 @@ impl Session {
                 }
                 BottomPanelKind::GoalPanel => {
                     render_goal_panel(self, frame, panel_area);
+                }
+                BottomPanelKind::QueuePanel => {
+                    render_queue_panel(self, frame, panel_area);
                 }
                 BottomPanelKind::LocalAgents => {
                     render::render_local_agents(self, frame, panel_area);
@@ -159,11 +162,21 @@ fn render_task_panel(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
     let rows = task_panel::styled_rows(panel_lines, &row_styles, base, area.width);
     let item_count = panel_lines.len();
     let (title, progress) = task_panel::header(session.task_panel_metadata.as_ref(), item_count);
-    let hide = session
+    let hints = session
         .core
         .primary_binding_label(Action::ToggleTaskPanel)
-        .map(|key| (format!("{key} hide"), CtaCommand::Action(Action::ToggleTaskPanel)));
-    render_docked_rows(session, frame, area, title, progress, hide, rows);
+        .map(|key| (format!("{key} hide"), CtaCommand::Action(Action::ToggleTaskPanel)))
+        .into_iter()
+        .collect();
+    let panel = DockedRows {
+        title,
+        status: progress,
+        hints,
+        rows,
+        selected: None,
+        footer: None,
+    };
+    render_docked_rows(session, frame, area, panel);
 }
 
 /// The goal's details, laid out like the task panel.
@@ -177,35 +190,55 @@ fn render_goal_panel(session: &mut Session, frame: &mut Frame<'_>, area: Rect) {
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(" · ");
-    let hide = session
+    let hints = session
         .core
         .cta
         .is_enabled()
-        .then(|| ("hide".to_string(), CtaCommand::ToggleGoalPanel));
-    render_docked_rows(session, frame, area, "Goal".to_string(), status, hide, rows);
+        .then(|| ("hide".to_string(), CtaCommand::ToggleGoalPanel))
+        .into_iter()
+        .collect();
+    let panel = DockedRows {
+        title: "Goal".to_string(),
+        status,
+        hints,
+        rows,
+        selected: None,
+        footer: None,
+    };
+    render_docked_rows(session, frame, area, panel);
 }
 
-/// A docked panel: title, status with a hint that hides the panel, and rows.
-fn render_docked_rows(
+/// Content of a docked panel.
+pub(super) struct DockedRows {
+    pub(super) title: String,
+    pub(super) status: String,
+    /// Clickable hints after the status.
+    pub(super) hints: Vec<(String, CtaCommand)>,
+    pub(super) rows: Vec<(inline_list::InlineListRow, u16)>,
+    pub(super) selected: Option<usize>,
+    /// Key hints below the rows.
+    pub(super) footer: Option<&'static str>,
+}
+
+/// Paint a docked panel. Returns the area of its rows and the index of the
+/// first one shown there.
+pub(super) fn render_docked_rows(
     session: &mut Session,
     frame: &mut Frame<'_>,
     area: Rect,
-    title: String,
-    status: String,
-    hide: Option<(String, CtaCommand)>,
-    rows: Vec<(inline_list::InlineListRow, u16)>,
-) {
-    let info = [Some(status), hide.as_ref().map(|(hint, _)| hint.clone())]
-        .into_iter()
-        .flatten()
+    panel: DockedRows,
+) -> (Rect, usize) {
+    let info = std::iter::once(panel.status.as_str())
+        .chain(panel.hints.iter().map(|(hint, _)| hint.as_str()))
         .collect::<Vec<_>>()
         .join(" · ");
     let sections = list_panel::SharedListPanelSections {
         header: vec![Line::from(vec![Span::styled(
-            title,
+            panel.title,
             session.core.section_title_style(),
         )])],
         info: vec![Line::from(info.clone())],
+        footer: panel.footer.map(Line::from).into_iter().collect(),
         ..Default::default()
     };
     let styles = list_panel::SharedListPanelStyles {
@@ -216,16 +249,22 @@ fn render_docked_rows(
         show_divider: false,
     };
     let mut model = list_panel::StaticRowsListPanelModel {
-        rows,
-        selected: None,
+        rows: panel.rows,
+        selected: panel.selected,
         offset: 0,
         visible_rows: area.height as usize,
     };
-    list_panel::render_shared_list_panel(frame, area, sections, styles, &mut model);
-    if let Some((hint, command)) = hide
-        && area.height > 1
-    {
+    let footer_area = list_panel::render_shared_list_panel(frame, area, sections, styles, &mut model);
+    if area.height > 1 {
         let info_row = Rect::new(area.x, area.y + 1, area.width, 1);
-        session.core.cta.register_text(info_row, &info, &hint, command);
+        for (hint, command) in &panel.hints {
+            session.core.cta.register_text(info_row, &info, hint, *command);
+        }
     }
+    if let Some(footer) = panel.footer {
+        session.core.cta.register_key_hints(footer_area, footer);
+    }
+    let list_top = area.y.saturating_add(2).min(area.bottom());
+    let list_height = (area.bottom() - list_top).saturating_sub(footer_area.height);
+    (Rect::new(area.x, list_top, area.width, list_height), model.offset)
 }

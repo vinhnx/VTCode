@@ -127,16 +127,17 @@ const SHELL_MODE_STATUS_HINT: &str = "Shell mode (!): direct command execution";
 impl Session {
     /// Composer-area acknowledgement for queued follow-ups while a turn runs.
     ///
-    /// The transcript queue overlay can be scrolled away (or covered by a live
-    /// progress row) while the agent is working, so the composer's own status
-    /// line also reports the pending count. Hidden while idle (the overlay
-    /// already shows an idle queue); superseded by a copy notification or the
-    /// active turn's own live phase status, and placed ahead of configured
-    /// context and the generic "Thinking" label because a queued entry is the
-    /// freshest user action.
+    /// Only for a frame without the queue's row in the composer stack, which
+    /// says the same. Superseded by a copy notification or the active turn's own
+    /// live phase status, and placed ahead of configured context and the generic
+    /// "Thinking" label because a queued entry is the freshest user action.
     pub(super) fn queued_input_status_text(&self) -> Option<String> {
         let pending = self.queued_inputs.len();
-        if pending == 0 || !self.is_running_activity() || self.copy_notification_text().is_some() {
+        if pending == 0
+            || self.painted_stack.queue
+            || !self.is_running_activity()
+            || self.copy_notification_text().is_some()
+        {
             return None;
         }
         // One queued item renders the truncated text so the user gets direct

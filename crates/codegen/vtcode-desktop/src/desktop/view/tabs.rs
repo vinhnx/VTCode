@@ -111,76 +111,43 @@ impl DesktopView {
             .retain(|tab| self.session_list.sessions.iter().any(|session| session.session_id == *tab));
     }
 
-    /// Close one tab. Closing the selected tab loads the nearest remaining
-    /// neighbor (next first, else previous); when the load is refused the tab
-    /// stays so the selection remains reachable. Mid-turn the neighbor switch
-    /// confirms first and the tab untabs once the deferred load is sent.
-    pub(super) fn close_tab(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Close one tab. Closing the selected tab shows the nearest remaining
+    /// neighbor (next first, else previous); when that is refused the tab
+    /// stays so the selection remains reachable. The thread itself stays open
+    /// while it works.
+    pub(super) fn close_tab(&mut self, session_id: &str, cx: &mut Context<Self>) {
         let position = self.session_list.open_tabs.iter().position(|tab| tab == session_id);
         if self.selected_session_id.as_deref() == Some(session_id)
             && let Some(index) = position
         {
-            let mut next: Option<String> = None;
-            let mut previous: Option<String> = None;
-            for (candidate_index, tab) in self.session_list.open_tabs.iter().enumerate() {
-                if tab == session_id {
-                    continue;
-                }
-                if candidate_index > index {
-                    next = Some(tab.clone());
-                    break;
-                }
-                previous = Some(tab.clone());
-            }
-            if let Some(neighbor) = next.or(previous) {
-                if !self.session_change_allowed(Some(&neighbor)) && self.running_switch_available() {
-                    self.open_running_confirm(
-                        RunningSwitchIntent::LoadSession {
-                            target: neighbor,
-                            untab: vec![session_id.to_string()],
-                        },
-                        window,
-                        cx,
-                    );
-                    return;
-                }
-                if !self.load_session(neighbor, cx) {
-                    return;
-                }
+            let tabs = &self.session_list.open_tabs;
+            let neighbor = tabs
+                .get(index + 1)
+                .or_else(|| index.checked_sub(1).and_then(|previous| tabs.get(previous)))
+                .cloned();
+            if let Some(neighbor) = neighbor
+                && !self.open_picked_thread(Some(neighbor), cx)
+            {
+                return;
             }
         }
         self.remove_tab(session_id);
+        self.release_untabbed_threads();
         cx.notify();
     }
 
-    /// Close every tab except one, selecting it when it is not already.
-    /// Mid-turn the selection switch confirms first and the other tabs untab
-    /// once the deferred load is sent.
-    pub(super) fn close_other_tabs(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Close every tab except one, showing it when it is not already.
+    pub(super) fn close_other_tabs(&mut self, session_id: &str, cx: &mut Context<Self>) {
         if !self.session_list.open_tabs.iter().any(|tab| tab == session_id) {
             return;
         }
-        if self.selected_session_id.as_deref() != Some(session_id) {
-            if !self.session_change_allowed(Some(session_id)) && self.running_switch_available() {
-                let untab = self
-                    .session_list
-                    .open_tabs
-                    .iter()
-                    .filter(|tab| tab.as_str() != session_id)
-                    .cloned()
-                    .collect::<Vec<_>>();
-                self.open_running_confirm(
-                    RunningSwitchIntent::LoadSession { target: session_id.to_string(), untab },
-                    window,
-                    cx,
-                );
-                return;
-            }
-            if !self.load_session(session_id.to_string(), cx) {
-                return;
-            }
+        if self.selected_session_id.as_deref() != Some(session_id)
+            && !self.open_picked_thread(Some(session_id.to_string()), cx)
+        {
+            return;
         }
         self.session_list.open_tabs.retain(|tab| tab == session_id);
+        self.release_untabbed_threads();
         cx.notify();
     }
 
@@ -398,11 +365,11 @@ impl DesktopView {
                         .icon(IconName::X)
                         .xsmall()
                         .accessibility_label(format!("Close tab {title}"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             // The close button nests inside the tab: stop the
                             // click here or it bubbles up and selects the tab.
                             cx.stop_propagation();
-                            this.close_tab(&close_id, window, cx);
+                            this.close_tab(&close_id, cx);
                         }))
                         // The surface trigger below sits under the suffix, so
                         // the close button carries the same menu items to keep

@@ -142,7 +142,7 @@ impl DesktopView {
                     self.truncate_dispatched_to_depth(removed.queue_depth);
                 }
             }
-            protocol::method::TURN_QUEUE_RESUME => {
+            protocol::method::TURN_QUEUE_CLEAR | protocol::method::TURN_QUEUE_RESUME => {
                 if let Ok(status) = serde_json::from_value::<protocol::TurnQueueStatus>(result.clone()) {
                     self.apply_queue_status(status);
                 }

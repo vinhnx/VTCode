@@ -175,53 +175,7 @@ impl Session {
         lines: Vec<TranscriptLine>,
         area: Rect,
     ) -> Vec<Line<'static>> {
-        self.decorate_visible_transcript_links_impl(lines, area, true)
-    }
-
-    #[cfg_attr(feature = "profiling", hotpath::measure)]
-    pub(crate) fn decorate_visible_cached_transcript_links(
-        &mut self,
-        lines: Vec<TranscriptLine>,
-        area: Rect,
-    ) -> Vec<Line<'static>> {
-        self.decorate_visible_transcript_links_impl(lines, area, false)
-    }
-
-    fn decorate_visible_transcript_links_impl(
-        &mut self,
-        lines: Vec<TranscriptLine>,
-        area: Rect,
-        detect_raw_links: bool,
-    ) -> Vec<Line<'static>> {
-        if !detect_raw_links && lines.iter().all(|line| line.explicit_links.is_empty()) {
-            self.reset_transcript_link_targets();
-            return lines.into_iter().map(|line| line.line).collect();
-        }
-
-        let styles = self.transcript_link_styles();
-        let workspace_root = self.workspace_root.as_deref();
-        let last_mouse_position = self.last_mouse_position;
-        let mut targets = Vec::new();
-        let mut decorated = Vec::with_capacity(lines.len());
-
-        for (row_idx, transcript_line) in lines.into_iter().enumerate() {
-            let TranscriptLine { line, explicit_links } = transcript_line;
-            decorated.push(Self::decorate_one_transcript_row(
-                line,
-                &explicit_links,
-                row_idx,
-                area,
-                workspace_root,
-                last_mouse_position,
-                detect_raw_links,
-                styles,
-                &mut targets,
-            ));
-        }
-
-        self.store_transcript_link_targets(targets);
-
-        decorated
+        self.decorate_borrowed_transcript_links_impl(&lines, area, true)
     }
 
     pub(crate) fn is_hovering_link(&self) -> bool {

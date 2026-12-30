@@ -308,9 +308,12 @@ impl DesktopView {
 
     /// Keep the selected sidebar row current without rereading every archive.
     pub(super) fn set_selected_session_completed(&mut self, completed: bool) {
-        let Some(session_id) = self.selected_session_id.as_deref() else {
-            return;
-        };
+        if let Some(session_id) = self.selected_session_id.clone() {
+            self.set_session_completed(&session_id, completed);
+        }
+    }
+
+    pub(super) fn set_session_completed(&mut self, session_id: &str, completed: bool) {
         if let Some(session) = self
             .session_list
             .sessions

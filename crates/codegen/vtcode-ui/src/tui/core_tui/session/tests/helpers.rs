@@ -367,9 +367,6 @@ fn current_visible_transcript(session: &mut Session) -> Vec<String> {
     if filler > 0 {
         visible.extend((0..filler).map(|_| TranscriptLine::default()));
     }
-    if !session.queued_inputs.is_empty() {
-        session.overlay_queue_lines(&mut visible, width);
-    }
     visible
         .into_iter()
         .map(|line| {
@@ -787,10 +784,4 @@ fn queued_test_snapshots(entries: Vec<String>) -> Vec<crate::tui::queue::QueueEn
             label,
         })
         .collect()
-}
-
-pub(crate) fn assert_footer_contains(session: &mut Session, take_from_bottom: u16, needle: &str) {
-    let view = visible_transcript(session);
-    let footer: Vec<String> = view.iter().rev().take(take_from_bottom as usize).cloned().collect();
-    assert!(footer.iter().any(|line| line.contains(needle)), "expected footer to contain: {needle}");
 }

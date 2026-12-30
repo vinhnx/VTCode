@@ -194,8 +194,8 @@ fn concurrent_handoffs_keep_a_banner_and_click_target_per_thread(cx: &mut TestAp
     assert_ne!(delivered[0].tag, delivered[1].tag, "distinct threads need distinct OS tags");
     while requests.try_recv().is_ok() {}
 
-    // Settle the in-flight loads so the session-change funnel accepts the
-    // click, and leave the later thread selected.
+    // Settle the load that is in flight, and leave the later thread selected.
+    assert_eq!(opened_thread(&view, cx).1, "thread-b", "the newer handoff wins");
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.handle_backend_event(
@@ -214,6 +214,7 @@ fn concurrent_handoffs_keep_a_banner_and_click_target_per_thread(cx: &mut TestAp
     .unwrap();
     cx.run_until_parked();
 
+    // The first thread kept loading meanwhile, so it needs no second load.
     // Clicking the first banner must still target the first thread, not the
     // one that happened to arrive last.
     cx.simulate_system_notification_response(gpui_kit::SystemNotificationResponse {
@@ -221,9 +222,8 @@ fn concurrent_handoffs_keep_a_banner_and_click_target_per_thread(cx: &mut TestAp
         action_id: None,
     });
     cx.run_until_parked();
-    let (method, params) = next_request_after_refresh(&mut requests);
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    assert_eq!(params, json!({ "sessionId": "thread-a" }));
+    assert!(take_launched().is_none());
+    assert_eq!(view.read_with(cx, |view, _| view.selected_session_id.clone()).as_deref(), Some("thread-a"));
 }
 
 /// The handoff notice follows the master notification toggle: a user who

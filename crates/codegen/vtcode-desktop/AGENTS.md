@@ -19,7 +19,7 @@
 - No I/O or unbounded loops in render; memoize projections per revision, page long lists, run blocking work via `background_spawn`.
 - Process launches stay behind a fixed-argv `std::process::Command` boundary (`/usr/bin/open` in `files/launch.rs` and `view/licenses.rs`; backend spawns use fixed args in `transport.rs`), except the user's own login shell, a PTY in `terminal_process.rs`; URL opens use GPUI's `cx.open_url`. The app bundle must never declare `NSIsTouchNative`.
 - Browser pages load only behind all guards (`browser/engine.rs`); parse addresses with `PageUrl`. An agent may touch the page only through `web_control`, which checks turn, control id, and origin before every event and waits for the page after it. [Guide](../../../docs/development/desktop-browser.md).
-- Session changes during a running turn route through running-confirm; every `running = false` writer must drain or drop the armed wait.
+- Each open thread has its own service; `view/thread_lanes.rs` swaps per-thread view state. A new per-thread `DesktopView` field must join `ThreadLane` and `swap_lane`; a window request with a pending flag must join `thread_lanes/owed.rs`. Only closing a running thread uses running-confirm; every `running = false` writer must drain or drop the armed wait. [Notes](../../../docs/development/maintainer-notes/vtcode-desktop.md).
 - App quit (menu/Cmd+Q/Dock) and terminating window close route through quit-confirm (`session/quit-assessment`); hide-to-menu-bar close is never a quit, and cached subagent notifications never answer the check.
 
 ## Gotchas

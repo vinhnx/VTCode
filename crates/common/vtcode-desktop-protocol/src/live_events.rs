@@ -224,43 +224,20 @@ impl LiveEventQueueInner {
         }
     }
 
-    /// Concatenate two tool-output deltas for the same item, keeping the
-    /// newest metadata and the freshest non-empty optional fields.
+    /// Concatenate two tool-output deltas for the same item.
     fn merge_tool_output_deltas(pending: VersionedThreadEvent, next: VersionedThreadEvent) -> VersionedThreadEvent {
+        use vtcode_exec_events::ThreadItemDetails;
         let (pending, next) = (pending.into_event(), next.into_event());
         match (pending, next) {
-            (ThreadEvent::ItemUpdated(older), ThreadEvent::ItemUpdated(newer)) => {
-                let (
-                    vtcode_exec_events::ThreadItemDetails::ToolOutput(older_output),
-                    vtcode_exec_events::ThreadItemDetails::ToolOutput(newer_output),
-                ) = (&older.item.details, &newer.item.details)
-                else {
-                    return VersionedThreadEvent::new(ThreadEvent::ItemUpdated(newer));
+            (ThreadEvent::ItemUpdated(older), ThreadEvent::ItemUpdated(mut newer)) => {
+                newer.item.details = match (older.item.details, newer.item.details) {
+                    (ThreadItemDetails::ToolOutput(mut older), ThreadItemDetails::ToolOutput(newer)) => {
+                        append_tool_output_delta(&mut older, *newer);
+                        ThreadItemDetails::ToolOutput(older)
+                    }
+                    (_, details) => details,
                 };
-                let mut merged = newer.clone();
-                let mut output = older_output.output.clone();
-                output.push_str(&newer_output.output);
-                merged.item.details =
-                    vtcode_exec_events::ThreadItemDetails::ToolOutput(Box::new(vtcode_exec_events::ToolOutputItem {
-                        subagent_ids: if newer_output.subagent_ids.is_empty() {
-                            older_output.subagent_ids.clone()
-                        } else {
-                            newer_output.subagent_ids.clone()
-                        },
-                        call_id: newer_output.call_id.clone(),
-                        tool_call_id: newer_output.tool_call_id.clone().or_else(|| older_output.tool_call_id.clone()),
-                        spool_path: newer_output.spool_path.clone().or_else(|| older_output.spool_path.clone()),
-                        output,
-                        is_delta: Some(true),
-                        exit_code: newer_output.exit_code.or(older_output.exit_code),
-                        status: newer_output.status.clone(),
-                        app_previews: if newer_output.app_previews.is_empty() {
-                            older_output.app_previews.clone()
-                        } else {
-                            newer_output.app_previews.clone()
-                        },
-                    }));
-                VersionedThreadEvent::new(ThreadEvent::ItemUpdated(merged))
+                VersionedThreadEvent::new(ThreadEvent::ItemUpdated(newer))
             }
             (_, fallback) => VersionedThreadEvent::new(fallback),
         }
@@ -283,6 +260,27 @@ impl LiveEventQueueInner {
             }
             (_, fallback) => VersionedThreadEvent::new(fallback),
         }
+    }
+}
+
+/// Append the tool-output delta `next` to the earlier delta `pending` of the same
+/// item, keeping the newest metadata and the freshest non-empty optional fields.
+pub fn append_tool_output_delta(
+    pending: &mut vtcode_exec_events::ToolOutputItem,
+    next: vtcode_exec_events::ToolOutputItem,
+) {
+    pending.output.push_str(&next.output);
+    pending.is_delta = Some(true);
+    pending.call_id = next.call_id;
+    pending.status = next.status;
+    pending.tool_call_id = next.tool_call_id.or(pending.tool_call_id.take());
+    pending.spool_path = next.spool_path.or(pending.spool_path.take());
+    pending.exit_code = next.exit_code.or(pending.exit_code);
+    if !next.subagent_ids.is_empty() {
+        pending.subagent_ids = next.subagent_ids;
+    }
+    if !next.app_previews.is_empty() {
+        pending.app_previews = next.app_previews;
     }
 }
 

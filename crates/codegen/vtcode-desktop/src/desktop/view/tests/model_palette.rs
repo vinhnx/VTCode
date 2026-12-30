@@ -344,3 +344,38 @@ fn composer_popup_model_palette_snapshot(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+/// The list stays usable while a fresh one is on its way.
+#[gpui_kit::test]
+fn the_catalog_survives_a_model_switch_and_a_restart(cx: &mut TestAppContext) {
+    let (_window, view) = open_desktop(cx);
+    view.update(cx, |view, cx| {
+        let workspace = Path::new("/work/alpha");
+        view.workspace = Some(workspace.to_path_buf());
+        view.models = vec![catalog_model("openai", "old"), catalog_model("anthropic", "new")];
+        view.models[0].current = true;
+        let mut configuration = runtime_options_config();
+        configuration.provider = "anthropic".into();
+        configuration.model = "new".into();
+        view.handle_backend_event(
+            BackendEvent::Response {
+                method: vtcode_desktop_protocol::method::CONFIG_SELECT.into(),
+                result: Some(serde_json::to_value(configuration).unwrap()),
+                error: None,
+            },
+            cx,
+        );
+        let current: Vec<_> = view
+            .models
+            .iter()
+            .filter(|model| model.current)
+            .map(|model| &model.id)
+            .collect();
+        assert_eq!(current, ["new"]);
+
+        view.prepare_workspace(workspace, cx);
+        assert_eq!(view.models.len(), 2, "a restart keeps the list");
+        view.prepare_workspace(Path::new("/work/beta"), cx);
+        assert!(view.models.is_empty(), "another workspace has its own providers");
+    });
+}

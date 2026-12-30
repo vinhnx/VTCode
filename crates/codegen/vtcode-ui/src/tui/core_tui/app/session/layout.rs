@@ -2,6 +2,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 
 use crate::tui::config::constants::ui;
 
+use super::queue_panel::split_queue_panel_area;
 use super::{Session, render, slash, task_panel};
 use crate::tui::core_tui::app::session::transient::TransientSurface;
 use crate::tui::core_tui::session::list_panel;
@@ -15,6 +16,7 @@ pub(super) enum BottomPanelKind {
     SlashPalette,
     TaskPanel,
     GoalPanel,
+    QueuePanel,
     LocalAgents,
 }
 
@@ -70,6 +72,9 @@ pub(super) fn resolve_bottom_panel_spec(
         Some(TransientSurface::GoalPanel) => {
             panel_from_split(session, split_context, BottomPanelKind::GoalPanel, split_inline_goal_panel_area)
         }
+        Some(TransientSurface::QueuePanel) => {
+            panel_from_split(session, split_context, BottomPanelKind::QueuePanel, split_queue_panel_area)
+        }
         Some(TransientSurface::LocalAgents) => {
             panel_from_split(session, split_context, BottomPanelKind::LocalAgents, split_inline_local_agents_area)
         }
@@ -120,18 +125,18 @@ fn normalize_panel_height(raw_height: u16, max_panel_height: u16) -> u16 {
 
 fn split_inline_task_panel_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
     let panel_lines = task_panel::body_lines(&session.task_panel_lines, session.task_panel_metadata.as_ref());
-    split_docked_rows_area(panel_lines, area)
+    split_docked_rows_area(task_panel::row_count(panel_lines, area.width), 0, area)
 }
 
 fn split_inline_goal_panel_area(session: &mut Session, area: Rect) -> (Rect, Option<Rect>) {
     let lines = session.core.goal_tracker().map_or(&[][..], |row| &row.panel);
-    split_docked_rows_area(lines, area)
+    split_docked_rows_area(task_panel::row_count(lines, area.width), 0, area)
 }
 
-fn split_docked_rows_area(lines: &[String], area: Rect) -> (Rect, Option<Rect>) {
-    let visible_lines = task_panel::row_count(lines, area.width);
-    let desired_list_rows = list_panel::rows_to_u16(visible_lines.min(ui::INLINE_LIST_MAX_ROWS_MULTILINE));
-    let fixed_rows = list_panel::fixed_section_rows(1, 1, 0);
+/// Room for a docked panel: title, status, `list_rows`, and `footer_rows`.
+pub(super) fn split_docked_rows_area(list_rows: usize, footer_rows: u16, area: Rect) -> (Rect, Option<Rect>) {
+    let desired_list_rows = list_panel::rows_to_u16(list_rows.min(ui::INLINE_LIST_MAX_ROWS_MULTILINE));
+    let fixed_rows = list_panel::fixed_section_rows(1, 1, footer_rows);
     list_panel::split_bottom_list_panel(area, fixed_rows, desired_list_rows)
 }
 

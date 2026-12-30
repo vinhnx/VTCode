@@ -4,34 +4,23 @@ use super::super::notifications::BackgroundAgentActivity;
 use super::*;
 
 impl DesktopView {
-    pub(super) fn start_event_drain(&mut self, cx: &mut Context<Self>) {
-        if self.event_drain_task.is_some() {
-            return;
-        }
-
-        let event_tx = self.event_tx.clone();
-        self.event_drain_task = Some(cx.spawn(async move |weak_view, cx| {
-            loop {
-                event_tx.notified().await;
-                match weak_view.update_in(cx, |view, window, cx| view.drain_events(window, cx)) {
-                    Ok(batch_full) if batch_full => event_tx.wake(),
-                    Ok(_) => {}
-                    Err(_) => break,
-                }
-            }
-        }));
-    }
-
     pub(super) fn drain_events(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.session_load.session_load_task.is_some() {
             return false;
         }
-        let mut changed = false;
+        let mut changed = self.restore_parked_answer(window, cx);
         let mut processed = 0;
         let mut pending_item_update = None;
         let mut pending_plan_delta = None;
-        for _ in 0..MAX_UI_EVENTS_PER_TICK {
-            match self.event_rx.try_recv() {
+        let lane = self.lanes.shown();
+        // A returning thread catches up in as few frames as it can.
+        let limit = self
+            .lanes
+            .replay
+            .len()
+            .clamp(MAX_UI_EVENTS_PER_TICK, MAX_REPLAY_EVENTS_PER_TICK);
+        for _ in 0..limit {
+            match self.next_event() {
                 Ok(event) => {
                     processed += 1;
                     // Receipt alone is not a change: the handler reports
@@ -41,7 +30,7 @@ impl DesktopView {
                     // text, so a 64-delta tick on a long plan copies MiBs.
                     let folded = pending_plan_delta
                         .as_mut()
-                        .is_some_and(|pending| event_signals::fold_plan_delta(pending, &event));
+                        .is_some_and(|pending| fold_plan_delta(pending, &event));
                     if folded {
                         continue;
                     }
@@ -68,7 +57,7 @@ impl DesktopView {
                     } else {
                         changed |= self.process_drained_event(event, window, cx);
                     }
-                    if self.session_load.session_load_task.is_some() {
+                    if self.session_load.session_load_task.is_some() || self.lanes.shown() != lane {
                         break;
                     }
                 }
@@ -82,8 +71,7 @@ impl DesktopView {
                         let _ = self.process_drained_event(pending, window, cx);
                     }
                     self.cancel_session_load_task();
-                    self.interrupt_cli_config_write();
-                    self.interrupt_diagnostics();
+                    self.settle_lost_answers(lane, cx);
                     self.interrupt_armed_running_switch();
                     self.interrupt_quit_confirm();
                     self.interrupt_output_requests(cx);
@@ -92,11 +80,11 @@ impl DesktopView {
                     self.activity.clear_session();
                     self.clear_pending_turn_undos();
                     self.question_answer.update(cx, |state, cx| state.set_value("", window, cx));
-                    self.reset_update_state_on_disconnect();
                     self.interrupt_review_requests(&rust_i18n::t!("app.service.review_disconnected"));
                     self.running = false;
                     self.clear_queue_state();
                     self.status = rust_i18n::t!("app.service.disconnected").to_string();
+                    self.abandon_opening(cx);
                     changed = true;
                     break;
                 }
@@ -108,12 +96,44 @@ impl DesktopView {
         if let Some(pending) = pending_item_update {
             changed |= self.process_drained_event(pending, window, cx);
         }
+        self.lanes.replay_clock = None;
         // The turn may have ended, or the service may be gone.
         changed |= self.end_stale_web_control();
         if changed {
             cx.notify();
         }
-        self.session_load.session_load_task.is_none() && processed == MAX_UI_EVENTS_PER_TICK
+        self.session_load.session_load_task.is_none() && processed == limit
+    }
+
+    /// The oldest waiting event: what arrived while the thread was parked
+    /// comes before what its service sends now.
+    fn next_event(&mut self) -> Result<BackendEvent, TryRecvError> {
+        match self.lanes.replay.pop_front() {
+            Some(received) => {
+                self.lanes.replay_clock = Some(received.at);
+                Ok(received.event)
+            }
+            None => {
+                self.lanes.replay_clock = None;
+                self.event_rx.try_recv()
+            }
+        }
+    }
+
+    /// Fill the answer field again for a question whose thread was parked.
+    fn restore_parked_answer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(answer) = self.interaction_panel.parked_answer.take() else {
+            return false;
+        };
+        let step = self
+            .interaction_panel
+            .interaction
+            .as_ref()
+            .and_then(|interaction| interaction.steps.get(self.interaction_panel.interaction_step_index).cloned());
+        if let Some(step) = step {
+            self.apply_question_answer_step(&step, answer, window, cx);
+        }
+        true
     }
 
     /// Returns whether processing this event changed view state, so the drain
@@ -126,6 +146,7 @@ impl DesktopView {
             self.handle_browser_request(request, window, cx);
             return false;
         }
+        self.lanes.shown_answered(&event);
         let accepted_decision = matches!(&event,
             BackendEvent::InteractionResponded { identity, error: None }
                 if self.interaction_panel.pending_interaction_response.as_deref() == Some(identity.interaction_id.as_str()))
@@ -139,7 +160,10 @@ impl DesktopView {
                     .map(|interaction| interaction.interaction_id.clone())
             })
             .flatten();
-        self.notify_agent_activity(&event, window, cx);
+        // What happened while the thread was parked was announced then.
+        if self.lanes.replay_clock.is_none() {
+            self.notify_agent_activity(&event, window, cx);
+        }
         self.notify_turn_undo(&event, window, cx);
         self.maybe_notify_update_available(&event, window, cx);
         // First sight of unseen release notes auto-opens the what's-new
@@ -321,13 +345,27 @@ impl DesktopView {
         let Some((activity, target, key)) = activity else {
             return;
         };
+        self.deliver_agent_activity(activity, target, key, false, window, cx);
+    }
+
+    /// Announce agent activity as the preferences allow. A thread that is not
+    /// on screen counts as out of focus.
+    pub(super) fn deliver_agent_activity(
+        &self,
+        activity: BackgroundAgentActivity,
+        target: NotificationTarget,
+        key: String,
+        hidden: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.notifications_disabled_in_config() {
             return;
         }
         if !super::super::notifications::activity_allowed(
             activity,
             &self.preferences.notifications,
-            window.is_window_active(),
+            window.is_window_active() && !hidden,
         ) {
             return;
         }
@@ -353,6 +391,6 @@ mod handle;
 mod response_error;
 mod thread_events;
 
-pub(super) use event_signals::can_coalesce_item_updates;
+pub(super) use event_signals::{can_coalesce_item_updates, fold_plan_delta, item_update_identity};
 
 mod responses;

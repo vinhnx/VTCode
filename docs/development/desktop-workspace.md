@@ -158,9 +158,16 @@ The GUI crate is non-publishable and outside Cargo's default members. It uses th
 
 ## Runtime and session behavior
 
-The app owns one selected workspace, one local service process, and at most one active turn. Workspace or session
-changes wait for active work to cancel and its runloop to clean up. Closing the app or disconnecting the protocol also
-cancels owned work and pending interactions.
+The app owns one selected workspace. Every open thread has a local service process of its own, so several threads can
+run at once, each with at most one active turn. Switching threads or starting a new one leaves the others running;
+their rows and tabs show a spinner while they work and an attention badge when they need you. A thread that is already
+open appears at once. Up to three idle threads stay open in the background; older idle ones close, and selecting them
+loads them again. If a thread cannot be loaded, the app returns to the thread shown before.
+
+Closing a tab leaves a working thread running; select it in the sidebar to return. Only closing the running thread
+itself asks you to stop the turn first. A workspace change waits until no open thread is working, and quitting asks
+first when one still is. Closing the app or disconnecting the protocol cancels owned work and pending interactions.
+The browser page belongs to the thread on screen: an agent in a hidden thread cannot control it.
 
 At launch, the workspace window shows connection status in the conversation area while the service starts.
 Settings and other local controls are available during the handshake. Service-backed actions become available as
@@ -669,6 +676,7 @@ whole message. Both ends read frames through `FrameReader`, which keeps a partia
 | `turn/submit`, `turn/cancel`                                                         | Submit one user turn (queued behind a running turn when busy) or cancel its exact session/turn identity. Stops also kill exec sessions where the stop is observed (foreground cooperatively; every session, background included, once forced); a repeat press while a cancel is outstanding escalates immediately, otherwise a turn still active 5s after cancel rebuilds from durable history (see escalation below).                                                                                                                           |
 | `turn/queue/take-latest`                                                             | Pop the newest queued message back for editing; returns its text (empty queue returns null).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `turn/queue/remove`, `turn/queue/edit`                                               | Remove one queued message by `entryId` (a `qe-…` token). `edit` replaces a queued prompt's text in place, keeping FIFO position and id; stale ids answer `removed`/`edited` false without an error.                                                                                                                                                                                                                                                                                                                                              |
+| `turn/queue/clear`, `turn/queue/resume`                                              | Remove every queued message in one step, except one that waits for its steering result, or resume a queue that a stop paused. Both return the queue snapshot; `clear` lists the removed ids in `discardedEntryIds`. |
 | `turn/steer`, `turn/steer/result`                                                    | Send a prompt to the live turn. The service reserves any addressed queue entry until the runtime receipt resolves, bounded by a 5 s lease: a hung tool releases the reservation so FIFO can drain, but a late admission still consumes the paired queued row so the prompt never runs twice. An entry-id-less steer (optimistic promotion of a fresh draft) consumes its newest matching queued row on acceptance. Rejection releases the row for normal dispatch.                                                                               |
 | `turn/queue-status`                                                                  | Publish the authoritative queue snapshot (`queueDepth`, oldest-first `previews`, matching `entryIds`, cumulative `droppedTotal`, and legacy `queuedForSecs`, no longer rendered by the client).                                                                                                                                                                                                                                                                                                                                                  |
 | `interaction/respond`                                                                | Resolve one pending approval or question using its session, turn, and interaction IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -746,7 +754,10 @@ The service then ends it with `turn/status` `completed` and `settled: true`. Tha
 back. The queue continues with its next prompt.
 
 `session/contextUsageChanged` reports `usedTokens` and `limitTokens` from the runtime's context manager.
-`config/modelsChanged` tells the client to reread the model catalog after background discovery changes it.
+`config/modelsChanged` tells the client to reread the model catalog after background discovery changes it. The service starts from the
+models that the last discovery saved, which the CLI shares, and asks the servers again as soon as it starts, so the first
+catalog is complete and nothing waits for a server.
+`composer/resources` is answered beside the request loop, so the requests behind it do not wait for the disk.
 
 ## Shared core, separate shells
 

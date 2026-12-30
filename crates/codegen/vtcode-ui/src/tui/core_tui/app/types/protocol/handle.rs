@@ -76,6 +76,20 @@ impl InlineHandle {
         self.deferred_events.lock().is_ok_and(|events| !events.is_empty())
     }
 
+    /// Take the deferred events that change the prompt queue, oldest first, and
+    /// leave the others. They are older than everything in the event channel, so
+    /// a host applies them before it reads the channel.
+    pub fn take_deferred_queue_events(&self) -> Vec<InlineEvent> {
+        let Ok(mut deferred) = self.deferred_events.lock() else {
+            return Vec::new();
+        };
+        let (queue_events, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *deferred).into_iter().partition(|event| {
+            matches!(event, InlineEvent::QueueSubmit(_) | InlineEvent::EditQueue { .. } | InlineEvent::ClearQueue)
+        });
+        *deferred = others.into();
+        queue_events
+    }
+
     /// Whether a dialog that captures input is open.
     pub fn transient_active(&self) -> bool {
         self.transient_activity.is_active()

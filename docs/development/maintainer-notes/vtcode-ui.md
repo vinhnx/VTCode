@@ -39,6 +39,12 @@ Detailed contracts and gotchas for `crates/codegen/vtcode-ui/`, moved verbatim f
 
 `WizardStep.multi_select` opts question steps into independent checked state. The host bridge validates grouped IDs in `tui/session_options/host_selection.rs`; keep focus separate from checked options and retain original answer labels.
 
+## Composer stack
+
+`session/composer_stack.rs` owns every row between the transcript and the input: goal, tasks, agents, queue. Each feature only builds a `StackRow`; height, fitting, the drop order in short terminals, and click targets live in one place. Do not paint a second row type there, and do not overlay the transcript. A row opens a passive docked panel through `TransientSurface`. `painted_stack` tells the status line what the stack already says in this frame. Only a row with `live` set shimmers: nothing ticks the phase once work ends, so an animated summary would freeze and look busy.
+
+Queue edits and deletes emit `InlineEvent::EditQueue`, and clear emits `ClearQueue`. The runloop drains both only between turns, so `event_routes.rs` cancels steers and drops rows from the cached snapshot at send time; otherwise the next steer outcome republishes them. An overlay prompt must defer both events, or a prompt that the user took back still runs.
+
 ## Background panel and live view
 
 `app/session/local_agents.rs` owns the Background panel (internal and protocol names stay `LocalAgents`). Entries sort into subagents, then commands; `render/local_agents.rs` maps entry indexes to visual rows in one helper, because group headings are not selectable. `app/session/background_viewer.rs` is state of that panel, not a surface of its own: `TransientHost` shows only the top surface, so a separate one would hide the docked panel. A host `CloseTransient` must not close a panel whose view is open.

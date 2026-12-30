@@ -28,12 +28,61 @@ struct CachedDynamicModelEntry {
 pub(super) struct CachedDynamicModelStore {
     entries: CacheEntries,
     dirty: bool,
+    /// Entries of any age need a new answer; they remain the fallback.
+    expired: bool,
+}
+
+/// Merge `entries` into the saved ones. Another process can have asked a server
+/// since these were loaded, so an older entry never replaces a newer one.
+fn merge_newer(saved: &mut CacheEntries, entries: CacheEntries) {
+    for (key, entry) in entries {
+        if saved.get(&key).is_none_or(|known| known.fetched_at <= entry.fetched_at) {
+            saved.insert(key, entry);
+        }
+    }
 }
 
 impl CachedDynamicModelStore {
+    fn new(entries: CacheEntries) -> Self {
+        Self { entries, dirty: false, expired: false }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_entries<'a>(entries: impl IntoIterator<Item = (Provider, &'a str, u64, &'a str)>) -> Self {
+        Self::new(
+            entries
+                .into_iter()
+                .map(|(provider, base_url, fetched_at, model)| {
+                    (
+                        Self::cache_key(provider, base_url),
+                        CachedDynamicModelEntry {
+                            provider: provider.to_string(),
+                            base_url: base_url.to_string(),
+                            fetched_at,
+                            models: vec![model.to_string()],
+                        },
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    /// Ask every provider again, whatever the age of its entry.
+    pub(super) fn expired(self) -> Self {
+        Self { expired: true, ..self }
+    }
+
+    /// The saved models of an endpoint, whatever their age.
+    pub(super) fn saved_models(&self, provider: Provider, base_url: &str) -> Option<Vec<String>> {
+        let (_, resolved_base) = normalize_base_url(provider, Some(base_url));
+        self.entries
+            .get(&Self::cache_key(provider, &resolved_base))
+            .map(|entry| entry.models.clone())
+    }
+
     pub(super) async fn load() -> Self {
         let Some(path) = dynamic_model_cache_path() else {
-            return Self { entries: HashMap::new(), dirty: false };
+            return Self::new(HashMap::new());
         };
 
         // The XDG path policy changed in 1bffe07ee. The old implementation
@@ -73,10 +122,10 @@ impl CachedDynamicModelStore {
                     Err(error) => tracing::debug!(%error, "Failed to serialize legacy dynamic model cache"),
                 }
             }
-            return Self { entries, dirty: false };
+            return Self::new(entries);
         }
 
-        Self { entries: HashMap::new(), dirty: false }
+        Self::new(HashMap::new())
     }
 
     pub(super) async fn persist(&mut self) -> Result<()> {
@@ -99,7 +148,7 @@ impl CachedDynamicModelStore {
                 Err(error) if is_not_found(&error) => HashMap::new(),
                 Err(error) => return Err(error),
             };
-            merged.extend(entries);
+            merge_newer(&mut merged, entries);
             let serialized = serde_json::to_vec_pretty(&merged)?;
             VtCodePaths::write_private_file_atomic(&path, &serialized)?;
             Ok(())
@@ -119,6 +168,7 @@ impl CachedDynamicModelStore {
                 .map(|(key, entry)| (key.clone(), entry.clone()))
                 .collect(),
             dirty: self.dirty,
+            expired: self.expired,
         }
     }
 
@@ -195,7 +245,8 @@ impl CachedDynamicModelStore {
         let key = Self::cache_key(provider, resolved_base);
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         self.entries.get(&key).and_then(|entry| {
-            (now.saturating_sub(entry.fetched_at) <= DYNAMIC_MODEL_CACHE_TTL_SECS).then(|| entry.models.clone())
+            (!self.expired && now.saturating_sub(entry.fetched_at) <= DYNAMIC_MODEL_CACHE_TTL_SECS)
+                .then(|| entry.models.clone())
         })
     }
 }
@@ -300,6 +351,7 @@ mod tests {
             .into_iter()
             .collect(),
             dirty: false,
+            expired: false,
         };
         let called = Arc::new(AtomicBool::new(false));
         let called_by_fetch = Arc::clone(&called);
@@ -314,6 +366,38 @@ mod tests {
         assert_eq!(result.unwrap(), vec!["cached-model"]);
         assert!(warning.is_none());
         assert!(!called.load(Ordering::Relaxed));
+
+        // An explicit refresh asks again, and the saved list covers a failure.
+        let mut store = store.expired();
+        let (result, warning) = store
+            .fetch_with_cache(Provider::Ollama, None, |_| async { Err(anyhow::anyhow!("offline")) })
+            .await;
+        assert_eq!(result.unwrap(), vec!["cached-model"]);
+        assert!(warning.unwrap().contains("offline"));
+        let (result, _) = store
+            .fetch_with_cache(Provider::Ollama, None, |_| async { Ok(vec!["network-model".to_string()]) })
+            .await;
+        assert_eq!(result.unwrap(), vec!["network-model"]);
+    }
+
+    #[test]
+    fn a_slow_probe_does_not_overwrite_a_newer_saved_list() {
+        let saved = |model: &str, fetched_at| -> CacheEntries {
+            [cache_entry(
+                Provider::Ollama,
+                "http://localhost:11434",
+                model,
+                fetched_at,
+            )]
+            .into_iter()
+            .collect()
+        };
+        for (fetched_at, kept) in [(99, "saved"), (100, "probed"), (101, "probed")] {
+            let mut entries = saved("saved", 100);
+            merge_newer(&mut entries, saved("probed", fetched_at));
+            let models: Vec<_> = entries.into_values().flat_map(|entry| entry.models).collect();
+            assert_eq!(models, [kept], "probed at {fetched_at}");
+        }
     }
 
     #[tokio::test]
@@ -395,7 +479,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let mut store = CachedDynamicModelStore { entries, dirty: false };
+        let mut store = CachedDynamicModelStore::new(entries);
         let mut ollama_store = store.for_provider(Provider::Ollama);
 
         let (result, _) = ollama_store
@@ -410,7 +494,10 @@ mod tests {
 
     #[test]
     fn provider_cache_view_preserves_pending_network_persist() {
-        let store = CachedDynamicModelStore { entries: HashMap::new(), dirty: true };
+        let store = CachedDynamicModelStore {
+            dirty: true,
+            ..CachedDynamicModelStore::new(HashMap::new())
+        };
 
         assert!(store.for_provider(Provider::Ollama).dirty);
     }

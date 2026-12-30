@@ -49,7 +49,7 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        if !self.workspace_switch_idle() {
+        if !self.workspace_switch_idle() || self.busy_parked_threads() > 0 {
             self.error = Some(rust_i18n::t!("app.workspace.busy_guard").to_string());
             cx.notify();
             return;
@@ -123,20 +123,16 @@ impl DesktopView {
             && self.config_page.config_editor.is_none()
     }
 
-    /// History navigation deliberately stays on the idle-only gate: routing it
-    /// through the running-switch modal would entangle `pending_navigation`
-    /// with the armed wait, so mid-turn history stays parked (pre-existing
-    /// behavior, kept).
     pub(super) fn can_navigate_back(&self) -> bool {
         self.navigation_history.back_index().is_some()
             && self.pending_navigation.is_none()
-            && self.session_change_allowed(None)
+            && self.thread_switch_allowed()
     }
 
     pub(super) fn can_navigate_forward(&self) -> bool {
         self.navigation_history.forward_index().is_some()
             && self.pending_navigation.is_none()
-            && self.session_change_allowed(None)
+            && self.thread_switch_allowed()
     }
 
     /// Direction of the in-flight history navigation, derived from the pending
@@ -275,39 +271,27 @@ impl DesktopView {
             return true;
         }
 
-        if let Some(session_id) = target.session_id {
+        if let Some(session_id) = &target.session_id {
             if !self
                 .session_list
                 .sessions
                 .iter()
-                .any(|session| session.session_id == session_id)
+                .any(|session| session.session_id == *session_id)
             {
                 self.error = Some(rust_i18n::t!("app.workspace.thread_unavailable").to_string());
                 cx.notify();
                 return false;
             }
-            self.pending_navigation = Some(PendingNavigation { target_index: index, workspace_switch: false });
-            if !self.request_session_change(protocol::method::SESSION_LOAD, json!({ keys::SESSION_ID: session_id }), cx)
-            {
-                self.pending_navigation = None;
-                return false;
-            }
-            true
-        } else {
-            let Some(session_id) = self.selected_session_id.clone() else {
-                return false;
-            };
-            self.pending_navigation = Some(PendingNavigation { target_index: index, workspace_switch: false });
-            if !self.request_session_change(
-                protocol::method::SESSION_CLOSE,
-                json!({ keys::SESSION_ID: session_id }),
-                cx,
-            ) {
-                self.pending_navigation = None;
-                return false;
-            }
-            true
         }
+        self.pending_navigation = Some(PendingNavigation { target_index: index, workspace_switch: false });
+        let opened = match target.session_id {
+            Some(session_id) => self.open_thread(session_id, cx),
+            None => self.open_blank_thread(cx),
+        };
+        if !opened {
+            self.pending_navigation = None;
+        }
+        opened
     }
 
     pub(super) fn continue_pending_workspace_navigation(&mut self, cx: &mut Context<Self>) {
@@ -350,12 +334,11 @@ impl DesktopView {
             self.fail_pending_navigation();
             return;
         }
-        let load_sent =
-            self.request_session_change(protocol::method::SESSION_LOAD, json!({ keys::SESSION_ID: session_id }), cx);
-        if !load_sent && self.session_load.session_request.is_none() {
-            // Durable block (running turn, retained draft, open
-            // interaction): fail fast like before. A held gate means a
-            // response is coming that will retry the load.
+        if self.session_load.session_request.is_some() {
+            // A held gate means that a response is coming, which retries.
+            return;
+        }
+        if !self.open_thread(session_id, cx) {
             self.fail_pending_navigation();
         }
     }
@@ -402,7 +385,7 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        if !self.workspace_switch_idle() {
+        if !self.workspace_switch_idle() || self.busy_parked_threads() > 0 {
             self.error = Some(rust_i18n::t!("app.workspace.busy_guard").to_string());
             cx.notify();
             return;
@@ -442,7 +425,7 @@ impl DesktopView {
             self.error = Some(rust_i18n::t!("app.workspace.unsent_guard").to_string());
             return;
         }
-        if !self.workspace_switch_idle() {
+        if !self.workspace_switch_idle() || self.busy_parked_threads() > 0 {
             self.fail_pending_navigation();
             self.error = Some(rust_i18n::t!("app.workspace.busy_guard").to_string());
             return;
@@ -503,6 +486,7 @@ impl DesktopView {
         self.side_pane.save_to(&mut self.preferences);
         self.remember_workspace(workspace);
         self.pending_workspace = None;
+        self.close_idle_threads();
         self.session_list.sessions.clear();
         self.session_list.session_list_received = false;
         self.session_list.session_list_failed = false;
@@ -554,12 +538,13 @@ impl DesktopView {
             self.mention_scan_task = None;
         }
         if !same_workspace {
+            // The catalog follows the configuration of the workspace.
+            self.models.clear();
             self.git_branch = None;
             self.files_pane.clear_workspace(cx);
             self.terminal_pane.close();
         }
         self.workspace_disk_changed(cx);
-        self.models.clear();
         if self.pending_navigation.is_none() {
             self.open_side_pane_for_empty_session(cx);
         }

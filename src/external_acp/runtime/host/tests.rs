@@ -508,3 +508,27 @@ async fn external_acp_host_steered_prompt_queues_and_runs_after_the_turn() {
     );
     assert_eq!(completed_messages(&events), ["Working", " done", "Working", " done"]);
 }
+
+#[tokio::test]
+#[serial]
+async fn external_acp_host_cleared_queue_starts_no_turn() {
+    if !python_available().await {
+        eprintln!("python3 not available, skipping external ACP host test");
+        return;
+    }
+    let _sessions = IsolatedSessions::new();
+    let workspace = tempfile::tempdir().expect("workspace");
+    let mut harness = Harness::start(workspace.path());
+
+    harness.submit("create notes");
+    harness.next_overlay().await;
+    harness.steer("create notes");
+    harness.steer("create notes");
+    harness.input.send(InlineEvent::ClearQueue).expect("host accepts the clear");
+    answer(&harness, InlineListSelection::ToolApproval(true));
+    harness.events_until(is_turn_end).await;
+    let (events, _painted) = harness.exit().await;
+
+    let turns = kinds(&events).iter().filter(|kind| **kind == "turn.started").count();
+    assert_eq!(turns, 1, "a cleared prompt must not run");
+}

@@ -86,7 +86,7 @@ pub(crate) async fn pick_subagent_model(
 
     let options = build_filtered_options(vt_cfg);
 
-    let mut dynamic_models = DynamicModelRegistry::load(&options, workspace, vt_cfg).await;
+    let mut dynamic_models = DynamicModelRegistry::open(&options, workspace, vt_cfg).await;
     loop {
         let Some(target) = select_subagent_model_target(
             handle,
@@ -106,7 +106,7 @@ pub(crate) async fn pick_subagent_model(
             SubagentModelChoice::Target(target) => target,
             SubagentModelChoice::Refresh => {
                 renderer.line(MessageStyle::Info, "Refreshing local model inventory...")?;
-                dynamic_models = DynamicModelRegistry::load(&options, workspace, vt_cfg).await;
+                dynamic_models = DynamicModelRegistry::refresh(&options, workspace, vt_cfg).await;
                 continue;
             }
             SubagentModelChoice::Manual => {

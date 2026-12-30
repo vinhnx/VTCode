@@ -33,14 +33,6 @@ fn open_threaded_desktop(
     (window, view, requests)
 }
 
-fn load_request_for(requests: &mut tokio::sync::mpsc::Receiver<BackendCommand>) -> String {
-    let BackendCommand::Request { method, params } = requests.try_recv().expect("tab click loads the thread") else {
-        panic!("expected a session request");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-    params["sessionId"].as_str().expect("load carries a session id").to_string()
-}
-
 #[gpui_kit::test]
 fn thread_tabs_render_and_switch_on_click(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_threaded_desktop(cx);
@@ -59,8 +51,8 @@ fn thread_tabs_render_and_switch_on_click(cx: &mut TestAppContext) {
         assert!(window.try_find("thread-tab-new").is_some());
 
         window.click("thread-tab-thread-a", cx);
-        assert_eq!(load_request_for(&mut requests), "thread-a");
-        assert!(requests.try_recv().is_err(), "one click sends one load");
+        assert_eq!(opened_thread(&view, cx).1, "thread-a");
+        assert!(requests.try_recv().is_err(), "the thread shown before is not told");
         assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"]);
     })
     .unwrap();
@@ -73,20 +65,21 @@ fn closing_tabs_untabs_without_closing_sessions(cx: &mut TestAppContext) {
         window.render_frame(cx);
         // Closing the selected tab loads the next neighbor first.
         click_thread_tab_close(window, &view, "thread-b", cx);
-        assert_eq!(load_request_for(&mut requests), "thread-c");
+        assert_eq!(opened_thread(&view, cx).1, "thread-c");
         assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-a", "thread-c"]);
         assert_eq!(view.read(cx).session_list.sessions.len(), 3, "untabbing keeps the session");
 
-        // Non-selected tabs close without a load (the first load is still in flight).
-        click_thread_tab_close(window, &view, "thread-c", cx);
-        assert!(requests.try_recv().is_err(), "closing an unselected tab sends no load");
-        assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-a"]);
+        // Other tabs close without a load.
+        click_thread_tab_close(window, &view, "thread-a", cx);
+        assert!(take_launched().is_none(), "closing an unselected tab loads nothing");
+        assert!(requests.try_recv().is_err(), "the thread shown before is not told");
+        assert_eq!(view.read(cx).session_list.open_tabs.as_slice(), ["thread-c"]);
         window.render_frame(cx);
         assert!(window.try_find("thread-tabs").is_none(), "a lone tab hides the strip");
 
         // The last tab closes through its action (its button left with the
         // strip); the session stays selected.
-        window.dispatch_action(Box::new(super::super::tabs::CloseThreadTab { session_id: "thread-a".into() }), cx);
+        window.dispatch_action(Box::new(super::super::tabs::CloseThreadTab { session_id: "thread-c".into() }), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -94,7 +87,7 @@ fn closing_tabs_untabs_without_closing_sessions(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(view.read(cx).session_list.open_tabs.is_empty());
         assert!(window.try_find("thread-tabs").is_none(), "empty tabs hide the strip");
-        assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("thread-b"));
+        assert_eq!(view.read(cx).selected_session_id.as_deref(), Some("thread-c"));
     })
     .unwrap();
 }
@@ -103,12 +96,12 @@ fn closing_tabs_untabs_without_closing_sessions(cx: &mut TestAppContext) {
 fn refused_load_keeps_the_selected_tab(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_threaded_desktop(cx);
     view.update(cx, |view, _| {
-        view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_LOAD);
+        view.config_page.secret_save_pending = true;
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         click_thread_tab_close(window, &view, "thread-b", cx);
-        assert!(requests.try_recv().is_err(), "a busy session refuses the neighbor load");
+        assert!(requests.try_recv().is_err() && take_launched().is_none(), "a key being saved holds the thread");
         assert_eq!(
             view.read(cx).session_list.open_tabs.as_slice(),
             ["thread-a", "thread-b", "thread-c"],
@@ -154,7 +147,7 @@ fn selecting_a_tab_reveals_its_close_button(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn thread_strip_overflow_menu_lists_every_tab(cx: &mut TestAppContext) {
-    let (window, _, mut requests) = open_threaded_desktop(cx);
+    let (window, view, _requests) = open_threaded_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("thread-tabs-menu").label(), Some("Open threads"));
@@ -182,7 +175,7 @@ fn thread_strip_overflow_menu_lists_every_tab(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(load_request_for(&mut requests), "thread-c");
+        assert_eq!(opened_thread(&view, cx).1, "thread-c");
     })
     .unwrap();
 }
@@ -207,9 +200,9 @@ fn tab_context_menu_offers_close_and_copy(cx: &mut TestAppContext) {
     .unwrap();
 
     // Menu items dispatch tab-scoped payload actions.
-    cx.update_window(window, |_, window, cx| {
+    cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
-            view.close_other_tabs("thread-b", window, cx);
+            view.close_other_tabs("thread-b", cx);
             assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-b"]);
             assert_eq!(view.selected_session_id.as_deref(), Some("thread-b"));
         });
@@ -304,13 +297,9 @@ fn single_tab_hides_the_strip_and_keeps_a_compact_header(cx: &mut TestAppContext
         window.render_frame(cx);
 
         window.click("thread-header-new", cx);
-        let BackendCommand::Request { method, params } =
-            requests.try_recv().expect("header new-thread starts a thread")
-        else {
-            panic!("expected a session request");
-        };
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-        assert_eq!(params["sessionId"].as_str(), Some("thread-b"));
+        assert!(view.read(cx).selected_session_id.is_none());
+        assert!(take_launched().is_some(), "the new thread has a service of its own");
+        assert!(requests.try_recv().is_err(), "the thread shown before stays open");
     })
     .unwrap();
 }
@@ -467,9 +456,8 @@ fn tabs_home_end_jump_and_enter_switches_exactly_once(cx: &mut TestAppContext) {
         assert_eq!(view.read(cx).session_list.keyboard_focused_session.as_deref(), Some("thread-a"));
         window.press("end", cx);
         window.press("enter", cx);
-        assert_eq!(view.read(cx).session_load.session_request, Some(vtcode_desktop_protocol::method::SESSION_LOAD));
-        assert_eq!(load_request_for(&mut requests), "thread-c");
-        assert!(requests.try_recv().is_err(), "enter must not double-dispatch the load");
+        assert_eq!(opened_thread(&view, cx).1, "thread-c");
+        assert!(requests.try_recv().is_err(), "the thread shown before is not told");
         assert_eq!(
             view.read(cx).session_list.keyboard_focused_session.as_deref(),
             Some("thread-c"),

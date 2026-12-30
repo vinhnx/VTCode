@@ -290,15 +290,24 @@ fn wizard_shows_queued_input_waiting_for_this_turn() {
 
     // Tall frame: at fixture height the modal layout squeezes the info chunk.
     let rendered = rendered_session_lines(&mut session, 40).join("\n");
-    // Pin the wizard's own hint line, not the transcript queue overlay (which
-    // also contains the text): without the hint the picker still looks stuck.
+    // Pin the wizard's own hint line, not the queue row (which also contains
+    // the text): without the hint the picker still looks stuck.
     assert!(
         rendered.contains("↳ queued: the chart are too complex — runs after this turn; type here to answer now"),
         "wizard must surface its queued-input hint, frame:\n{rendered}"
     );
     // The edit-key glyph is platform-dependent (⌥ on macOS, Alt elsewhere);
     // normalize it so one snapshot serves every host.
-    let rendered = rendered.replace(terminal_capabilities::queued_input_edit_hint(), "<edit-key-hint>");
+    // Its width moves the queue row's right edge, so the gap goes too.
+    let hint = terminal_capabilities::queued_input_edit_hint();
+    let rendered = rendered
+        .lines()
+        .map(|line| match line.split_once(hint) {
+            Some((left, right)) => format!("{} <edit-key-hint>{right}", left.trim_end()),
+            None => line.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_frame_snapshot!("wizard_queued_input_frame", rendered);
 
     // The queue itself is untouched: answering the picker must not consume it.

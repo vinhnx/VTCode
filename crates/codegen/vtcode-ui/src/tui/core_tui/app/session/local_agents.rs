@@ -1,10 +1,15 @@
 use crate::tui::config::constants::ui;
+use crate::tui::core_tui::session::composer_stack::{StackAction, StackRow, StackTone};
+use crate::tui::core_tui::session::cta::CtaCommand;
 use crate::tui::core_tui::session::list_navigator::ListNavigator;
 use crate::tui::core_tui::types::{BackgroundTarget, ExecSessionAction, LocalAgentEntry, LocalAgentKind};
 use hashbrown::HashSet;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{AppSession, InlineEvent};
+
+/// Widest label of one task in the composer stack row.
+const STACK_LABEL_COLUMNS: usize = 32;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct LocalAgentsState {
@@ -22,6 +27,9 @@ pub(super) struct LocalAgentsState {
     stop_question: Option<BackgroundTarget>,
     /// Live rows that were asked to stop. Asking again forces them.
     stop_requested: HashSet<BackgroundTarget>,
+    /// Finished rows from before the current turn. They stay in the panel but
+    /// no longer count in the composer stack and the status line.
+    dismissed: HashSet<BackgroundTarget>,
 }
 
 /// One line of the panel's list. Headings cannot be selected.
@@ -80,6 +88,11 @@ impl LocalAgentsState {
         self.active_ids = next_active_ids;
         self.stop_requested
             .retain(|target| self.entries.iter().any(|entry| entry.is_loading() && entry.target() == *target));
+        self.dismissed.retain(|target| {
+            self.entries
+                .iter()
+                .any(|entry| entry.is_finished() && entry.target() == *target)
+        });
 
         if let Some(last) = self.entries.len().checked_sub(1) {
             let index = previous.map_or(0, |(index, target)| {
@@ -167,9 +180,63 @@ impl LocalAgentsState {
             .count()
     }
 
-    /// Retained terminal rows (completed / failed / stopped / exited).
+    /// Live rows, and rows that finished since the last turn began.
+    fn current_entries(&self) -> impl Iterator<Item = &LocalAgentEntry> {
+        self.entries.iter().filter(|entry| !self.dismissed.contains(&entry.target()))
+    }
+
+    /// Terminal rows (completed / failed / stopped / exited) not yet dismissed.
     pub(super) fn finished_count(&self) -> usize {
-        self.entries.iter().filter(|entry| entry.is_finished()).count()
+        self.current_entries().filter(|entry| entry.is_finished()).count()
+    }
+
+    fn dismiss_finished(&mut self) {
+        let finished = self
+            .entries
+            .iter()
+            .filter(|entry| entry.is_finished())
+            .map(LocalAgentEntry::target);
+        self.dismissed.extend(finished);
+    }
+
+    /// The composer stack row: how many tasks are in which state, then each
+    /// task with its own status, live ones first.
+    pub(super) fn stack_row(&self) -> Option<StackRow> {
+        let mut entries: Vec<_> = self.current_entries().collect();
+        entries.sort_by_key(|entry| !entry.is_loading());
+        let live = self.loading_count();
+        let failed = entries.iter().filter(|entry| entry.status.is_failure()).count();
+        let finished = entries.len() - live - failed;
+        let mut counts = [(live, "running"), (failed, "failed"), (finished, "finished")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, state)| format!("{count} {state}"));
+        let status = counts.next()?;
+        let only_commands = entries.iter().all(|entry| entry.kind.is_command());
+        Some(StackRow {
+            label: if only_commands { "Commands" } else { "Agents" },
+            tone: if live > 0 {
+                StackTone::Active
+            } else if failed > 0 {
+                StackTone::Error
+            } else {
+                StackTone::Done
+            },
+            live: live > 0,
+            status,
+            progress: counts.collect(),
+            detail: entries
+                .iter()
+                .map(|entry| format!("{} {}", stack_label(&entry.display_label), self.status_text(entry)))
+                .collect::<Vec<_>>()
+                .join(", "),
+            command: CtaCommand::ToggleLocalAgents,
+            actions: vec![StackAction {
+                text: "Alt+S".to_string(),
+                command: CtaCommand::ToggleLocalAgents,
+                mouse_only: false,
+            }],
+        })
     }
 
     pub(super) fn set_panel_area(&mut self, area: Option<ratatui::layout::Rect>) {
@@ -279,7 +346,31 @@ impl LocalAgentsState {
     }
 }
 
+/// A task's label, short enough for several to share a row. An agent chooses
+/// its own label, so terminal controls are neutralized.
+fn stack_label(label: &str) -> String {
+    let flattened = label.split_whitespace().collect::<Vec<_>>().join(" ");
+    let safe = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, flattened.chars().count());
+    vtcode_commons::preview::truncate_with_ellipsis(&safe, STACK_LABEL_COLUMNS, "…")
+}
+
 impl AppSession {
+    /// Pass the counts and the stack row for background work to the core, which
+    /// paints them.
+    pub(super) fn sync_background_summary(&mut self) {
+        let state = &self.local_agents_state;
+        self.core.set_background_activity_count(state.loading_count());
+        self.core.set_awaited_agent_count(state.live_delegated_count());
+        self.core.set_background_finished_count(state.finished_count());
+        self.core.set_agents_stack_row(state.stack_row());
+    }
+
+    /// A new turn began, so results of the earlier ones are old news.
+    pub(super) fn dismiss_finished_agents(&mut self) {
+        self.local_agents_state.dismiss_finished();
+        self.sync_background_summary();
+    }
+
     pub(crate) fn local_agents_is_expanded(&self) -> bool {
         self.local_agents_state.is_expanded()
     }
@@ -444,6 +535,7 @@ impl AppSession {
         let id = target.id.clone();
         if step == StopStep::Stop {
             self.local_agents_state.stop_requested.insert(target);
+            self.sync_background_summary();
         }
         self.mark_dirty();
         let command = match kind {

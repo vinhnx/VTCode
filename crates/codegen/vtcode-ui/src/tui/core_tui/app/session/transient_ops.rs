@@ -34,8 +34,8 @@ impl AppSession {
             Some(TransientSurface::FloatingOverlay) => self.close_overlay(),
             Some(TransientSurface::DiffPreview) => self.close_diff_overlay(),
             Some(TransientSurface::ToolOutputViewer) => self.close_tool_output_viewer(),
-            // The task and goal panels are persistent.
-            Some(TransientSurface::TaskPanel | TransientSurface::GoalPanel) => {}
+            // The task, goal, and queue panels are persistent.
+            Some(TransientSurface::TaskPanel | TransientSurface::GoalPanel | TransientSurface::QueuePanel) => {}
             // Only the user closes an open background viewer. Hosts send this
             // close for a prompt they showed, which the UI usually closed
             // already as it was answered; the viewer beneath must survive it.

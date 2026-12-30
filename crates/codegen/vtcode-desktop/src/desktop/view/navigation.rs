@@ -47,7 +47,7 @@ impl NavMenuAction {
     fn disabled(self, view: &DesktopView) -> bool {
         match self {
             Self::NewThread => !view.new_thread_available(),
-            Self::CloseThread => view.selected_session_id.is_none() || !view.new_thread_available(),
+            Self::CloseThread => !view.close_thread_available(),
             _ => false,
         }
     }

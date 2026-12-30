@@ -202,7 +202,11 @@ impl<'a> InlineEventLoop<'a> {
         // to stay fair while keeping batching for the common small drain.
         const BUFFERED_EVENTS_PER_YIELD: usize = 32;
         let mut drained_since_yield = 0usize;
-        while let Ok(event) = session.events.try_recv() {
+        // A dialog of the finished turn read the channel too and deferred what
+        // it found there. Those queue changes come first, or a clear would run
+        // before the prompt that it takes back.
+        let mut deferred = session.handle.take_deferred_queue_events().into_iter();
+        while let Some(event) = deferred.next().or_else(|| session.events.try_recv().ok()) {
             session.handle.release_answered_transient(&event);
             match self.process_buffered_event(event, session, ctrl_c_notify).await {
                 Ok(InlineLoopAction::Continue) => {}

@@ -33,6 +33,7 @@ impl DesktopView {
             // landed. Runs after handling so status and error
             // settle before the retried load overwrites them.
             self.continue_pending_workspace_navigation(cx);
+            self.advance_opening(cx);
         }
     }
 }

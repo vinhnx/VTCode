@@ -123,3 +123,25 @@ async fn placeholder_spinner_uses_latest_message_update() {
             .unwrap_or(false)
     );
 }
+
+/// The task can hold a finished display when the owner restores the status. A
+/// late write there would shimmer "Loading" until the next turn.
+#[tokio::test]
+async fn a_late_spinner_write_never_replaces_the_restored_status() {
+    let (tx, mut rx) = mpsc::unbounded_channel::<InlineCommand>();
+    let handle = InlineHandle::new_for_tests(tx);
+    let spinner = PlaceholderSpinner::new(&handle, Some("ready".to_string()), None, "Running tool...");
+    let late_writer = spinner.status.clone();
+    spinner.finish();
+    late_writer.publish("Running tool...".to_string(), None);
+    spinner.finish();
+
+    let mut statuses = Vec::new();
+    while let Ok(command) = rx.try_recv() {
+        if let InlineCommand::SetInputStatus { left, .. } = command {
+            statuses.push(left.unwrap_or_default());
+        }
+    }
+    assert_eq!(statuses.len(), 2, "one loading status, one restore: {statuses:?}");
+    assert_eq!(statuses[1], "ready");
+}

@@ -8,7 +8,9 @@ use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::agent::runloop::model_picker::{DynamicModelRegistry, ModelChoice, discover_models, model_choices};
+use crate::agent::runloop::model_picker::{
+    DynamicModelRegistry, ModelChoice, cached_models, discover_models, model_choices,
+};
 
 /// How long a discovery result is served before a catalog read renews it.
 const DISCOVERY_TTL: Duration = Duration::from_secs(300);
@@ -60,6 +62,17 @@ impl LiveConfig {
         }
         // Discovery depends on configured endpoints and credentials.
         self.models.write().unwrap_or_else(PoisonError::into_inner).refreshed_at = None;
+    }
+
+    /// Start from the models the last discovery saved, so that the first
+    /// catalog is complete while the servers are asked again.
+    pub(super) async fn seed_models(&self) {
+        let saved = cached_models(&self.get()).await;
+        self.models
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .registry
+            .get_or_insert_with(|| Arc::new(saved));
     }
 
     pub(super) fn model_choices(&self) -> Vec<ModelChoice> {

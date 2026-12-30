@@ -249,7 +249,8 @@ These checks are part of the design system, not optional polish:
   closed, open, resized, and maximized.
 - `view/tests/turn_work_summary.rs` pins the turn completion header's shared label spine, one type tier for prose and
   counts, the Changes action tier, and stable control positions across disclosure.
-- `view/tests/queue_render.rs` pins the queue header to the entry-card content inset.
+- `view/tests/queue_render.rs` pins the goal and queue rows to one frame: same edges, label column, and action column
+  (`view/composer_stack.rs`).
 - `view/tests/output_surfaces.rs` pins standalone output text to the tool-title spine.
 - `view/tests/transcript_readability.rs` checks turn-files card geometry at 16px and 24px in normal and zen modes.
 

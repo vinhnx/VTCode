@@ -301,9 +301,7 @@ impl DesktopView {
             window,
             cx,
             move |view, _window, cx| {
-                view.storage.error = None;
-                let _ = view.request(protocol::method::SESSION_DELETE, json!({ keys::SESSION_ID: session_id }));
-                cx.notify();
+                view.delete_thread(&session_id, cx);
             },
         );
     }

@@ -91,6 +91,12 @@ pub(crate) fn external_preset_choices(whitelist: &[String]) -> impl Iterator<Ite
         .filter(|preset| provider_allowed(whitelist, preset.as_str()))
 }
 
+/// The models the last discovery saved, from the CLI or another service. It
+/// asks no server, so a first catalog can include them.
+pub(crate) async fn cached_models(config: &VTCodeConfig) -> DynamicModelRegistry {
+    DynamicModelRegistry::cached(&build_filtered_options(Some(config)), Some(config)).await
+}
+
 /// Query running servers for their models. This performs network I/O and may
 /// start the Copilot CLI, so callers must not hold up user input on it.
 pub(crate) async fn discover_models(config: &VTCodeConfig, workspace: &Path) -> DynamicModelRegistry {

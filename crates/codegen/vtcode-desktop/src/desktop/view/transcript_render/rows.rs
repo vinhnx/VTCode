@@ -261,6 +261,19 @@ impl DesktopView {
                 }))
                 .into_any_element()
         };
+        let header = if item.runs_in_foreground() && self.foreground_command_running() {
+            let group: gpui_kit::SharedString = format!("tool-row-{}", item.id).into();
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .group(group.clone())
+                .child(div().flex_1().min_w_0().child(header))
+                .child(self.background_row_action(format!("tool-background-{}", item.id), group))
+                .into_any_element()
+        } else {
+            header
+        };
         let mut panel = div()
             .w_full()
             .max_w(px(self.content_width()))
@@ -342,14 +355,6 @@ impl DesktopView {
                     ))
                 })
                 .children(self.agent_links(item, cx))
-                .when(
-                    item.is_running_tool()
-                        && has_command
-                        && item.session_poll.is_none()
-                        && !item.captures_detached_command()
-                        && self.foreground_command_running(),
-                    |row| row.child(self.background_button(format!("tool-background-{}", item.id))),
-                )
                 .map(|row| {
                     if recorded_change {
                         row.child(self.tool_changes_cta(item, cx))

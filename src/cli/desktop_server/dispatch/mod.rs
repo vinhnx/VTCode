@@ -104,6 +104,7 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
         | method::EXEC_BACKGROUND
         | method::TURN_QUEUE_TAKE_LATEST
         | method::TURN_QUEUE_REMOVE
+        | method::TURN_QUEUE_CLEAR
         | method::TURN_QUEUE_RESUME
         | method::INTERACTION_RESPOND => turns::handle_turns_method(context, request).await,
         method::SESSION_OUTPUT_READ => output::read(context, request).await,

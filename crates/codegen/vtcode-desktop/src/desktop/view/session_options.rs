@@ -75,6 +75,10 @@ impl DesktopView {
     }
 
     pub(super) fn restore_workspace_permission(&mut self, cx: &mut Context<Self>) {
+        if self.session_load.session_request == Some(protocol::method::SESSION_LOAD) {
+            // The load drops the choice and discovers the configuration again.
+            return;
+        }
         let Some(choice) = self
             .permission_workspace_key()
             .and_then(|workspace| self.preferences.workspace_permissions.get(&workspace).copied())

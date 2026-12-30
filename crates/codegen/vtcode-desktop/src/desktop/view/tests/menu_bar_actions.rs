@@ -182,17 +182,21 @@ fn status_menu_availability_matches_main_menu_gating(cx: &mut TestAppContext) {
             assert!(action.is_allowed(cx), "{action:?} must be enabled when idle");
         }
     });
-    // A running turn blocks workspace changes; New Session reroutes through
-    // the stop-then-proceed confirm instead of going dark.
-    view.update(cx, |view, _| view.running = true);
+    // A running turn blocks workspace changes; a new thread opens beside it.
+    view.update(cx, |view, _| {
+        view.selected_session_id = Some("thread".into());
+        view.running = true;
+    });
     render(cx);
     cx.update(|cx| {
         assert!(NewSession.is_allowed(cx));
         assert!(!OpenWorkspace.is_allowed(cx));
         assert!(OpenSettings.is_allowed(cx) && About.is_allowed(cx));
     });
-    // A retained submission blocks both even once idle.
+    // An unsent message of a thread that does not exist yet blocks both, even
+    // once idle: there is no thread to keep it.
     view.update(cx, |view, _| {
+        view.selected_session_id = None;
         view.running = false;
         view.submissions.retained_submission = Some(super::super::SubmissionDraft {
             prompt: "held".into(),

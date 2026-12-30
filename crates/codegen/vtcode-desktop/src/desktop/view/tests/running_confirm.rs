@@ -1,5 +1,6 @@
 use super::super::{QueuedSubmission, SubmissionDraft};
 use super::*;
+use gpui_kit::{App, Window};
 use vtcode_desktop_protocol::SessionSummary;
 
 fn summary(session_id: &str, title: &str) -> SessionSummary {
@@ -34,6 +35,11 @@ fn open_running_desktop(
         view.turn_lifecycle.active_turn_id = Some("turn-1".into());
     });
     (window, view, requests)
+}
+
+/// Ask to close the shown thread, whose turn still runs.
+fn ask_to_close(window: &mut Window, view: &Entity<DesktopView>, cx: &mut App) {
+    view.update(cx, |view, cx| assert!(view.close_session_from_ui(window, cx)));
 }
 
 fn turn_completed(session_id: &str, turn_id: &str) -> BackendEvent {
@@ -118,50 +124,13 @@ fn running_thread_marks_every_surface_and_keeps_new_thread_enabled(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn new_thread_while_running_confirms_then_stops_and_proceeds(cx: &mut TestAppContext) {
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("thread-tab-new", cx);
-        window.render_frame(cx);
-        assert!(requests.try_recv().is_err(), "new thread waits for the confirm answer");
-        assert_eq!(window.find("running-confirm-dialog").role(), Some(gpui_kit::Role::Dialog));
-        assert!(window.try_find("running-confirm-body").is_some());
-        assert!(window.try_find("running-confirm-queue-warning").is_none(), "empty queue shows no warning");
-
-        window.click("running-confirm-stop", cx);
-        let params = take_cancel_pair(&mut requests, "thread-b");
-        assert_eq!(params["sessionId"].as_str(), Some("thread-b"));
-        assert_eq!(params["turnId"].as_str(), Some("turn-1"));
-        assert!(requests.try_recv().is_err(), "the close waits for the turn to finish");
-        window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_none(), "confirming closes the modal");
-        assert!(view.read(cx).armed_running_switch.is_some(), "the new-thread intent arms");
-
-        // The deferred close fires on the running-to-idle transition.
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
-        });
-        let (method, params) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-        assert_eq!(params["sessionId"].as_str(), Some("thread-b"));
-        assert!(requests.try_recv().is_err(), "one finish drains one intent");
-        view.update(cx, |view, _| {
-            assert!(view.armed_running_switch.is_none(), "the drain consumes the armed intent");
-            assert!(view.session_load.pending_new_thread, "the deferred close chains into a new thread");
-        });
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn declining_running_confirm_sends_nothing_and_keeps_state(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-thread-a", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
-        assert!(requests.try_recv().is_err(), "switching waits for the confirm answer");
+        assert!(requests.try_recv().is_err(), "closing waits for the confirm answer");
         assert!(window.try_find("running-confirm-dialog").is_some());
 
         window.click("running-confirm-cancel", cx);
@@ -193,43 +162,17 @@ fn running_confirm_warns_about_queued_prompts_only_when_queued(cx: &mut TestAppC
     });
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-queue-warning").is_some(), "a queued prompt warns");
         window.click("running-confirm-cancel", cx);
         window.render_frame(cx);
 
         view.update(cx, |view, _| view.prompt_queue.queued_submissions.clear());
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());
         assert!(window.try_find("running-confirm-queue-warning").is_none(), "an empty queue stays quiet");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn switch_thread_while_running_defers_load_until_turn_finishes(cx: &mut TestAppContext) {
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("session-thread-a", cx);
-        window.render_frame(cx);
-        assert!(requests.try_recv().is_err(), "the load waits for the confirm answer");
-        assert!(window.try_find("running-confirm-dialog").is_some());
-
-        window.click("running-confirm-stop", cx);
-        let _ = take_cancel_pair(&mut requests, "thread-b");
-        assert!(requests.try_recv().is_err(), "the load waits for the turn to finish");
-
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
-        });
-        let (method, params) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-        assert_eq!(params["sessionId"].as_str(), Some("thread-a"), "the deferred load targets the picked thread");
-        assert!(requests.try_recv().is_err(), "one finish drains one intent");
-        view.update(cx, |view, _| assert!(view.armed_running_switch.is_none()));
     })
     .unwrap();
 }
@@ -239,7 +182,7 @@ fn confirm_after_natural_finish_proceeds_without_cancel(cx: &mut TestAppContext)
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());
 
@@ -266,7 +209,7 @@ fn armed_switch_dropped_on_service_exit(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         window.click("running-confirm-stop", cx);
         let _ = take_cancel_pair(&mut requests, "thread-b");
@@ -336,7 +279,7 @@ fn armed_switch_dropped_when_the_turn_dies_before_starting(cx: &mut TestAppConte
         });
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            window.click("thread-tab-new", cx);
+            ask_to_close(window, &view, cx);
             window.render_frame(cx);
             window.click("running-confirm-stop", cx);
             assert!(requests.try_recv().is_err(), "cancel without a turn id only queues");
@@ -355,25 +298,12 @@ fn armed_switch_dropped_when_the_turn_dies_before_starting(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn slash_new_and_exit_route_through_running_confirm_mid_turn(cx: &mut TestAppContext) {
+fn slash_exit_confirms_mid_turn(cx: &mut TestAppContext) {
     use super::super::composer_controls::DesktopSlashAction;
 
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        view.update(cx, |view, cx| {
-            view.composer_panel
-                .composer
-                .update(cx, |state, cx| state.set_value("/new", window, cx));
-            assert!(view.handle_desktop_slash_action(DesktopSlashAction::NewSession, window, cx));
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_some(), "/new opens the modal mid-turn");
-        assert!(requests.try_recv().is_err());
-        assert!(view.read(cx).composer_panel.composer.read(cx).value().is_empty(), "the modal captures the command");
-        window.press("escape", cx);
-        window.render_frame(cx);
-
         view.update(cx, |view, cx| {
             view.composer_panel
                 .composer
@@ -392,27 +322,6 @@ fn slash_new_and_exit_route_through_running_confirm_mid_turn(cx: &mut TestAppCon
         assert_eq!(params["sessionId"].as_str(), Some("thread-b"));
     })
     .unwrap();
-
-    // Idle slash behavior is unchanged: /new sends the close immediately.
-    let (window, view, mut requests) = open_running_desktop(cx);
-    view.update(cx, |view, _| {
-        view.running = false;
-        view.turn_lifecycle.active_turn_id = None;
-    });
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        view.update(cx, |view, cx| {
-            view.composer_panel
-                .composer
-                .update(cx, |state, cx| state.set_value("/new", window, cx));
-            assert!(view.handle_desktop_slash_action(DesktopSlashAction::NewSession, window, cx));
-        });
-        window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_none(), "idle /new skips the modal");
-        let (method, _) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-    })
-    .unwrap();
 }
 
 #[gpui_kit::test]
@@ -426,13 +335,14 @@ fn overflow_new_thread_stays_enabled_mid_turn_when_rail_hidden(cx: &mut TestAppC
         let focus = view.read(cx).focus_handle.clone();
         focus.dispatch_action(&super::super::NewSession, window, cx);
         window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_some());
-        assert!(requests.try_recv().is_err());
+        assert!(window.try_find("running-confirm-dialog").is_none(), "a new thread opens beside the running one");
+        assert!(requests.try_recv().is_err(), "the running thread is left alone");
+        assert!(view.read(cx).selected_session_id.is_none());
     })
     .unwrap();
 
-    // Without a backend the same action still runs through the funnel; the
-    // overflow trigger stays available because it owns the hidden-rail actions.
+    // Without a backend the overflow trigger stays available because it owns
+    // the hidden-rail actions.
     let (window, view) = open_desktop(cx);
     view.update(cx, |view, _| view.preferences.navigation_visible = Some(false));
     cx.update_window(window, |_, window, cx| {
@@ -449,7 +359,7 @@ fn running_switch_funnel_blocks_reentrant_intents(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         window.click("running-confirm-stop", cx);
         let _ = take_cancel_pair(&mut requests, "thread-b");
@@ -464,27 +374,7 @@ fn running_switch_funnel_blocks_reentrant_intents(cx: &mut TestAppContext) {
             view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
         });
         let (method, _) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE, "original New intent drains");
-    })
-    .unwrap();
-
-    // An open modal cannot be swapped by a second open: the first intent wins.
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("thread-tab-thread-a", cx);
-        window.render_frame(cx);
-        view.update(cx, |view, cx| {
-            view.open_running_confirm(super::super::RunningSwitchIntent::NewThread, window, cx);
-        });
-        window.click("running-confirm-stop", cx);
-        let _ = take_cancel_pair(&mut requests, "thread-b");
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
-        });
-        let (method, params) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD, "reopen never swaps the intent");
-        assert_eq!(params["sessionId"].as_str(), Some("thread-a"));
+        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE, "the close drains");
     })
     .unwrap();
 
@@ -493,7 +383,7 @@ fn running_switch_funnel_blocks_reentrant_intents(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         view.update(cx, |view, cx| {
             view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
@@ -512,72 +402,6 @@ fn running_switch_funnel_blocks_reentrant_intents(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn tab_close_mid_turn_confirms_then_untabs_on_drain(cx: &mut TestAppContext) {
-    // X on the running tab confirms the neighbor switch, then untabs.
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        click_thread_tab_close(window, &view, "thread-b", cx);
-        window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_some(), "closing the running tab confirms");
-        assert!(requests.try_recv().is_err());
-        view.update(cx, |view, _| {
-            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"])
-        });
-        window.click("running-confirm-stop", cx);
-        let _ = take_cancel_pair(&mut requests, "thread-b");
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
-        });
-        let (method, params) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-        assert_eq!(params["sessionId"].as_str(), Some("thread-c"), "next-first neighbor wins");
-        view.update(cx, |view, _| {
-            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-c"], "closed tab untabs at drain");
-        });
-    })
-    .unwrap();
-
-    // Declining keeps the tab; closing a non-selected tab never confirms.
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        click_thread_tab_close(window, &view, "thread-b", cx);
-        window.render_frame(cx);
-        window.press("escape", cx);
-        window.render_frame(cx);
-        assert!(requests.try_recv().is_err(), "declining sends nothing");
-        view.update(cx, |view, _| {
-            assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a", "thread-b", "thread-c"])
-        });
-        click_thread_tab_close(window, &view, "thread-a", cx);
-        window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_none(), "idle tabs untab freely mid-turn");
-        view.update(cx, |view, _| assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-b", "thread-c"]));
-    })
-    .unwrap();
-
-    // Close-others mid-turn confirms the selection switch, then untabs all.
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        view.update(cx, |view, cx| view.close_other_tabs("thread-a", window, cx));
-        window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_some());
-        window.click("running-confirm-stop", cx);
-        let _ = take_cancel_pair(&mut requests, "thread-b");
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
-        });
-        let (method, params) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-        assert_eq!(params["sessionId"].as_str(), Some("thread-a"));
-        view.update(cx, |view, _| assert_eq!(view.session_list.open_tabs.as_slice(), ["thread-a"]));
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
 fn close_thread_while_running_confirms_then_closes_on_drain(cx: &mut TestAppContext) {
     use super::super::CloseSession;
 
@@ -590,9 +414,15 @@ fn close_thread_while_running_confirms_then_closes_on_drain(cx: &mut TestAppCont
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.try_find("running-confirm-dialog").is_some());
+        assert_eq!(window.find("running-confirm-dialog").role(), Some(gpui_kit::Role::Dialog));
+        assert!(window.try_find("running-confirm-body").is_some());
+        assert!(window.try_find("running-confirm-queue-warning").is_none(), "empty queue shows no warning");
         window.click("running-confirm-stop", cx);
-        let _ = take_cancel_pair(&mut requests, "thread-b");
+        let params = take_cancel_pair(&mut requests, "thread-b");
+        assert_eq!(params["turnId"].as_str(), Some("turn-1"));
+        assert!(requests.try_recv().is_err(), "the close waits for the turn to finish");
+        window.render_frame(cx);
+        assert!(window.try_find("running-confirm-dialog").is_none(), "confirming closes the modal");
         view.update(cx, |view, cx| {
             view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
         });
@@ -600,7 +430,7 @@ fn close_thread_while_running_confirms_then_closes_on_drain(cx: &mut TestAppCont
         assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
         assert_eq!(params["sessionId"].as_str(), Some("thread-b"));
         view.update(cx, |view, _| {
-            assert!(!view.session_load.pending_new_thread, "Close drains without chaining a new thread");
+            assert!(view.armed_running_switch.is_none(), "the drain consumes the armed close");
         });
     })
     .unwrap();
@@ -611,7 +441,7 @@ fn armed_switch_fails_loud_when_blocked_at_drain(cx: &mut TestAppContext) {
     let (window, view, mut requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         window.click("running-confirm-stop", cx);
         let _ = take_cancel_pair(&mut requests, "thread-b");
@@ -638,28 +468,8 @@ fn armed_switch_fails_loud_when_blocked_at_drain(cx: &mut TestAppContext) {
         assert!(requests.try_recv().is_err(), "a blocked drain sends nothing");
         view.update(cx, |view, _| {
             assert!(view.armed_running_switch.is_none(), "the failed intent is consumed, not stuck");
-            assert_eq!(view.error.as_deref(), Some("The turn stopped, but the thread switch failed. Try again."));
+            assert_eq!(view.error.as_deref(), Some("The turn stopped, but the thread did not close. Try again."));
         });
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn load_after_natural_finish_proceeds_without_cancel(cx: &mut TestAppContext) {
-    let (window, view, mut requests) = open_running_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("thread-tab-thread-a", cx);
-        window.render_frame(cx);
-        view.update(cx, |view, cx| {
-            view.handle_backend_event(turn_completed("thread-b", "turn-1"), cx);
-        });
-        assert!(requests.try_recv().is_err(), "nothing is armed, so nothing drains");
-        window.click("running-confirm-stop", cx);
-        let (method, params) = take_request(&mut requests);
-        assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
-        assert_eq!(params["sessionId"].as_str(), Some("thread-a"));
-        assert!(requests.try_recv().is_err(), "no cancel follows a finished turn");
     })
     .unwrap();
 }
@@ -671,7 +481,7 @@ fn browser_row_cancel_returns_focus_to_browser(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click("nav-browse-threads", cx);
         window.render_frame(cx);
-        window.click("browser-session-thread-a", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());
         window.click("running-confirm-cancel", cx);
@@ -700,7 +510,7 @@ fn escape_dismisses_running_confirm_before_full_access(cx: &mut TestAppContext) 
                 window,
                 cx,
             );
-            view.open_running_confirm(super::super::RunningSwitchIntent::NewThread, window, cx);
+            view.open_running_confirm(window, cx);
         });
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());
@@ -737,7 +547,7 @@ fn stop_cancel_flag_follows_armed_wait(cx: &mut TestAppContext) {
         let plain = take_cancel_pair(&mut requests, "thread-b");
         assert_eq!(plain["clearQueue"].as_bool(), Some(false));
         assert_eq!(plain["force"].as_bool(), Some(false));
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         window.click("running-confirm-stop", cx);
         let flagged = take_cancel_pair(&mut requests, "thread-b");
@@ -921,9 +731,9 @@ fn clicking_outside_cancels_the_running_confirm(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-thread-a", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
-        assert!(requests.try_recv().is_err(), "switching waits for the confirm answer");
+        assert!(requests.try_recv().is_err(), "closing waits for the confirm answer");
         assert!(window.try_find("running-confirm-dialog").is_some());
 
         window.click("message-composer-frame", cx);
@@ -942,10 +752,10 @@ fn clicking_outside_cancels_the_running_confirm(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn running_confirm_traps_tab_between_its_actions(cx: &mut TestAppContext) {
-    let (window, _view, _requests) = open_running_desktop(cx);
+    let (window, view, _requests) = open_running_desktop(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("thread-tab-new", cx);
+        ask_to_close(window, &view, cx);
         window.render_frame(cx);
         assert!(window.try_find("running-confirm-dialog").is_some());
         assert_tab_trapped_within_dialog(window, "running-confirm-cancel", "running-confirm-stop", cx);

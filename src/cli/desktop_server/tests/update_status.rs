@@ -258,3 +258,40 @@ async fn update_status_waits_for_the_notes_without_blocking_other_requests() {
     assert_eq!(response["id"], "status");
     assert_eq!(response["result"]["currentVersion"], env!("CARGO_PKG_VERSION"));
 }
+
+/// Skills and plugins are read beside the request loop, so a prompt sent right
+/// after the composer opened does not wait for the disk.
+#[tokio::test]
+async fn composer_resources_do_not_block_other_requests() {
+    let directory = hermetic_workspace();
+    let workspace = directory.path().to_path_buf();
+    let (context, mut notifications) = test_service_context(test_startup_context(&workspace), workspace);
+    let request = json!({
+        "jsonrpc": "2.0", "id": "resources", "method": protocol::method::COMPOSER_RESOURCES, "params": {},
+    })
+    .to_string()
+    .into_bytes();
+    let mut output = Vec::new();
+    process_frame(&context, &mut output, &mut notifications, &request)
+        .await
+        .expect("early frame");
+    let refused: Value = serde_json::from_slice(&output).expect("early response");
+    assert!(refused["error"].is_object(), "an uninitialized service refuses in the loop: {refused}");
+
+    context.state.lock().await.initialized = true;
+    output.clear();
+    process_frame(&context, &mut output, &mut notifications, &request)
+        .await
+        .expect("resources frame");
+    assert!(output.is_empty(), "the loop goes on while the files are read");
+    let late = timeout(Duration::from_secs(10), notifications.recv())
+        .await
+        .expect("late answer")
+        .expect("open queue");
+    let OutboundNotification::Frame { frame, generation: None, .. } = late else {
+        panic!("expected an untagged response frame");
+    };
+    let response: Value = serde_json::from_slice(&frame).expect("resources response");
+    assert_eq!(response["id"], "resources");
+    assert!(response["result"].is_array(), "{response}");
+}

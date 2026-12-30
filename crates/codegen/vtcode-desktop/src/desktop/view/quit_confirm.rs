@@ -145,7 +145,7 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        if !result.needs_confirmation() {
+        if !result.needs_confirmation() && self.busy_parked_threads() == 0 {
             self.execute_quit_async(&pending.origin, pending.window_handle, cx);
             return;
         }
@@ -241,7 +241,7 @@ impl DesktopView {
         let Some(confirm) = self.confirm_dialogs.quit_confirm.as_ref() else {
             return div().into_any_element();
         };
-        let body_lines = quit_confirm_body_lines(&confirm.assessment);
+        let body_lines = quit_confirm_body_lines(&confirm.assessment, self.busy_parked_threads());
         div()
             .absolute()
             .inset_0()
@@ -317,7 +317,7 @@ impl DesktopView {
 
 /// Localized confirmation lines for one assessment. Pure so unit tests
 /// pin the kind/count interpolation without rendering.
-fn quit_confirm_body_lines(assessment: &protocol::QuitAssessmentResult) -> Vec<String> {
+fn quit_confirm_body_lines(assessment: &protocol::QuitAssessmentResult, other_threads: usize) -> Vec<String> {
     let mut lines = vec![rust_i18n::t!("app.session.quit_confirm_lost").to_string()];
     match assessment.state {
         protocol::QuitWorkState::Unknown => {
@@ -364,6 +364,10 @@ fn quit_confirm_body_lines(assessment: &protocol::QuitAssessmentResult) -> Vec<S
             }
         }
     }
+    if other_threads > 0 {
+        let count = u32::try_from(other_threads).unwrap_or(u32::MAX);
+        lines.push(count_line("app.session.quit_confirm_threads_one", "app.session.quit_confirm_threads_other", count));
+    }
     lines
 }
 
@@ -396,21 +400,23 @@ mod tests {
     #[test]
     fn quit_body_names_mixed_kinds_with_counts() {
         crate::desktop::localization::initialize(crate::desktop::localization::UiLanguage::English);
-        let lines = quit_confirm_body_lines(&assessment(protocol::QuitWorkState::Work));
+        let lines = quit_confirm_body_lines(&assessment(protocol::QuitWorkState::Work), 2);
         let body = lines.join("\n");
         assert!(body.contains("active turn"), "{body}");
         assert!(body.contains("1 delegated agent"), "{body}");
         assert!(body.contains("2 background agents"), "{body}");
         assert!(body.contains("3 command sessions") && body.lines().any(|l| l.ends_with("+")), "{body}");
         assert!(body.contains("1 queued input"), "{body}");
+        assert!(body.contains("2 other threads are still working."), "{body}");
     }
 
     #[test]
     fn quit_body_unknown_warns_without_claiming_idle() {
         crate::desktop::localization::initialize(crate::desktop::localization::UiLanguage::English);
         let unknown = protocol::QuitAssessmentResult::unknown("s1", "boom");
-        let body = quit_confirm_body_lines(&unknown).join("\n");
+        let body = quit_confirm_body_lines(&unknown, 0).join("\n");
         assert!(body.contains("could not confirm"), "{body}");
         assert!(!body.contains("active turn"), "{body}");
+        assert!(!body.contains("other thread"), "{body}");
     }
 }

@@ -489,11 +489,8 @@ fn slash_new_and_stop_use_desktop_session_lifecycle(cx: &mut TestAppContext) {
         window.render_frame(cx);
     })
     .unwrap();
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("/new should close the current desktop session");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-    assert_eq!(params, json!({ "sessionId": "existing-session" }));
+    assert!(view.read_with(cx, |view, _| view.selected_session_id.is_none()));
+    assert!(requests.try_recv().is_err(), "/new leaves the current thread open");
 
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);

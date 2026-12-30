@@ -164,3 +164,25 @@ fn live_delegated_agents_read_as_waiting() {
     session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![agent("a"), command] });
     assert_eq!(status(&session).as_deref(), Some("Waiting on 1 agent, running 1 background task..."));
 }
+/// Nothing ticks the shimmer once the work is done, so an animated summary
+/// would freeze mid-sweep and still look busy.
+#[test]
+fn a_finished_summary_is_plain_text_while_live_work_shimmers() {
+    let mut entry = sample_local_agent_entry(app_types::LocalAgentKind::Delegated);
+    let mut session = app_session_with_input("", 0);
+    // The highlight crosses the text only in this part of the cycle.
+    session.core.shimmer_state = ShimmerState::at_phase(0.28);
+    let status_spans = |session: &mut AppSession, entry: LocalAgentEntry| {
+        session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![entry] });
+        let line = session.core.render_input_status_line(VIEW_WIDTH).expect("input status line");
+        line.spans.iter().map(|span| span.content.to_string()).collect::<Vec<_>>()
+    };
+
+    let live = status_spans(&mut session, entry.clone());
+    assert!(live.concat().contains("Waiting on 1 agent"), "{live:?}");
+    assert!(!live.iter().any(|span| span.contains("Waiting on 1 agent")), "live work shimmers: {live:?}");
+
+    entry.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
+    let finished = status_spans(&mut session, entry);
+    assert!(finished.iter().any(|span| span.contains("1 background task finished")), "{finished:?}");
+}

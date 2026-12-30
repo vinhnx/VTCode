@@ -11,14 +11,13 @@ pub enum GoalTrackerTone {
     Blocked,
     /// Budget-limited: no further automatic turns, goal not achieved.
     Finished,
-    /// Achieved: the goal is complete, shown with a checkmark.
-    Complete,
 }
 
 /// Display-only snapshot of the active goal.
 ///
 /// The runloop owns goal state and pushes a fresh row whenever its rendered
-/// text changes, including while a turn is running; `None` hides the row.
+/// text changes, including while a turn is running; `None` hides the row. An
+/// achieved goal has no row: it leaves the stack and stays in the history.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GoalTrackerRow {
     pub tone: GoalTrackerTone,

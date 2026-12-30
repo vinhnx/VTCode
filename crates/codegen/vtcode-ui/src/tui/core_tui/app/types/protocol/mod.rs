@@ -304,6 +304,8 @@ pub enum InlineEvent {
         /// between-turns poll ever drains this event.
         target_is_steer: bool,
     },
+    /// Drop every queued prompt and pending steer that was submitted before.
+    ClearQueue,
     /// See core `InlineEvent::RejectedSteerFallback`.
     RejectedSteerFallback {
         seq: u64,

@@ -414,6 +414,25 @@ async fn remove_request_deletes_one_queued_message_by_entry_id() {
         .collect();
     assert_eq!(published_ids, vec![entry_ids[0].clone(), entry_ids[2].clone()]);
 
+    // Clearing takes everything except a prompt that waits for its steer.
+    context.state.lock().await.queued_steer_entry_id = Some(entry_ids[0].clone());
+    let clear = Request {
+        method: protocol::method::TURN_QUEUE_CLEAR.into(),
+        params: serde_json::json!({ "sessionId": "session" }),
+        ..remove
+    };
+    let (result, _) = dispatch::handle_request_inner(&context, &clear).await.expect("clear");
+    let cleared: protocol::TurnQueueStatus = serde_json::from_value(result).expect("status");
+    assert_eq!(cleared.discarded_entry_ids, vec![entry_ids[2].clone()]);
+    assert_eq!(cleared.entry_ids, vec![entry_ids[0].clone()]);
+    let status = notifications.recv().await.expect("queue status on clear");
+    assert_eq!(status.params()["queueDepth"], 1);
+    let foreign = Request {
+        params: serde_json::json!({ "sessionId": "other" }),
+        ..clear
+    };
+    assert!(dispatch::handle_request_inner(&context, &foreign).await.is_err(), "wrong session rejected");
+
     drop(exit_sender);
     runtime_task.abort();
 }

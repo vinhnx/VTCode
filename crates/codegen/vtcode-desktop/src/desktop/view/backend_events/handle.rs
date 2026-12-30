@@ -9,7 +9,11 @@ impl DesktopView {
         let _ = self.handle_backend_event_tracked(event, cx);
     }
 
-    pub(super) fn handle_backend_event_tracked(&mut self, event: BackendEvent, cx: &mut Context<Self>) -> bool {
+    pub(in super::super) fn handle_backend_event_tracked(
+        &mut self,
+        event: BackendEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
         match event {
             // Needs the window, so the drain answers it.
             BackendEvent::Browser(_) => return false,
@@ -273,16 +277,14 @@ impl DesktopView {
             }
             BackendEvent::Exited { status, authentication_required } => {
                 self.cancel_session_load_task();
-                self.interrupt_cli_config_write();
+                self.settle_lost_answers(self.lanes.shown(), cx);
                 self.interrupt_secret_save();
                 self.interrupt_armed_running_switch();
                 self.interrupt_quit_confirm();
                 self.interrupt_output_requests(cx);
-                self.reset_update_state_on_disconnect();
                 self.interrupt_review_requests(&rust_i18n::t!("app.service.review_exited"));
                 self.clear_pending_interaction();
                 self.session_load.session_request = None;
-                self.session_load.pending_new_thread = false;
                 if let Some(draft) = self.submissions.first_submission.take() {
                     self.submissions.retained_submission = Some(draft);
                 }
@@ -333,6 +335,7 @@ impl DesktopView {
                         None => reconnect_error,
                     });
                 }
+                self.abandon_opening(cx);
             }
             // MCP-app/computer previews removed with the WebMCP surface; the
             // protocol variants remain for the published crate's compat.
@@ -342,18 +345,16 @@ impl DesktopView {
             BackendEvent::LaunchFailed(error) => {
                 self.cancel_session_load_task();
                 self.interrupt_output_requests(cx);
-                self.reset_update_state_on_disconnect();
                 self.interrupt_review_requests(&rust_i18n::t!("app.service.review_no_start"));
                 self.clear_pending_interaction();
                 self.session_load.session_request = None;
-                self.session_load.pending_new_thread = false;
                 if let Some(draft) = self.submissions.first_submission.take() {
                     self.submissions.retained_submission = Some(draft);
                 }
                 self.recover_pending_submission(true);
                 self.submissions.accepted_submission = None;
                 self.report_service_launch_failure(error);
-                self.interrupt_cli_config_write();
+                self.settle_lost_answers(self.lanes.shown(), cx);
                 self.interrupt_armed_running_switch();
                 self.interrupt_quit_confirm();
                 self.backend = None;
@@ -369,6 +370,7 @@ impl DesktopView {
                 self.turn_lifecycle.cancel_requested = false;
                 self.turn_lifecycle.cancel_request_sent = false;
                 self.clear_queue_state();
+                self.abandon_opening(cx);
             }
         }
         // Conservatively assume every other arm mutated view state. Unknown or

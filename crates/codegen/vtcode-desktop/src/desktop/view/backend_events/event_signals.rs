@@ -26,7 +26,7 @@ pub(super) fn matrix_loading_count(snapshot: &vtcode_exec_events::matrix::Matrix
         .count()
 }
 
-pub(super) fn item_update_identity(event: &BackendEvent) -> Option<(&str, Option<&str>, &str)> {
+pub(in super::super) fn item_update_identity(event: &BackendEvent) -> Option<(&str, Option<&str>, &str)> {
     let BackendEvent::ThreadEvent(notification) = event else {
         return None;
     };

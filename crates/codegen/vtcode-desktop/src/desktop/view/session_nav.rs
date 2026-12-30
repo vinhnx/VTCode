@@ -74,6 +74,7 @@ impl DesktopView {
                 pins: &self.preferences.pinned,
                 tags: &self.preferences.workspace_tags,
                 current_workspace: self.workspace.as_ref().and_then(|path| path.to_str()),
+                attention: &|session| self.session_attention(session),
             };
             let rows = sidebar_rows(&sessions, &ctx, &self.preferences.sidebar_organization);
             (session.session_id.clone(), row_index_for_session(&rows, index))

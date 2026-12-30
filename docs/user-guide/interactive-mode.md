@@ -217,8 +217,8 @@ With mouse capture enabled, a hint such as `Ctrl+B background` or `Esc close` is
 everything you can click this way is underlined, as links are. Under the pointer the whole target turns bold,
 underlined, and accent-colored, and a click does the same as its key.
 
-- Hints work in the status line, header, goal row, task row and panel, `Background` panel, Transcript Review, diff
-  preview, palettes, dialogs, and the shortcut help.
+- Hints work in the status line, header, the rows of the [composer stack](#composer-stack) and their panels, Transcript
+  Review, diff preview, palettes, dialogs, and the shortcut help.
 - The goal row above the composer has two separate targets. Clicking the row opens or closes the goal panel, which looks
   like the task panel and shows the token usage, automatic turns, pause note, and full objective. The word at the end of
   the row runs the next step for the goal: `pause`, `resume`, or `clear`. Both work while a turn runs and keep your draft.
@@ -237,6 +237,29 @@ underlined, and accent-colored, and a click does the same as its key.
 - Clicks and their keys also work while a turn runs. Opening details, links, files, or your editor, and inspecting, stopping,
   or closing background work, all happen at once and leave the turn running. An action that has to wait for the turn, such
   as switching the main agent, says so right away.
+
+### Composer stack
+
+Up to four rows sit between the transcript and the input. Each appears only while it has something to show, and a click
+on its text opens or closes its panel below the composer.
+
+| Row | Shows | Panel | At the right edge |
+| --- | --- | --- | --- |
+| `Goal` | Status, elapsed time, and objective | `/goal` | `pause`, `resume`, or `clear` |
+| `Tasks` | Checklist progress and the current step | `Alt+G` | The panel key |
+| `Agents` | Every running subagent and background command with its status | `Alt+S` | The panel key |
+| `Queue` | How many prompts wait, and the next one | `Alt+Q` | `clear`, the edit key, and the panel key |
+
+- The `Queue` panel lists every queued prompt and pending steer. While the composer is empty, `Up` and `Down` select,
+  `Enter` takes the prompt back into the composer, `Ctrl+X` or `Delete` deletes it, and `Ctrl+U` clears the whole queue.
+  Each row also has `edit` and `delete` buttons. While the composer holds a draft, these keys edit the draft. `Esc` hides
+  the panel, and it closes by itself when the queue is empty. All of this works while a turn runs. Editing a prompt
+  replaces the text in the composer; `Up` brings the replaced text back.
+- The `Agents` row is live during the turn. Its panel is the `Background` panel, where you open the live view of a task
+  or stop it. Finished work stays in the row until the next turn begins; the panel keeps its record.
+- An achieved goal leaves the stack by itself. Paused, blocked, and budget-limited goals stay.
+- A terminal shorter than 12 rows shows no rows. One with fewer than 24 rows leaves out `Agents` first, then `Tasks`, then
+  `Goal`. Words such as `clear`, which name no key, appear only while mouse capture is enabled.
 
 ### Mouse Capture, Copy, and tmux
 
@@ -394,7 +417,7 @@ When a task is already running, VT Code keeps the active turn alive:
 - `Tab` or `Ctrl+Enter` queues the draft to run after the turn instead. Slash commands and attachments always queue.
 - Set `ui.busy_enter_behavior = "queue"` (via `/config` or `vtcode.toml`) to make plain `Enter` queue too. The default
   is `"steer"`.
-- A queued message appears in the overlay above the input (`↳ [i/n] …`) until it dispatches. Every queued message runs
+- A queued message counts in the `Queue` row above the input until it dispatches. Every queued message runs
   as its own turn in FIFO order and is never merged; attachments stay with their message. Text queued before a question
   picker opens does not answer the picker: the picker shows it in its instruction lines (`↳ queued: …`), typing in the
   picker answers immediately, and the queued message still runs after this turn.
@@ -412,16 +435,16 @@ When a task is already running, VT Code keeps the active turn alive:
   next turn). A failed selection leaves the effective settings unchanged and shows the error. For a model switch, the
   existing switch compaction runs against the active turn's history at that boundary. Persisted model defaults are
   managed through `/config model`.
-- Queued inputs appear in an overlay above the composer in FIFO order (oldest on top, newest directly above the input),
-  numbered `[i/n]` so dispatch order is explicit. `Shift+Left` (tmux) or `Alt+Up` pops the newest queued message back
-  into the composer for editing. Up to five messages are shown, plus a `+N more queued (M total)` line when more are
-  pending. Interrupts preserve queued inputs and report the preserved count instead of clearing the queue, but the
-preserved queue pauses: it stays visible in the overlay and does not auto-dispatch until you submit a new plain-text
+- The `Queue` row above the composer shows how many prompts wait and which one runs next. `Shift+Left` (tmux) or
+  `Alt+Up` takes the newest one back into the composer. `Alt+Q` or a click on the row opens the full list, in the order
+  in which the prompts run; see [Composer stack](#composer-stack).
+  Interrupts preserve queued inputs and report the preserved count instead of clearing the queue, but the
+preserved queue pauses: it stays visible and does not auto-dispatch until you submit a new plain-text
 message (which queues behind it, in FIFO order) or press `Ctrl+Enter` on an empty composer to run the newest entry.
 Slash commands still execute immediately without resuming it. The queue is
   capped at 256 entries: when a burst overflows it, the oldest entries drop and VT Code surfaces one coalesced warning
   naming the counts (`Queue full (cap 256): dropped N older queued input(s); kept the newest M.`) rather than discarding
-  silently. Overlay updates are batched so rapid submissions never flicker or disappear mid-drain.
+  silently. Queue updates are batched so rapid submissions never flicker or disappear mid-drain.
 - `/pause` pauses the active run at the next model/tool/approval boundary.
 - `/resume` resumes a paused run while it is active. When idle, `/resume` still opens archived sessions.
 - `/stop` still cancels the active run immediately.

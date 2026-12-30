@@ -63,6 +63,7 @@ fn dispatch_core_action(session: &mut Session, action: Action) -> Option<InlineE
     if matches!(action, Action::EditQueue | Action::Exit) {
         // These can change the draft, which the palettes follow.
         session.update_input_triggers();
+        session.sync_queue_panel();
     }
     event.map(Into::into)
 }
@@ -78,6 +79,10 @@ fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Opt
         }
         Action::ToggleTaskPanel => {
             session.toggle_task_panel();
+            ControlFlow::Break(None)
+        }
+        Action::ToggleQueuePanel => {
+            session.toggle_queue_panel();
             ControlFlow::Break(None)
         }
         Action::OpenTranscriptReview => {
@@ -353,6 +358,12 @@ fn process_key_with_clipboard_readers(
             }
             ModalListKeyResult::NotHandled => {}
         }
+    }
+
+    match session.handle_queue_panel_key(&key) {
+        local_agents::LocalAgentsKeyResult::Emit(event) => return Some(event),
+        local_agents::LocalAgentsKeyResult::Handled => return None,
+        local_agents::LocalAgentsKeyResult::NotHandled => {}
     }
 
     match session.handle_local_agents_key(&key) {

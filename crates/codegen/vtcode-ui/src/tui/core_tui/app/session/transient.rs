@@ -23,6 +23,7 @@ pub(crate) enum TransientSurface {
     FilePalette,
     TaskPanel,
     GoalPanel,
+    QueuePanel,
     LocalAgents,
 }
 
@@ -36,6 +37,7 @@ impl TransientSurface {
             | Self::FilePalette
             | Self::TaskPanel
             | Self::GoalPanel
+            | Self::QueuePanel
             | Self::LocalAgents => TransientPlacement::BottomDocked,
         }
     }
@@ -45,7 +47,7 @@ impl TransientSurface {
             Self::FloatingOverlay | Self::DiffPreview | Self::ToolOutputViewer => TransientFocusPolicy::Modal,
             Self::HistoryPicker | Self::LocalAgents => TransientFocusPolicy::CapturedInput,
             Self::SlashPalette | Self::AgentPalette | Self::FilePalette => TransientFocusPolicy::SharedInput,
-            Self::TaskPanel | Self::GoalPanel => TransientFocusPolicy::Passive,
+            Self::TaskPanel | Self::GoalPanel | Self::QueuePanel => TransientFocusPolicy::Passive,
         }
     }
 

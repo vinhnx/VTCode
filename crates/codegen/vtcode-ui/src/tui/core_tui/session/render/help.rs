@@ -86,6 +86,7 @@ const HELP_GROUPS: &[HelpGroup] = &[
                 command: Some(CtaCommand::ToggleLocalAgents),
             },
             button(Action::ToggleTaskPanel, "tasks panel"),
+            button(Action::ToggleQueuePanel, "queued prompts"),
             button(Action::BackgroundOperation, "run in background"),
             bound(Action::ForceCancel, "force-stop command"),
             fixed("Shift+Tab", "switch agent"),

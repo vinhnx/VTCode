@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 use std::collections::hash_map::Entry;
 use vtcode_commons::activity_summary::ActivityFacts;
 use vtcode_commons::message_timestamp::{ElapsedUnit, elapsed_tiers};
@@ -536,6 +537,38 @@ fn close_archive_turn(rows: &mut [TranscriptItem], start_index: usize, end: usiz
     }
 }
 
+/// Each distinct file of one edit with its added and deleted lines, `None`
+/// when they are unknown.
+fn edit_counts(diff: &DiffCard) -> Vec<(&DiffFile, Option<(u64, u64)>)> {
+    let mut seen = HashSet::new();
+    let files: Vec<&DiffFile> = diff.files.iter().filter(|file| seen.insert(file.path.as_str())).collect();
+    // The producer counted the whole edit before it shortened the patch, so
+    // its totals are the file's own when the edit has only one.
+    let reported = match files.as_slice() {
+        [_] => diff.additions.zip(diff.deletions),
+        _ => None,
+    };
+    let previews = if diff.incomplete {
+        Vec::new()
+    } else {
+        gpui_kit::component::diff::DiffFile::parse(&diff.patch).unwrap_or_default()
+    };
+    // One patch can change a file in several sections.
+    let mut counts_by_path: HashMap<&str, (u64, u64)> = HashMap::new();
+    for preview in &previews {
+        let counts = counts_by_path.entry(preview.path().as_ref()).or_default();
+        counts.0 = counts.0.saturating_add(preview.additions() as u64);
+        counts.1 = counts.1.saturating_add(preview.deletions() as u64);
+    }
+    files
+        .into_iter()
+        .map(|file| {
+            let counts = counts_by_path.get(file.path.as_str()).copied().or(reported);
+            (file, counts)
+        })
+        .collect()
+}
+
 pub(super) fn summarize_turn_files<'a>(
     items: impl Iterator<Item = &'a TranscriptItem>,
     incomplete: bool,
@@ -549,33 +582,20 @@ pub(super) fn summarize_turn_files<'a>(
     for item in items {
         if let Some(diff) = item.diff.as_ref().filter(|diff| !diff.failed) {
             files_incomplete |= diff.incomplete;
-            let previews = gpui_kit::component::diff::DiffFile::parse(&diff.patch).unwrap_or_default();
-            // Collect in reverse so the first preview for a path wins on
-            // duplicate keys, matching the old `.find` on the parsed files.
-            let previews_by_path: HashMap<&str, _> = previews
-                .iter()
-                .rev()
-                .map(|preview| (preview.path().as_ref(), preview))
-                .collect();
-            for file in &diff.files {
+            for (file, counts) in edit_counts(diff) {
                 match file_indices.entry(file.path.as_str()) {
+                    // Counts are gross, like the activity digest: each edit
+                    // adds its lines. One unknown edit makes the sum unknown.
                     Entry::Occupied(entry) => {
                         if let Some(existing) = files.get_mut(*entry.get()) {
-                            existing.counts = None;
+                            existing.counts = existing.counts.zip(counts).and_then(|(total, edit)| {
+                                Some((total.0.checked_add(edit.0)?, total.1.checked_add(edit.1)?))
+                            });
                         }
                     }
                     Entry::Vacant(entry) => {
-                        let preview = previews_by_path.get(file.path.as_str()).copied();
-                        let (additions, deletions) = if diff.incomplete {
-                            (None, None)
-                        } else {
-                            preview.map_or((None, None), |f| (Some(f.additions() as u64), Some(f.deletions() as u64)))
-                        };
                         let _index = entry.insert(files.len());
-                        files.push(TurnFile {
-                            file: file.clone(),
-                            counts: additions.zip(deletions),
-                        });
+                        files.push(TurnFile { file: file.clone(), counts });
                     }
                 }
             }

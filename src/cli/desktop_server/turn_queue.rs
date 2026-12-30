@@ -557,3 +557,24 @@ pub(super) async fn remove_queued_turn(
     }
     Ok(serde_json::to_value(result)?)
 }
+
+/// Remove every queued prompt in one step, so no turn that ends meanwhile can
+/// start one. A prompt that waits for its steering result stays.
+pub(super) async fn clear_queue(context: &ServiceContext, params: protocol::SessionIdParams) -> Result<Value> {
+    let status = {
+        let mut state = context.state.lock().await;
+        if state.session_id.as_deref() != Some(params.session_id.as_str()) {
+            bail!("session is not selected");
+        }
+        let steered = state.queued_steer_entry_id.clone();
+        let (kept, removed): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut state.queue)
+            .into_iter()
+            .partition(|queued| steered.as_deref() == Some(queued.entry_id().as_str()));
+        state.queue = kept;
+        let mut status = state.queue_status(&params.session_id);
+        status.discarded_entry_ids = removed.iter().map(QueuedInput::entry_id).collect();
+        status
+    };
+    publish_queue_status_sync(&context.notifications, &status);
+    Ok(serde_json::to_value(status)?)
+}

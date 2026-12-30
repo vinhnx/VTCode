@@ -187,17 +187,17 @@ fn turn_files_deduplicate_late_repeats_without_losing_first_seen_order() {
     assert_eq!(files.len(), 32);
     assert_eq!(files[0].file.path, "file-1.rs");
     assert_eq!(files[31].file.path, "file-32.rs");
-    // Same parseable patch for both rows; only the repeated path loses counts.
-    assert_eq!(files[0].counts, None);
+    // The repeated path adds up both edits; the totals agree with the rows.
+    assert_eq!(files[0].counts, Some((4, 2)));
     assert_eq!(files[1].counts, Some((2, 1)));
-    assert_eq!(final_item.turn_file_totals, None);
+    assert_eq!(final_item.turn_file_totals, Some((66, 33)));
 }
 
 #[test]
-fn turn_file_preview_lookup_keeps_the_first_entry_for_a_repeated_path() {
+fn a_file_that_one_patch_changes_twice_counts_every_section() {
     use super::super::{DiffCard, DiffFile, DiffFileKind};
-    // One patch with two sections for the same path: the old `.find` took the
-    // first preview, so counts must come from `+2/-1`, not `+3/-1`.
+    // Two sections of one path, `+2/-1` and `+3/-1`. The producer names the
+    // file once for each of them.
     let patch = concat!(
         "diff --git a/one.rs b/one.rs\n",
         "--- a/one.rs\n",
@@ -218,9 +218,9 @@ fn turn_file_preview_lookup_keeps_the_first_entry_for_a_repeated_path() {
     let mut transcript = Transcript::default();
     let mut row = item(1, "diff", "");
     row.diff = Some(DiffCard {
-        files: vec![DiffFile { path: "one.rs".into(), kind: DiffFileKind::Update }],
-        additions: None,
-        deletions: None,
+        files: vec![DiffFile { path: "one.rs".into(), kind: DiffFileKind::Update }; 2],
+        additions: Some(5),
+        deletions: Some(2),
         incomplete: false,
         failed: false,
         patch: patch.into(),
@@ -230,7 +230,10 @@ fn turn_file_preview_lookup_keeps_the_first_entry_for_a_repeated_path() {
     transcript.push(item(2, "assistant", "done"));
     transcript.set_item_turn("2", "a");
     transcript.complete_turn_group("a", "2");
-    assert_eq!(transcript.get(1).unwrap().turn_files[0].counts, Some((2, 1)));
+    let answer = transcript.get(1).unwrap();
+    assert_eq!(answer.turn_files.len(), 1);
+    assert_eq!(answer.turn_files[0].counts, Some((5, 2)));
+    assert_eq!(answer.turn_file_totals, Some((5, 2)));
 }
 
 #[test]
@@ -263,6 +266,63 @@ fn turn_file_counts_require_one_complete_parseable_change() {
     transcript.complete_turn_group("a", "3");
     assert_eq!(transcript.get(1).unwrap().turn_file_totals, Some((2, 1)));
     assert!(!transcript.get(1).unwrap().turn_files_incomplete);
+}
+
+#[test]
+fn a_shortened_diff_keeps_the_counts_its_producer_reported() {
+    use super::super::{DiffCard, DiffFile, DiffFileKind};
+    let edit = |paths: &[&str], additions: Option<u64>, deletions: Option<u64>| DiffCard {
+        files: paths
+            .iter()
+            .map(|path| DiffFile {
+                path: (*path).to_owned(),
+                kind: DiffFileKind::Update,
+            })
+            .collect(),
+        additions,
+        deletions,
+        incomplete: true,
+        failed: false,
+        patch: String::new(),
+    };
+    let mut transcript = Transcript::default();
+    for (index, diff) in [
+        edit(&["one.rs"], Some(40), Some(7)),
+        edit(&["one.rs"], Some(3), Some(0)),
+        // Totals of several files belong to none of them.
+        edit(&["two.rs", "three.rs"], Some(9), Some(9)),
+        edit(&["four.rs"], Some(5), Some(1)),
+        // One edit without counts makes the sum unknown.
+        edit(&["four.rs"], None, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut row = item(index, "diff", "");
+        row.diff = Some(diff);
+        transcript.push(row);
+        transcript.set_item_turn(&index.to_string(), "a");
+    }
+    transcript.push(item(9, "assistant", "done"));
+    transcript.set_item_turn("9", "a");
+    transcript.complete_turn_group("a", "9");
+    let answer = transcript.items().last().unwrap();
+    let counts: Vec<_> = answer
+        .turn_files
+        .iter()
+        .map(|file| (file.file.path.as_str(), file.counts))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("one.rs", Some((43, 7))),
+            ("two.rs", None),
+            ("three.rs", None),
+            ("four.rs", None)
+        ]
+    );
+    assert!(answer.turn_files_incomplete);
+    assert_eq!(answer.turn_file_totals, None);
 }
 
 #[test]

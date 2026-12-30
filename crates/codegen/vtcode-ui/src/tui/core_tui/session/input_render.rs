@@ -424,9 +424,8 @@ impl Session {
         // While the transcript owns foreground progress, runtime/stage status
         // text stays suppressed so the line never repeats or reflows the
         // loading row between phases; a queued follow-up is a direct user
-        // action rather than background churn, so it still surfaces (and is
-        // often the only acknowledgement visible once the loading row has
-        // scrolled the queue overlay away).
+        // action rather than background churn, so it still surfaces when the
+        // terminal is too short for its row in the composer stack.
         let left = copy_notification.or_else(|| {
             self.progress_footer_status_text().map(str::to_owned).or_else(|| {
                 (!self.progress.is_active() && !self.footer_context_configured)
@@ -468,7 +467,7 @@ impl Session {
         } else {
             self.local_agents_input_status_hint()
         };
-        let background_status = if self.progress.is_active() {
+        let background_status = if self.progress.is_active() || self.painted_stack.agents {
             None
         } else {
             self.background_activity_status_text()
@@ -599,7 +598,9 @@ impl Session {
                     spans.push(Span::raw(" · "));
                 }
                 ctas.push((start, start + measure_text_width(&status), CtaCommand::ToggleLocalAgents));
-                if self.appearance.should_animate_progress_status() {
+                // A finished summary is not loading: nothing ticks the phase,
+                // so a shimmer would freeze on it.
+                if self.has_background_activity() && self.appearance.should_animate_progress_status() {
                     spans.extend(shimmer_spans_with_style_at_phase(&status, dim_style, self.shimmer_state.phase()));
                 } else {
                     spans.push(Span::styled(status, dim_style));

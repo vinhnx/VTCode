@@ -209,6 +209,12 @@ impl<'a> InlineEventContext<'a> {
                 text,
                 target_is_steer,
             } => self.handle_edit_queue(entry_id, text, target_is_steer, queue),
+            // The send-time route already cancelled the pending steers.
+            InlineEvent::ClearQueue => {
+                self.state.reset_interrupt_state();
+                queue.clear();
+                InlineLoopAction::Continue
+            }
             InlineEvent::Transient(overlay_event) => match overlay_event {
                 TransientEvent::SelectionChanged(TransientSelectionChange::List(selection)) => {
                     self.modal.handle_preview(self.state.renderer(), selection)?

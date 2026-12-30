@@ -15,7 +15,6 @@ use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, wait_fo
 use crate::agent::runloop::unified::palettes::{
     ActivePalette, apply_prompt_style, show_mode_palette, show_sessions_palette, show_theme_palette,
 };
-use crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner;
 
 #[path = "ui/statusline.rs"]
 mod statusline;
@@ -229,33 +228,16 @@ pub(super) async fn start_model_picker(ctx: SlashCommandContext<'_>) -> Result<S
         .unwrap_or(ctx.config.reasoning_effort);
     let service_tier = ctx.vt_cfg.as_ref().and_then(|cfg| cfg.provider.openai.service_tier);
     let workspace_hint = Some(ctx.config.workspace.clone());
-    let restore_status_left = ctx.input_status_state.left.clone();
-    let restore_status_right = ctx.input_status_state.right.clone();
-    let picker_start = {
-        let loading_spinner = if ctx.renderer.supports_inline_ui() {
-            Some(PlaceholderSpinner::new(
-                ctx.handle,
-                restore_status_left.clone(),
-                restore_status_right.clone(),
-                "Loading model lists...",
-            ))
-        } else {
-            ctx.renderer.line(MessageStyle::Info, "Loading model lists...")?;
-            None
-        };
-        let result = ModelPickerState::new(
-            ctx.renderer,
-            ctx.vt_cfg.clone(),
-            reasoning,
-            service_tier,
-            workspace_hint,
-            ctx.config.provider.clone(),
-            ctx.config.model.clone(),
-        )
-        .await;
-        drop(loading_spinner);
-        result
-    };
+    let picker_start = ModelPickerState::new(
+        ctx.renderer,
+        ctx.vt_cfg.clone(),
+        reasoning,
+        service_tier,
+        workspace_hint,
+        ctx.config.provider.clone(),
+        ctx.config.model.clone(),
+    )
+    .await;
     match picker_start {
         Ok(ModelPickerStart::InProgress(picker)) => {
             *ctx.model_picker_state = Some(picker);

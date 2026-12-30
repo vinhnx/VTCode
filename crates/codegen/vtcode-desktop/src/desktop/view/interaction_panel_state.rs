@@ -31,6 +31,9 @@ pub(crate) struct InteractionPanelState {
     /// the service default (selected row, else first row). Clicking a card
     /// moves this; digits still commit immediately and Confirm submits it.
     pub(super) interaction_immediate_choice_id: Option<String>,
+    /// The answer typed before the thread was parked. The answer field is
+    /// shared, so it is filled again when the thread returns.
+    pub(super) parked_answer: Option<String>,
 }
 
 impl InteractionPanelState {
@@ -47,6 +50,7 @@ impl InteractionPanelState {
             interaction_answer_texts: Vec::new(),
             interaction_step_index: 0,
             interaction_immediate_choice_id: None,
+            parked_answer: None,
         }
     }
 }

@@ -121,6 +121,7 @@ mod composer_controls;
 mod composer_highlight;
 mod composer_history;
 mod composer_render;
+mod composer_stack;
 mod config_editor_copy;
 mod config_search;
 mod configuration;
@@ -191,7 +192,9 @@ use interaction_panel_state::InteractionPanelState;
 mod config_page_state;
 use config_page_state::ConfigPageState;
 mod prompt_queue_state;
+mod thread_lanes;
 use prompt_queue_state::PromptQueueState;
+use thread_lanes::ThreadLanes;
 mod session_load_state;
 use session_load_state::SessionLoadState;
 mod app_update_state;
@@ -289,7 +292,7 @@ use launch_bounds::{active_screen_frame, desktop_window_options, reduced_transpa
 use palette::*;
 use queue::*;
 use resize::{PaneResize, ResizeEdge};
-use running_confirm::{RunningSwitch, RunningSwitchIntent};
+use running_confirm::RunningSwitch;
 use runtime_items::*;
 use sessions::*;
 use transcript_nav::*;
@@ -300,6 +303,9 @@ use workspace_review::WorkspaceReviewState;
 use workspace_trust::WorkspaceTrustConfirmState;
 
 const MAX_UI_EVENTS_PER_TICK: usize = 64;
+/// Events of a parked thread applied per tick when it returns, more than live
+/// ones because the user waits for the end of them.
+const MAX_REPLAY_EVENTS_PER_TICK: usize = 1024;
 const DEFAULT_UI_FONT_SIZE: f32 = 16.;
 
 const SESSION_ROW_HEIGHT: f32 = 36.;
@@ -412,6 +418,12 @@ struct DesktopView {
     pub(super) config_page: ConfigPageState,
     /// Prompt queue state: optimistic queued submissions, the service queue snapshot, steer receipts, and the inline queue editor.
     pub(super) prompt_queue: PromptQueueState,
+    /// Shared single-line input for the inline queue-prompt editor.
+    pub(super) queue_edit_input: Entity<InputState>,
+    /// Enter-to-commit subscription for the shared queue edit input.
+    pub(super) _queue_edit_subscription: Subscription,
+    /// Threads that are open but not shown.
+    pub(super) lanes: ThreadLanes,
     /// Session load and paging state: the in-flight session request, load task and generation, earlier-history paging, and restored output paging.
     pub(super) session_load: SessionLoadState,
     /// App update state: cached update status, check/install flight flags, live install progress, and release-notes banner visibility.

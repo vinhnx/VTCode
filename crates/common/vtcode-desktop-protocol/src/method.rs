@@ -41,6 +41,8 @@ pub const TURN_CANCEL: &str = "turn/cancel";
 pub const TURN_QUEUE_TAKE_LATEST: &str = "turn/queue/take-latest";
 /// Remove one queued message by entry id.
 pub const TURN_QUEUE_REMOVE: &str = "turn/queue/remove";
+/// Remove every queued message at once. An older service does not know it.
+pub const TURN_QUEUE_CLEAR: &str = "turn/queue/clear";
 /// Resume a queue that a plain stop paused.
 pub const TURN_QUEUE_RESUME: &str = "turn/queue/resume";
 /// Replace the prompt text of one queued message in place, keeping its FIFO

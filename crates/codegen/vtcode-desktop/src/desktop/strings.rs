@@ -251,7 +251,6 @@ pub(super) mod i18n {
     pub const QUEUE_FULL: &str = "app.workspace.queue_full";
     pub const REQUEST_QUEUE_UNAVAILABLE: &str = "app.errors.request_queue_unavailable";
     pub const SESSION_FALLBACK_TITLE: &str = "app.session.fallback_title";
-    pub const SESSION_PREPARING_NEW_THREAD: &str = "app.session.preparing_new_thread";
     pub const SESSION_RUNNING_THREAD_LABEL: &str = "app.session.running_thread_label";
     pub const SESSION_THREAD_READY: &str = "app.session.thread_ready";
     pub const SETTINGS_CONNECTIONS_TERMINAL: &str = "app.settings.connections.terminal";
@@ -317,7 +316,7 @@ mod tests {
     /// completeness stays with the per-namespace localization tests.
     #[test]
     fn shared_i18n_keys_resolve_in_english() {
-        const KEYS: [&str; 57] = [
+        const KEYS: [&str; 56] = [
             i18n::BROWSER_BROWSE_THREADS,
             i18n::COMPOSER_ADD_CONTEXT,
             i18n::COMPOSER_ATTACHMENTS_LIMIT,
@@ -360,7 +359,6 @@ mod tests {
             i18n::QUEUE_FULL,
             i18n::REQUEST_QUEUE_UNAVAILABLE,
             i18n::SESSION_FALLBACK_TITLE,
-            i18n::SESSION_PREPARING_NEW_THREAD,
             i18n::SESSION_RUNNING_THREAD_LABEL,
             i18n::SESSION_THREAD_READY,
             i18n::SETTINGS_CONNECTIONS_TERMINAL,

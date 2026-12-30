@@ -704,6 +704,8 @@ child threads and is now explicitly opt-in:
 - `/config jobs` opens that same unified view (`/jobs` still works as a hidden alias), including raw background
   `exec`/PTY sessions.
 - `Alt+S` focuses the same panel quickly from the main session
+- while agents or background commands run, an `Agents` row above the composer lists each one with its status, also
+  during a turn. A click on the row opens the panel. Finished work stays in the row until the next turn begins
 - when background tasks exist, the footer shows a compact badge that names the shortcut for the panel
 - in wide layouts, the sidebar shows a single `Background` section instead of separate live-agent and subprocess
   sections

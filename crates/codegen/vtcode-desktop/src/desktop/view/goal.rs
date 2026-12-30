@@ -5,6 +5,7 @@
 //! `goal/execute` RPC — never as turn text, which would wedge waiting for a
 //! terminal turn event that a non-turn command never emits.
 
+use super::composer_stack::{STACK_LINE, stack_frame, stack_label, stack_lane};
 use super::*;
 use serde_json::{Value, json};
 use vtcode_desktop_protocol::slash_command::{GoalSlashCommand, parse_goal_slash_command};
@@ -12,9 +13,6 @@ use vtcode_exec_events::goal::{GoalSnapshot, GoalState};
 
 /// Max objective chars shown before a goal surface truncates with `…`.
 const GOAL_OBJECTIVE_PREVIEW_CHARS: usize = 60;
-
-/// Height of the goal bar's first line, shared by its text and its buttons.
-const GOAL_BAR_LINE: gpui_kit::Rems = gpui_kit::rems(1.5);
 
 /// Goal timer cadence: the bar re-renders each second while Active.
 pub(super) const GOAL_TICK_INTERVAL: Duration = Duration::from_secs(1);
@@ -67,11 +65,6 @@ pub(super) fn goal_state_icon_name(state: GoalState) -> IconName {
     }
 }
 
-/// Holds one element beside the objective on the bar's first line.
-fn goal_bar_lane() -> gpui_kit::Div {
-    div().flex_none().h(GOAL_BAR_LINE).flex().items_center()
-}
-
 /// Localized state label shared by the goal bar and transition notices.
 pub(super) fn goal_state_label(state: GoalState) -> String {
     match state {
@@ -116,8 +109,18 @@ impl DesktopView {
     /// Store a goal snapshot and stamp its arrival for the live timer.
     /// Sole production writer so the stamp can never drift; tests assign the
     /// field directly to cover the unstamped fallback.
+    ///
+    /// An achieved goal leaves the composer by itself, live and after a reload:
+    /// nothing is left to manage, and the transcript keeps its notice. The
+    /// saved goal does not change. Goals that stopped short stay, because the
+    /// user can still act on them.
     pub(super) fn set_goal_snapshot(&mut self, snapshot: Option<GoalSnapshot>) {
-        self.goal_bar.goal_snapshot_at = snapshot.as_ref().map(|_| Instant::now());
+        let snapshot = snapshot.filter(|snapshot| snapshot.state != GoalState::Complete);
+        if snapshot.is_none() {
+            self.goal_bar.goal_expanded = false;
+        }
+        self.goal_bar.goal_snapshot_at = snapshot.as_ref().map(|_| self.event_time());
+        self.goal_bar.goal_live = snapshot.is_some();
         self.goal_bar.goal_snapshot = snapshot;
     }
 
@@ -132,8 +135,9 @@ impl DesktopView {
                 _ => None,
             })
             .flatten();
+        self.goal_bar.goal_notified = snapshot.as_ref().map(|snapshot| snapshot.state);
         self.set_goal_snapshot(snapshot);
-        self.goal_bar.goal_notified = self.goal_bar.goal_snapshot.as_ref().map(|snapshot| snapshot.state);
+        self.goal_bar.goal_live = false;
     }
 
     /// Push a transcript notice when a live `goal.updated` event changes the
@@ -311,32 +315,13 @@ impl DesktopView {
         // The accessible summary stays on the snapshot cadence: a ticking
         // live region would announce every second while Active.
         let summary = format!("{label}: {objective}, {}", snapshot.elapsed_label());
-        let mut row = div()
-            .id("goal-bar")
-            .test_support()
-            .role(gpui_kit::Role::Status)
-            .aria_label(summary)
-            .w_full()
-            .rounded_md()
-            .border_1()
-            .border_color(themes::hairline(colors.popover, colors.foreground))
-            .bg(colors.popover)
-            .px_3()
-            .py_2()
+        let mut row = stack_frame("goal-bar", summary, &colors)
             .flex()
             // Everything beside an expanded objective stays on its first line.
             .items_start()
             .gap_2()
-            .child(goal_bar_lane().child(goal_state_icon("goal-state-icon", snapshot.state, &colors)))
-            .child(
-                goal_bar_lane()
-                    .id("goal-state-label")
-                    .test_support()
-                    .whitespace_nowrap()
-                    .text_sm()
-                    .text_color(colors.foreground)
-                    .child(label),
-            )
+            .child(stack_lane().child(goal_state_icon("goal-state-icon", snapshot.state, &colors)))
+            .child(stack_label("goal-state-label", label, &colors))
             .child(
                 div()
                     .id("goal-bar-objective")
@@ -357,11 +342,11 @@ impl DesktopView {
                         ))
                     })
                     .when(!self.goal_bar.goal_expanded, |body| {
-                        body.child(div().line_height(GOAL_BAR_LINE).truncate().child(objective))
+                        body.child(div().line_height(STACK_LINE).truncate().child(objective))
                     }),
             )
             .child(
-                goal_bar_lane()
+                stack_lane()
                     .id("goal-elapsed")
                     .test_support()
                     .whitespace_nowrap()
@@ -370,7 +355,7 @@ impl DesktopView {
                     .child(elapsed),
             );
         row = row.child(
-            goal_bar_lane().child(
+            stack_lane().child(
                 desktop_danger_button("goal-clear")
                     .icon(IconName::Trash)
                     .accessibility_label(rust_i18n::t!("app.composer.goal_clear").to_string())
@@ -383,7 +368,7 @@ impl DesktopView {
         );
         if matches!(snapshot.state, GoalState::Active) {
             row = row.child(
-                goal_bar_lane().child(
+                stack_lane().child(
                     desktop_ghost_button("goal-pause")
                         .icon(IconName::Pause)
                         .accessibility_label(rust_i18n::t!("app.composer.goal_pause").to_string())
@@ -396,7 +381,7 @@ impl DesktopView {
             );
         } else if matches!(snapshot.state, GoalState::Paused | GoalState::Unknown) {
             row = row.child(
-                goal_bar_lane().child(
+                stack_lane().child(
                     desktop_ghost_button("goal-resume")
                         .icon(IconName::Play)
                         .accessibility_label(rust_i18n::t!("app.composer.goal_resume").to_string())
@@ -414,7 +399,7 @@ impl DesktopView {
             (rust_i18n::t!("app.composer.goal_expand").to_string(), IconName::Maximize2)
         };
         row = row.child(
-            goal_bar_lane().child(
+            stack_lane().child(
                 desktop_ghost_button("goal-expand")
                     .icon(expand_icon)
                     .accessibility_label(expand_label.clone())

@@ -64,6 +64,7 @@ async fn startup_overlay_preserves_early_host_submissions_until_the_question_is_
     host.input
         .send(InlineEvent::QueueSubmit(queued.clone()))
         .expect("queued submission");
+    host.input.send(InlineEvent::ClearQueue).expect("queue clear");
     host.input
         .send(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
             InlineListSelection::ToolApproval(true),
@@ -95,6 +96,7 @@ async fn startup_overlay_preserves_early_host_submissions_until_the_question_is_
     assert!(matches!(result, OverlayWaitOutcome::Submitted(true)));
     assert!(matches!(host.session.next_event().await, Some(InlineEvent::Submit(input)) if input == direct));
     assert!(matches!(host.session.next_event().await, Some(InlineEvent::QueueSubmit(input)) if input == queued));
+    assert!(matches!(host.session.next_event().await, Some(InlineEvent::ClearQueue)));
     assert!(!handle.has_deferred_event());
 }
 

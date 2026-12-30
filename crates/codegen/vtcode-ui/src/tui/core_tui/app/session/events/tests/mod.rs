@@ -75,6 +75,7 @@ fn build_session_with_secure_prompt() -> Session {
 }
 
 mod approval_queue;
+mod composer_stack;
 mod cta;
 mod focus_input;
 mod keybindings;

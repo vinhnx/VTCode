@@ -135,11 +135,11 @@ impl DesktopView {
         self.transcript_view.transcript_markdown_style = Some(markdown_style(cx));
         let empty_conversation = self.empty_conversation();
         let connecting = self.connecting();
-        let content = if self.pending_blank_transition() {
-            let label = rust_i18n::t!(i18n::SESSION_PREPARING_NEW_THREAD).to_string();
+        let content = if self.thread_opening() {
+            let label = rust_i18n::t!("app.session.restoring").to_string();
             let colors = cx.theme().colors;
             div()
-                .id("new-thread-pending")
+                .id("thread-opening")
                 .test_support()
                 .role(gpui_kit::Role::Status)
                 .aria_label(label.clone())
@@ -148,7 +148,7 @@ impl DesktopView {
                 .items_center()
                 .justify_center()
                 .text_color(colors.foreground)
-                .child(shimmer_label("new-thread-pending-label", label, colors.foreground, cx))
+                .child(shimmer_label("thread-opening-label", label, colors.foreground, cx))
                 .into_any_element()
         } else if empty_conversation || connecting {
             self.render_welcome(connecting, window, cx).into_any_element()
@@ -282,11 +282,11 @@ impl DesktopView {
         // visibility waits for it. Set after content is built so this very
         // render still suppresses the overlay. One extra frame, guarded by
         // the flag so it can never loop.
-        if !self.transcript_view.transcript_layout_settled && !self.pending_blank_transition() && !empty_conversation {
+        if !self.transcript_view.transcript_layout_settled && !self.thread_opening() && !empty_conversation {
             self.transcript_view.transcript_layout_settled = true;
             cx.notify();
         }
-        let destination_pending = self.pending_blank_transition()
+        let destination_pending = self.thread_opening()
             || self.pending_navigation.is_some()
             || self.session_load.session_request == Some(protocol::method::SESSION_LOAD);
         let content = if !destination_pending {
@@ -337,9 +337,9 @@ impl DesktopView {
             .child(content)
     }
 
-    pub(super) fn pending_blank_transition(&self) -> bool {
-        self.session_load.session_request == Some(protocol::method::SESSION_CLOSE)
-            && (self.session_load.pending_new_thread || self.pending_navigation.is_some())
+    /// Whether the thread on screen is still being opened.
+    pub(super) fn thread_opening(&self) -> bool {
+        self.session_load.opening.is_some()
     }
 
     /// Whether the active turn is still waiting for its first content.

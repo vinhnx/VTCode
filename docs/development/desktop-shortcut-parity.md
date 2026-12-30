@@ -58,6 +58,7 @@ difference; **oos** = out of scope (terminal-only).
 | `Alt+Enter`, `Ctrl+J` newline | composer-context bindings → `Enter{shift}` | done (`composer_keys` test) |
 | `\`+`Enter` submit | — | gap (terminal escape convention; low value on desktop) |
 | `Alt+Up` pop newest queued into composer | `edit_queue` command (`alt-up`) → `take_latest_queued` | done (`alt_up_keypress…` test; CLI import maps `edit_queue`) |
+| `Alt+Q` show queued prompts | Queue row on the composer: always listed, with collapse, edit, steer, remove, and clear buttons | native equivalent; no chord |
 | Ghost suggestion + `Alt+P` generate | inline suggestions via `MoveUp/Down` capture; no ghost/`Alt+P` | gap |
 
 ### History recall / picker
@@ -122,7 +123,7 @@ difference; **oos** = out of scope (terminal-only).
 
 | CLI | Desktop | Status |
 | --- | --- | --- |
-| Thread-list keyboard nav | `VTCodeSessions` context: `Up/Down/Home/End` highlight + focus rail, `Enter` loads via the row-click path (running-confirm guards shared) | done (`session_arrows…`, `session_enter…`, `session_click…` tests) |
+| Thread-list keyboard nav | `VTCodeSessions` context: `Up/Down/Home/End` highlight + focus rail, `Enter` loads via the row-click path (same switch rules) | done (`session_arrows…`, `session_enter…`, `session_click…` tests) |
 | Vim list motions | `j/k/g/G` in threads + transcript, gated on the experimental Settings toggle (off by default, persisted) | done (`vim_motions…`, `vim_keys_are_inert…` tests) |
 | Vim tab motions | `h/l` cycle the settings rail under the same gate | done (`vim_hl…` test) |
 | Vim `i` / `/` | focus composer / open conversation search under the same gate; typing in inputs never triggers vim actions | done (`vim_i…`, `vim_keys_typed…` tests) |

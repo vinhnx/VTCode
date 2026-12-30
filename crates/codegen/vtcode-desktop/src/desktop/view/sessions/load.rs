@@ -57,6 +57,8 @@ impl DesktopView {
                         view.error = Some(rust_i18n::t!("app.session.invalid_load_result").to_string());
                     }
                 }
+                // An accepted load has cleared this.
+                view.abandon_opening(cx);
                 view.event_tx.wake();
                 cx.notify();
             });

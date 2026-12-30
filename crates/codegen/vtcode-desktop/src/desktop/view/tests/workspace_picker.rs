@@ -184,18 +184,16 @@ fn a_new_thread_transition_retires_the_welcome_picker(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, Some(WorkspacePickerSurface::Welcome));
 
-        // The pending new-thread page replaces the welcome chip with a shimmer.
+        // A thread that is being opened replaces the welcome chip with a shimmer.
         view.update(cx, |view, cx| {
-            view.session_load.session_request = Some(vtcode_desktop_protocol::method::SESSION_CLOSE);
-            view.session_load.pending_new_thread = true;
+            view.session_load.opening = Some(super::super::thread_lanes::OpeningThread::for_test("thread-a"));
             cx.notify();
         });
         window.render_frame(cx);
         assert_eq!(view.read(cx).workspace_selection.workspace_picker_popover, None);
 
         view.update(cx, |view, cx| {
-            view.session_load.session_request = None;
-            view.session_load.pending_new_thread = false;
+            view.session_load.opening = None;
             cx.notify();
         });
         window.render_frame(cx);

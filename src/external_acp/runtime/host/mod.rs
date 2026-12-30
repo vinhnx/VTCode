@@ -446,6 +446,10 @@ impl Host {
             // the request in the stop state; acting on it here again would
             // count one Ctrl+C twice. Exit is idempotent.
             InlineEvent::Exit => request_local_exit(&self.state, &self.notify),
+            InlineEvent::ClearQueue => {
+                self.queued.clear();
+                self.show_queue();
+            }
             InlineEvent::EditQueue { entry_id, text, target_is_steer: _ } => {
                 // The TUI popped its mirror row into the composer; drop
                 // the matching host entry by id (or newest label match)

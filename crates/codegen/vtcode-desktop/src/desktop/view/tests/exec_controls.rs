@@ -245,7 +245,7 @@ fn run_in_background_is_offered_only_while_a_command_runs(cx: &mut TestAppContex
     let offered = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            ["background-exec", "run-in-background"].map(|id| window.try_find(id).is_some())
+            ["background-exec", "activity-group-background-build"].map(|id| window.try_find(id).is_some())
         })
         .unwrap()
     };
@@ -260,7 +260,7 @@ fn run_in_background_is_offered_only_while_a_command_runs(cx: &mut TestAppContex
     assert_eq!(offered(cx), [false, false]);
     view.update(cx, |view, _| view.clear_pending_interaction());
     assert_eq!(offered(cx), [true, true]);
-    cx.update_window(window, |_, window, cx| window.click("run-in-background", cx))
+    cx.update_window(window, |_, window, cx| window.click("activity-group-background-build", cx))
         .unwrap();
     assert_eq!(take_request(&mut requests).0, vtcode_desktop_protocol::method::EXEC_BACKGROUND);
     view.update(cx, |view, _| view.running = false);
@@ -453,4 +453,37 @@ fn stop_sends_cancel_pair_and_escalates_on_repeat(cx: &mut TestAppContext) {
     let (exec_method, _) = take_request(&mut requests);
     assert_eq!(exec_method, vtcode_desktop_protocol::method::EXEC_FORCE_CANCEL);
     assert!(requests.try_recv().is_err(), "two presses send two pairs");
+}
+
+/// The row action stays out of sight until the pointer or the keyboard reaches
+/// the row, and it belongs to the row the user sees.
+#[gpui_kit::test]
+fn the_running_row_offers_the_background_on_hover_only(cx: &mut TestAppContext) {
+    let (window, view, _requests) = open_running_desktop(cx);
+    run_foreground_command(&view, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let reveal = "activity-group-background-build-reveal";
+        assert!(!window.find(reveal).visible(), "quiet until hovered");
+        let chevron = window.find("activity-group-chevron-build").bounds();
+        let action = window.find("activity-group-background-build").bounds();
+        assert!(action.origin.x >= chevron.right(), "the action follows the chevron");
+        window.hover("activity-group-build", cx);
+        window.render_frame(cx);
+        assert!(window.find(reveal).visible(), "the pointer on the row shows it");
+        assert_eq!(window.find("activity-group-background-build").label(), Some("Run in background"));
+
+        window.click("activity-group-build", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("activity-group-background-build").is_none());
+        assert!(window.try_find("tool-background-build").is_some(), "an opened group leaves it to the command");
+        view.update(cx, |view, _| {
+            let mut row = TranscriptItem::new("build".into(), "tool".into(), "Ran build".into(), "completed".into());
+            row.command = Some("sleep 120".into());
+            view.transcript.upsert(row);
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("tool-background-build").is_none(), "a finished command has nothing to move");
+    })
+    .unwrap();
 }

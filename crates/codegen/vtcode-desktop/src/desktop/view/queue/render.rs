@@ -1,12 +1,13 @@
 //! Queued-prompt panel rendering.
 
+use super::super::composer_stack::{STACK_LINE, stack_frame, stack_label, stack_lane};
 use super::*;
 
 impl DesktopView {
-    /// Render the queued-message panel: one compact row per entry (oldest
-    /// first) with a leading clock icon, the message preview, the wait time,
-    /// and per-row actions — pop-to-composer for the newest and remove for
-    /// every service-addressed entry. When local entries are missing but the
+    /// Render the queue row of the composer stack, in the frame of the goal row:
+    /// the count, the actions on the whole queue, and below them one line per
+    /// entry, oldest first, with edit, steer, and remove. Collapsed, the first
+    /// line names the prompt that runs next. When local entries are missing but the
     /// service reports depth, the authoritative previews render instead so a
     /// non-empty queue is never hidden.
     pub(in crate::desktop::view) fn render_queued_messages(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -45,48 +46,68 @@ impl DesktopView {
                     .collect()
             };
         let muted = themes::muted_text(&colors);
-        let hairline = themes::hairline(colors.popover, colors.foreground);
-        div()
-            .id("queued-messages")
-            .test_support()
-            .role(gpui_kit::Role::Status)
-            .aria_label(title.clone())
+        let collapsed = self.prompt_queue.collapsed;
+        let next = rows.first().filter(|_| collapsed).map(|(.., prompt)| prompt.clone());
+        let (toggle_label, toggle_icon) = if collapsed {
+            ("Expand queue", IconName::Maximize2)
+        } else {
+            ("Collapse queue", IconName::Minimize2)
+        };
+        let header = div()
             .w_full()
-            .rounded_md()
-            .border_1()
-            .border_color(hairline)
-            .bg(colors.popover)
-            .p_2()
             .flex()
-            .flex_col()
-            .gap_1()
-            // Header row: the count, plus Resume after a stop. Editing moved inline to each entry
-            // so any queued prompt can be changed without popping it to the
-            // composer; the count matches the entry cards' content inset
-            // (panel px_2 + row px_2), not an intermediate half-step.
+            .items_start()
+            .gap_2()
+            .child(stack_lane().child(Icon::new(IconName::Clock).size_4().text_color(muted)))
+            .child(stack_label("queued-messages-title", title.clone(), &colors))
             .child(
                 div()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px_2()
-                    .child(
-                        div()
-                            .id("queued-messages-title")
-                            .test_support()
-                            .child(row_title(title, &colors)),
-                    )
-                    .when(paused, |header| {
-                        header.child(
-                            desktop_ghost_button("queued-resume")
-                                .label("Resume")
-                                .tooltip("Run the queued prompts".to_string())
-                                .xsmall()
-                                .on_click(cx.listener(|view, _, _, cx| view.resume_queue(cx))),
-                        )
-                    }),
+                    .id("queued-messages-next")
+                    .test_support()
+                    .min_w_0()
+                    .flex_1()
+                    .text_sm()
+                    .text_color(muted)
+                    .children(next.map(|next| stack_lane().w_full().child(div().truncate().child(next)))),
             )
+            .child(
+                stack_lane().child(
+                    desktop_danger_button("queued-clear")
+                        .icon(IconName::Trash)
+                        .accessibility_label("Clear queue")
+                        .tooltip("Clear queue")
+                        .xsmall()
+                        .on_click(cx.listener(|view, _, _, cx| view.clear_queue(cx))),
+                ),
+            )
+            .when(paused, |header| {
+                header.child(
+                    stack_lane().child(
+                        desktop_ghost_button("queued-resume")
+                            .icon(IconName::Play)
+                            .accessibility_label("Run the queued prompts")
+                            .tooltip("Run the queued prompts")
+                            .xsmall()
+                            .on_click(cx.listener(|view, _, _, cx| view.resume_queue(cx))),
+                    ),
+                )
+            })
+            .child(
+                stack_lane().child(
+                    desktop_ghost_button("queued-collapse")
+                        .icon(toggle_icon)
+                        .accessibility_label(toggle_label)
+                        .aria_expanded(!collapsed)
+                        .tooltip(toggle_label)
+                        .xsmall()
+                        .on_click(cx.listener(|view, _, _, cx| view.toggle_queue_collapsed(cx))),
+                ),
+            );
+        let rows = if collapsed { Vec::new() } else { rows };
+        stack_frame("queued-messages", title, &colors)
+            .flex()
+            .flex_col()
+            .child(header)
             .children(rows.into_iter().map(|(row_index, echo_id, entry_id, prompt)| {
                 let steer_pending = echo_id
                     .as_ref()
@@ -97,10 +118,9 @@ impl DesktopView {
                     .get(row_index)
                     .is_some_and(|entry| !entry.prompt.trim().is_empty() && entry.attachments.is_empty());
                 let remove_label = rust_i18n::t!("app.composer.remove_queued").to_string();
-                // Each entry reads as one card in a compact stack: its own
-                // surface, a hairline boundary, and stable icon/text/action
-                // lanes. No age column — the count is the state that matters.
-                let card = || {
+                // Entries hang under the count: their text starts where the
+                // label does, and their actions end where the row's do.
+                let line = || {
                     div()
                         .id(queued_row_element_id(row_index, echo_id.as_deref()))
                         .test_support()
@@ -109,22 +129,17 @@ impl DesktopView {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(hairline)
-                        .bg(colors.background)
+                        .min_h(STACK_LINE)
+                        .child(div().flex_none().size_4())
                 };
 
                 // Inline editor for the selected row. Enter commits through
                 // the shared input's subscription; Save/Cancel expose the
                 // same actions to pointer and keyboard users.
                 if self.prompt_queue.editing_queue_echo_id.as_deref() == echo_id.as_deref() {
-                    return card()
-                        .child(Icon::new(IconName::Pencil).size_3().text_color(muted).into_any_element())
+                    return line()
                         .child(
-                            Input::new(&self.prompt_queue.queue_edit_input)
+                            Input::new(&self.queue_edit_input)
                                 .id(queued_edit_input_id(row_index, echo_id.as_deref()))
                                 .accessibility_id("queued-edit-input")
                                 .aria_label("Edit queued prompt".to_string())
@@ -149,23 +164,15 @@ impl DesktopView {
                         .into_any_element();
                 }
 
-                let row = card()
-                    .child(
-                        // Leading status icon: the clock marks the waiting
-                        // state without encoding it by color alone.
-                        Icon::new(IconName::Clock).size_3().text_color(muted).into_any_element(),
-                    )
-                    .child(
-                        div().min_w_0().flex_1().flex().items_baseline().gap_2().child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .truncate()
-                                .text_sm()
-                                .text_color(colors.foreground)
-                                .child(prompt.clone()),
-                        ),
-                    );
+                let row = line().child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(prompt.clone()),
+                );
 
                 // Trailing action lane: edit, steer, and remove are icon-only
                 // with hover labels. Only service-addressed entries (those
@@ -177,7 +184,7 @@ impl DesktopView {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_1()
+                                .gap_2()
                                 .child(
                                     desktop_ghost_button(queued_edit_element_id(row_index, echo_id.as_deref()))
                                         .icon(IconName::Pencil)

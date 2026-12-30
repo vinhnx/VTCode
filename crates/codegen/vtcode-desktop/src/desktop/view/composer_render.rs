@@ -123,9 +123,6 @@ impl DesktopView {
         {
             panel = panel.child(self.render_cli_handoff_card(handoff, cx));
         }
-        if self.queue_panel_state() == QueuePanelState::Entries {
-            panel = panel.child(self.render_queued_messages(cx));
-        }
         if let Some(error) = self.error.as_ref() {
             panel = panel.child(error_alert("composer-error", error.clone(), &colors));
         }
@@ -168,6 +165,9 @@ impl DesktopView {
         }
         if let Some(goal_bar) = self.render_goal_bar(cx) {
             panel = panel.child(goal_bar);
+        }
+        if self.queue_panel_state() == QueuePanelState::Entries {
+            panel = panel.child(self.render_queued_messages(cx));
         }
         // One stable handle for the COMPOSER key-context region, retained in
         // window keyed state across renders (Kit Button uses this pattern).

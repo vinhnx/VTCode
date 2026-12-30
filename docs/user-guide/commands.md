@@ -129,13 +129,15 @@ arrives, including cached input once. A response arriving after a pause or repla
 according to the goal state at that point. Accumulated usage carries over when the session is reopened.
 The CLI shows a goal tracker row directly above the input while a goal exists, refreshed every
 second including mid-turn: `Goal Pursuing · 17m 11s · <objective>`. Paused,
-stalled, and blocked goals show the reason with a `/goal resume` hint; achieved goals show a
-`✓` before the status (`Goal ✓ Achieved · …`) and budget-limited goals keep their final readout
-until cleared. The row hides in terminals shorter than 12 rows.
+stalled, and blocked goals show the reason with a `/goal resume` hint, and budget-limited goals keep their
+final readout until cleared. An achieved goal leaves the composer by itself: its transcript line and the session
+record stay, and `/goal` still prints it. The row hides in terminals shorter than 12 rows.
 Transitions (achieved, blocked, stalled, allowance spent) also print one transcript line.
 The task tracker checklist gets the same treatment: while a checklist exists, the CLI pins a
 `Tasks 2/5 done · 3 in progress · <current task>` row directly above the input (below the goal
 row), updated whenever the agent changes the checklist. A finished checklist shows `Tasks ✓ …`.
+Running agents and queued prompts have rows in the same place; see
+[the composer stack](./interactive-mode.md#composer-stack).
 In VT Code Desktop the pinned strip sits above the inspector tabs and opens the Tasks tab when
 clicked.
 In VT Code Desktop the same commands run through the goal bar above the composer, which
@@ -421,6 +423,9 @@ into it; the runtime-owned sections (`reset`, `clear`, `checkup`, `doctor`, `mem
   (`MUST`/`NEVER`/`ALWAYS`/`CRITICAL`/`IMPORTANT`) and effort filler that widen past their intent, fenced example
   content that is usually derivable from the codebase, skill description cost, and configured MCP providers.
   The audit is read-only; apply fixes yourself.
+- `/model` opens at once on the last known model list. VT Code asks Ollama, LM Studio, llama.cpp, OpenAI, and Copilot
+  for their models in the background, after startup and each time the picker opens; the desktop app shares the saved
+  list. A model that a server added a moment ago shows at the next opening, or after "Refresh dynamic model lists".
 - `/model` works while a turn is running, including reasoning-effort selection in the model picker. The selection is
   shown immediately as pending the next request; the in-flight request keeps its original settings and the next model
   request uses the new provider, model, context budget, and reasoning effort (the same turn when it makes another

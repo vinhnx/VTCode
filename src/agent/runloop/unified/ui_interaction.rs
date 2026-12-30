@@ -1,8 +1,8 @@
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::progress::ProgressReporter;
@@ -475,14 +475,49 @@ async fn build_spinner_display(current_message: &str, progress_reporter: Option<
     }
 }
 
+/// The input status while a spinner owns it.
+///
+/// The spinner task may be past its last await when the owner finishes, and
+/// `abort` does not stop it there. Publishing and closing share this lock, so
+/// no loading text can follow the status that `close` left.
+pub(super) struct SpinnerStatus {
+    handle: InlineHandle,
+    open: Mutex<bool>,
+}
+
+impl SpinnerStatus {
+    fn is_open(&self) -> bool {
+        *self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Show `left` unless the spinner has finished.
+    pub(super) fn publish(&self, left: String, right: Option<String>) {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        if *open {
+            self.handle.set_input_status(Some(left), right);
+        }
+    }
+
+    /// Give the status up, first showing `restore` if there is one. Only the
+    /// first call has an effect.
+    fn close(&self, restore: Option<(Option<String>, Option<String>)>) {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        if std::mem::take(&mut *open)
+            && let Some((left, right)) = restore
+        {
+            self.handle.set_input_status(left, right);
+        }
+    }
+}
+
 pub(crate) struct PlaceholderSpinner {
     handle: InlineHandle,
     restore_left: Option<String>,
     restore_right: Option<String>,
-    active: Arc<AtomicBool>,
+    pub(super) status: Arc<SpinnerStatus>,
     task: task::JoinHandle<()>,
     message_sender: Option<watch::Sender<String>>,
-    defer_restore: Arc<AtomicBool>,
+    defer_restore: AtomicBool,
 }
 
 impl PlaceholderSpinner {
@@ -496,13 +531,8 @@ impl PlaceholderSpinner {
         let base_message = message.into();
         let message_with_hint = with_stop_hint(&base_message);
 
-        let active = Arc::new(AtomicBool::new(true));
-        let spinner_active = active.clone();
-        let spinner_handle = handle.clone();
-        let defer_restore = Arc::new(AtomicBool::new(false));
-        let defer_restore_bg = defer_restore.clone();
-        let restore_on_stop_left = restore_left.clone();
-        let restore_on_stop_right = restore_right.clone();
+        let status = Arc::new(SpinnerStatus { handle: handle.clone(), open: Mutex::new(true) });
+        let task_status = status.clone();
         let status_right = restore_right.clone();
         let progress_reporter = progress_reporter.cloned();
 
@@ -510,7 +540,7 @@ impl PlaceholderSpinner {
         let message_sender_clone = message_sender.clone();
         let initial_display = message_with_hint.clone();
 
-        spinner_handle.set_input_status(Some(initial_display.clone()), status_right.clone());
+        status.publish(initial_display.clone(), status_right.clone());
 
         let task = task::spawn(async move {
             let mut current_message = message_with_hint;
@@ -519,7 +549,7 @@ impl PlaceholderSpinner {
             interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
             let mut message_updates_enabled = true;
 
-            while spinner_active.load(Ordering::SeqCst) {
+            while task_status.is_open() {
                 tokio::select! {
                     _ = interval.tick() => {}
                     changed = message_receiver.changed(), if message_updates_enabled => {
@@ -538,13 +568,9 @@ impl PlaceholderSpinner {
                 let display = build_spinner_display(&current_message, progress_reporter.as_ref()).await;
 
                 if display != last_display {
-                    spinner_handle.set_input_status(Some(display.clone()), status_right.clone());
+                    task_status.publish(display.clone(), status_right.clone());
                     last_display = display;
                 }
-            }
-
-            if !defer_restore_bg.load(Ordering::SeqCst) {
-                spinner_handle.set_input_status(restore_on_stop_left, restore_on_stop_right);
             }
         });
 
@@ -552,10 +578,10 @@ impl PlaceholderSpinner {
             handle: handle.clone(),
             restore_left,
             restore_right,
-            active,
+            status,
             task,
             message_sender: Some(message_sender_clone),
-            defer_restore,
+            defer_restore: AtomicBool::new(false),
         }
     }
 
@@ -585,7 +611,7 @@ impl PlaceholderSpinner {
     }
 
     pub(crate) fn restore_message(&self, message: String) {
-        if self.active.load(Ordering::SeqCst)
+        if self.status.is_open()
             && let Some(sender) = &self.message_sender
         {
             sender.send_replace(message);
@@ -601,20 +627,15 @@ impl PlaceholderSpinner {
     }
 
     pub(crate) fn finish_with_restore(&self, restore: bool) {
-        if self.active.swap(false, Ordering::SeqCst) {
-            self.task.abort();
-            if restore {
-                self.handle
-                    .set_input_status(self.restore_left.clone(), self.restore_right.clone());
-            }
-        }
+        self.task.abort();
+        self.status
+            .close(restore.then(|| (self.restore_left.clone(), self.restore_right.clone())));
     }
 }
 
 impl Drop for PlaceholderSpinner {
     fn drop(&mut self) {
         self.finish();
-        self.task.abort();
     }
 }
 

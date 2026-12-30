@@ -13,6 +13,9 @@ pub(crate) struct GoalBarState {
     /// When the current snapshot arrived, so the bar ticks live past it while
     /// Active. Always set/cleared together with `goal_snapshot`.
     pub(super) goal_snapshot_at: Option<Instant>,
+    /// The running service reported the goal. A goal from the archive can be left
+    /// over from a service that crashed.
+    pub(super) goal_live: bool,
     /// Retained 1s goal-timer loop. Dropping a GPUI `Task` cancels it, so a
     /// missing retention would freeze the bar exactly like the snapshots do.
     pub(super) goal_tick_task: Option<Task<()>>,

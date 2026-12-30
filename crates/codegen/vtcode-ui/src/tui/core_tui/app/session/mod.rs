@@ -35,6 +35,7 @@ mod impl_render;
 mod layout;
 mod local_agents;
 mod palette;
+mod queue_panel;
 /// Session rendering logic and layout composition.
 pub(crate) mod render;
 /// Slash command detection and suggestion UI.
@@ -51,6 +52,7 @@ use self::background_viewer::BackgroundViewerState;
 use self::file_palette::FilePalette;
 use self::history_picker::HistoryPickerState;
 use self::local_agents::LocalAgentsState;
+use self::queue_panel::QueuePanelState;
 use self::slash_palette::SlashPalette;
 use self::tool_output_viewer::{ReviewIndex, ToolOutputViewerState};
 use self::transient::{TransientFocusPolicy, TransientHost, TransientSurface, TransientVisibilityChange};
@@ -110,6 +112,7 @@ pub struct AppSession {
     /// A new delegated child arrived while another surface blocked the
     /// auto-open; open the panel once that surface closes.
     local_agents_auto_open_pending: bool,
+    queue_panel: QueuePanelState,
     pub(crate) show_task_panel: bool,
     pub(crate) task_panel_lines: Vec<String>,
     pub(crate) task_panel_statuses: Vec<TaskItemStatus>,
@@ -167,6 +170,7 @@ impl AppSession {
             local_agents_state: LocalAgentsState::default(),
             local_agents_auto_opened: false,
             local_agents_auto_open_pending: false,
+            queue_panel: QueuePanelState::default(),
             show_task_panel: false,
             task_panel_lines: Vec::new(),
             task_panel_statuses: Vec::new(),
@@ -222,6 +226,7 @@ impl AppSession {
             local_agents_state: LocalAgentsState::default(),
             local_agents_auto_opened: false,
             local_agents_auto_open_pending: false,
+            queue_panel: QueuePanelState::default(),
             show_task_panel: false,
             task_panel_lines: Vec::new(),
             task_panel_statuses: Vec::new(),
@@ -373,14 +378,9 @@ impl AppSession {
                 // child dismisses it even while the parent turn runs on (which
                 // can be minutes of unrelated work), and a later spawn reopens
                 // it. Panels the user opened themselves stay put.
-                let awaited_agents = self.local_agents_state.live_delegated_count();
-                let has_live_delegated = awaited_agents > 0;
-                let background_count = self.local_agents_state.loading_count();
-                let finished_count = self.local_agents_state.finished_count();
+                let has_live_delegated = self.local_agents_state.has_live_delegated();
                 self.core.set_local_agents(entries);
-                self.core.set_background_activity_count(background_count);
-                self.core.set_awaited_agent_count(awaited_agents);
-                self.core.set_background_finished_count(finished_count);
+                self.sync_background_summary();
                 if update.has_new_delegated_entries && self.should_auto_open_local_agents() {
                     self.local_agents_auto_open_pending = false;
                     self.ensure_inline_lists_visible_for_trigger();
@@ -563,9 +563,13 @@ impl AppSession {
                 self.slash_palette.set_commands(commands);
             }
             _ => {
+                if matches!(command, InlineCommand::SetTurnActive(true)) {
+                    self.dismiss_finished_agents();
+                }
                 if let Some(core_cmd) = to_core_command(&command) {
                     self.handle_core_command(core_cmd);
                 }
+                self.sync_queue_panel();
             }
         }
     }

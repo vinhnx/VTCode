@@ -169,7 +169,13 @@ impl Session {
                     command_needs_redraw = false;
                 }
             }
-            InlineCommand::SetTurnActive(active) => self.turn_active = active,
+            InlineCommand::SetTurnActive(active) => {
+                self.turn_active = active;
+                if !active {
+                    // A turn that ended without output never cleared it.
+                    self.thinking_spinner.stop();
+                }
+            }
             InlineCommand::SetActivityState(state) => {
                 self.program_status.activity(state);
                 self.activity_state = state;

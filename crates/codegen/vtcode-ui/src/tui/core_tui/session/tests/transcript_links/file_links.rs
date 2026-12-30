@@ -267,7 +267,7 @@ fn wrapped_transcript_url_last_segment_is_underlined_and_clickable() {
     session.push_line(InlineMessageKind::Agent, vec![make_segment(url.as_str())]);
 
     let transcript_lines = session.reflow_message_lines(0, 60, false);
-    let decorated = session.decorate_visible_cached_transcript_links(transcript_lines, Rect::new(0, 0, 60, 8));
+    let decorated = session.decorate_borrowed_cached_transcript_links(&transcript_lines, Rect::new(0, 0, 60, 8));
     let targets = session
         .transcript_file_link_targets
         .iter()

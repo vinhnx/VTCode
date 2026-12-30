@@ -35,7 +35,12 @@ fn context<'a>(
     tags: &'a ProjectTagsState,
     current: Option<&'a str>,
 ) -> SidebarSectionContext<'a> {
-    SidebarSectionContext { pins, tags, current_workspace: current }
+    SidebarSectionContext {
+        pins,
+        tags,
+        current_workspace: current,
+        attention: &|session| session.needs_attention,
+    }
 }
 
 #[test]

@@ -616,7 +616,7 @@ impl DesktopView {
             }
             PaletteAction::CloseOtherTabs => {
                 if let Some(session_id) = self.selected_session_id.clone() {
-                    self.close_other_tabs(&session_id, window, cx);
+                    self.close_other_tabs(&session_id, cx);
                 }
             }
             PaletteAction::OpenInCli => self.open_cli_handoff(cx),
@@ -754,7 +754,7 @@ impl DesktopView {
             | PaletteAction::InsertFileMention(_)
             | PaletteAction::CompleteSlashCommand(_)
             | PaletteAction::InsertHistoryPrompt(_) => true,
-            PaletteAction::CloseSession => self.selected_session_id.is_some() && self.new_thread_available(),
+            PaletteAction::CloseSession => self.close_thread_available(),
             PaletteAction::CopyThreadTitle => self.selected_session_id.is_some(),
             PaletteAction::CloseOtherTabs => {
                 self.selected_session_id

@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
-use vtcode_desktop_protocol::SessionSummary;
+use vtcode_desktop_protocol::{SessionAttentionKind, SessionSummary};
 
 use super::pinned::PinnedState;
 use super::project_tags::ProjectTagsState;
@@ -74,6 +74,8 @@ pub(super) struct SidebarSectionContext<'a> {
     pub(super) pins: &'a PinnedState,
     pub(super) tags: &'a ProjectTagsState,
     pub(super) current_workspace: Option<&'a str>,
+    /// Why a thread needs the user. An open thread knows more than the saved list.
+    pub(super) attention: &'a dyn Fn(&SessionSummary) -> Option<SessionAttentionKind>,
 }
 
 impl SidebarSectionContext<'_> {
@@ -82,7 +84,7 @@ impl SidebarSectionContext<'_> {
             CustomSectionFilter::Pinned => self.pins.is_thread_pinned(&session.workspace, &session.session_id),
             CustomSectionFilter::CurrentWorkspace => self.current_workspace == Some(session.workspace.as_str()),
             CustomSectionFilter::ActiveTags => self.tags.matches_active(&session.workspace, active),
-            CustomSectionFilter::NeedsAttention => session.needs_attention.is_some(),
+            CustomSectionFilter::NeedsAttention => (self.attention)(session).is_some(),
         }
     }
 }

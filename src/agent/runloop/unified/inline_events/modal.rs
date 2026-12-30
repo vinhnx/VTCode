@@ -22,7 +22,6 @@ use crate::agent::runloop::unified::settings_interactive::{
     ACTION_CONFIGURE_EDITOR, ACTION_DIAGNOSE_FIX, ACTION_PICK_MAIN_MODEL, ACTION_PREFIX_EDIT, apply_string_edit,
     begin_string_edit, show_settings_palette, string_editor_overlay,
 };
-use crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner;
 use crate::agent::runloop::unified::url_guard::{
     URL_GUARD_TITLE, UrlGuardDecision, UrlGuardPrompt, open_external_url, url_guard_decision,
 };
@@ -623,32 +622,16 @@ impl<'a> ModelPickerCoordinator<'a> {
             .unwrap_or(self.config.reasoning_effort);
         let service_tier = self.vt_cfg.as_ref().and_then(|cfg| cfg.provider.openai.service_tier);
         let workspace_hint = Some(self.config.workspace.clone());
-        let picker_start = {
-            let loading_spinner = if renderer.supports_inline_ui() {
-                let spinner = PlaceholderSpinner::new(self.handle, None, None, "Loading model lists...");
-                spinner.set_defer_restore(true);
-                Some(spinner)
-            } else {
-                renderer.line(MessageStyle::Info, "Loading model lists...")?;
-                None
-            };
-            let result = ModelPickerState::new(
-                renderer,
-                self.vt_cfg.clone(),
-                reasoning,
-                service_tier,
-                workspace_hint,
-                self.config.provider.clone(),
-                self.config.model.clone(),
-            )
-            .await;
-            if let Some(ref s) = loading_spinner {
-                // Explicitly restore after loading is done (override defer_restore).
-                s.finish_with_restore(true);
-            }
-            drop(loading_spinner);
-            result
-        };
+        let picker_start = ModelPickerState::new(
+            renderer,
+            self.vt_cfg.clone(),
+            reasoning,
+            service_tier,
+            workspace_hint,
+            self.config.provider.clone(),
+            self.config.model.clone(),
+        )
+        .await;
 
         match picker_start {
             Ok(ModelPickerStart::InProgress(picker)) => {

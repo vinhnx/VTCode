@@ -17,14 +17,14 @@ use vtcode_commons::ui_protocol::{ProgressOperation, ProgressPhase, ProgressUpda
 const WIDTH: u16 = 110;
 const HEIGHT: u16 = 32;
 
-fn draw(session: &mut Session) -> Terminal<TestBackend> {
+pub(super) fn draw(session: &mut Session) -> Terminal<TestBackend> {
     let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).expect("test terminal");
     terminal.draw(|frame| session.render(frame)).expect("render");
     terminal
 }
 
 /// Screen cell of the last occurrence of `needle` (the composer sits below the header).
-fn locate(terminal: &Terminal<TestBackend>, needle: &str) -> (u16, u16) {
+pub(super) fn locate(terminal: &Terminal<TestBackend>, needle: &str) -> (u16, u16) {
     let rendered = rendered_buffer_text(terminal);
     rendered
         .lines()
@@ -778,7 +778,6 @@ fn the_goal_row_offers_the_step_its_state_allows() {
         (GoalTrackerTone::Paused, "resume"),
         (GoalTrackerTone::Blocked, "resume"),
         (GoalTrackerTone::Finished, "clear"),
-        (GoalTrackerTone::Complete, "clear"),
     ] {
         for (busy, target, command) in [
             (false, label, format!("/goal {label}")),

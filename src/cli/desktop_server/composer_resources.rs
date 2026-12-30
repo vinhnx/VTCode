@@ -1,9 +1,19 @@
 //! Metadata only: reuse the same discovery paths as `/skills` and `/plugin`.
 use anyhow::{Context, Result};
 use std::path::PathBuf;
+use std::time::Duration;
 use vtcode_desktop_protocol::{ComposerResource, ComposerResourceKind};
 
-pub(super) async fn discover(workspace: PathBuf) -> Result<Vec<ComposerResource>> {
+/// How long one request may read skills and plugins.
+const DISCOVERY_LIMIT: Duration = Duration::from_secs(3);
+
+pub(super) async fn discover_bounded(workspace: PathBuf) -> Result<Vec<ComposerResource>> {
+    tokio::time::timeout(DISCOVERY_LIMIT, discover(workspace))
+        .await
+        .context("CLI resource discovery timed out")?
+}
+
+async fn discover(workspace: PathBuf) -> Result<Vec<ComposerResource>> {
     // Both CLI discovery APIs perform filesystem traversal. Run them on blocking
     // workers, never the native foreground or the service's async I/O worker.
     let runtime = tokio::runtime::Handle::current();

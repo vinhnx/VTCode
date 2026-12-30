@@ -92,15 +92,16 @@ async fn run_goal_tracker_view(
     }
 }
 
-/// The row for the tracker's current goal; `None` without a goal or with a
-/// blank objective.
+/// The row for the tracker's current goal; `None` without a goal, with a blank
+/// objective, or once the goal is achieved. An achieved goal leaves the composer
+/// by itself; the tracker, the event log, and the transcript keep it.
 #[must_use]
 pub(crate) fn goal_tracker_row(tracker: &GoalTracker) -> Option<GoalTrackerRow> {
     let status = tracker.status()?;
     let snapshot = tracker
         .goal_snapshot()
         .filter(|snapshot| !snapshot.objective.trim().is_empty())?;
-    Some(row_for(status, &snapshot))
+    row_for(status, &snapshot)
 }
 
 /// Tokens and automatic turns spent on the goal.
@@ -125,14 +126,14 @@ pub(crate) fn goal_status_lines(tracker: &GoalTracker) -> Option<Vec<(MessageSty
     Some(lines.into_iter().map(|line| (MessageStyle::Info, line)).collect())
 }
 
-fn row_for(status: GoalStatus, snapshot: &GoalSnapshot) -> GoalTrackerRow {
+fn row_for(status: GoalStatus, snapshot: &GoalSnapshot) -> Option<GoalTrackerRow> {
     let (label, tone) = match status {
         GoalStatus::Active => ("Pursuing", GoalTrackerTone::Active),
         GoalStatus::UserPaused => ("Paused", GoalTrackerTone::Paused),
         GoalStatus::NoProgressPaused => ("Stalled", GoalTrackerTone::Paused),
         GoalStatus::Blocked => ("Blocked", GoalTrackerTone::Blocked),
         GoalStatus::BudgetLimited => ("Budget limited", GoalTrackerTone::Finished),
-        GoalStatus::Complete => ("Achieved", GoalTrackerTone::Complete),
+        GoalStatus::Complete => return None,
     };
     let progress = vec![snapshot.elapsed_label()];
     let detail = match (status.is_paused(), snapshot.pause_message.as_deref()) {
@@ -145,13 +146,13 @@ fn row_for(status: GoalStatus, snapshot: &GoalSnapshot) -> GoalTrackerRow {
         .chain(snapshot.pause_message.as_ref().map(|note| format!("Note: {note}")))
         .chain(snapshot.objective.lines().map(str::to_string))
         .collect();
-    GoalTrackerRow {
+    Some(GoalTrackerRow {
         tone,
         status: label.to_string(),
         progress,
         detail,
         panel,
-    }
+    })
 }
 
 #[cfg(test)]

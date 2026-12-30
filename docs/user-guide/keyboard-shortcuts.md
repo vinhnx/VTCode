@@ -93,6 +93,7 @@ be retained per VT Code runtime. A modal that owns input before action dispatch 
 | Modal list | `Tab`/`BackTab` move per modal, `Esc`/`Enter` cancel/submit per overlay. Modals and multi-step wizards without a search box number their options when nine or fewer are visible: `1`–`9` jumps to an option (`Enter` still confirms, except wizards confirm immediately). In numbered modals, out-of-range digits are swallowed, never typed into the composer. |
 | Background panel | `Down` opens on empty composer; `Alt+S` focuses. Compact by default, `Ctrl+E` or title click expands to ~75% (`Ctrl+E` again collapses). The open shortcut (`Ctrl+B` by default) toggle-closes the panel when no foreground command is running. `Enter` opens the live view (`Up`/`Down` switch tasks, `PgUp`/`PgDn` scroll, `Esc` returns); `Ctrl+X` stops, forces on a second press, or removes a finished row. While the composer holds a draft, these keys edit the draft until `Up` or `Down` selects a row. On a running command, `Ctrl+R` toggles stdin focus. |
 | Queued-input edit | `Alt+Up` (or `Shift+Left` in tmux) pops newest queued message into composer. |
+| Queue panel | `Alt+Q` shows or hides it. While the composer is empty, `Up`/`Down` select, `Enter` takes the prompt back into the composer, `Ctrl+X` or `Delete` deletes it, and `Ctrl+U` clears the queue. `Esc` hides the panel. |
 
 With the composer focused, Shift/Alt+Enter inserts a newline before command dispatch, including `/stop`, `/plan`, and
 `/help` while a turn runs. Modified Enter preserves a trailing backslash; plain backslash+Enter consumes it.
@@ -150,7 +151,7 @@ unbinds the action. `cmd`/`super` mean Command.
 | `interrupt` | `Ctrl+C` | Stop the turn, copy a selection; twice exits. |
 | `exit` | `Ctrl+D` | Exit. |
 | `background_operation` | `Ctrl+B` | Background the running command, or toggle the agents panel. |
-| `force_cancel` | `Ctrl+X` | Force-terminate a stuck foreground command. In the Background panel it acts on the selected row instead. |
+| `force_cancel` | `Ctrl+X` | Force-terminate a stuck foreground command. In the Background and Queue panels it acts on the selected row instead. |
 | `open_model_picker` | `Alt+M`, `Ctrl+M` | Open the model picker. |
 | `clear_screen` | `Ctrl+L` | Clear the screen. |
 | `scroll_page_up` | `PageUp` | Scroll the transcript up. |
@@ -161,6 +162,7 @@ unbinds the action. `cmd`/`super` mean Command.
 | `toggle_logs` | none | Show or hide the log panel. |
 | `toggle_tool_display_mode` | `Alt+T` | Toggle compact tool summaries. |
 | `toggle_task_panel` | `Alt+G` | Show or hide the task panel. |
+| `toggle_queue_panel` | `Alt+Q` | Show or hide the queued prompts. |
 | `open_transcript_review` | `Ctrl+T` | Open or close Transcript Review. |
 | `toggle_transcript_render_mode` | `R` | Rich/raw, inside the review only. |
 | `generate_prompt_suggestion` | `Alt+P` | Ask for a prompt suggestion. |

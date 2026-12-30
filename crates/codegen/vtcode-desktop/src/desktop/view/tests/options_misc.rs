@@ -434,11 +434,12 @@ fn thread_browser_escape_focuses_composer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn thread_browser_new_thread_requests_close_and_marks_pending(cx: &mut TestAppContext) {
+fn thread_browser_new_thread_opens_beside_the_selected_one(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
+        view.workspace = Some(std::env::temp_dir());
         view.session_list.sessions = vec![browser_session("current", "/work/main", Some(9), 0)];
         view.selected_session_id = Some("current".into());
     });
@@ -448,14 +449,11 @@ fn thread_browser_new_thread_requests_close_and_marks_pending(cx: &mut TestAppCo
         window.render_frame(cx);
         window.click("browser-new-session", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).session_load.pending_new_thread);
+        assert!(view.read(cx).selected_session_id.is_none());
     })
     .unwrap();
-    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
-        panic!("browser new-thread must close the selected session first");
-    };
-    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
-    assert_eq!(params, json!({ "sessionId": "current" }));
+    assert!(requests.try_recv().is_err(), "the selected session stays open");
+    assert!(take_launched().is_some(), "the new thread has a service of its own");
 }
 
 #[gpui_kit::test]

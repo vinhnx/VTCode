@@ -18,6 +18,18 @@ async fn poll_buffered_ex(
     notice_displayed: bool,
     queue_paused: bool,
 ) -> (InlineLoopAction, Vec<String>, bool, Option<Vec<String>>) {
+    poll_with_deferred(Vec::new(), events, ctrl_c_state, initial_queue, notice_displayed, queue_paused).await
+}
+
+/// [`poll_buffered_ex`] after a dialog of the last turn deferred some events.
+async fn poll_with_deferred(
+    deferred: Vec<InlineEvent>,
+    events: Vec<InlineEvent>,
+    ctrl_c_state: &Arc<CtrlCState>,
+    initial_queue: &[&str],
+    notice_displayed: bool,
+    queue_paused: bool,
+) -> (InlineLoopAction, Vec<String>, bool, Option<Vec<String>>) {
     let (command_tx, mut command_rx) = tokio::sync::mpsc::unbounded_channel();
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel::<InlineEvent>();
     let ctrl_c_notify = Arc::new(Notify::new());
@@ -28,6 +40,9 @@ async fn poll_buffered_ex(
         event_tx.send(event).expect("queue event");
     }
     let handle = InlineHandle::new_for_tests(command_tx);
+    for event in deferred {
+        handle.defer_event(event).expect("defer event");
+    }
     let mut session = InlineSession {
         handle: handle.clone(),
         events: event_rx,
@@ -251,4 +266,51 @@ async fn queue_submit_while_paused_stays_paused() {
     assert!(matches!(action, InlineLoopAction::Continue));
     assert_eq!(queued, ["earlier", "another"]);
     assert!(paused);
+}
+
+#[tokio::test]
+async fn clearing_the_queue_drops_what_came_before_it_and_keeps_the_rest() {
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let events = vec![
+        InlineEvent::QueueSubmit("before".into()),
+        InlineEvent::ClearQueue,
+        InlineEvent::QueueSubmit("after".into()),
+        InlineEvent::QueueSubmit("last".into()),
+    ];
+    let (action, queued, ..) = poll_buffered_ex(events, &ctrl_c_state, &["seeded"], true, false).await;
+    assert!(matches!(action, InlineLoopAction::SubmitQueued(queued) if queued.input.text == "after"));
+    assert_eq!(queued, ["last"]);
+}
+
+/// An approval dialog reads the event channel during a turn, so it can defer the
+/// user's queue changes. They are older than what the channel holds afterwards.
+#[tokio::test]
+async fn queue_changes_that_a_dialog_deferred_apply_before_newer_ones() {
+    let take_back = |text: &str| InlineEvent::EditQueue {
+        entry_id: Some("local-1".into()),
+        text: text.into(),
+        target_is_steer: false,
+    };
+    let submit = |text: &str| InlineEvent::QueueSubmit(text.into());
+    let cases = [
+        ("clear after the dialog", vec![submit("gone")], vec![InlineEvent::ClearQueue], None),
+        ("delete after the dialog", vec![submit("gone")], vec![take_back("gone")], None),
+        (
+            "prompt after the clear",
+            vec![submit("gone"), InlineEvent::ClearQueue],
+            vec![submit("new")],
+            Some("new"),
+        ),
+        ("order of the prompts", vec![submit("first")], vec![submit("second")], Some("first")),
+    ];
+    for (case, deferred, events, runs) in cases {
+        let ctrl_c_state = Arc::new(CtrlCState::new());
+        let (action, queued, ..) = poll_with_deferred(deferred, events, &ctrl_c_state, &[], true, false).await;
+        let ran = match action {
+            InlineLoopAction::SubmitQueued(queued) => Some(queued.input.text),
+            _ => None,
+        };
+        assert_eq!(ran.as_deref(), runs, "{case}");
+        assert!(!queued.contains(&"gone".to_string()), "{case}: {queued:?}");
+    }
 }
