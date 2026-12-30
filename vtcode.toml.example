@@ -86,6 +86,13 @@ atif_enabled = true
 # degrades box-drawing chrome to ASCII. Also settable via VTCODE_AMBIGUOUS_WIDTH=wide.
 # ambiguous_width = "narrow"
 
+# Syntax colors of code, diffs, and shell commands, for light and for dark UI
+# themes. "auto" follows the UI theme; `/theme code` lists the choices. The
+# defaults are "vitesse-light" and "ciapre-dark".
+# [syntax_highlighting]
+# light_theme = "github-light"
+# dark_theme = "github-dark"
+
 [ui.terminal_title]
 items = ["project", "spinner", "app-name", "git-branch"]
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::ui::syntax_highlight;
 
 #[test]
 fn only_layout_bearing_blocks_are_preformatted() {
@@ -218,4 +219,36 @@ fn muted_code_block_keeps_syntax_highlighting_distinguishable() {
         .into_iter()
         .collect::<std::collections::HashSet<_>>();
     assert!(distinct.len() >= 2, "muted code must stay syntax highlighted, got {distinct:?}");
+}
+
+/// Fenced code, shell commands, and diffs must not each pick their own colors.
+#[test]
+#[serial_test::serial(theme_runtime)]
+fn fenced_code_uses_the_active_syntax_theme() {
+    let code = "fn main() { let answer = 42; }";
+    let previous = theme::active_theme_id();
+    let colors = ["vitesse-light", "dracula"].map(|ui_theme| {
+        theme::set_active_theme(ui_theme).expect("built-in theme");
+        let lines = render_markdown_highlighted(&format!("```rust\n{code}\n```\n"));
+        // Neighbors of one color are drawn as one segment.
+        let mut expected: Vec<_> = syntax_highlight::highlight_line_to_anstyle_segments(
+            code,
+            Some("rust"),
+            syntax_highlight::get_active_syntax_theme(),
+            true,
+        )
+        .expect("highlighted")
+        .into_iter()
+        .filter_map(|(style, _)| style.get_fg_color())
+        .collect();
+        expected.dedup();
+        let mut rendered = code_foreground_colors(&lines);
+        rendered.dedup();
+        (ui_theme, rendered, expected)
+    });
+    theme::set_active_theme(&previous).expect("restore");
+
+    for (ui_theme, rendered, expected) in colors {
+        assert_eq!(rendered, expected, "{ui_theme}");
+    }
 }

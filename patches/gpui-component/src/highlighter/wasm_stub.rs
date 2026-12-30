@@ -190,6 +190,12 @@ pub struct SyntaxColors {
     pub comment_doc: Option<ThemeStyle>,
     pub constant: Option<ThemeStyle>,
     pub constructor: Option<ThemeStyle>,
+    /// A removed line of a patch.
+    #[serde(rename = "diff.minus")]
+    pub diff_minus: Option<ThemeStyle>,
+    /// An added line of a patch.
+    #[serde(rename = "diff.plus")]
+    pub diff_plus: Option<ThemeStyle>,
     pub embedded: Option<ThemeStyle>,
     pub emphasis: Option<ThemeStyle>,
     #[serde(rename = "emphasis.strong")]
@@ -257,6 +263,8 @@ impl SyntaxColors {
             "comment.doc" => self.comment_doc,
             "constant" => self.constant,
             "constructor" => self.constructor,
+            "diff.minus" => self.diff_minus,
+            "diff.plus" => self.diff_plus,
             "embedded" => self.embedded,
             "emphasis" => self.emphasis,
             "emphasis.strong" => self.emphasis_strong,

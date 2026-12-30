@@ -92,10 +92,10 @@ complete payload and renders it on the code surface. A warning or an error is
 actionable, so its payload stays disclosed in the transcript behind the control.
 Prose evidence is always disclosed in place.
 
-Evidence code keeps the syntax palette that matches the terminal theme. The
+Evidence code uses the active code theme, like all other code. The
 `syntax_highlighting.enabled` and `syntax_highlighting.enabled_languages`
-settings govern it (an explicit opt-out disables evidence highlighting), while
-`syntax_highlighting.theme` governs highlighted tool output.
+settings govern whether it is highlighted (an explicit opt-out disables evidence
+highlighting).
 
 Legacy `AnsiRenderer` Error, ToolError, and Warning output passes through the
 shared adapter. Direct inline-handle Error/Warning appends and pasted/batched

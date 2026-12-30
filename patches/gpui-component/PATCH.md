@@ -166,6 +166,20 @@ And in `src/highlighter/language_name.rs` / `src/highlighter/mod.rs`
   the highlighter uses, so the tag and the highlighted grammar cannot
   disagree. Re-exported through `highlighter::language_name`.
 
+And in `src/diff/mod.rs` (text on a background of the application's own):
+
+- `Diff::muted_foreground` colors line numbers, hunk labels, and other quiet
+  text, and `Diff::change_sign_colors` colors the `+`/`−` signs. Both default to
+  the theme tokens upstream uses. The desktop gives a Diff the background of the
+  chosen code theme, on which the app theme's own tones can be unreadable.
+
+And in `src/highlighter/wasm_stub.rs` / `src/highlighter/syntect_backend.rs`
+(patches as code):
+
+- `SyntaxColors` has `diff.plus` and `diff.minus`, tree-sitter's names, for the
+  `markup.inserted` and `markup.deleted` scopes. Upstream drops both scopes, so
+  a fenced `diff` block had no colors. Unset, they change nothing.
+
 Re-vendor procedure (per `=1.0.0` bump): copy the new registry source
 over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
@@ -181,15 +195,17 @@ separation, `press_when_clipped` opt-in, and disabled caret color, the `TabBar::
 `segmented_capsule` tab/bar styling opt-in, the `Editor::into_input` addition (forwarding `gutter_style` on 0.11.0+),
 the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
 the `CommandState::pending_selection_index` timing fix, the
-first-row height seed, the `Radio` content-column flex fix, and the
-`language_name` visibility lift; then diff
+first-row height seed, the `Radio` content-column flex fix, the
+`language_name` visibility lift, the two `Diff` text colors, and the two
+patch-line syntax colors; then diff
 `src/icon.rs`, `src/spinner.rs`, `src/shimmer.rs`,
 `src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,
 `src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,
 `src/command/state.rs`, `src/input/input.rs`, `src/input/textarea.rs`,
 `src/input/editor.rs`, `src/input/group.rs`,
-`src/highlighter/language_name.rs`, `src/highlighter/mod.rs`, and
-`src/radio.rs` against the registry copy to confirm the deltas contain
+`src/highlighter/language_name.rs`, `src/highlighter/mod.rs`,
+`src/highlighter/wasm_stub.rs`, `src/highlighter/syntect_backend.rs`,
+`src/diff/mod.rs`, and `src/radio.rs` against the registry copy to confirm the deltas contain
 only these changes
 (`diff -u` each file; `Cargo.toml` must differ only by the machete
 stanza). See `.vtcode/memory/gotchas.md` for the general re-vendor

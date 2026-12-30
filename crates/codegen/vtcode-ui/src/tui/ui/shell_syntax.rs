@@ -96,7 +96,7 @@ impl Default for ShellLineStyles {
     }
 }
 
-pub fn is_bash_keyword(token: &str) -> bool {
+fn is_bash_keyword(token: &str) -> bool {
     matches!(
         token,
         "if" | "then"
@@ -122,7 +122,7 @@ pub fn is_bash_keyword(token: &str) -> bool {
     )
 }
 
-pub fn is_command_separator(token: &str) -> bool {
+fn is_command_separator(token: &str) -> bool {
     matches!(token, "|" | "||" | "&&" | ";" | ";;" | "&")
 }
 

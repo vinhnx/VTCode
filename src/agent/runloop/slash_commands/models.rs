@@ -1,3 +1,5 @@
+use crate::agent::runloop::unified::palettes::code_theme::CodeThemeChoice;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ThemePaletteMode {
     Select,
@@ -129,6 +131,7 @@ pub(crate) enum CompactConversationCommand {
 pub(crate) enum SlashCommandOutcome {
     Handled,
     ThemeChanged(String),
+    CodeThemeChanged(CodeThemeChoice),
     ShowTranscriptStats,
     Explain {
         args: String,
@@ -163,6 +166,7 @@ pub(crate) enum SlashCommandOutcome {
     SelectPrimaryAgent {
         name: String,
     },
+    StartCodeThemePalette,
     StartThemePalette {
         mode: ThemePaletteMode,
     },

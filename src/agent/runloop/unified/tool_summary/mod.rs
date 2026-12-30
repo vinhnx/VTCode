@@ -527,7 +527,12 @@ fn render_summary_with_highlights(
 /// converted to ANSI escape sequences with `args_color` merged in for tokens
 /// that have no explicit color. Falls back to a simple command-name / args
 /// two-color scheme when the grammar is unavailable or yields a single color.
-fn render_command_segment(segment: &str, command_color: Color, args_color: Color, expect_command: bool) -> String {
+pub(crate) fn render_command_segment(
+    segment: &str,
+    command_color: Color,
+    args_color: Color,
+    expect_command: bool,
+) -> String {
     if segment.is_empty() {
         return String::new();
     }
@@ -553,7 +558,17 @@ fn render_command_segment(segment: &str, command_color: Color, args_color: Color
 /// distinct foreground colors (in which case the caller should fall back).
 fn try_bash_grammar_ansi(command: &str, fallback_color: Color) -> Option<String> {
     let theme_name = syntax_highlight::get_active_syntax_theme();
-    let segments = syntax_highlight::highlight_line_to_anstyle_segments(command, Some("bash"), theme_name, true)?;
+    let mut segments = Vec::new();
+    for (index, line) in
+        syntax_highlight::highlight_code_to_anstyle_line_segments(command, Some("bash"), theme_name, true)
+            .into_iter()
+            .enumerate()
+    {
+        if index > 0 {
+            segments.push((AnsiStyle::new(), "\n".to_owned()));
+        }
+        segments.extend(line);
+    }
     if segments.is_empty() {
         return None;
     }
@@ -591,34 +606,20 @@ fn try_bash_grammar_ansi(command: &str, fallback_color: Color) -> Option<String>
 }
 
 fn render_run_command_segment(segment: &str, command_color: Color, args_color: Color) -> String {
-    let (command, args) = split_command_and_args(segment);
-    if command.is_empty() {
+    let start = segment.len() - segment.trim_start().len();
+    let end = segment[start..]
+        .find(char::is_whitespace)
+        .map_or(segment.len(), |length| start + length);
+    let (command, args) = segment.split_at(end);
+    if command.trim().is_empty() {
         return render_styled(segment, args_color, None);
     }
 
-    let mut rendered = String::with_capacity(segment.len() * 2);
-    rendered.push_str(&render_styled(command, command_color, None));
+    let mut rendered = render_styled(command, command_color, None);
     if !args.is_empty() {
-        rendered.push_str(&render_styled(&format!(" {args}"), args_color, None));
+        rendered.push_str(&render_styled(args, args_color, None));
     }
     rendered
-}
-
-fn split_command_and_args(text: &str) -> (&str, &str) {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return ("", "");
-    }
-
-    for (idx, ch) in trimmed.char_indices() {
-        if ch.is_whitespace() {
-            let command = &trimmed[..idx];
-            let args = trimmed[idx..].trim_start();
-            return (command, args);
-        }
-    }
-
-    (trimmed, "")
 }
 
 fn build_tool_summary(action_label: &str, headline: &str) -> String {

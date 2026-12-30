@@ -241,17 +241,17 @@ fn appearance_sections_keep_order_air_and_narrow_containment(cx: &mut TestAppCon
         view.update(cx, |view, cx| view.open_settings(window, cx));
         window.render_frame(cx);
         // Asymmetric row heights: title-only family rows, title+description
-        // size rows, and the code preview must stack in strict order.
+        // size rows, and the code previews must stack in strict order.
         let ui_font = window.find("choose-ui-font").bounds();
         let code_font = window.find("choose-code-font").bounds();
         let ui_size = window.find("font-ui-value").bounds();
         let code_size = window.find("font-code-value").bounds();
-        let preview = window.find("appearance-code-preview").bounds();
+        let preview = window.find("code-themes").bounds();
         for (upper, lower, name) in [
-            (ui_font, code_font, "ui-font/code-font"),
-            (code_font, ui_size, "code-font/ui-size"),
-            (ui_size, code_size, "ui-size/code-size"),
-            (code_size, preview, "code-size/preview"),
+            (ui_font, ui_size, "ui-font/ui-size"),
+            (ui_size, preview, "ui-size/preview"),
+            (preview, code_font, "preview/code-font"),
+            (code_font, code_size, "code-font/code-size"),
         ] {
             assert!(
                 upper.origin.y + upper.size.height <= lower.origin.y + px(1.),
@@ -404,7 +404,7 @@ fn settings_container_and_sections_keep_horizontal_air(cx: &mut TestAppContext) 
                 "sidebar sits beside content at {base_size}px: row={sidebar_row:?} group={group:?}"
             );
             // Groups are flat, so a full-width row meets both group edges.
-            let preview = window.find("appearance-code-preview").bounds();
+            let preview = window.find("code-themes").bounds();
             assert_eq!(
                 (preview.left(), preview.right()),
                 (group.left(), group.right()),

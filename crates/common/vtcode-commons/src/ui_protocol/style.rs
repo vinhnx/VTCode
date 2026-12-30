@@ -113,7 +113,7 @@ pub struct InlineLinkRange {
 }
 
 /// Resolved theme colors for inline rendering.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InlineTheme {
     pub foreground: Option<AnsiColorEnum>,
     pub background: Option<AnsiColorEnum>,

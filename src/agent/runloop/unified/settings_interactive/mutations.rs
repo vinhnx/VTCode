@@ -10,6 +10,8 @@ use vtcode_core::config::loader::{ConfigManager, VTCodeConfig, explicit_config_p
 use vtcode_core::config::{constants::defaults, constants::model_helpers};
 use vtcode_core::llm::{auto_lightweight_model, lightweight_model_choices};
 use vtcode_tui_runtime::ui::theme;
+use vtcode_ui::theme::{AUTO_CODE_THEME, code_themes};
+use vtcode_ui::tui::ui::code_theme::retire_older_theme;
 
 use crate::agent::runloop::unified::config_section_headings::{heading_for_path, normalize_config_path};
 
@@ -235,6 +237,8 @@ pub(super) fn resolve_cycle_options(root: Option<&TomlValue>, path: &str, curren
         "agent.codex_app_server.args[]" => {
             return codex_sidecar_cycle_options(current, "app-server");
         }
+        "syntax_highlighting.light_theme" => return code_theme_cycle_options(true),
+        "syntax_highlighting.dark_theme" => return code_theme_cycle_options(false),
         _ => {}
     }
 
@@ -256,6 +260,11 @@ pub(super) fn resolve_cycle_options(root: Option<&TomlValue>, path: &str, curren
                 vec![current.to_string()]
             }
         })
+}
+
+fn code_theme_cycle_options(light: bool) -> Vec<String> {
+    let themes = code_themes().iter().filter(|theme| theme.light == light).map(|theme| theme.id);
+    std::iter::once(AUTO_CODE_THEME).chain(themes).map(str::to_string).collect()
 }
 
 fn codex_sidecar_cycle_options(current: &str, default: &str) -> Vec<String> {
@@ -377,6 +386,15 @@ fn persist_draft(state: &mut SettingsPaletteState, path: &str) -> Result<()> {
     })
     .with_context(|| format!("Failed to save {}", target.file.display()))?;
     ConfigManager::invalidate_workspace_cache(&state.workspace);
+
+    let light = match path {
+        "syntax_highlighting.light_theme" => true,
+        "syntax_highlighting.dark_theme" => false,
+        _ => return Ok(()),
+    };
+    if retire_older_theme(&mut state.draft.syntax_highlighting, light) {
+        persist_draft(state, "syntax_highlighting.theme")?;
+    }
     Ok(())
 }
 

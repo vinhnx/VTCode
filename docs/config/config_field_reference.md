@@ -795,12 +795,14 @@ python3 scripts/generate_config_field_reference.py
 | `subagents.max_concurrent` | `integer` | no | `3` | - |
 | `subagents.max_depth` | `integer` | no | `1` | - |
 | `syntax_highlighting.cache_themes` | `boolean` | no | `true` | Enable theme caching for better performance |
+| `syntax_highlighting.dark_theme` | `string` | no | `"ciapre-dark"` | Code theme for dark UI themes, such as "github-dark". "auto" follows the UI theme. |
 | `syntax_highlighting.enabled` | `boolean` | no | `true` | Enable syntax highlighting for tool output |
 | `syntax_highlighting.enabled_languages` | `array` | no | `[]` | Languages to enable syntax highlighting for |
 | `syntax_highlighting.enabled_languages[]` | `string` | no | `-` | - |
 | `syntax_highlighting.highlight_timeout_ms` | `integer` | no | `5000` | Performance settings - highlight timeout in milliseconds |
+| `syntax_highlighting.light_theme` | `string` | no | `"vitesse-light"` | Code theme for light UI themes, such as "github-light". "auto" follows the UI theme. |
 | `syntax_highlighting.max_file_size_mb` | `integer` | no | `10` | Maximum file size for syntax highlighting (in MB) |
-| `syntax_highlighting.theme` | `string` | no | `"base16-ocean.dark"` | Theme to use for syntax highlighting |
+| `syntax_highlighting.theme` | `string` | no | `"base16-ocean.dark"` | Older single setting. Another value than its default replaces the default of `light_theme` or `dark_theme`, whichever lightness it suits. |
 | `telemetry.atif_enabled` | `boolean` | no | `false` | Enable ATIF (Agent Trajectory Interchange Format) trajectory export. When enabled, sessions write an ATIF v2.0 `atif-trajectory.jsonl` alongside the existing `.jsonl` trajectory log. |
 | `telemetry.dashboards_enabled` | `boolean` | no | `true` | Enable real-time dashboards |
 | `telemetry.perf_events` | `boolean` | no | `true` | Emit performance events for file I/O, spawns, and UI latency |

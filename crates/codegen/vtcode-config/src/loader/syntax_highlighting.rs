@@ -11,7 +11,18 @@ pub struct SyntaxHighlightingConfig {
     #[serde(default = "defaults::syntax_highlighting::enabled")]
     pub enabled: bool,
 
-    /// Theme to use for syntax highlighting
+    /// Code theme for light UI themes, such as "github-light". "auto" follows
+    /// the UI theme.
+    #[serde(default = "defaults::syntax_highlighting::light_theme")]
+    pub light_theme: String,
+
+    /// Code theme for dark UI themes, such as "github-dark". "auto" follows
+    /// the UI theme.
+    #[serde(default = "defaults::syntax_highlighting::dark_theme")]
+    pub dark_theme: String,
+
+    /// Older single setting. Another value than its default replaces the
+    /// default of `light_theme` or `dark_theme`, whichever lightness it suits.
     #[serde(default = "defaults::syntax_highlighting::theme")]
     pub theme: String,
 
@@ -36,6 +47,8 @@ impl Default for SyntaxHighlightingConfig {
     fn default() -> Self {
         Self {
             enabled: defaults::syntax_highlighting::enabled(),
+            light_theme: defaults::syntax_highlighting::light_theme(),
+            dark_theme: defaults::syntax_highlighting::dark_theme(),
             theme: defaults::syntax_highlighting::theme(),
             cache_themes: defaults::syntax_highlighting::cache_themes(),
             max_file_size_mb: defaults::syntax_highlighting::max_file_size_mb(),

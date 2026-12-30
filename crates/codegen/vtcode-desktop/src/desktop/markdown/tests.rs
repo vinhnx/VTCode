@@ -548,6 +548,30 @@ fn fenced_header_language_tag_stays_readable_on_code_fill(cx: &mut TestAppContex
     });
 }
 
+/// The cached style must follow the code theme, and inline code must not.
+#[gpui_kit::test]
+fn fenced_code_takes_the_code_theme_surface_and_inline_code_does_not(cx: &mut TestAppContext) {
+    use crate::desktop::themes::{CodeThemes, set_code_themes};
+
+    cx.update(gpui_kit::init);
+    cx.update(|cx| {
+        Theme::change(ThemeMode::Dark, None, cx);
+        let auto = super::markdown_style(cx);
+        set_code_themes(
+            CodeThemes {
+                light: None,
+                dark: vtcode_ui::theme::code_theme("nord"),
+            },
+            cx,
+        );
+        let nord = super::markdown_style(cx);
+        assert_eq!(nord.code_background(), gpui_kit::rgb(0x2E3440).into());
+        assert_eq!(nord.inline_code().background_color, auto.inline_code().background_color);
+        set_code_themes(CodeThemes::default(), cx);
+        assert!(super::markdown_style(cx) == auto);
+    });
+}
+
 struct OutputSelectionFixture;
 
 impl Render for OutputSelectionFixture {

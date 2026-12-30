@@ -207,10 +207,10 @@ fn typography_rows_keep_a_compact_vertical_rhythm(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| view.toggle_settings(window, cx));
         window.render_frame(cx);
-        let ui = window.find("choose-ui-font").bounds();
-        let code = window.find("choose-code-font").bounds();
-        let gap = code.top() - ui.bottom();
-        assert!(gap < px(36.), "typography rows must sit close together: {gap:?}");
+        for (font, size) in [("choose-ui-font", "font-ui-1"), ("choose-code-font", "font-code-1")] {
+            let gap = window.find(size).bounds().top() - window.find(font).bounds().bottom();
+            assert!(gap < px(36.), "typography rows must sit close together: {gap:?}");
+        }
     })
     .unwrap();
 }

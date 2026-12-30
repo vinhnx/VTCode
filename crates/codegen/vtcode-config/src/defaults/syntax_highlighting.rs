@@ -1,4 +1,5 @@
 use super::provider;
+use crate::constants::ui;
 
 const DEFAULT_MAX_FILE_SIZE_MB: usize = 10;
 const DEFAULT_HIGHLIGHT_TIMEOUT_MS: u64 = 5_000;
@@ -58,6 +59,16 @@ pub(crate) fn enabled() -> bool {
 /// Serde helper returning the default cache flag.
 pub(crate) fn cache_themes() -> bool {
     SyntaxHighlightingDefaults::cache_themes()
+}
+
+/// Serde helper returning the code theme for light UI themes.
+pub(crate) fn light_theme() -> String {
+    ui::DEFAULT_LIGHT_CODE_THEME.to_owned()
+}
+
+/// Serde helper returning the code theme for dark UI themes.
+pub(crate) fn dark_theme() -> String {
+    ui::DEFAULT_DARK_CODE_THEME.to_owned()
 }
 
 /// Serde helper returning the default theme string.

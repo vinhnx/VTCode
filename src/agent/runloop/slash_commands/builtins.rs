@@ -9,6 +9,8 @@ use vtcode_desktop_protocol::slash_command::{
 use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
+use crate::agent::runloop::unified::palettes::code_theme::{self, CodeThemeChoice};
+
 use super::flow::{
     handle_auth_command, handle_fork_command, handle_login_command, handle_logout_command, handle_plan_command,
     handle_resume_command, handle_rewind_command,
@@ -65,6 +67,9 @@ fn handle_donate_command(renderer: &mut AnsiRenderer) -> Result<SlashCommandOutc
 fn handle_theme_command(args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
     let mut tokens = args.split_whitespace();
     if let Some(next_theme) = tokens.next() {
+        if next_theme.eq_ignore_ascii_case("code") {
+            return handle_code_theme_command(tokens.next(), renderer);
+        }
         let desired = next_theme.to_lowercase();
         match theme::set_active_theme(&desired) {
             Ok(()) => {
@@ -85,6 +90,21 @@ fn handle_theme_command(args: &str, renderer: &mut AnsiRenderer) -> Result<Slash
 
     renderer.line(MessageStyle::Info, "Provide a theme name to switch themes")?;
     render_theme_list(renderer)?;
+    Ok(SlashCommandOutcome::Handled)
+}
+
+fn handle_code_theme_command(id: Option<&str>, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
+    match id {
+        Some(id) => match CodeThemeChoice::parse(id) {
+            Some(choice) => return Ok(SlashCommandOutcome::CodeThemeChanged(choice)),
+            None => renderer.line(MessageStyle::Error, &format!("Code theme '{id}' not available"))?,
+        },
+        None if renderer.supports_inline_ui() => {
+            return Ok(SlashCommandOutcome::StartCodeThemePalette);
+        }
+        None => {}
+    }
+    code_theme::render_list(renderer)?;
     Ok(SlashCommandOutcome::Handled)
 }
 

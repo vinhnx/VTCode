@@ -230,5 +230,38 @@ diffs already on screen. Press Enter to save it or Esc to go back. Light themes 
 only 16 colors has no row tints, so the changed text itself is colored: green and red by default, or bright blue and
 bright yellow with the colorblind palette.
 
+### Code themes
+
+A code theme sets the syntax colors of code blocks, diffs, file previews, and shell commands. There is one choice for
+light UI themes and one for dark UI themes, so code stays readable when the UI theme changes:
+
+```toml
+[syntax_highlighting]
+light_theme = "vitesse-light"
+dark_theme = "ciapre-dark"
+```
+
+These two are the defaults. `"auto"` picks the code theme that belongs to the UI theme.
+
+- `/theme code` lists the code themes for the current UI theme and previews each one as you move. Press Enter to save it
+  or Esc to go back.
+- `/theme code <id>` saves a theme directly, for the lightness it was made for.
+- `/settings` (Interface) has both choices.
+
+| Lightness | Ids |
+| --- | --- |
+| Light | `vitesse-light`, `github-light`, `vscode-light`, `one-light`, `catppuccin-latte`, `solarized-light`, `gruvbox-light` |
+| Dark | `github-dark`, `github-dark-dimmed`, `github-dark-high-contrast`, `vscode-dark`, `one-dark-pro`, `dracula`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `solarized-dark`, `gruvbox-dark`, `nord`, `tokyo-night`, `night-owl`, `monokai`, `ciapre-dark`, `ciapre-blue` |
+
+A theme that is unknown, or made for the other lightness, is ignored and the default applies. The older `theme` key still
+works where `light_theme` or `dark_theme` has its default value. Choosing a theme in `/theme code` or `/settings` turns
+the older key off when it would override the choice.
+
+Colors that are too faint on the UI theme's background are shaded until they are readable. Diff row tints come from
+`ui.diff_palette`; of the code themes, only a few that the older names select, such as `InspiredGitHub`, bring their own.
+Code that is already in the transcript keeps its colors; new output uses the new theme.
+
+VT Code Desktop has its own code theme setting. See the [desktop guide](../development/desktop-workspace.md).
+
 For the full shortcut list and tmux notes, see [Keyboard Shortcuts](../user-guide/keyboard-shortcuts.md) and
 [Interactive Mode Reference](../user-guide/interactive-mode.md).

@@ -20,6 +20,9 @@ pub(super) struct AppearanceSettingsProps {
     pub(super) code_font_size: u8,
     pub(super) ui_language_select: Entity<UiLanguageSelectState>,
     pub(super) chat_width_select: Entity<preferences::ChatWidthSelectState>,
+    pub(super) code_themes: themes::CodeThemes,
+    pub(super) light_code_theme: Entity<preferences::CodeThemeSelectState>,
+    pub(super) dark_code_theme: Entity<preferences::CodeThemeSelectState>,
     pub(super) navigation_visible: bool,
     pub(super) navigation_on_right: bool,
     pub(super) translucent_sidebar: bool,
@@ -46,6 +49,9 @@ impl AppearanceSettingsProps {
             code_font_size: typography.code_font_size,
             ui_language_select: view.settings_selects.ui_language_select.clone(),
             chat_width_select: view.settings_selects.chat_width_select.clone(),
+            code_themes: view.preferences.code_themes(),
+            light_code_theme: view.settings_selects.light_code_theme.state.clone(),
+            dark_code_theme: view.settings_selects.dark_code_theme.state.clone(),
             navigation_visible: view.preferences.navigation_visible(),
             navigation_on_right: view.preferences.navigation_on_right(),
             translucent_sidebar: view.preferences.translucent_sidebar,
@@ -563,6 +569,7 @@ impl DesktopView {
         let visual_style = rust_i18n::t!("app.settings.visual_style").to_string();
         let typography = rust_i18n::t!("app.settings.typography").to_string();
         let layout = rust_i18n::t!("app.settings.layout").to_string();
+        let code = rust_i18n::t!("app.settings.appearance.code").to_string();
         let mut content = div()
             .id("appearance-settings")
             .test_support()
@@ -730,26 +737,20 @@ impl DesktopView {
                         view.clone(),
                         cx,
                     ))
+                    .child(Self::render_font_size_content(false, &props, view.clone(), cx)),
+            ))
+            .child(accessible_group_box(
+                "appearance-code-group",
+                code.clone(),
+                settings_group_box(code, colors)
+                    .child(appearance_code_theme::render_code_themes(&props, cx))
                     .child(Self::render_font_family_content(
                         FontTarget::Code,
                         cx.theme().mono_font_family.clone(),
                         view.clone(),
                         cx,
                     ))
-                    .child(Self::render_font_size_content(false, &props, view.clone(), cx))
-                    .child(Self::render_font_size_content(true, &props, view.clone(), cx))
-                    .child(
-                        div()
-                            .id("appearance-code-preview")
-                            .test_support()
-                            .w_full()
-                            .child(render_markdown(
-                                "appearance-code-preview-text".into(),
-                                "```rust\nfn main() { /* VT Code */ }\n```".into(),
-                                false,
-                                cx,
-                            )),
-                    ),
+                    .child(Self::render_font_size_content(true, &props, view.clone(), cx)),
             ));
 
         let language_group_title = rust_i18n::t!("app.settings.language.group").to_string();
@@ -812,6 +813,7 @@ impl DesktopView {
                             view.preferences.app_icon = None;
                             view.preferences.reduced_motion = preferences::ReducedMotionPreference::System;
                             view.set_translucent_sidebar(false, window, cx);
+                            view.reset_code_themes(window, cx);
                             view.reset_contrast(window, cx);
                             preferences::apply_reduced_motion(
                                 view.preferences.reduced_motion,

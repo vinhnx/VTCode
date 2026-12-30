@@ -295,6 +295,7 @@ During chat you can lead with `/` to trigger built-in actions without leaving th
 - `/help` — list supported commands
 
 - `/theme <id>` — switch the active theme
+- `/theme code` — choose the syntax colors of code and diffs
 - `/agent` — manage subagent definitions (create, inspect, edit, delete) and inspect delegated child threads
 
 Press **Tab** on an empty idle composer to cycle primary agents. The active primary agent appears in the session header

@@ -32,7 +32,8 @@
 //! - Input guardrails prevent highlighting huge files
 //! - Parser state preserved across multiline constructs
 
-use crate::tui::ui::theme::{get_syntax_theme_for_ui_theme, is_light_theme};
+use crate::tui::ui::code_theme::{canonical_name, code_theme_selection, textmate_themes};
+use crate::tui::ui::theme::{active_theme_id, get_syntax_theme_for_ui_theme, is_light_theme};
 use anstyle::{Ansi256Color, AnsiColor, Effects, RgbColor, Style as AnstyleStyle};
 use std::sync::LazyLock;
 use syntect::highlighting::{FontStyle, Highlighter, Theme, ThemeSet};
@@ -40,12 +41,12 @@ use syntect::parsing::{Scope, SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 use tracing::warn;
 use vtcode_commons::ansi_codes::RESET;
+use vtcode_config::constants::ui;
+
+use crate::theme::{active_styles, readable_on, relative_luminance};
 
 /// Default syntax highlighting theme
 const DEFAULT_THEME_NAME: &str = "base16-ocean.dark";
-
-/// Stand-in for a light syntax theme that is not bundled.
-const DEFAULT_LIGHT_THEME_NAME: &str = "InspiredGitHub";
 
 /// Input size guardrail - skip highlighting for files > 512 KB
 const MAX_INPUT_SIZE_BYTES: usize = 512 * 1024;
@@ -62,13 +63,14 @@ const OPAQUE_ALPHA: u8 = u8::MAX;
 /// Global SyntaxSet singleton (~250 grammars)
 static SHARED_SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
 
-/// Global ThemeSet singleton.
-static SHARED_THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| match ThemeSet::load_defaults() {
-    defaults if !defaults.themes.is_empty() => defaults,
-    _ => {
+/// Global ThemeSet singleton: syntect's themes and the code theme catalog.
+static SHARED_THEME_SET: LazyLock<ThemeSet> = LazyLock::new(|| {
+    let mut set = ThemeSet::load_defaults();
+    if set.themes.is_empty() {
         warn!("Failed to load default syntax highlighting themes");
-        ThemeSet { themes: Default::default() }
     }
+    set.themes.extend(textmate_themes());
+    set
 });
 
 /// Cache for loaded themes to avoid repeated cloning from the ThemeSet.
@@ -178,27 +180,21 @@ pub fn should_highlight(code: &str) -> bool {
     code.len() <= MAX_INPUT_SIZE_BYTES && code.lines().count() <= MAX_INPUT_LINES
 }
 
-/// Get the recommended syntax theme for the current UI theme
-///
-/// This ensures syntax highlighting colors complement the UI theme background.
-/// Based on OpenAI Codex PRs #11447 and #12581.
-#[inline]
+/// The syntax theme for everything the terminal highlights: the user's choice
+/// for the lightness of the current UI theme, or the theme that suits it.
 pub fn get_active_syntax_theme() -> &'static str {
-    bundled_syntax_theme(&crate::tui::ui::theme::active_theme_id())
+    let ui_theme = active_theme_id();
+    code_theme_selection()
+        .theme(is_light_theme(&ui_theme))
+        .unwrap_or_else(|| get_syntax_theme_for_ui_theme(&ui_theme))
 }
 
-/// The syntax theme for `ui_theme`, or a bundled one of the same lightness when
-/// the recommended theme is not in the theme set. A light stand-in under a dark
-/// UI theme would paint near-white diff rows and near-black code.
-fn bundled_syntax_theme(ui_theme: &str) -> &'static str {
-    let recommended = get_syntax_theme_for_ui_theme(ui_theme);
-    if SHARED_THEME_SET.themes.contains_key(recommended) {
-        recommended
-    } else if is_light_theme(ui_theme) {
-        DEFAULT_LIGHT_THEME_NAME
-    } else {
-        DEFAULT_THEME_NAME
-    }
+/// The full name of a syntax theme, and whether it is made for light surfaces.
+pub(super) fn bundled_theme(name: &str) -> Option<(&'static str, bool)> {
+    let (name, theme) = SHARED_THEME_SET.themes.get_key_value(canonical_name(name))?;
+    let background = theme.settings.background?;
+    let light = relative_luminance(RgbColor(background.r, background.g, background.b)) > 0.5;
+    Some((name, light))
 }
 
 /// Raw RGB diff backgrounds extracted from syntax theme scopes.
@@ -333,6 +329,9 @@ fn highlight_code_to_anstyle_line_segments_with_theme(
     theme: &Theme,
     strip_background: bool,
 ) -> Vec<Vec<(AnstyleStyle, String)>> {
+    // Without its own background the text sits on the UI theme's, which the
+    // colors were not chosen for.
+    let surface = strip_background.then(|| active_styles().background);
     highlight_code_to_line_segments_with_theme(code, language, theme)
         .into_iter()
         .map(|ranges| {
@@ -341,8 +340,11 @@ fn highlight_code_to_anstyle_line_segments_with_theme(
                 .filter(|(_, text)| !text.is_empty())
                 .map(|(style, text)| {
                     let mut anstyle = convert_syntect_style(style);
-                    if strip_background {
-                        anstyle = anstyle.bg_color(None);
+                    if let Some(surface) = surface {
+                        let text_color = anstyle
+                            .get_fg_color()
+                            .map(|color| readable_on(color, surface, ui::THEME_MIN_CONTRAST_RATIO));
+                        anstyle = anstyle.bg_color(None).fg_color(text_color);
                     }
                     (anstyle, text)
                 })
@@ -461,31 +463,48 @@ mod tests {
         assert!(!should_highlight(&"x".repeat(MAX_INPUT_SIZE_BYTES + 1)));
     }
 
+    /// Every code theme can meet every UI theme of its lightness.
+    #[test]
+    #[serial_test::serial(theme_runtime)]
+    fn code_is_readable_on_the_ui_theme() {
+        use crate::theme::{code_themes, contrast_ratio, set_active_theme};
+
+        let previous = active_theme_id();
+        for ui_theme in crate::tui::ui::theme::available_themes() {
+            set_active_theme(ui_theme).expect("built-in theme");
+            let anstyle::Color::Rgb(surface) = active_styles().background else {
+                continue;
+            };
+            for theme in code_themes().iter().filter(|theme| theme.light == is_light_theme(ui_theme)) {
+                let code = "fn main() { let x = 42; } // note";
+                for (style, text) in
+                    highlight_line_to_anstyle_segments(code, Some("rust"), theme.id, true).expect("one line")
+                {
+                    let Some(anstyle::Color::Rgb(color)) = style.get_fg_color() else {
+                        panic!("{text:?} has no color");
+                    };
+                    let ratio = contrast_ratio(color, surface);
+                    assert!(ratio >= 4.5, "{} on {ui_theme}: {text:?} {ratio:.2}", theme.id);
+                }
+            }
+        }
+        set_active_theme(&previous).expect("restore");
+    }
+
     #[test]
     fn test_get_active_syntax_theme() {
         let theme = get_active_syntax_theme();
         assert!(!theme.is_empty());
     }
 
+    /// A light stand-in under a dark UI theme would paint near-white diff rows
+    /// and near-black code.
     #[test]
-    fn every_ui_theme_gets_a_bundled_syntax_theme() {
-        let mut stand_ins = [0_usize; 2];
+    fn every_ui_theme_gets_a_bundled_syntax_theme_of_its_lightness() {
         for id in crate::tui::ui::theme::available_themes() {
-            let name = bundled_syntax_theme(id);
-            let theme = SHARED_THEME_SET
-                .themes
-                .get(name)
-                .unwrap_or_else(|| panic!("{id}: {name} is not bundled"));
-            if name == get_syntax_theme_for_ui_theme(id) {
-                continue;
-            }
-            // A stand-in follows the UI theme; a bundled recommendation is kept.
-            let background = theme.settings.background.expect("bundled themes set a background");
-            let is_light = u16::from(background.r) + u16::from(background.g) + u16::from(background.b) > 3 * 127;
-            assert_eq!(is_light, is_light_theme(id), "{id}: {name}");
-            stand_ins[usize::from(is_light)] += 1;
+            let name = get_syntax_theme_for_ui_theme(id);
+            assert_eq!(bundled_theme(name), Some((name, is_light_theme(id))), "{id}");
         }
-        assert!(stand_ins.iter().all(|&count| count > 0), "no dark or no light stand-in: {stand_ins:?}");
     }
 
     #[test]

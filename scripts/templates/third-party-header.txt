@@ -35,6 +35,16 @@ Kepano (MIT-licensed network allowlist)
   License: MIT
   Component: vtcode-config/data/network_allowlist.toml
 
+Code theme palettes
+  Source: https://github.com/shikijs/textmate-grammars-themes (packages/tm-themes)
+  License: each theme keeps the license listed in that package's NOTICE
+  Component: vtcode-ui/src/theme/code_themes.rs
+  VT Code changes: color values only, mapped to syntax roles.
+
+Ciapre
+  Source: https://github.com/vinhnx/Ciapre.tmTheme
+  Component: vtcode-ui/src/theme/code_themes.rs (ciapre-dark, ciapre-blue)
+
 longbridge GPUI Component (vendored)
   Source: https://github.com/longbridge/gpui-kit
   Snapshot: gpui-component 1.0.0

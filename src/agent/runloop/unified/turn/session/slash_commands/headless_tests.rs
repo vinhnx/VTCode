@@ -10,8 +10,9 @@
 use super::handlers::{
     handle_clear_screen, handle_goal_command, handle_manage_skills, handle_oauth_login, handle_open_donate_links,
     handle_run_instruction_audit, handle_show_log_viewer, handle_show_memory_config, handle_show_permissions,
-    handle_show_settings_reset, handle_show_transcript_stats, handle_start_mode_palette, handle_start_session_palette,
-    handle_start_theme_palette, handle_toggle_planning_workflow,
+    handle_show_settings_reset, handle_show_transcript_stats, handle_start_code_theme_palette,
+    handle_start_mode_palette, handle_start_session_palette, handle_start_theme_palette,
+    handle_toggle_planning_workflow,
 };
 use super::secrets::handle_manage_secrets;
 use super::{SlashCommandContext, SlashCommandControl};
@@ -383,6 +384,9 @@ async fn headless_theme_palette_lists_without_parking_modal_state() {
     )
     .await;
     assert!(harness.palette_state().is_none(), "theme list must not park modal state");
+
+    handle_start_code_theme_palette(harness.ctx()).expect("code theme list");
+    assert!(harness.palette_state().is_none(), "code theme list must not park modal state");
 }
 
 #[tokio::test]

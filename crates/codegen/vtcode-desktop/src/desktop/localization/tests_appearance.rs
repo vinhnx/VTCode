@@ -164,3 +164,23 @@ fn appearance_and_cli_sync_copy_is_localized_for_every_language() {
         assert!(status.contains("demo-mode"), "{locale}");
     }
 }
+
+#[test]
+fn code_theme_copy_is_localized_for_every_language() {
+    // "Code" is also the word in French, German, and Dutch.
+    for language in UiLanguage::ALL {
+        let locale = language.locale();
+        for (key, english) in [
+            ("app.settings.appearance.code", "Code"),
+            ("app.settings.appearance.code_theme_light", "Light code theme"),
+            ("app.settings.appearance.code_theme_dark", "Dark code theme"),
+            ("app.settings.appearance.code_theme_auto", "Match app theme"),
+            ("app.settings.appearance.code_theme_search", "Search code themes…"),
+            ("app.settings.appearance.code_theme_preview", "Code theme preview"),
+        ] {
+            let value = rust_i18n::t!(key, locale = locale).to_string();
+            let same = matches!(locale, "en") || (english == "Code" && matches!(locale, "fr" | "de" | "nl"));
+            assert_eq!(value == english, same, "{locale}/{key}: {value}");
+        }
+    }
+}

@@ -12,6 +12,7 @@ use vtcode_tui_runtime::ui::{inline_theme_from_core_styles, to_tui_appearance, t
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineHandle, InlineListItem, InlineListSearchConfig, InlineListSelection};
 use vtcode_ui::tui::core::convert_style;
+use vtcode_ui::tui::ui::code_theme::{CodeThemeSelection, code_theme_selection, set_code_theme_selection};
 
 use crate::agent::runloop::slash_commands::{SessionPaletteMode, ThemePaletteMode};
 use crate::agent::runloop::ui::build_inline_header_context;
@@ -22,6 +23,8 @@ use crate::agent::runloop::unified::settings_interactive::{
 };
 use crate::agent::runloop::unified::url_guard::UrlGuardPrompt;
 use crate::agent::runloop::welcome::SessionBootstrap;
+
+pub(crate) mod code_theme;
 
 use super::display::{persist_diff_palette, persist_theme_preference, sync_runtime_theme_selection};
 
@@ -45,6 +48,10 @@ pub(crate) enum ActivePalette {
         original_theme_id: String,
         /// Saved diff palette, restored when the preview is left.
         original_diff_palette: DiffPalette,
+    },
+    CodeTheme {
+        /// Saved code themes, restored when the preview is left.
+        original: CodeThemeSelection,
     },
     Sessions {
         mode: SessionPaletteMode,
@@ -101,6 +108,7 @@ pub(crate) fn show_theme_palette(renderer: &mut AnsiRenderer, mode: ThemePalette
         return Ok(false);
     }
 
+    items.push(code_theme::open_row());
     items.push(diff_palette_row());
 
     let lines = vec![format!("The active theme is {current_label}.")];
@@ -151,10 +159,14 @@ fn toggled_diff_palette(palette: DiffPalette) -> DiffPalette {
 fn apply_theme_colors(handle: &InlineHandle, theme_id: &str, diff_palette: DiffPalette) -> Result<()> {
     theme::set_active_theme(theme_id)?;
     set_diff_palette(diff_palette);
+    repaint_theme(handle);
+    Ok(())
+}
+
+fn repaint_theme(handle: &InlineHandle) {
     handle.set_theme(inline_theme_from_core_styles(&theme::active_styles()));
     apply_prompt_style(handle);
     handle.force_redraw();
-    Ok(())
 }
 
 fn theme_search_value(theme_id: &str, theme_label: &str) -> String {
@@ -380,6 +392,7 @@ pub(crate) async fn refresh_runtime_config_from_manager(
         safe_colors_only: runtime_config.ui.safe_colors_only,
     });
     set_diff_palette(runtime_config.ui.diff_palette);
+    set_code_theme_selection(CodeThemeSelection::from_config(&runtime_config.syntax_highlighting));
     if theme::set_active_theme(&runtime_config.agent.theme).is_err() {
         let _ = theme::set_active_theme(theme::DEFAULT_THEME_ID);
     }
@@ -468,8 +481,16 @@ pub(crate) async fn handle_palette_selection(
                 persist_diff_palette(renderer, &config.workspace, vt_cfg.as_mut(), palette)?;
                 Ok(None)
             }
+            selection if selection == code_theme::open_selection() => {
+                apply_theme_colors(handle, &original_theme_id, original_diff_palette)?;
+                Ok(Some(code_theme::open(renderer, code_theme_selection())))
+            }
             _ => Ok(Some(ActivePalette::Theme { mode, original_theme_id, original_diff_palette })),
         },
+        ActivePalette::CodeTheme { original } => {
+            let done = code_theme::select(&selection, renderer, handle, &config.workspace, vt_cfg.as_mut())?;
+            Ok((!done).then_some(ActivePalette::CodeTheme { original }))
+        }
         ActivePalette::Sessions { mode, listings, limit, show_all } => {
             if show_sessions_palette(renderer, mode, &listings, limit, show_all)? {
                 Ok(Some(ActivePalette::Sessions { mode, listings, limit, show_all }))
@@ -556,6 +577,9 @@ pub(crate) fn handle_palette_preview(
                 selection if selection == diff_palette_selection() => {
                     Some((original_theme_id.clone(), toggled_diff_palette(original_diff_palette)))
                 }
+                selection if selection == code_theme::open_selection() => {
+                    Some((original_theme_id.clone(), original_diff_palette))
+                }
                 _ => None,
             };
             if let Some((theme_id, diff_palette)) = preview
@@ -564,6 +588,10 @@ pub(crate) fn handle_palette_preview(
                 renderer.line(MessageStyle::Error, &format!("Theme '{theme_id}' not available: {err}"))?;
             }
             Ok(Some(ActivePalette::Theme { mode, original_theme_id, original_diff_palette }))
+        }
+        ActivePalette::CodeTheme { original } => {
+            code_theme::preview(original, &selection, handle);
+            Ok(Some(ActivePalette::CodeTheme { original }))
         }
         ActivePalette::UrlGuard { prompt, previous } => Ok(Some(ActivePalette::UrlGuard { prompt, previous })),
         ActivePalette::Settings { state, .. } => Ok(Some(ActivePalette::Settings { state, esc_armed: false })),
@@ -613,6 +641,10 @@ pub(crate) fn handle_palette_cancel(
             if !renderer.supports_inline_ui() {
                 renderer.line(MessageStyle::Info, message)?;
             }
+            Ok(None)
+        }
+        ActivePalette::CodeTheme { original } => {
+            code_theme::restore(original, handle);
             Ok(None)
         }
         ActivePalette::Sessions { .. } => {
@@ -673,114 +705,4 @@ pub(crate) fn apply_prompt_style(handle: &InlineHandle) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::{TimeZone, Utc};
-    use vtcode_core::utils::session_archive::{SessionArchiveMetadata, SessionSnapshot};
-    use vtcode_ui::tui::app::InlineCommand;
-
-    #[test]
-    #[serial_test::serial]
-    fn diff_palette_row_previews_and_leaving_it_restores_the_saved_palette() {
-        let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
-        let handle = InlineHandle::new_for_tests(sender);
-        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-        let original_theme_id = theme::active_theme_id();
-        let other_theme = theme::available_themes()
-            .into_iter()
-            .find(|id| *id != original_theme_id)
-            .expect("a second theme")
-            .to_string();
-        let open = || ActivePalette::Theme {
-            mode: ThemePaletteMode::Select,
-            original_theme_id: original_theme_id.clone(),
-            original_diff_palette: DiffPalette::Default,
-        };
-        let mut repainted = || {
-            std::iter::from_fn(|| commands.try_recv().ok())
-                .any(|command| matches!(command, InlineCommand::SetTheme { .. }))
-        };
-        set_diff_palette(DiffPalette::Default);
-
-        let mut preview = |selection| {
-            handle_palette_preview(open(), selection, &mut renderer, &handle).expect("preview");
-            (theme::active_theme_id(), configured_diff_palette())
-        };
-        let on_theme = preview(InlineListSelection::Theme(other_theme.clone()));
-        let on_row = preview(diff_palette_selection());
-        assert!(repainted());
-        let back_on_theme = preview(InlineListSelection::Theme(other_theme.clone()));
-        preview(diff_palette_selection());
-        repainted();
-        let closed = handle_palette_cancel(open(), &mut renderer, &handle).expect("cancel");
-        let after_cancel = (theme::active_theme_id(), configured_diff_palette());
-
-        assert_eq!(on_theme, (other_theme.clone(), DiffPalette::Default));
-        assert_eq!(on_row, (original_theme_id.clone(), DiffPalette::ColorblindDark));
-        assert_eq!(back_on_theme, (other_theme, DiffPalette::Default));
-        assert!(closed.is_none());
-        assert_eq!(after_cancel, (original_theme_id, DiffPalette::Default));
-        assert!(repainted(), "Esc must repaint the diffs on screen");
-    }
-
-    #[test]
-    fn normalize_config_selection_maps_cycle_prev_to_cycle() {
-        let selection = InlineListSelection::ConfigAction("ui.display_mode:cycle_prev".to_string());
-        let normalized = normalize_config_selection(&selection);
-        assert_eq!(normalized, InlineListSelection::ConfigAction("ui.display_mode:cycle".to_string()));
-    }
-
-    #[test]
-    fn normalize_config_selection_maps_dec_to_inc() {
-        let selection = InlineListSelection::ConfigAction("context.max_context_tokens:dec".to_string());
-        let normalized = normalize_config_selection(&selection);
-        assert_eq!(normalized, InlineListSelection::ConfigAction("context.max_context_tokens:inc".to_string()));
-    }
-
-    #[test]
-    fn utility_settings_actions_do_not_replace_remembered_entry() {
-        for action in [
-            ACTION_OPEN_ROOT,
-            ACTION_RELOAD,
-            ACTION_RESET,
-            ACTION_RESET_CANCEL,
-            ACTION_RESET_CONFIRM,
-            ACTION_BACK,
-        ] {
-            assert!(!should_remember_settings_selection(&InlineListSelection::ConfigAction(action.to_string(),)));
-        }
-    }
-
-    #[test]
-    fn session_search_value_includes_workspace_model_and_counts() {
-        let listing = SessionListing {
-            path: "/tmp/session.json".into(),
-            snapshot: SessionSnapshot {
-                metadata: SessionArchiveMetadata::new(
-                    "vtcode",
-                    "/workspace/vtcode",
-                    "gpt-5.6-sol",
-                    "openai",
-                    "sunrise",
-                    "medium",
-                ),
-                started_at: Utc.with_ymd_and_hms(2026, 3, 11, 9, 0, 0).unwrap(),
-                ended_at: Utc.with_ymd_and_hms(2026, 3, 11, 9, 5, 0).unwrap(),
-                total_messages: 12,
-                distinct_tools: vec!["exec_command".to_string(), "code_search".to_string()],
-                transcript: Vec::new(),
-                messages: Vec::new(),
-                progress: None,
-                error_logs: Vec::new(),
-            },
-        };
-
-        let value = session_search_value(&listing, "2026-03-11 16:05", "5m 0s", 2);
-        assert!(value.contains("vtcode"));
-        assert!(value.contains("gpt-5.6-sol"));
-        assert!(value.contains("2026-03-11 16:05"));
-        assert!(value.contains("5m 0s"));
-        assert!(value.contains("12 messages"));
-        assert!(value.contains("2 tools"));
-    }
-}
+mod tests;

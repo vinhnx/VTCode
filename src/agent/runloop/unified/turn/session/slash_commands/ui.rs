@@ -5,6 +5,7 @@ use vtcode_tui_runtime::ui::inline_theme_from_core_styles;
 use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection, TransientSubmission};
+use vtcode_ui::tui::ui::code_theme::code_theme_selection;
 
 use super::{SlashCommandContext, SlashCommandControl};
 use crate::agent::runloop::model_picker::{ModelPickerStart, ModelPickerState};
@@ -12,6 +13,7 @@ use crate::agent::runloop::slash_commands::SessionPaletteMode;
 use crate::agent::runloop::unified::display::{persist_theme_preference, sync_runtime_theme_selection};
 use crate::agent::runloop::unified::model_selection::{ModelSwitchCompactionTargets, finalize_model_selection};
 use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, wait_for_overlay_submission};
+use crate::agent::runloop::unified::palettes::code_theme::{self, CodeThemeChoice};
 use crate::agent::runloop::unified::palettes::{
     ActivePalette, apply_prompt_style, show_mode_palette, show_sessions_palette, show_theme_palette,
 };
@@ -81,6 +83,23 @@ pub(crate) async fn handle_theme_changed(
     ctx.handle.set_theme(inline_theme_from_core_styles(&styles));
     apply_prompt_style(ctx.handle);
     ctx.handle.force_redraw();
+    Ok(SlashCommandControl::Continue)
+}
+
+pub(crate) fn handle_code_theme_changed(
+    ctx: SlashCommandContext<'_>,
+    choice: CodeThemeChoice,
+) -> Result<SlashCommandControl> {
+    code_theme::choose(choice, ctx.renderer, ctx.handle, &ctx.config.workspace, ctx.vt_cfg.as_mut())?;
+    Ok(SlashCommandControl::Continue)
+}
+
+pub(crate) fn handle_start_code_theme_palette(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
+    if !ctx.renderer.supports_inline_ui() {
+        code_theme::render_list(ctx.renderer)?;
+    } else if ensure_selection_ui_available(&mut ctx, "selecting a code theme")? {
+        *ctx.palette_state = Some(code_theme::open(ctx.renderer, code_theme_selection()));
+    }
     Ok(SlashCommandControl::Continue)
 }
 

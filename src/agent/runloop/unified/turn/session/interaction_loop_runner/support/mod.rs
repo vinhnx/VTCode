@@ -18,6 +18,7 @@ use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::ui::{inline_theme_from_core_styles, to_tui_appearance, to_tui_fullscreen};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{ContentPart as UiContentPart, SubmittedInput};
+use vtcode_ui::tui::ui::code_theme::{CodeThemeSelection, set_code_theme_selection};
 
 use crate::agent::runloop::prompt::refine_and_enrich_prompt;
 use crate::agent::runloop::unified::async_mcp_manager::{AsyncMcpManager, approval_policy_from_human_in_the_loop};
@@ -171,6 +172,7 @@ pub(super) fn apply_live_theme_and_appearance(
     };
     theme::set_color_accessibility_config(color_config);
     vtcode_commons::diff_theme::set_diff_palette(cfg.ui.diff_palette);
+    set_code_theme_selection(CodeThemeSelection::from_config(&cfg.syntax_highlighting));
 
     let selected = cfg.agent.theme.trim();
     let selected = if selected.is_empty() {

@@ -38,7 +38,7 @@ pub(super) fn fenced_copy_action(
         // Match Kit's pinned action corner: the actions wrapper already
         // paints the block background behind this row, so the label and
         // icon read as one header pill instead of floating text. The fill
-        // comes from `code_background_color` (currently `secondary`); keep
+        // comes from `code_background_color` (`secondary`, or the code theme's); keep
         // the pill on the same fill so the header reads as part of the
         // viewer, not a floating chip.
         .bg(code_background_color(cx))
@@ -48,7 +48,10 @@ pub(super) fn fenced_copy_action(
                 div()
                     .font_family(theme.font_family.clone())
                     .text_xs()
-                    .text_color(themes::muted_text(&theme.colors))
+                    .text_color(
+                        themes::active_code_surface(cx)
+                            .map_or_else(|| themes::muted_text(&theme.colors), |surface| surface.muted),
+                    )
                     .child(lang),
             )
         })

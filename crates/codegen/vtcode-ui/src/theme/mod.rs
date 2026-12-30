@@ -4,8 +4,9 @@
 )]
 //! Shared theme registry and runtime state for VT Code UI crates.
 
+mod code_themes;
 mod color_math;
-pub(crate) use color_math::{contrast_ratio, readable_on, recede_toward_background};
+pub(crate) use color_math::{contrast_ratio, readable_on, recede_toward_background, relative_luminance};
 mod gpui_kit;
 mod registry;
 mod runtime;
@@ -16,6 +17,7 @@ mod tests;
 mod types;
 mod ui_palette;
 
+pub use code_themes::{AUTO_CODE_THEME, CodeTheme, CodeThemeColors, code_theme, code_themes, default_code_theme};
 pub use registry::{available_theme_suites, available_themes, theme_label, theme_suite_id, theme_suite_label};
 pub use runtime::{
     active_styles, active_theme_id, active_theme_is_light, active_theme_label, banner_color, banner_style,

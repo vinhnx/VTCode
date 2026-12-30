@@ -182,3 +182,16 @@ fn small_model_options_without_a_main_model_offer_automatic_only() {
     assert_eq!(mutations::resolve_cycle_options(Some(&draft), small_model, ""), [""]);
     assert_eq!(mutations::resolve_cycle_options(Some(&draft), small_model, "acme-mini"), ["", "acme-mini"]);
 }
+
+#[test]
+fn code_theme_settings_offer_auto_and_themes_of_their_lightness() {
+    for (path, own, other) in [
+        ("syntax_highlighting.light_theme", "github-light", "github-dark"),
+        ("syntax_highlighting.dark_theme", "github-dark", "github-light"),
+    ] {
+        let options = mutations::resolve_cycle_options(None, path, "auto");
+        assert_eq!(options[0], "auto", "{path}");
+        assert!(options.iter().any(|id| id == own), "{path}: {options:?}");
+        assert!(!options.iter().any(|id| id == other), "{path}: {options:?}");
+    }
+}

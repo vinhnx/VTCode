@@ -616,3 +616,17 @@ fn another_workspace_never_saves_the_file_tabs_of_the_last_one(cx: &mut TestAppC
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn the_file_viewer_follows_the_code_theme(cx: &mut TestAppContext) {
+    let (_dir, root) = fixture();
+    let (window, view) = open_files(cx, &root);
+    cx.update_window(window, |_, window, cx| {
+        window.click("file-row-src", cx);
+        window.render_frame(cx);
+        window.click("file-row-src/main.rs", cx);
+    })
+    .unwrap();
+    frame(cx, window);
+    code_theme::assert_follows_code_theme(window, &view, "open-file-text", cx);
+}

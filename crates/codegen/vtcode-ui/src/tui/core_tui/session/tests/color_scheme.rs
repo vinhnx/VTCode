@@ -152,3 +152,27 @@ fn command_output_in_a_marker_color_keeps_it_through_theme_and_palette_changes()
     assert_eq!(same_palette, [row(count), vec![Color::Ansi256(Ansi256Color(74))]]);
     assert_eq!(colorblind[0], row(count_colorblind));
 }
+
+/// A code theme preview repaints with the same UI theme, which must not take
+/// the accents off headings and links that are already printed.
+#[test]
+fn repainting_the_same_theme_keeps_printed_accents() {
+    use anstyle::{Color, RgbColor};
+
+    let color = |red| Some(Color::Rgb(RgbColor(red, 20, 30)));
+    let theme = |red| InlineTheme { primary: color(red), ..InlineTheme::default() };
+    let mut session = Session::new(theme(10), None, VIEW_ROWS);
+    session.handle_command(InlineCommand::AppendLine {
+        kind: InlineMessageKind::Agent,
+        segments: vec![InlineSegment {
+            text: "Heading".into(),
+            style: Arc::new(InlineTextStyle { color: color(10), ..InlineTextStyle::default() }),
+        }],
+    });
+    let mut paint = |red| {
+        session.handle_command(InlineCommand::SetTheme { theme: theme(red) });
+        session.lines[0].segments[0].style.color
+    };
+    assert_eq!(paint(10), color(10));
+    assert_eq!(paint(11), None, "another theme recolors it");
+}

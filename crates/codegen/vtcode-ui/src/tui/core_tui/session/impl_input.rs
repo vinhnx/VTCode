@@ -220,7 +220,10 @@ impl Session {
                 let previous_theme = self.theme.clone();
                 self.theme = theme.clone();
                 self.styles.set_theme(theme);
-                self.retint_lines_for_theme_change(&previous_theme);
+                // A new code theme or diff palette sends the same UI theme.
+                if self.theme != previous_theme {
+                    self.retint_lines_for_theme_change(&previous_theme);
+                }
                 self.repaint_diffs_for_active_palette();
                 self.ensure_prompt_style_color();
                 self.invalidate_header_cache();

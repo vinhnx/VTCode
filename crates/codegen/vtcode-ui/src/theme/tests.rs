@@ -230,34 +230,29 @@ fn test_all_themes_warning_accent_meets_contrast() {
 }
 
 #[test]
-fn test_syntax_theme_mapping_dark_themes() {
-    assert_eq!(get_syntax_theme_for_ui_theme("dracula"), "Dracula");
-    assert_eq!(get_syntax_theme_for_ui_theme("monokai-classic"), "monokai-classic");
-    assert_eq!(get_syntax_theme_for_ui_theme("github-dark"), "GitHub Dark");
-    assert_eq!(get_syntax_theme_for_ui_theme("atom-one-dark"), "OneDark");
-    assert_eq!(get_syntax_theme_for_ui_theme("ayu"), "ayu-dark");
-    assert_eq!(get_syntax_theme_for_ui_theme("ayu-mirage"), "ayu-mirage");
-}
-
-#[test]
-fn test_syntax_theme_mapping_light_themes() {
-    assert_eq!(get_syntax_theme_for_ui_theme("solarized-light"), "Solarized (light)");
-    assert_eq!(get_syntax_theme_for_ui_theme("vitesse-light"), "base16-ocean.light");
-    assert_eq!(get_syntax_theme_for_ui_theme("apple-system-colors-light"), "base16-ocean.light");
-}
-
-#[test]
-fn test_syntax_theme_mapping_solarized() {
-    assert_eq!(get_syntax_theme_for_ui_theme("solarized-dark"), "Solarized (dark)");
-    assert_eq!(get_syntax_theme_for_ui_theme("solarized-dark-hc"), "Solarized (dark)");
-}
-
-#[test]
-fn test_syntax_theme_mapping_gruvbox() {
-    assert_eq!(get_syntax_theme_for_ui_theme("gruvbox-dark"), "gruvbox-dark");
-    assert_eq!(get_syntax_theme_for_ui_theme("gruvbox-light"), "gruvbox-light");
-    assert_eq!(get_syntax_theme_for_ui_theme("gruvbox-material"), "gruvbox-dark");
-    assert_eq!(get_syntax_theme_for_ui_theme("gruvbox-material-light"), "gruvbox-light");
+fn ui_themes_recommend_their_own_code_theme() {
+    for (ui_theme, expected) in [
+        ("dracula", "dracula"),
+        ("Dracula", "dracula"),
+        ("monokai-classic", "monokai"),
+        ("github", "github-light"),
+        ("github-dark", "github-dark"),
+        ("atom-one-dark", "one-dark-pro"),
+        ("atom-one-light", "one-light"),
+        ("solarized-dark-hc", "solarized-dark"),
+        ("solarized-light", "solarized-light"),
+        ("gruvbox-material", "gruvbox-dark"),
+        ("gruvbox-material-light", "gruvbox-light"),
+        ("catppuccin-frappe", "catppuccin-frappe"),
+        ("ciapre", "ciapre-dark"),
+        ("ciapre-blue", "ciapre-blue"),
+        ("ayu", "base16-ocean.dark"),
+        ("vitesse-light", "vitesse-light"),
+        ("vitesse-light-soft", "vitesse-light"),
+        ("nord-light", "base16-ocean.light"),
+    ] {
+        assert_eq!(get_syntax_theme_for_ui_theme(ui_theme), expected, "{ui_theme}");
+    }
 }
 
 #[test]

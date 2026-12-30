@@ -9,7 +9,6 @@ use super::{Session, message::TranscriptLine};
 use crate::tui::core_tui::style::ratatui_style_from_inline;
 use crate::tui::ui::markdown::{
     CodeBlockWeight, MarkdownLine, MarkdownSegment, RenderMarkdownOptions, render_markdown_to_lines_with_options,
-    theme_matched_highlight_config,
 };
 use crate::tui::ui::theme::ThemeStyles;
 
@@ -214,7 +213,6 @@ impl Session {
                     // The evidence body is secondary content: highlight the code
                     // so it stays scannable, and recede it so the summary keeps
                     // the eye.
-                    let highlight_config = theme_matched_highlight_config(&self.appearance.syntax_highlighting);
                     let body_options = RenderMarkdownOptions {
                         code_block_weight: CodeBlockWeight::Muted,
                         ..render_options
@@ -223,7 +221,7 @@ impl Session {
                         &details_source(&payload.agent_details),
                         base_style,
                         &styles,
-                        Some(&highlight_config),
+                        Some(&self.appearance.syntax_highlighting),
                         body_options,
                     ));
                 }

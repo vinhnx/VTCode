@@ -1,3 +1,4 @@
+pub mod code_theme;
 pub mod file_colorizer;
 pub mod interactive_list;
 pub mod markdown;

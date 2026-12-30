@@ -12,6 +12,7 @@ use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext, InlineListSelection
 use crate::agent::runloop::model_picker::{ModelPickerProgress, ModelPickerStart, ModelPickerState};
 use crate::agent::runloop::slash_commands::SessionPaletteMode;
 use crate::agent::runloop::unified::model_selection::{ModelSwitchCompactionTargets, finalize_model_selection};
+use crate::agent::runloop::unified::palettes::code_theme;
 use crate::agent::runloop::unified::palettes::{
     ActivePalette, MODE_ACTION_PREFIX, handle_palette_cancel, handle_palette_preview, handle_palette_selection,
     show_fork_mode_palette, show_sessions_palette, show_theme_palette,
@@ -363,6 +364,9 @@ impl<'a> InlineModalProcessor<'a> {
                 if show_theme_palette(renderer, mode)? {
                     *self.palette.state = Some(ActivePalette::Theme { mode, original_theme_id, original_diff_palette });
                 }
+            }
+            ActivePalette::CodeTheme { original } => {
+                *self.palette.state = Some(code_theme::open(renderer, original));
             }
             ActivePalette::Sessions { mode, listings, limit, show_all } => {
                 if show_sessions_palette(renderer, mode, &listings, limit, show_all)? {

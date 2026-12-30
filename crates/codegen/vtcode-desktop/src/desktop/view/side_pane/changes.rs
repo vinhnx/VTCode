@@ -284,19 +284,19 @@ impl DesktopView {
             .w_full()
             .child(
                 super::super::super::diff_preferences::apply_diff_appearance(
-                    Diff::new(viewer),
+                    Diff::new(viewer).text_color(themes::diff_text_foreground(
+                        colors.background,
+                        colors.foreground,
+                        colors.success,
+                        colors.danger,
+                    )),
                     &self.preferences.diff,
                     self.preferences.diff.soft_wrap(),
+                    cx,
                 )
                 .render_header_suffix(self.diff_header_actions(cx))
                 // The pane's own hairlines already frame it.
-                .border_0()
-                .text_color(themes::diff_text_foreground(
-                    colors.background,
-                    colors.foreground,
-                    colors.success,
-                    colors.danger,
-                )),
+                .border_0(),
             )
             .into_any_element()
     }
@@ -332,6 +332,9 @@ impl DesktopView {
                     .p_4()
                     .font_family(cx.theme().mono_font_family.clone())
                     .text_size(cx.theme().mono_font_size)
+                    .when_some(themes::active_code_surface(cx), |raw, surface| {
+                        raw.bg(surface.background).text_color(surface.foreground)
+                    })
                     .child(patch),
             )
             .into_any_element()

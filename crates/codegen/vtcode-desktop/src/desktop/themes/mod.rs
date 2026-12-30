@@ -17,6 +17,8 @@ use gpui_kit::{App, Hsla, Window, rems, rgb};
 use std::collections::HashMap;
 use vtcode_ui::theme::{self, UiThemeColors};
 
+mod code_theme;
+pub(super) use code_theme::{CodePreview, CodeSurface, CodeThemes, active_code_surface, code_preview, set_code_themes};
 mod custom;
 mod fills;
 pub(super) use fills::{accented_button_shadows, button_inset_edges, elevated_card_shadows, segmented_capsule_track};
@@ -350,9 +352,19 @@ pub(super) fn apply_selection_with_contrast(
     cx: &mut App,
 ) -> ThemeMode {
     let mode = apply_selection(id, customs, window, cx);
-    if contrast == 0 {
-        return mode;
+    if contrast > 0 {
+        add_contrast(contrast, cx);
     }
+    // Last: the code colors are fitted to the final line tints.
+    code_theme::apply_code_theme(cx);
+    // No explicit `cx.refresh_windows()`: both `apply_selection` (via
+    // `Theme::change`) and `Theme::update` already schedule one per
+    // update cycle, and GPUI coalesces repeats. Contrast drags call this on
+    // every `Change`, so keep the hot path free of redundant work.
+    mode
+}
+
+fn add_contrast(contrast: u8, cx: &mut App) {
     Theme::update(cx, |theme| {
         let colors = &mut theme.colors;
         let target = if relative_luminance(colors.foreground) >= relative_luminance(colors.background) {
@@ -382,11 +394,6 @@ pub(super) fn apply_selection_with_contrast(
         colors.ring = colors.ring.opacity(0.);
         colors.caret = accessible_focus_color(colors.primary, colors);
     });
-    // No explicit `cx.refresh_windows()`: both `apply_selection` (via
-    // `Theme::change`) and `Theme::update` above already schedule one per
-    // update cycle, and GPUI coalesces repeats. Contrast drags call this on
-    // every `Change`, so keep the hot path free of redundant work.
-    mode
 }
 
 /// Shared radius baseline, derived from the UI font size rather than fixed pixels.

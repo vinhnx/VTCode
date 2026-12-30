@@ -144,6 +144,11 @@ Enable compatibility mode to avoid bold styling:
 bold_is_bright = true
 ```
 
+## Code themes
+
+UI themes color the interface; code themes color syntax. `/theme code` sets the code theme, separately for light and dark
+UI themes. See [Code themes](../config/interface.md#code-themes).
+
 ## Available Themes
 
 VT Code includes light and dark themes. Run `/theme` to browse them (the picker shows each id and its

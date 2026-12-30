@@ -13,6 +13,8 @@ pub(super) async fn route_outcome(
         SlashCommandOutcome::ReplaceInput { content } => Ok(SlashCommandControl::ReplaceInput(content)),
         SlashCommandOutcome::Handled => Ok(SlashCommandControl::Continue),
         SlashCommandOutcome::ThemeChanged(_)
+        | SlashCommandOutcome::CodeThemeChanged(_)
+        | SlashCommandOutcome::StartCodeThemePalette
         | SlashCommandOutcome::StartThemePalette { .. }
         | SlashCommandOutcome::StartSessionPalette { .. }
         | SlashCommandOutcome::StartHistoryPicker
@@ -88,6 +90,8 @@ async fn route_ui_and_settings_outcome(
 ) -> Result<SlashCommandControl> {
     match outcome {
         SlashCommandOutcome::ThemeChanged(theme_id) => handlers::handle_theme_changed(ctx, theme_id).await,
+        SlashCommandOutcome::CodeThemeChanged(choice) => handlers::handle_code_theme_changed(ctx, choice),
+        SlashCommandOutcome::StartCodeThemePalette => handlers::handle_start_code_theme_palette(ctx),
         SlashCommandOutcome::StartThemePalette { mode } => handlers::handle_start_theme_palette(ctx, mode).await,
         SlashCommandOutcome::StartSessionPalette { mode, limit, show_all } => {
             handlers::handle_start_session_palette(ctx, mode, limit, show_all).await

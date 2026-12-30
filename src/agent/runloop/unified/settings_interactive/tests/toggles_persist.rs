@@ -241,3 +241,36 @@ fn settings_toggle_preserves_existing_comments_and_key_order() {
     let agent = persisted.find("[agent]").expect("agent table");
     assert!(ui < agent, "key order changed:\n{persisted}");
 }
+
+/// An older `theme` replaces a default slot, so choosing the default turns the
+/// older setting off.
+#[test]
+fn choosing_a_default_code_theme_retires_the_older_setting() {
+    let temp = tempfile::tempdir().expect("temp dir");
+    let source_path = temp.path().join("vtcode.toml");
+    let saved = "[syntax_highlighting]\ntheme = \"monokai\"\ndark_theme = \"ciapre-blue\"\n";
+    std::fs::write(&source_path, saved).expect("config");
+    let mut state = SettingsPaletteState {
+        workspace: temp.path().to_path_buf(),
+        source_path: source_path.clone(),
+        source_label: None,
+        draft: toml::from_str(saved).expect("draft"),
+        view_path: Some("ui".to_string()),
+        last_selection: None,
+        selection_by_view: BTreeMap::new(),
+        pending_edit_path: None,
+        pending_secret: None,
+        secret_config: None,
+        status: None,
+    };
+
+    // The options are in alphabetical order.
+    apply_settings_action(&mut state, "settings:set:syntax_highlighting.dark_theme:cycle").expect("cycle");
+
+    let persisted: VTCodeConfig =
+        toml::from_str(&std::fs::read_to_string(&source_path).expect("persisted config")).expect("valid config");
+    for config in [&persisted, &state.draft] {
+        assert_eq!(config.syntax_highlighting.dark_theme, "ciapre-dark");
+        assert_eq!(config.syntax_highlighting.theme, "auto");
+    }
+}

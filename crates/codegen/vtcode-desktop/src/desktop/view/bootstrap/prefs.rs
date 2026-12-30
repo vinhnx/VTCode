@@ -12,6 +12,7 @@ pub(super) fn apply_initial_theme(
 ) -> (ThemeMode, String) {
     let mode =
         themes::apply_selection_with_contrast(id, preferences.contrast(), &preferences.custom_themes, Some(window), cx);
+    themes::set_code_themes(preferences.code_themes(), cx);
     // Apply the saved scale before the view exists. The window rem comes from
     // `theme.font_size`, and rem-cached children (composer input, textareas,
     // sliders) are built inside the view constructor: writing typography after

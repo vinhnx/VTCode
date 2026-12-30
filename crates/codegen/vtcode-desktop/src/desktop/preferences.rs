@@ -604,6 +604,9 @@ pub(super) struct Preferences {
     pub available_efforts: Option<Vec<String>>,
     /// Last zen layout choice. Missing values keep fresh installs in zen.
     pub zen_mode: Option<bool>,
+    /// Code theme ids for light and dark app themes. Missing means Auto.
+    pub light_code_theme: Option<String>,
+    pub dark_code_theme: Option<String>,
     /// Main chat column width preset. Missing values keep the comfortable column.
     pub chat_width: Option<String>,
     /// Place the project and thread navigation on the right side of the workspace.
@@ -937,6 +940,8 @@ mod external_editor;
 pub(super) use external_editor::ExternalEditor;
 mod chat_width;
 pub(super) use chat_width::{ChatWidth, ChatWidthOption, ChatWidthSelectState};
+mod code_theme;
+pub(super) use code_theme::{CodeThemeOption, CodeThemeSelectState};
 mod notifications;
 mod onboarding;
 mod paths;

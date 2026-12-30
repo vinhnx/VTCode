@@ -755,15 +755,18 @@ fn code_token_colors_follow_the_kit_mode_default(cx: &mut gpui_kit::TestAppConte
         // Kit 0.9.0 exposes no constructor for per-palette syntax tokens
         // (`ThemeStyle` fields are private, with no associated constructors),
         // so every palette of a mode shares the Kit default highlight theme.
+        // Only the lines of a patch are the app's: Kit has no colors for them.
         // Code-block *surfaces* still follow the palette through `theme.muted`.
         for palette in all_themes() {
-            let _mode = apply_by_id(palette.id, None, cx);
-            let highlight = &cx.global::<Theme>().highlight_theme;
+            let _mode = apply_with_contrast(palette.id, 0, None, cx);
+            let mut highlight = (*cx.global::<Theme>().highlight_theme).clone();
+            let syntax = &mut highlight.style.syntax;
+            assert!(syntax.diff_plus.take().is_some() && syntax.diff_minus.take().is_some(), "{}", palette.id);
             let expected = match palette.mode {
                 ThemeMode::Light => HighlightTheme::default_light(),
                 ThemeMode::Dark => HighlightTheme::default_dark(),
             };
-            assert_eq!(**highlight, *expected, "{}: syntax tokens use the Kit mode default", palette.id);
+            assert_eq!(highlight, *expected, "{}: syntax tokens use the Kit mode default", palette.id);
         }
     });
 }

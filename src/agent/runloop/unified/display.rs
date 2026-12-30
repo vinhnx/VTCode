@@ -1,5 +1,5 @@
 use crate::agent::runloop::unified::shell::{detect_explicit_run_command, strip_run_command_prefixes};
-use anstyle::{AnsiColor, Color as AnsiColorEnum, Effects, Reset, Style as AnsiStyle};
+use crate::agent::runloop::unified::tool_summary::render_command_segment;
 use anyhow::{Context, Result};
 use std::path::Path;
 use vtcode_commons::diff_theme::DiffPalette;
@@ -10,9 +10,10 @@ use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::config::{ConfigService, ConfigWriteRequest, ConfigWriteStrategy, ConfigWriteTarget};
 use vtcode_core::utils::dot_config::update_theme_preference;
+use vtcode_core::utils::style_helpers::{ColorPalette, render_styled};
+use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
-use vtcode_ui::tui::ui::shell_syntax::{is_bash_keyword, is_command_separator, tokenize_preserve_whitespace};
 
 pub(crate) async fn persist_theme_preference(
     renderer: &mut AnsiRenderer,
@@ -64,16 +65,20 @@ pub(crate) fn persist_diff_palette(
     if let Some(vt_cfg) = vt_cfg {
         vt_cfg.ui.diff_palette = palette;
     }
-    let saved = ConfigManager::load_from_workspace(workspace)
-        .context("Failed to load configuration for diff palette update")
-        .and_then(|manager| {
-            let value = toml::Value::try_from(palette).context("Failed to serialize the diff palette")?;
-            write_explicit_choice(&manager, workspace, "ui.diff_palette", value)
-        });
+    let saved = toml::Value::try_from(palette)
+        .context("Failed to serialize the diff palette")
+        .and_then(|value| persist_choice(workspace, "ui.diff_palette", value));
     if let Err(err) = saved {
         renderer.line(MessageStyle::Error, &format!("Failed to persist diff palette in vtcode.toml: {err:#}"))?;
     }
     Ok(())
+}
+
+/// Save one setting of the workspace, or of the user when only they have a file.
+pub(crate) fn persist_choice(workspace: &Path, path: &str, value: toml::Value) -> Result<()> {
+    let manager = ConfigManager::load_from_workspace(workspace)
+        .with_context(|| format!("Failed to load configuration to update {path}"))?;
+    write_explicit_choice(&manager, workspace, path, value)
 }
 
 /// Write `value` even when it equals the default, which a sparse save drops.
@@ -133,49 +138,6 @@ pub(crate) fn reset_inline_input(handle: &InlineHandle, placeholder: Option<Stri
     handle.set_placeholder(placeholder);
 }
 
-fn style_for_token(token: &str, expect_command: &mut bool) -> Option<AnsiStyle> {
-    if token.trim().is_empty() {
-        return None;
-    }
-    if is_command_separator(token) {
-        *expect_command = true;
-        return None;
-    }
-    if token.starts_with('"') || token.starts_with('\'') || token.ends_with('"') || token.ends_with('\'') {
-        *expect_command = false;
-        return Some(AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Yellow))));
-    }
-    if token.starts_with('$') || token.contains("=$") || token.starts_with("${") {
-        *expect_command = false;
-        return Some(AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Yellow))));
-    }
-    if token.starts_with('-') && token.len() > 1 {
-        *expect_command = false;
-        return Some(AnsiStyle::new().fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Red))));
-    }
-    if is_bash_keyword(token) {
-        *expect_command = true;
-        return Some(
-            AnsiStyle::new()
-                .fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Blue)))
-                .effects(Effects::BOLD),
-        );
-    }
-    if *expect_command {
-        *expect_command = false;
-        return Some(
-            AnsiStyle::new()
-                .fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::Green)))
-                .effects(Effects::BOLD),
-        );
-    }
-    Some(
-        AnsiStyle::new()
-            .fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::White)))
-            .effects(Effects::DIMMED),
-    )
-}
-
 fn strip_matching_backticks(input: &str) -> &str {
     strip_enclosing_backticks(input).map_or(input, |(inner, _, _)| inner)
 }
@@ -195,29 +157,23 @@ fn strip_enclosing_backticks(input: &str) -> Option<(&str, usize, usize)> {
     }
 }
 
+/// `command` in the code theme, like the commands the agent runs.
 fn highlight_shell_command(command: &str) -> String {
     let command = strip_matching_backticks(command);
-    if !is_valid_bash_grammar(command) {
-        return command.to_string();
-    }
-    let mut rendered = String::with_capacity(command.len() + 32);
-    let mut expect_command = true;
-    for token in tokenize_preserve_whitespace(command) {
-        if let Some(style) = style_for_token(token, &mut expect_command) {
-            rendered.push_str(&style.to_string());
-            rendered.push_str(token);
-            rendered.push_str(&Reset.to_string());
-        } else {
-            rendered.push_str(token);
-        }
-    }
-    rendered
+    let palette = ColorPalette::default();
+    let command_color = theme::active_styles().primary.get_fg_color().unwrap_or(palette.success);
+    render_command_segment(command, command_color, palette.muted, true)
 }
 
 fn is_valid_bash_grammar(command: &str) -> bool {
     parse_shell_commands_tree_sitter(command)
         .map(|commands| !commands.is_empty())
         .unwrap_or(false)
+}
+
+/// Text around a command that is not part of it.
+fn quiet(text: &str) -> String {
+    render_styled(text, ColorPalette::default().muted, None)
 }
 
 fn highlight_shell_user_input(message: &str) -> Option<String> {
@@ -235,10 +191,7 @@ fn highlight_shell_user_input(message: &str) -> Option<String> {
             return None;
         }
         let prefix_len = rest.len() - rest.trim_start().len();
-        let prefix_style = AnsiStyle::new()
-            .fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::White)))
-            .effects(Effects::DIMMED);
-        let prefix = format!("{}{}!{}{}", prefix_style, &message[..leading_ws_bytes], &rest[..prefix_len], Reset);
+        let prefix = quiet(&format!("{}!{}", &message[..leading_ws_bytes], &rest[..prefix_len]));
         return Some(format!("{}{}", prefix, highlight_shell_command(command)));
     }
 
@@ -248,10 +201,7 @@ fn highlight_shell_user_input(message: &str) -> Option<String> {
             return None;
         }
         let prefix = &trimmed[..prefix_end];
-        let prefix_style = AnsiStyle::new()
-            .fg_color(Some(AnsiColorEnum::Ansi(AnsiColor::White)))
-            .effects(Effects::DIMMED);
-        let prefix_rendered = format!("{}{}{}{}", prefix_style, &message[..leading_ws_bytes], prefix, Reset);
+        let prefix_rendered = quiet(&format!("{}{}", &message[..leading_ws_bytes], prefix));
         return Some(format!("{}{}", prefix_rendered, highlight_shell_command_preserve_text(command)));
     }
 
@@ -379,9 +329,48 @@ mod tests {
     #[test]
     fn highlights_bang_prefix_user_input() {
         let highlighted = highlight_shell_user_input("!echo $HOME").expect("should highlight");
-        assert!(highlighted.contains("!"));
-        assert!(highlighted.contains("echo"));
-        assert!(highlighted.contains("$HOME"));
+        assert_eq!(strip_ansi(&highlighted), "!echo $HOME");
+    }
+
+    /// A typed command and one the agent runs share the code theme's colors.
+    #[test]
+    #[serial_test::serial]
+    fn typed_commands_take_the_code_theme() {
+        use vtcode_commons::color_policy::{ColorOutputPolicy, ColorOutputPolicySource, set_color_output_policy};
+        use vtcode_ui::tui::ui::code_theme::{CodeThemeSelection, code_theme_selection, set_code_theme_selection};
+
+        let original_colors = vtcode_commons::color_policy::current_color_output_policy();
+        let original_theme = theme::active_theme_id();
+        let original_code_theme = code_theme_selection();
+        let render = |enabled, code_theme: &str| {
+            set_color_output_policy(ColorOutputPolicy {
+                enabled,
+                source: ColorOutputPolicySource::CliColorAlways,
+            });
+            let config = vtcode_core::config::SyntaxHighlightingConfig {
+                dark_theme: code_theme.to_owned(),
+                ..Default::default()
+            };
+            set_code_theme_selection(CodeThemeSelection::from_config(&config));
+            highlight_shell_user_input("!echo \"hi\" | wc -c").expect("should highlight")
+        };
+        theme::set_active_theme("ciapre-dark").expect("theme");
+
+        let nord = render(true, "nord");
+        let dracula = render(true, "dracula");
+        let lines = highlight_shell_user_input("!make  -j2\nmake install # done").expect("should highlight");
+        let plain = render(false, "nord");
+
+        set_color_output_policy(original_colors);
+        theme::set_active_theme(&original_theme).expect("theme");
+        set_code_theme_selection(original_code_theme);
+        assert!(nord.contains("38;2;163;190;140"), "Nord's string color: {nord:?}");
+        assert_ne!(nord, dracula);
+        assert_eq!(strip_ansi(&lines), "!make  -j2\nmake install # done", "every line and space stays");
+        let second_line = lines.split_once('\n').expect("two lines").1;
+        assert!(second_line.contains("38;2;80;250;123mmake"), "Dracula's function color: {lines:?}");
+        assert_eq!(strip_ansi(&nord), "!echo \"hi\" | wc -c");
+        assert_eq!(plain, "!echo \"hi\" | wc -c", "no color codes when color is off");
     }
 
     #[test]

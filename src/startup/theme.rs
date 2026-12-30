@@ -7,6 +7,7 @@ use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::load_user_config;
 use vtcode_core::utils::dot_config::DotConfig;
 use vtcode_tui_runtime::ui::theme::{self as ui_theme, DEFAULT_THEME_ID};
+use vtcode_ui::tui::ui::code_theme::{CodeThemeSelection, set_code_theme_selection};
 
 /// Resolved theme selection together with the user dot-config that was loaded
 /// during resolution (if available). Returning the loaded config avoids a
@@ -51,6 +52,7 @@ pub(super) async fn determine_theme(
     };
     ui_theme::set_color_accessibility_config(color_config);
     vtcode_commons::diff_theme::set_diff_palette(config.ui.diff_palette);
+    set_code_theme_selection(CodeThemeSelection::from_config(&config.syntax_highlighting));
 
     let loaded_dot = read_user_preference.then(load_user_config);
     let loaded_dot = match loaded_dot {

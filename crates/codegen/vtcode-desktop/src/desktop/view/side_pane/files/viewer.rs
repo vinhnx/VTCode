@@ -294,6 +294,7 @@ impl DesktopView {
                                 Diff::new(viewer),
                                 &self.preferences.diff,
                                 self.preferences.diff.soft_wrap(),
+                                cx,
                             )
                             .header_visible(false)
                             .border_0(),

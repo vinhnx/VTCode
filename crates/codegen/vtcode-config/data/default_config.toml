@@ -453,8 +453,9 @@ trajectory_enabled = true
 # Enable syntax highlighting for code in tool output
 enabled = true
 
-# Theme for syntax highlighting
-theme = "base16-ocean.dark"
+# Code themes for light and dark UI themes ("auto" follows the UI theme)
+light_theme = "vitesse-light"
+dark_theme = "ciapre-dark"
 
 # Cache syntax highlighting themes for performance
 cache_themes = true

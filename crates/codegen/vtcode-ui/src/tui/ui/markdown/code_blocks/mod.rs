@@ -564,9 +564,8 @@ fn try_highlight(
         }
     }
 
-    let rendered = syntax_highlight::highlight_code_to_anstyle_line_segments(code, language, &config.theme, true);
-
-    Some(rendered)
+    let theme = syntax_highlight::get_active_syntax_theme();
+    Some(syntax_highlight::highlight_code_to_anstyle_line_segments(code, language, theme, true))
 }
 
 #[derive(Clone, Debug)]

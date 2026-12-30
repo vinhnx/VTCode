@@ -111,24 +111,6 @@ pub struct RenderMarkdownOptions {
     pub on_terminal_background: bool,
 }
 
-/// Highlight configuration for TUI-rendered markdown code blocks.
-///
-/// The TUI owns the code palette: the syntax theme that matches the active UI
-/// theme keeps code legible against the terminal background, so the palette
-/// follows the UI theme rather than a fixed name. The user's configuration
-/// still decides whether highlighting happens at all and which languages are
-/// eligible.
-pub fn theme_matched_highlight_config(user: &SyntaxHighlightingConfig) -> SyntaxHighlightingConfig {
-    SyntaxHighlightingConfig {
-        enabled: user.enabled,
-        theme: crate::tui::ui::syntax_highlight::get_active_syntax_theme().to_string(),
-        cache_themes: user.cache_themes,
-        max_file_size_mb: user.max_file_size_mb,
-        enabled_languages: user.enabled_languages.clone(),
-        highlight_timeout_ms: user.highlight_timeout_ms,
-    }
-}
-
 /// Render markdown text to styled lines that can be written to the terminal renderer.
 fn render_markdown_to_lines(
     source: &str,

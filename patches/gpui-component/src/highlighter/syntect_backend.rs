@@ -156,6 +156,8 @@ fn semantic_name(scope: Scope) -> Option<&'static str> {
 
     let name = if is("punctuation.definition.string")
         || is("punctuation.definition.comment")
+        || is("punctuation.definition.inserted")
+        || is("punctuation.definition.deleted")
         || is("invalid")
         || is("meta")
         || is("source")
@@ -245,6 +247,10 @@ fn semantic_name(scope: Scope) -> Option<&'static str> {
         "property"
     } else if is("variable") {
         "variable"
+    } else if is("markup.inserted") {
+        "diff.plus"
+    } else if is("markup.deleted") {
+        "diff.minus"
     } else if is("markup.bold") {
         "emphasis.strong"
     } else if is("markup.italic") {
@@ -540,6 +546,11 @@ mod tests {
         assert!(rust.contains(&("keyword", "fn".to_owned())), "{rust:?}");
         assert!(rust.contains(&("function", "main".to_owned())), "{rust:?}");
         assert!(rust.contains(&("number", "42".to_owned())), "{rust:?}");
+
+        let diff = names("diff", "@@ -1 +1 @@\n-old\n+new\n same\n");
+        assert!(diff.iter().any(|(name, text)| *name == "diff.minus" && text.trim_end() == "-old"), "{diff:?}");
+        assert!(diff.iter().any(|(name, text)| *name == "diff.plus" && text.trim_end() == "+new"), "{diff:?}");
+        assert!(!diff.iter().any(|(_, text)| text.contains("same")), "{diff:?}");
     }
 
     #[test]

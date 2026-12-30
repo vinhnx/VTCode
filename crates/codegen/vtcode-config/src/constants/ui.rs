@@ -91,6 +91,9 @@ pub fn agent_mode_hue(mode: &str) -> Option<&'static str> {
 
 // Theme and color constants
 pub const THEME_MIN_CONTRAST_RATIO: f32 = 4.5;
+/// Code themes used until another one is chosen.
+pub const DEFAULT_LIGHT_CODE_THEME: &str = "vitesse-light";
+pub const DEFAULT_DARK_CODE_THEME: &str = "ciapre-dark";
 /// WCAG AAA floor applied when `ui.high_contrast_mode` is enabled.
 pub const THEME_HIGH_CONTRAST_RATIO: f32 = 7.0;
 /// Luminance where white and black text reach the same WCAG contrast ratio;

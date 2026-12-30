@@ -261,6 +261,7 @@ fn code_block_style_with_limit(cx: &gpui_kit::App, max_height_rems: Option<f32>)
         .text_size(cx.theme().mono_font_size)
         .line_height(relative(1.6))
         .bg(code_background)
+        .when_some(super::themes::active_code_surface(cx), |this, surface| this.text_color(surface.foreground))
         .border_1()
         .border_color(colors.border)
         .rounded(cx.theme().radius_lg)
@@ -396,6 +397,7 @@ struct MarkdownStyleKey {
     secondary: gpui_kit::Hsla,
     table_head: gpui_kit::Hsla,
     popover: gpui_kit::Hsla,
+    code_surface: Option<super::themes::CodeSurface>,
     mono_font_family: String,
     mono_font_size: gpui_kit::Pixels,
     radius_lg: gpui_kit::Pixels,
@@ -429,6 +431,7 @@ fn markdown_style_key(cx: &gpui_kit::App, capped: bool) -> MarkdownStyleKey {
         secondary: colors.secondary,
         table_head: colors.table_head,
         popover: colors.popover,
+        code_surface: super::themes::active_code_surface(cx),
         mono_font_family: theme.mono_font_family.to_string(),
         mono_font_size: theme.mono_font_size,
         radius_lg: theme.radius_lg,
@@ -652,7 +655,7 @@ fn harden_transcript_text_view(text_view: TextView) -> TextView {
 /// header read this so a future fill change cannot strand the pill on the
 /// old color.
 fn code_background_color(cx: &gpui_kit::App) -> gpui_kit::Hsla {
-    cx.theme().colors.secondary
+    super::themes::active_code_surface(cx).map_or(cx.theme().colors.secondary, |surface| surface.background)
 }
 
 /// Fade-in length for streamed transcript chunks. Matches Kit's own

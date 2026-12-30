@@ -235,6 +235,8 @@ impl DesktopView {
             }
         });
         let (chat_width_select, chat_width_subscription) = Self::build_chat_width_select(&preferences, window, cx);
+        let light_code_theme = Self::build_code_theme_select(&preferences, ThemeMode::Light, window, cx);
+        let dark_code_theme = Self::build_code_theme_select(&preferences, ThemeMode::Dark, window, cx);
         let destination = preferences.file_open_destination();
         let offered = preferences::FileOpenDestination::offered(destination, &[]);
         let file_destination_select = cx.new(|cx| {
@@ -395,6 +397,8 @@ impl DesktopView {
                 _ui_language_subscription: ui_language_subscription,
                 chat_width_select,
                 _chat_width_subscription: chat_width_subscription,
+                light_code_theme,
+                dark_code_theme,
                 file_destination_select,
                 _file_destination_subscription: file_destination_subscription,
                 cli_terminal_select,

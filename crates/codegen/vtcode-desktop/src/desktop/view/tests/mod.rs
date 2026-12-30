@@ -783,6 +783,7 @@ mod change_card_alignment;
 mod change_cards;
 mod change_navigation;
 mod chat_width;
+mod code_theme;
 mod command_output_view;
 mod composer_alignment;
 mod composer_font_scale;

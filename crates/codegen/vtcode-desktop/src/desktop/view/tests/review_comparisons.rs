@@ -530,3 +530,23 @@ fn a_card_never_selects_another_file_of_the_same_name(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn the_diff_and_its_raw_fallback_follow_the_code_theme(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut requests = cx.update(|cx| arm_review_backend(&view, cx));
+    cx.update_window(window, |_, window, cx| view.update(cx, |view, cx| view.open_workspace_review(window, cx)))
+        .unwrap();
+    // A patch the viewer cannot parse shows as raw text.
+    for (patch, shown) in [
+        (FIRST, "workspace-review-diff"),
+        ("partial patch\n", "workspace-review-raw"),
+    ] {
+        view.update(cx, |view, cx| view.refresh_workspace_review(cx));
+        let (_, params) = next_request(&mut requests);
+        let result = WorkspaceReviewResult { patch: Some(patch.into()), ..Default::default() };
+        view.update(cx, |view, cx| respond(view, &params, result, cx));
+        code_theme::assert_follows_code_theme(window, &view, shown, cx);
+    }
+}

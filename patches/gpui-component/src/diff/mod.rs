@@ -254,6 +254,8 @@ pub struct Diff {
     on_text_hover: Option<TextHoverHandler>,
     on_text_click: Option<TextClickHandler>,
     text_cursor: Option<gpui::CursorStyle>,
+    muted_foreground: Option<Hsla>,
+    sign_colors: Option<(Hsla, Hsla)>,
 }
 
 fn file_renderer<F, E>(render: F) -> FileRenderer
@@ -294,7 +296,21 @@ impl Diff {
             on_text_hover: None,
             on_text_click: None,
             text_cursor: None,
+            muted_foreground: None,
+            sign_colors: None,
         }
+    }
+    /// Colors line numbers, hunk labels and other quiet text, for a Diff with
+    /// a background of its own. Default is the theme's muted foreground.
+    pub fn muted_foreground(mut self, color: Hsla) -> Self {
+        self.muted_foreground = Some(color);
+        self
+    }
+    /// Colors the signs of removed and added lines. Default is the theme's
+    /// danger and success, which also tint the lines.
+    pub fn change_sign_colors(mut self, removed: Hsla, added: Hsla) -> Self {
+        self.sign_colors = Some((removed, added));
+        self
     }
     /// Shows the original and modified line-number lanes. Default is true.
     pub fn line_number(mut self, value: bool) -> Self {
@@ -707,6 +723,10 @@ fn render_diff(
         on_line_hover: props.on_line_hover,
         on_text_click: props.on_text_click,
         text_cursor: props.text_cursor,
+        muted_foreground: props
+            .muted_foreground
+            .unwrap_or_else(|| cx.theme().muted_foreground),
+        sign_colors: props.sign_colors,
         selection: state.selection().clone(),
         selected_lines: state.selected_lines(),
         selected: state.selected_span(),
@@ -1008,6 +1028,8 @@ struct CodePresentation {
     gutter_width: Pixels,
     rem: Pixels,
     expansion_lines: usize,
+    muted_foreground: Hsla,
+    sign_colors: Option<(Hsla, Hsla)>,
     line_number: bool,
     syntax_highlight: bool,
     header_visible: bool,
@@ -1145,7 +1167,7 @@ fn render_row(
             code.notice
                 .as_ref()
                 .and_then(|render| render(file, window, cx))
-                .unwrap_or_else(|| render_notice(file, cx))
+                .unwrap_or_else(|| render_notice(file, code.muted_foreground))
         }
         DisplayRow::Hunk { file, hunk } => render_hunk_separator(*file, *hunk, &code, cx),
         DisplayRow::Fold { file, pairs } => render_fold(*file, pairs.clone(), &code, cx),
@@ -1221,7 +1243,7 @@ fn render_hunk_separator(
         .px_3()
         .bg(cx.theme().muted.opacity(0.35))
         .text_xs()
-        .text_color(cx.theme().muted_foreground);
+        .text_color(code.muted_foreground);
     match code.hunk_separator {
         DiffHunkSeparator::Metadata => row
             .h_6()
@@ -1263,7 +1285,7 @@ fn render_fold(
             .ghost()
             .xsmall()
             .w_auto()
-            .text_color(cx.theme().muted_foreground)
+            .text_color(code.muted_foreground)
             .on_click(move |_, _, cx| {
                 state.update(cx, |state, cx| {
                     state.expand_fold(file, pairs.clone(), expansion, cx)
@@ -1334,7 +1356,7 @@ fn render_conflict(
         .px_3()
         .gap_2()
         .text_xs()
-        .text_color(cx.theme().muted_foreground)
+        .text_color(code.muted_foreground)
         .bg(conflict_tint(Some(part), cx).opacity(0.25));
     if let Some(resolution) = resolution {
         let label = match resolution {
@@ -1508,7 +1530,7 @@ fn file_header_bar(
     cx: &mut App,
 ) -> Stateful<Div> {
     let document = &code.files[file];
-    let foreground = cx.theme().muted_foreground;
+    let foreground = code.muted_foreground;
     let border = cx.theme().border;
     let collapsed = placement.collapsed;
     let content = if let Some(render) = &code.header.content {
@@ -1650,7 +1672,7 @@ fn change_statistics(document: &DiffFile) -> Option<SharedString> {
 }
 
 /// Summarizes a file without source rows: binary, metadata-only or empty.
-fn render_notice(file: &DiffFile, cx: &App) -> AnyElement {
+fn render_notice(file: &DiffFile, muted: Hsla) -> AnyElement {
     let message = if !file.has_changes() {
         t!("Diff.NoChanges")
     } else if file.is_binary() {
@@ -1666,7 +1688,7 @@ fn render_notice(file: &DiffFile, cx: &App) -> AnyElement {
         .py_2()
         .gap_1()
         .text_xs()
-        .text_color(cx.theme().muted_foreground)
+        .text_color(muted)
         .children(
             file.extended_headers()
                 .iter()
@@ -1722,7 +1744,7 @@ fn render_gutter(
                     .items_center()
                     .justify_end()
                     .text_size(code.font_size)
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(code.muted_foreground)
                     .hover(|this| this.text_color(cx.theme().foreground))
                     .role(gpui::accesskit::Role::Button)
                     .aria_label(
@@ -2107,9 +2129,13 @@ fn code_line(
             .w_4()
             .flex_shrink_0()
             .text_color(if changed {
-                status
+                match (code.sign_colors, side) {
+                    (Some((removed, _)), DiffSide::Original) => removed,
+                    (Some((_, added)), DiffSide::Modified) if conflict_part.is_none() => added,
+                    _ => status,
+                }
             } else {
-                cx.theme().muted_foreground
+                code.muted_foreground
             })
             .child(match (changed && conflict_part.is_none(), side) {
                 (false, _) => " ",
@@ -2316,7 +2342,7 @@ fn line_extras(
                 .h_6()
                 .px_3()
                 .text_xs()
-                .text_color(cx.theme().muted_foreground)
+                .text_color(code.muted_foreground)
                 .child(label)
                 .into_any_element(),
         );

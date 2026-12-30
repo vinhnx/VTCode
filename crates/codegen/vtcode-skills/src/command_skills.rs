@@ -176,7 +176,12 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "/mode [agent-name]",
         "configuration"
     ),
-    built_in_command_spec!("theme", "Switch UI theme (usage: /theme <theme-id>)", "/theme [theme-id]", "configuration"),
+    built_in_command_spec!(
+        "theme",
+        "Switch UI or code theme (usage: /theme <theme-id>, /theme code [code-theme-id])",
+        "/theme [theme-id | code [code-theme-id]]",
+        "configuration"
+    ),
     traditional_command_spec!(
         "review",
         "Review the current diff or selected files (usage: /review [instructions | --last-diff | --target <expr> | --file <path> | files...] [--style <style>])",
@@ -284,15 +289,15 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "compact",
         "Compact the current conversation immediately or manage the saved manual compaction prompt",
         "/compact [--instructions <text>] [--max-output-tokens <n>] [--reasoning-effort <none|minimal|low|medium|high|xhigh>] [--verbosity <low|medium|high>] [--native-only] | /compact edit-prompt | /compact reset-prompt",
-        "session"
+        "session",
+        aliases: ["context"]
     ),
     built_in_command_spec!("new", "Start a new session", "/new", "session"),
     built_in_command_spec!(
         "share",
         "Export the current session as JSON, Markdown, or self-contained HTML timeline (usage: /share [json|markdown|md|html|--format <fmt>])",
         "/share [json|markdown|md|html|--format <fmt>]",
-        "session",
-        aliases: ["context"]
+        "session"
     ),
     built_in_command_spec!(
         "rewind",
@@ -490,11 +495,6 @@ mod tests {
     }
 
     #[test]
-    fn models_alias_opens_the_model_picker() {
-        let model = find_command_skill_by_slash_name("models").expect("models alias");
-        assert_eq!(model.slash_name, "model");
-        assert!(model.is_built_in());
-    #[test]
     fn slash_names_and_aliases_are_unique() {
         let mut seen = std::collections::HashSet::new();
         for spec in command_skill_specs() {
@@ -504,6 +504,11 @@ mod tests {
         }
     }
 
+    #[test]
+    fn models_alias_opens_the_model_picker() {
+        let model = find_command_skill_by_slash_name("models").expect("models alias");
+        assert_eq!(model.slash_name, "model");
+        assert!(model.is_built_in());
     }
 
     #[test]
@@ -565,12 +570,12 @@ mod tests {
                 "/{removed} must not be registered; use /config instead"
             );
         }
-        let config = find_command_skill_by_slash_name("config").expect("config spec");
-        assert!(config.usage.contains("checkup"));
-    }
-}
         // Still typed by hand, so `/config` answers to them without listing them.
         for alias in ["checkup", "permissions", "tasks", "jobs", "log", "subprocess", "notify"] {
             let spec = find_command_skill_by_slash_name(alias).unwrap_or_else(|| panic!("/{alias} alias"));
             assert_eq!(spec.slash_name, "config", "/{alias} must not be a command of its own");
         }
+        let config = find_command_skill_by_slash_name("config").expect("config spec");
+        assert!(config.usage.contains("checkup"));
+    }
+}

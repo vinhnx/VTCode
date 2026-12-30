@@ -12,7 +12,10 @@
 use gpui_kit::component::diff::{
     Diff, DiffChangeIndicator, DiffFile, DiffHoverHighlight, DiffHunkSeparator, DiffInlineUnit, DiffMode, DiffState,
 };
+use gpui_kit::{App, Styled, prelude::FluentBuilder};
 use serde::{Deserialize, Serialize};
+
+use super::themes;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -254,8 +257,9 @@ pub(super) fn new_diff_state(
 
 /// Apply the persisted appearance choices to a diff element under
 /// construction. Line wrapping stays caller-owned: expanded review forces it,
-/// so the caller passes the effective value.
-pub(super) fn apply_diff_appearance(diff: Diff, prefs: &DiffPreferences, soft_wrap: bool) -> Diff {
+/// so the caller passes the effective value. A chosen code theme also brings
+/// its surface; otherwise the caller's text color stays.
+pub(super) fn apply_diff_appearance(diff: Diff, prefs: &DiffPreferences, soft_wrap: bool, cx: &App) -> Diff {
     diff.line_number(prefs.line_numbers())
         .syntax_highlight(prefs.syntax_highlight())
         .header_visible(prefs.file_headers())
@@ -264,6 +268,12 @@ pub(super) fn apply_diff_appearance(diff: Diff, prefs: &DiffPreferences, soft_wr
         .change_background(prefs.change_background())
         .hover_highlight(prefs.hover_highlight())
         .soft_wrap(soft_wrap)
+        .when_some(themes::active_code_surface(cx), |diff, surface| {
+            diff.bg(surface.background)
+                .text_color(surface.foreground)
+                .muted_foreground(surface.muted)
+                .change_sign_colors(surface.removed, surface.added)
+        })
 }
 
 #[cfg(test)]
