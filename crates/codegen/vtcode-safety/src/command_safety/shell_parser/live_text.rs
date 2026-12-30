@@ -1,9 +1,10 @@
 //! Which bytes of a script the shell acts on, and which are only data.
 //!
-//! Both preflight scanners read scripts through [`scan`], so they cannot
-//! disagree about quotes, comments, or heredocs. Where shells differ, or the
-//! text is too unusual to follow, the scan stops with [`LiveText::Ambiguous`]
-//! and the caller must treat everything after that point as live.
+//! All preflight scanners read scripts through [`scan`], so they cannot
+//! disagree about quotes, comments, or heredocs. Shells differ on a few quoting
+//! rules, so a script has several [`readings`], and a check must hold for each
+//! one. Text that no reading can follow ends the scan with
+//! [`LiveText::Ambiguous`]: the caller must treat everything after it as live.
 
 use std::ops::{ControlFlow, Range};
 
@@ -18,6 +19,9 @@ pub(super) enum LiveText {
     QuotedDollar(usize),
     /// An unquoted, unescaped byte.
     Plain(usize, u8),
+    /// A `;`, `|`, `&`, or newline outside `${…}` and comments. The same byte
+    /// follows as [`LiveText::Plain`].
+    Operator(usize),
     /// An unquoted byte after a backslash.
     Escaped(u8),
     /// The bodies announced on the line that ends at `newline`.
@@ -40,21 +44,77 @@ struct Heredoc {
     strip_tabs: bool,
 }
 
-/// First command substitution the shell would perform. After an ambiguous
+/// How one shell reads the quotes on which shells differ.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Reading {
+    /// `'` pairs in a quoted `"${x…}"`: `"${x:-don't}"` never ends in bash.
+    quoted_parameter: bool,
+    /// `'` pairs in arithmetic, subscripts, and offsets.
+    evaluated: bool,
+    /// A bare `{` in `${…}` needs its own `}`, as in zsh.
+    braces: bool,
+    /// Dash knows no escapes in `$'…'`, and drops one character of a `${…}`
+    /// that it does not support.
+    dash: bool,
+}
+
+/// Every way a shell can read `script`.
+///
+/// A reading that ends inside a quote is a syntax error, and a shell runs
+/// nothing of a line that has one. So it is left out of a one-line script,
+/// unless no reading is left. Earlier lines of a longer script do run.
+pub(super) fn readings(script: &str) -> Vec<Reading> {
+    let all = (0..16_u8).map(|bits| Reading {
+        quoted_parameter: bits & 1 != 0,
+        evaluated: bits & 2 != 0,
+        braces: bits & 4 != 0,
+        dash: bits & 8 != 0,
+    });
+    // Without these there is nothing to read in two ways.
+    if !script.contains(['\'', '{']) {
+        return all.take(1).collect();
+    }
+    if !script.contains('\n') {
+        let complete: Vec<_> = all
+            .clone()
+            .filter(|reading| scan(script, *reading, |_| ControlFlow::Continue(())) != ScanEnd::Unclosed)
+            .collect();
+        if !complete.is_empty() {
+            return complete;
+        }
+    }
+    all.collect()
+}
+
+/// How a scan ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ScanEnd {
+    Complete,
+    /// A quote or `${` is still open.
+    Unclosed,
+    /// The visitor broke off, or the text became ambiguous.
+    Stopped,
+}
+
+/// First command substitution that some shell would perform. After an ambiguous
 /// point every substitution counts, whatever quotes surround it.
 pub(crate) fn find_command_substitution(script: &str) -> Option<(SubstitutionKind, usize)> {
-    let mut found = None;
-    scan(script, |event| {
-        match event {
-            LiveText::Substitution(kind, at) => found = Some((kind, at)),
-            LiveText::Ambiguous(from) => {
-                found = substitution_after(script, from);
-            }
-            _ => return ControlFlow::Continue(()),
-        }
-        ControlFlow::Break(())
-    });
-    found
+    let _any = substitution_after(script, 0)?;
+    readings(script)
+        .into_iter()
+        .filter_map(|reading| {
+            let mut found = None;
+            let _end = scan(script, reading, |event| {
+                match event {
+                    LiveText::Substitution(kind, at) => found = Some((kind, at)),
+                    LiveText::Ambiguous(from) => found = substitution_after(script, from),
+                    _ => return ControlFlow::Continue(()),
+                }
+                ControlFlow::Break(())
+            });
+            found
+        })
+        .min_by_key(|(_, at)| *at)
 }
 
 /// First substitution from `from` on, whatever quotes surround it.
@@ -62,25 +122,28 @@ pub(super) fn substitution_after(script: &str, from: usize) -> Option<(Substitut
     (from..script.len()).find_map(|at| Some((substitution_at(script.as_bytes(), at)?, at)))
 }
 
-/// Whether the shell expands anything, or the script cannot be followed.
+/// Whether a shell expands anything, or the script cannot be followed.
 pub(super) fn has_live_expansion(script: &str) -> bool {
-    let mut found = false;
-    scan(script, |event| {
-        found = match event {
-            LiveText::Substitution(..) | LiveText::QuotedDollar(_) | LiveText::Escaped(_) | LiveText::Ambiguous(_) => {
-                true
+    readings(script).into_iter().any(|reading| {
+        let mut found = false;
+        let _end = scan(script, reading, |event| {
+            found = match event {
+                LiveText::Substitution(..)
+                | LiveText::QuotedDollar(_)
+                | LiveText::Escaped(_)
+                | LiveText::Ambiguous(_) => true,
+                LiveText::Plain(at, b'(') => !starts_command_group(script.as_bytes(), at),
+                LiveText::Plain(_, byte) => is_expansion_byte(byte),
+                LiveText::Operator(_) | LiveText::HeredocBodies { .. } => false,
+            };
+            if found {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
             }
-            LiveText::Plain(at, b'(') => !starts_command_group(script.as_bytes(), at),
-            LiveText::Plain(_, byte) => is_expansion_byte(byte),
-            LiveText::HeredocBodies { .. } => false,
-        };
-        if found {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    });
-    found
+        });
+        found
+    })
 }
 
 /// Bytes that make an unquoted word depend on expansion.
@@ -107,66 +170,160 @@ pub(super) fn starts_command_group(bytes: &[u8], at: usize) -> bool {
 
 /// Report the live text of `script` until it ends, `visit` breaks, or the
 /// script becomes ambiguous.
-pub(super) fn scan(script: &str, mut visit: impl FnMut(LiveText) -> ControlFlow<()>) {
-    let _stopped = scan_events(script.as_bytes(), &mut visit);
+pub(super) fn scan(script: &str, reading: Reading, mut visit: impl FnMut(LiveText) -> ControlFlow<()>) -> ScanEnd {
+    match scan_events(script.as_bytes(), reading, &mut visit) {
+        ControlFlow::Continue(true) => ScanEnd::Complete,
+        ControlFlow::Continue(false) => ScanEnd::Unclosed,
+        ControlFlow::Break(()) => ScanEnd::Stopped,
+    }
 }
 
-fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>) -> ControlFlow<()> {
+/// What `'` does in a [`Frame`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SingleQuote {
+    Quotes,
+    Text,
+    /// As [`Reading::quoted_parameter`] says.
+    QuotedParameter,
+    /// As [`Reading::evaluated`] says.
+    Evaluated,
+}
+
+/// An open bracket or double quote.
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    close: u8,
+    /// Whether it stands in double quotes.
+    quoted: bool,
+    single: SingleQuote,
+    /// Open `(` and `[` that are text of a `${…}`.
+    text_brackets: [usize; 2],
+    /// Whether an earlier quote of a `${…}` held a slash.
+    quoted_slash: bool,
+}
+
+impl Frame {
+    const TOP: Self = Self {
+        close: 0,
+        quoted: false,
+        single: SingleQuote::Quotes,
+        text_brackets: [0; 2],
+        quoted_slash: false,
+    };
+
+    const DOUBLE_QUOTE: Self = Self {
+        close: b'"',
+        quoted: true,
+        single: SingleQuote::Text,
+        ..Self::TOP
+    };
+
+    /// `self` as the frame of another bracket in it.
+    fn inner(self, close: u8) -> Self {
+        Self {
+            close,
+            quoted: self.quoted,
+            single: self.single,
+            ..Self::TOP
+        }
+    }
+
+    /// The bracket opened inside `outer`, whose text a shell evaluates.
+    fn evaluated(close: u8, outer: Self) -> Self {
+        Self {
+            close,
+            quoted: outer.quoted,
+            single: SingleQuote::Evaluated,
+            ..Self::TOP
+        }
+    }
+
+    /// The `${` at whose name `name` starts, opened inside `outer`.
+    fn parameter(name: &[u8], outer: Self) -> Self {
+        let single = if outer.single == SingleQuote::Evaluated || !has_word(name) {
+            SingleQuote::Evaluated
+        } else if outer.quoted {
+            SingleQuote::QuotedParameter
+        } else {
+            SingleQuote::Quotes
+        };
+        Self {
+            close: b'}',
+            quoted: outer.quoted,
+            single,
+            ..Self::TOP
+        }
+    }
+}
+
+/// Whether a word or pattern follows the parameter name that starts `text`, and
+/// not an offset, a subscript, or anything unusual.
+fn has_word(text: &[u8]) -> bool {
+    let name = match text.first() {
+        Some(b'@' | b'*') => 1,
+        _ => text
+            .iter()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+            .count(),
+    };
+    name > 0
+        && match &text[name..] {
+            [b':', operator, ..] => b"-=+?".contains(operator),
+            [operator, ..] => b"-=+?#%/^,}".contains(operator),
+            [] => false,
+        }
+}
+
+/// Length of the start of the parameter `text` up to the quote or `$` that dash
+/// drops, such as `x:$` in `${x:${y}}`.
+fn dropped_by_dash(text: &[u8]) -> Option<usize> {
+    let letters = text
+        .iter()
+        .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
+        .count();
+    let is_special = text.first().is_some_and(|byte| b"$@*#?-!".contains(byte));
+    if letters == 0 && !is_special {
+        return None;
+    }
+    let name = letters.max(1);
+    let operator = name + usize::from(text.get(name) == Some(&b':'));
+    let dropped = *text.get(operator)?;
+    (b"$\"'`\\".contains(&dropped) || (text[0] == b'$' && dropped == b'{')).then_some(operator + 1)
+}
+
+/// `Continue` holds whether every quote and `${` is closed at the end.
+fn scan_events(
+    bytes: &[u8],
+    reading: Reading,
+    visit: &mut impl FnMut(LiveText) -> ControlFlow<()>,
+) -> ControlFlow<(), bool> {
     let mut at = 0;
-    let mut in_double_quote = false;
-    // Closing bytes of the expansions open inside the current double quotes.
-    let mut quoted_closers: Vec<u8> = Vec::new();
+    let mut frames: Vec<Frame> = Vec::new();
     let mut in_comment = false;
     // `#` starts a comment only here.
     let mut at_word_start = true;
     // Unescaped `$` directly before this byte: an odd count makes `'` ANSI-C.
     let mut dollars = 0usize;
-    // Whether the current word holds a `$`, so that `[` may be a subscript.
-    let mut word_expands = false;
-    // Closing bytes of open `((`, `[`, and `${`, where `<<` can be a shift.
-    let mut closers: Vec<u8> = Vec::new();
-    // Depth of `closers` around the outermost arithmetic, `${`, or subscript.
-    // Shells differ there on whether single quotes stop expansion.
-    let mut unclear_quotes: Option<usize> = None;
     let mut heredocs: Vec<Heredoc> = Vec::new();
     let mut unclear_heredoc = false;
 
     while let Some(&byte) = bytes.get(at) {
-        if let Some(kind) = substitution_at(bytes, at) {
-            visit(LiveText::Substitution(kind, at))?;
-        }
-        if in_double_quote {
-            match byte {
-                b'\\' => at += 1,
-                b'"' if quoted_closers.is_empty() => in_double_quote = false,
-                // Such a quote can close the outer one, nest, or be plain text.
-                b'"' | b'\'' if !quoted_closers.is_empty() => {
-                    let Some(end) = plain_quote_end(bytes, at) else {
-                        return visit(LiveText::Ambiguous(at));
-                    };
-                    at = end;
-                    continue;
-                }
-                b'$' => {
-                    visit(LiveText::QuotedDollar(at))?;
-                    if let Some((close, opener)) = expansion_opener(bytes, at) {
-                        quoted_closers.extend(close);
-                        at = opener;
-                    }
-                }
-                _ => track_nesting(&mut quoted_closers, byte),
-            }
-            at += 1;
-            continue;
-        }
+        let frame = frames.last().copied().unwrap_or(Frame::TOP);
         if in_comment && byte != b'\n' {
+            if let Some(kind) = substitution_at(bytes, at) {
+                visit(LiveText::Substitution(kind, at))?;
+            }
             visit(LiveText::Plain(at, byte))?;
             at += 1;
             continue;
         }
+        if let Some(kind) = substitution_at(bytes, at) {
+            visit(LiveText::Substitution(kind, at))?;
+        }
         if byte == b'\\' {
             // An escaped newline disappears, so the word around it goes on.
-            if let Some(&escaped) = bytes.get(at + 1)
+            if !frame.quoted
+                && let Some(&escaped) = bytes.get(at + 1)
                 && escaped != b'\n'
             {
                 visit(LiveText::Escaped(escaped))?;
@@ -181,48 +338,101 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
         let after_dollar = dollars % 2 == 1;
         at_word_start = is_word_boundary(byte);
         dollars = if byte == b'$' { dollars + 1 } else { 0 };
-        word_expands = byte == b'$' || (word_expands && !word_started_here);
+        let quotes = match frame.single {
+            SingleQuote::Quotes => true,
+            SingleQuote::Text => false,
+            SingleQuote::QuotedParameter => reading.quoted_parameter,
+            SingleQuote::Evaluated => reading.evaluated,
+        };
+        if byte == b'\'' && quotes {
+            let ansi = after_dollar && !frame.quoted && !reading.dash;
+            let Some(end) = single_quoted_end(bytes, at + 1, ansi) else {
+                visit(LiveText::Ambiguous(at))?;
+                return ControlFlow::Continue(false);
+            };
+            // These quotes only pair: some shell still expands the text. Zsh
+            // does so for `$'…'` in a `${…}` inside another one, and bash 3.2
+            // from a slash in `${x/'…'}` on.
+            let slash = frame.quoted_slash || bytes[at..end].contains(&b'/');
+            if let Some(frame) = frames.last_mut() {
+                frame.quoted_slash = slash;
+            }
+            let expanded = frame.single != SingleQuote::Quotes
+                || (frame.close == b'}'
+                    && (slash || (after_dollar && frames.iter().filter(|frame| frame.close == b'}').count() > 1)));
+            if expanded {
+                for inner in at..end {
+                    if let Some(kind) = substitution_at(bytes, inner) {
+                        visit(LiveText::Substitution(kind, inner))?;
+                    }
+                }
+            }
+            at = end;
+            continue;
+        }
+        if matches!(byte, b')' | b']') && frame.close == b'}' {
+            let bracket = usize::from(byte == b']');
+            if frame.text_brackets[bracket] == 0 && frames.iter().any(|frame| frame.close == byte) {
+                // Bash ends `$[` or `$((` here, but not a subscript.
+                visit(LiveText::Ambiguous(at))?;
+                return ControlFlow::Break(());
+            }
+            if let Some(frame) = frames.last_mut() {
+                frame.text_brackets[bracket] = frame.text_brackets[bracket].saturating_sub(1);
+            }
+        }
+        if byte == frame.close {
+            let _closed = frames.pop();
+        } else if byte == b'"' {
+            frames.push(Frame::DOUBLE_QUOTE);
+        } else {
+            let doubled = byte == b'(' && bytes.get(skip_continuations(bytes, at + 1)) == Some(&b'(');
+            let expands = after_dollar && (byte != b'(' || doubled);
+            match byte {
+                b'{' if expands => {
+                    let name = &bytes[at + 1..];
+                    frames.push(Frame::parameter(name, frame));
+                    if reading.dash
+                        && !has_word(name)
+                        && let Some(length) = dropped_by_dash(name)
+                    {
+                        at += 1 + length;
+                        continue;
+                    }
+                }
+                b'(' | b'[' if expands => frames.push(Frame::evaluated(closing(byte), frame)),
+                // Only an expansion starts anything directly in double quotes.
+                _ if frame.close == b'"' => {}
+                b'{' if frame.close == b'}' && reading.braces => frames.push(frame.inner(b'}')),
+                b'(' | b'[' if frame.close == b'}' => {
+                    if let Some(frame) = frames.last_mut() {
+                        frame.text_brackets[usize::from(byte == b'[')] += 1;
+                    }
+                }
+                b'(' if doubled => frames.push(Frame::evaluated(b')', frame)),
+                b'(' if !frames.is_empty() => frames.push(frame.inner(b')')),
+                b'[' if frame.single != SingleQuote::Evaluated && is_test_or_pattern(bytes, at) => {
+                    frames.push(frame.inner(b']'));
+                }
+                b'[' => frames.push(Frame::evaluated(b']', frame)),
+                _ => {}
+            }
+        }
+        if frame.quoted || byte == b'"' {
+            if byte == b'$' {
+                visit(LiveText::QuotedDollar(at))?;
+            }
+            at += 1;
+            continue;
+        }
+
         match byte {
-            b'\'' if unclear_quotes.is_some() => {
-                let Some(end) = plain_quote_end(bytes, at) else {
-                    return visit(LiveText::Ambiguous(at));
-                };
-                at = end;
-                continue;
-            }
-            b'\'' => {
-                let Some(end) = single_quoted_end(bytes, at + 1, after_dollar) else {
-                    return visit(LiveText::Ambiguous(at));
-                };
-                at = end;
-                continue;
-            }
-            b'"' => in_double_quote = true,
-            b'#' if word_started_here => {
-                // `((` may turn out to be two subshells, which allow comments.
-                if !closers.is_empty() {
-                    return visit(LiveText::Ambiguous(at));
-                }
-                in_comment = true;
-            }
-            b'(' if bytes.get(skip_continuations(bytes, at + 1)) == Some(&b'(') => {
-                unclear_quotes = unclear_quotes.or(Some(closers.len()));
-                closers.push(b')');
-            }
-            b'(' if !closers.is_empty() => closers.push(b')'),
-            b'[' => {
-                if word_expands {
-                    unclear_quotes = unclear_quotes.or(Some(closers.len()));
-                }
-                closers.push(b']');
-            }
-            b'{' if after_dollar => {
-                unclear_quotes = unclear_quotes.or(Some(closers.len()));
-                closers.push(b'}');
-            }
-            _ if closers.last() == Some(&byte) => {
-                let _closed = closers.pop();
-                unclear_quotes = unclear_quotes.filter(|depth| closers.len() > *depth);
+            // `((` may turn out to be two subshells, which allow comments.
+            // After `)`, only a subshell allows one: `a=(b)#c` is a word.
+            b'#' if word_started_here && frames.is_empty() && !bytes[..at].ends_with(b")") => in_comment = true,
+            b'#' if word_started_here && frames.iter().all(|frame| frame.close != b'}') => {
+                visit(LiveText::Ambiguous(at))?;
+                return ControlFlow::Break(());
             }
             b'<' if bytes[at..].starts_with(b"<<<") => {
                 at += 3;
@@ -230,7 +440,7 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
             }
             b'<' if bytes[at..].starts_with(b"<<") => {
                 match heredoc_opener(bytes, at + 2) {
-                    Some((heredoc, end)) if closers.is_empty() => {
+                    Some((heredoc, end)) if frames.is_empty() => {
                         heredocs.push(heredoc);
                         at_word_start = false;
                         at = end;
@@ -245,15 +455,17 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
             b'\n' => {
                 in_comment = false;
                 let body = at + 1;
-                if unclear_heredoc || (!heredocs.is_empty() && !closers.is_empty()) {
-                    return visit(LiveText::Ambiguous(body));
+                if unclear_heredoc || (!heredocs.is_empty() && !frames.is_empty()) {
+                    visit(LiveText::Ambiguous(body))?;
+                    return ControlFlow::Break(());
                 }
                 if !heredocs.is_empty() {
                     let all_literal = heredocs.iter().all(|heredoc| heredoc.literal);
                     let mut end = body;
                     for heredoc in heredocs.drain(..) {
                         let Some(range) = heredoc_body(bytes, end, &heredoc) else {
-                            return visit(LiveText::Ambiguous(end));
+                            visit(LiveText::Ambiguous(end))?;
+                            return ControlFlow::Break(());
                         };
                         end = range.end;
                         if !heredoc.literal {
@@ -267,10 +479,25 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
             }
             _ => {}
         }
+        if matches!(byte, b';' | b'|' | b'&' | b'\n') && frames.iter().all(|frame| frame.close != b'}') {
+            visit(LiveText::Operator(at))?;
+        }
         visit(LiveText::Plain(at, byte))?;
         at += 1;
     }
-    ControlFlow::Continue(())
+    ControlFlow::Continue(frames.iter().all(|frame| !matches!(frame.close, b'"' | b'}')))
+}
+
+fn closing(open: u8) -> u8 {
+    if open == b'(' { b')' } else { b']' }
+}
+
+/// Whether the `[` at `at` is a test command or starts a word, as a glob does.
+/// After a name, or first in an array value, a shell evaluates a subscript.
+fn is_test_or_pattern(bytes: &[u8], at: usize) -> bool {
+    matches!(bytes.get(at + 1), Some(b' ' | b'\t' | b'\n' | b'['))
+        || (at > 0 && bytes[at - 1] == b'[')
+        || !(at > 0 && (bytes[at - 1].is_ascii_alphanumeric() || b"_($])}@*?!#-".contains(&bytes[at - 1])))
 }
 
 /// Whether a substitution starts at `at`. The scan goes on inside arithmetic,
@@ -328,52 +555,6 @@ fn is_arithmetic(bytes: &[u8], open: usize) -> bool {
     false
 }
 
-/// Closing bytes of the `${`, `$[`, or `$((` that starts at `at`, and the offset
-/// of its last byte.
-fn expansion_opener(bytes: &[u8], at: usize) -> Option<(&'static [u8], usize)> {
-    let open = skip_continuations(bytes, at + 1);
-    match bytes.get(open)? {
-        b'{' => Some((b"}", open)),
-        b'[' => Some((b"]", open)),
-        b'(' => {
-            let second = skip_continuations(bytes, open + 1);
-            (bytes.get(second) == Some(&b'(')).then_some((b"))", second))
-        }
-        _ => None,
-    }
-}
-
-/// Follow `byte` inside the innermost expansion of `closers`.
-fn track_nesting(closers: &mut Vec<u8>, byte: u8) {
-    match (closers.last(), byte) {
-        (Some(b'}'), b'{') | (Some(b']'), b'[') | (Some(b')'), b'(') => closers.extend_from_within(closers.len() - 1..),
-        (Some(close), _) if *close == byte => {
-            let _closed = closers.pop();
-        }
-        _ => {}
-    }
-}
-
-/// Offset after the quoted text that starts at `at`, when that text is so plain
-/// that the script reads the same whether or not its quotes count.
-fn plain_quote_end(bytes: &[u8], at: usize) -> Option<usize> {
-    let quote = bytes.get(at)?;
-    let text = bytes.get(at + 1..)?;
-    let length = text.iter().position(|byte| byte == quote)?;
-    let text = &text[..length];
-    text.iter()
-        .enumerate()
-        .all(|(index, byte)| match byte {
-            // A simple variable. A `$` before anything else can open an
-            // expansion or, before the closing quote, an ANSI-C string.
-            b'$' => text
-                .get(index + 1)
-                .is_some_and(|next| next.is_ascii_alphanumeric() || *next == b'_'),
-            _ => byte.is_ascii_alphanumeric() || b" _-./,:%+=@!~^*?".contains(byte),
-        })
-        .then_some(at + length + 2)
-}
-
 /// The shell removes a backslash and newline before it reads tokens.
 fn skip_continuations(bytes: &[u8], mut at: usize) -> usize {
     while bytes.get(at..).is_some_and(|rest| rest.starts_with(b"\\\n")) {
@@ -386,18 +567,12 @@ fn is_word_boundary(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'(' | b')' | b'<' | b'>')
 }
 
-/// Offset after the closing quote. `None` when the quote never closes, or when
-/// `$'...\'` ends in one shell and goes on in another.
+/// Offset after the closing quote, or `None` when the quote never closes.
 fn single_quoted_end(bytes: &[u8], mut at: usize, ansi: bool) -> Option<usize> {
     loop {
         match bytes.get(at)? {
             b'\'' => return Some(at + 1),
-            b'\\' if ansi => {
-                if bytes.get(at + 1) == Some(&b'\'') {
-                    return None;
-                }
-                at += 2;
-            }
+            b'\\' if ansi => at += 2,
             _ => at += 1,
         }
     }

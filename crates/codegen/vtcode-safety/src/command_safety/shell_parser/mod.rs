@@ -23,6 +23,8 @@ mod approval;
 mod ast;
 mod dynamic_find;
 mod live_text;
+mod stored_code;
+mod unparsed;
 mod zsh_code;
 
 use anyhow::Result;
@@ -33,12 +35,14 @@ pub(crate) use ast::bash_grammar_has_command_substitution;
 pub use ast::{BashNode, BashTree, prewarm_bash_parser};
 pub use dynamic_find::contains_dynamic_find_syntax;
 pub(crate) use live_text::find_command_substitution;
+pub(crate) use stored_code::{enables_stored_code, find_stored_code};
 pub(crate) use zsh_code::find_zsh_code;
 
 /// Parses a shell script into individual commands using tree-sitter bash grammar.
 ///
-/// If the grammar rejects the script or finds no command, falls back to simple
-/// tokenization.
+/// If the grammar finds no command, falls back to simple tokenization. If it
+/// finds an error, the result also holds every command between two operators,
+/// so a check of each command cannot miss one.
 ///
 /// # Example
 /// ```text
@@ -47,24 +51,36 @@ pub(crate) use zsh_code::find_zsh_code;
 /// ```
 pub fn parse_shell_commands(script: &str) -> Result<Vec<Vec<String>>, String> {
     // Input that would crash the grammar's scanner is rejected by
-    // `BashTree::parse` and lands in the basic tokenizer via the Err arm.
-    match parse_with_tree_sitter(script, false) {
-        Ok(commands) if !commands.is_empty() => return Ok(commands),
-        Ok(_) => {} // Empty result, fall through to basic parsing
-        Err(e) => {
-            tracing::debug!("Tree-sitter bash parsing failed: {}, falling back to basic tokenization", e);
+    // `BashTree::parse` and counts as unparsed here.
+    let mut commands = Vec::new();
+    let parsed = match BashTree::parse(script) {
+        Ok(tree) => {
+            collect_commands_from_node(tree.root(), &mut commands);
+            !tree.has_error()
+        }
+        Err(error) => {
+            tracing::debug!("Tree-sitter bash parsing failed: {error}, falling back to basic tokenization");
+            false
+        }
+    };
+    if commands.is_empty() {
+        commands = parse_with_basic_tokenization(script)?;
+    }
+    if !parsed {
+        for command in unparsed::commands_between_operators(script) {
+            if !commands.contains(&command) {
+                commands.push(command);
+            }
         }
     }
-
-    // Fallback to simple tokenization
-    parse_with_basic_tokenization(script)
+    Ok(commands)
 }
 
 /// Parses a shell script using tree-sitter bash grammar only (no fallback tokenization).
 ///
 /// Use this when caller behavior must be strictly gated on bash grammar validity.
 pub fn parse_shell_commands_tree_sitter(script: &str) -> Result<Vec<Vec<String>>, String> {
-    parse_with_tree_sitter(script, true)
+    parse_with_tree_sitter(script)
 }
 
 /// Returns whether a shell command contains syntax whose meaning depends on
@@ -432,11 +448,11 @@ fn first_script_operand(arguments: &[String], mut pending_values: usize) -> Opti
 }
 
 /// Parses shell script using tree-sitter bash grammar.
-fn parse_with_tree_sitter(script: &str, reject_syntax_errors: bool) -> Result<Vec<Vec<String>>, String> {
+fn parse_with_tree_sitter(script: &str) -> Result<Vec<Vec<String>>, String> {
     let tree = BashTree::parse(script)?;
 
     let mut commands = Vec::new();
-    if reject_syntax_errors && tree.has_error() {
+    if tree.has_error() {
         return Err("Shell script contains syntax errors".to_string());
     }
 

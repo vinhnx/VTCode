@@ -5,24 +5,28 @@ use std::borrow::Cow;
 use super::{other_readings, unwrap_command_prefix};
 use crate::command_safety::vanishing_words::unquote;
 
-/// Most `eval` and `trap` words in one nested script. Each can hold another
+/// Most `eval`, `trap`, and `emulate` words in one nested script. Each can hold another
 /// script, so the limit bounds the recursion.
 const MAX_BUILTIN_SCRIPTS: usize = 16;
 
 pub(in crate::command_safety) fn nests_too_many_scripts(script: &str) -> bool {
-    script.matches("eval").count() + script.matches("trap").count() > MAX_BUILTIN_SCRIPTS
+    let count: usize = ["eval", "trap", "emulate"]
+        .iter()
+        .map(|builtin| script.matches(builtin).count())
+        .sum();
+    count > MAX_BUILTIN_SCRIPTS
 }
 
 /// The script that `command` hands to a shell, without its outer quotes:
-/// `sh -c '…'`, `eval …`, or `trap '…' EXIT`.
+/// `sh -c '…'`, `eval …`, `trap '…' EXIT`, or `emulate zsh -c '…'`.
 pub(super) fn nested_script(command: &[String]) -> Option<Cow<'_, str>> {
     nested_shell_script(command)
         .map(strip_nested_script_quotes)
         .or_else(|| builtin_script(command).map(Cow::Owned))
 }
 
-/// The words that `eval` or `trap` runs as a script once they are joined with
-/// spaces. A repeated `eval` runs the same words.
+/// The words that `eval`, `trap`, or `emulate` runs as a script once they are
+/// joined with spaces. A repeated `eval` runs the same words.
 pub(in crate::command_safety) fn script_words(command: &[String]) -> Option<&[String]> {
     let (builtin, mut words) = command.split_first()?;
     match builtin.as_str() {
@@ -39,6 +43,12 @@ pub(in crate::command_safety) fn script_words(command: &[String]) -> Option<&[St
             }
             // Signals follow the handler, and `-` resets them.
             words = words.get(..1).filter(|handler| handler[0] != "-")?;
+        }
+        "emulate" => {
+            let flag = words
+                .iter()
+                .position(|word| word.starts_with('-') && !word.starts_with("--") && word.ends_with('c'))?;
+            words = words.get(flag + 1..flag + 2)?;
         }
         _ => return None,
     }

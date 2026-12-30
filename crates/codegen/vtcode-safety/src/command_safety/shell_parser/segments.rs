@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 
 use anyhow::anyhow;
 
-use super::live_text::{LiveText, scan, substitution_after};
+use super::live_text::{LiveText, Reading, ScanEnd, readings, scan, substitution_after};
 
 // === Injection detection (moved from tools::validation::commands) ===
 
@@ -54,12 +54,29 @@ pub(crate) fn substitution_error(kind: SubstitutionKind, byte_idx: usize) -> any
 
 /// Split a shell command into segments on unquoted `|` and `&` boundaries,
 /// while detecting injection patterns (`;`, backticks, `$()`, newlines).
+///
+/// Every shell must split the command the same way.
 pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>> {
+    let mut agreed: Option<Vec<String>> = None;
+    for reading in readings(command) {
+        let segments = split_reading(command, reading)?;
+        match &agreed {
+            Some(agreed) if *agreed != segments => {
+                return Err(anyhow!("shells split this command differently; use plain quotes"));
+            }
+            Some(_) => {}
+            None => agreed = Some(segments),
+        }
+    }
+    Ok(agreed.unwrap_or_default())
+}
+
+fn split_reading(command: &str, reading: Reading) -> anyhow::Result<Vec<String>> {
     let mut segments = Vec::new();
     let mut segment_start = 0usize;
     let mut rejection = None;
 
-    scan(command, |event| {
+    let end = scan(command, reading, |event| {
         let rejected = match event {
             LiveText::Substitution(kind, at) => substitution_error(kind, at),
             // Without operators or substitutions, the quotes decide nothing.
@@ -88,13 +105,18 @@ pub(crate) fn split_shell_segments(command: &str) -> anyhow::Result<Vec<String>>
                 segment_start = at + 1;
                 return ControlFlow::Continue(());
             }
-            LiveText::Plain(..) | LiveText::Escaped(_) | LiveText::QuotedDollar(_) => return ControlFlow::Continue(()),
+            LiveText::Plain(..) | LiveText::Operator(_) | LiveText::Escaped(_) | LiveText::QuotedDollar(_) => {
+                return ControlFlow::Continue(());
+            }
         };
         rejection = Some(rejected);
         ControlFlow::Break(())
     });
     if let Some(rejection) = rejection {
         return Err(rejection);
+    }
+    if end == ScanEnd::Unclosed && command.contains(['\n', ';', '|', '&']) {
+        return Err(anyhow!("a quote never closes; use plain quotes"));
     }
 
     push_segment(command, segment_start, command.len(), &mut segments);

@@ -110,9 +110,10 @@ pub fn validate_command_safety(command: &str) -> anyhow::Result<()> {
         bail!("dynamic shell expansion in find commands is not allowed");
     }
 
-    reject_zsh_code(command)?;
     shell_parser::validate_redirection_paths(command)?;
+    // A live substitution has the clearer error, so it is reported first.
     let segments = shell_parser::split_shell_segments(command)?;
+    reject_hidden_code(command)?;
 
     if let Some(dangerous) = find_dangerous_subcommand(command) {
         return Err(dangerous_command_rejection(&dangerous));
@@ -165,7 +166,7 @@ pub fn validate_shell_script(script: &str) -> anyhow::Result<()> {
     if let Some((kind, byte_idx)) = shell_parser::find_command_substitution(script) {
         return Err(shell_parser::substitution_error(kind, byte_idx));
     }
-    reject_zsh_code(script)?;
+    reject_hidden_code(script)?;
     shell_parser::validate_redirection_paths(script)?;
     let commands = shell_parser::parse_shell_commands(script)
         .map_err(|error| anyhow::anyhow!("invalid explicit shell script: {error}"))?;
@@ -184,13 +185,18 @@ pub fn validate_shell_script(script: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn reject_zsh_code(script: &str) -> anyhow::Result<()> {
-    match shell_parser::find_zsh_code(script) {
-        Some(at) => Err(anyhow::anyhow!(
+fn reject_hidden_code(script: &str) -> anyhow::Result<()> {
+    if let Some(at) = shell_parser::find_zsh_code(script) {
+        anyhow::bail!(
             "zsh can run the text at byte {at} as code (a glob qualifier or a parameter flag); quote it or list the files another way"
-        )),
-        None => Ok(()),
+        );
     }
+    if let Some(at) = shell_parser::find_stored_code(script) {
+        anyhow::bail!(
+            "a shell can run stored text because of byte {at} (an option, a prompt expansion, or a substitution in a subscript); use a literal value"
+        );
+    }
+    Ok(())
 }
 
 const DANGEROUS_COMMAND_DETECTED: &str = "Potential dangerous command detected";
@@ -206,5 +212,7 @@ fn dangerous_command_rejection(command: &[String]) -> anyhow::Error {
     }
 }
 
+#[cfg(test)]
+mod shell_text_tests;
 #[cfg(test)]
 mod tests;

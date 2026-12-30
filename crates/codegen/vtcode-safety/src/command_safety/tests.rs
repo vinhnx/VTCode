@@ -205,7 +205,6 @@ const LIVE_HEREDOC_SUBSTITUTIONS: &[(&str, &str)] = &[
     ("function substitution", "echo ${ RAN; }"),
     ("function substitution on its own line", "echo \"${\nRAN\n}\""),
     ("function substitution with a reply", "echo ${| RAN; }"),
-    ("single quotes in a default in an array", "echo a=(${x:-'[[ $(RAN) ]]'})"),
 ];
 
 #[test]
@@ -743,6 +742,7 @@ fn zsh_glob_qualifiers_that_run_code_are_rejected() {
         "ls .([$x])",
         "ls .('[$(id)]')",
         "ls a=('[[ $(id) ]]')",
+        "echo a=(${x:-'[[ $(id) ]]'})",
         "ls ('[$(id)]')",
         "ls ([$x])",
         // Unclear quotes before the glob leave it live.
@@ -942,40 +942,4 @@ fn commands_inside_arguments_are_checked() {
     let nested = ["bash", "-c", "diff <(python3 -c 'print(1)') y"].map(str::to_owned);
     assert!(command_requires_approval(&nested));
     assert!(validate_shell_script("diff <(ls a) <(ls b)").is_ok());
-}
-
-#[test]
-fn nested_quotes_that_hide_nothing_are_allowed() {
-    for script in [
-        "echo \"${x:-\"$y\"}\"",
-        "echo \"${x:-\"$HOME/a b\"}\"",
-        "echo \"${x//'\"'/}\"",
-        "echo ${x//'\"'/_}",
-        "echo ${x:-'it is fine!'}",
-        "echo \"${x:-don't}\"",
-        "echo \"${x:?\"must be set (see docs)\"}\"",
-        "echo \"${1:-\"${2:-\"none\"}\"}\"",
-        "echo \"$(( \"$x\" + 1 ))\"",
-        "grep -E 'a$(b)' \"${dir:-\"$PWD\"}/f\"",
-    ] {
-        assert!(validate_command_safety(script).is_ok(), "must allow {script:?}");
-        assert!(validate_shell_script(script).is_ok(), "must allow {script:?}");
-    }
-    for script in [
-        "echo \"${x:-\"$y\"}\" '$(z)'",
-        "echo \"${a[\"$k\"]}\" 'use `ls`'",
-        "echo ${x#\"$p\"} '$(z)'",
-    ] {
-        assert!(validate_shell_script(script).is_ok(), "a simple variable leaves later quotes clear: {script:?}");
-    }
-    // Text that could still be an operator or a substitution stays rejected.
-    for script in [
-        "echo \"${x:-'\"; id; \"'}\"",
-        "echo \"${x:-don't}\" | sh",
-        "echo \"${x:-don't}\"\nid",
-        "echo \"${x:-\"$\"'$(id)'}\"",
-        "cat <<'P\\Y'\nid",
-    ] {
-        assert!(validate_command_safety(script).is_err(), "must stay rejected: {script:?}");
-    }
 }

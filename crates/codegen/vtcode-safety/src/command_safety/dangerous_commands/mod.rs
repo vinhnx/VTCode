@@ -67,7 +67,7 @@ fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
         }
     }
 
-    if is_dangerous_to_call_with_exec(command) {
+    if is_dangerous_to_call_with_exec(command) || crate::command_safety::shell_parser::enables_stored_code(command) {
         return true;
     }
 
@@ -82,6 +82,7 @@ fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
         // cannot be admitted as safe.
         if crate::command_safety::shell_parser::find_command_substitution(script).is_some()
             || crate::command_safety::shell_parser::find_zsh_code(script).is_some()
+            || crate::command_safety::shell_parser::find_stored_code(script).is_some()
             || nests_too_many_scripts(script)
         {
             return true;
@@ -402,6 +403,7 @@ fn is_inline_code_execution(command: &[String]) -> bool {
     let arguments = &command[1..];
     match executable.as_str() {
         "eval" => !arguments.is_empty(),
+        "emulate" => script_words(command).is_some(),
         "python" | "python3" | "python.exe" | "python3.exe" => arguments.iter().any(|argument| argument == "-c"),
         "node" | "node.exe" | "ruby" | "ruby.exe" | "perl" | "perl.exe" | "osascript" => {
             arguments.iter().any(|argument| argument == "-e")
@@ -661,6 +663,9 @@ pub fn dangerous_command_reason(command: &[String]) -> Option<&'static str> {
         );
     }
     let cmd0 = command.first().map(String::as_str);
+    if crate::command_safety::shell_parser::enables_stored_code(command) {
+        return Some("this shell option runs the values of variables as code; leave it off");
+    }
     let (idx, subcommand) = if extract_command_name(cmd0.unwrap_or("")) == "git" {
         find_git_subcommand(command, GIT_GUARDED_SUBCOMMANDS)?
     } else {

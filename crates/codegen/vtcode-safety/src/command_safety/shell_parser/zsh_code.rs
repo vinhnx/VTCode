@@ -6,18 +6,24 @@
 use std::ops::ControlFlow;
 
 use super::ast::{BashNode, BashTree};
-use super::live_text::{LiveText, scan, starts_command_group};
+use super::live_text::{LiveText, Reading, readings, scan, starts_command_group};
 
 /// Offset of the first glob qualifier or parameter flag in `script` that can
 /// run code: `*(e:id:)`, `*(+name)`, `*([$x])`, `${(e)x}`, `$~x`.
 pub(crate) fn find_zsh_code(script: &str) -> Option<usize> {
-    let bytes = script.as_bytes();
     if !script.contains(['(', '~']) {
         return None;
     }
+    readings(script)
+        .into_iter()
+        .find_map(|reading| find_in_reading(script, reading))
+}
+
+fn find_in_reading(script: &str, reading: Reading) -> Option<usize> {
+    let bytes = script.as_bytes();
     let mut live = vec![false; bytes.len()];
     let mut found = None;
-    scan(script, |event| {
+    let _end = scan(script, reading, |event| {
         match event {
             LiveText::Plain(at, byte) => {
                 live[at] = true;
@@ -124,12 +130,15 @@ impl Group {
     /// `[ x = y ]` is the test command, so a plain variable counts only right
     /// after the bracket. Substitution text always does.
     fn has_code_subscript(&self) -> bool {
-        let [b'[', subscript @ ..] = self.text.as_slice() else {
+        let Some(open) = self.text.iter().position(|byte| *byte == b'[') else {
             return false;
         };
+        let subscript = &self.text[open + 1..];
         subscript.contains(&b'`')
             || subscript.windows(2).any(|pair| pair == b"$(")
-            || (subscript.contains(&b'$') && !matches!(subscript.first(), Some(b' ' | b'\t' | b'\n' | b'[')))
+            || (open == 0
+                && subscript.contains(&b'$')
+                && !matches!(subscript.first(), Some(b' ' | b'\t' | b'\n' | b'[')))
     }
 
     /// Read the qualifiers from the left. Zsh gives up on the whole group at

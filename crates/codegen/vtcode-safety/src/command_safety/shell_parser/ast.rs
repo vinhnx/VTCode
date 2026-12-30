@@ -12,7 +12,9 @@
 //! kinds, byte offsets) is not part of the contract, so the surface cannot
 //! grow into a general-purpose AST API.
 
+use super::live_text::{LiveText, readings, scan};
 use std::num::NonZeroUsize;
+use std::ops::ControlFlow;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 
@@ -78,13 +80,81 @@ impl<'a> BashTree<'a> {
         BashNode { node: self.tree.root_node(), source: self.source }
     }
 
-    /// Whether the grammar reported a syntax error anywhere in the script.
+    /// Whether the tree does not say what a shell would run: the grammar
+    /// reported a syntax error, or it misread an operator or a comment.
     ///
     /// Tree-sitter applies error recovery instead of failing, so malformed
     /// scripts parse into a tree whose error nodes must be rejected explicitly.
     #[must_use]
     pub fn has_error(&self) -> bool {
         self.tree.root_node().has_error()
+            || self.misses_operator()
+            || (self.source.contains('[') && misreads_test_operator(self.root()))
+    }
+
+    /// Whether some shell ends a command at a byte that is no operator in the
+    /// tree, as at the `;` in `echo }#; ls`, where the grammar sees a comment.
+    fn misses_operator(&self) -> bool {
+        self.source.contains([';', '|', '&', '\n'])
+            && readings(self.source).into_iter().any(|reading| {
+                let mut missed = false;
+                let _end = scan(self.source, reading, |event| {
+                    missed = match event {
+                        LiveText::Operator(at) => self.is_inside_word(at),
+                        // An unclear `#`, `)`, or `]` is a comment or an end to
+                        // one of the two parsers.
+                        // `has_misread_heredoc_delimiter` covers heredocs.
+                        LiveText::Ambiguous(at) => {
+                            let text = &self.source[at..];
+                            text.starts_with(['#', ')', ']'])
+                                && !self.source[..at].ends_with('\n')
+                                && text.contains([';', '|', '&', '\n'])
+                        }
+                        _ => false,
+                    };
+                    if missed {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                });
+                missed
+            })
+    }
+
+    /// Whether the operator at `at` lies inside a word or command of the tree.
+    fn is_inside_word(&self, at: usize) -> bool {
+        let mut node = self.tree.root_node().descendant_for_byte_range(at, at + 1);
+        // A named leaf is text, and only patterns hold operators of their own.
+        if node.is_some_and(|leaf| {
+            leaf.child_count() == 0 && leaf.is_named() && !matches!(leaf.kind(), "regex" | "extglob_pattern")
+        }) {
+            return true;
+        }
+        // A newline ends a command, but the grammar goes on if the next line
+        // starts with a backslash and newline.
+        if self.source[at..].starts_with('\n')
+            && node.is_some_and(|node| {
+                matches!(
+                    node.kind(),
+                    "command" | "declaration_command" | "unset_command" | "redirected_statement" | "file_redirect"
+                )
+            })
+        {
+            return true;
+        }
+        while let Some(outer) = node {
+            // A newline also ends the command `[`.
+            let is_open_test = outer.kind() == "test_command"
+                && self.source[at..].starts_with('\n')
+                && !self.source[outer.start_byte()..].starts_with("[[")
+                && self.source[outer.start_byte()..].starts_with('[');
+            if is_open_test || matches!(outer.kind(), "string" | "expansion") {
+                return true;
+            }
+            node = outer.parent();
+        }
+        false
     }
 }
 
@@ -166,6 +236,22 @@ impl<'a> BashNode<'a> {
             .map(|node| Self { node, source: self.source })
             .collect()
     }
+}
+
+/// Whether a `[ … ]` below `root` holds an operator. The grammar reads
+/// `[ a | b ]` as one expression, but `[` is a command and `b` runs.
+fn misreads_test_operator(root: BashNode<'_>) -> bool {
+    // Each node with whether it is part of a `[ … ]` expression.
+    let mut pending = vec![(root, false)];
+    while let Some((node, in_test)) = pending.pop() {
+        if in_test && matches!(node.kind(), "|" | "||" | "&" | "&&" | ";" | "<" | ">") {
+            return true;
+        }
+        let starts_test = node.kind() == "test_command" && !node.text().starts_with("[[");
+        let in_test = starts_test || (in_test && node.kind().ends_with("_expression"));
+        pending.extend(node.children().into_iter().map(|child| (child, in_test)));
+    }
+    false
 }
 
 /// Parses `script` into a tree-sitter bash tree, reusing the cached tree when
