@@ -48,12 +48,15 @@ struct Run {
     elapsed: Duration,
 }
 
-async fn run(max_retries: u32, stop: bool, results: Vec<Result<LLMResponse, LLMError>>) -> Run {
+/// `max_retries` of `None` runs the way subagents and skills do: through
+/// `execute_task`, with the configured `agent.max_task_retries` of one.
+async fn run(max_retries: Option<u32>, stop: bool, results: Vec<Result<LLMResponse, LLMError>>) -> Run {
     let temp = TempDir::new().unwrap();
     let mut cfg = VTCodeConfig::default();
     cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
     cfg.agent.harness.verification.default_verifier_override = Some("rustc --version".to_owned());
     cfg.automation.full_auto.max_turns = 8;
+    cfg.agent.max_task_retries = 1;
     let mut runner = Box::pin(make_runner(&temp, cfg, "request-retry")).await;
     runner.enable_full_auto(&[tools::APPLY_PATCH.into()]).await;
     runner.tool_registry.allow_all_tools().await.unwrap();
@@ -75,7 +78,11 @@ async fn run(max_retries: u32, stop: bool, results: Vec<Result<LLMResponse, LLME
         });
     }
     let started = Instant::now();
-    let result = Box::pin(runner.execute_task_with_retry(&task("Retry", "request-retry"), &[], max_retries)).await;
+    let task = task("Retry", "request-retry");
+    let result = match max_retries {
+        Some(max_retries) => Box::pin(runner.execute_task_with_retry(&task, &[], max_retries)).await,
+        None => Box::pin(runner.execute_task(&task, &[])).await.map_err(Into::into),
+    };
     let elapsed = started.elapsed();
     let requests = provider.requests.lock().clone();
     Run { temp, result, requests, elapsed }
@@ -84,7 +91,7 @@ async fn run(max_retries: u32, stop: bool, results: Vec<Result<LLMResponse, LLME
 #[tokio::test]
 async fn a_dropped_request_is_resent_with_the_conversation_intact() {
     let run = run(
-        1,
+        Some(1),
         false,
         vec![
             Ok(add_file("one.py")),
@@ -107,7 +114,7 @@ async fn a_dropped_request_is_resent_with_the_conversation_intact() {
 
 #[tokio::test]
 async fn exhausted_retries_end_the_task_without_restarting_it() {
-    let run = run(1, false, vec![Ok(add_file("one.py"))]).await;
+    let run = run(Some(1), false, vec![Ok(add_file("one.py"))]).await;
 
     assert!(run.result.is_err());
     assert_eq!(run.requests.len(), 3, "one success, then the failed request and its single retry");
@@ -121,7 +128,7 @@ async fn zero_retries_and_permanent_errors_send_the_request_once() {
         metadata: None,
     };
     for (max_retries, error) in [(0, dropped()), (2, denied)] {
-        let run = run(max_retries, false, vec![Err(error), Ok(text_response("The task is complete."))]).await;
+        let run = run(Some(max_retries), false, vec![Err(error), Ok(text_response("The task is complete."))]).await;
         assert!(run.result.is_err());
         assert_eq!(run.requests.len(), 1);
     }
@@ -130,9 +137,17 @@ async fn zero_retries_and_permanent_errors_send_the_request_once() {
 #[tokio::test]
 async fn a_stop_during_the_backoff_cancels_the_run() {
     // The first backoff lasts two seconds.
-    let run = run(2, true, vec![Err(dropped()), Ok(text_response("The task is complete."))]).await;
+    let run = run(Some(2), true, vec![Err(dropped()), Ok(text_response("The task is complete."))]).await;
 
     assert_eq!(run.result.unwrap().outcome, TaskOutcome::Cancelled);
     assert_eq!(run.requests.len(), 1);
     assert!(run.elapsed < Duration::from_millis(1900), "{:?}", run.elapsed);
+}
+
+#[tokio::test]
+async fn a_task_without_its_own_allowance_uses_the_configured_retries() {
+    let run = run(None, false, vec![Ok(add_file("one.py"))]).await;
+
+    assert!(run.result.is_err());
+    assert_eq!(run.requests.len(), 3, "one success, then the failed request and its configured retry");
 }

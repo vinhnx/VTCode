@@ -156,17 +156,18 @@ impl AgentRunner {
     }
 
     /// Execute a task, resending each model request up to `max_retries` times
-    /// after transient failures (timeouts, network errors, rate limits, 5xx).
-    /// Permanent errors, such as failed authentication, end the task at once.
+    /// instead of the configured `agent.max_task_retries`. Transient failures are
+    /// timeouts, network errors, rate limits, and 5xx; permanent errors, such as
+    /// failed authentication, end the task at once.
     pub async fn execute_task_with_retry(
         &mut self,
         task: &Task,
         contexts: &[ContextItem],
         max_retries: u32,
     ) -> VtCodeResult<TaskResults> {
-        self.request_retries = max_retries;
+        let configured = std::mem::replace(&mut self.request_retries, max_retries);
         let result = Box::pin(self.execute_task(task, contexts)).await;
-        self.request_retries = 0;
+        self.request_retries = configured;
         result.map_err(|error| {
             let error = VtCodeError::from(error);
             let category: ErrorCategory = error.category;
