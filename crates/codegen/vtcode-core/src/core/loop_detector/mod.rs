@@ -259,6 +259,20 @@ impl LoopDetector {
         // them is legitimate (build-test cycles).
         let enforce_identical = Self::should_enforce_identical_limit(tool_name) || is_verification_cmd;
 
+        let base_name = base_tool_name(tool_name);
+        let read_target = read_target_for_tool_call(tool_name, args);
+        let has_read_target = read_target.is_some();
+        // Command tools with a read target (e.g. `cat file`) are readonly
+        // exploration; command tools without one (`cargo check`) are
+        // mutating/verification actions that break the streak.
+        // Compound all-read-only verifications (`cat x; wc -l x`,
+        // `git status; git log`) count too, even with no single
+        // target — otherwise varied re-verification resets the
+        // streak every round and loops unseen.
+        let is_readonly = is_read_tool_name(base_name)
+            || (base_name == tools::UNIFIED_FILE && has_read_target)
+            || (is_command_tool_name(base_name) && (has_read_target || is_verification_cmd));
+
         if let Some(limit) = self.max_identical_call_limit
             && enforce_identical
         {
@@ -272,6 +286,12 @@ impl LoopDetector {
                     .all(|record| record.tool_name == tool_name && record.args_hash == args_hash);
 
                 if identical {
+                    if is_readonly && self.pause_read() {
+                        return Some(format!(
+                            "{READ_PAUSE_PREFIX} this is the same {tool_name} call as the one before it, so it did \
+                             not run. Its result is already in the conversation. Use it, or make a different call."
+                        ));
+                    }
                     // Escalate to hard limit so callers halt immediately.
                     let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
                     self.tool_counts.insert(tool_name.to_string(), hard_limit);
@@ -287,7 +307,7 @@ impl LoopDetector {
         let record = ToolCallRecord {
             tool_name: tool_name.to_string(),
             args_hash,
-            read_target: read_target_for_tool_call(tool_name, args),
+            read_target,
             is_verification: is_verification_cmd,
             timestamp: Instant::now(),
             exact_hash: raw_key,
@@ -319,24 +339,10 @@ impl LoopDetector {
         }
 
         // --- Navigation Loop Detection (NL2Repo-Bench integration) ---
-        let base_name = base_tool_name(tool_name);
-        let current_read_target = self.recent_calls.back().and_then(|r| r.read_target.clone());
-        let is_readonly = is_read_tool_name(base_name)
-                || (base_name == tools::UNIFIED_FILE && current_read_target.is_some())
-                // Command tools with a read target (e.g. `cat file`) are readonly
-                // exploration; command tools without one (`cargo check`) are
-                // mutating/verification actions that break the streak.
-                // Compound all-read-only verifications (`cat x; wc -l x`,
-                // `git status; git log`) count too, even with no single
-                // target — otherwise varied re-verification resets the
-                // streak every round and loops unseen.
-                || (is_command_tool_name(base_name) && current_read_target.is_some())
-                || (is_command_tool_name(base_name) && is_verification_cmd);
-
         let is_mutating =
             matches!(base_name, tools::WRITE_FILE | tools::CREATE_FILE | tools::EDIT_FILE | tools::APPLY_PATCH)
-                || (base_name == tools::UNIFIED_EXEC && current_read_target.is_none() && !is_verification_cmd)
-                || (is_command_tool_name(base_name) && current_read_target.is_none() && !is_verification_cmd);
+                || (base_name == tools::UNIFIED_EXEC && !has_read_target && !is_verification_cmd)
+                || (is_command_tool_name(base_name) && !has_read_target && !is_verification_cmd);
 
         if is_readonly {
             self.readonly_streak += 1;

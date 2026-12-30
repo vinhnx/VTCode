@@ -31,7 +31,7 @@ pub(super) fn hash_exact_call(tool_name: &str, args: &serde_json::Value) -> u64 
 #[derive(Debug, Default)]
 pub(super) struct ReadPause {
     pub(super) enabled: bool,
-    /// Responses since the last edit or command that ran into the pause.
+    /// Responses since the last edit or command that ran into a pause.
     paused_responses: usize,
     paused_this_response: bool,
 }
@@ -101,10 +101,10 @@ impl LoopDetector {
         });
     }
 
-    /// Answer a read at a limit with a pause. Returns `false` when the limit
-    /// must stop the run: reads cannot pause, or the agent kept reading through
-    /// [`MAX_PAUSED_RESPONSES`] responses.
-    fn try_pause_read(&mut self, tool_name: &str) -> bool {
+    /// Whether a read at a limit is answered with a pause. `false` means the
+    /// limit must stop the run: reads cannot pause, or the agent kept reading
+    /// through [`MAX_PAUSED_RESPONSES`] responses.
+    pub(super) fn pause_read(&mut self) -> bool {
         if !self.reads_can_pause() {
             return false;
         }
@@ -112,15 +112,25 @@ impl LoopDetector {
             self.read_pause.paused_this_response = true;
             self.read_pause.paused_responses += 1;
         }
-        if self.read_pause.paused_responses >= MAX_PAUSED_RESPONSES {
-            return false;
-        }
-        // The call does not run, so it must not count as a repeat of itself or
-        // spend the read-only budget.
+        self.read_pause.paused_responses < MAX_PAUSED_RESPONSES
+    }
+
+    /// Take the latest call back out of the history. It does not run, so it
+    /// must not count as a repeat of itself.
+    pub(super) fn forget_latest_call(&mut self, tool_name: &str) {
         self.recent_calls.pop_back();
         if let Some(count) = self.tool_counts.get_mut(tool_name) {
             *count = count.saturating_sub(1);
         }
+    }
+
+    /// [`Self::pause_read`] for a read that is already counted. A paused call
+    /// must not spend the read-only budget either.
+    fn try_pause_read(&mut self, tool_name: &str) -> bool {
+        if !self.pause_read() {
+            return false;
+        }
+        self.forget_latest_call(tool_name);
         self.total_readonly_calls = self.total_readonly_calls.saturating_sub(1);
         true
     }

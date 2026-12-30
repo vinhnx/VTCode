@@ -193,3 +193,78 @@ fn the_near_limit_warning_says_what_happens_next() {
     subagent.set_subagent_mode(true);
     assert!(warning(&mut subagent).contains("including edits and commands"));
 }
+
+#[test]
+fn repeating_a_read_is_answered_without_ending_the_run() {
+    let rereads: [(&str, serde_json::Value, usize); 3] = [
+        (tools::CODE_SEARCH, json!({"query": "ErrorCode"}), 1),
+        (tools::EXEC_COMMAND, json!({"cmd": "cat src/a.rs"}), 1),
+        (tools::EXEC_COMMAND, json!({"cmd": "grep -n 'def update' src/a.py"}), 3),
+    ];
+    for (tool, args, free) in rereads {
+        let mut detector = LoopDetector::with_max_repeated_calls(2);
+        detector.enable_read_pause();
+        let mut step = || {
+            detector.begin_response();
+            detector.record_call(tool, &args)
+        };
+        for _ in 0..free {
+            assert!(step().is_none(), "{args}");
+        }
+        assert!(paused(step()), "{args}");
+        assert!(paused(step()), "{args}");
+        let stop = step().unwrap();
+        assert!(stop.starts_with(HARD_STOP_PREFIX), "{stop}");
+    }
+}
+
+#[test]
+fn a_different_read_runs_after_a_repeated_one_was_skipped() {
+    let mut detector = LoopDetector::with_max_repeated_calls(2);
+    detector.enable_read_pause();
+    assert!(detector.record_call(tools::CODE_SEARCH, &search(0)).is_none());
+    detector.begin_response();
+    assert!(paused(detector.record_call(tools::CODE_SEARCH, &search(0))));
+    detector.begin_response();
+    assert!(detector.record_call(tools::CODE_SEARCH, &search(1)).is_none());
+    assert_eq!(detector.total_readonly_calls(), 2, "the skipped call never ran");
+}
+
+#[test]
+fn rereading_one_file_in_slices_is_answered_without_ending_the_run() {
+    let mut detector = LoopDetector::new();
+    detector.enable_read_pause();
+    let mut answers = Vec::new();
+    for index in 0..6 {
+        detector.begin_response();
+        let pattern = ["alpha", "beta"][index % 2];
+        answers.push(detector.record_call(tools::EXEC_COMMAND, &json!({"cmd": format!("grep -n {pattern} src/a.py")})));
+    }
+    let first = answers.iter().flatten().next().expect("the streak is noticed");
+    assert!(first.starts_with(READ_PAUSE_PREFIX), "{first}");
+    assert!(answers[5].as_deref().unwrap().starts_with(HARD_STOP_PREFIX), "{answers:?}");
+}
+
+#[test]
+fn repeating_a_read_still_stops_a_subagent() {
+    let mut detector = LoopDetector::with_max_repeated_calls(2);
+    detector.enable_read_pause();
+    detector.set_subagent_mode(true);
+    assert!(detector.record_call(tools::CODE_SEARCH, &search(0)).is_none());
+    let stop = detector.record_call(tools::CODE_SEARCH, &search(0)).unwrap();
+    assert!(stop.starts_with(HARD_STOP_PREFIX), "{stop}");
+}
+
+#[test]
+fn a_new_slice_of_a_reread_file_still_runs() {
+    let mut detector = LoopDetector::new();
+    detector.enable_read_pause();
+    let grep = |pattern: &str| json!({"cmd": format!("grep -n {pattern} src/a.py")});
+    for _ in 0..3 {
+        detector.begin_response();
+        assert!(detector.record_call(tools::EXEC_COMMAND, &grep("alpha")).is_none());
+    }
+    detector.begin_response();
+    let answer = detector.record_call(tools::EXEC_COMMAND, &grep("beta"));
+    assert!(!answer.is_some_and(|message| message.contains("reads of")), "a new pattern is not a repeat");
+}
