@@ -161,7 +161,7 @@ pub fn validate_shell_script(script: &str) -> anyhow::Result<()> {
     if shell_parser::contains_dynamic_find_syntax(script) {
         bail!("dynamic shell expansion in find commands is not allowed");
     }
-    if let Some((kind, byte_idx)) = find_command_substitution(script) {
+    if let Some((kind, byte_idx)) = shell_parser::find_command_substitution(script) {
         return Err(shell_parser::substitution_error(kind, byte_idx));
     }
     shell_parser::validate_redirection_paths(script)?;
@@ -190,96 +190,6 @@ fn dangerous_command_rejection(command: &[String]) -> anyhow::Error {
         Some(reason) => anyhow::anyhow!("{DANGEROUS_COMMAND_DETECTED}: {reason}"),
         None => anyhow::anyhow!(DANGEROUS_COMMAND_DETECTED),
     }
-}
-
-fn contains_command_substitution(script: &str) -> bool {
-    find_command_substitution(script).is_some()
-}
-
-/// Locate the first live-shell command substitution, if any.
-///
-/// Returns the construct and the byte offset of its trigger (the backtick or
-/// the `$` of `$(`) so rejections can name the exact span. Shares its scan
-/// with [`contains_command_substitution`] so the predicate and the error can
-/// never disagree about what counts as substitution.
-fn find_command_substitution(script: &str) -> Option<(shell_parser::SubstitutionKind, usize)> {
-    let mut in_single_quote = false;
-    let mut in_double_quote = false;
-    let mut escaped = false;
-    // Delimiter of a `<<'EOF'`-shaped heredoc whose opener line has not ended
-    // yet. The opener line stays live shell; the body is skipped at the
-    // unquoted opener newline.
-    let mut pending_heredoc: Option<String> = None;
-    let mut characters = script.char_indices().peekable();
-    while let Some((byte_idx, character)) = characters.next() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        if character == '\\' && !in_single_quote {
-            escaped = true;
-            continue;
-        }
-        if character == '\'' && !in_double_quote {
-            in_single_quote.toggle();
-            continue;
-        }
-        if character == '"' && !in_single_quote {
-            in_double_quote.toggle();
-            continue;
-        }
-        if !in_single_quote {
-            // A quoted heredoc delimiter arms the literal-body skip, keeping
-            // `cat <<'EOF'` payloads with backticks/`$()` from looking like
-            // command substitution (session-vtcode-20260925). Everything after
-            // the delimiter on the opener line is live shell — a second command
-            // or `$()` placed there executes in bash — so the skip only starts
-            // at the unquoted opener newline. A heredoc never starts inside a
-            // double-quoted string while substitution stays active there.
-            if character == '<' && !in_double_quote && matches!(characters.peek(), Some((_, '<'))) {
-                // Probe without mutating so an unquoted `<<` keeps both marks.
-                let mut probe = characters.clone();
-                let _ = probe.next(); // second '<'
-                let rest: String = probe.map(|(_, c)| c).collect();
-                if let Some((delim, token_len)) = shell_parser::quoted_heredoc_delim(&rest) {
-                    let _ = characters.next(); // second '<'
-                    let mut consumed = 0usize;
-                    while consumed < token_len
-                        && let Some((_, ch)) = characters.next()
-                    {
-                        consumed += ch.len_utf8();
-                    }
-                    pending_heredoc = Some(delim);
-                    continue;
-                }
-            }
-            if character == '`' {
-                return Some((shell_parser::SubstitutionKind::Backtick, byte_idx));
-            }
-            if character == '$' && shell_parser::dollar_paren_is_substitution(&characters) {
-                return Some((shell_parser::SubstitutionKind::DollarParen, byte_idx));
-            }
-        }
-        if character == '\n'
-            && !in_single_quote
-            && !in_double_quote
-            && let Some(delim) = pending_heredoc.take()
-        {
-            // Quoted heredoc body: literal data, skipped through the closing
-            // delimiter line. Without a closing delimiter the body keeps
-            // being scanned, so executable content in it is still detected.
-            let rest: String = characters.clone().map(|(_, c)| c).collect();
-            if let Some(skip) = shell_parser::heredoc_body_skip_len(&rest, &delim) {
-                let mut consumed = 0usize;
-                while consumed < skip
-                    && let Some((_, ch)) = characters.next()
-                {
-                    consumed += ch.len_utf8();
-                }
-            }
-        }
-    }
-    None
 }
 
 #[cfg(test)]

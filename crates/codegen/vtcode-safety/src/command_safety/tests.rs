@@ -1,4 +1,9 @@
+use super::shell_parser::find_command_substitution;
 use super::*;
+
+fn contains_command_substitution(script: &str) -> bool {
+    find_command_substitution(script).is_some()
+}
 
 #[test]
 fn empty_command_is_not_safe() {
@@ -158,6 +163,109 @@ fn unquoted_heredoc_body_still_detects_substitution() {
     assert!(contains_command_substitution(script), "unquoted heredoc body can substitute");
 }
 
+/// Bash runs `RAN` in each script. One entry per way that heredoc or comment
+/// text can be mistaken for quoted or literal text.
+const LIVE_HEREDOC_SUBSTITUTIONS: &[(&str, &str)] = &[
+    ("first of two bodies expands", "cat <<A <<'B'\n$(RAN)\nA\nliteral\nB\n"),
+    ("second of two bodies expands", "cat <<'A' <<B\nliteral\nA\n$(RAN)\nB\n"),
+    ("apostrophe in an expanding body", "cat <<A\nit's\n$(RAN)\nA\n"),
+    ("quote marks in an expanding body", "cat <<A\n'$(RAN)'\nA\n"),
+    ("apostrophe in an earlier expanding body", "cat <<A\nit's\nA\necho $(RAN)\n"),
+    ("here-string", "cat <<<'A'\n$(RAN)\nA\n"),
+    ("tab before the closing word", "cat <<-'A'\nliteral\n\tA\n$(RAN)\nA\n"),
+    ("continued line hides the closing word", "cat <<A\nx\\\nA\n'$(RAN)'\nA\n"),
+    ("closing word with a carriage return", "cat <<'A'\nA\r\nit's\nA\necho $(RAN)\n"),
+    ("opener in a comment", "echo hi # <<'A'\n$(RAN)\nA\n"),
+    ("apostrophe in a comment", "echo hi # it's\n$(RAN)\n"),
+    ("partly quoted closing word", "cat <<'A'B\nliteral\nAB\n$(RAN)\nA\n"),
+    ("escaped quote in an ANSI-C string", "echo $'\\'' $(RAN)\n"),
+    ("continued line inside the opener", "cat <\\\n<A\nit's\n$(RAN)\nA\n"),
+    ("continued line inside the substitution", "echo $\\\n(RAN)\n"),
+    ("closing word made of joined lines", "cat <<A\nA\\\n\n: '\nA\n'$(RAN)\n"),
+    ("comment inside nested subshells", "((echo a) # it's\necho $(RAN))\n"),
+    ("single quotes in arithmetic", "echo $(('$(RAN)'))"),
+    ("single quotes in old arithmetic", "echo $['$(RAN)']"),
+    ("shift in arithmetic", "echo $((1<<2))\n'\n2\n' $(RAN)\n"),
+];
+
+#[test]
+fn live_substitutions_around_heredocs_are_detected() {
+    let missed: Vec<&str> = LIVE_HEREDOC_SUBSTITUTIONS
+        .iter()
+        .filter(|(_, script)| !contains_command_substitution(script) || validate_shell_script(script).is_ok())
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(missed.is_empty(), "missed: {missed:#?}");
+}
+
+#[test]
+fn segment_splitting_rejects_live_substitutions_around_heredocs() {
+    let missed: Vec<&str> = LIVE_HEREDOC_SUBSTITUTIONS
+        .iter()
+        .filter(|(_, script)| shell_parser::split_shell_segments(script).is_ok())
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(missed.is_empty(), "missed: {missed:#?}");
+}
+
+/// Read-only planning and `find` checks rely on this predicate.
+#[test]
+fn live_substitutions_count_as_dynamic_syntax() {
+    let missed: Vec<&str> = LIVE_HEREDOC_SUBSTITUTIONS
+        .iter()
+        .filter(|(_, script)| !shell_parser::contains_dynamic_shell_syntax(script))
+        .map(|(name, _)| *name)
+        .collect();
+    assert!(missed.is_empty(), "missed: {missed:#?}");
+
+    // Later quotes balance the stray one, so the expansion looks quoted.
+    for script in [
+        "echo hi # it's\ncat $x # '",
+        "echo hi # it's\ncat \"$x\" # '",
+        "echo hi # it's\ncat *.rs # '",
+        "cat <<A\nit's $x '\nA\n",
+    ] {
+        assert!(shell_parser::contains_dynamic_shell_syntax(script), "{script:?}");
+    }
+    for script in ["rg 'it$x' src # its", "cat 'a' # b\nls '*.rs'"] {
+        assert!(!shell_parser::contains_dynamic_shell_syntax(script), "{script:?}");
+    }
+}
+
+/// A saved approval must not cover the hidden command: the script is refused,
+/// or the text to match shows the command.
+#[test]
+fn saved_approvals_do_not_hide_live_substitutions() {
+    for (name, script) in LIVE_HEREDOC_SUBSTITUTIONS {
+        assert!(!shell_parser::is_plain_command(script), "plain: {name}");
+        if let Some(commands) = shell_parser::approvable_commands(script) {
+            assert!(commands.iter().any(|command| command.contains("RAN")), "hidden: {name}: {commands:?}");
+        }
+    }
+}
+
+#[test]
+fn literal_heredoc_bodies_stay_clean() {
+    for script in [
+        "cat <<'A' <<'B'\n$(x) it's\nA\n`y`\nB\n",
+        "cat <<-'A'\n\t$(x)\n\tA\n",
+        "cat <<\"A\"\n$(x)\nA\n",
+        "cat <<A\nit's \\$(x) \\`y\\`\nA\necho done\n",
+        "cat <<A\nit's\nA\necho '$(x)'\n",
+        "cat <<'A'\r\n$(x)\r\nA\r\n",
+        "echo hi # it's\necho '$(x)'\n",
+        "echo $((1<<2)) '$(x)'",
+        "cat <<<'A'\necho '$(x)'\n",
+        "echo $((1 + 2)) '$(x)'",
+        "[ '$(x)' = y ]",
+        "echo $'a\\n' '$(x)'",
+        "echo a#b 'it' '$(x)' ${#x}",
+        "[[ $a == b ]] && cat <<'A'\n`x` it's\nA\n",
+    ] {
+        assert!(!contains_command_substitution(script), "literal text must stay clean: {script:?}");
+    }
+}
+
 /// Double-quoted string containing heredoc-shaped text with a standalone
 /// delimiter line: the closing quote sits on its own line after `E` so the
 /// skip helper matches the delimiter when the double-quote gate is missing.
@@ -227,22 +335,6 @@ fn clustered_shell_flags_validate_the_inline_script() {
     assert!(validate_command_argv(&clean).is_ok());
     let file = vec!["bash".to_string(), "-il".to_string(), "script.sh".to_string()];
     assert!(validate_command_argv(&file).is_ok());
-}
-
-#[test]
-fn heredoc_skip_matches_delimiter_line() {
-    // rest after `<<`: quoted token, empty opener-line suffix, then body.
-    let after = "'EOF'\nline1\nEOF\ntrailer";
-    let (delim, token_len) = shell_parser::quoted_heredoc_delim(after).expect("delimiter");
-    assert_eq!(delim, "EOF");
-    let token: String = after.chars().take(token_len).collect();
-    assert_eq!(token, "'EOF'");
-    // Body starts right after the opener newline; the skip covers every
-    // body line through the closing delimiter line.
-    let (_, body) = after.split_once('\n').expect("opener newline");
-    let skip = shell_parser::heredoc_body_skip_len(body, &delim).expect("skip length");
-    let skipped: String = body.chars().take(skip).collect();
-    assert_eq!(skipped, "line1\nEOF\n");
 }
 
 /// Everything after the delimiter on the opener line is live shell: a

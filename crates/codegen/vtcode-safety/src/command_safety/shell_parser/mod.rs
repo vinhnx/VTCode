@@ -22,6 +22,7 @@
 mod approval;
 mod ast;
 mod dynamic_find;
+mod live_text;
 
 use anyhow::Result;
 
@@ -30,6 +31,7 @@ pub use approval::{approvable_commands, is_plain_command};
 pub(crate) use ast::bash_grammar_has_command_substitution;
 pub use ast::{BashNode, BashTree, prewarm_bash_parser};
 pub use dynamic_find::contains_dynamic_find_syntax;
+pub(crate) use live_text::find_command_substitution;
 
 /// Parses a shell script into individual commands using tree-sitter bash grammar.
 ///
@@ -111,7 +113,9 @@ pub fn contains_dynamic_shell_syntax(command: &str) -> bool {
         }
     }
 
-    quote.is_some()
+    // This walk also reads heredoc bodies, which a shell may run as a script,
+    // but it misreads quotes in comments and heredocs. The scan does not.
+    quote.is_some() || live_text::has_live_expansion(command)
 }
 
 /// Returns whether every redirection in a static shell script only routes
@@ -556,10 +560,9 @@ pub fn parse_bash_lc_commands(command: &[String]) -> Option<Vec<Vec<String>>> {
 }
 
 mod segments;
-pub(crate) use segments::{
-    SubstitutionKind, dollar_paren_is_substitution, heredoc_body_skip_len, quoted_heredoc_delim, split_shell_segments,
-    substitution_error,
-};
+#[cfg(test)]
+pub(crate) use segments::SubstitutionKind;
+pub(crate) use segments::{split_shell_segments, substitution_error};
 
 /// Check for additional dangerous patterns not covered by the central dangerous-command detector.
 pub(crate) fn additional_dangerous_pattern(segment: &str) -> Option<&'static str> {

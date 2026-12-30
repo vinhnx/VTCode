@@ -63,7 +63,7 @@ fn unwrapped_command_is_dangerous(command: &[String]) -> bool {
         // scan (`sh -c 'echo $(touch /tmp/probe)'`). Nothing in the nested
         // text is statically known until the substitution runs, so the script
         // cannot be admitted as safe.
-        if super::contains_command_substitution(script) {
+        if crate::command_safety::shell_parser::find_command_substitution(script).is_some() {
             return true;
         }
         // Checks on nested redirections see nothing when the grammar rejects the

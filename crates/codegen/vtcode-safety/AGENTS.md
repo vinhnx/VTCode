@@ -13,6 +13,7 @@
 - `shell_parser` must extract nested commands from loops/conditionals, stay quote-aware, and never blind-skip a heredoc opener line, because the suffix after the delimiter is live shell. Keep every non-redirection child as a word: a dropped node kind (a bare number) shifts operands and hides the wrapped program.
 - Sandboxed pipe/PTY and MCP stdio launches rebuild allowlisted env vars after overrides, and macOS unenforceable hostname policies and Windows restrictions fail closed.
 - Mounted-target `rm` approval reads the shell script text as well as argv, unwraps program runners (`env`, `sudo`, `exec`, ...), and requires approval for every recursive `rm` on hosts without a mount table.
+- `shell_parser/live_text.rs` is the only reader of quotes, comments, and heredocs for the preflight scans. When shells differ or text is unclear, return `Ambiguous` so everything after it counts as live; never guess that text is quoted.
 - Zero-token execution-policy rules and trusted amendments never match and are rejected at insertion/load; keep ordered matching and atomic reloads.
 - `rules_layers` resolves user `.rules` from the canonical config dir plus legacy `~/.vtcode`; keep both roots so unmigrated installs still load rules.
 - `classify_git_subcommand` is the single decision home for guarded git subcommands, and only destructive modes are preflight-blocked.
