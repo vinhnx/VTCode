@@ -236,9 +236,10 @@ pub struct AgentConfig {
     #[serde(default)]
     pub vibe_coding: AgentVibeCodingConfig,
 
-    /// Maximum number of retries for agent task execution (default: 2)
-    /// When an agent task fails due to retryable errors (timeout, network, 503, etc.),
-    /// it will be retried up to this many times with exponential backoff
+    /// Maximum number of retries for one model request (default: 2)
+    /// When a request fails due to retryable errors (timeout, network, 503, etc.),
+    /// it is sent again up to this many times with exponential backoff. The
+    /// conversation and finished work are kept; the task is not restarted.
     #[serde(default = "default_max_task_retries")]
     pub max_task_retries: u32,
 

@@ -12,6 +12,7 @@ mod loop_limits;
 #[cfg(unix)]
 mod mcp_attach;
 mod output_limit;
+mod request_retry;
 mod run_endings;
 mod runner_config;
 mod runtime_prompt;

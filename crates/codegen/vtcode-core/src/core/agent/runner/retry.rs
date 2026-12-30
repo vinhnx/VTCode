@@ -1,157 +1,185 @@
-use super::AgentRunner;
-use crate::core::agent::task::{ContextItem, Task, TaskResults};
-use crate::error::{ErrorCode, Result as VtCodeResult, VtCodeError};
-use crate::retry::{RetryEvent, run_with_retry, task_retry_policy};
-use tracing::{info, warn};
-use vtcode_commons::diagnostics::{Diagnostic, DiagnosticSeverity, redact_diagnostic};
+//! Retries for the runner's model requests.
+//!
+//! A transient provider failure resends the one request that failed. The task
+//! is never restarted: its conversation would be lost while its edits stay in
+//! the workspace.
 
-/// Per-retry-loop context for the agent runner. Held by `&mut` inside
-/// `run_with_retry` so the `on_event` and `operation` callbacks can
-/// share access to the runner's mutable state without splitting borrows.
-struct AgentRetryContext<'a> {
-    runner: &'a mut AgentRunner,
-    metrics: std::sync::Arc<crate::metrics::MetricsCollector>,
-    policy_max_attempts: u32,
-    task_id: String,
-}
+use super::AgentRunner;
+use crate::core::agent::events::ExecEventRecorder;
+use crate::core::agent::runtime::{AgentRuntime, RuntimeControl, TurnExecution};
+use crate::core::agent::task::{ContextItem, Task, TaskOutcome, TaskResults};
+use crate::error::{Result as VtCodeResult, VtCodeError};
+use crate::llm::provider::{LLMRequest, LLMResponse};
+use crate::retry::{RetryPolicyCoreExt, task_retry_policy};
+use anyhow::Result;
+use std::time::Duration;
+use tracing::{info, warn};
+use vtcode_commons::ErrorCategory;
+use vtcode_commons::diagnostics::{Diagnostic, DiagnosticSeverity, redact_diagnostic};
+use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 
 #[derive(Clone, Copy)]
-enum TaskRetryDiagnosticStatus {
+enum RetryDiagnosticStatus {
     Retrying,
     Recovered,
     Stopped,
 }
 
-fn task_retry_diagnostic(
-    ctx: &AgentRetryContext<'_>,
-    status: TaskRetryDiagnosticStatus,
-    attempt: u32,
-    evidence: serde_json::Value,
-) -> Diagnostic {
-    let (severity, code, summary) = match status {
-        TaskRetryDiagnosticStatus::Retrying => (
-            DiagnosticSeverity::Warning,
-            "agent.retrying",
-            "The task failed. Retrying with the existing retry budget; cancel to stop.",
-        ),
-        TaskRetryDiagnosticStatus::Recovered => {
-            (DiagnosticSeverity::Info, "agent.retry_recovered", "The task recovered after retrying.")
-        }
-        TaskRetryDiagnosticStatus::Stopped => (
-            DiagnosticSeverity::Error,
-            "agent.retry_stopped",
-            "The task could not recover. Review Details before retrying.",
-        ),
-    };
-    redact_diagnostic(&Diagnostic {
-        severity, code: code.into(), summary: summary.into(), correlation_id: format!("agent-retry:{}", ctx.task_id),
-        agent_details: serde_json::json!({
-            "task_id": ctx.task_id, "provider": ctx.runner.provider_client.name(), "model": ctx.runner.model,
-            "attempt": attempt, "max_attempts": ctx.policy_max_attempts,
-            "remaining_allowance": ctx.policy_max_attempts.saturating_sub(attempt), "allowance_scope": "task_retries", "evidence": evidence,
-        }).to_string(), actions: Vec::new(),
-    })
-}
-
 impl AgentRunner {
-    /// Execute a task with automatic retry on transient failures
-    ///
-    /// Wraps `execute_task` with retry logic using exponential backoff.
-    /// Retries only occur for transient errors (timeouts, network issues, 5xx errors).
-    /// Non-retryable errors (auth failures, invalid requests) fail immediately.
+    fn retry_diagnostic(&self, status: RetryDiagnosticStatus, evidence: serde_json::Value) -> Diagnostic {
+        let (severity, code, summary) = match status {
+            RetryDiagnosticStatus::Retrying => (
+                DiagnosticSeverity::Warning,
+                "agent.retrying",
+                "The model request failed. Sending it again within the retry budget; cancel to stop.",
+            ),
+            RetryDiagnosticStatus::Recovered => {
+                (DiagnosticSeverity::Info, "agent.retry_recovered", "The model request succeeded after retrying.")
+            }
+            RetryDiagnosticStatus::Stopped => (
+                DiagnosticSeverity::Error,
+                "agent.retry_stopped",
+                "The task could not recover. Review Details before retrying.",
+            ),
+        };
+        redact_diagnostic(&Diagnostic {
+            severity,
+            code: code.into(),
+            summary: summary.into(),
+            correlation_id: format!("agent-retry:{}", self.session_id),
+            agent_details: serde_json::json!({
+                "provider": self.provider_client.name(),
+                "model": self.model,
+                "max_retries": self.request_retries,
+                "allowance_scope": "model_request",
+                "evidence": evidence,
+            })
+            .to_string(),
+            actions: Vec::new(),
+        })
+    }
+
+    /// Wait before resending a request that failed on 0-indexed `attempt`, or
+    /// `None` when the failure is permanent or the retries are used up.
+    fn request_retry_delay(&self, error: &anyhow::Error, attempt: u32) -> Option<Duration> {
+        let policy = task_retry_policy(self.request_retries);
+        let decision = policy.decision_for_anyhow(error, attempt, None);
+        let metrics = self.tool_registry.metrics_collector();
+        let Some(delay) = decision.delay.filter(|_| decision.retryable) else {
+            if decision.category.is_retryable() && attempt > 0 {
+                metrics.record_retry_exhausted();
+            }
+            return None;
+        };
+        metrics.record_retry_attempt();
+        warn!(attempt = attempt + 1, category = ?decision.category, delay_ms = delay.as_millis() as u64, error = %error, "model request failed; retrying");
+        self.emit_diagnostic(&self.retry_diagnostic(
+            RetryDiagnosticStatus::Retrying,
+            serde_json::json!({
+                "attempt": attempt + 1,
+                "category": format!("{:?}", decision.category),
+                "error": sanitize_provider_diagnostic(format!("{error:#}")),
+                "delay_ms": delay.as_millis(),
+            }),
+        ));
+        Some(delay)
+    }
+
+    fn note_request_success(&self, attempt: u32) {
+        if attempt == 0 {
+            return;
+        }
+        self.tool_registry.metrics_collector().record_retry_success();
+        info!(attempt = attempt + 1, "model request succeeded after retry");
+        self.emit_diagnostic(
+            &self.retry_diagnostic(RetryDiagnosticStatus::Recovered, serde_json::json!({ "attempt": attempt + 1 })),
+        );
+    }
+
+    /// Run one turn, resending its request after transient failures. No tool
+    /// has run when a request fails, and a failed attempt leaves nothing in the
+    /// history, so resending is safe. A stop during the wait cancels the run and
+    /// returns `Ok(None)`. Planning has its own request allowance and recovery,
+    /// so its failures are returned at once.
+    pub(super) async fn run_turn_with_retry(
+        &mut self,
+        runtime: &mut AgentRuntime,
+        event_recorder: &mut ExecEventRecorder,
+        request: LLMRequest,
+        streaming_timeout: Option<Duration>,
+    ) -> Result<Option<TurnExecution>> {
+        let mut attempt = 0;
+        loop {
+            let error = match runtime
+                .run_turn_once(&mut self.provider_client, request.clone(), streaming_timeout)
+                .await
+            {
+                Ok(output) => {
+                    self.note_request_success(attempt);
+                    return Ok(Some(output));
+                }
+                Err(error) => error,
+            };
+            if self.tool_registry.is_planning_active() {
+                return Err(error);
+            }
+            let Some(delay) = self.request_retry_delay(&error, attempt) else {
+                return Err(error);
+            };
+            super::tool_dispatch_common::drain_and_record_runtime_events(runtime, event_recorder);
+            if matches!(runtime.wait_for_retry(delay).await, RuntimeControl::StopRequested) {
+                runtime.state.outcome = TaskOutcome::Cancelled;
+                return Ok(None);
+            }
+            attempt += 1;
+        }
+    }
+
+    /// Send a request outside the turn loop (planner, evaluator), resending it
+    /// after transient failures.
+    pub(super) async fn generate_with_retry(&self, request: LLMRequest) -> Result<LLMResponse> {
+        let mut attempt = 0;
+        loop {
+            let error = match self.provider_client.generate(request.clone()).await {
+                Ok(response) => {
+                    self.note_request_success(attempt);
+                    return Ok(response);
+                }
+                Err(error) => anyhow::Error::new(error),
+            };
+            let Some(delay) = self.request_retry_delay(&error, attempt) else {
+                return Err(error);
+            };
+            tokio::time::sleep(delay).await;
+            attempt += 1;
+        }
+    }
+
+    /// Execute a task, resending each model request up to `max_retries` times
+    /// after transient failures (timeouts, network errors, rate limits, 5xx).
+    /// Permanent errors, such as failed authentication, end the task at once.
     pub async fn execute_task_with_retry(
         &mut self,
         task: &Task,
         contexts: &[ContextItem],
         max_retries: u32,
     ) -> VtCodeResult<TaskResults> {
-        let policy = task_retry_policy(max_retries);
-        let metrics = self.tool_registry.metrics_collector();
-        let task_id = task.id.clone();
-        let mut ctx = AgentRetryContext {
-            runner: self,
-            metrics,
-            policy_max_attempts: policy.max_attempts,
-            task_id: task_id.clone(),
-        };
-
-        run_with_retry(
-            &policy,
-            &mut ctx,
-            |ctx, event| match event {
-                RetryEvent::AttemptStart { attempt, max_attempts } => {
-                    info!(
-                        attempt = attempt + 1,
-                        max_attempts,
-                        task_id = %ctx.task_id,
-                        "agent task attempt starting"
-                    );
-                }
-                RetryEvent::Success { attempt } if attempt > 0 => {
-                    ctx.metrics.record_retry_success();
-                    ctx.runner.emit_diagnostic(&task_retry_diagnostic(ctx, TaskRetryDiagnosticStatus::Recovered, attempt + 1, serde_json::json!({})));
-                    info!(
-                        attempt = attempt + 1,
-                        task_id = %ctx.task_id,
-                        "agent task succeeded after retry"
-                    );
-                }
-                RetryEvent::Success { .. } => {}
-                RetryEvent::GiveUp { attempt, error, decision, category_was_retryable } => {
-                    if category_was_retryable && attempt + 1 == ctx.policy_max_attempts {
-                        ctx.metrics.record_retry_exhausted();
-                    }
-                    warn!(
-                        attempt = attempt + 1,
-                        max_attempts = ctx.policy_max_attempts,
-                        task_id = %ctx.task_id,
-                        error = %error,
-                        category = ?decision.category,
-                        "agent task attempt failed (non-retryable)"
-                    );
-                    ctx.runner.emit_diagnostic(&task_retry_diagnostic(ctx, TaskRetryDiagnosticStatus::Stopped, attempt + 1, serde_json::json!({"category": format!("{:?}", decision.category), "error": vtcode_commons::sanitizer::sanitize_provider_diagnostic(error.to_string())})));
-                }
-                RetryEvent::Backoff { attempt, error, decision, delay, .. } => {
-                    warn!(
-                        attempt = attempt + 1,
-                        max_attempts = ctx.policy_max_attempts,
-                        task_id = %ctx.task_id,
-                        error = %error,
-                        category = ?decision.category,
-                        "agent task attempt failed"
-                    );
-                    ctx.metrics.record_retry_attempt();
-                    ctx.runner.emit_diagnostic(&task_retry_diagnostic(ctx, TaskRetryDiagnosticStatus::Retrying, attempt + 1, serde_json::json!({"category": format!("{:?}", decision.category), "error": vtcode_commons::sanitizer::sanitize_provider_diagnostic(error.to_string()), "delay_ms": delay.as_millis()})));
-                    info!(
-                        delay_ms = delay.as_millis() as u64,
-                        next_attempt = attempt + 2,
-                        task_id = %ctx.task_id,
-                        category = ?decision.category,
-                        "backing off before retry"
-                    );
-                }
-                RetryEvent::Exhausted { last_error } => {
-                    warn!(
-                        task_id = %ctx.task_id,
-                        attempts = ctx.policy_max_attempts,
-                        "agent task failed after all retries"
-                    );
-                    ctx.runner.emit_diagnostic(&task_retry_diagnostic(ctx, TaskRetryDiagnosticStatus::Stopped, ctx.policy_max_attempts, serde_json::json!({"error": last_error.map(|error| vtcode_commons::sanitizer::sanitize_provider_diagnostic(error.to_string()))})));
-                }
-            },
-            |ctx| {
-                let task = task.clone();
-                let contexts = contexts.to_vec();
-                let runner = &mut *ctx.runner;
-                Box::pin(async move { Box::pin(runner.execute_task(&task, &contexts)).await })
-            },
-            move |_policy| {
-                VtCodeError::execution(
-                    ErrorCode::ToolExecutionFailed,
-                    format!("agent task '{task_id}' exhausted the retry loop without an error payload"),
-                )
-            },
-        )
-        .await
+        self.request_retries = max_retries;
+        let result = Box::pin(self.execute_task(task, contexts)).await;
+        self.request_retries = 0;
+        result.map_err(|error| {
+            let error = VtCodeError::from(error);
+            let category: ErrorCategory = error.category;
+            warn!(task_id = %task.id, ?category, error = %error, "agent task failed");
+            self.emit_diagnostic(&self.retry_diagnostic(
+                RetryDiagnosticStatus::Stopped,
+                serde_json::json!({
+                    "task_id": task.id,
+                    "category": format!("{category:?}"),
+                    "error": sanitize_provider_diagnostic(error.to_string()),
+                }),
+            ));
+            error
+        })
     }
 }

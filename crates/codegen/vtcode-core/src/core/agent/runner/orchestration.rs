@@ -369,7 +369,7 @@ impl AgentRunner {
         {
             request.temperature = None;
         }
-        let mut response = self.provider_client.generate(request.clone()).await.context(request_label)?;
+        let mut response = self.generate_with_retry(request.clone()).await.context(request_label)?;
         if response.finish_reason == FinishReason::Length {
             std::sync::Arc::make_mut(&mut request.messages).push(Message::user(
                 "The structured response exceeded its output budget. Return one concise, complete JSON object satisfying the original field types. Keep every required field and score; shorten summaries and details instead of repeating the contract. No tools, prose, or Markdown.".into(),
@@ -386,7 +386,7 @@ impl AgentRunner {
             if self.provider_client.supports_reasoning_effort(&request.model) {
                 request.reasoning_effort = Some(crate::config::types::ReasoningEffortLevel::Low);
             }
-            response = self.provider_client.generate(request).await.context(request_label)?;
+            response = self.generate_with_retry(request).await.context(request_label)?;
             if response.finish_reason == FinishReason::Length {
                 return Err(Error::msg(format!(
                     "structured response truncated after one retry (output limits {max_tokens} then {retry_max_tokens})"
@@ -606,10 +606,10 @@ impl AgentRunner {
         let mut handles = Vec::with_capacity(models.len());
         for model in models {
             let req = LLMRequest { model: model.clone(), ..base_request.clone() };
-            let provider = self.provider_client.as_ref();
+            let runner = &*self;
             handles.push(async move {
-                let response = provider
-                    .generate(req)
+                let response = runner
+                    .generate_with_retry(req)
                     .await
                     .context(format!("skeptic evaluator request failed for model {model}"));
                 (model, response)

@@ -161,6 +161,9 @@ pub struct AgentRunner {
     thread_handle: ThreadRuntimeHandle,
     /// Maximum number of autonomous turns before halting
     max_turns: usize,
+    /// Times one model request may be resent after transient failures. Set for
+    /// the length of [`Self::execute_task_with_retry`]; zero otherwise.
+    request_retries: u32,
     /// Loop detector to prevent infinite exploration
     loop_detector: Mutex<LoopDetector>,
     /// Cached shell policy patterns to avoid recompilation
@@ -546,6 +549,7 @@ impl AgentRunner {
             event_sink: None,
             thread_handle,
             max_turns,
+            request_retries: 0,
             loop_detector: Mutex::new(loop_detector),
             steering_receiver: Mutex::new(steering_receiver),
             undelivered_follow_ups: Mutex::new(Vec::new()),
