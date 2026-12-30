@@ -54,12 +54,12 @@ ignore = [
   # (vtcode-core) and RFC3339 log timestamps (vtcode-ui). Re-check alongside
   # chrono once a maintained replacement is available.
   { id = "RUSTSEC-2026-0542", reason = "humantime 2.4 unmaintained (wraps chrono), all versions affected, no patched release; re-check with RUSTSEC-2026-0543" },
-  # zbus 5.19.1 (2026-12-28) backports the RUSTSEC-2026-0724 fix for the 5.x
-  # branch used by the Linux GPUI stack (accesskit/ashpd still pin zbus 5),
-  # but the advisory's patched range lists only >=6.9.0. The notify-rust path
-  # is on 6.9.0. Re-check when the advisory includes 5.19.1 or GPUI moves to
-  # zbus 6.
-  { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.1 backports the fix; advisory patched range only lists >=6.9.0 and the Linux GPUI stack still pins zbus 5.x" },
+  # eventsource-stream 0.2.3 panics on a stream that starts with a byte order
+  # mark. Only rig-core's HTTP client (`http_client/sse.rs`) calls it, and
+  # VT Code uses rig-core for types and its tool set, never to send requests.
+  # Drop this when a fixed release exists; fix it first if a rig-core provider
+  # client is ever used.
+  { id = "RUSTSEC-2026-0733", reason = "transitive via rig-core, reached only through its HTTP client, which VT Code never uses; no patched release" },
 ]
 
 [licenses]
