@@ -18,7 +18,7 @@ async fn run_calls(calls: Vec<(&str, serde_json::Value)>) -> (TempDir, TaskResul
         ])
         .await;
     runner.tool_registry.allow_all_tools().await.unwrap();
-    for index in 0..20 {
+    for index in 0..40 {
         fs::write(workspace_root(&temp).join(format!("in{index}.txt")), format!("body-{index}-end\n")).unwrap();
     }
     let mut responses: Vec<_> = calls.into_iter().map(|(name, args)| tool_call_response(name, args)).collect();
@@ -124,4 +124,45 @@ async fn reading_on_through_the_pause_stops_the_run() {
 
     assert_eq!(result.outcome, TaskOutcome::LoopDetected);
     assert!(!workspace_root(&temp).join("late.py").exists());
+}
+
+fn check(index: usize) -> (&'static str, serde_json::Value) {
+    (tools::EXEC_COMMAND, json!({"cmd": format!("echo checked-{index}")}))
+}
+
+#[tokio::test]
+async fn reads_between_edits_do_not_spend_the_whole_run_s_budget() {
+    let mut calls = Vec::new();
+    for index in 0..35 {
+        calls.push(read(index));
+        if index % 5 == 4 {
+            calls.push(add_file(&format!("f{index}.py")));
+        }
+    }
+    let (temp, result, requests) = run_calls(calls).await;
+
+    assert!(workspace_root(&temp).join("f34.py").exists(), "{}", transcript(&requests));
+    assert!(transcript(&requests).contains("body-34-end"));
+    assert_ne!(result.outcome, TaskOutcome::LoopDetected);
+}
+
+#[tokio::test]
+async fn an_exhausted_read_budget_still_lets_the_edit_land() {
+    let mut calls = Vec::new();
+    for index in 0..30 {
+        calls.push(read(index));
+        if index % 5 == 4 {
+            calls.push(check(index));
+        }
+    }
+    calls.push(add_file("fixed.py"));
+    calls.push(read(30));
+    let (temp, result, requests) = run_calls(calls).await;
+
+    let text = transcript(&requests);
+    assert!(workspace_root(&temp).join("fixed.py").exists(), "{text}");
+    assert!(text.contains("body-28-end"), "the 29th read is still allowed");
+    assert!(!text.contains("body-29-end"), "the 30th read must not run");
+    assert!(text.contains("body-30-end"), "the edit refills the budget");
+    assert_ne!(result.outcome, TaskOutcome::LoopDetected);
 }

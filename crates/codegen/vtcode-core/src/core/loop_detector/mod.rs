@@ -44,7 +44,8 @@ const SLIDING_WINDOW_MAX_REPEATS: usize = 3;
 
 /// Global hard limit on total read-only tool calls across ALL read-only tools.
 /// Prevents the agent from alternating between different read-only tools to
-/// evade per-tool limits. Fires a hard stop when exhausted.
+/// evade per-tool limits. When exhausted, reading pauses until a new edit
+/// refills it, or the run stops for agents whose reads cannot pause.
 ///
 /// Legacy-path only: the unified runloop uses churn-based recovery instead of
 /// feeding this detector, so `prompts::harness_limits` does not advertise this
@@ -86,6 +87,11 @@ const LEGACY_GREP_FILE: &str = tools::GREP_FILE;
 const LEGACY_LIST_FILES: &str = tools::LIST_FILES;
 const LEGACY_SEARCH_TOOLS: &str = "search_tools";
 
+/// Tools that only ever read or search the workspace.
+fn is_read_tool_name(base_name: &str) -> bool {
+    matches!(base_name, tools::READ_FILE | LEGACY_GREP_FILE | LEGACY_LIST_FILES | tools::CODE_SEARCH)
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolCallRecord {
     pub tool_name: String,
@@ -117,14 +123,14 @@ pub struct LoopDetector {
     /// Tracks consecutive read-only calls without any write/execution progress.
     /// Resets on any mutating tool call.
     readonly_streak: usize,
-    /// Cumulative count of all read-only tool calls since last reset.
-    /// Unlike `readonly_streak`, this never resets on mutating calls -- it only
-    /// clears on `reset()`.  Used to enforce a global read-only budget so the
+    /// Cumulative count of all read-only tool calls since the last reset or,
+    /// where reads can pause, the last new edit. Unlike `readonly_streak`, other
+    /// mutating calls do not clear it. Used to enforce a global read-only budget so the
     /// agent cannot alternate between different read-only tools to evade
     /// per-tool limits.
     total_readonly_calls: usize,
     /// Whether the one-time near-limit read-budget warning already fired.
-    /// Cleared only by `reset()`, alongside the total it derives from.
+    /// Cleared alongside the total it derives from.
     readonly_budget_warned: bool,
     /// When true, applies tighter read-only budgets and navigation streak
     /// thresholds appropriate for subagents that should do focused work.
@@ -315,7 +321,7 @@ impl LoopDetector {
         // --- Navigation Loop Detection (NL2Repo-Bench integration) ---
         let base_name = base_tool_name(tool_name);
         let current_read_target = self.recent_calls.back().and_then(|r| r.read_target.clone());
-        let is_readonly = matches!(base_name, tools::READ_FILE | LEGACY_GREP_FILE | LEGACY_LIST_FILES | tools::CODE_SEARCH)
+        let is_readonly = is_read_tool_name(base_name)
                 || (base_name == tools::UNIFIED_FILE && current_read_target.is_some())
                 // Command tools with a read target (e.g. `cat file`) are readonly
                 // exploration; command tools without one (`cargo check`) are
@@ -343,19 +349,14 @@ impl LoopDetector {
         // --- Global read-only budget ---
         // Prevents the agent from alternating between different read-only tools
         // (e.g., code_search and file_operation) to evade per-tool limits.
-        // The total only resets with the detector (each turn), so once it is
-        // exhausted every later call this turn hits this stop, whatever its kind.
+        // Where reads can pause, a paused read is taken back out of the total,
+        // so edits and commands still run and a new edit refills the budget.
+        // Otherwise the total only resets with the detector, so once it is
+        // exhausted every later call hits this stop, whatever its kind.
         let readonly_budget = self.effective_readonly_budget();
         let navigation_thresholds = self.effective_navigation_thresholds();
         if self.total_readonly_calls >= readonly_budget {
-            let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
-            self.tool_counts.insert(tool_name.to_string(), hard_limit);
-            return Some(format!(
-                "{HARD_STOP_PREFIX} the global read-only budget is exhausted ({} total read-only calls, limit: {}), \
-                 so every further tool call this turn is blocked, including edits and commands. Write the final \
-                 answer from the results already in the conversation.",
-                self.total_readonly_calls, readonly_budget
-            ));
+            return Some(self.read_budget_message(tool_name, is_readonly));
         }
 
         // Near-limit signal: warn once when at most five usable reads remain
@@ -380,10 +381,14 @@ impl LoopDetector {
             } else {
                 format!("{usable_remaining} more read-only calls remain after this one")
             };
+            let consequence = if self.reads_can_pause() {
+                "reading pauses until an edit changes files; edits and commands still run"
+            } else {
+                "every further tool call this turn is blocked, including edits and commands"
+            };
             return Some(format!(
                 "{READONLY_BUDGET_WARNING_PREFIX} {remaining_text} (limit: {readonly_budget}). \
-                 Prefer evidence already in the conversation; when they run out, every further tool call \
-                 this turn is blocked, including edits and commands."
+                 Prefer evidence already in the conversation; when they run out, {consequence}."
             ));
         }
 
